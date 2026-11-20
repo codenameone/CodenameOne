@@ -25,6 +25,21 @@ sys.modules[spec.name] = syndicate
 spec.loader.exec_module(syndicate)
 
 
+class WeeklyPreviewHeadingTest(unittest.TestCase):
+    def test_heading_is_retitled_and_prose_is_not(self):
+        body = ("Intro.\n\n## Coming This Week\n\n- **Saturday:** a post\n\n"
+                "Nothing called Coming This Week in prose changes.\n")
+        got = syndicate.retitle_weekly_preview(body)
+        self.assertIn("## Last Week on the Codename One Blog\n", got)
+        self.assertNotIn("## Coming This Week", got)
+        self.assertIn("Nothing called Coming This Week in prose changes.", got)
+
+    def test_syndicated_body_carries_the_new_heading(self):
+        post = syndicate.Post(path=Path("x.md"), slug="weekly", title="Weekly", date=dt.date(2026, 11, 20),
+                              front_matter={}, body="Intro.\n\n## Coming This Week\n\n- a post\n")
+        self.assertIn("## Last Week on the Codename One Blog", syndicate.render_syndicated_body(post, [], dt.date(2026, 11, 27)))
+
+
 class DraftDiscoveryTest(unittest.TestCase):
     def test_draft_sharing_a_date_never_displaces_the_published_post(self):
         with tempfile.TemporaryDirectory() as directory:

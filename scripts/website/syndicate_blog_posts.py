@@ -446,12 +446,24 @@ def prefer_png_over_svg(body: str) -> str:
     return _SVG_REF_RE.sub(swap, body)
 
 
+_WEEKLY_PREVIEW_HEADING_RE = re.compile(r"^(#{2,3})[ \t]+Coming This Week[ \t]*$", re.M)
+
+
+def retitle_weekly_preview(body: str) -> str:
+    """The weekly release post previews the coming week under "Coming This
+    Week". A syndicated copy goes out days later, when those posts are already
+    out, so the heading would read wrong there; only the heading line changes,
+    never prose that mentions the phrase."""
+    return _WEEKLY_PREVIEW_HEADING_RE.sub(r"\1 Last Week on the Codename One Blog", body)
+
+
 def render_syndicated_body(post: Post, posts: list[Post] | None = None, today: dt.date | None = None) -> str:
     body = post.body.strip("\n")
     body = _HUGO_FOOTER_RE.sub("", body)
     body = render_mermaid_as_images(body)
     body = strip_fence_attributes(body)
     body = render_post_links(body, posts or [], today or dt.date.today())
+    body = retitle_weekly_preview(body)
     body = _HUGO_SHORTCODE_RE.sub("", body).rstrip()
     body = prefer_png_over_svg(body)
     body = absolutize_links(body)
