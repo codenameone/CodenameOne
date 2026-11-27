@@ -114,21 +114,22 @@ public final class EditorTools {
                     }
                 }));
         t.add(new Tool("sheet_read", "Returns cells of the open spreadsheet as rows of values, tab separated. "
-                + "Formulas are shown as =FORMULA.",
+                + "Formulas are shown as =FORMULA unless values is true.",
                 "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"range\":{\"type\":\"string\","
-                + "\"description\":\"A1:D20 style\"}},\"required\":[\"range\"]}",
+                + "\"description\":\"A1:D20 style\"},\"values\":{\"type\":\"boolean\"}},\"required\":[\"range\"]}",
                 new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         Sheet s = sheet(current, arg(args, "sheet"));
                         int[] r = range(arg(args, "range"));
+                        boolean values = "true".equals(arg(args, "values"));
                         StringBuilder b = new StringBuilder();
                         for (int row = r[0]; row <= r[2]; row++) {
                             for (int col = r[1]; col <= r[3]; col++) {
                                 if (col > r[1]) {
                                     b.append('\t');
                                 }
-                                String f = s.getCellFormula(row, col);
+                                String f = values ? null : s.getCellFormula(row, col);
                                 Object v = s.getCellValue(row, col);
                                 b.append(f != null ? (f.startsWith("=") ? f : "=" + f) : v == null ? "" : String.valueOf(v));
                             }
@@ -162,6 +163,24 @@ public final class EditorTools {
                     }
                 }));
         return t;
+    }
+
+    /// Gives a spreadsheet editor's workbook functions defined by scripts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the open editor
+    /// - `functions`: the functions
+    ///
+    /// #### Returns
+    ///
+    /// false when the editor is not a spreadsheet
+    public static boolean installFunctions(PartEditor editor, com.codename1.spreadsheet.CustomFunctions functions) {
+        if (editor instanceof PartEditors.SheetEditor) {
+            ((PartEditors.SheetEditor) editor).getWorkbook().setCustomFunctions(functions);
+            return true;
+        }
+        return false;
     }
 
     /// Appends one paragraph per line; returns how many.

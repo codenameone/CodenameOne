@@ -41,6 +41,8 @@ import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ai.AiPanel;
 import com.codenameone.office.ai.AiSetup;
 import com.codenameone.office.edit.EditorTools;
+import com.codenameone.office.script.OfficeScripting;
+import com.codenameone.office.script.ScriptConsole;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.LocalStorageProvider;
@@ -197,6 +199,30 @@ public class OfficeApp extends Lifecycle {
                 });
         f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_AUTO_AWESOME,
                 e -> new AiPanel(tools).show(f));
+        final OfficeScripting scripting = new OfficeScripting(tools);
+        final Runnable installFunctions = () -> {
+            if (scripting.hasSheetFunctions()) {
+                EditorTools.installFunctions(editor, scripting.sheetFunctions());
+            }
+        };
+        f.getToolbar().addMaterialCommandToOverflowMenu("Scripts", FontImage.MATERIAL_CODE,
+                e -> ScriptConsole.show(f, file, editor, scripting, installFunctions));
+        if (!file.getMacros().isEmpty()) {
+            // a file's scripts run only when the person opening it says so: a file from
+            // someone else is someone else's code
+            CN.callSerially(() -> {
+                if (Dialog.show("Scripts", "This file has " + file.getMacros().size()
+                        + " script(s). Run them? They can change this file.", "Run", "Not now")) {
+                    for (java.util.Map.Entry<String, String> m : file.getMacros().entrySet()) {
+                        String out = scripting.run(m.getKey(), m.getValue());
+                        if (out.length() > 0) {
+                            com.codename1.io.Log.p(m.getKey() + ": " + out);
+                        }
+                    }
+                    installFunctions.run();
+                }
+            });
+        }
         f.getToolbar().addMaterialCommandToOverflowMenu("Assistant settings", FontImage.MATERIAL_TUNE,
                 e -> AiSetup.show(f));
         f.getToolbar().addMaterialCommandToOverflowMenu("Collaborate", FontImage.MATERIAL_GROUP, e -> {

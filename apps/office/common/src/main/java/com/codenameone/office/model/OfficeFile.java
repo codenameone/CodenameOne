@@ -52,6 +52,8 @@ public final class OfficeFile {
     static final String COLLAB_LOG = "collab.log";
     private String title;
     private String collabLog;
+    static final String MACROS = "macros/";
+    private final Map<String, String> macros = new java.util.TreeMap<String, String>();
     private String idSuffix = "";
     private int nextId = 1;
 
@@ -281,12 +283,67 @@ public final class OfficeFile {
             zip.write(p.getData());
             zip.closeEntry();
         }
+        for (Map.Entry<String, String> m : macros.entrySet()) {
+            zip.putNextEntry(new ZipEntry(MACROS + m.getKey()));
+            zip.write(m.getValue().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
         if (collabLog != null) {
             zip.putNextEntry(new ZipEntry(COLLAB_LOG));
             zip.write(collabLog.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
         zip.finish();
+    }
+
+    /// The file's macros by name. A name ends in `.js` or `.py`, which picks the
+    /// language; scripts travel inside the file, so whoever opens it gets them.
+    ///
+    /// #### Returns
+    ///
+    /// a copy, sorted by name
+    public Map<String, String> getMacros() {
+        return new java.util.TreeMap<String, String>(macros);
+    }
+
+    /// Adds or replaces a macro.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: a name such as `totals.py`: letters, digits, `_` and `-`, then `.js` or `.py`
+    /// - `source`: the script, or null to remove it
+    public void putMacro(String name, String source) {
+        if (!isMacroName(name)) {
+            throw new IllegalArgumentException("Bad macro name " + name);
+        }
+        if (source == null) {
+            macros.remove(name);
+        } else {
+            macros.put(name, source);
+        }
+    }
+
+    /// Whether `name` is a valid macro name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// true when it is
+    public static boolean isMacroName(String name) {
+        if (name == null || !(name.endsWith(".js") || name.endsWith(".py")) || name.length() < 4) {
+            return false;
+        }
+        for (int i = 0; i < name.length() - 3; i++) {
+            char c = name.charAt(i);
+            boolean ok = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-';
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The file as bytes.
@@ -347,6 +404,12 @@ public final class OfficeFile {
                 } catch (NumberFormatException ignore) {
                     // an id this version did not issue; addPart skips taken ids
                 }
+            }
+        }
+        for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+            String n = e.getKey();
+            if (n.startsWith(MACROS) && isMacroName(n.substring(MACROS.length()))) {
+                f.macros.put(n.substring(MACROS.length()), new String(e.getValue(), StandardCharsets.UTF_8));
             }
         }
         byte[] log = entries.get(COLLAB_LOG);

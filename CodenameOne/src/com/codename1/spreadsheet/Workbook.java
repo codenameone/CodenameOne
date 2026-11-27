@@ -312,6 +312,8 @@ public final class Workbook {
     private boolean loading;
     private boolean excelLimitsEnforced = true;
 
+    private CustomFunctions customFunctions;
+
     /// Creates a workbook with no sheets.
     public Workbook() {
         formats.add(new CellFormat(CellFormat.GENERAL));
@@ -526,6 +528,27 @@ public final class Workbook {
     }
 
     // ------------------------------------------------------------------ sheets
+
+    /// Adds functions to this workbook's formulas, for names no built-in function has,
+    /// and recalculates. A formula naming a function nobody defines still answers
+    /// `#NAME?`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `functions`: the functions, or null to remove them
+    public void setCustomFunctions(CustomFunctions functions) {
+        customFunctions = functions;
+        recalculate();
+    }
+
+    /// The functions set with `setCustomFunctions`.
+    ///
+    /// #### Returns
+    ///
+    /// the functions, or null
+    public CustomFunctions getCustomFunctions() {
+        return customFunctions;
+    }
 
     /// Tells a listener about every edit from now on. See `WorkbookListener`.
     ///

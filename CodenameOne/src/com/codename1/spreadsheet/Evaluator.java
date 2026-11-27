@@ -542,11 +542,37 @@ final class Evaluator {
 
     // ------------------------------------------------------------------ functions
 
+    /// A function the application added (`Workbook.setCustomFunctions`): ranges arrive
+    /// as arrays, single cells as values.
+    private Object custom(String name, Node[] a) {
+        CustomFunctions f = workbook.getCustomFunctions();
+        if (f == null || !f.has(name)) {
+            return CellError.NAME;
+        }
+        Object[] args = new Object[a.length];
+        for (int i = 0; i < a.length; i++) {
+            Object v = eval(a[i]);
+            args[i] = v instanceof Ref ? (((Ref) v).isSingleCell() ? scalar(v) : matrix(v)) : v;
+        }
+        Object r = f.call(name, args);
+        if (r == null) {
+            return Double.valueOf(0);
+        }
+        if (r instanceof Double || r instanceof String || r instanceof Boolean || r instanceof CellError
+                || r instanceof Object[][]) {
+            return r;
+        }
+        if (r instanceof Number) {
+            return Double.valueOf(((Number) r).doubleValue());
+        }
+        return CellError.VALUE;
+    }
+
     private Object call(Node n) {
         String name = n.name();
         int info = Functions.info(name);
         if (info < 0) {
-            return CellError.NAME;
+            return custom(name, n.args);
         }
         Node[] a = n.args;
         argDepth++;
