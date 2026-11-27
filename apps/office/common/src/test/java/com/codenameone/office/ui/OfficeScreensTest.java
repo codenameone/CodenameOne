@@ -190,6 +190,68 @@ public class OfficeScreensTest {
                 + " pixels differ from the golden");
     }
 
+    /// The path a port without `colorMatrixRegion` takes (Android): the form is
+    /// painted again into an image, recoloured and drawn back. Run here with the
+    /// inversion installed as the glass pane, so the repaint it makes reaches the
+    /// pane again and has to be skipped rather than recurse.
+    @Test
+    void theSoftwareInversionDarkensThePageAndNothingElse() throws Exception {
+        boolean invert = Appearance.isInvertEditing();
+        Appearance.setInvertEditing(false);
+        try {
+            Form[] shown = new Form[1];
+            PartEditor[] ed = new PartEditor[1];
+            CN.callSeriallyAndWait(() -> {
+                Appearance.setMode(Appearance.LIGHT);
+                ed[0] = editor(PartKind.DOCUMENT);
+                Form f = form("Screen", ed[0]);
+                f.setTransitionInAnimator(CommonTransitions.createEmpty());
+                f.show();
+                shown[0] = f;
+            });
+            for (int pass = 0; pass < 5; pass++) {
+                Thread.sleep(100);
+                CN.callSeriallyAndWait(() -> shown[0].revalidate());
+            }
+            int[][] result = new int[2][];
+            CN.callSeriallyAndWait(() -> {
+                Form f = shown[0];
+                com.codename1.ui.Component c = ed[0].getComponent();
+                int w = Display.getInstance().getDisplayWidth();
+                int h = Display.getInstance().getDisplayHeight();
+                Image before = Image.createImage(w, h, 0xff000000);
+                f.paintComponent(before.getGraphics(), true);
+                Image after = Image.createImage(w, h, 0xff000000);
+                f.paintComponent(after.getGraphics(), true);
+                // the middle of the page, a square of 40 pixels
+                int cx = c.getAbsoluteX() + c.getWidth() / 2 - 20;
+                int cy = c.getAbsoluteY() + c.getHeight() / 2 - 20;
+                Appearance.Inversion inv = new Appearance.Inversion(c);
+                com.codename1.ui.painter.PainterChain.installGlassPane(f, inv);
+                try {
+                    inv.recolourBySoftware(after.getGraphics(), f, cx, cy, 40, 40);
+                } finally {
+                    com.codename1.ui.painter.PainterChain.removeGlassPane(f, inv);
+                }
+                int[] a = after.getRGB();
+                int[] b = before.getRGB();
+                result[1] = new int[] {a[(cy + 20) * w + cx + 20], b[(cy + 20) * w + cx + 20],
+                    a[(cy - 10) * w + cx + 20], b[(cy - 10) * w + cx + 20]};
+            });
+            int pageAfter = result[1][0];
+            int pageBefore = result[1][1];
+            assertTrue(luma(pageBefore) > 200, "the page is light to begin with: " + Integer.toHexString(pageBefore));
+            assertTrue(luma(pageAfter) < 60, "the page inverted: " + Integer.toHexString(pageAfter));
+            assertTrue(result[1][2] == result[1][3], "outside the region unchanged");
+        } finally {
+            Appearance.setInvertEditing(invert);
+        }
+    }
+
+    private static int luma(int argb) {
+        return (((argb >> 16) & 0xff) * 3 + ((argb >> 8) & 0xff) * 6 + (argb & 0xff)) / 10;
+    }
+
     private static boolean far(int a, int b) {
         return Math.abs(((a >> 16) & 0xff) - ((b >> 16) & 0xff)) > 60
                 || Math.abs(((a >> 8) & 0xff) - ((b >> 8) & 0xff)) > 60

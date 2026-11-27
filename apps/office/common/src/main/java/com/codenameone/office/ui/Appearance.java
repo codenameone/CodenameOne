@@ -184,7 +184,7 @@ public final class Appearance {
     }
 
     /// Recolours an editing surface after it painted.
-    private static final class Inversion implements Painter {
+    static final class Inversion implements Painter {
         private final Component editor;
         private final float[] matrix = invertMatrix();
         private boolean painting;
@@ -232,18 +232,21 @@ public final class Appearance {
                 g.colorMatrixRegion(x, y, right - x, bottom - y, matrix, null, 0, 1f);
                 return;
             }
-            // a port that cannot recolour the screen: paint the form again into an
-            // image (in screen coordinates, so the region lands where it is drawn
-            // back; this pane is skipped through `painting`), recolour, draw it
-            int w = right - x;
-            int h = bottom - y;
+            recolourBySoftware(g, c.getComponentForm(), x, y, right - x, bottom - y);
+        }
+
+        /// What a port that cannot recolour the screen (Android) does: paints the
+        /// form again into an image, in screen coordinates so the region lands
+        /// where it is drawn back, recolours the pixels and draws them. This pane
+        /// is skipped through `painting`, so the repaint does not recurse.
+        void recolourBySoftware(Graphics g, Form f, int x, int y, int w, int h) {
             Image img = Image.createImage(w, h, 0xffffffff);
             Graphics ig = img.getGraphics();
             ig.translate(-x, -y);
             ig.setClip(x, y, w, h);
             painting = true;
             try {
-                c.getComponentForm().paintComponent(ig, true);
+                f.paintComponent(ig, true);
             } finally {
                 painting = false;
             }
