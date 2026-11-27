@@ -1,0 +1,308 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// Undo and redo for every change made to a `Workbook`'s cells, rows and columns,
+/// however the change was made: through the `Sheet` methods, a
+/// `com.codename1.ui.table.DataGrid` editing a cell, or a `FormulaBar`.
+///
+/// ```java
+/// WorkbookHistory history = book.getHistory();
+/// sheet.setCellValue("A1", "x");
+/// history.undo(); // A1 is empty again
+/// ```
+///
+/// Each public `Sheet` call is one step unless calls are grouped with
+/// `beginGroup` and `endGroup`. Removing rows or columns is undone exactly,
+/// including the formulas elsewhere that the removal turned into `#REF!`.
+/// Column widths, outline levels and merged regions are not part of a step.
+public final class WorkbookHistory {
+    private static final int CELL = 0;
+    private static final int INSERT_ROWS = 1;
+    private static final int REMOVE_ROWS = 2;
+    private static final int INSERT_COLUMNS = 3;
+    private static final int REMOVE_COLUMNS = 4;
+
+    /// One recorded change: a cell's state before it, or a structural change.
+    private static final class Change {
+        final int kind;
+        final Sheet sheet;
+        final int row;
+        final int col;
+        final int count;
+        final Object value;
+        final String formula;
+        final String format;
+        final List<Change> cells;
+
+        Change(int kind, Sheet sheet, int row, int col, int count, Object value, String formula, String format,
+                List<Change> cells) {
+            this.kind = kind;
+            this.sheet = sheet;
+            this.row = row;
+            this.col = col;
+            this.count = count;
+            this.value = value;
+            this.formula = formula;
+            this.format = format;
+            this.cells = cells;
+        }
+    }
+
+    private final List<List<Change>> undoStack = new ArrayList<List<Change>>();
+    private final List<List<Change>> redoStack = new ArrayList<List<Change>>();
+    private final Set<String> touched = new HashSet<String>();
+    private List<Change> step;
+    private int depth;
+    private int auto;
+    private boolean undoing;
+    private boolean redoing;
+    private int limit = 200;
+
+    WorkbookHistory() {
+    }
+
+    /// Starts a group of changes that undo as one step. Groups nest.
+    public void beginGroup() {
+        if (depth == 0) {
+            step = new ArrayList<Change>();
+            touched.clear();
+        }
+        depth++;
+    }
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+        if (depth == 0) {
+            throw new IllegalStateException("endGroup without beginGroup");
+        }
+        depth--;
+        if (depth == 0) {
+            List<Change> done = step;
+            step = null;
+            push(done);
+        }
+    }
+
+    /// True when there is a step to undo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `undo` would do something
+    public boolean canUndo() {
+        return !undoStack.isEmpty();
+    }
+
+    /// True when there is an undone step to redo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `redo` would do something
+    public boolean canRedo() {
+        return !redoStack.isEmpty();
+    }
+
+    /// Undoes the most recent step.
+    public void undo() {
+        if (undoStack.isEmpty()) {
+            return;
+        }
+        List<Change> s = undoStack.remove(undoStack.size() - 1);
+        undoing = true;
+        try {
+            replay(s);
+        } finally {
+            undoing = false;
+        }
+    }
+
+    /// Redoes the step most recently undone.
+    public void redo() {
+        if (redoStack.isEmpty()) {
+            return;
+        }
+        List<Change> s = redoStack.remove(redoStack.size() - 1);
+        redoing = true;
+        try {
+            replay(s);
+        } finally {
+            redoing = false;
+        }
+    }
+
+    /// Forgets every step, for example after a file is loaded.
+    public void clear() {
+        undoStack.clear();
+        redoStack.clear();
+    }
+
+    /// The largest number of steps kept; 200 by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the new limit, 1 or more
+    public void setLimit(int limit) {
+        this.limit = Math.max(1, limit);
+    }
+
+    private void push(List<Change> s) {
+        if (s.isEmpty()) {
+            return;
+        }
+        if (undoing) {
+            redoStack.add(s);
+            return;
+        }
+        undoStack.add(s);
+        if (undoStack.size() > limit) {
+            undoStack.remove(0);
+        }
+        if (!redoing) {
+            redoStack.clear();
+        }
+    }
+
+    // ---- hooks, called by Sheet before it changes anything
+
+    /// Opens a step for one public call; nested calls join it. Answers whether
+    /// this call opened it and must close it with `leave`.
+    boolean enter() {
+        auto++;
+        if (auto == 1) {
+            beginGroup();
+            return true;
+        }
+        return false;
+    }
+
+    void leave(boolean opened) {
+        if (opened) {
+            auto--;
+            endGroup();
+        }
+    }
+
+    void cell(Sheet s, int row, int col) {
+        if (step == null) {
+            return;
+        }
+        String key = s.getName() + '\t' + row + '\t' + col;
+        if (!touched.add(key)) {
+            return;
+        }
+        step.add(snapshot(s, row, col));
+    }
+
+    private static Change snapshot(Sheet s, int row, int col) {
+        String f = s.getCellFormula(row, col);
+        Object v = f == null ? s.getCellValue(row, col) : null;
+        return new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), null);
+    }
+
+    void structure(Sheet s, boolean rows, int at, int count, boolean insert) {
+        if (step == null || count <= 0 || at < 0) {
+            return;
+        }
+        List<Change> saved = null;
+        if (!insert) {
+            // the removed cells, then every formula elsewhere: a removal can turn a
+            // reference anywhere in the workbook into #REF!. Positions are the ones
+            // before the removal, which are the ones again once undo re-inserts.
+            saved = new ArrayList<Change>();
+            Workbook book = s.getWorkbook();
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                Sheet other = book.getSheet(i);
+                boolean same = other == s; //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                for (int r = 0; r < other.usedRows(); r++) {
+                    for (int c = 0; c < other.usedColumns(); c++) {
+                        boolean inside = same && (rows ? r >= at && r < at + count : c >= at && c < at + count);
+                        if (inside ? other.cell(r, c) != null : other.getCellFormula(r, c) != null) {
+                            saved.add(snapshot(other, r, c));
+                        }
+                    }
+                }
+            }
+        }
+        int kind = rows ? (insert ? INSERT_ROWS : REMOVE_ROWS) : (insert ? INSERT_COLUMNS : REMOVE_COLUMNS);
+        step.add(new Change(kind, s, rows ? at : 0, rows ? 0 : at, count, null, null, null, saved));
+        touched.clear();
+    }
+
+    private void replay(List<Change> s) {
+        beginGroup();
+        try {
+            for (int i = s.size() - 1; i >= 0; i--) {
+                apply(s.get(i));
+            }
+        } finally {
+            endGroup();
+        }
+    }
+
+    private void apply(Change ch) {
+        switch (ch.kind) {
+            case INSERT_ROWS:
+                ch.sheet.removeRows(ch.row, ch.count);
+                break;
+            case INSERT_COLUMNS:
+                ch.sheet.removeColumns(ch.col, ch.count);
+                break;
+            case REMOVE_ROWS:
+                ch.sheet.insertRows(ch.row, ch.count);
+                restoreAll(ch.cells);
+                break;
+            case REMOVE_COLUMNS:
+                ch.sheet.insertColumns(ch.col, ch.count);
+                restoreAll(ch.cells);
+                break;
+            default:
+                restore(ch);
+                break;
+        }
+    }
+
+    private void restoreAll(List<Change> cells) {
+        for (Change c : cells) {
+            String now = c.sheet.getCellFormula(c.row, c.col);
+            if (c.formula == null || !c.formula.equals(now)) {
+                restore(c);
+            }
+        }
+    }
+
+    private static void restore(Change c) {
+        if (c.formula != null) {
+            c.sheet.setCellFormula(c.row, c.col, c.formula);
+        } else {
+            c.sheet.setCellValue(c.row, c.col, c.value);
+        }
+        if (!c.format.equals(c.sheet.getCellFormat(c.row, c.col))) {
+            c.sheet.setCellFormat(c.row, c.col, c.format);
+        }
+    }
+}

@@ -387,8 +387,20 @@ public final class Sheet extends AbstractTableModel {
     /// - `value`: a `Number`, `String`, `Boolean`, `Date` or [CellError]; null empties the
     ///   cell. A `String` is stored as text even when it looks like a number or a formula.
     public void setCellValue(int row, int column, Object value) {
-        store(row, column, value);
-        workbook.cellChanged(this, row, column);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            store(row, column, value);
+            workbook.cellChanged(this, row, column);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
     }
 
     /// Stores a value in a cell named the way a formula names it.
@@ -479,15 +491,27 @@ public final class Sheet extends AbstractTableModel {
     }
 
     private void putFormula(int row, int column, String text, Node node) {
-        Cell c = ensure(row, column);
-        dissolveArray(c);
-        clearFormula(c);
-        c.formula = node;
-        c.formulaText = text;
-        c.state = Cell.DIRTY;
-        formatOfTyped(c, node);
-        workbook.formulaSet(c);
-        workbook.cellChanged(this, row, column);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            Cell c = ensure(row, column);
+            dissolveArray(c);
+            clearFormula(c);
+            c.formula = node;
+            c.formulaText = text;
+            c.state = Cell.DIRTY;
+            formatOfTyped(c, node);
+            workbook.formulaSet(c);
+            workbook.cellChanged(this, row, column);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
     }
 
     /// The text a cell shows: its value in its number format.
@@ -541,11 +565,23 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a format code no file can hold: more than four sections, or a quote, bracket or escape left open
     public void setCellFormat(int row, int column, String format) {
-        CellFormat.check(format);
-        Cell c = ensure(row, column);
-        c.format = workbook.formatId(format);
-        c.autoFormat = false;
-        fire(row, column);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            CellFormat.check(format);
+            Cell c = ensure(row, column);
+            c.format = workbook.formatId(format);
+            c.autoFormat = false;
+            fire(row, column);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
     }
 
     void storeFormat(int row, int col, int format) {
@@ -574,72 +610,84 @@ public final class Sheet extends AbstractTableModel {
 
     /// Reads text as if it had been typed into the cell.
     private void input(int row, int column, String text) {
-        if (text.length() == 0) {
-            setCellValue(row, column, null);
-            return;
-        }
-        if (text.charAt(0) == '\'') {
-            setCellValue(row, column, text.substring(1));
-            return;
-        }
-        Cell typedInto = cell(row, column);
-        if (typedInto != null && !typedInto.autoFormat && workbook.format(typedInto.format).isText()) {
-            // a cell formatted as text keeps what is typed: the zeros of 00123, and a formula
-            // as its text
-            setCellValue(row, column, text);
-            return;
-        }
-        if (text.charAt(0) == '=' && text.length() > 1) {
-            try {
-                String body = text.substring(1);
-                putFormula(row, column, body, FormulaParser.parse(body, false));
-            } catch (FormulaSyntaxException e) {
-                // a spreadsheet refuses the entry; a model has nobody to refuse it to
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            if (text.length() == 0) {
+                setCellValue(row, column, null);
+                return;
+            }
+            if (text.charAt(0) == '\'') {
+                setCellValue(row, column, text.substring(1));
+                return;
+            }
+            Cell typedInto = cell(row, column);
+            if (typedInto != null && !typedInto.autoFormat && workbook.format(typedInto.format).isText()) {
+                // a cell formatted as text keeps what is typed: the zeros of 00123, and a formula
+                // as its text
                 setCellValue(row, column, text);
+                return;
             }
-            return;
-        }
-        String trimmed = text.trim();
-        if ("TRUE".equalsIgnoreCase(trimmed)) {
-            setCellValue(row, column, Boolean.TRUE);
-            return;
-        }
-        if ("FALSE".equalsIgnoreCase(trimmed)) {
-            setCellValue(row, column, Boolean.FALSE);
-            return;
-        }
-        CellError error = CellError.valueOf(trimmed);
-        if (error != null) {
-            setCellValue(row, column, error);
-            return;
-        }
-        Double number = Values.parseNumber(trimmed);
-        // 1E400 reads as a number and is none a cell can hold
-        if (number == null || Double.isInfinite(number.doubleValue()) || Double.isNaN(number.doubleValue())) {
-            setCellValue(row, column, text);
-            return;
-        }
-        double d = number.doubleValue();
-        String format = null;
-        // 1.2E-05 has a dash where a year would end, and is no date
-        boolean date = Values.namedDate(trimmed, new int[1]) >= 0 || trimmed.indexOf('-', 1) == 4
-                && trimmed.indexOf('e') < 0 && trimmed.indexOf('E') < 0;
-        boolean time = trimmed.indexOf(':') >= 0;
-        if (trimmed.endsWith("%")) {
-            format = trimmed.indexOf('.') < 0 ? "0%" : "0.00%";
-        } else if (date || time) {
-            // a time past a day, as 36:30, is shown as hours elapsed, as Excel shows it
-            format = date ? time ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd" : d >= 1 ? "[h]:mm:ss" : "hh:mm:ss";
-            if (date && workbook.isDate1904()) {
-                d -= 1462;
+            if (text.charAt(0) == '=' && text.length() > 1) {
+                try {
+                    String body = text.substring(1);
+                    putFormula(row, column, body, FormulaParser.parse(body, false));
+                } catch (FormulaSyntaxException e) {
+                    // a spreadsheet refuses the entry; a model has nobody to refuse it to
+                    setCellValue(row, column, text);
+                }
+                return;
+            }
+            String trimmed = text.trim();
+            if ("TRUE".equalsIgnoreCase(trimmed)) {
+                setCellValue(row, column, Boolean.TRUE);
+                return;
+            }
+            if ("FALSE".equalsIgnoreCase(trimmed)) {
+                setCellValue(row, column, Boolean.FALSE);
+                return;
+            }
+            CellError error = CellError.valueOf(trimmed);
+            if (error != null) {
+                setCellValue(row, column, error);
+                return;
+            }
+            Double number = Values.parseNumber(trimmed);
+            // 1E400 reads as a number and is none a cell can hold
+            if (number == null || Double.isInfinite(number.doubleValue()) || Double.isNaN(number.doubleValue())) {
+                setCellValue(row, column, text);
+                return;
+            }
+            double d = number.doubleValue();
+            String format = null;
+            // 1.2E-05 has a dash where a year would end, and is no date
+            boolean date = Values.namedDate(trimmed, new int[1]) >= 0 || trimmed.indexOf('-', 1) == 4
+                    && trimmed.indexOf('e') < 0 && trimmed.indexOf('E') < 0;
+            boolean time = trimmed.indexOf(':') >= 0;
+            if (trimmed.endsWith("%")) {
+                format = trimmed.indexOf('.') < 0 ? "0%" : "0.00%";
+            } else if (date || time) {
+                // a time past a day, as 36:30, is shown as hours elapsed, as Excel shows it
+                format = date ? time ? "yyyy-mm-dd hh:mm:ss" : "yyyy-mm-dd" : d >= 1 ? "[h]:mm:ss" : "hh:mm:ss";
+                if (date && workbook.isDate1904()) {
+                    d -= 1462;
+                }
+            }
+            store(row, column, Double.valueOf(d));
+            Cell c = cell(row, column);
+            if (format != null && workbook.format(c.format).isGeneral()) {
+                c.format = workbook.formatId(format);
+            }
+            workbook.cellChanged(this, row, column);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
             }
         }
-        store(row, column, Double.valueOf(d));
-        Cell c = cell(row, column);
-        if (format != null && workbook.format(c.format).isGeneral()) {
-            c.format = workbook.formatId(format);
-        }
-        workbook.cellChanged(this, row, column);
     }
 
     // ------------------------------------------------------------------ the table model
@@ -853,43 +901,55 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a row outside the sheet or a negative count
     public void insertRows(int row, int count) {
-        if (count < 0 || row < 0 || row > Node.MAX_ROW) {
-            throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), true);
+            }
+            if (count < 0 || row < 0 || row > Node.MAX_ROW) {
+                throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
+            }
+            if (count == 0) {
+                return;
+            }
+            dissolveCrossed(true, row, count, true);
+            // no more than reach the edge of the grid, so that no position overflows
+            count = Math.min(count, Node.MAX_ROW + 1 - row);
+            if (row < rows.size()) {
+                if ((long) rows.size() - 1 + count > Node.MAX_ROW) {
+                    // the last row of data would leave the grid, where no reference can reach it
+                    throw new IllegalArgumentException("Inserting " + count + " rows pushes row " + rows.size()
+                            + " past the last row of a sheet, " + (Node.MAX_ROW + 1));
+                }
+                // one move of the rows under the insertion, however many rows go in
+                ArrayList<Cell[]> empty = new ArrayList<Cell[]>(count);
+                for (int i = 0; i < count; i++) {
+                    empty.add(null);
+                }
+                rows.addAll(row, empty);
+            }
+            renumber();
+            shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
+            for (int i = merges.size() - 1; i >= 0; i--) {
+                int[] m = merges.get(i);
+                if (m[0] >= row) {
+                    m[0] += count;
+                }
+                if (m[2] >= row) {
+                    m[2] += count;
+                }
+                if (m[2] > Node.MAX_ROW) {
+                    merges.remove(i);
+                }
+            }
+            workbook.restructured(this, true, row, count);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
         }
-        if (count == 0) {
-            return;
-        }
-        dissolveCrossed(true, row, count, true);
-        // no more than reach the edge of the grid, so that no position overflows
-        count = Math.min(count, Node.MAX_ROW + 1 - row);
-        if (row < rows.size()) {
-            if ((long) rows.size() - 1 + count > Node.MAX_ROW) {
-                // the last row of data would leave the grid, where no reference can reach it
-                throw new IllegalArgumentException("Inserting " + count + " rows pushes row " + rows.size()
-                        + " past the last row of a sheet, " + (Node.MAX_ROW + 1));
-            }
-            // one move of the rows under the insertion, however many rows go in
-            ArrayList<Cell[]> empty = new ArrayList<Cell[]>(count);
-            for (int i = 0; i < count; i++) {
-                empty.add(null);
-            }
-            rows.addAll(row, empty);
-        }
-        renumber();
-        shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
-        for (int i = merges.size() - 1; i >= 0; i--) {
-            int[] m = merges.get(i);
-            if (m[0] >= row) {
-                m[0] += count;
-            }
-            if (m[2] >= row) {
-                m[2] += count;
-            }
-            if (m[2] > Node.MAX_ROW) {
-                merges.remove(i);
-            }
-        }
-        workbook.restructured(this, true, row, count);
     }
 
     /// Removes rows. A formula that referred to a removed cell evaluates to `#REF!`; a range
@@ -905,30 +965,42 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a row outside the sheet or a negative count
     public void removeRows(int row, int count) {
-        if (count < 0 || row < 0 || row > Node.MAX_ROW) {
-            throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
-        }
-        if (count == 0) {
-            return;
-        }
-        dissolveCrossed(true, row, count, false);
-        // no more than reach the edge of the grid, so that no position overflows
-        count = Math.min(count, Node.MAX_ROW + 1 - row);
-        for (int i = 0; i < count && row < rows.size(); i++) {
-            orphan(rows.remove(row));
-        }
-        renumber();
-        shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
-        for (int i = merges.size() - 1; i >= 0; i--) {
-            int[] m = merges.get(i);
-            if (m[0] >= row && m[2] < row + count) {
-                merges.remove(i);
-                continue;
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), false);
             }
-            m[0] = m[0] >= row + count ? m[0] - count : Math.min(m[0], row);
-            m[2] = m[2] >= row + count ? m[2] - count : Math.min(m[2], row - 1);
+            if (count < 0 || row < 0 || row > Node.MAX_ROW) {
+                throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
+            }
+            if (count == 0) {
+                return;
+            }
+            dissolveCrossed(true, row, count, false);
+            // no more than reach the edge of the grid, so that no position overflows
+            count = Math.min(count, Node.MAX_ROW + 1 - row);
+            for (int i = 0; i < count && row < rows.size(); i++) {
+                orphan(rows.remove(row));
+            }
+            renumber();
+            shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
+            for (int i = merges.size() - 1; i >= 0; i--) {
+                int[] m = merges.get(i);
+                if (m[0] >= row && m[2] < row + count) {
+                    merges.remove(i);
+                    continue;
+                }
+                m[0] = m[0] >= row + count ? m[0] - count : Math.min(m[0], row);
+                m[2] = m[2] >= row + count ? m[2] - count : Math.min(m[2], row - 1);
+            }
+            workbook.restructured(this, true, row, -count);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
         }
-        workbook.restructured(this, true, row, -count);
     }
 
     /// Inserts empty columns. Formulas follow the cells that move.
@@ -943,47 +1015,59 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a column outside the sheet or a negative count
     public void insertColumns(int column, int count) {
-        if (count < 0 || column < 0 || column > Node.MAX_COL) {
-            throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
-        }
-        if (count == 0) {
-            return;
-        }
-        dissolveCrossed(false, column, count, true);
-        // no more than reach the edge of the grid, so that no position overflows
-        count = Math.min(count, Node.MAX_COL + 1 - column);
-        if (column < usedColumns && (long) usedColumns - 1 + count > Node.MAX_COL) {
-            throw new IllegalArgumentException("Inserting " + count + " columns pushes column " + usedColumns
-                    + " past the last column of a sheet, " + (Node.MAX_COL + 1));
-        }
-        for (int r = 0; r < rows.size(); r++) {
-            Cell[] cells = rows.get(r);
-            if (cells == null || cells.length <= column) {
-                continue;
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), true);
             }
-            Cell[] grown = new Cell[cells.length + count];
-            System.arraycopy(cells, 0, grown, 0, column);
-            System.arraycopy(cells, column, grown, column + count, cells.length - column);
-            rows.set(r, grown);
-        }
-        if (column < usedColumns) {
-            usedColumns += count;
-        }
-        renumber();
-        shiftKeys(columnWidths, column, count, Node.MAX_COL);
-        for (int i = merges.size() - 1; i >= 0; i--) {
-            int[] m = merges.get(i);
-            if (m[1] >= column) {
-                m[1] += count;
+            if (count < 0 || column < 0 || column > Node.MAX_COL) {
+                throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
             }
-            if (m[3] >= column) {
-                m[3] += count;
+            if (count == 0) {
+                return;
             }
-            if (m[3] > Node.MAX_COL) {
-                merges.remove(i);
+            dissolveCrossed(false, column, count, true);
+            // no more than reach the edge of the grid, so that no position overflows
+            count = Math.min(count, Node.MAX_COL + 1 - column);
+            if (column < usedColumns && (long) usedColumns - 1 + count > Node.MAX_COL) {
+                throw new IllegalArgumentException("Inserting " + count + " columns pushes column " + usedColumns
+                        + " past the last column of a sheet, " + (Node.MAX_COL + 1));
+            }
+            for (int r = 0; r < rows.size(); r++) {
+                Cell[] cells = rows.get(r);
+                if (cells == null || cells.length <= column) {
+                    continue;
+                }
+                Cell[] grown = new Cell[cells.length + count];
+                System.arraycopy(cells, 0, grown, 0, column);
+                System.arraycopy(cells, column, grown, column + count, cells.length - column);
+                rows.set(r, grown);
+            }
+            if (column < usedColumns) {
+                usedColumns += count;
+            }
+            renumber();
+            shiftKeys(columnWidths, column, count, Node.MAX_COL);
+            for (int i = merges.size() - 1; i >= 0; i--) {
+                int[] m = merges.get(i);
+                if (m[1] >= column) {
+                    m[1] += count;
+                }
+                if (m[3] >= column) {
+                    m[3] += count;
+                }
+                if (m[3] > Node.MAX_COL) {
+                    merges.remove(i);
+                }
+            }
+            workbook.restructured(this, false, column, count);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
             }
         }
-        workbook.restructured(this, false, column, count);
     }
 
     /// Removes columns. A formula that referred to a removed cell evaluates to `#REF!`.
@@ -998,44 +1082,56 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a column outside the sheet or a negative count
     public void removeColumns(int column, int count) {
-        if (count < 0 || column < 0 || column > Node.MAX_COL) {
-            throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
-        }
-        if (count == 0) {
-            return;
-        }
-        dissolveCrossed(false, column, count, false);
-        // no more than reach the edge of the grid, so that no position overflows
-        count = Math.min(count, Node.MAX_COL + 1 - column);
-        // the cells go only as far as the data, but references move by the whole count
-        int n = Math.max(0, Math.min(count, usedColumns - column));
-        for (int r = 0; r < rows.size(); r++) {
-            Cell[] cells = rows.get(r);
-            if (cells == null || cells.length <= column) {
-                continue;
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), false);
             }
-            int end = Math.min(cells.length, column + n);
-            Cell[] removed = new Cell[end - column];
-            System.arraycopy(cells, column, removed, 0, removed.length);
-            orphan(removed);
-            Cell[] shrunk = new Cell[cells.length - removed.length];
-            System.arraycopy(cells, 0, shrunk, 0, column);
-            System.arraycopy(cells, end, shrunk, column, cells.length - end);
-            rows.set(r, shrunk);
-        }
-        usedColumns -= n;
-        renumber();
-        shiftKeys(columnWidths, column, -count, Node.MAX_COL);
-        for (int i = merges.size() - 1; i >= 0; i--) {
-            int[] m = merges.get(i);
-            if (m[1] >= column && m[3] < column + count) {
-                merges.remove(i);
-                continue;
+            if (count < 0 || column < 0 || column > Node.MAX_COL) {
+                throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
             }
-            m[1] = m[1] >= column + count ? m[1] - count : Math.min(m[1], column);
-            m[3] = m[3] >= column + count ? m[3] - count : Math.min(m[3], column - 1);
+            if (count == 0) {
+                return;
+            }
+            dissolveCrossed(false, column, count, false);
+            // no more than reach the edge of the grid, so that no position overflows
+            count = Math.min(count, Node.MAX_COL + 1 - column);
+            // the cells go only as far as the data, but references move by the whole count
+            int n = Math.max(0, Math.min(count, usedColumns - column));
+            for (int r = 0; r < rows.size(); r++) {
+                Cell[] cells = rows.get(r);
+                if (cells == null || cells.length <= column) {
+                    continue;
+                }
+                int end = Math.min(cells.length, column + n);
+                Cell[] removed = new Cell[end - column];
+                System.arraycopy(cells, column, removed, 0, removed.length);
+                orphan(removed);
+                Cell[] shrunk = new Cell[cells.length - removed.length];
+                System.arraycopy(cells, 0, shrunk, 0, column);
+                System.arraycopy(cells, end, shrunk, column, cells.length - end);
+                rows.set(r, shrunk);
+            }
+            usedColumns -= n;
+            renumber();
+            shiftKeys(columnWidths, column, -count, Node.MAX_COL);
+            for (int i = merges.size() - 1; i >= 0; i--) {
+                int[] m = merges.get(i);
+                if (m[1] >= column && m[3] < column + count) {
+                    merges.remove(i);
+                    continue;
+                }
+                m[1] = m[1] >= column + count ? m[1] - count : Math.min(m[1], column);
+                m[3] = m[3] >= column + count ? m[3] - count : Math.min(m[3], column - 1);
+            }
+            workbook.restructured(this, false, column, -count);
+    
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
         }
-        workbook.restructured(this, false, column, -count);
     }
 
     private static void orphan(Cell[] cells) {

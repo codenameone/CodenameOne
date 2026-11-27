@@ -155,6 +155,7 @@ public final class Workbook {
     private static final int POINT_LIMIT = 64;
 
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
+    WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();
     private final HashMap<String, Node> nameNodes = new HashMap<String, Node>();
     private final HashMap<String, String> nameFormulas = new HashMap<String, String>();
@@ -524,6 +525,19 @@ public final class Workbook {
     }
 
     // ------------------------------------------------------------------ sheets
+
+    /// The workbook's undo history, switched on by the first call. Until then no
+    /// change is recorded and editing costs nothing extra.
+    ///
+    /// #### Returns
+    ///
+    /// the history
+    public WorkbookHistory getHistory() {
+        if (history == null) {
+            history = new WorkbookHistory();
+        }
+        return history;
+    }
 
     /// Adds an empty sheet after the others.
     ///

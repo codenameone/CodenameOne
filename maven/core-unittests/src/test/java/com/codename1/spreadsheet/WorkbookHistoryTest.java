@@ -1,0 +1,114 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Every kind of sheet change undoes and redoes exactly.
+class WorkbookHistoryTest {
+    @Test
+    void cellValueFormulaAndFormatUndoAndRedo() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        s.setCellValue("A1", Double.valueOf(2));
+        s.setCellFormula("B1", "=A1*3");
+        s.setCellFormat(0, 1, "0.00");
+        assertEquals("6.00", s.getCellText(0, 1));
+        h.undo();
+        assertEquals("General", s.getCellFormat(0, 1));
+        h.undo();
+        assertNull(s.getCellFormula(0, 1));
+        assertNull(s.getCellValue(0, 1));
+        h.undo();
+        assertNull(s.getCellValue(0, 0));
+        assertFalse(h.canUndo());
+        h.redo();
+        h.redo();
+        h.redo();
+        assertEquals("6.00", s.getCellText(0, 1));
+        assertFalse(h.canRedo());
+    }
+
+    @Test
+    void typedInputThroughTheTableModelIsOneStep() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.setValueAt(0, 0, "42");
+        s.setValueAt(1, 0, "=A1+1");
+        WorkbookHistory h = book.getHistory();
+        s.setValueAt(0, 0, "7");
+        assertEquals(Double.valueOf(8), s.getCellValue(1, 0));
+        h.undo();
+        assertEquals(Double.valueOf(42), s.getCellValue(0, 0));
+        assertEquals(Double.valueOf(43), s.getCellValue(1, 0));
+    }
+
+    @Test
+    void removingRowsUndoesIncludingRefErrorsElsewhere() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        Sheet t = book.addSheet("T");
+        s.setCellValue("A1", Double.valueOf(1));
+        s.setCellValue("A2", Double.valueOf(2));
+        s.setCellValue("A3", Double.valueOf(3));
+        s.setCellFormula("B3", "=A2*10");
+        t.setCellFormula("A1", "=S!A2+S!A3");
+        WorkbookHistory h = book.getHistory();
+        s.removeRows(1, 1);
+        assertEquals(Double.valueOf(3), s.getCellValue(1, 0));
+        assertTrue(t.getCellFormula(0, 0).contains("#REF!"), t.getCellFormula(0, 0));
+        h.undo();
+        assertEquals(Double.valueOf(2), s.getCellValue(1, 0));
+        assertEquals("=A2*10", s.getCellFormula(2, 1));
+        assertEquals("=S!A2+S!A3", t.getCellFormula(0, 0));
+        assertEquals(Double.valueOf(5), t.getCellValue(0, 0));
+        h.redo();
+        assertEquals(Double.valueOf(3), s.getCellValue(1, 0));
+        h.undo();
+        assertEquals(Double.valueOf(20), s.getCellValue(2, 1));
+    }
+
+    @Test
+    void insertedColumnsAndGroupsUndoAsOneStep() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.setCellValue("A1", "a");
+        s.setCellValue("B1", "b");
+        WorkbookHistory h = book.getHistory();
+        h.beginGroup();
+        s.insertColumns(1, 2);
+        s.setCellValue("B1", "new");
+        h.endGroup();
+        assertEquals("b", s.getCellValue("D1"));
+        h.undo();
+        assertEquals("b", s.getCellValue("B1"));
+        assertNull(s.getCellValue("D1"));
+        assertFalse(h.canUndo());
+    }
+}
