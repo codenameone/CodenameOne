@@ -22,16 +22,22 @@
  */
 package com.codenameone.office.ui;
 
+import com.codename1.art.ArtView;
 import com.codename1.io.Preferences;
+import com.codename1.presentation.SlideView;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.Painter;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.painter.PainterChain;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.table.DataGrid;
+import com.codename1.wordprocessing.DocumentView;
 
 /// The look: light, dark or the system's, and inverted editing, which shows the page,
 /// sheet, slide or canvas being edited with its colours inverted and hues kept, so a
@@ -46,6 +52,7 @@ public final class Appearance {
 
     private static final String MODE_KEY = "office.appearance";
     private static final String INVERT_KEY = "office.invertEditing";
+    private static final String PRE_INVERTED = "office.preInverted";
     private static final String INVERSION = "office.inversion";
 
     /// invert(1) followed by hue-rotate(180deg), as a CSS filter matrix: each row is
@@ -138,6 +145,16 @@ public final class Appearance {
     /// inside the area being repainted. A style's `filterColorMatrix` would not
     /// do: nothing paints with it.
     ///
+    /// Only the content is meant to change: the page, the slide, the drawing.
+    /// Only the views showing them are recoloured, never toolbars or panels. A
+    /// view's own themed colours (the desk around a page) already follow the
+    /// theme, so each is set beforehand to the colour the inversion maps back
+    /// onto it. The matrix
+    /// is its own inverse up to rounding, so that colour is the matrix applied
+    /// once. What a component paints without a style -- a page, a slide, the
+    /// shapes of a drawing, and images on them -- is what comes out inverted. A
+    /// sheet is left alone: its grid is all theme, and already dark in dark mode.
+    ///
     /// #### Parameters
     ///
     /// - `editor`: the surface
@@ -150,8 +167,14 @@ public final class Appearance {
         if (old instanceof Inversion) {
             PainterChain.removeGlassPane(f, (Inversion) old);
             f.putClientProperty(INVERSION, null);
+            // the theme's own colours back on everything the inversion recoloured
+            editor.refreshTheme(false);
+            clearMarks(editor);
         }
-        if (isInvertEditing()) {
+        // a sheet's grid paints from themed UIIDs only, so it already follows the
+        // theme: dark in dark mode. Inverting it would undo that, so sheets are
+        // left as they are.
+        if (isInvertEditing() && !holdsGrid(editor)) {
             // a chain, since collaborators' carets paint the same glass pane
             Inversion inversion = new Inversion(editor);
             PainterChain.installGlassPane(f, inversion);
@@ -175,10 +198,33 @@ public final class Appearance {
             if (painting || !editor.isVisible() || editor.getComponentForm() == null) {
                 return;
             }
-            int x = Math.max(editor.getAbsoluteX(), g.getClipX());
-            int y = Math.max(editor.getAbsoluteY(), g.getClipY());
-            int right = Math.min(editor.getAbsoluteX() + editor.getWidth(), g.getClipX() + g.getClipWidth());
-            int bottom = Math.min(editor.getAbsoluteY() + editor.getHeight(), g.getClipY() + g.getClipHeight());
+            // components the surface added since the last paint (a selection's
+            // inspector rows) are themed too; marked ones are skipped, so this
+            // settles after one pass
+            preInvertContent(editor, matrix);
+            invertContent(editor, g);
+        }
+
+        /// Recolours the content views under `c`: the page, slide and drawing
+        /// views. Toolbars and panels are left out, since their icons are images
+        /// with the theme's colour already in them.
+        private void invertContent(Component c, Graphics g) {
+            if (isContent(c)) {
+                invertRegion(c, g);
+                return;
+            }
+            if (c instanceof Container) {
+                for (Component k : (Container) c) {
+                    invertContent(k, g);
+                }
+            }
+        }
+
+        private void invertRegion(Component c, Graphics g) {
+            int x = Math.max(c.getAbsoluteX(), g.getClipX());
+            int y = Math.max(c.getAbsoluteY(), g.getClipY());
+            int right = Math.min(c.getAbsoluteX() + c.getWidth(), g.getClipX() + g.getClipWidth());
+            int bottom = Math.min(c.getAbsoluteY() + c.getHeight(), g.getClipY() + g.getClipHeight());
             if (right <= x || bottom <= y) {
                 return;
             }
@@ -186,37 +232,104 @@ public final class Appearance {
                 g.colorMatrixRegion(x, y, right - x, bottom - y, matrix, null, 0, 1f);
                 return;
             }
-            // a port that cannot recolour the screen: paint the surface again into an
-            // image, recolour its pixels and draw them over it
+            // a port that cannot recolour the screen: paint the form again into an
+            // image (in screen coordinates, so the region lands where it is drawn
+            // back; this pane is skipped through `painting`), recolour, draw it
             int w = right - x;
             int h = bottom - y;
             Image img = Image.createImage(w, h, 0xffffffff);
             Graphics ig = img.getGraphics();
             ig.translate(-x, -y);
+            ig.setClip(x, y, w, h);
             painting = true;
             try {
-                editor.paintComponent(ig, true);
+                c.getComponentForm().paintComponent(ig, true);
             } finally {
                 painting = false;
             }
             int[] px = img.getRGB();
-            for (int i = 0; i < px.length; i++) {
-                px[i] = recolour(px[i]);
-            }
+            recolour(px, matrix);
             g.drawImage(Image.createImage(px, w, h), x, y);
         }
+    }
 
-        private int recolour(int argb) {
-            float r = ((argb >> 16) & 0xff) / 255f;
-            float gr = ((argb >> 8) & 0xff) / 255f;
-            float b = (argb & 0xff) / 255f;
-            return (argb & 0xff000000) | channel(0, r, gr, b) << 16 | channel(4, r, gr, b) << 8 | channel(8, r, gr, b);
+    static boolean isContent(Component c) {
+        return c instanceof DocumentView || c instanceof SlideView || c instanceof ArtView;
+    }
+
+    /// Recolours ARGB pixels in place with a 12-float matrix; alpha is kept.
+    static void recolour(int[] px, float[] m) {
+        for (int i = 0; i < px.length; i++) {
+            px[i] = recolour(px[i], m);
         }
+    }
 
-        private int channel(int row, float r, float g, float b) {
-            float v = matrix[row] * r + matrix[row + 1] * g + matrix[row + 2] * b + matrix[row + 3];
-            int c = (int) (v * 255f + 0.5f);
-            return c < 0 ? 0 : c > 255 ? 255 : c;
+    static int recolour(int argb, float[] m) {
+        float r = ((argb >> 16) & 0xff) / 255f;
+        float g = ((argb >> 8) & 0xff) / 255f;
+        float b = (argb & 0xff) / 255f;
+        return (argb & 0xff000000) | channel(m, 0, r, g, b) << 16 | channel(m, 4, r, g, b) << 8
+                | channel(m, 8, r, g, b);
+    }
+
+    private static int channel(float[] m, int row, float r, float g, float b) {
+        float v = m[row] * r + m[row + 1] * g + m[row + 2] * b + m[row + 3];
+        int c = (int) (v * 255f + 0.5f);
+        return c < 0 ? 0 : c > 255 ? 255 : c;
+    }
+
+    private static void preInvertContent(Component c, float[] m) {
+        if (isContent(c)) {
+            preInvert(c, m);
+        } else if (c instanceof Container) {
+            for (Component k : (Container) c) {
+                preInvertContent(k, m);
+            }
+        }
+    }
+
+    /// Sets every themed colour under `c` to what the inversion maps back onto
+    /// it, once per component.
+    static void preInvert(Component c, float[] m) {
+        if (c.getClientProperty(PRE_INVERTED) == null) {
+            c.putClientProperty(PRE_INVERTED, Boolean.TRUE);
+            preInvert(c.getUnselectedStyle(), m);
+            preInvert(c.getSelectedStyle(), m);
+            preInvert(c.getPressedStyle(), m);
+            preInvert(c.getDisabledStyle(), m);
+        }
+        if (c instanceof Container) {
+            for (Component k : (Container) c) {
+                preInvert(k, m);
+            }
+        }
+    }
+
+    private static void preInvert(Style st, float[] m) {
+        st.setFgColor(recolour(0xff000000 | st.getFgColor(), m) & 0xffffff);
+        st.setBgColor(recolour(0xff000000 | st.getBgColor(), m) & 0xffffff);
+    }
+
+    private static boolean holdsGrid(Component c) {
+        if (c instanceof DataGrid) {
+            return true;
+        }
+        if (c instanceof Container) {
+            for (Component k : (Container) c) {
+                if (holdsGrid(k)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void clearMarks(Component c) {
+        c.putClientProperty(PRE_INVERTED, null);
+        if (c instanceof Container) {
+            for (Component k : (Container) c) {
+                clearMarks(k);
+            }
         }
     }
 }

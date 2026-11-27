@@ -38,6 +38,7 @@ import com.codename1.ui.editor.WordCharacters;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.util.EventDispatcher;
+import com.codename1.ui.plaf.UIManager;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -666,8 +667,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             DocumentModel.collectIds(model.getDocument().blocks, paintOrder);
         }
         if (!chromeless) {
-            // null when the platform cannot tell
-            g.setColor(Boolean.TRUE.equals(Display.getInstance().isDarkMode()) ? DESK_DARK : DESK);
+            // the theme's when it styles this UIID, dark mode included; otherwise the
+            // platform's dark setting (null when the platform cannot tell)
+            if (UIManager.getInstance().isThemeStyleDefined(getUIID())) {
+                g.setColor(getStyle().getBgColor());
+            } else {
+                g.setColor(Boolean.TRUE.equals(Display.getInstance().isDarkMode()) ? DESK_DARK : DESK);
+            }
             // the whole viewport, not just the pages' extent: a short document leaves the rest of
             // it otherwise showing whatever is behind the view
             g.fillRect(x, y, Math.max(getContentWidth(), getOffsetX() + getWidth()),

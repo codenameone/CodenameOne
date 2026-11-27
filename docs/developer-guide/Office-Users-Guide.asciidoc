@@ -55,4 +55,4 @@ A function defined this way can be used in any cell formula of the sheet. *Recor
 
 === Appearance
 
-The app follows the system's light or dark setting. *Inverted editing* shows the page itself in dark colors while you edit, without changing the file: what you print or export keeps its own colors.
+The app follows the system's light or dark setting. *Inverted editing* shows the page itself in dark colors while you edit, without changing the file: what you print or export keeps its own colors. Sheets follow the light or dark setting instead, since their grid has no page color of its own.

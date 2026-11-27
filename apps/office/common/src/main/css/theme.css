@@ -78,7 +78,7 @@ FormulaBarFx {
    and an unstyled component paints an opaque white box, dark mode or not. The
    canvases' background is the desk around the slide or drawing, which keeps its
    own colours. */
-SlideView, ArtEditor, SlideViewCanvas, ArtView {
+SlideView, ArtEditor, SlideViewCanvas, ArtView, DocumentView {
     background-color: #e5e7eb;
     padding: 0;
     margin: 0;
@@ -121,7 +121,7 @@ ArtEditorLayerSelected {
 }
 
 @media (prefers-color-scheme: dark) {
-    SlideView, ArtEditor, SlideViewCanvas, ArtView {
+    SlideView, ArtEditor, SlideViewCanvas, ArtView, DocumentView {
         background-color: #15171b;
     }
 
