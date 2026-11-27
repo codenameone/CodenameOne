@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+/// Collaborative editing: data that several people change at once, online or
+/// offline, and that ends up the same for everyone.
+///
+/// A `CollabDocument` holds named `SharedText`, `SharedList` and `SharedMap`
+/// objects. These are conflict-free replicated data types: every replica applies
+/// its own edits immediately and exchanges them as `Op`s, and replicas that have
+/// received the same operations hold the same content in whatever order the
+/// operations arrived. No server has to order or merge anything, so the same
+/// code works peer to peer, through a relay server, or offline with a sync on
+/// reconnect. `OpCodec` turns operations into text for any transport and for
+/// storage.
+///
+/// Undo is per replica: `CollabDocument.undo` reverts this replica's own last
+/// step and leaves what others did since.
+package com.codename1.collab;

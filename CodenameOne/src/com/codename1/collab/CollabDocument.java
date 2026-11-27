@@ -1,0 +1,677 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.collab;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// A set of named shared objects that several replicas edit at the same time and
+/// that converge without a server deciding anything.
+///
+/// Every replica holds its own `CollabDocument`. A local edit through one of its
+/// objects applies at once and produces an `Op`, delivered to
+/// `CollabListener.localOperation`; whatever transport the application uses
+/// carries it to the other replicas, which pass it to `receive`. Operations may
+/// arrive late, twice, or before the operations they depend on: a duplicate is
+/// ignored and an early one waits until it can apply. Once two replicas have
+/// received the same operations they hold the same content, whatever order the
+/// operations came in.
+///
+/// That is what makes editing offline work: a replica with no connection keeps
+/// editing, and its operations are exchanged when it reconnects (`opsSince`).
+///
+/// ```java
+/// CollabDocument doc = new CollabDocument(deviceId);
+/// SharedText body = doc.getText("body");
+/// doc.addListener(new CollabAdapter() {
+///     public void localOperation(Op op) {
+///         connection.send(OpCodec.encode(op));
+///     }
+/// });
+/// body.insert(0, "Hello");
+/// ```
+///
+/// The class is not thread safe. Use it on the EDT and marshal network callbacks
+/// there.
+///
+/// #### Delivery
+///
+/// Each operation carries its replica's sequence number (`Op.getSeq`), and a
+/// replica applies another replica's operations in that order, holding back any
+/// that arrive early. The version vector (`getVersion`) is therefore exact: it
+/// never claims an operation that is only waiting. Transports may reorder,
+/// duplicate and batch freely.
+public final class CollabDocument {
+    private final String replica;
+    private long clock;
+    private final Map<String, SharedObject> objects = new HashMap<String, SharedObject>();
+    private final Map<String, OpId> creators = new HashMap<String, OpId>();
+    private final List<Op> log = new ArrayList<Op>();
+    private final Set<OpId> seen = new HashSet<OpId>();
+    private final Map<String, Long> version = new HashMap<String, Long>();
+    private final List<Op> pending = new ArrayList<Op>();
+    private final List<CollabListener> listeners = new ArrayList<CollabListener>();
+    private final List<List<Edit>> undoStack = new ArrayList<List<Edit>>();
+    private final List<List<Edit>> redoStack = new ArrayList<List<Edit>>();
+    private List<Edit> group;
+    private int groupDepth;
+    private boolean remote;
+    private boolean undoing;
+    private boolean redoing;
+    private int undoLimit = 200;
+    private SharedText runObject;
+    private boolean runInsert;
+    private int runIndex;
+    private final StringBuilder run = new StringBuilder(); //NOPMD AvoidStringBufferField - reused for every text run, cleared on flush
+    private boolean runRemote;
+    private boolean batch;
+
+    /// Creates an empty document for one replica.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: an id no other replica of this document uses, such as a
+    ///   random id generated on first launch plus a session counter; see
+    ///   `OpId.isValidReplica` for the characters it may not contain
+    public CollabDocument(String replica) {
+        if (!OpId.isValidReplica(replica)) {
+            throw new IllegalArgumentException("Bad replica id: " + replica);
+        }
+        this.replica = replica;
+    }
+
+    /// This replica's id.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getReplica() {
+        return replica;
+    }
+
+    /// Adds a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addListener(CollabListener l) {
+        listeners.add(l);
+    }
+
+    /// Removes a listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeListener(CollabListener l) {
+        listeners.remove(l);
+    }
+
+    /// The text called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedText getText(String name) {
+        SharedObject o = objects.get(name);
+        if (o == null) {
+            o = create(name, "text");
+        }
+        if (!(o instanceof SharedText)) {
+            throw new IllegalStateException(name + " is a " + o.kind());
+        }
+        return (SharedText) o;
+    }
+
+    /// The list called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the list
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedList getList(String name) {
+        SharedObject o = objects.get(name);
+        if (o == null) {
+            o = create(name, "list");
+        }
+        if (!(o instanceof SharedList)) {
+            throw new IllegalStateException(name + " is a " + o.kind());
+        }
+        return (SharedList) o;
+    }
+
+    /// The map called `name`, created when there is none yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the object's name
+    ///
+    /// #### Returns
+    ///
+    /// the map
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalStateException`: when `name` is an object of another kind
+    public SharedMap getMap(String name) {
+        SharedObject o = objects.get(name);
+        if (o == null) {
+            o = create(name, "map");
+        }
+        if (!(o instanceof SharedMap)) {
+            throw new IllegalStateException(name + " is a " + o.kind());
+        }
+        return (SharedMap) o;
+    }
+
+    /// True when an object of this name exists.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// whether it exists
+    public boolean has(String name) {
+        return objects.containsKey(name);
+    }
+
+    /// The names of every object, in no particular order.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the names
+    public List<String> getNames() {
+        return new ArrayList<String>(objects.keySet());
+    }
+
+    private SharedObject create(String name, String kind) {
+        issue(name, Op.CREATE, null, null, kind);
+        return objects.get(name);
+    }
+
+    private static SharedObject instantiate(CollabDocument doc, String name, String kind) {
+        if ("text".equals(kind)) {
+            return new SharedText(doc, name);
+        }
+        if ("list".equals(kind)) {
+            return new SharedList(doc, name);
+        }
+        if ("map".equals(kind)) {
+            return new SharedMap(doc, name);
+        }
+        return null;
+    }
+
+    // ---- local edits
+
+    Op issue(String target, int kind, OpId ref, String key, String value) {
+        Op op = new Op(new OpId(replica, ++clock), seqOf(replica) + 1, target, kind, ref, key, value);
+        Edit inverse = null;
+        if (kind != Op.CREATE) {
+            inverse = objects.get(target).inverse(op);
+        }
+        integrate(op);
+        if (inverse != null) {
+            recordUndo(inverse);
+        }
+        for (CollabListener l : listeners) {
+            l.localOperation(op);
+        }
+        if (groupDepth == 0) {
+            flushRun();
+        }
+        return op;
+    }
+
+    private void recordUndo(Edit inverse) {
+        if (group != null) {
+            group.add(inverse);
+            return;
+        }
+        List<Edit> single = new ArrayList<Edit>(1);
+        single.add(inverse);
+        pushHistory(single);
+    }
+
+    private void pushHistory(List<Edit> edits) {
+        if (edits.isEmpty()) {
+            return;
+        }
+        if (undoing) {
+            redoStack.add(edits);
+            return;
+        }
+        undoStack.add(edits);
+        if (undoStack.size() > undoLimit) {
+            undoStack.remove(0);
+        }
+        if (!redoing) {
+            redoStack.clear();
+        }
+    }
+
+    /// Starts a group of local edits that undo and redo as one step. Groups nest;
+    /// only the outermost `endGroup` closes the step.
+    public void beginGroup() {
+        beginGroupInternal();
+    }
+
+    /// Ends a group started by `beginGroup`.
+    public void endGroup() {
+        endGroupInternal();
+    }
+
+    void beginGroupInternal() {
+        if (groupDepth == 0) {
+            group = new ArrayList<Edit>();
+        }
+        groupDepth++;
+    }
+
+    void endGroupInternal() {
+        if (groupDepth == 0) {
+            throw new IllegalStateException("endGroup without beginGroup");
+        }
+        groupDepth--;
+        if (groupDepth == 0) {
+            List<Edit> done = group;
+            group = null;
+            pushHistory(done);
+            flushRun();
+        }
+    }
+
+    /// True when there is a local step to undo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `undo` would do something
+    public boolean canUndo() {
+        return !undoStack.isEmpty();
+    }
+
+    /// True when there is an undone step to redo.
+    ///
+    /// #### Returns
+    ///
+    /// whether `redo` would do something
+    public boolean canRedo() {
+        return !redoStack.isEmpty();
+    }
+
+    /// Undoes this replica's most recent step. Only local edits are undone; what
+    /// other replicas did since stays. The undo is itself a set of new
+    /// operations, sent to the other replicas like any edit.
+    public void undo() {
+        if (undoStack.isEmpty()) {
+            return;
+        }
+        List<Edit> step = undoStack.remove(undoStack.size() - 1);
+        undoing = true;
+        try {
+            replay(step);
+        } finally {
+            undoing = false;
+        }
+    }
+
+    /// Redoes the step most recently undone.
+    public void redo() {
+        if (redoStack.isEmpty()) {
+            return;
+        }
+        List<Edit> step = redoStack.remove(redoStack.size() - 1);
+        redoing = true;
+        try {
+            replay(step);
+        } finally {
+            redoing = false;
+        }
+    }
+
+    private void replay(List<Edit> step) {
+        beginGroupInternal();
+        try {
+            for (int i = step.size() - 1; i >= 0; i--) {
+                Edit e = step.get(i);
+                if (e.kind == Op.DELETE) {
+                    SharedObject o = objects.get(e.target);
+                    if (o instanceof SharedSequence) {
+                        Rga.Node n = ((SharedSequence) o).rga.node(e.ref);
+                        if (n == null || n.deleted) {
+                            continue;
+                        }
+                    }
+                }
+                if (e.expect != null) {
+                    SharedObject o = objects.get(e.target);
+                    if (!(o instanceof SharedMap) || !e.expect.equals(((SharedMap) o).stampOf(e.key))) {
+                        continue;
+                    }
+                }
+                issue(e.target, e.kind, e.ref, e.key, e.value);
+            }
+        } finally {
+            endGroupInternal();
+        }
+    }
+
+    /// The largest number of steps `undo` remembers; 200 by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `limit`: the new limit, 1 or more
+    public void setUndoLimit(int limit) {
+        undoLimit = Math.max(1, limit);
+    }
+
+    /// Forgets every undo and redo step, for example after loading a document.
+    public void clearHistory() {
+        undoStack.clear();
+        redoStack.clear();
+    }
+
+    // ---- remote edits
+
+    /// Applies an operation from another replica (or a stored one). Duplicates
+    /// are ignored; an operation whose dependencies have not arrived waits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `op`: the operation
+    public void receive(Op op) {
+        if (seen.contains(op.getId()) || op.getSeq() <= seqOf(op.getId().getReplica())) {
+            return;
+        }
+        if (!ready(op)) {
+            pending.add(op);
+            return;
+        }
+        remote = true;
+        try {
+            integrate(op);
+            drainPending();
+        } finally {
+            remote = false;
+            if (!batch) {
+                flushRun();
+            }
+        }
+    }
+
+    /// Applies several operations, in any order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ops`: the operations
+    public void receiveAll(List<Op> ops) {
+        boolean outer = !batch;
+        batch = true;
+        try {
+            for (Op op : ops) {
+                receive(op);
+            }
+        } finally {
+            if (outer) {
+                batch = false;
+                flushRun();
+            }
+        }
+    }
+
+    private long seqOf(String r) {
+        Long v = version.get(r);
+        return v == null ? 0 : v.longValue();
+    }
+
+    private boolean ready(Op op) {
+        if (op.getSeq() != seqOf(op.getId().getReplica()) + 1) {
+            return false;
+        }
+        if (op.getKind() == Op.CREATE) {
+            return true;
+        }
+        SharedObject o = objects.get(op.getTarget());
+        return o != null && (!o.accepts(op) || o.canApply(op));
+    }
+
+    private void drainPending() {
+        boolean progress = true;
+        while (progress && !pending.isEmpty()) {
+            progress = false;
+            for (int i = 0; i < pending.size(); i++) {
+                Op op = pending.get(i);
+                if (seen.contains(op.getId()) || op.getSeq() <= seqOf(op.getId().getReplica())) {
+                    pending.remove(i--);
+                    progress = true;
+                } else if (ready(op)) {
+                    pending.remove(i--);
+                    integrate(op);
+                    progress = true;
+                }
+            }
+        }
+    }
+
+    /// How many received operations are waiting for operations they depend on.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getPendingCount() {
+        return pending.size();
+    }
+
+    private void integrate(Op op) {
+        seen.add(op.getId());
+        log.add(op);
+        long c = op.getId().getCounter();
+        if (c > clock) {
+            clock = c;
+        }
+        version.put(op.getId().getReplica(), Long.valueOf(op.getSeq()));
+        if (op.getKind() == Op.CREATE) {
+            create(op);
+            return;
+        }
+        SharedObject o = objects.get(op.getTarget());
+        if (o.accepts(op)) {
+            o.apply(op);
+        }
+    }
+
+    /// Two replicas may create one name as different kinds at the same time.
+    /// The `CREATE` with the smaller id wins on every replica; when it arrives
+    /// after the loser, the object is rebuilt from the log as the winning kind,
+    /// and the loser's operations, which that kind does not take, have no effect.
+    private void create(Op op) {
+        String name = op.getTarget();
+        OpId current = creators.get(name);
+        if (current != null && current.compareTo(op.getId()) <= 0) {
+            return;
+        }
+        SharedObject o = instantiate(this, name, op.getValue());
+        if (o == null) {
+            return;
+        }
+        SharedObject old = objects.get(name);
+        creators.put(name, op.getId());
+        objects.put(name, o);
+        if (old != null && !old.kind().equals(o.kind())) {
+            for (Op prior : log) {
+                if (prior.getKind() != Op.CREATE && name.equals(prior.getTarget()) && o.accepts(prior)) {
+                    o.apply(prior);
+                }
+            }
+        } else if (old != null) {
+            objects.put(name, old);
+        }
+    }
+
+    // ---- sync
+
+    /// What this replica has: for each replica, how many of its operations have
+    /// been applied here.
+    /// Send it to a peer, which answers with `opsSince`.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the version vector
+    public Map<String, Long> getVersion() {
+        return new HashMap<String, Long>(version);
+    }
+
+    /// The operations a replica at `peerVersion` has not seen, in the order this
+    /// replica applied them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `peerVersion`: the peer's `getVersion()`, or null or empty for everything
+    ///
+    /// #### Returns
+    ///
+    /// the operations to send
+    public List<Op> opsSince(Map<String, Long> peerVersion) {
+        List<Op> out = new ArrayList<Op>();
+        for (Op op : log) {
+            Long v = peerVersion == null ? null : peerVersion.get(op.getId().getReplica());
+            if (v == null || v.longValue() < op.getSeq()) {
+                out.add(op);
+            }
+        }
+        return out;
+    }
+
+    /// Every operation applied so far, in order: the document's full state.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the log
+    public List<Op> getLog() {
+        return new ArrayList<Op>(log);
+    }
+
+    // ---- events
+
+    void fireInserted(SharedObject o, int index, String value) {
+        if (o instanceof SharedText) {
+            SharedText t = (SharedText) o;
+            if (runObject == t && runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object
+                    && runRemote == remote && index == runIndex + run.length()) {
+                run.append(value);
+                return;
+            }
+            flushRun();
+            startRun(t, true, index, value);
+            return;
+        }
+        flushRun();
+        for (CollabListener l : listeners) {
+            l.inserted(o, index, value, remote);
+        }
+    }
+
+    void fireDeleted(SharedObject o, int index, String value) {
+        if (o instanceof SharedText) {
+            SharedText t = (SharedText) o;
+            if (runObject == t && !runInsert //NOPMD CompareObjectsWithEquals - the run belongs to this very object
+                    && runRemote == remote) {
+                if (index == runIndex) {
+                    run.append(value);
+                    return;
+                }
+                if (index == runIndex - 1) {
+                    run.insert(0, value);
+                    runIndex = index;
+                    return;
+                }
+            }
+            flushRun();
+            startRun(t, false, index, value);
+            return;
+        }
+        flushRun();
+        for (CollabListener l : listeners) {
+            l.deleted(o, index, value, remote);
+        }
+    }
+
+    void fireEntryChanged(SharedMap m, String key, String oldValue, String newValue) {
+        flushRun();
+        for (CollabListener l : listeners) {
+            l.entryChanged(m, key, oldValue, newValue, remote);
+        }
+    }
+
+    private void startRun(SharedText t, boolean insert, int index, String value) {
+        runObject = t;
+        runInsert = insert;
+        runIndex = index;
+        runRemote = remote;
+        run.setLength(0);
+        run.append(value);
+    }
+
+    /// Delivers the text change being gathered, if any. Consecutive characters
+    /// typed, pasted, deleted or received together reach listeners as one run.
+    private void flushRun() {
+        if (runObject == null) {
+            return;
+        }
+        SharedText t = runObject;
+        String text = run.toString();
+        boolean insert = runInsert;
+        boolean r = runRemote;
+        int at = runIndex;
+        runObject = null;
+        run.setLength(0);
+        for (CollabListener l : listeners) {
+            if (insert) {
+                l.inserted(t, at, text, r);
+            } else {
+                l.deleted(t, at, text, r);
+            }
+        }
+    }
+}
