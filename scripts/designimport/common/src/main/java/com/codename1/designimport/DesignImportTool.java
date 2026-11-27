@@ -31,7 +31,19 @@ import com.codename1.ui.layouts.BorderLayout;
 public class DesignImportTool {
     private Form current;
 
+    private final DesignImportService service = new DesignImportService();
+
     public void init(Object context) {
+        DesignImportMcpTools tools = new DesignImportMcpTools(service);
+        tools.register();
+        String port = System.getProperty("designimport.mcp.port");
+        if (port != null && port.trim().length() > 0 && !com.codename1.mcp.MCP.isRunning()) {
+            try {
+                com.codename1.mcp.MCP.startSocketServer(Integer.parseInt(port.trim()));
+            } catch (NumberFormatException ex) {
+                com.codename1.io.Log.p("designimport.mcp.port is not a number: " + port);
+            }
+        }
     }
 
     public void start() {

@@ -1,0 +1,486 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.designimport;
+
+import com.codename1.art.ArtDocument;
+import com.codename1.art.ArtFormats;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Util;
+import com.codename1.ui.Image;
+import com.codename1.ui.util.ImageIO;
+import com.codename1.util.Base64;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Everything the tool can do, as named operations over JSON-ready maps.
+///
+/// The MCP tools, the command line and the tests all go through [#call(String, Map)], so an
+/// LLM driving the tool headlessly and a person clicking through it reach the same code.
+/// Each operation answers a map with `success` and, on failure, `error`.
+public final class DesignImportService {
+    /// The operations, in the order an import usually uses them.
+    public static final String[] OPERATIONS = {"open", "frames", "options", "run", "tree", "issues", "set", "resolve",
+        "preview", "score", "emit"};
+
+    private ImportSession session;
+
+    /// The session being worked on, or null before `open`.
+    public ImportSession getSession() {
+        return session;
+    }
+
+    /// Starts working on an already-read document.
+    public void setSession(ImportSession s) {
+        session = s;
+    }
+
+    /// Runs one operation; never throws.
+    public Map<String, Object> call(String op, Map<String, Object> args) {
+        Map<String, Object> a = args == null ? new LinkedHashMap<String, Object>() : args;
+        try {
+            if ("open".equals(op)) {
+                return open(a);
+            }
+            if (session == null) {
+                return error("No design is open; call open first.");
+            }
+            if ("frames".equals(op)) {
+                return frames();
+            } else if ("options".equals(op)) {
+                return options(a);
+            } else if ("run".equals(op)) {
+                return run(a);
+            } else if ("tree".equals(op)) {
+                return tree(a);
+            } else if ("issues".equals(op)) {
+                return issues(a);
+            } else if ("set".equals(op)) {
+                return set(a);
+            } else if ("resolve".equals(op)) {
+                return resolve(a);
+            } else if ("preview".equals(op)) {
+                return preview(a);
+            } else if ("score".equals(op)) {
+                return score(a);
+            } else if ("emit".equals(op)) {
+                return emit(a);
+            }
+            return error("Unknown operation " + op);
+        } catch (IOException ex) {
+            return error(ex.getMessage() == null ? ex.toString() : ex.getMessage());
+        } catch (RuntimeException ex) {
+            return error(ex.toString());
+        }
+    }
+
+    private Map<String, Object> open(Map<String, Object> a) throws IOException {
+        String path = str(a, "path");
+        String data = str(a, "base64");
+        byte[] bytes;
+        String name;
+        if (data != null) {
+            bytes = Base64.decode(data.getBytes("UTF-8"));
+            name = str(a, "name") == null ? "design" : str(a, "name");
+        } else if (path != null) {
+            bytes = read(path);
+            int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+            name = path.substring(slash + 1);
+        } else {
+            return error("open needs path or base64.");
+        }
+        ArtDocument doc = ArtFormats.read(bytes);
+        session = new ImportSession(doc, name);
+        if (a.get("options") instanceof Map) {
+            session.applyOptions(cast(a.get("options")));
+        }
+        Map<String, Object> r = ok();
+        r.put("source", name);
+        r.put("size", list(Double.valueOf(doc.getWidth()), Double.valueOf(doc.getHeight())));
+        r.put("frames", frameList());
+        return r;
+    }
+
+    private Map<String, Object> frames() {
+        Map<String, Object> r = ok();
+        r.put("frames", frameList());
+        return r;
+    }
+
+    private List<Object> frameList() {
+        List<Object> l = new ArrayList<Object>();
+        List<ScopeStage.Frame> fs = ScopeStage.candidates(session.getDocument());
+        for (int i = 0; i < fs.size(); i++) {
+            l.add(fs.get(i).toMap());
+        }
+        return l;
+    }
+
+    private Map<String, Object> options(Map<String, Object> a) {
+        if (a.get("set") instanceof Map) {
+            session.applyOptions(cast(a.get("set")));
+        }
+        Map<String, Object> r = ok();
+        r.put("options", session.optionsToMap());
+        return r;
+    }
+
+    private Map<String, Object> run(Map<String, Object> a) {
+        String last = str(a, "stage");
+        Pipeline.run(session, last);
+        return summary();
+    }
+
+    private Map<String, Object> summary() {
+        Map<String, Object> r = ok();
+        r.put("log", new ArrayList<Object>(session.getStageLog()));
+        r.put("issues", Integer.valueOf(session.getIssues().size()));
+        r.put("openIssues", Integer.valueOf(session.openIssueCount()));
+        r.put("variants", Integer.valueOf(session.variants.size()));
+        if (session.getCode() != null) {
+            r.put("className", session.getCode().className);
+        }
+        return r;
+    }
+
+    private Map<String, Object> tree(Map<String, Object> a) {
+        ImportSession.Variant v = variant(a);
+        if (v == null || v.root == null) {
+            return error("Nothing imported yet; call run first.");
+        }
+        DNode n = v.root;
+        if (str(a, "node") != null) {
+            n = v.root.find(str(a, "node"));
+            if (n == null) {
+                return error("No node " + str(a, "node"));
+            }
+        }
+        int depth = (int) ImportSession.dbl(a.get("depth"), 64);
+        Map<String, Object> r = ok();
+        r.put("tree", node(n, depth));
+        return r;
+    }
+
+    private ImportSession.Variant variant(Map<String, Object> a) {
+        if (session.variants.isEmpty()) {
+            return null;
+        }
+        String k = str(a, "variant");
+        if (k != null) {
+            ImportSession.Variant v = session.variant(ImportSession.kind(k));
+            if (v != null) {
+                return v;
+            }
+        }
+        return session.primary();
+    }
+
+    static Map<String, Object> node(DNode n, int depth) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("id", n.id);
+        m.put("name", n.name);
+        m.put("role", Text.lower(n.role.name()));
+        m.put("confidence", Double.valueOf(Math.round(n.confidence * 100) / 100.0));
+        if (n.reason != null) {
+            m.put("reason", n.reason);
+        }
+        m.put("layout", Text.lower(n.layout.name()));
+        m.put("bounds", list(Double.valueOf(Math.round(n.x)), Double.valueOf(Math.round(n.y)),
+                Double.valueOf(Math.round(n.w)), Double.valueOf(Math.round(n.h))));
+        if (n.text != null) {
+            m.put("text", n.text);
+        }
+        if (n.uiid != null) {
+            m.put("uiid", n.uiid);
+        }
+        if (n.rasterize) {
+            m.put("rasterize", Boolean.TRUE);
+        }
+        if (!n.children.isEmpty()) {
+            if (depth <= 0) {
+                m.put("childCount", Integer.valueOf(n.children.size()));
+            } else {
+                List<Object> c = new ArrayList<Object>();
+                for (int i = 0; i < n.children.size(); i++) {
+                    c.add(node(n.children.get(i), depth - 1));
+                }
+                m.put("children", c);
+            }
+        }
+        return m;
+    }
+
+    private Map<String, Object> issues(Map<String, Object> a) {
+        boolean open = ImportSession.bool(a.get("openOnly"), false);
+        String stage = str(a, "stage");
+        List<Object> l = new ArrayList<Object>();
+        List<Issue> is = session.getIssues();
+        for (int i = 0; i < is.size(); i++) {
+            Issue x = is.get(i);
+            if ((open && x.resolved) || (stage != null && !stage.equals(x.stage))) {
+                continue;
+            }
+            l.add(x.toMap());
+        }
+        Map<String, Object> r = ok();
+        r.put("issues", l);
+        return r;
+    }
+
+    private Map<String, Object> set(Map<String, Object> a) {
+        String node = str(a, "node");
+        if (node == null) {
+            return error("set needs node.");
+        }
+        String err = session.applyOverride(node, a);
+        if (err != null) {
+            return error(err);
+        }
+        Pipeline.run(session);
+        return summary();
+    }
+
+    private Map<String, Object> resolve(Map<String, Object> a) {
+        String id = str(a, "issue");
+        if (id == null) {
+            return error("resolve needs issue.");
+        }
+        if (!session.resolvedIssues.contains(id)) {
+            session.resolvedIssues.add(id);
+        }
+        List<Issue> is = session.getIssues();
+        for (int i = 0; i < is.size(); i++) {
+            if (id.equals(is.get(i).id)) {
+                is.get(i).resolved = true;
+            }
+        }
+        Map<String, Object> r = ok();
+        r.put("openIssues", Integer.valueOf(session.openIssueCount()));
+        return r;
+    }
+
+    private Preview build(Map<String, Object> a) {
+        if (session.getCode() == null) {
+            Pipeline.run(session);
+        }
+        ImportSession.Variant v = variant(a);
+        double width = ImportSession.dbl(a.get("widthDp"), v.width / session.getEffectiveScale());
+        return Preview.build(session, width);
+    }
+
+    private Map<String, Object> preview(Map<String, Object> a) throws IOException {
+        Preview p = build(a);
+        ImportSession.Variant v = variant(a);
+        int[] size = Fidelity.size(session, v);
+        double widthDp = ImportSession.dbl(a.get("widthDp"), v.width / session.getEffectiveScale());
+        int w = (int) Math.round(size[0] * widthDp / (v.width / session.getEffectiveScale()));
+        int h = (int) ImportSession.dbl(a.get("heightPx"), size[1]);
+        Image built = p.snapshot(w, h);
+        Map<String, Object> r = ok();
+        r.put("size", list(Integer.valueOf(w), Integer.valueOf(h)));
+        if (p.cssError != null) {
+            r.put("cssError", p.cssError);
+        }
+        String path = str(a, "path");
+        byte[] png = png(built);
+        if (path != null) {
+            write(path, png);
+            r.put("path", path);
+            if (str(a, "designPath") != null) {
+                write(str(a, "designPath"), png(Preview.designImage(session, v, size[0], size[1])));
+                r.put("designPath", str(a, "designPath"));
+            }
+        } else {
+            r.put("png", Base64.encodeNoNewline(png));
+        }
+        return r;
+    }
+
+    private Map<String, Object> score(Map<String, Object> a) {
+        Preview p = build(a);
+        Map<String, Object> r = ok();
+        r.put("fidelity", Fidelity.measure(session, p).toMap());
+        if (p.cssError != null) {
+            r.put("cssError", p.cssError);
+        }
+        return r;
+    }
+
+    private Map<String, Object> emit(Map<String, Object> a) throws IOException {
+        if (session.getCode() == null) {
+            Pipeline.run(session);
+        }
+        GeneratedCode code = session.getCode();
+        String dir = str(a, "dir");
+        Map<String, Object> r = ok();
+        List<Object> written = new ArrayList<Object>();
+        Map<String, Object> inline = new LinkedHashMap<String, Object>();
+        for (Map.Entry<String, String> e : code.textFiles().entrySet()) {
+            if (dir == null) {
+                inline.put(e.getKey(), e.getValue());
+            } else {
+                String p = join(dir, e.getKey());
+                if (e.getKey().endsWith("/" + code.className + ".java") && exists(p)) {
+                    // The user's own subclass is written once and then belongs to them.
+                    continue;
+                }
+                write(p, e.getValue().getBytes("UTF-8"));
+                written.add(e.getKey());
+            }
+        }
+        if (dir != null) {
+            String css = null;
+            for (String k : code.textFiles().keySet()) {
+                if (k.startsWith("src/main/css/") && k.endsWith(".css")) {
+                    css = k.substring("src/main/css/".length());
+                }
+            }
+            if (css != null && importInTheme(join(dir, "src/main/css/theme.css"), css)) {
+                written.add("src/main/css/theme.css");
+            }
+        }
+        for (Map.Entry<String, Image> e : code.images.entrySet()) {
+            if (dir != null) {
+                String p = join(dir, "src/main/resources/" + e.getKey());
+                write(p, png(e.getValue()));
+                written.add("src/main/resources/" + e.getKey());
+            }
+        }
+        if (dir == null) {
+            r.put("files", inline);
+        } else {
+            r.put("written", written);
+        }
+        r.put("className", code.className);
+        return r;
+    }
+
+    /// Only `theme.css` is compiled by a project build; the form's own stylesheet reaches the
+    /// theme through an `@import`, which the build-time compiler inlines. Answers whether the
+    /// theme file was changed.
+    static boolean importInTheme(String themePath, String cssFile) throws IOException {
+        String line = "@import \"" + cssFile + "\";";
+        String theme = exists(themePath) ? new String(read(themePath), "UTF-8") : "";
+        if (theme.indexOf(line) >= 0) {
+            return false;
+        }
+        // An @import must precede every rule, so it goes first.
+        write(themePath, (line + "\n" + theme).getBytes("UTF-8"));
+        return true;
+    }
+
+    // ---- small helpers ----
+
+    private static byte[] png(Image img) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        ImageIO.getImageIO().save(img, out, ImageIO.FORMAT_PNG, 1);
+        return out.toByteArray();
+    }
+
+    static String fsPath(String p) {
+        if (p.startsWith("file:")) {
+            return p;
+        }
+        return p.startsWith("/") ? "file://" + p : p;
+    }
+
+    private static byte[] read(String path) throws IOException {
+        InputStream in = FileSystemStorage.getInstance().openInputStream(fsPath(path));
+        try {
+            return Util.readInputStream(in);
+        } finally {
+            Util.cleanup(in);
+        }
+    }
+
+    private static boolean exists(String path) {
+        return FileSystemStorage.getInstance().exists(fsPath(path));
+    }
+
+    private static void write(String path, byte[] data) throws IOException {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String p = fsPath(path);
+        int slash = p.lastIndexOf('/');
+        if (slash > "file://".length()) {
+            mkdirs(p.substring(0, slash));
+        }
+        OutputStream out = fs.openOutputStream(p);
+        try {
+            out.write(data);
+        } finally {
+            Util.cleanup(out);
+        }
+    }
+
+    private static void mkdirs(String dir) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        if (fs.exists(dir)) {
+            return;
+        }
+        int slash = dir.lastIndexOf('/');
+        if (slash > "file://".length()) {
+            mkdirs(dir.substring(0, slash));
+        }
+        fs.mkdir(dir);
+    }
+
+    private static String join(String dir, String rel) {
+        return dir.endsWith("/") ? dir + rel : dir + "/" + rel;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> cast(Object o) {
+        return (Map<String, Object>) o; // NOPMD - checked with instanceof Map by every caller
+    }
+
+    private static String str(Map<String, Object> a, String k) {
+        Object v = a.get(k);
+        return v instanceof String && ((String) v).length() > 0 ? (String) v : null;
+    }
+
+    private static List<Object> list(Object... v) {
+        List<Object> l = new ArrayList<Object>();
+        for (int i = 0; i < v.length; i++) {
+            l.add(v[i]);
+        }
+        return l;
+    }
+
+    private static Map<String, Object> ok() {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("success", Boolean.TRUE);
+        return m;
+    }
+
+    static Map<String, Object> error(String message) {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("success", Boolean.FALSE);
+        m.put("error", message);
+        return m;
+    }
+}

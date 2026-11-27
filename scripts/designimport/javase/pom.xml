@@ -12,7 +12,7 @@
         <resources><resource><directory>${project.basedir}/../../settings/javase/src/desktop/resources</directory><includes><include>NativeTheme.res</include></includes></resource></resources>
         <plugins>
             <plugin><groupId>com.codenameone</groupId><artifactId>codenameone-maven-plugin</artifactId><version>${cn1.plugin.version}</version><executions><execution><id>add-se-sources</id><phase>generate-sources</phase><goals><goal>generate-javase-sources</goal></goals></execution></executions></plugin>
-            <plugin><groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.4.0</version><executions><execution><id>add-javase-test-sources</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals><configuration><sources><source>${project.basedir}/src/test/java</source></sources></configuration></execution></executions></plugin>
+            <plugin><groupId>org.codehaus.mojo</groupId><artifactId>build-helper-maven-plugin</artifactId><version>3.4.0</version><executions><execution><id>add-desktop-sources</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals><configuration><sources><source>${project.basedir}/src/desktop/java</source></sources></configuration></execution><execution><id>add-javase-test-sources</id><phase>generate-test-sources</phase><goals><goal>add-test-source</goal></goals><configuration><sources><source>${project.basedir}/src/test/java</source></sources></configuration></execution></executions></plugin>
         </plugins>
     </build>
     <dependencies>
