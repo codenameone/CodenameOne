@@ -24,6 +24,12 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- Live editing drives the editor's own form and fills in the caller's session
+       holder; the caller's objects, not copies, are what it is given them for. -->
+  <Match>
+    <Class name="com.codenameone.office.server.LiveEditing"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- Generated at build time from the shared @RestClient contracts: the
        implementations and the bootstrap that registers them are not our source. -->
   <Match>

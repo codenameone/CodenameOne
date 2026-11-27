@@ -104,6 +104,25 @@ public final class RelayTransport implements CollabSession.Transport {
         ///
         /// - `code`: the close code, 4400, 4401 or 4403
         void ended(int code);
+
+        /// Where the channel is: `connecting`, `syncing` (connected, catching up with
+        /// the server), `waiting` (the owner has not opened the document yet), `live`
+        /// or `offline`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `state`: the state
+        default void state(String state) {
+        }
+
+        /// How many of this person's edits the server has not yet confirmed as stored.
+        /// Zero means every edit made so far is safe on the server.
+        ///
+        /// #### Parameters
+        ///
+        /// - `unsaved`: the count
+        default void unsaved(int unsaved) {
+        }
     }
 
     private static final int PING_MILLIS = 25000;
@@ -124,6 +143,8 @@ public final class RelayTransport implements CollabSession.Transport {
     private final List<Op> initial = new ArrayList<Op>();
     private final List<Op> outbox = new ArrayList<Op>();
     private Timer pinger;
+    private int refused;
+    private String state = "";
 
     /// A channel for a document on the server [OfficeServer] is connected to.
     ///
@@ -156,6 +177,7 @@ public final class RelayTransport implements CollabSession.Transport {
         }
         wanted = true;
         attempts = 0;
+        refused = 0;
         connect();
     }
 
@@ -199,7 +221,45 @@ public final class RelayTransport implements CollabSession.Transport {
 
     private void connect() {
         if (wanted) {
+            state("connecting");
             connector.connect(this, ++generation);
+        }
+    }
+
+    private void state(String s) {
+        if (!s.equals(state)) {
+            state = s;
+            if (listener != null) {
+                listener.state(s);
+            }
+        }
+    }
+
+    /// The channel's state, as last reported to the listener.
+    ///
+    /// #### Returns
+    ///
+    /// the state
+    public String getState() {
+        return state;
+    }
+
+    /// Sends this person's presence (caret, selection) to the others. The server adds
+    /// who it is from. Dropped while not live: presence is ephemeral.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fields`: the frame's fields after `type`, as JSON members (`"part":"x",...`),
+    ///   or an empty string
+    public void sendPresence(String fields) {
+        if (socket != null && synced) {
+            socket.send("{\"type\":\"presence\"" + (fields.length() > 0 ? "," + fields : "") + "}");
+        }
+    }
+
+    private void reportUnsaved() {
+        if (listener != null && session != null) {
+            listener.unsaved(session.unacknowledged());
         }
     }
 
@@ -217,6 +277,7 @@ public final class RelayTransport implements CollabSession.Transport {
         socket = s;
         attempts = 0;
         synced = false;
+        state("syncing");
         initial.clear();
         if (pinger != null) {
             pinger.cancel();
@@ -276,12 +337,31 @@ public final class RelayTransport implements CollabSession.Transport {
             socket.send("{\"type\":\"hello\",\"version\":\"" + jsonEscape(OpCodec.encodeVersion(version)) + "\"}");
         } else if ("synced".equals(type)) {
             synced = true;
+            refused = 0;
             if (session == null) {
                 tryJoin();
+                if (session == null) {
+                    state("waiting");
+                }
             } else {
                 resend();
+                state("live");
             }
-        } else if ("presence".equals(type) && listener != null) {
+        } else if ("ack".equals(type)) {
+            Object v = json.get("version");
+            if (v instanceof Map && session != null) {
+                Map<String, Long> version = new HashMap<String, Long>();
+                for (Object e : ((Map<?, ?>) v).entrySet()) {
+                    Map.Entry<?, ?> me = (Map.Entry<?, ?>) e;
+                    if (me.getKey() instanceof String && me.getValue() instanceof Number) {
+                        version.put((String) me.getKey(), Long.valueOf(((Number) me.getValue()).longValue()));
+                    }
+                }
+                session.acknowledged(version);
+                reportUnsaved();
+            }
+        } else if (("presence".equals(type) || "peers".equals(type) || "join".equals(type)
+                || "leave".equals(type)) && listener != null) {
             listener.presence(json);
         }
     }
@@ -297,9 +377,11 @@ public final class RelayTransport implements CollabSession.Transport {
         outbox.clear();
         s.setTransport(this);
         send(early);
+        state("live");
         if (listener != null) {
             listener.joined(s, role);
         }
+        reportUnsaved();
     }
 
     // back after a loss: send whatever of ours the server's log does not have, which
@@ -322,10 +404,23 @@ public final class RelayTransport implements CollabSession.Transport {
         if (gen != generation || !wanted) {
             return;
         }
+        // 4401 is most often a ticket or a token that expired while the line was down:
+        // a new connection asks for a fresh ticket, which refreshes the token. Only a
+        // refusal repeated without ever getting through means the person is signed out.
+        // Either way nothing is discarded: unconfirmed edits stay in the local log and
+        // go out on the next connection, from this session or the next one.
+        if (code == NOT_SIGNED_IN) {
+            refused++;
+        }
+        if (code == NOT_SIGNED_IN && refused < 3) {
+            failed(gen);
+            return;
+        }
         if (code == BAD_REQUEST || code == NOT_SIGNED_IN || code == NO_ACCESS) {
             wanted = false;
             generation++;
             drop();
+            state("offline");
             if (listener != null) {
                 listener.ended(code);
             }
@@ -345,6 +440,7 @@ public final class RelayTransport implements CollabSession.Transport {
         }
         final int waiting = ++generation;
         drop();
+        state("offline");
         int delay = 1000 << Math.min(attempts++, 5);
         // only if nothing happened to the channel meanwhile: stopped and started again,
         // it has a connection of its own, and connecting here would take its place

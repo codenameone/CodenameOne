@@ -93,4 +93,19 @@ public interface PartEditor {
     ///
     /// the sync, or null when this kind does not collaborate
     PartSync collaborate(CollabDocument doc, String prefix);
+
+    /// Who is where in this part while it is shared: null when the editor does not
+    /// show other people's positions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the shared document
+    /// - `prefix`: the prefix `collaborate` was given
+    ///
+    /// #### Returns
+    ///
+    /// the presence, or null
+    default Presence presence(CollabDocument doc, String prefix) {
+        return null;
+    }
 }

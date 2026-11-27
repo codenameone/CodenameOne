@@ -1,0 +1,361 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.Form;
+import com.codename1.components.InfiniteProgress;
+import com.codename1.ui.Label;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.util.UITimer;
+import com.codenameone.office.edit.PartEditor;
+import com.codenameone.office.edit.Presence;
+import com.codenameone.office.sync.CollabSession;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Editing a server document live, the way people expect from an online office:
+/// everyone's edits appear as they type, who else is in the document shows at the
+/// top, their carets show in the text, and a status says whether every edit is safe
+/// on the server.
+///
+/// No edit is ever dropped. Every one is written to the device before it is sent
+/// and stays there until the server confirms it stored it (the relay's `ack`).
+/// The editor is blocked only while it would be unsafe to type: until the document
+/// has caught up with the server on opening, while it catches up again after a
+/// reconnect, while waiting for the owner to open a document nobody has opened yet,
+/// and when leaving with edits the server has not confirmed. Typing offline is
+/// never blocked: those edits wait in the device log.
+public final class LiveEditing implements RelayTransport.Listener {
+    private static final int[] COLORS = {0x1a73e8, 0xd93025, 0x188038, 0xe37400, 0x9334e6, 0x007b83, 0xc5221f};
+
+    private final Form form;
+    private final PartEditor editor;
+    private final Label status = new Label("Connecting...");
+    private final Container people = new Container(new FlowLayout());
+    private final Map<String, Map<String, Object>> others = new LinkedHashMap<String, Map<String, Object>>();
+    private final CollabSession[] session; //NOPMD UnusedPrivateField - written through the array in joined
+    private RelayTransport relay;
+    private Presence presence;
+    private Dialog blocker;
+    private Label blockerText;
+    private int unsaved;
+    private boolean everLive;
+    private UITimer presenceTimer;
+    private boolean presenceDirty;
+    private Runnable onEnded;
+    private Runnable saveCopy;
+    private boolean leaveAnyway;
+    private java.util.Timer leaving;
+
+    /// Live editing for an open editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the editor's form; a bar with the status and the people goes on top
+    /// - `editor`: the editor
+    /// - `session`: where the session is put once it starts
+    public LiveEditing(Form form, PartEditor editor, CollabSession[] session) {
+        this.form = form;
+        this.editor = editor;
+        this.session = session;
+        Container bar = new Container(new BorderLayout());
+        bar.setUIID("LiveBar");
+        status.setUIID("LiveStatus");
+        bar.add(BorderLayout.WEST, status);
+        bar.add(BorderLayout.EAST, people);
+        form.add(BorderLayout.NORTH, bar);
+    }
+
+    /// Starts the relay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the relay, created with this object as its listener
+    public void start(RelayTransport r) {
+        relay = r;
+        block("Opening the latest version...");
+        r.start();
+    }
+
+    /// What runs when the server refuses the channel for good (no access, signed out).
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the callback
+    public void setOnEnded(Runnable r) {
+        onEnded = r;
+    }
+
+    /// What "Save a copy" does when the server no longer takes this person's edits:
+    /// saves the document as it is on this device somewhere else.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the callback
+    public void setOnSaveCopy(Runnable r) {
+        saveCopy = r;
+    }
+
+    @Override
+    public void joined(CollabSession s, String role) {
+        session[0] = s;
+        presence = editor.presence(s.getDocument(), "root/");
+        if (presence != null) {
+            presence.setOnLocalChange(() -> presenceDirty = true);
+            // at most a few frames a second, whatever the caret does
+            final Presence mine = presence;
+            presenceTimer = UITimer.timer(250, true, form, () -> {
+                RelayTransport r = relay;
+                if (presenceDirty && r != null) {
+                    presenceDirty = false;
+                    r.sendPresence(mine.local());
+                }
+            });
+            presenceDirty = true;
+        }
+    }
+
+    @Override
+    public void presence(Map<String, Object> frame) {
+        Object type = frame.get("type");
+        if ("peers".equals(type)) {
+            others.clear();
+            Object users = frame.get("users");
+            if (users instanceof List) {
+                for (Object u : (List<?>) users) {
+                    if (u instanceof String) {
+                        others.put((String) u, new LinkedHashMap<String, Object>());
+                    }
+                }
+            }
+            // a newcomer, or everyone after a reconnect, needs to know where this person is
+            presenceDirty = true;
+        } else {
+            Object u = frame.get("user");
+            if (!(u instanceof String)) {
+                return;
+            }
+            if ("leave".equals(type)) {
+                others.remove(u);
+            } else if ("join".equals(type)) {
+                others.put((String) u, new LinkedHashMap<String, Object>());
+                presenceDirty = true;
+            } else {
+                others.put((String) u, frame);
+            }
+        }
+        refreshPeople();
+    }
+
+    private void refreshPeople() {
+        people.removeAll();
+        List<Presence.Remote> remotes = new ArrayList<Presence.Remote>();
+        for (Map.Entry<String, Map<String, Object>> e : others.entrySet()) {
+            int color = colorOf(e.getKey());
+            Label avatar = new Label(initial(e.getKey()));
+            avatar.setUIID("LiveAvatar");
+            avatar.getAllStyles().setBgColor(color);
+            avatar.getAllStyles().setBgTransparency(255);
+            avatar.getAllStyles().setFgColor(0xffffff);
+            people.add(avatar);
+            remotes.add(new Presence.Remote(e.getKey(), color, e.getValue()));
+        }
+        if (presence != null) {
+            presence.show(remotes);
+        }
+        form.revalidateLater();
+    }
+
+    /// A color per person that is the same on every device.
+    static int colorOf(String user) {
+        int h = 0;
+        for (int i = 0; i < user.length(); i++) {
+            h = h * 31 + user.charAt(i);
+        }
+        return COLORS[(h & 0x7fffffff) % COLORS.length];
+    }
+
+    private static String initial(String user) {
+        char c = user.length() == 0 ? '?' : user.charAt(0);
+        if (c >= 'a' && c <= 'z') {
+            c = (char) (c - 'a' + 'A');
+        }
+        return String.valueOf(c);
+    }
+
+    @Override
+    public void ended(int code) {
+        unblock();
+        status.setText(code == 4403 ? "No longer shared with you" : "Signed out");
+        if (unsaved > 0) {
+            boolean copy = Dialog.show("Edits kept on this device", unsaved + " edit(s) could not reach the "
+                    + "server. They are kept on this device and sent when you open this document with access "
+                    + "again. You can also save a copy on this device now.", saveCopy == null ? "OK" : "Save a copy",
+                    saveCopy == null ? null : "Not now");
+            if (copy && saveCopy != null) {
+                saveCopy.run();
+            }
+        }
+        if (onEnded != null) {
+            onEnded.run();
+        }
+    }
+
+    @Override
+    public void state(String state) {
+        if ("live".equals(state)) {
+            everLive = true;
+            unblock();
+            showSaved();
+        } else if ("waiting".equals(state)) {
+            block("Waiting for the owner to open this document...");
+        } else if ("syncing".equals(state) && everLive) {
+            block("Reconnecting...");
+        } else if ("offline".equals(state)) {
+            // offline editing goes on: the edits wait on the device
+            if (everLive) {
+                unblock();
+            }
+            status.setText(unsaved > 0 ? "Offline - " + unsaved + " edit(s) on this device" : "Offline");
+            status.getParent().revalidateLater();
+        }
+    }
+
+    @Override
+    public void unsaved(int count) {
+        unsaved = count;
+        showSaved();
+        // leaving finishes on its own timer once this reaches zero
+    }
+
+    private void showSaved() {
+        if (relay != null && "live".equals(relay.getState())) {
+            status.setText(unsaved == 0 ? "All changes saved" : "Saving...");
+            status.getParent().revalidateLater();
+        }
+    }
+
+    /// Called as the editor is left: waits, blocked, until the server has every edit,
+    /// then runs `done`. The person may choose to leave anyway; the edits are then kept
+    /// on the device and sent the next time the document is opened.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: what leaving does
+    public void leave(final Runnable done) {
+        if (unsaved == 0 || relay == null || !"live".equals(relay.getState())) {
+            if (unsaved > 0) {
+                Dialog.show("Edits kept on this device", unsaved + " edit(s) have not reached the server yet. "
+                        + "They are kept on this device and sent the next time you open this document.",
+                        "OK", null);
+            }
+            finish(done);
+            return;
+        }
+        block("Saving your changes...");
+        leaveAnyway = false;
+        // not a UITimer: those tick only while their form is current, and the blocking
+        // dialog is current now
+        leaving = CN.setInterval(200, () -> CN.callSerially(() -> {
+            if (leaving == null) {
+                return;
+            }
+            RelayTransport r = relay;
+            if (unsaved == 0 || leaveAnyway || r == null || !"live".equals(r.getState())) {
+                leaving.cancel();
+                leaving = null;
+                unblock();
+                if (unsaved > 0) {
+                    Dialog.show("Edits kept on this device", unsaved + " edit(s) have not reached the server "
+                            + "yet. They are kept on this device and sent the next time you open this document.",
+                            "OK", null);
+                }
+                finish(done);
+            }
+        }));
+    }
+
+    private boolean finished;
+
+    private void finish(Runnable done) {
+        if (finished) {
+            return;
+        }
+        finished = true;
+        if (presenceTimer != null) {
+            presenceTimer.cancel();
+        }
+        if (relay != null) {
+            relay.stop();
+        }
+        done.run();
+    }
+
+    private void block(String why) {
+        if (blocker != null) {
+            blockerText.setText(why);
+            return;
+        }
+        // the editor underneath takes no input while this is up
+        blocker = new Dialog("");
+        blocker.setLayout(BoxLayout.y());
+        blocker.add(new InfiniteProgress());
+        blockerText = new Label(why);
+        blocker.add(blockerText);
+        if ("Saving your changes...".equals(why)) {
+            Button anyway = new Button("Leave and keep them on this device");
+            // the edits stay in the device log either way; this only stops waiting
+            anyway.addActionListener(e -> leaveAnyway = true);
+            blocker.add(anyway);
+        }
+        blocker.setDisposeWhenPointerOutOfBounds(false);
+        final Dialog d = blocker;
+        CN.callSerially(() -> {
+            if (blocker == d) { //NOPMD CompareObjectsWithEquals - the same dialog, not an equal one
+                d.showModeless();
+            }
+        });
+    }
+
+    private void unblock() {
+        if (blocker != null) {
+            Dialog d = blocker;
+            blocker = null;
+            d.dispose();
+        }
+    }
+
+    /// The status line, for tests.
+    Component getStatus() {
+        return status;
+    }
+}

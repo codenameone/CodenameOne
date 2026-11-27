@@ -1740,9 +1740,24 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public int[] rectForOffset(int offset) {
         Paragraph p = caretParagraph();
-        float[] r = p == null ? null : getLayout().caretRect(new TextPosition(p.id, offset));
+        int[] r = p == null ? null : rectForPosition(new TextPosition(p.id, offset));
+        return r == null ? new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1} : r;
+    }
+
+    /// Where a caret at any position would be drawn, in screen coordinates. Editors
+    /// use it to show other people's carets in a shared document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: a position in this document
+    ///
+    /// #### Returns
+    ///
+    /// `{x, y, width, height}`, or null when the position is not laid out
+    public int[] rectForPosition(TextPosition position) {
+        float[] r = position == null ? null : getLayout().caretRect(position);
         if (r == null) {
-            return new int[] {getAbsoluteX(), getAbsoluteY(), 1, 1};
+            return null;
         }
         float scale = getScale();
         int x = getAbsoluteX() - getOffsetX() + pageLeft((int) r[0]) + Math.round(r[1] * scale);

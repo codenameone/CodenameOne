@@ -82,6 +82,43 @@ public final class OpLog {
     }
 
     /// Forgets every pending operation, once they are saved or acknowledged.
+    /// Forgets the operations the server confirmed it stored.
+    ///
+    /// #### Parameters
+    ///
+    /// - `version`: per replica, the highest counter the server holds
+    ///
+    /// #### Returns
+    ///
+    /// how many operations remain unconfirmed
+    public int acknowledge(java.util.Map<String, Long> version) {
+        int before = ops.size();
+        for (java.util.Iterator<Op> it = ops.iterator(); it.hasNext();) {
+            com.codename1.collab.OpId id = it.next().getId();
+            Long top = version.get(id.getReplica());
+            if (top != null && id.getCounter() <= top.longValue()) {
+                it.remove();
+            }
+        }
+        if (ops.size() != before) {
+            if (ops.isEmpty()) {
+                Storage.getInstance().deleteStorageFile(key);
+            } else {
+                write();
+            }
+        }
+        return ops.size();
+    }
+
+    /// How many operations the log holds.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int size() {
+        return ops.size();
+    }
+
     public void clear() {
         ops.clear();
         Storage.getInstance().deleteStorageFile(key);

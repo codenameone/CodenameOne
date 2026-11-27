@@ -24,6 +24,8 @@ package com.codenameone.office.edit;
 
 import com.codename1.art.ArtEditor;
 import com.codename1.collab.CollabDocument;
+import com.codename1.collab.SharedText;
+import com.codename1.collab.OpId;
 import com.codename1.art.ArtModel;
 import com.codename1.art.NativeFormat;
 import com.codename1.presentation.Presentation;
@@ -58,6 +60,19 @@ import java.io.IOException;
 
 /// Opens a part's bytes in the core editor for its kind.
 public final class PartEditors {
+    static String json(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '"' || ch == '\\') {
+                sb.append('\\').append(ch);
+            } else if (ch >= 0x20) {
+                sb.append(ch);
+            }
+        }
+        return sb.toString();
+    }
+
     private PartEditors() {
     }
 
@@ -111,6 +126,15 @@ public final class PartEditors {
         }
 
         @Override
+        public Presence presence(final CollabDocument doc, final String prefix) {
+            final DocumentView view = editor.getView();
+            final Presence p = new DocPresence(view, doc, prefix);
+            view.addCaretListener(e -> p.localChanged());
+            return p;
+        }
+
+
+        @Override
         public PartKind getKind() {
             return PartKind.DOCUMENT;
         }
@@ -160,9 +184,65 @@ public final class PartEditors {
     }
 
     /// The spreadsheet: the first sheet in a grid under a formula bar.
+    private static final class DocPresence extends Presence {
+        private final DocumentView view;
+        private final CollabDocument doc;
+        private final String prefix;
+
+        DocPresence(DocumentView view, CollabDocument doc, String prefix) {
+            this.view = view;
+            this.doc = doc;
+            this.prefix = prefix;
+        }
+
+        @Override
+        public String local() {
+            TextPosition c = view.getCaret();
+            String part = c == null ? null : prefix + "t/" + c.paragraphId;
+            if (part == null || !doc.has(part)) {
+                return "";
+            }
+            SharedText t = doc.getText(part);
+            int at = Math.min(c.offset, t.size());
+            // the character before the caret: the caret stays right after it
+            // whatever is typed around it; nothing before it is the start
+            String anchor = at == 0 ? "" : t.idAt(at - 1).toString();
+            return "\"part\":\"" + json(part) + "\",\"anchor\":\"" + json(anchor) + "\"";
+        }
+
+        @Override
+        protected int[] rect(Presence.Remote r) {
+            String part = r.get("part");
+            String anchor = r.get("anchor");
+            if (part == null || anchor == null || !part.startsWith(prefix + "t/") || !doc.has(part)) {
+                return Presence.NOWHERE;
+            }
+            SharedText t = doc.getText(part);
+            int offset = 0;
+            if (anchor.length() > 0) {
+                OpId id = OpId.parse(anchor);
+                int i = id == null ? -1 : t.indexOf(id);
+                if (i < 0) {
+                    return Presence.NOWHERE;
+                }
+                // a deleted anchor answers the next visible character: the caret
+                // goes before it; a live one, after it
+                offset = i < t.size() && t.idAt(i).equals(id) ? i + 1 : i;
+            }
+            int[] at = view.rectForPosition(new TextPosition(part.substring(prefix.length() + 2), offset));
+            return at == null ? Presence.NOWHERE : at;
+        }
+
+        @Override
+        protected Component surface() {
+            return view;
+        }
+    }
+
     static final class SheetEditor implements PartEditor {
         private final Workbook workbook;
         private final Container root = new Container(new BorderLayout());
+        private final DataGrid grid;
 
         SheetEditor(Workbook workbook) {
             this.workbook = workbook;
@@ -172,7 +252,7 @@ public final class PartEditors {
             // the history records only once it exists, so create it before any edit
             workbook.getHistory();
             Sheet sheet = workbook.getSheet(0);
-            DataGrid grid = new DataGrid(sheet);
+            grid = new DataGrid(sheet);
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
             root.add(BorderLayout.CENTER, grid);
         }
@@ -184,6 +264,14 @@ public final class PartEditors {
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
             return new SheetSync(workbook, doc, prefix);
+        }
+
+        @Override
+        public Presence presence(CollabDocument doc, String prefix) {
+            final Presence p = new SheetPresence(grid);
+            grid.addSelectionListener((was, now) -> p.localChanged());
+            grid.addPointerReleasedListener(e -> p.localChanged());
+            return p;
         }
 
         @Override
@@ -332,6 +420,49 @@ public final class PartEditors {
         @Override
         public boolean embed(PartKind kind) {
             return false;
+        }
+    }
+
+    private static final class SheetPresence extends Presence {
+        private final DataGrid grid;
+
+        SheetPresence(DataGrid grid) {
+            this.grid = grid;
+        }
+
+        @Override
+        public String local() {
+            int r = grid.getSelectedRow();
+            int c = grid.getSelectedColumn();
+            return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\"";
+        }
+
+        @Override
+        protected int[] rect(Presence.Remote remote) {
+            String cell = remote.get("cell");
+            int sep = cell == null ? -1 : cell.indexOf(':');
+            if (sep <= 0) {
+                return Presence.NOWHERE;
+            }
+            int r;
+            int c;
+            try {
+                r = Integer.parseInt(cell.substring(0, sep));
+                c = Integer.parseInt(cell.substring(sep + 1));
+            } catch (NumberFormatException bad) {
+                return Presence.NOWHERE;
+            }
+            int[] out = new int[4];
+            grid.getCellBounds(r, c, out);
+            if (out[2] <= 0 || out[3] <= 0) {
+                return Presence.NOWHERE;
+            }
+            return new int[] {grid.getAbsoluteX() + out[0], grid.getAbsoluteY() + out[1], out[2], out[3]};
+        }
+
+        @Override
+        protected Component surface() {
+            return grid;
         }
     }
 }

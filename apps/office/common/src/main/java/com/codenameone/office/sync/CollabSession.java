@@ -206,6 +206,28 @@ public final class CollabSession {
     /// #### Parameters
     ///
     /// - `ops`: the operations, in any order
+    /// The server confirmed it stored these operations; they leave the local log.
+    ///
+    /// #### Parameters
+    ///
+    /// - `version`: per replica, the highest counter it holds
+    public void acknowledged(java.util.Map<String, Long> version) {
+        if (pending != null) {
+            pending.acknowledge(version);
+        }
+    }
+
+    /// How many of this person's operations are not confirmed by the server: they
+    /// are kept on the device, and sent again on every connection, until they are.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int unacknowledged() {
+        // every local operation goes to the pending log first, unsent ones included
+        return pending == null ? unsent.size() : pending.size();
+    }
+
     public void receive(List<Op> ops) {
         doc.receiveAll(ops);
     }

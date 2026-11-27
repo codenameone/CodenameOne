@@ -44,6 +44,7 @@ import com.codenameone.office.edit.EditorTools;
 import com.codenameone.office.script.OfficeScripting;
 import com.codenameone.office.script.ScriptConsole;
 import com.codenameone.office.server.OfficeServer;
+import com.codenameone.office.server.LiveEditing;
 import com.codenameone.office.server.RelayTransport;
 import com.codenameone.office.server.ServerStorageProvider;
 import com.codenameone.office.storage.CloudAccounts;
@@ -233,8 +234,9 @@ public class OfficeApp extends Lifecycle {
         f.add(BorderLayout.CENTER, editor.getComponent());
         Appearance.decorate(editor.getComponent());
         final CollabSession[] session = new CollabSession[1];
-        final RelayTransport relay = id != null && storage instanceof ServerStorageProvider
-                ? startRelay(id, file, editor, session) : null;
+        final LiveEditing live = id != null && storage instanceof ServerStorageProvider
+                ? new LiveEditing(f, editor, session) : null;
+        final RelayTransport relay = live == null ? null : startRelay(id, file, editor, live);
         if (relay == null && file.getCollabLog() != null) {
             session[0] = startSession(id, file, editor);
         }
@@ -296,7 +298,9 @@ public class OfficeApp extends Lifecycle {
                     session[0].prepareSave();
                 }
                 fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
-                if (session[0] != null) {
+                // a live document's edits are safe only once the relay confirms them
+                // (RelayTransport's ack); saving the content does not reach the peers
+                if (session[0] != null && relay == null) {
                     session[0].saved();
                 }
             } catch (IOException ex) {
@@ -318,15 +322,24 @@ public class OfficeApp extends Lifecycle {
         f.getToolbar().setBackCommand(new Command("Files") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
-                if (relay != null) {
-                    relay.stop();
+                Runnable leave = () -> {
+                    if (relay != null) {
+                        relay.stop();
+                    }
+                    if (session[0] != null) {
+                        session[0].close();
+                    }
+                    Embeds.bind(null);
+                    current.set(null, null);
+                    showFiles();
+                };
+                if (live != null) {
+                    // blocked until the server has every edit, or the person chooses to
+                    // leave them waiting on the device
+                    live.leave(leave);
+                } else {
+                    leave.run();
                 }
-                if (session[0] != null) {
-                    session[0].close();
-                }
-                Embeds.bind(null);
-                current.set(null, null);
-                showFiles();
             }
         });
         f.show();
@@ -346,29 +359,24 @@ public class OfficeApp extends Lifecycle {
     // a server document is always live: the relay starts the session once the server has
     // said whether anyone seeded it (see CollabSession.join)
     private static RelayTransport startRelay(String id, final OfficeFile file, final PartEditor editor,
-            final CollabSession[] session) {
+            final LiveEditing live) {
         final String replica = newReplica();
+        // every edit is written here before it is sent, and leaves only when the server
+        // confirms it stored it; edits from an earlier visit that never got through are
+        // still here and go out on this connection
         final OpLog log = new OpLog("office-pending-server-" + id);
         RelayTransport relay = new RelayTransport(id,
-                (ops, owner) -> CollabSession.join(file, editor, replica, log, ops, owner),
-                new RelayTransport.Listener() {
-                    @Override
-                    public void joined(CollabSession s, String role) {
-                        session[0] = s;
-                    }
-
-                    @Override
-                    public void presence(java.util.Map<String, Object> presence) {
-                        // no cursors of others drawn yet
-                    }
-
-                    @Override
-                    public void ended(int code) {
-                        Dialog.show("Not shared live", code == 4403 ? "You no longer have access to this document"
-                                : "Sign in to the server again to edit live", "OK", null);
-                    }
-                });
-        relay.start();
+                (ops, owner) -> CollabSession.join(file, editor, replica, log, ops, owner), live);
+        live.setOnSaveCopy(() -> {
+            try {
+                file.setPartData(file.getRoot().getId(), editor.save());
+                new LocalStorageProvider().save(null, file.getTitle() + " (copy)", file.toBytes());
+                Dialog.show("Saved", "A copy is in the files on this device", "OK", null);
+            } catch (IOException ex) {
+                Dialog.show("Cannot save", ex.getMessage(), "OK", null);
+            }
+        });
+        live.start(relay);
         return relay;
     }
 }
