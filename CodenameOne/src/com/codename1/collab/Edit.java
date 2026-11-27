@@ -24,6 +24,7 @@ package com.codename1.collab;
 
 /// An operation waiting for an id: what undo issues once it knows what to undo.
 @SuppressWarnings("PMD.DataClass")
+@com.codename1.impl.SharedWithBackend
 final class Edit {
     final String target;
     final int kind;

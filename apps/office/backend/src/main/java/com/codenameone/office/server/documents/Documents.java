@@ -25,6 +25,10 @@ package com.codenameone.office.server.documents;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.backend.annotations.Value;
+import com.codename1.collab.CollabDocument;
+import com.codename1.collab.Op;
+import com.codename1.collab.OpCodec;
 import com.codenameone.office.api.ContentDto;
 import com.codenameone.office.api.DocumentDto;
 import com.codenameone.office.api.ShareDto;
@@ -36,6 +40,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /// The document store, and the one place access is decided.
@@ -56,12 +61,28 @@ public class Documents {
     private final OfficeDocumentRepository documents;
     private final DocumentShareRepository shares;
     private final Accounts accounts;
+    private final int compactAfter;
 
+    /// The document service.
+    ///
+    /// `office.compaction.ops` is how many operation lines the log may hold before
+    /// the server folds them into the document's snapshot (2000 when unset; 0
+    /// never compacts). A newcomer then loads the snapshot and the few lines after
+    /// it instead of replaying every keystroke since the document was created.
     public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
-            Accounts accounts) {
+            Accounts accounts, @Value("${office.compaction.ops:2000}") String compactAfter) {
         this.documents = documents;
         this.shares = shares;
         this.accounts = accounts;
+        this.compactAfter = parseLimit(compactAfter);
+    }
+
+    private static int parseLimit(String text) {
+        try {
+            return Math.max(0, Integer.parseInt(text.trim()));
+        } catch (NumberFormatException bad) {
+            throw new IllegalArgumentException("office.compaction.ops must be a number, not " + text, bad);
+        }
     }
 
     /// The caller's role on the document: [#OWNER], [#EDITOR] or [#READER].
@@ -197,20 +218,29 @@ public class Documents {
         return shares(username, id);
     }
 
-    /// The document's whole operation log, or "" for a document that is gone.
+    /// The operations since the last compaction, or "" for a document that is gone.
     public String log(String id) throws IOException {
         OfficeDocument document = documents.findById(id);
         return document == null ? "" : document.getOps();
     }
 
+    /// The snapshot the log continues from, or "" when it was never compacted.
+    public String snapshot(String id) throws IOException {
+        OfficeDocument document = documents.findById(id);
+        return document == null ? "" : document.getSnapshot();
+    }
+
     /// Appends the operation lines the log does not have yet, and answers them.
     ///
     /// A line's identity is its second tab-separated field, the operation id
-    /// (`<clock>@<replica>`), compared as text; nothing else of the line is
-    /// read. A line with fewer than two tabs is not an operation and is
-    /// dropped. The log is read whole to check for duplicates, which is linear
-    /// in its length: a log that grows past what that allows is the point at
-    /// which the app should snapshot the content and the log start again.
+    /// (`<clock>@<replica>`), compared as text. A line that is not an operation
+    /// is dropped, and so is one the snapshot already holds: a replica's
+    /// operations are numbered without gaps, so the snapshot's version vector
+    /// says exactly which those are. That matters for a device that was offline
+    /// across a compaction and sends its old operations again.
+    ///
+    /// The log is read whole to check for duplicates, which is linear in its
+    /// length; compaction is what keeps that length bounded.
     @Transactional(rollbackFor = IOException.class)
     public String appendOps(String id, String text) throws IOException {
         OfficeDocument document = documents.findById(id);
@@ -218,6 +248,7 @@ public class Documents {
             return "";
         }
         String log = document.getOps();
+        Map<String, Long> covered = OpCodec.decodeVersion(document.getSnapshotVersion());
         Set<String> seen = new HashSet<String>();
         int at = 0;
         while (at < log.length()) {
@@ -234,7 +265,7 @@ public class Documents {
             int end = lineEnd(text, at);
             int stop = end > at && text.charAt(end - 1) == '\r' ? end - 1 : end;
             String opId = opId(text, at, stop);
-            if (opId != null && seen.add(opId)) {
+            if (opId != null && isNew(text.substring(at, stop), covered) && seen.add(opId)) {
                 accepted.append(text, at, stop).append('\n');
             }
             at = end + 1;
@@ -242,10 +273,44 @@ public class Documents {
         if (accepted.length() > 0) {
             document.setOps(log + accepted);
             document.setUpdatedAt(Instant.now());
+            if (compactAfter > 0 && seen.size() > compactAfter) {
+                compact(document);
+            }
             documents.save(document);
         }
         return accepted.toString();
     }
+
+    private static boolean isNew(String line, Map<String, Long> covered) {
+        Op op;
+        try {
+            op = OpCodec.decode(line);
+        } catch (IllegalArgumentException notAnOperation) {
+            return false;
+        }
+        Long upTo = covered.get(op.getId().getReplica());
+        return upTo == null || op.getSeq() > upTo.longValue();
+    }
+
+    /// Folds the log into the snapshot. The server is just another replica that
+    /// never edits: it applies every operation and writes the result, deleted
+    /// elements included, so an operation from a device that was offline still
+    /// finds what it refers to. Nothing is lost when an operation cannot apply
+    /// yet (one it follows never arrived): the log is then left as it is.
+    public static void compact(OfficeDocument document) {
+        CollabDocument doc = document.getSnapshot().length() == 0 ? new CollabDocument(SERVER_REPLICA)
+                : CollabDocument.fromSnapshot(SERVER_REPLICA, document.getSnapshot());
+        doc.receiveAll(OpCodec.decodeAll(document.getOps()));
+        if (doc.getPendingCount() > 0) {
+            return;
+        }
+        document.setSnapshot(doc.snapshot());
+        document.setSnapshotVersion(OpCodec.encodeVersion(doc.getVersion()));
+        document.setOps("");
+    }
+
+    /// The replica name the server merges under. It never issues an operation.
+    static final String SERVER_REPLICA = "server";
 
     private static int lineEnd(String text, int from) {
         int end = text.indexOf('\n', from);
@@ -253,7 +318,7 @@ public class Documents {
     }
 
     /// The text between the first and second tab of the line, or null.
-    static String opId(String text, int from, int to) {
+    public static String opId(String text, int from, int to) {
         int first = text.indexOf('\t', from);
         if (first < 0 || first >= to) {
             return null;

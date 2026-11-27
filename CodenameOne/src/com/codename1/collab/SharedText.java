@@ -30,6 +30,7 @@ import java.util.List;
 /// Each character is an element of the sequence, so two people typing at the
 /// same spot keep both their words, in the same order on every replica, and a
 /// deletion never removes text the deleting replica had not seen.
+@com.codename1.impl.SharedWithBackend
 public final class SharedText extends SharedSequence {
     SharedText(CollabDocument document, String name) {
         super(document, name);

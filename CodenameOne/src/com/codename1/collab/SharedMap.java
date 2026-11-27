@@ -33,6 +33,7 @@ import java.util.Map;
 /// "Last" is the larger operation id, so every replica picks the same winner
 /// without a clock that the replicas agree on. Formatting, cell contents and
 /// object properties live in maps.
+@com.codename1.impl.SharedWithBackend
 public final class SharedMap extends SharedObject {
     private static final class Entry {
         final OpId stamp;

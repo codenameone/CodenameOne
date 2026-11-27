@@ -34,6 +34,7 @@ import java.util.Map;
 /// lines, a WebSocket frame can carry one or many, and a server can store a log
 /// without understanding it. Tabs, newlines, carriage returns and backslashes in
 /// a value are escaped, and a lone `~` stands for null.
+@com.codename1.impl.SharedWithBackend
 public final class OpCodec {
     private static final String NULL = "~";
 

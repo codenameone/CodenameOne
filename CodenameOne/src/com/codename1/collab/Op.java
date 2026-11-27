@@ -28,6 +28,7 @@ package com.codename1.collab;
 /// what kind of change it is, and everything needed to apply it on a replica that
 /// has never seen the replica that made it. Applying the same operation twice is a
 /// no-op, so a sync can resend freely.
+@com.codename1.impl.SharedWithBackend
 public final class Op {
     /// Inserts `value` into a sequence after the element `ref` (null for the start).
     public static final int INSERT = 1;

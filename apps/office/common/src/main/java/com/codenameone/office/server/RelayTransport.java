@@ -72,13 +72,14 @@ public final class RelayTransport implements CollabSession.Transport {
         ///
         /// #### Parameters
         ///
-        /// - `serverOps`: the operations the server holds
+        /// - `snapshot`: the server's snapshot the operations continue from, or null
+        /// - `serverOps`: the operations the server holds after it
         /// - `owner`: whether this person owns the document
         ///
         /// #### Returns
         ///
         /// the session, or `null` to wait for more operations
-        CollabSession join(List<Op> serverOps, boolean owner);
+        CollabSession join(String snapshot, List<Op> serverOps, boolean owner);
     }
 
     /// What the document's screen hears about the channel, on the EDT.
@@ -141,6 +142,7 @@ public final class RelayTransport implements CollabSession.Transport {
     private String role;
     private CollabSession session;
     private final List<Op> initial = new ArrayList<Op>();
+    private String snapshot;
     private final List<Op> outbox = new ArrayList<Op>();
     private Timer pinger;
     private int refused;
@@ -279,6 +281,7 @@ public final class RelayTransport implements CollabSession.Transport {
         synced = false;
         state("syncing");
         initial.clear();
+        snapshot = null;
         if (pinger != null) {
             pinger.cancel();
         }
@@ -329,7 +332,16 @@ public final class RelayTransport implements CollabSession.Transport {
             return;
         }
         Object type = json.get("type");
-        if ("ready".equals(type)) {
+        if ("snapshot".equals(type)) {
+            Object data = json.get("data");
+            if (data instanceof String) {
+                snapshot = (String) data;
+                if (session != null) {
+                    // after a reconnect: whatever of it this replica lacks, it now has
+                    session.getDocument().mergeSnapshot(snapshot);
+                }
+            }
+        } else if ("ready".equals(type)) {
             Object r = json.get("role");
             role = r instanceof String ? (String) r : "reader";
             Map<String, Long> version = session == null ? new HashMap<String, Long>()
@@ -367,7 +379,7 @@ public final class RelayTransport implements CollabSession.Transport {
     }
 
     private void tryJoin() {
-        CollabSession s = joiner.join(new ArrayList<Op>(initial), "owner".equals(role));
+        CollabSession s = joiner.join(snapshot, new ArrayList<Op>(initial), "owner".equals(role));
         if (s == null) {
             return;
         }
@@ -387,7 +399,9 @@ public final class RelayTransport implements CollabSession.Transport {
     // back after a loss: send whatever of ours the server's log does not have, which
     // covers both what was made offline and what was in flight when the line dropped
     private void resend() {
-        CollabDocument theirs = new CollabDocument("relay-version");
+        // what the server has: its snapshot, then its log
+        CollabDocument theirs = snapshot == null ? new CollabDocument("relay-version")
+                : CollabDocument.fromSnapshot("relay-version", snapshot);
         theirs.receiveAll(initial);
         initial.clear();
         outbox.clear();

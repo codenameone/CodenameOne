@@ -66,6 +66,7 @@ import java.util.Set;
 /// that arrive early. The version vector (`getVersion`) is therefore exact: it
 /// never claims an operation that is only waiting. Transports may reorder,
 /// duplicate and batch freely.
+@com.codename1.impl.SharedWithBackend
 public final class CollabDocument {
     private final String replica;
     private long clock;

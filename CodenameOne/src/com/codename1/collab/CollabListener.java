@@ -27,6 +27,7 @@ package com.codename1.collab;
 ///
 /// Every callback runs on the thread that made or applied the change, which is
 /// the EDT in a Codename One application.
+@com.codename1.impl.SharedWithBackend
 public interface CollabListener {
     /// A local edit produced an operation that the other replicas need. A sync
     /// transport sends it.

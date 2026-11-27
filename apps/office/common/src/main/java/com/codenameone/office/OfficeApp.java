@@ -366,7 +366,7 @@ public class OfficeApp extends Lifecycle {
         // still here and go out on this connection
         final OpLog log = new OpLog("office-pending-server-" + id);
         RelayTransport relay = new RelayTransport(id,
-                (ops, owner) -> CollabSession.join(file, editor, replica, log, ops, owner), live);
+                (snap, ops, owner) -> CollabSession.join(file, editor, replica, log, snap, ops, owner), live);
         live.setOnSaveCopy(() -> {
             try {
                 file.setPartData(file.getRoot().getId(), editor.save());

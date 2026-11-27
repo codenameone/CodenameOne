@@ -58,7 +58,8 @@ public class RelayHub {
 
     /// Registers the connection and sends it the whole log, then `synced`.
     ///
-    /// The app's version vector is not consulted: the log goes whole, and the
+    /// The app's version vector is not consulted: the snapshot and the log go
+    /// whole, and the
     /// app's collaborative document ignores the operations it already has. That
     /// is the simplest answer that is always right; sending only what the
     /// vector lacks is an optimization the protocol leaves room for.
@@ -81,11 +82,32 @@ public class RelayHub {
         }
         open.add(session);
         peer.joined = true;
+        // a compacted document starts from its snapshot; the client merges it, which
+        // is the same as replaying every operation it stands for
+        String snapshot = documents.snapshot(peer.documentId);
+        if (snapshot.length() > 0) {
+            session.sendText("{\"type\":\"snapshot\",\"data\":\"" + escape(snapshot) + "\"}");
+        }
         String log = documents.log(peer.documentId);
         if (log.length() > 0) {
             session.sendText(log);
         }
         session.sendText(SYNCED);
+        // who else is here, then the others hear of the newcomer
+        StringBuilder peers = new StringBuilder("{\"type\":\"peers\",\"users\":[");
+        boolean first = true;
+        for (WebSocketSession other : others(peer.documentId, session)) {
+            Object o = other.getAttachment();
+            if (o instanceof Peer) {
+                if (!first) {
+                    peers.append(',');
+                }
+                first = false;
+                peers.append('"').append(escape(((Peer) o).username)).append('"');
+            }
+        }
+        session.sendText(peers.append("]}").toString());
+        send(others(peer.documentId, session), "{\"type\":\"join\",\"user\":\"" + escape(peer.username) + "\"}");
     }
 
     /// Stores the operation lines the log lacks and relays those to every other
@@ -96,10 +118,89 @@ public class RelayHub {
         if (accepted.length() > 0) {
             send(others(peer.documentId, from), accepted);
         }
+        // appendOps has stored every well-formed line of the frame, or found it stored
+        // already: the sender may now forget them. Sent after the write, never before.
+        String ack = ack(text);
+        if (ack != null) {
+            from.sendText(ack);
+        }
+    }
+
+    /// The ack for a frame: per replica, the highest counter among its operations.
+    /// A client sends its own operations in counter order, so everything up to that
+    /// counter is durable.
+    static String ack(String text) {
+        Map<String, Long> top = new java.util.TreeMap<String, Long>();
+        int at = 0;
+        while (at < text.length()) {
+            int end = text.indexOf('\n', at);
+            if (end < 0) {
+                end = text.length();
+            }
+            String id = Documents.opId(text, at, end);
+            int sep = id == null ? -1 : id.indexOf('@');
+            if (sep > 0) {
+                long counter = parseCounter(id, sep);
+                String replica = id.substring(sep + 1);
+                Long seen = top.get(replica);
+                if (counter >= 0 && (seen == null || seen.longValue() < counter)) {
+                    top.put(replica, Long.valueOf(counter));
+                }
+            }
+            at = end + 1;
+        }
+        if (top.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder("{\"type\":\"ack\",\"version\":{");
+        boolean first = true;
+        for (Map.Entry<String, Long> e : top.entrySet()) {
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            sb.append('"').append(escape(e.getKey())).append("\":").append(e.getValue().longValue());
+        }
+        return sb.append("}}").toString();
+    }
+
+    private static long parseCounter(String id, int sep) {
+        long v = 0;
+        for (int i = 0; i < sep; i++) {
+            char c = id.charAt(i);
+            if (c < '0' || c > '9' || v > Long.MAX_VALUE / 10 - 10) {
+                return -1;
+            }
+            v = v * 10 + (c - '0');
+        }
+        return v;
+    }
+
+    static String escape(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                sb.append('\\').append(c);
+            } else if (c < 0x20) {
+                sb.append(' ');
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     /// Relays a presence frame, untouched and unstored.
     void presence(WebSocketSession from, Peer peer, String frame) {
+        // the sender's identity is the server's to state: appended last, so it wins over
+        // any "user" the client put in the frame
+        int close = frame.lastIndexOf('}');
+        if (close < 1) {
+            return;
+        }
+        String body = frame.substring(0, close).trim();
+        frame = body + (body.endsWith("{") ? "" : ",") + "\"user\":\"" + escape(peer.username) + "\"}";
         List<WebSocketSession> to;
         synchronized (this) {
             to = others(peer.documentId, from);
@@ -113,6 +214,9 @@ public class RelayHub {
             open.remove(session);
             if (open.isEmpty()) {
                 byDocument.remove(peer.documentId);
+            } else if (peer.joined) {
+                send(new ArrayList<WebSocketSession>(open),
+                        "{\"type\":\"leave\",\"user\":\"" + escape(peer.username) + "\"}");
             }
         }
     }

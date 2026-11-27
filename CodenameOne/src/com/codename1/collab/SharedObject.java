@@ -27,6 +27,7 @@ package com.codename1.collab;
 /// Subclasses hold the replicated state and expose ordinary editing methods; each
 /// edit becomes an `Op` that the document records, hands to its listeners for
 /// sending, and that the other replicas apply.
+@com.codename1.impl.SharedWithBackend
 public abstract class SharedObject {
     private final CollabDocument document;
     private final String name;

@@ -29,6 +29,7 @@ package com.codename1.collab;
 /// sorts concurrent operations the same way without talking to the others. That
 /// order is what makes two replicas that saw the same operations converge on the
 /// same content.
+@com.codename1.impl.SharedWithBackend
 public final class OpId implements Comparable<OpId> {
     private final String replica;
     private final long counter;

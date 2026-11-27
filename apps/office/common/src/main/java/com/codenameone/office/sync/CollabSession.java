@@ -90,7 +90,7 @@ public final class CollabSession {
     /// the session, or null when the editor does not support collaboration
     public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending) {
         String log = file.getCollabLog();
-        return begin(file, editor, replica, pending, log == null ? null : OpCodec.decodeAll(log));
+        return begin(file, editor, replica, pending, null, log == null ? null : OpCodec.decodeAll(log));
     }
 
     /// Starts a session on a document a server relays, once the server has said what it
@@ -110,6 +110,7 @@ public final class CollabSession {
     /// - `editor`: the editor showing it
     /// - `replica`: this replica's name
     /// - `pending`: operations made offline in earlier sessions, or `null`
+    /// - `snapshot`: the snapshot the server's log continues from, or `null`
     /// - `serverOps`: every operation the server sent before `synced`
     /// - `owner`: whether the server named this person the document's owner
     ///
@@ -117,9 +118,10 @@ public final class CollabSession {
     ///
     /// the session, or `null` when this replica must wait for the owner to seed
     public static CollabSession join(OfficeFile file, PartEditor editor, String replica, OpLog pending,
-            List<Op> serverOps, boolean owner) {
-        if (serverOps != null && !serverOps.isEmpty()) {
-            return begin(file, editor, replica, pending, serverOps);
+            String snapshot, List<Op> serverOps, boolean owner) {
+        if (snapshot != null || serverOps != null && !serverOps.isEmpty()) {
+            return begin(file, editor, replica, pending, snapshot,
+                    serverOps == null ? new java.util.ArrayList<Op>() : serverOps);
         }
         if (!owner) {
             return null;
@@ -135,8 +137,10 @@ public final class CollabSession {
     }
 
     private static CollabSession begin(OfficeFile file, PartEditor editor, String replica, OpLog pending,
-            List<Op> initial) {
-        CollabDocument doc = new CollabDocument(replica);
+            String snapshot, List<Op> initial) {
+        // a compacted server document: its snapshot is the same as every operation it folded
+        CollabDocument doc = snapshot == null ? new CollabDocument(replica)
+                : CollabDocument.fromSnapshot(replica, snapshot);
         if (initial != null) {
             doc.receiveAll(initial);
         }

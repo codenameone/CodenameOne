@@ -59,7 +59,8 @@ class RelaySocketTest {
     /// An operation line as `OpCodec` writes one: kind, id, sequence, object,
     /// reference, key, value.
     private static String op(String id, String value) {
-        return "1\t" + id + "\t0\troot\t~\ttext\t" + value + "\n";
+        // a replica numbers its operations 1, 2, 3...: here the id's clock is that number
+        return "1\t" + id + "\t" + id.substring(0, id.indexOf('@')) + "\troot\t~\ttext\t" + value + "\n";
     }
 
     private Tcp join(String username, String documentId, String role) throws IOException {
@@ -84,8 +85,15 @@ class RelaySocketTest {
         try {
             readFrame(a);
             assertEquals(SYNCED, text());
+            readFrame(a);
+            assertEquals("{\"type\":\"peers\",\"users\":[]}", text());
             readFrame(b);
             assertEquals(SYNCED, text());
+            // the newcomer hears who is here, the others hear of the newcomer
+            readFrame(b);
+            assertTrue(text().startsWith("{\"type\":\"peers\",\"users\":[\""), text());
+            readFrame(a);
+            assertTrue(text().startsWith("{\"type\":\"join\",\"user\":\""), text());
 
             // Two lines in one frame, long enough to need the 16-bit length.
             String first = op("1@alice-phone", "Hello, this is a line long enough to matter")
@@ -93,7 +101,9 @@ class RelaySocketTest {
             writeText(a, first);
             readFrame(b);
             assertEquals(first, text());
-            // The sender gets nothing back: the next thing it hears is its pong.
+            // The sender hears that both are stored, and nothing else.
+            readFrame(a);
+            assertEquals("{\"type\":\"ack\",\"version\":{\"alice-phone\":2}}", text());
             writeText(a, "{\"type\":\"ping\"}");
             readFrame(a);
             assertEquals("{\"type\":\"pong\"}", text());
@@ -105,12 +115,18 @@ class RelaySocketTest {
                     + mine);
             readFrame(a);
             assertEquals(mine, text());
+            // a repeat is acked too: it is stored, by whoever sent it first
+            readFrame(b);
+            assertEquals("{\"type\":\"ack\",\"version\":{\"alice-phone\":2,\"bob-laptop\":1}}", text());
 
-            // Presence goes to the others as it is.
-            String presence = "{\"type\":\"presence\",\"user\":\"bob\",\"cursor\":12}";
+            // Presence goes to the others, with the sender's identity stated by the
+            // server last, so a client cannot speak for someone else.
+            String presence = "{\"type\":\"presence\",\"user\":\"mallory\",\"cursor\":12}";
             writeText(b, presence);
             readFrame(a);
-            assertEquals(presence, text());
+            String relayed = text();
+            assertTrue(relayed.startsWith("{\"type\":\"presence\",\"user\":\"mallory\",\"cursor\":12,\"user\":\""), relayed);
+            assertTrue(!relayed.endsWith("\"mallory\"}"), relayed);
 
             // A late joiner gets the whole log, each op once, then synced.
             Tcp c = join(carol, id, "reader");
@@ -119,6 +135,8 @@ class RelaySocketTest {
                 assertEquals(first + mine, text());
                 readFrame(c);
                 assertEquals(SYNCED, text());
+                readFrame(c);
+                assertTrue(text().startsWith("{\"type\":\"peers\""));
                 // A reader may watch but not write.
                 writeText(c, op("1@carol", "nope"));
                 readFrame(c);

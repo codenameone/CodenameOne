@@ -27,6 +27,7 @@ import java.util.List;
 
 /// The ordered, concurrently editable sequence shared by `SharedText` and
 /// `SharedList`.
+@com.codename1.impl.SharedWithBackend
 public abstract class SharedSequence extends SharedObject {
     final Rga rga = new Rga();
 

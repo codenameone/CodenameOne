@@ -32,6 +32,7 @@ import java.util.List;
 /// properties of its own is usually the name of a `SharedMap` that holds them,
 /// so two people editing the same slide change different entries rather than
 /// racing to replace one element.
+@com.codename1.impl.SharedWithBackend
 public final class SharedList extends SharedSequence {
     SharedList(CollabDocument document, String name) {
         super(document, name);

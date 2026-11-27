@@ -23,6 +23,7 @@
 package com.codename1.collab;
 
 /// A `CollabListener` whose callbacks do nothing, to extend.
+@com.codename1.impl.SharedWithBackend
 public class CollabAdapter implements CollabListener {
     @Override
     public void localOperation(Op op) {

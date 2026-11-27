@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.collab.CollabDocument;
 import com.codename1.collab.Op;
 import com.codename1.collab.OpCodec;
 import com.codename1.testing.junit.CodenameOneTest;
@@ -55,6 +56,16 @@ public class RelayTransportTest {
         final List<Op> log = new ArrayList<Op>();
         final List<Peer> peers = new ArrayList<Peer>();
         final ArrayDeque<Runnable> queue = new ArrayDeque<Runnable>();
+        String snapshot;
+
+        /// What the server does once its log is long: folds it into the snapshot.
+        void compact() {
+            CollabDocument d = snapshot == null ? new CollabDocument("server")
+                    : CollabDocument.fromSnapshot("server", snapshot);
+            d.receiveAll(log);
+            snapshot = d.snapshot();
+            log.clear();
+        }
 
         void pump() {
             while (!queue.isEmpty()) {
@@ -91,6 +102,10 @@ public class RelayTransportTest {
             sent.add(text);
             if (text.startsWith("{")) {
                 if (text.indexOf("hello") > 0) {
+                    if (hub.snapshot != null) {
+                        final String frame = "{\"type\":\"snapshot\",\"data\":\"" + json(hub.snapshot) + "\"}";
+                        hub.queue.add(() -> relay.frame(gen, frame));
+                    }
                     if (!hub.log.isEmpty()) {
                         final String all = OpCodec.encodeAll(new ArrayList<Op>(hub.log));
                         hub.queue.add(() -> relay.frame(gen, all));
@@ -126,7 +141,7 @@ public class RelayTransportTest {
             editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
             peer = new Peer(hub, role);
             relay = new RelayTransport(peer,
-                    (ops, owner) -> CollabSession.join(file, editor, name, null, ops, owner), this);
+                    (snap, ops, owner) -> CollabSession.join(file, editor, name, null, snap, ops, owner), this);
         }
 
         DocumentModel model() {
@@ -220,12 +235,59 @@ public class RelayTransportTest {
         }
     }
 
+    static String json(String s) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                sb.append('\\').append(c);
+            } else if (c == '\n') {
+                sb.append("\\n");
+            } else if (c == '\t') {
+                sb.append("\\t");
+            } else if (c < 0x20) {
+                sb.append(String.format("\\u%04x", (int) c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    @Test
+    public void aLateJoinerStartsFromTheCompactedSnapshot() throws Exception {
+        byte[] stored = freshDocument();
+        Hub hub = new Hub();
+        Client owner = new Client(hub, stored, "o", "owner");
+        owner.relay.start();
+        hub.pump();
+        Paragraph p = (Paragraph) owner.model().getDocument().blocks.get(0);
+        owner.model().insertText(new TextPosition(p.id, 5), "!", null);
+        hub.pump();
+        hub.compact();
+        assertTrue(hub.log.isEmpty());
+        owner.model().insertText(new TextPosition(p.id, 6), "?", null);
+        hub.pump();
+        // the snapshot, then the one operation after it
+        Client late = new Client(hub, stored, "l", "editor");
+        late.relay.start();
+        hub.pump();
+        assertEquals("Hello!?", late.model().getDocument().plainText().trim());
+        Paragraph q = (Paragraph) late.model().getDocument().blocks.get(0);
+        late.model().insertText(new TextPosition(q.id, 0), ">", null);
+        hub.pump();
+        assertEquals(">Hello!?", owner.model().getDocument().plainText().trim());
+        for (Client c : new Client[] {owner, late}) {
+            c.relay.stop();
+        }
+    }
+
     @Test
     public void onlyTheOwnerSeedsAnEmptyLog() throws Exception {
         OfficeFile f = OfficeFile.read(freshDocument());
         PartEditor e = PartEditors.open(f.getRoot().getKind(), f.getRoot().getData());
-        assertNull(CollabSession.join(f, e, "x", null, new ArrayList<Op>(), false));
-        CollabSession s = CollabSession.join(f, e, "y", null, new ArrayList<Op>(), true);
+        assertNull(CollabSession.join(f, e, "x", null, null, new ArrayList<Op>(), false));
+        CollabSession s = CollabSession.join(f, e, "y", null, null, new ArrayList<Op>(), true);
         assertNotNull(s);
         List<Op> out = new ArrayList<Op>();
         s.setTransport(out::addAll);

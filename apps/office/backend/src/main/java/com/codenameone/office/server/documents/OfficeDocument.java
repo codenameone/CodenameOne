@@ -56,6 +56,15 @@ public class OfficeDocument {
     @Column(nullable = false)
     private String ops = "";
 
+    /// Everything the log held before it was last compacted, as a
+    /// `CollabDocument` snapshot; empty until the first compaction.
+    @Column(nullable = false)
+    private String snapshot = "";
+
+    /// The version vector of `snapshot`: an operation it lists is already in it.
+    @Column(nullable = false)
+    private String snapshotVersion = "";
+
     public String getId() {
         return id;
     }
@@ -102,5 +111,21 @@ public class OfficeDocument {
 
     public void setOps(String ops) {
         this.ops = ops;
+    }
+
+    public String getSnapshot() {
+        return snapshot;
+    }
+
+    public void setSnapshot(String snapshot) {
+        this.snapshot = snapshot;
+    }
+
+    public String getSnapshotVersion() {
+        return snapshotVersion;
+    }
+
+    public void setSnapshotVersion(String snapshotVersion) {
+        this.snapshotVersion = snapshotVersion;
     }
 }

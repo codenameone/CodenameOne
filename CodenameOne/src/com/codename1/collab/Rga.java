@@ -38,6 +38,7 @@ import java.util.Map;
 /// that know how many visible elements they hold. Finding the element at an
 /// index, or the index of an element, walks blocks and then one block, not the
 /// whole sequence.
+@com.codename1.impl.SharedWithBackend
 final class Rga {
     static final int MAX_BLOCK = 128;
 
