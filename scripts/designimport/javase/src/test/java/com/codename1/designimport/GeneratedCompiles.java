@@ -61,8 +61,12 @@ final class GeneratedCompiles {
         java.io.File out = java.nio.file.Files.createTempDirectory("designimport-javac").toFile();
         opts.add(out.getAbsolutePath());
         boolean ok;
+        String failure = null;
         try {
             ok = javac.getTask(null, null, diags, opts, null, units).call().booleanValue();
+            if (ok) {
+                failure = runGeneratedTest(code, out);
+            }
         } finally {
             delete(out);
         }
@@ -74,6 +78,40 @@ final class GeneratedCompiles {
             }
         }
         assertTrue(ok, what + ": generated code does not compile\n" + sb);
+        assertNull(failure, what + ": the generated test fails against the generated form");
+    }
+
+    /// Runs the emitted test against the emitted form, on the EDT as the test asks, with the
+    /// emitted stylesheet installed. Returns why it failed, or null.
+    private static String runGeneratedTest(GeneratedCode code, java.io.File classes) throws Exception {
+        final java.net.URLClassLoader cl = new java.net.URLClassLoader(new java.net.URL[]{classes.toURI().toURL()},
+                GeneratedCompiles.class.getClassLoader());
+        try {
+            com.codename1.ui.util.MutableResource res = new com.codename1.ui.util.MutableResource();
+            new com.codename1.ui.css.CSSThemeCompiler().compile(code.css, res, "Theme");
+            if (res.getTheme("Theme") != null) {
+                com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(res.getTheme("Theme"));
+            }
+            final Class<?> t = cl.loadClass(code.packageName + "." + code.className + "Test");
+            final String[] result = new String[1];
+            com.codename1.ui.Display.getInstance().callSeriallyAndWait(new Runnable() {
+                public void run() {
+                    try {
+                        com.codename1.testing.UnitTest test = (com.codename1.testing.UnitTest) t.newInstance();
+                        test.prepare();
+                        if (!test.runTest()) {
+                            result[0] = "runTest returned false";
+                        }
+                        test.cleanup();
+                    } catch (Throwable e) {
+                        result[0] = e.toString();
+                    }
+                }
+            });
+            return result[0];
+        } finally {
+            cl.close();
+        }
     }
 
     private static void add(List<JavaFileObject> units, String what, String path, final String src) {

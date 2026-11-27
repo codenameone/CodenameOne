@@ -142,6 +142,12 @@ public final class Workbench {
         refreshAll();
     }
 
+    /// Replaces what the path field shows, without opening anything (a screenshot must not
+    /// carry the machine's directory layout).
+    void showPath(String text) {
+        path.setText(text);
+    }
+
     void size(int dp) {
         widthDp = dp;
         refreshPreview();

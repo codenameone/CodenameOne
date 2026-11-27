@@ -20,8 +20,6 @@ on:
       - 'scripts/guibuilder/demo-project/**'
       - 'docs/developer-guide/sketch/**'
       - 'CodenameOne/src/com/codename1/art/**'
-      - 'CodenameOne/src/com/codename1/ui/css/**'
-      - 'CodenameOne/src/com/codename1/mcp/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}

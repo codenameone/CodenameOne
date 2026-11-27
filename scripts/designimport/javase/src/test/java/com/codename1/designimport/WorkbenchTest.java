@@ -58,6 +58,7 @@ class WorkbenchTest {
         f.setWidth(1600);
         f.setHeight(1000);
         w.open(new File("../../../docs/developer-guide/sketch/new-gui-builder-left-toolbar.sketch").getAbsolutePath());
+        w.showPath("new-gui-builder-left-toolbar.sketch");
         ImportSession s = svc.getSession();
         assertNotNull(s, "the design opened");
         DNode leaf = firstLeaf(s.primary().root);

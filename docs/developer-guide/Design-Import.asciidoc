@@ -7,8 +7,8 @@ Sketch (`.sketch`), Photoshop (`.psd`) or SVG file and it writes three things:
 * a `Form` subclass that builds the screen, split into a generated base class and a subclass
   that's yours to edit;
 * a stylesheet with one UIID for each distinct style in the design;
-* a unit test that checks the component tree, the UIIDs and the text, and the layout at phone
-  and tablet sizes.
+* a unit test that checks every component is there with its UIID and text, that wide ones
+  stretch and that the vertical order matches the design.
 
 The tool doesn't pretend the result is finished. Every guess it makes and every effect
 that CSS can't express is recorded as an issue, with the layer it applies to and how to fix it.
