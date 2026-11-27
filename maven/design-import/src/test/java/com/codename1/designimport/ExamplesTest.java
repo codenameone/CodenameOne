@@ -179,7 +179,7 @@ class ExamplesTest {
         System.out.println(index);
     }
 
-    private static Path form(String name) throws Exception {
+    static Path form(String name) throws Exception {
         for (Path p : RoundTripTest.demoForms()) {
             if (p.getFileName().toString().equals(name + ".gui")) {
                 return p;

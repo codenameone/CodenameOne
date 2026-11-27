@@ -28,14 +28,19 @@ mvn cn1:import-design            # Maven
 This opens the import wizard. It takes four steps:
 
 . *Design*: choose the file.
-. *Screen*: when the file holds several frames, pick one, or let the import pick. It takes the
-  most screen-like frame and pairs it with a tablet frame of the same name, so the form adapts
-  between the two.
-. *Review*: the workbench described below. Correct a role, a layout or a UIID, and accept the
-  issues that are fine as they are.
-. *Write*: confirm the class name and the package, and the form goes into the project.
+. *Screens*: when the file holds several screens, choose the ones to import. Every screen is
+  chosen to begin with, and each becomes a form of its own. A phone frame and a tablet frame
+  of the same screen, such as `Login / Phone` and `Login / Tablet`, are one screen and become
+  one form that adapts between them.
+. *Review*: the workbench described below, one screen at a time.
+. *Write*: confirm the package, and the forms go into the project, each named after its
+  screen.
 
-image::img/design-import/wizard.png[The wizard's screen step: the frames of the design listed on the left, the chosen frame rendered on the right,role="text-center"]
+image::img/design-import/wizard.png[The wizard's screens step: a card for each screen of the design with its thumbnail, all of them chosen,role="text-center"]
+
+The *A-* and *A+* buttons in the title bar make the text of the tool smaller or larger, and the
+tool remembers the size. The *?* button replays the tour of the review step, which plays by
+itself the first time.
 
 Name the design to skip the window and import it as it comes:
 
@@ -66,6 +71,16 @@ The tool isn't part of the build plugin. The first import downloads it, as
 local repository. An import takes a second or two.
 
 === The workbench
+
+The workbench shows the design and the form it became side by side, each scaled to fit its
+pane. Click an element in either one, or a layer in the tree on the left, and it's outlined
+in both, so you can see what each part of the design turned into.
+
+The guide on the right walks the open issues one at a time, warnings first. Each one outlines
+the element it concerns. Accept it with *Fine as is*, change the element in the inspector below
+the guide, or take the element out of the form with *Leave it out*. *Accept all notes* clears the
+notes about faithful compromises, such as a shadow drawn as an elevation, in one step. The full
+list of issues is under the guide, and clicking one shows it in the guide.
 
 The workbench is the wizard's review step, and it also runs on its own from a checkout of
 Codename One:

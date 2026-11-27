@@ -212,6 +212,9 @@ public final class ImportSession {
         }
         Issue is = new Issue(id, stage, sev, nodeId, kind, message, fix);
         is.resolved = resolvedIssues.contains(id);
+        if (node != null && node.w > 0 && node.h > 0) {
+            is.bounds = new double[]{node.x, node.y, node.w, node.h};
+        }
         issues.add(is);
         return is;
     }

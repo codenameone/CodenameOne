@@ -60,6 +60,48 @@ public class DesignImportApp {
     /// Compiles the tool's own stylesheet and installs it. It ships as CSS inside the jar
     /// rather than as a compiled theme, so there is one file to edit and no build step for it.
     public static void installTheme() {
+        installTheme(textScale());
+    }
+
+    /// The Preferences key of the text size factor.
+    static final String TEXT_SCALE = "designimport.textScale";
+
+    /// The text size factor the person chose, 1 by default.
+    static double textScale() {
+        return Math.max(0.6, Math.min(2.5, com.codename1.io.Preferences.get(TEXT_SCALE, 1.0)));
+    }
+
+    /// Makes every text in the tool bigger (a factor above 1) or smaller, remembers it, and
+    /// repaints the current form with it. Answers the new factor.
+    public static double zoomText(double factor) {
+        double next = Math.max(0.6, Math.min(2.5, Math.round(textScale() * factor * 20) / 20.0));
+        com.codename1.io.Preferences.set(TEXT_SCALE, next);
+        installTheme(next);
+        com.codename1.ui.Form f = com.codename1.ui.CN.getCurrentForm();
+        if (f != null) {
+            f.refreshTheme();
+            f.revalidate();
+        }
+        return next;
+    }
+
+    /// Every `font-size: Nmm` multiplied by `scale`. The stylesheet sizes all text in mm, so
+    /// this is the whole of the text size control.
+    static String scaleFonts(String css, double scale) {
+        if (Math.abs(scale - 1) < 0.001) {
+            return css;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("font-size:\\s*([0-9.]+)mm").matcher(css);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            double v = Double.parseDouble(m.group(1)) * scale;
+            m.appendReplacement(sb, "font-size: " + (Math.round(v * 100) / 100.0) + "mm");
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    static void installTheme(double scale) {
         InputStream in = DesignImportApp.class.getResourceAsStream("workbench.css");
         if (in == null) {
             Log.p("Design Import: workbench.css is missing from the class path");
@@ -73,7 +115,8 @@ public class DesignImportApp {
                 bo.write(b, 0, n);
             }
             com.codename1.ui.util.MutableResource res = new com.codename1.ui.util.MutableResource();
-            new com.codename1.ui.css.CSSThemeCompiler().compile(new String(bo.toByteArray(), "UTF-8"), res, "Theme");
+            new com.codename1.ui.css.CSSThemeCompiler().compile(scaleFonts(new String(bo.toByteArray(), "UTF-8"), scale),
+                    res, "Theme");
             UIManager.getInstance().setThemeProps(res.getTheme("Theme"));
         } catch (IOException ex) {
             Log.e(ex);

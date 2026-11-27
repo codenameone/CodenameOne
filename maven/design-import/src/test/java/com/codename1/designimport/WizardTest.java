@@ -88,6 +88,105 @@ class WizardTest {
         }
     }
 
+    /// Runs the EDT until the wizard finished writing.
+    static void waitFor(ImportWizard w) throws Exception {
+        for (int i = 0; i < 400 && !w.finished(); i++) {
+            Display.getInstance().callSeriallyAndWait(() -> { });
+        }
+        assertTrue(w.finished(), "the wizard finished writing");
+    }
+
+    /// A design with three unrelated screens: all are chosen, a press on one card leaves it
+    /// out, and the two left are written as two forms into one project.
+    @Test
+    void severalScreensBecomeSeveralForms(@TempDir Path tmp) throws Exception {
+        double dp = Fidelity.dpPixels();
+        com.codename1.art.ArtDocument three = new com.codename1.art.ArtDocument(
+                Math.round((ExamplesTest.PHONE_W + 100) * 3 * dp), Math.round(ExamplesTest.PHONE_H * dp));
+        String[] names = {"Login", "Profile", "Settings"};
+        for (int i = 0; i < 3; i++) {
+            com.codename1.art.ArtDocument one = ExamplesTest.export(ExamplesTest.form("LoginForm"),
+                    ExamplesTest.PHONE_W, ExamplesTest.PHONE_H);
+            com.codename1.art.ArtNode f = one.getRoot().getChildren().get(0);
+            one.getRoot().getChildren().remove(f);
+            f.setName(names[i]);
+            f.setTransform(com.codename1.art.Matrix.translate((ExamplesTest.PHONE_W + 100) * i * dp, 0));
+            three.getRoot().getChildren().add(f);
+        }
+        File design = tmp.resolve("three.svg").toFile();
+        OutputStream o = new FileOutputStream(design);
+        try {
+            SvgWriter.write(three, o);
+        } finally {
+            o.close();
+        }
+        File app = tmp.resolve("app").toFile();
+        File css = new File(app, "src/main/css/theme.css");
+        assertTrue(css.getParentFile().mkdirs());
+        Files.write(css.toPath(), "/* app */\n".getBytes(StandardCharsets.UTF_8));
+        final ImportWizard.Config c = new ImportWizard.Config();
+        c.project = app.getAbsolutePath();
+        c.design = design.getAbsolutePath();
+        c.packageName = "com.acme.multi";
+        final AtomicReference<ImportWizard> ref = new AtomicReference<ImportWizard>();
+        final DesignImportService service = new DesignImportService();
+        Display.getInstance().callSeriallyAndWait(() -> {
+            ImportWizard w = new ImportWizard(service, c, null);
+            ref.set(w);
+            w.start();
+        });
+        final ImportWizard w = ref.get();
+        assertEquals(1, w.step(), "several screens: the wizard asks which");
+        assertEquals(3, w.screens().size());
+        assertEquals(3, w.chosen().size(), "every screen is chosen to begin with");
+        Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-screen.png"));
+        // A real press on the second card, the way a person leaves a screen out.
+        Display.getInstance().callSeriallyAndWait(() -> {
+            com.codename1.ui.Component card = cardOf(w.getForm(), "Profile");
+            assertTrue(card != null, "the Profile card is shown");
+            int x = card.getAbsoluteX() + card.getWidth() / 2;
+            int y = card.getAbsoluteY() + card.getHeight() / 2;
+            w.getForm().pointerPressed(x, y);
+            w.getForm().pointerReleased(x, y);
+        });
+        assertEquals(2, w.chosen().size(), "the pressed card is left out, and stays out");
+        assertTrue(!w.screens().get(1).chosen);
+        Display.getInstance().callSeriallyAndWait(w::forward);
+        assertEquals(2, w.step());
+        Display.getInstance().callSeriallyAndWait(w::forward);
+        Display.getInstance().callSeriallyAndWait(w::forward);
+        waitFor(w);
+        File pkg = new File(app, "src/main/java/com/acme/multi");
+        String theme = new String(Files.readAllBytes(css.toPath()), StandardCharsets.UTF_8);
+        for (String n : new String[]{"LoginForm", "SettingsForm"}) {
+            assertTrue(new File(pkg, n + "Base.java").isFile(), n + " is written");
+            assertTrue(theme.contains(n + ".css"), n + "'s stylesheet is imported once");
+            assertEquals(theme.indexOf(n + ".css"), theme.lastIndexOf(n + ".css"));
+        }
+        assertTrue(!new File(pkg, "ProfileFormBase.java").exists(), "the screen left out is not written");
+    }
+
+    static com.codename1.ui.Component cardOf(com.codename1.ui.Container c, String name) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.ui.Label && name.equals(((com.codename1.ui.Label) k).getText())
+                    && "WizardCardName".equals(k.getUIID())) {
+                com.codename1.ui.Component p = k;
+                while (p != null && !"WizardCard".equals(p.getUIID()) && !"WizardCardOn".equals(p.getUIID())) {
+                    p = p.getParent();
+                }
+                return p;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component f = cardOf((com.codename1.ui.Container) k, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
     @Test
     void fromDesignToWrittenForm(@TempDir Path tmp) throws Exception {
         File design = tmp.resolve("login.svg").toFile();
@@ -116,27 +215,41 @@ class WizardTest {
             w.start();
         });
         final ImportWizard w = ref.get();
-        // Two frames: the wizard stops to ask which, having already paired them.
-        assertEquals(1, w.step(), String.valueOf(service.call("frames", null)) + service.getSession().getStageLog());
+        // Two frames of one screen: paired, so the wizard goes straight to the review.
+        assertEquals(1, w.screens().size(), String.valueOf(service.call("frames", null)));
+        assertEquals(2, w.screens().get(0).frames.size(), "the phone and tablet frames are one screen");
+        assertEquals(2, w.step());
         assertEquals(2, service.getSession().variants.size());
-        Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-screen.png"));
-
+        Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-review.png"));
+        // Every issue about an element says where it is, and the guide outlines it on both sides.
+        for (Issue is : service.getSession().getIssues()) {
+            if (is.nodeId != null) {
+                assertTrue(is.bounds != null, "issue without bounds: " + is.message);
+            }
+        }
         Display.getInstance().callSeriallyAndWait(() -> {
-            String first = String.valueOf(((java.util.Map<?, ?>) ((java.util.List<?>) service.call("frames", null)
-                    .get("frames")).get(0)).get("path"));
-            assertTrue(w.scope(first));
+            Workbench wb = w.workbench();
+            Issue first = null;
+            for (Issue is : wb.walk()) {
+                if (is.nodeId != null && Workbench.find(service.getSession().primary().root, is.nodeId) != null) {
+                    first = is;
+                    break;
+                }
+            }
+            assertTrue(first != null, "an element issue to walk to");
+            wb.guideTo(first.id);
+            assertEquals(first.nodeId, wb.selected());
+            assertTrue(wb.designView().getMark() != null, "outlined on the design");
+            assertTrue(wb.liveView().getMark() != null, "outlined on the form");
+            int before = wb.walk().size();
+            wb.acceptNotes();
+            assertTrue(wb.walk().size() <= before);
         });
-        assertEquals(1, service.getSession().variants.size(), "a chosen frame is imported alone");
-        Display.getInstance().callSeriallyAndWait(() -> assertTrue(w.scope(null)));
-        assertEquals(2, service.getSession().variants.size(), "the automatic choice pairs them again");
-
-        Display.getInstance().callSeriallyAndWait(() -> {
-            w.forward();
-            w.forward();
-        });
+        Display.getInstance().callSeriallyAndWait(w::forward);
         assertEquals(3, w.step());
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-write.png"));
         Display.getInstance().callSeriallyAndWait(w::forward);
+        waitFor(w);
         String cls = service.getSession().getCode().className;
         File pkg = new File(app, "src/main/java/com/acme/shop");
         assertTrue(new File(pkg, cls + "Base.java").isFile(), "the base class is written");

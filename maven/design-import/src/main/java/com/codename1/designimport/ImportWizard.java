@@ -22,14 +22,18 @@
  */
 package com.codename1.designimport;
 
+import com.codename1.components.ClearableTextField;
+import com.codename1.components.EmptyState;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
-import com.codename1.ui.ButtonGroup;
+import com.codename1.ui.CN;
+import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
-import com.codename1.ui.RadioButton;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -38,13 +42,16 @@ import com.codename1.ui.layouts.GridLayout;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/// Design to form in four steps: choose the design, choose the screen in it, review what the
-/// import decided (the workbench, where any role, layout or style can be changed and any issue
-/// accepted), and write the form into the project.
+/// Design to forms in four steps: choose the design, choose the screens in it (each becomes a
+/// form of its own; a phone and a tablet frame of one screen become one adaptive form), review
+/// what the import decided, screen by screen, and write the forms into the project.
 ///
 /// `cn1:import-design` and `importDesign` open it when no design is named, or with
 /// `-Dcn1.design.gui=true`. Like the workbench it does everything through
@@ -53,16 +60,18 @@ import java.util.Map;
 public final class ImportWizard {
     /// Where the wizard starts and where it writes. Every field may be null.
     public static final class Config {
-        /// The application module the form is written into (it holds `src/main/css`); null
+        /// The application module the forms are written into (it holds `src/main/css`); null
         /// asks for a directory on the last step.
         public String project;
         /// A design to start from; the first step is then already filled in.
         public String design;
+        /// The class name when one screen is imported; with several each is named after its
+        /// screen.
         public String className;
         public String packageName;
-        /// A frame to preselect: an id, a name path or an index path.
+        /// A frame to preselect alone: an id, a name path or an index path.
         public String frame;
-        /// Run on the EDT once the form was written and the summary dismissed.
+        /// Run on the EDT once the forms were written and the summary dismissed.
         public Runnable onFinish;
     }
 
@@ -71,13 +80,30 @@ public final class ImportWizard {
         String choose(String current);
     }
 
-    static final String[] STEPS = {"Design", "Screen", "Review", "Write"};
+    /// One screen of the design: its frames (a phone frame and its tablet twin when the
+    /// design has both), whether it is chosen, and the class it becomes.
+    static final class Screen {
+        final String name;
+        final List<Map<String, Object>> frames = new ArrayList<Map<String, Object>>();
+        boolean chosen = true;
+        String className;
+
+        Screen(String name) {
+            this.name = name;
+        }
+
+        Map<String, Object> first() {
+            return frames.get(0);
+        }
+    }
+
+    static final String[] STEPS = {"Design", "Screens", "Review", "Write"};
 
     private final DesignImportService service;
     private final Config config;
     private final Chooser chooser;
     private final Form form = new Form("Design Import", new BorderLayout());
-    private final Container steps = new Container(new GridLayout(1, STEPS.length), "WizardSteps");
+    private final Container steps = new Container(BoxLayout.x(), "WizardSteps");
     private final Container body = new Container(new BorderLayout(), "Workbench");
     private final Label status = new Label("", "WorkbenchStatus");
     private final Button back = new Button("Back", "WorkbenchButton");
@@ -86,36 +112,69 @@ public final class ImportWizard {
     private final TextField className = new TextField("", "Class name", 24, TextField.ANY);
     private final TextField packageName = new TextField("", "Package", 24, TextField.ANY);
     private final TextField outDir = new TextField("", "Directory to write into", 50, TextField.ANY);
+    private final TextField filter = new TextField("", "Filter screens by name", 30, TextField.ANY);
+    private final Map<String, Image> thumbs = new HashMap<String, Image>();
     private Workbench workbench;
-    private List<Map<String, Object>> frames = new ArrayList<Map<String, Object>>();
-    private String chosenFrame;
+    private final List<Screen> screens = new ArrayList<Screen>();
+    /// The screen the session holds now.
+    private Screen active;
     private String openedPath;
     private int step = -1;
     private boolean finished;
+    private boolean writing;
 
     public ImportWizard(DesignImportService service, Config config, Chooser chooser) {
         this.service = service;
         this.config = config;
         this.chooser = chooser;
         form.setUIID("Workbench");
-        form.add(BorderLayout.NORTH, steps);
+        Button smaller = icon(FontImage.MATERIAL_TEXT_DECREASE, "Smaller text");
+        smaller.addActionListener(e -> DesignImportApp.zoomText(1 / 1.15));
+        Button bigger = icon(FontImage.MATERIAL_TEXT_INCREASE, "Bigger text");
+        bigger.addActionListener(e -> DesignImportApp.zoomText(1.15));
+        Button help = icon(FontImage.MATERIAL_HELP_OUTLINE, "Show the tour again");
+        help.addActionListener(e -> {
+            com.codename1.components.CoachMarks.resetShowOnce(Workbench.TOUR);
+            if (step == 2 && workbench != null) {
+                workbench.tour();
+            }
+        });
+        Container header = BorderLayout.centerEastWest(steps, FlowLayout.encloseRight(help, smaller, bigger), null);
+        header.setUIID("WizardHeader");
+        form.add(BorderLayout.NORTH, header);
         form.add(BorderLayout.CENTER, body);
         Container nav = BorderLayout.centerEastWest(status, FlowLayout.encloseRight(back, next), null);
         nav.setUIID("WorkbenchBottom");
         form.add(BorderLayout.SOUTH, nav);
-        back.addActionListener(e -> go(step == 2 && frames.size() < 2 ? 0 : step - 1));
+        back.addActionListener(e -> go(step == 2 && screens.size() < 2 ? 0 : step - 1));
         next.addActionListener(e -> forward());
         path.setUIID("WorkbenchField");
         className.setUIID("WorkbenchField");
         packageName.setUIID("WorkbenchField");
         outDir.setUIID("WorkbenchField");
+        filter.setUIID("WorkbenchField");
+        filter.addDataChangedListener((t, i) -> {
+            if (step == 1) {
+                go(1);
+                filter.startEditingAsync();
+            }
+        });
         if (config.design != null) {
             path.setText(config.design);
         }
         if (config.project != null) {
             outDir.setText(config.project);
         }
-        chosenFrame = config.frame;
+        if (config.packageName != null) {
+            packageName.setText(config.packageName);
+        }
+    }
+
+    private static Button icon(char material, String tip) {
+        Button b = new Button("", "WorkbenchIcon");
+        FontImage.setMaterialIcon(b, material);
+        b.setTooltip(tip);
+        return b;
     }
 
     public Form getForm() {
@@ -128,12 +187,24 @@ public final class ImportWizard {
         form.show();
         go(0);
         if (config.design != null && open()) {
-            go(frames.size() < 2 ? 2 : 1);
+            go(screens.size() < 2 ? 2 : 1);
         }
     }
 
     int step() {
         return step;
+    }
+
+    boolean finished() {
+        return finished;
+    }
+
+    List<Screen> screens() {
+        return screens;
+    }
+
+    Workbench workbench() {
+        return workbench;
     }
 
     static boolean isDesign(String name) {
@@ -148,15 +219,25 @@ public final class ImportWizard {
             }
             return;
         }
+        if (writing) {
+            return;
+        }
         switch (step) {
             case 0:
                 if (open()) {
-                    go(frames.size() < 2 ? 2 : 1);
+                    go(screens.size() < 2 ? 2 : 1);
                 }
                 break;
             case 1:
+                if (chosen().isEmpty()) {
+                    status.setText("Choose at least one screen.");
+                    form.revalidateLater();
+                    return;
+                }
+                go(2);
+                break;
             case 2:
-                go(step + 1);
+                go(3);
                 break;
             default:
                 write();
@@ -168,12 +249,21 @@ public final class ImportWizard {
         step = Math.max(0, Math.min(STEPS.length - 1, s));
         steps.removeAll();
         for (int i = 0; i < STEPS.length; i++) {
-            steps.add(new Label((i + 1) + "  " + STEPS[i], i == step ? "WizardStepOn"
-                    : i < step ? "WizardStepDone" : "WizardStep"));
+            if (i > 0) {
+                Label sep = new Label("", "WizardStep");
+                FontImage.setMaterialIcon(sep, FontImage.MATERIAL_CHEVRON_RIGHT);
+                steps.add(sep);
+            }
+            Label l = new Label((i + 1) + "  " + STEPS[i], i == step ? "WizardStepOn"
+                    : i < step ? "WizardStepDone" : "WizardStep");
+            if (i < step) {
+                FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK_CIRCLE);
+            }
+            steps.add(l);
         }
         body.removeAll();
         back.setVisible(step > 0);
-        next.setText(step == STEPS.length - 1 ? "Write the form" : "Next");
+        next.setText(step == STEPS.length - 1 ? writeLabel() : "Next");
         switch (step) {
             case 0:
                 body.add(BorderLayout.CENTER, designPage());
@@ -185,15 +275,34 @@ public final class ImportWizard {
                 if (workbench == null) {
                     workbench = new Workbench(service);
                 }
-                body.add(BorderLayout.CENTER, workbench.embed());
+                Container review = new Container(new BorderLayout(), "Workbench");
+                if (chosen().size() > 1) {
+                    review.add(BorderLayout.NORTH, screenSwitcher());
+                }
+                review.add(BorderLayout.CENTER, workbench.embed());
+                body.add(BorderLayout.CENTER, review);
+                List<Screen> c = chosen();
+                if (active == null || !c.contains(active)) {
+                    scope(c.isEmpty() ? null : c.get(0));
+                }
                 workbench.showSession();
-                status.setText("Change anything that is wrong, accept what is fine, then go on.");
+                status.setText("Click any element to see what it became; the guide on the right walks the doubts.");
+                CN.callSerially(() -> {
+                    if (step == 2 && workbench != null) {
+                        workbench.tour();
+                    }
+                });
                 break;
             default:
                 body.add(BorderLayout.CENTER, writePage());
                 break;
         }
         form.revalidateLater();
+    }
+
+    private String writeLabel() {
+        int n = chosen().size();
+        return n > 1 ? "Write " + n + " forms" : "Write the form";
     }
 
     private Container page(String heading, String hint) {
@@ -205,25 +314,29 @@ public final class ImportWizard {
     }
 
     private Component designPage() {
-        Container c = page("Choose a design",
-                "A Figma (.fig), Sketch (.sketch), Photoshop (.psd) or SVG file. The import reads it here;"
-                        + " nothing is uploaded anywhere.");
-        Button browse = new Button("Browse...", "WorkbenchButton");
-        browse.setEnabled(chooser != null);
-        browse.addActionListener(e -> {
-            String f = chooser.choose(path.getText());
-            if (f != null) {
-                path.setText(f);
-                forward();
-            }
-        });
-        c.add(BorderLayout.centerEastWest(path, browse, null));
-        status.setText(config.project == null ? "" : "The form will be written into " + config.project);
+        EmptyState empty = new EmptyState(FontImage.MATERIAL_UPLOAD_FILE, "Choose a design",
+                "A Figma (.fig), Sketch (.sketch), Photoshop (.psd) or SVG file. It is read here; nothing is"
+                        + " uploaded anywhere.");
+        if (chooser != null) {
+            empty.setAction("Browse...", e -> {
+                String f = chooser.choose(path.getText());
+                if (f != null) {
+                    path.setText(f);
+                    forward();
+                }
+            });
+        }
+        Container c = new Container(BoxLayout.y(), "WizardPage");
+        c.add(empty);
+        Container row = BorderLayout.center(path);
+        row.add(BorderLayout.NORTH, new Label("Or type its path", "WorkbenchFieldLabel"));
+        c.add(row);
+        status.setText(config.project == null ? "" : "The forms will be written into " + config.project);
         return c;
     }
 
-    /// Opens the design in the path field and runs the import once, with the automatic
-    /// choice of screen. Answers false, having said why, when it cannot.
+    /// Opens the design in the path field and lists its screens. Answers false, having said
+    /// why, when it cannot.
     private boolean open() {
         String file = path.getText().trim();
         if (file.length() == 0) {
@@ -239,19 +352,14 @@ public final class ImportWizard {
         }
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("path", file);
-        Map<String, Object> o = new LinkedHashMap<String, Object>();
-        if (config.className != null) {
-            o.put("className", config.className);
-        }
-        if (config.packageName != null) {
-            o.put("packageName", config.packageName);
-        }
-        a.put("options", o);
+        a.put("options", new LinkedHashMap<String, Object>());
         if (!ok(service.call("open", a))) {
             return false;
         }
         openedPath = file;
-        frames = new ArrayList<Map<String, Object>>();
+        thumbs.clear();
+        active = null;
+        List<Map<String, Object>> frames = new ArrayList<Map<String, Object>>();
         Object fs = service.call("frames", null).get("frames");
         if (fs instanceof List) {
             for (Object f : (List<?>) fs) {
@@ -262,174 +370,454 @@ public final class ImportWizard {
                 }
             }
         }
-        return scope(chosenFrame);
+        screens.clear();
+        screens.addAll(group(frames));
+        name(screens);
+        if (config.frame != null) {
+            for (Screen s : screens) {
+                s.chosen = false;
+                for (Map<String, Object> f : s.frames) {
+                    if (config.frame.equals(f.get("path")) || config.frame.equals(f.get("id"))) {
+                        s.chosen = true;
+                    }
+                }
+            }
+        }
+        if (screens.size() == 1 && config.className != null) {
+            screens.get(0).className = config.className;
+        }
+        if (screens.isEmpty()) {
+            // Nothing looks like a screen; the import takes the whole document.
+            return ok(service.call("run", null));
+        }
+        return true;
     }
 
-    /// Imports the given frame alone, or lets the import choose (and pair a phone frame with
-    /// its tablet twin) for null.
-    boolean scope(String frame) {
-        chosenFrame = frame;
-        List<Object> vs = new ArrayList<Object>();
-        if (frame != null) {
-            Map<String, Object> v = new LinkedHashMap<String, Object>();
-            v.put("scope", frame);
-            v.put("kind", kindOf(frame));
-            vs.add(v);
+    /// A phone frame and a tablet frame with the same name (less the form factor words) are
+    /// one screen; every other frame is a screen of its own.
+    static List<Screen> group(List<Map<String, Object>> frames) {
+        List<Screen> out = new ArrayList<Screen>();
+        Map<String, Screen> byStem = new HashMap<String, Screen>();
+        for (Map<String, Object> f : frames) {
+            String name = f.get("name") == null ? String.valueOf(f.get("path")) : String.valueOf(f.get("name"));
+            String stem = ScopeStage.stem(name);
+            Screen s = stem.length() == 0 ? null : byStem.get(stem);
+            if (s != null && s.frames.size() == 1 && !String.valueOf(s.first().get("kind")).equals(String.valueOf(f.get("kind")))) {
+                s.frames.add(f);
+                byStem.remove(stem);
+                continue;
+            }
+            s = new Screen(name);
+            s.frames.add(f);
+            out.add(s);
+            if (stem.length() > 0 && !byStem.containsKey(stem)) {
+                byStem.put(stem, s);
+            }
         }
+        return out;
+    }
+
+    /// A class per screen, named after it, never two alike.
+    static void name(List<Screen> screens) {
+        Set<String> used = new HashSet<String>();
+        for (Screen s : screens) {
+            String base = Text.pascal(ScopeStage.stem(s.name).length() > 0 ? s.name : "Screen");
+            if (base.length() == 0 || !Character.isJavaIdentifierStart(base.charAt(0))) {
+                base = "Screen" + base;
+            }
+            if (base.endsWith("Form")) {
+                base = base.substring(0, base.length() - 4);
+            }
+            String n = base + "Form";
+            for (int i = 2; used.contains(n); i++) {
+                n = base + i + "Form";
+            }
+            used.add(n);
+            s.className = n;
+        }
+    }
+
+    List<Screen> chosen() {
+        List<Screen> out = new ArrayList<Screen>();
+        for (Screen s : screens) {
+            if (s.chosen) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /// Puts one screen in the session and runs the import on it.
+    boolean scope(Screen s) {
+        active = s;
+        List<Object> vs = new ArrayList<Object>();
         Map<String, Object> set = new LinkedHashMap<String, Object>();
+        if (s != null) {
+            for (Map<String, Object> f : s.frames) {
+                Map<String, Object> v = new LinkedHashMap<String, Object>();
+                v.put("scope", f.get("id") != null ? f.get("id") : f.get("path"));
+                v.put("kind", String.valueOf(f.get("kind")));
+                vs.add(v);
+            }
+            set.put("className", s.className);
+        }
         set.put("variants", vs);
+        if (packageName.getText().trim().length() > 0) {
+            set.put("packageName", packageName.getText().trim());
+        }
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("set", set);
         return ok(service.call("options", a)) && ok(service.call("run", null));
     }
 
-    private String kindOf(String frame) {
-        for (Map<String, Object> f : frames) {
-            if (frame.equals(f.get("path")) || frame.equals(f.get("id"))) {
-                return String.valueOf(f.get("kind"));
-            }
-        }
-        return "phone";
-    }
+    // ---- the screens step ----
 
     private Component screenPage() {
-        Container list = page("Choose the screen",
-                "The design holds " + frames.size() + " frames. Pick the one to turn into a form, or let"
-                        + " the import pick: it takes the most screen-like frame and pairs it with a tablet"
-                        + " frame of the same name.");
-        final Container shown = new Container(new BorderLayout(), "WorkbenchCanvas");
-        ButtonGroup g = new ButtonGroup();
-        RadioButton auto = choice("Let the import choose");
-        g.add(auto);
-        list.add(auto);
-        auto.setSelected(chosenFrame == null);
-        auto.addActionListener(e -> {
-            scope(null);
-            showDesign(shown);
-        });
-        for (final Map<String, Object> f : frames) {
-            String p = String.valueOf(f.get("path"));
-            Object b = f.get("bounds");
-            String size = "";
-            if (b instanceof List && ((List<?>) b).size() == 4) {
-                // [x, y, width, height] in design pixels
-                size = ", " + num(((List<?>) b).get(2)) + " x " + num(((List<?>) b).get(3));
+        Container c = new Container(new BorderLayout(), "WizardPage");
+        Container head = new Container(BoxLayout.y(), "Container");
+        head.add(new Label("Choose the screens", "WizardHeading"));
+        head.add(new SpanLabel("Each screen becomes a form of its own. A phone frame and a tablet frame of the same"
+                + " screen become one form that adapts between them.", "WorkbenchHint"));
+        Button all = new Button("Select all", "WorkbenchLink");
+        all.addActionListener(e -> {
+            for (Screen s : visible()) {
+                s.chosen = true;
             }
-            Object name = f.get("name");
-            RadioButton r = choice((name == null ? p : String.valueOf(name)) + "  (" + f.get("kind") + size + ")");
-            g.add(r);
-            list.add(r);
-            r.setSelected(p.equals(chosenFrame) || String.valueOf(f.get("id")).equals(chosenFrame));
-            r.addActionListener(e -> {
-                scope(p);
-                showDesign(shown);
-            });
+            go(1);
+        });
+        Button none = new Button("Select none", "WorkbenchLink");
+        none.addActionListener(e -> {
+            for (Screen s : visible()) {
+                s.chosen = false;
+            }
+            go(1);
+        });
+        Container tools = BorderLayout.centerEastWest(ClearableTextField.wrap(filter),
+                FlowLayout.encloseRightMiddle(all, new Label("  ", "WorkbenchHint"), none), null);
+        head.add(tools);
+        c.add(BorderLayout.NORTH, head);
+        // Cards keep their own height: the grid sits in a scrolling column rather than being
+        // stretched over the page.
+        Container grid = new Container(GridLayout.autoFit(), "Container");
+        List<Screen> shown = visible();
+        for (int i = 0; i < shown.size(); i++) {
+            Screen s = shown.get(i);
+            if (i < 12 && !thumbs.containsKey(key(s))) {
+                Image img = thumbnail(s.first());
+                if (img != null) {
+                    thumbs.put(key(s), img);
+                }
+            }
+            grid.add(card(s));
         }
-        showDesign(shown);
-        Container c = new Container(new GridLayout(1, 2), "Workbench");
-        c.add(list);
-        c.add(shown);
+        Container scroll = BoxLayout.encloseY(grid);
+        scroll.setScrollableY(true);
+        c.add(BorderLayout.CENTER, scroll);
+        countStatus();
+        thumbnails(new ArrayList<Screen>(shown), 0);
         return c;
     }
 
-    /// A whole-width row that shows its selection by its colour.
-    private static RadioButton choice(String text) {
-        RadioButton r = new RadioButton(text);
-        r.setToggle(true);
-        r.setUIID("WizardChoice");
-        return r;
+    private List<Screen> visible() {
+        String q = Text.lower(filter.getText().trim());
+        List<Screen> out = new ArrayList<Screen>();
+        for (Screen s : screens) {
+            if (q.length() == 0 || Text.lower(s.name).indexOf(q) >= 0) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    private void countStatus() {
+        int n = chosen().size();
+        status.setText(n + " of " + screens.size() + " screens chosen");
+        next.setText(step == STEPS.length - 1 ? writeLabel() : "Next");
+    }
+
+    private Component card(final Screen s) {
+        final Container card = new Container(new BorderLayout(), s.chosen ? "WizardCardOn" : "WizardCard");
+        final Label thumb = new Label("", "WizardThumb");
+        thumb.getAllStyles().setAlignment(Component.CENTER);
+        int tw = CN.convertToPixels(24);
+        int th = CN.convertToPixels(40);
+        thumb.setPreferredW(tw + thumb.getStyle().getHorizontalPadding());
+        thumb.setPreferredH(th);
+        Image cached = thumbs.get(key(s));
+        if (cached != null) {
+            thumb.setIcon(cached);
+        }
+        thumb.setName("thumb:" + key(s));
+        StringBuilder meta = new StringBuilder();
+        for (int i = 0; i < s.frames.size(); i++) {
+            Map<String, Object> f = s.frames.get(i);
+            if (i > 0) {
+                meta.append(" + ");
+            }
+            meta.append(f.get("kind"));
+            Object b = f.get("bounds");
+            if (b instanceof List && ((List<?>) b).size() == 4) {
+                meta.append(' ').append(num(((List<?>) b).get(2))).append('x').append(num(((List<?>) b).get(3)));
+            }
+        }
+        Label name = new Label(s.name, "WizardCardName");
+        Label check = new Label("", "WizardCardMeta");
+        FontImage.setMaterialIcon(check, s.chosen ? FontImage.MATERIAL_CHECK_BOX : FontImage.MATERIAL_CHECK_BOX_OUTLINE_BLANK);
+        Container text = BoxLayout.encloseY(name, new Label(meta.toString(), "WizardCardMeta"));
+        card.add(BorderLayout.CENTER, FlowLayout.encloseCenter(thumb));
+        card.add(BorderLayout.SOUTH, BorderLayout.centerEastWest(text, check, null));
+        Button lead = new Button();
+        lead.setUIID("Container");
+        lead.addActionListener(e -> {
+            s.chosen = !s.chosen;
+            card.setUIID(s.chosen ? "WizardCardOn" : "WizardCard");
+            FontImage.setMaterialIcon(check, s.chosen ? FontImage.MATERIAL_CHECK_BOX
+                    : FontImage.MATERIAL_CHECK_BOX_OUTLINE_BLANK);
+            countStatus();
+            form.revalidateLater();
+        });
+        card.add(BorderLayout.NORTH, lead);
+        card.setLeadComponent(lead);
+        return card;
+    }
+
+    private static String key(Screen s) {
+        return String.valueOf(s.first().get("id"));
+    }
+
+    /// Renders the thumbnails a few at a time, so a design with a hundred screens shows its
+    /// grid at once and fills it in rather than freezing while it draws them all.
+    private void thumbnails(final List<Screen> todo, final int from) {
+        if (from >= todo.size() || step != 1) {
+            return;
+        }
+        int end = Math.min(todo.size(), from + 6);
+        for (int i = from; i < end; i++) {
+            Screen s = todo.get(i);
+            String k = key(s);
+            Image img = thumbs.get(k);
+            if (img == null) {
+                img = thumbnail(s.first());
+                if (img != null) {
+                    thumbs.put(k, img);
+                }
+            }
+            Label l = (Label) find(body, "thumb:" + k);
+            if (l != null && img != null && l.getIcon() == null) {
+                l.setIcon(img);
+            }
+        }
+        form.revalidateLater();
+        CN.callSerially(() -> thumbnails(todo, end));
+    }
+
+    private Image thumbnail(Map<String, Object> frame) {
+        ImportSession s = service.getSession();
+        Object b = frame.get("bounds");
+        if (s == null || !(b instanceof List) || ((List<?>) b).size() != 4) {
+            return null;
+        }
+        List<?> bl = (List<?>) b;
+        ImportSession.Variant v = new ImportSession.Variant(String.valueOf(frame.get("id")), ImportSession.Kind.PHONE);
+        v.originX = dbl(bl.get(0));
+        v.originY = dbl(bl.get(1));
+        v.width = Math.max(1, dbl(bl.get(2)));
+        v.height = Math.max(1, dbl(bl.get(3)));
+        int tw = CN.convertToPixels(24);
+        int th = CN.convertToPixels(40);
+        double f = Math.min(tw / v.width, th / v.height);
+        return Preview.designImage(s, v, Math.max(1, (int) (v.width * f)), Math.max(1, (int) (v.height * f)));
+    }
+
+    private static double dbl(Object o) {
+        return o instanceof Number ? ((Number) o).doubleValue() : 0;
+    }
+
+    private static Component find(Container c, String name) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (name.equals(k.getName())) {
+                return k;
+            }
+            if (k instanceof Container) {
+                Component f = find((Container) k, name);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     private static String num(Object o) {
         return o instanceof Number ? String.valueOf(Math.round(((Number) o).doubleValue())) : String.valueOf(o);
     }
 
-    private void showDesign(Container target) {
-        target.removeAll();
-        ImportSession s = service.getSession();
-        if (s != null && !s.variants.isEmpty()) {
-            ImportSession.Variant v = s.primary();
-            int[] size = Fidelity.size(s, v);
-            target.add(BorderLayout.CENTER, new Label(Preview.designImage(s, v, size[0], size[1]), "WorkbenchImage"));
-            status.setText(s.variants.size() == 1 ? "1 variant" : s.variants.size() + " variants: phone and tablet");
+    // ---- the review step ----
+
+    private Component screenSwitcher() {
+        final List<Screen> c = chosen();
+        final ComboBox<String> pick = new ComboBox<String>();
+        for (Screen s : c) {
+            pick.addItem(s.name);
         }
-        target.revalidateLater();
+        int at = Math.max(0, c.indexOf(active));
+        pick.setSelectedIndex(at);
+        pick.addActionListener(e -> show(c.get(pick.getSelectedIndex())));
+        Button prev = icon(FontImage.MATERIAL_CHEVRON_LEFT, "Previous screen");
+        prev.setEnabled(at > 0);
+        prev.addActionListener(e -> show(c.get(Math.max(0, c.indexOf(active) - 1))));
+        Button nxt = icon(FontImage.MATERIAL_CHEVRON_RIGHT, "Next screen");
+        nxt.setEnabled(at < c.size() - 1);
+        nxt.addActionListener(e -> show(c.get(Math.min(c.size() - 1, c.indexOf(active) + 1))));
+        Container bar = BorderLayout.centerEastWest(FlowLayout.encloseIn(new Label("Screen " + (at + 1) + " of " + c.size(),
+                "WorkbenchHint"), pick), FlowLayout.encloseRight(prev, nxt), null);
+        bar.setUIID("WorkbenchTop");
+        return bar;
     }
 
+    /// Reviews another of the chosen screens. Changes made to the last one are kept: they
+    /// are overrides on its own layers, which the session holds for every screen.
+    void show(Screen s) {
+        if (s == active) { // NOPMD CompareObjectsWithEquals - identity
+            return;
+        }
+        scope(s);
+        go(2);
+    }
+
+    // ---- the write step ----
+
     private Component writePage() {
+        List<Screen> c = chosen();
+        Container p = page(c.size() > 1 ? "Write " + c.size() + " forms" : "Write the form",
+                "The base classes and the stylesheets are rewritten by every import; the subclasses are yours to"
+                        + " edit and are written only the first time.");
         ImportSession s = service.getSession();
-        Container c = page("Write the form",
-                "The base class and the stylesheet are rewritten by every import; the subclass is yours to edit"
-                        + " and is written only the first time.");
-        if (s != null && s.getCode() != null) {
+        if (packageName.getText().length() == 0 && s != null && s.getCode() != null) {
+            packageName.setText(s.getCode().packageName);
+        }
+        if (c.size() <= 1) {
+            Screen one = c.isEmpty() ? null : c.get(0);
             if (className.getText().length() == 0) {
-                className.setText(s.getCode().className);
+                className.setText(one != null ? one.className : s != null && s.getCode() != null ? s.getCode().className : "");
             }
-            if (packageName.getText().length() == 0) {
-                packageName.setText(s.getCode().packageName);
-            }
+            p.add(new Label("Class", "WorkbenchFieldLabel"));
+            p.add(className);
         }
-        c.add(new Label("Class", "WorkbenchFieldLabel"));
-        c.add(className);
-        c.add(new Label("Package", "WorkbenchFieldLabel"));
-        c.add(packageName);
-        c.add(new Label("Into", "WorkbenchFieldLabel"));
+        p.add(new Label("Package", "WorkbenchFieldLabel"));
+        p.add(packageName);
+        p.add(new Label("Into", "WorkbenchFieldLabel"));
         if (config.project != null) {
-            c.add(new Label(config.project, "WorkbenchHint"));
+            p.add(new Label(config.project, "WorkbenchHint"));
         } else {
-            c.add(outDir);
+            p.add(outDir);
         }
-        if (s != null) {
-            int open = s.openIssueCount();
-            status.setText(open == 0 ? "No open issues." : open + " open issue(s) will be listed in the build log.");
+        if (c.size() > 1) {
+            p.add(new Label("Forms", "WorkbenchFieldLabel"));
+            for (Screen sc : c) {
+                p.add(new Label(sc.className + "   from \"" + sc.name + "\"", "WorkbenchHint"));
+            }
         }
-        return c;
+        countStatus();
+        return p;
     }
 
     private void write() {
-        String dir = config.project != null ? config.project : outDir.getText().trim();
+        final String dir = config.project != null ? config.project : outDir.getText().trim();
         if (dir.length() == 0) {
             status.setText("Name the directory to write into.");
+            form.revalidateLater();
             return;
         }
-        Map<String, Object> set = new LinkedHashMap<String, Object>();
-        set.put("className", className.getText().trim());
-        set.put("packageName", packageName.getText().trim());
-        Map<String, Object> a = new LinkedHashMap<String, Object>();
-        a.put("set", set);
-        if (!ok(service.call("options", a)) || !ok(service.call("run", null))) {
+        final List<Screen> c = chosen();
+        if (c.size() <= 1 && className.getText().trim().length() > 0) {
+            if (c.isEmpty()) {
+                Map<String, Object> set = new LinkedHashMap<String, Object>();
+                set.put("className", className.getText().trim());
+                Map<String, Object> a = new LinkedHashMap<String, Object>();
+                a.put("set", set);
+                ok(service.call("options", a));
+            } else {
+                c.get(0).className = className.getText().trim();
+            }
+        }
+        writing = true;
+        next.setEnabled(false);
+        back.setEnabled(false);
+        writeFrom(c, 0, dir, new ArrayList<String>());
+    }
+
+    /// Writes one screen and schedules the next, so the window says how far it got.
+    private void writeFrom(final List<Screen> c, final int i, final String dir, final List<String> done) {
+        if (i >= c.size() && !c.isEmpty()) {
+            done(dir, done);
+            return;
+        }
+        Screen s = c.isEmpty() ? null : c.get(i);
+        status.setText(c.size() > 1 ? "Writing " + (i + 1) + " of " + c.size() + ": " + s.className : "Writing...");
+        status.getParent().revalidateLater();
+        if (s != null && !scope(s)) {
+            fail();
+            return;
+        }
+        if (s == null && !ok(service.call("run", null))) {
+            fail();
             return;
         }
         Map<String, Object> e = new LinkedHashMap<String, Object>();
         e.put("dir", new File(dir).getAbsolutePath());
         Map<String, Object> r = service.call("emit", e);
         if (!ok(r)) {
+            fail();
             return;
         }
-        done(dir, r.get("written"));
+        report(s, r.get("written"), done);
+        if (c.isEmpty()) {
+            done(dir, done);
+            return;
+        }
+        CN.callSerially(() -> writeFrom(c, i + 1, dir, done));
     }
 
-    private void done(String dir, Object written) {
-        ImportSession s = service.getSession();
-        GeneratedCode code = s.getCode();
-        System.out.println("Imported " + new File(openedPath).getName() + " as " + code.packageName + "."
-                + code.className);
-        Container c = page("Done", code.packageName + "." + code.className + " was written into " + dir + ".");
+    private void fail() {
+        writing = false;
+        next.setEnabled(true);
+        back.setEnabled(true);
+    }
+
+    private void report(Screen s, Object written, List<String> done) {
+        ImportSession session = service.getSession();
+        GeneratedCode code = session.getCode();
+        String cls = code.packageName + "." + code.className;
+        System.out.println("Imported " + (s == null ? new File(openedPath).getName() : "\"" + s.name + "\"") + " as " + cls);
+        done.add(cls);
         if (written instanceof List) {
             for (Object f : (List<?>) written) {
                 System.out.println("  wrote " + f);
-                c.add(new Label(String.valueOf(f), "WorkbenchHint"));
             }
         }
-        for (Issue i : s.getIssues()) {
-            if (!i.resolved) {
-                System.out.println("  " + i.severity + " [" + i.stage + "] " + i.message);
+        for (Issue is : session.getIssues()) {
+            if (!is.resolved) {
+                System.out.println("  " + is.severity + " [" + is.stage + "] " + is.message);
             }
         }
         System.out.flush();
+    }
+
+    private void done(String dir, List<String> classes) {
+        writing = false;
+        Container c = page("Done", (classes.size() == 1 ? classes.get(0) + " was" : classes.size() + " forms were")
+                + " written into " + dir + ".");
+        for (String cls : classes) {
+            Label l = new Label(cls, "WorkbenchHint");
+            FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK_CIRCLE);
+            c.add(l);
+        }
         body.removeAll();
         body.add(BorderLayout.CENTER, c);
         back.setVisible(false);
+        next.setEnabled(true);
         next.setText("Close");
         finished = true;
         status.setText("");

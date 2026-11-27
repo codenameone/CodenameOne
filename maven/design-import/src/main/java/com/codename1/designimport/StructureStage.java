@@ -48,33 +48,55 @@ final class StructureStage {
         visit(root, 0);
     }
 
-    /// A status bar mock at the top of a phone screen is the device's, not the form's.
+    /// A status bar mock at the top of a phone screen, and the home indicator at its bottom,
+    /// are the device's, not the form's. Kits nest them inside their navigation and tab bars,
+    /// so the whole tree is searched, not only the screen's own layers.
     private void excludeChrome(DNode root) {
-        for (int i = 0; i < root.children.size(); i++) {
-            DNode c = root.children.get(i);
-            String n = Text.lower(c.name);
-            boolean top = c.y <= root.h * 0.04 && c.h <= root.h * 0.07 && c.w >= root.w * 0.85;
-            boolean named = Text.hasWord(n, new String[]{"status bar", "statusbar", "status-bar", "notch",
-                "home indicator", "homeindicator", "dynamic island"});
-            String t = c.allText();
-            boolean clock = t.indexOf("9:41") >= 0 || t.indexOf("12:00") >= 0 || t.indexOf("10:09") >= 0;
-            boolean bottomBar = Text.hasWord(n, new String[]{"home indicator", "homeindicator"});
-            if (named || (top && clock) || bottomBar) {
+        excludeChrome(root, root, 0);
+    }
+
+    private void excludeChrome(DNode root, DNode parent, int depth) {
+        for (int i = 0; i < parent.children.size(); i++) {
+            DNode c = parent.children.get(i);
+            if (isChrome(root, c, depth)) {
                 c.excluded = true;
                 session.issue(STAGE, Issue.Severity.INFO, c, "chrome",
                         "\"" + c.name + "\" looks like device chrome (status bar, notch or home indicator); it is left out.",
                         "Set excluded=false on the node to keep it.");
             }
         }
-        for (int i = root.children.size() - 1; i >= 0; i--) {
-            ImportSession.Override o = session.overrides.get(root.children.get(i).id);
+        for (int i = parent.children.size() - 1; i >= 0; i--) {
+            DNode c = parent.children.get(i);
+            ImportSession.Override o = session.overrides.get(c.id);
             if (o != null && o.excluded != null) {
-                root.children.get(i).excluded = o.excluded.booleanValue();
+                c.excluded = o.excluded.booleanValue();
             }
-            if (root.children.get(i).excluded) {
-                root.children.remove(i);
+            if (c.excluded) {
+                parent.children.remove(i);
+            } else if (depth < 4) {
+                excludeChrome(root, c, depth + 1);
             }
         }
+    }
+
+    static boolean isChrome(DNode root, DNode c, int depth) {
+        String n = Text.lower(c.name);
+        if (Text.hasWord(n, new String[]{"status bar", "statusbar", "status-bar", "notch",
+            "home indicator", "homeindicator", "home bar", "dynamic island"})) {
+            return true;
+        }
+        String t = c.allText();
+        boolean top = c.y <= root.h * 0.04 && c.h <= root.h * 0.07 && c.w >= root.w * 0.85;
+        boolean clock = t.indexOf("9:41") >= 0 || t.indexOf("12:00") >= 0 || t.indexOf("10:09") >= 0;
+        if (depth == 0 && top && clock) {
+            return true;
+        }
+        // The home indicator: a thin bar about a third of the screen wide, centred, at the very
+        // bottom, with nothing in it. Only on a portrait screen, where iOS draws one.
+        double cx = c.x + c.w / 2 - (root.x + root.w / 2);
+        return root.h > root.w * 1.5 && t.length() == 0 && c.h <= root.h * 0.012 && c.h >= 1
+                && c.w >= root.w * 0.25 && c.w <= root.w * 0.45 && Math.abs(cx) <= root.w * 0.03
+                && root.y + root.h - (c.y + c.h) <= root.h * 0.03;
     }
 
     private void visit(DNode c, int depth) {

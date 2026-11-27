@@ -22,35 +22,39 @@
  */
 package com.codename1.designimport;
 
+import com.codename1.components.CoachMarks;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.SplitPane;
 import com.codename1.ui.Button;
-import com.codename1.ui.CheckBox;
 import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
-import com.codename1.ui.Slider;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
-import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.layouts.GridLayout;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/// The desktop window: layers on the left, the design and the live form side by side in the
-/// middle, the selected layer's inspector and the issue checklist on the right, and a bar for
-/// the size, the stage and the onion skin along the bottom.
+/// The review window: the design and the form it became side by side, each scaled to its
+/// pane, with the selected element outlined on both. A click on either picture, on a layer
+/// or on an issue selects that element everywhere. The guide on the right walks the open
+/// issues one at a time, so nobody has to read the checklist to know where to start.
 ///
 /// Everything it does goes through [DesignImportService], the same operations an LLM calls
 /// over MCP, so the window and the headless tool cannot drift apart.
 public final class Workbench {
     static final int PHONE_DP = 390;
     static final int TABLET_DP = 820;
+    /// The Preferences key of the first-run tour.
+    static final String TOUR = "designimport.review-tour";
 
     private final DesignImportService service;
     private final Form form;
@@ -59,14 +63,21 @@ public final class Workbench {
     private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg)", 40, TextField.ANY);
     private final Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
-    private final Container design = new Container(new BorderLayout(), "WorkbenchCanvas");
-    private final Container preview = new Container(new LayeredLayout(), "WorkbenchCanvas");
-    private final Container inspector = new Container(BoxLayout.y(), "WorkbenchPane");
+    private final FitView design = new FitView();
+    private final FitView live = new FitView();
+    private final Container guide = new Container(BoxLayout.y(), "WorkbenchCard");
+    private final Container inspector = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container checklist = new Container(BoxLayout.y(), "WorkbenchPane");
-    private final Slider onion = new Slider();
-    private final CheckBox onionOn = CheckBox.createToggle("Onion skin");
+    private final Button phone = new Button("Phone", "WorkbenchSegmentOn");
+    private final Button tablet = new Button("Tablet", "WorkbenchSegment");
+    private Container designPane;
+    private Container livePane;
     private int widthDp = PHONE_DP;
     private String selected;
+    /// The issue the guide shows, by id; null starts at the first open one.
+    private String current;
+    private Preview shown;
+    private double designScale = 1;
 
     public Workbench(DesignImportService service) {
         this.service = service;
@@ -81,13 +92,21 @@ public final class Workbench {
         top.setUIID("WorkbenchTop");
         root.add(BorderLayout.NORTH, top);
 
-        Container canvases = new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Design", design),
-                titled("Live form", preview), "25%", "50%", "75%");
-        Container right = new SplitPane(SplitPane.VERTICAL_SPLIT, titled("Inspector", scroll(inspector)),
-                titled("Checklist", scroll(checklist)), "20%", "45%", "80%");
-        Container middle = new SplitPane(SplitPane.HORIZONTAL_SPLIT, canvases, right, "50%", "72%", "85%");
+        design.setPicker((x, y) -> pickDesign(x, y));
+        live.setPicker((x, y) -> pickLive(x, y));
+        designPane = titled("Design", design);
+        livePane = titled("Form", live);
+        Container canvases = new Container(new GridLayout(1, 2), "Workbench");
+        canvases.add(designPane).add(livePane);
+        Container right = new Container(BoxLayout.y(), "WorkbenchPane");
+        right.setScrollableY(true);
+        right.add(guide);
+        right.add(inspector);
+        right.add(new Label("All issues", "WorkbenchPaneTitle"));
+        right.add(checklist);
+        Container middle = new SplitPane(SplitPane.HORIZONTAL_SPLIT, canvases, right, "45%", "68%", "85%");
         root.add(BorderLayout.CENTER, new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Layers", scroll(layers)),
-                middle, "12%", "20%", "40%"));
+                middle, "10%", "18%", "40%"));
         root.add(BorderLayout.SOUTH, bottomBar());
         form.add(BorderLayout.CENTER, root);
     }
@@ -106,35 +125,42 @@ public final class Workbench {
 
     /// Shows the design the session already holds, opened by someone else.
     public void showSession() {
+        current = null;
+        selected = null;
         report(new LinkedHashMap<String, Object>());
         refreshAll();
+        guideTo(firstOpen());
     }
 
     public Form getForm() {
         return form;
     }
 
+    /// The tour of the panes, the first time the review step is shown on this machine.
+    /// Answers whether it started.
+    boolean tour() {
+        Form f = root.getComponentForm();
+        if (f == null) {
+            return false;
+        }
+        return new CoachMarks(f)
+                .add(designPane, "The design", "Your design, as the import read it. Click anything in it to see"
+                        + " what it became.")
+                .add(livePane, "The form", "The real form, built from the generated code and CSS. The outline"
+                        + " shows the same element on both sides.")
+                .add(guide, "What needs a look", "The import's doubts, one at a time. Each one outlines the element"
+                        + " it is about. Accept it, change the element, or leave the element out.")
+                .add(inspector, "The element", "Change what the import decided: the kind of component, its layout,"
+                        + " its UIID.")
+                .showOnce(TOUR);
+    }
+
     private Container bottomBar() {
-        Button phone = new Button("Phone", "WorkbenchButton");
         phone.addActionListener(e -> size(PHONE_DP));
-        Button tablet = new Button("Tablet", "WorkbenchButton");
         tablet.addActionListener(e -> size(TABLET_DP));
-        Slider width = new Slider();
-        width.setEditable(true);
-        width.setMinValue(280);
-        width.setMaxValue(1400);
-        width.setProgress(PHONE_DP);
-        width.setPreferredW(com.codename1.ui.CN.convertToPixels(40));
-        width.addDataChangedListener((t, i) -> size(width.getProgress()));
-        onion.setEditable(true);
-        onion.setMinValue(0);
-        onion.setMaxValue(100);
-        onion.setProgress(50);
-        onion.setPreferredW(com.codename1.ui.CN.convertToPixels(25));
-        onion.addDataChangedListener((t, i) -> refreshPreview());
-        onionOn.addActionListener(e -> refreshPreview());
-        Container c = FlowLayout.encloseIn(phone, tablet, new Label("Width", "WorkbenchStatus"), width, onionOn, onion,
-                status);
+        Container seg = new Container(new GridLayout(1, 2), "WorkbenchSegments");
+        seg.add(phone).add(tablet);
+        Container c = BorderLayout.centerEastWest(status, null, seg);
         c.setUIID("WorkbenchBottom");
         return c;
     }
@@ -160,7 +186,7 @@ public final class Workbench {
         }
         path.setText(file);
         report(service.call("run", null));
-        refreshAll();
+        showSession();
     }
 
     /// Replaces what the path field shows, without opening anything (a screenshot must not
@@ -171,7 +197,11 @@ public final class Workbench {
 
     void size(int dp) {
         widthDp = dp;
-        refreshPreview();
+        phone.setUIID(dp < TABLET_DP ? "WorkbenchSegmentOn" : "WorkbenchSegment");
+        tablet.setUIID(dp >= TABLET_DP ? "WorkbenchSegmentOn" : "WorkbenchSegment");
+        refreshLive();
+        mark();
+        revalidate();
     }
 
     private boolean report(Map<String, Object> r) {
@@ -188,17 +218,24 @@ public final class Workbench {
     void refreshAll() {
         refreshLayers();
         refreshDesign();
-        refreshPreview();
+        refreshLive();
         refreshInspector();
+        refreshGuide();
         refreshChecklist();
+        mark();
         revalidate();
+    }
+
+    private ImportSession.Variant variant() {
+        ImportSession s = service.getSession();
+        return s == null ? null : s.primary();
     }
 
     private void refreshLayers() {
         layers.removeAll();
-        ImportSession s = service.getSession();
-        if (s != null && s.primary() != null && s.primary().root != null) {
-            addLayer(s.primary().root, 0);
+        ImportSession.Variant v = variant();
+        if (v != null && v.root != null) {
+            addLayer(v.root, 0);
         }
     }
 
@@ -215,59 +252,179 @@ public final class Workbench {
         }
     }
 
+    /// Selects an element by node id and outlines it on both pictures.
     void select(String id) {
         selected = id;
         refreshLayers();
         refreshInspector();
+        mark();
         revalidate();
     }
 
-    private void refreshDesign() {
-        design.removeAll();
-        ImportSession s = service.getSession();
-        if (s == null) {
-            return;
-        }
-        ImportSession.Variant v = s.primary();
-        int[] size = Fidelity.size(s, v);
-        Label l = new Label(Preview.designImage(s, v, size[0], size[1]), "WorkbenchImage");
-        design.add(BorderLayout.CENTER, l);
+    String selected() {
+        return selected;
     }
 
-    private void refreshPreview() {
-        preview.removeAll();
+    private void refreshDesign() {
         ImportSession s = service.getSession();
-        if (s == null) {
+        ImportSession.Variant v = variant();
+        if (v == null) {
+            design.setImage(null);
             return;
         }
-        Preview p = Preview.build(s, widthDp);
-        if (p.cssError != null) {
-            status.setText("CSS: " + p.cssError);
+        int[] size = Fidelity.size(s, v);
+        design.setImage(Preview.designImage(s, v, size[0], size[1]));
+        designScale = size[0] / Math.max(1, v.width);
+    }
+
+    private void refreshLive() {
+        ImportSession s = service.getSession();
+        ImportSession.Variant v = variant();
+        if (v == null) {
+            live.setImage(null);
+            shown = null;
+            return;
         }
-        // The form on a white surface the size of the screen it is built for, like the design.
-        Container live = BorderLayout.center(p.root);
-        live.setUIID("WorkbenchSurface");
-        preview.add(live);
-        if (onionOn.isSelected()) {
-            ImportSession.Variant v = s.primary();
-            int[] size = Fidelity.size(s, v);
-            Image img = Preview.designImage(s, v, size[0], size[1]);
-            int alpha = onion.getProgress() * 255 / 100;
-            preview.add(new Label(img.modifyAlpha((byte) alpha), "WorkbenchImage"));
+        shown = Preview.build(s, widthDp);
+        if (shown.cssError != null) {
+            status.setText("CSS: " + shown.cssError);
         }
-        preview.revalidateLater();
+        ImportSession.Variant pv = shown.variant == null ? v : shown.variant;
+        int w = (int) Math.round(widthDp * Fidelity.dpPixels());
+        int h = (int) Math.round(w * pv.height / Math.max(1, pv.width));
+        live.setImage(shown.snapshot(w, Math.max(1, h)));
+    }
+
+    /// Outlines the selected element: on the design from its bounds, on the form from the
+    /// component built for it, or for the nearest element around it when it has none.
+    private void mark() {
+        double[] b = bounds(selected);
+        design.setMark(b == null ? null : scale(b, designScale));
+        live.setMark(b == null ? null : liveBounds(selected, b));
+    }
+
+    private static double[] scale(double[] b, double f) {
+        return new double[]{b[0] * f, b[1] * f, b[2] * f, b[3] * f};
+    }
+
+    /// The design bounds of a node id, falling back to the issue that names it.
+    double[] bounds(String id) {
+        if (id == null) {
+            return null;
+        }
+        ImportSession.Variant v = variant();
+        DNode n = v == null ? null : find(v.root, id);
+        if (n != null) {
+            return new double[]{n.x, n.y, n.w, n.h};
+        }
+        ImportSession s = service.getSession();
+        if (s != null) {
+            for (Issue is : s.getIssues()) {
+                if (id.equals(is.nodeId) && is.bounds != null) {
+                    return is.bounds.clone();
+                }
+            }
+        }
+        return null;
+    }
+
+    private double[] liveBounds(String id, double[] designBounds) {
+        if (shown == null) {
+            return null;
+        }
+        Component c = shown.components.get(id);
+        if (c == null) {
+            // Merged into a picture or left out: the smallest element built that holds it.
+            DNode holder = holder(variant() == null ? null : variant().root, designBounds);
+            c = holder == null ? null : shown.components.get(holder.id);
+        }
+        if (c == null || c.getWidth() <= 0) {
+            return null;
+        }
+        return new double[]{c.getAbsoluteX() - shown.root.getAbsoluteX(), c.getAbsoluteY() - shown.root.getAbsoluteY(),
+            c.getWidth(), c.getHeight()};
+    }
+
+    private DNode holder(DNode n, double[] b) {
+        if (n == null || shown == null) {
+            return null;
+        }
+        double cx = b[0] + b[2] / 2;
+        double cy = b[1] + b[3] / 2;
+        if (cx < n.x || cy < n.y || cx > n.right() || cy > n.bottom()) {
+            return null;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode d = holder(n.children.get(i), b);
+            if (d != null) {
+                return d;
+            }
+        }
+        return shown.components.containsKey(n.id) ? n : null;
+    }
+
+    private void pickDesign(double x, double y) {
+        ImportSession.Variant v = variant();
+        if (v == null) {
+            return;
+        }
+        double[] p = {x / designScale, y / designScale, 0, 0};
+        DNode n = holder(v.root, p);
+        if (n == null) {
+            n = deepest(v.root, p[0], p[1]);
+        }
+        if (n != null) {
+            select(n.id);
+        }
+    }
+
+    private void pickLive(double x, double y) {
+        if (shown == null) {
+            return;
+        }
+        String best = null;
+        double area = Double.MAX_VALUE;
+        for (Map.Entry<String, Component> e : shown.components.entrySet()) {
+            Component c = e.getValue();
+            double cx = c.getAbsoluteX() - shown.root.getAbsoluteX();
+            double cy = c.getAbsoluteY() - shown.root.getAbsoluteY();
+            double a = (double) c.getWidth() * c.getHeight();
+            if (x >= cx && y >= cy && x <= cx + c.getWidth() && y <= cy + c.getHeight() && a < area && a > 0) {
+                area = a;
+                best = e.getKey();
+            }
+        }
+        if (best != null) {
+            select(best);
+        }
+    }
+
+    private static DNode deepest(DNode n, double x, double y) {
+        if (x < n.x || y < n.y || x > n.right() || y > n.bottom()) {
+            return null;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode d = deepest(n.children.get(i), x, y);
+            if (d != null) {
+                return d;
+            }
+        }
+        return n;
     }
 
     private void refreshInspector() {
         inspector.removeAll();
-        ImportSession s = service.getSession();
-        DNode n = s == null || selected == null || s.primary() == null ? null : find(s.primary().root, selected);
+        ImportSession.Variant v = variant();
+        DNode n = v == null || selected == null ? null : find(v.root, selected);
         if (n == null) {
-            inspector.add(new SpanLabel("Select a layer.", "WorkbenchHint"));
+            inspector.add(new Label("Element", "WorkbenchCardTitle"));
+            inspector.add(new SpanLabel(selected == null ? "Click an element in either picture."
+                    : "This element is not in the form: it was left out or merged into a picture.", "WorkbenchHint"));
             return;
         }
-        inspector.add(new Label(n.name == null ? n.id : n.name, "WorkbenchHeading"));
-        inspector.add(new SpanLabel(n.reason == null ? "" : n.reason, "WorkbenchHint"));
+        inspector.add(new Label(n.name == null ? n.id : n.name, "WorkbenchCardTitle"));
+        inspector.add(new SpanLabel(n.reason == null ? "" : "Read as " + Text.lower(n.role.name()) + ": " + n.reason,
+                "WorkbenchHint"));
         ComboBox<String> role = new ComboBox<String>();
         for (DNode.Role r : DNode.Role.values()) {
             role.addItem(Text.lower(r.name()));
@@ -281,11 +438,18 @@ public final class Workbench {
         layout.setSelectedItem(Text.lower(n.layout.name()));
         layout.addActionListener(e -> override(n.id, "layout", layout.getSelectedItem()));
         TextField uiid = new TextField(n.uiid == null ? "" : n.uiid, "UIID", 20, TextField.ANY);
+        uiid.setUIID("WorkbenchField");
         uiid.addActionListener(e -> override(n.id, "uiid", uiid.getText()));
-        inspector.add(new Label("Role", "WorkbenchFieldLabel")).add(role);
+        Button leaveOut = new Button("Leave it out", "WorkbenchButton");
+        FontImage.setMaterialIcon(leaveOut, FontImage.MATERIAL_VISIBILITY_OFF);
+        leaveOut.addActionListener(e -> override(n.id, "excluded", Boolean.TRUE));
+        inspector.add(new Label("Kind", "WorkbenchFieldLabel")).add(role);
         inspector.add(new Label("Layout", "WorkbenchFieldLabel")).add(layout);
         inspector.add(new Label("UIID", "WorkbenchFieldLabel")).add(uiid);
         inspector.add(new Label((int) n.w + " x " + (int) n.h + " at " + (int) n.x + ", " + (int) n.y, "WorkbenchHint"));
+        if (n != v.root) { // NOPMD CompareObjectsWithEquals - identity
+            inspector.add(FlowLayout.encloseIn(leaveOut));
+        }
     }
 
     private void override(String node, String key, Object value) {
@@ -295,6 +459,133 @@ public final class Workbench {
         if (report(service.call("set", a))) {
             refreshAll();
         }
+    }
+
+    /// The open issues in the order the guide walks them: what most likely needs a change
+    /// first, notes about faithful compromises last.
+    List<Issue> walk() {
+        List<Issue> out = new ArrayList<Issue>();
+        ImportSession s = service.getSession();
+        if (s == null) {
+            return out;
+        }
+        Issue.Severity[] order = {Issue.Severity.WARNING, Issue.Severity.TODO, Issue.Severity.INFO};
+        for (int k = 0; k < order.length; k++) {
+            for (Issue is : s.getIssues()) {
+                if (!is.resolved && is.severity == order[k]) {
+                    out.add(is);
+                }
+            }
+        }
+        return out;
+    }
+
+    private String firstOpen() {
+        List<Issue> w = walk();
+        return w.isEmpty() ? null : w.get(0).id;
+    }
+
+    /// Shows an issue in the guide and selects the element it is about.
+    void guideTo(String issueId) {
+        current = issueId;
+        Issue is = issue(issueId);
+        if (is != null && is.nodeId != null) {
+            selected = is.nodeId;
+            refreshLayers();
+            refreshInspector();
+            mark();
+        }
+        refreshGuide();
+        refreshChecklist();
+        revalidate();
+    }
+
+    String current() {
+        return current;
+    }
+
+    private Issue issue(String id) {
+        ImportSession s = service.getSession();
+        if (s == null || id == null) {
+            return null;
+        }
+        for (Issue is : s.getIssues()) {
+            if (is.id.equals(id)) {
+                return is;
+            }
+        }
+        return null;
+    }
+
+    private void refreshGuide() {
+        guide.removeAll();
+        List<Issue> w = walk();
+        Issue is = issue(current);
+        int at = is == null ? -1 : w.indexOf(is);
+        if (w.isEmpty()) {
+            guide.add(new Label("Nothing left to review", "WorkbenchCardTitle"));
+            guide.add(new SpanLabel("Every issue was accepted or fixed. Go on to write the form.", "WorkbenchHint"));
+            return;
+        }
+        if (at < 0) {
+            is = w.get(0);
+            current = is.id;
+            at = 0;
+        }
+        Label chip = new Label(Text.lower(is.severity.name()), "WorkbenchChip" + Text.lower(is.severity.name()));
+        Container head = BorderLayout.centerEastWest(new Label((at + 1) + " of " + w.size() + " to review",
+                "WorkbenchCardTitle"), chip, null);
+        head.setUIID("Container");
+        guide.add(head);
+        guide.add(new SpanLabel(is.message, "WorkbenchGuideText"));
+        if (is.fix != null) {
+            guide.add(new SpanLabel(is.fix, "WorkbenchHint"));
+        }
+        if (is.nodeId == null) {
+            guide.add(new SpanLabel("About the whole design, not one element.", "WorkbenchHint"));
+        }
+        final int index = at;
+        final Issue shownIssue = is;
+        Button prev = new Button("", "WorkbenchIcon");
+        FontImage.setMaterialIcon(prev, FontImage.MATERIAL_CHEVRON_LEFT);
+        prev.setEnabled(index > 0);
+        prev.addActionListener(e -> guideTo(w.get(index - 1).id));
+        Button next = new Button("", "WorkbenchIcon");
+        FontImage.setMaterialIcon(next, FontImage.MATERIAL_CHEVRON_RIGHT);
+        next.setEnabled(index < w.size() - 1);
+        next.addActionListener(e -> guideTo(w.get(index + 1).id));
+        Button fine = new Button("Fine as is", "WorkbenchPrimary");
+        FontImage.setMaterialIcon(fine, FontImage.MATERIAL_CHECK);
+        fine.addActionListener(e -> acceptAndAdvance(shownIssue, w, index));
+        guide.add(BorderLayout.centerEastWest(FlowLayout.encloseIn(fine), FlowLayout.encloseRight(prev, next), null));
+        int notes = 0;
+        for (Issue o : w) {
+            if (o.severity == Issue.Severity.INFO) {
+                notes++;
+            }
+        }
+        if (notes > 1) {
+            Button all = new Button("Accept all " + notes + " notes", "WorkbenchLink");
+            all.addActionListener(e -> acceptNotes());
+            guide.add(all);
+        }
+    }
+
+    private void acceptAndAdvance(Issue is, List<Issue> w, int index) {
+        String after = index + 1 < w.size() ? w.get(index + 1).id : null;
+        resolve(is.id);
+        guideTo(after);
+    }
+
+    /// Accepts every open note: the faithful compromises (a shadow as an elevation, a mask as
+    /// a picture) that are rarely worth a change, so the walk is left with what is.
+    void acceptNotes() {
+        for (Issue is : walk()) {
+            if (is.severity == Issue.Severity.INFO) {
+                resolve(is.id);
+            }
+        }
+        guideTo(firstOpen());
     }
 
     private void refreshChecklist() {
@@ -311,18 +602,10 @@ public final class Workbench {
                 stage = is.stage;
                 checklist.add(new Label(stage, "WorkbenchStage"));
             }
-            SpanLabel msg = new SpanLabel(is.message + (is.fix == null ? "" : "\n" + is.fix),
-                    is.resolved ? "WorkbenchIssueDone" : "WorkbenchIssue" + Text.lower(is.severity.name()));
-            Container row = BorderLayout.center(msg);
-            row.setUIID("WorkbenchIssueRow");
-            if (!is.resolved) {
-                Button accept = new Button("Accept", "WorkbenchButton");
-                accept.addActionListener(e -> resolve(is.id));
-                row.add(BorderLayout.EAST, accept);
-            }
-            if (is.nodeId != null) {
-                msg.addPointerReleasedListener(e -> select(is.nodeId));
-            }
+            Button row = new Button(is.message, is.id.equals(current) ? "WorkbenchIssueOn"
+                    : is.resolved ? "WorkbenchIssueDone" : "WorkbenchIssue" + Text.lower(is.severity.name()));
+            row.getAllStyles().setAlignment(Component.LEFT);
+            row.addActionListener(e -> guideTo(is.id));
             checklist.add(row);
         }
     }
@@ -330,10 +613,7 @@ public final class Workbench {
     private void resolve(String id) {
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("issue", id);
-        if (report(service.call("resolve", a))) {
-            refreshChecklist();
-            revalidate();
-        }
+        report(service.call("resolve", a));
     }
 
     private void emit() {
@@ -354,6 +634,15 @@ public final class Workbench {
         }
     }
 
+    /// The design picture and the form picture, for tests and screenshots.
+    FitView designView() {
+        return design;
+    }
+
+    FitView liveView() {
+        return live;
+    }
+
     static DNode find(DNode n, String id) {
         if (n == null) {
             return null;
@@ -368,5 +657,11 @@ public final class Workbench {
             }
         }
         return null;
+    }
+
+    /// Whether a picture pane has something drawn in it.
+    static boolean hasPicture(FitView v) {
+        Image i = v.getImage();
+        return i != null && i.getWidth() > 0;
     }
 }

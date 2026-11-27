@@ -169,7 +169,8 @@ final class ClassifyStage {
                 set(n, DNode.Role.DIVIDER, 0.9, "a hairline " + Text.num(longSide) + "px long");
                 return;
             }
-            if (outlinedSquare(n)) {
+            // A heart or a ring is outlined too; only a rectangle is a check box's box.
+            if (!n.rasterize && outlinedSquare(n)) {
                 set(n, DNode.Role.CHECKBOX, 0.6, "a small outlined square");
                 n.rasterize = false;
                 return;
@@ -243,11 +244,64 @@ final class ClassifyStage {
             set(n, DNode.Role.BUTTON, 0.6, "a filled box holding one centred line, stretched");
             return;
         }
+        if (isIllustration(n, texts)) {
+            // Pieces drawn over each other with no text among them: one picture, which a
+            // layout of components would only take apart.
+            n.rasterize = true;
+            boolean small = n.w <= 48 && n.h <= 48 && ratio(n) <= 1.5;
+            set(n, small ? DNode.Role.ICON : DNode.Role.IMAGE, 0.7,
+                    "overlapping shapes with no text: " + (small ? "an icon" : "an illustration"));
+            return;
+        }
         if ((n.background != null || n.borderColor != null || n.shadow) && n.children.size() >= 2 && !n.imageBackground) {
             set(n, DNode.Role.CARD, n.shadow || n.radius > 0 ? 0.75 : 0.6, "a styled box holding several items");
             return;
         }
         set(n, DNode.Role.CONTAINER, 0.8, "a group of " + n.children.size() + " items");
+    }
+
+    /// Every child a picture or a bare shape, at least two of them overlapping, and no text
+    /// anywhere inside. A row of separate icons does not overlap and stays a row.
+    static boolean isIllustration(DNode n, int texts) {
+        if (texts > 0 || n.children.isEmpty() || n.allText().length() > 0) {
+            return false;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            boolean picture = c.role == DNode.Role.ICON || c.role == DNode.Role.IMAGE || c.rasterize;
+            boolean bare = c.children.isEmpty() && (c.role == DNode.Role.CONTAINER || c.role == DNode.Role.SPACER
+                    || c.role == DNode.Role.DIVIDER || c.role == DNode.Role.CHECKBOX);
+            if (!picture && !bare) {
+                return false;
+            }
+        }
+        if (n.imageBackground) {
+            // Drawn over its own picture.
+            return true;
+        }
+        if (n.children.size() == 1) {
+            // A wrapper that paints under or around its one picture (a tinted backdrop, a
+            // frame) is one picture with it. A bare group around a picture is left alone:
+            // flattening it gains nothing and loses the picture's own bounds.
+            DNode only = n.children.get(0);
+            boolean paints = n.background != null && n.backgroundAlpha > 0 || n.borderColor != null
+                    || n.gradientTo != null || n.shadow;
+            // ... and only when it shows: a picture filling its wrapper hides what it paints.
+            paints = paints && (only.w < n.w * 0.95 || only.h < n.h * 0.95);
+            return paints && (only.rasterize || only.role == DNode.Role.ICON || only.role == DNode.Role.IMAGE);
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode a = n.children.get(i);
+            for (int j = i + 1; j < n.children.size(); j++) {
+                DNode b = n.children.get(j);
+                double ix = Math.min(a.right(), b.right()) - Math.max(a.x, b.x);
+                double iy = Math.min(a.bottom(), b.bottom()) - Math.max(a.y, b.y);
+                if (ix > 1 && iy > 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean isLight(int rgb) {
@@ -336,6 +390,43 @@ final class ClassifyStage {
         n.role = role;
         n.confidence = confidence;
         n.reason = reason;
+        if (role == DNode.Role.TABS || role == DNode.Role.TOOLBAR) {
+            absorbWrapper(n);
+        }
+    }
+
+    /// Kits draw a bar as a group holding one background group that holds the items. The
+    /// items are the bar's tabs and actions, so the bar takes the wrapper's look and its
+    /// children; left alone, the whole wrapper became one tab.
+    static void absorbWrapper(DNode n) {
+        while (n.children.size() == 1) {
+            DNode c = n.children.get(0);
+            if (c.children.isEmpty() || c.rasterize || c.imageBackground || c.text != null
+                    || c.w < n.w * 0.95 || c.h < n.h * 0.9) {
+                return;
+            }
+            if (n.background == null && n.gradientTo == null) {
+                n.background = c.background;
+                n.backgroundAlpha = c.backgroundAlpha;
+                n.gradientTo = c.gradientTo;
+            }
+            if (n.borderColor == null) {
+                n.borderColor = c.borderColor;
+                n.borderWidth = c.borderWidth;
+            }
+            n.radius = Math.max(n.radius, c.radius);
+            n.shadow = n.shadow || c.shadow;
+            // The items were arranged inside the wrapper, so its arrangement is theirs.
+            n.layout = c.layout;
+            n.gap = c.gap;
+            n.columns = c.columns;
+            n.centerCross = c.centerCross;
+            for (int i = 0; i < 4; i++) {
+                n.padding[i] = c.padding[i] + (i == 0 ? c.y - n.y : i == 3 ? c.x - n.x : 0);
+            }
+            n.children.clear();
+            n.children.addAll(c.children);
+        }
     }
 
     private static double ratio(DNode n) {

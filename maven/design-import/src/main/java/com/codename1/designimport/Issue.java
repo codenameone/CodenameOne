@@ -23,7 +23,9 @@
 
 package com.codename1.designimport;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /// A warning or TODO raised while importing: something the importer guessed, could not
@@ -45,6 +47,11 @@ public final class Issue {
     /// What resolving it means, in words; the fix action for kinds that have one.
     public final String fix;
     public boolean resolved;
+    /// Where the element it is about lies in its frame, in design pixels: x, y, width,
+    /// height. Kept apart from the node because the node may be gone by the time anyone
+    /// looks (chrome is left out, a masked group becomes one picture). Null when the issue is
+    /// about no element.
+    double[] bounds;
 
     Issue(String id, String stage, Severity severity, String nodeId, String kind, String message, String fix) {
         this.id = id;
@@ -69,6 +76,13 @@ public final class Issue {
         m.put("message", message);
         if (fix != null) {
             m.put("fix", fix);
+        }
+        if (bounds != null) {
+            List<Object> b = new ArrayList<Object>();
+            for (int i = 0; i < 4; i++) {
+                b.add(Double.valueOf(bounds[i]));
+            }
+            m.put("bounds", b);
         }
         m.put("resolved", Boolean.valueOf(resolved));
         return m;

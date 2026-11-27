@@ -45,4 +45,15 @@
         <Class name="~com\.codename1\.designimport\.DesignImportWindow(\$.*)?"/>
         <Bug pattern="DM_EXIT"/>
     </Match>
+    <!-- A rectangle that is null is "nothing to outline": the element is not in the form or
+         has no size. An empty array would be a second spelling of the same thing for every
+         caller of the outline to test. -->
+    <Match>
+        <Class name="com.codename1.designimport.Workbench"/>
+        <Or>
+            <Method name="bounds"/>
+            <Method name="liveBounds"/>
+        </Or>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
 </FindBugsFilter>

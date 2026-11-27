@@ -133,6 +133,10 @@ final class LiveSink implements Sink {
     }
 
     private static DNode firstPicture(DNode n) {
+        // A tab that is only an icon is its own picture.
+        if (n.imageName != null && n.rasterize) {
+            return n;
+        }
         for (int i = 0; i < n.children.size(); i++) {
             DNode c = n.children.get(i);
             if (c.imageName != null) {
