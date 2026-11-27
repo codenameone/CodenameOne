@@ -270,6 +270,8 @@ public class SlideRenderer {
                 if (pe.line.isVisible()) {
                     p.stroke(rect(e.x, e.y, e.width, e.height), pe.line);
                 }
+            } else if (e instanceof EmbeddedPartElement) {
+                embedded(p, (EmbeddedPartElement) e);
             } else if (e instanceof TableElement) {
                 table(p, (TableElement) e, cache);
             } else if (e instanceof ChartElement) {
@@ -291,6 +293,17 @@ public class SlideRenderer {
         } finally {
             p.pop();
         }
+    }
+
+    /// An embedded part's preview, or a light frame where it has none yet.
+    private static void embedded(SlidePainter p, EmbeddedPartElement e) {
+        if (e.preview != null) {
+            p.picture(e.preview, e.x, e.y, e.width, e.height, 0, 0, 0, 0, false, false, 1);
+            return;
+        }
+        GeneralPath r = rect(e.x, e.y, e.width, e.height);
+        p.fill(r, 0xf2f2f2, 1);
+        p.stroke(r, new LineStyle(0xb0b0b0, 1));
     }
 
     private static Object cached(Map<Object, Object> cache, Object key, Object extra) {

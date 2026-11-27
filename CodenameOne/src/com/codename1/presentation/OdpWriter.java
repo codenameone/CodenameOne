@@ -624,6 +624,11 @@ final class OdpWriter {
             shape(x, (ShapeElement) e);
         } else if (e instanceof PictureElement) {
             pictureElement(x, (PictureElement) e);
+        } else if (e instanceof EmbeddedPartElement) {
+            PictureElement pe = ((EmbeddedPartElement) e).toPictureElement();
+            if (pe != null) {
+                pictureElement(x, pe);
+            }
         } else if (e instanceof TableElement) {
             table(x, (TableElement) e);
         } else if (e instanceof ChartElement) {

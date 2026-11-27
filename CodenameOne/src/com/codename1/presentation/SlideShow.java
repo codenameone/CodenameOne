@@ -349,6 +349,13 @@ public class SlideShow extends Container {
                     Chart c = ((ChartElement) e).toChart();
                     c.putClientProperty("cn1$slideElement", e);
                     add(c);
+                } else if (e instanceof EmbeddedPartElement && !built.contains(e.id)
+                        && e.rotation == 0) {
+                    Component c = ((EmbeddedPartElement) e).createComponent();
+                    if (c != null) {
+                        c.putClientProperty("cn1$slideElement", e);
+                        add(c);
+                    }
                 }
             }
         }
