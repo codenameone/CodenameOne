@@ -29,6 +29,7 @@ import com.codename1.backend.security.AntPathRequestMatcher;
 import com.codename1.backend.security.DisabledException;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.HttpSecurity;
+import com.codename1.backend.security.HttpSessionRequestCache;
 import com.codename1.backend.security.HttpStatusReturningLogoutSuccessHandler;
 import com.codename1.backend.security.LogoutFilter;
 import com.codename1.backend.security.SecurityExchange;
@@ -278,6 +279,17 @@ public final class AccountSecurity {
     ///     issued for anything else
     public static SecurityFilterChain signIn(HttpSecurity http, final String issuer,
             int signInsPerMinute, String audience) throws IOException {
+        return signInChain(http, issuer, signInsPerMinute, audience).build();
+    }
+
+    /// The chain [#signIn] builds, not built yet, for a server that adds to
+    /// it: an identity provider's sign-in (`oauth2Login`, `saml2Login`), or a
+    /// sign-in form success handler of its own that calls [#passwordSignedIn].
+    /// Calling `formLogin` again customizes the same form, it adds no second.
+    ///
+    /// @return `http`, configured
+    public static HttpSecurity signInChain(HttpSecurity http, final String issuer,
+            int signInsPerMinute, String audience) throws IOException {
         http.securityMatcher("/oauth2/**", "/.well-known/**", "/userinfo", "/login", "/login/**",
                     "/logout")
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
@@ -290,28 +302,25 @@ public final class AccountSecurity {
             // session cookie is `SameSite=Lax`, the server's default, so it does
             // not travel with another site's request; and [#sameOrigin] below
             // refuses any request that changes something and says it came from
-            // another site, which is the one a forged sign-in is. A server that
-            // signs people in through a page it serves keeps CSRF on.
+            // another site, which is the one a forged sign-in is. That holds for
+            // the sign-in page the chain serves too: a browser names the origin
+            // of every form it posts, and the page's own form is this origin.
             .csrf(csrf -> csrf.disable())
-            .addFilterBefore(sameOrigin(issuer), LogoutFilter.class)
+            .addFilterBefore(sameOriginExceptSaml(issuer), LogoutFilter.class)
             // Signing out is a POST and nothing else -- with CSRF off the
             // default takes a GET too, which an image tag on any page can send
             // -- and is answered with a status, for the reason signing in is.
             .logout(logout -> logout
                     .logoutRequestMatcher(AntPathRequestMatcher.antMatcher("POST", "/logout"))
                     .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(204)))
-            // And it is answered with a status, not a redirect to a page:
-            // the app in a browser cannot see a redirect or the cookie, only
-            // how the request ended, so that has to be the answer. The session
-            // cookie is set either way; the installed app reads it, a browser
-            // keeps it.
+            // The app is answered with a status, not a redirect to a page: the
+            // app in a browser cannot see a redirect or the cookie, only how the
+            // request ended, so that has to be the answer. The session cookie
+            // is set either way; the installed app reads it, a browser keeps it.
+            // A person at the sign-in page in a browser is sent on instead.
             .formLogin(form -> form
-                    .successHandler((request, authentication) -> new HttpServer.Response(200,
-                            "application/json", "{\"signedIn\":true}".getBytes("UTF-8"))
-                            .header("Cache-Control", "no-store"))
-                    .failureHandler((request, refused) -> new HttpServer.Response(401,
-                            "application/json", "{\"signedIn\":false}".getBytes("UTF-8"))
-                            .header("Cache-Control", "no-store")))
+                    .successHandler(AccountSecurity::passwordSignedIn)
+                    .failureHandler((request, refused) -> passwordRefused(request)))
             // Guessing passwords is the attack on this chain. Ten tries a minute
             // from one address, unless the application's setting says otherwise:
             // the end-to-end tests are many people signing in from one address,
@@ -321,7 +330,72 @@ public final class AccountSecurity {
             .authorizationServer(server -> server
                     .settings(AuthorizationServerSettings.builder()
                             .defaultAudience(audience).build()));
-        return http.build();
+        return http;
+    }
+
+    /// Where an identity provider posts its SAML answer, under the runtime's
+    /// default: a cross-site POST by design, held to the provider's signature
+    /// rather than to its origin.
+    public static final String SAML_SSO_PREFIX = "/login/saml2/sso/";
+
+    private static SecurityFilter sameOriginExceptSaml(String issuer) {
+        final SecurityFilter sameOrigin = sameOrigin(issuer);
+        return (request, chain) -> {
+            // The target is the path with any query; the prefix test reads both alike.
+            String path = request.getTarget();
+            if (path != null && path.startsWith(SAML_SSO_PREFIX)) {
+                return chain.doFilter(request);
+            }
+            return sameOrigin.doFilter(request, chain);
+        };
+    }
+
+    /// Whether the request is a person's browser submitting a page -- the
+    /// sign-in page -- rather than the app asking. A browser says so in
+    /// `Sec-Fetch-Mode`; the app in a browser fetches (`cors`), and the
+    /// installed app sends no such header. A browser too old to send it is
+    /// known by the request it was sent to sign in for.
+    public static boolean fromPage(HttpServer.Request request) {
+        String mode = request.getHeader("Sec-Fetch-Mode");
+        if (mode != null) {
+            return "navigate".equals(mode);
+        }
+        return new HttpSessionRequestCache().getRequest(request) != null;
+    }
+
+    /// A password was accepted: the app gets `{"signedIn":true}`, a browser
+    /// goes on to what it was asked to sign in for -- `/oauth2/authorize`
+    /// when an app sent it here -- or a page saying it is signed in.
+    public static HttpServer.Response passwordSignedIn(HttpServer.Request request,
+            com.codename1.backend.security.Authentication authentication) throws IOException {
+        if (fromPage(request)) {
+            HttpSessionRequestCache cache = new HttpSessionRequestCache();
+            String saved = cache.getRequest(request);
+            if (saved != null) {
+                cache.removeRequest(request);
+                return new HttpServer.Response(302, "text/plain", new byte[0])
+                        .header("Location", saved).header("Cache-Control", "no-store");
+            }
+            return new HttpServer.Response(200, "text/html; charset=utf-8",
+                    ("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+                    + "<title>Signed in</title>\n</head>\n<body>\n<p role=\"status\">You are "
+                    + "signed in. You can close this page.</p>\n</body>\n</html>\n")
+                    .getBytes("UTF-8")).header("Cache-Control", "no-store");
+        }
+        return new HttpServer.Response(200, "application/json",
+                "{\"signedIn\":true}".getBytes("UTF-8")).header("Cache-Control", "no-store");
+    }
+
+    /// A password was refused: `{"signedIn":false}` for the app, the sign-in
+    /// page again, saying so, for a browser.
+    public static HttpServer.Response passwordRefused(HttpServer.Request request)
+            throws IOException {
+        if (fromPage(request)) {
+            return new HttpServer.Response(302, "text/plain", new byte[0])
+                    .header("Location", "/login?error").header("Cache-Control", "no-store");
+        }
+        return new HttpServer.Response(401, "application/json",
+                "{\"signedIn\":false}".getBytes("UTF-8")).header("Cache-Control", "no-store");
     }
 
     /// Reads and checks an access token this server issued for `audience`.
