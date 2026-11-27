@@ -83,7 +83,7 @@ public final class EditorTools {
     public static List<Tool> create(final Current current) {
         List<Tool> t = new ArrayList<Tool>();
         t.add(new Tool("office_open_file", "Describes the open file: its title and kind.", "{\"type\":\"object\",\"properties\":{}}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) {
                         PartEditor e = current.get();
@@ -92,19 +92,19 @@ public final class EditorTools {
                         }
                         return "{\"open\":true,\"title\":\"" + esc(current.title) + "\",\"kind\":\"" + e.getKind().getId() + "\"}";
                     }
-                }));
+                })));
         t.add(new Tool("document_read", "Returns the open document as Markdown.", "{\"type\":\"object\",\"properties\":{}}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         DocumentModel m = doc(current);
                         return "{\"markdown\":\"" + esc(m.getDocument().toString(Document.Format.MARKDOWN)) + "\"}";
                     }
-                }));
+                })));
         t.add(new Tool("document_append", "Appends paragraphs to the end of the open document. "
                 + "Each line of text becomes one paragraph.",
                 "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         DocumentModel m = doc(current);
@@ -112,12 +112,12 @@ public final class EditorTools {
                         int added = appendParagraphs(m, text);
                         return "{\"paragraphs\":" + added + "}";
                     }
-                }));
+                })));
         t.add(new Tool("sheet_read", "Returns cells of the open spreadsheet as rows of values, tab separated. "
                 + "Formulas are shown as =FORMULA unless values is true.",
                 "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"range\":{\"type\":\"string\","
                 + "\"description\":\"A1:D20 style\"},\"values\":{\"type\":\"boolean\"}},\"required\":[\"range\"]}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         Sheet s = sheet(current, arg(args, "sheet"));
@@ -137,12 +137,12 @@ public final class EditorTools {
                         }
                         return "{\"cells\":\"" + esc(b.toString()) + "\"}";
                     }
-                }));
+                })));
         t.add(new Tool("sheet_write", "Sets one cell of the open spreadsheet. A value starting with = is a formula; "
                 + "a number is stored as a number.",
                 "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"cell\":{\"type\":\"string\"},"
                 + "\"value\":{\"type\":\"string\"}},\"required\":[\"cell\",\"value\"]}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         Sheet s = sheet(current, arg(args, "sheet"));
@@ -152,17 +152,52 @@ public final class EditorTools {
                         Object now = s.getCellValue(cell);
                         return "{\"cell\":\"" + esc(cell) + "\",\"value\":\"" + esc(now == null ? "" : String.valueOf(now)) + "\"}";
                     }
-                }));
+                })));
         t.add(new Tool("deck_add_slide", "Adds a slide at the end of the open presentation.", "{\"type\":\"object\",\"properties\":{}}",
-                new ToolHandler() {
+                onEdt(new ToolHandler() {
                     @Override
                     public String invoke(String args) throws IOException {
                         PresentationModel m = deck(current);
                         String id = m.addSlide(m.getSlideCount());
                         return "{\"slide\":\"" + esc(id) + "\",\"count\":" + m.getSlideCount() + "}";
                     }
-                }));
+                })));
         return t;
+    }
+
+    /// Runs a handler on the EDT. The desktop MCP server calls tools from its socket
+    /// thread, and the models are EDT only, so a call from any other thread waits for
+    /// the EDT to run it.
+    static ToolHandler onEdt(final ToolHandler h) {
+        return new EdtHandler(h);
+    }
+
+    private static final class EdtHandler implements ToolHandler {
+        private final ToolHandler h;
+
+        EdtHandler(ToolHandler h) {
+            this.h = h;
+        }
+
+        @Override
+        public String invoke(final String args) throws Exception {
+            if (com.codename1.ui.CN.isEdt()) {
+                return h.invoke(args);
+            }
+            final String[] out = new String[1];
+            final Exception[] err = new Exception[1];
+            com.codename1.ui.CN.callSeriallyAndWait(() -> {
+                try {
+                    out[0] = h.invoke(args);
+                } catch (Exception ex) { //NOPMD AvoidCatchingGenericException - rethrown on the calling thread below
+                    err[0] = ex;
+                }
+            });
+            if (err[0] != null) {
+                throw err[0];
+            }
+            return out[0];
+        }
     }
 
     /// Gives a spreadsheet editor's workbook functions defined by scripts.
