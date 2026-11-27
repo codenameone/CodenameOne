@@ -23,6 +23,7 @@
 package com.codename1.collab;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -539,17 +540,189 @@ public final class CollabDocument {
         creators.put(name, op.getId());
         objects.put(name, o);
         if (old != null && !old.kind().equals(o.kind())) {
-            for (Op prior : log) {
-                if (prior.getKind() != Op.CREATE && name.equals(prior.getTarget()) && o.accepts(prior)) {
-                    o.apply(prior);
-                }
-            }
+            // Absorbing the loser's state equals replaying its operations here,
+            // and also covers state that arrived in a snapshot with no log.
+            o.absorb(old);
         } else if (old != null) {
             objects.put(name, old);
         }
     }
 
     // ---- sync
+
+    /// The first line of every snapshot; the number is the format version.
+    private static final String SNAPSHOT_HEADER = "collab-snapshot 1";
+
+    /// The whole state of this document as text, tombstones included.
+    ///
+    /// The first line is `collab-snapshot 1`. Then a `v` line carries the
+    /// version vector, and every object an `o` line (name, kind, the id of the
+    /// operation that created it) followed by its state: an `n` line per
+    /// sequence node in integration order (id, origin, value, `1` when
+    /// deleted), or an `e` line per map entry (key, stamp, value, `~` when
+    /// removed). Fields are tab separated and escaped as in `OpCodec`, so the
+    /// text fits a WebSocket text frame or a database column. Output is
+    /// deterministic: objects and keys are sorted.
+    ///
+    /// Undo history is local and is not part of a snapshot. Tombstones are
+    /// never dropped, because an offline replica's operation may still name one.
+    ///
+    /// #### Returns
+    ///
+    /// the snapshot, for `mergeSnapshot` or `fromSnapshot`
+    public String snapshot() {
+        flushRun();
+        StringBuilder sb = new StringBuilder(256);
+        sb.append(SNAPSHOT_HEADER).append('\n');
+        List<String> replicas = new ArrayList<String>(version.keySet());
+        Collections.sort(replicas);
+        StringBuilder v = new StringBuilder();
+        for (String r : replicas) {
+            if (v.length() > 0) {
+                v.append(',');
+            }
+            v.append(r).append('=').append(version.get(r).longValue());
+        }
+        sb.append("v\t");
+        OpCodec.field(sb, v.toString());
+        sb.append('\n');
+        List<String> names = new ArrayList<String>(objects.keySet());
+        Collections.sort(names);
+        for (String name : names) {
+            SharedObject o = objects.get(name);
+            sb.append("o\t");
+            OpCodec.field(sb, name);
+            sb.append('\t').append(o.kind()).append('\t').append(creators.get(name).toString()).append('\n');
+            o.writeState(sb);
+        }
+        return sb.toString();
+    }
+
+    /// Creates a replica whose state is a snapshot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `replica`: the new replica's id
+    /// - `snapshot`: text from `snapshot()`
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public static CollabDocument fromSnapshot(String replica, String snapshot) {
+        CollabDocument doc = new CollabDocument(replica);
+        doc.mergeSnapshot(snapshot);
+        return doc;
+    }
+
+    /// Merges a snapshot into this replica, which may already hold state and
+    /// operations waiting for others.
+    ///
+    /// Missing nodes are integrated as their operations would have been,
+    /// deletions applied, map entries settled by stamp, and the version vector
+    /// becomes the per-replica maximum. Merging is idempotent and commutes
+    /// with operations: a replica that merges a snapshot and then receives the
+    /// remaining operations ends identical to one that received them all.
+    /// Listeners hear the visible changes as remote edits, and operations that
+    /// were waiting for something the snapshot supplied are applied.
+    ///
+    /// Operations the snapshot covers are not added to the log, so `opsSince`
+    /// cannot serve them from here; a peer that needs them takes a snapshot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `snapshot`: text from `snapshot()`
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: if the text is not a snapshot
+    public void mergeSnapshot(String snapshot) {
+        if (snapshot == null || !snapshot.startsWith(SNAPSHOT_HEADER + "\n")) {
+            throw new IllegalArgumentException("Not a collab snapshot");
+        }
+        boolean wasRemote = remote;
+        remote = true;
+        try {
+            Map<String, Long> merged = null;
+            SharedObject target = null;
+            int start = SNAPSHOT_HEADER.length() + 1;
+            int n = snapshot.length();
+            while (start < n) {
+                int end = snapshot.indexOf('\n', start);
+                if (end < 0) {
+                    end = n;
+                }
+                if (end > start) {
+                    List<String> f = OpCodec.split(snapshot.substring(start, end));
+                    String tag = f.get(0);
+                    if ("v".equals(tag) && f.size() == 2) {
+                        merged = OpCodec.decodeVersion(f.get(1));
+                    } else if ("o".equals(tag) && f.size() == 4) {
+                        target = adopt(f.get(1), f.get(2), observe(OpId.parse(f.get(3))));
+                    } else if ("n".equals(tag) && f.size() == 5) {
+                        OpId id = observe(OpId.parse(f.get(1)));
+                        OpId origin = f.get(2) == null ? null : OpId.parse(f.get(2));
+                        if (target instanceof SharedSequence) {
+                            ((SharedSequence) target).mergeNode(id, origin, f.get(3), "1".equals(f.get(4)));
+                        }
+                    } else if ("e".equals(tag) && f.size() == 4) {
+                        OpId stamp = observe(OpId.parse(f.get(2)));
+                        if (target instanceof SharedMap && f.get(1) != null) {
+                            ((SharedMap) target).mergeEntry(f.get(1), stamp, f.get(3));
+                        }
+                    } else {
+                        throw new IllegalArgumentException("Bad snapshot line: " + snapshot.substring(start, end));
+                    }
+                }
+                start = end + 1;
+            }
+            if (merged != null) {
+                for (Map.Entry<String, Long> e : merged.entrySet()) {
+                    if (e.getValue().longValue() > seqOf(e.getKey())) {
+                        version.put(e.getKey(), e.getValue());
+                    }
+                }
+            }
+            drainPending();
+        } finally {
+            remote = wasRemote;
+            if (!batch) {
+                flushRun();
+            }
+        }
+    }
+
+    /// Keeps the Lamport clock ahead of every id a snapshot brings in, so a
+    /// later local insert sorts after the node it follows.
+    private OpId observe(OpId id) {
+        if (id != null && id.getCounter() > clock) {
+            clock = id.getCounter();
+        }
+        return id;
+    }
+
+    /// Settles which object holds a name after a snapshot's `o` line, with the
+    /// same rule as concurrent `CREATE` operations: the lowest creator wins.
+    private SharedObject adopt(String name, String kind, OpId creator) {
+        SharedObject local = objects.get(name);
+        OpId current = creators.get(name);
+        if (current != null && current.compareTo(creator) <= 0) {
+            return local;
+        }
+        SharedObject o = instantiate(this, name, kind);
+        if (o == null) {
+            return local;
+        }
+        creators.put(name, creator);
+        if (local != null && local.kind().equals(o.kind())) {
+            return local;
+        }
+        if (local != null) {
+            o.absorb(local);
+        }
+        objects.put(name, o);
+        return o;
+    }
+
 
     /// What this replica has: for each replica, how many of its operations have
     /// been applied here.

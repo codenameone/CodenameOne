@@ -182,7 +182,7 @@ public final class OpCodec {
         return out;
     }
 
-    private static void field(StringBuilder sb, String s) {
+    static void field(StringBuilder sb, String s) {
         if (s == null) {
             sb.append(NULL);
             return;
@@ -212,7 +212,7 @@ public final class OpCodec {
         }
     }
 
-    private static List<String> split(String line) {
+    static List<String> split(String line) {
         List<String> out = new ArrayList<String>(6);
         StringBuilder sb = new StringBuilder();
         boolean any = false;

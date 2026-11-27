@@ -110,6 +110,34 @@ public final class OfficeCoreChecks {
             Bulk.p("same", OpCodec.encodeAll(back).equals(text));
             Bulk.p("version", OpCodec.encodeVersion(a.getVersion()));
         });
+        Bulk.check("OfficeCore.snapshotRoundTrips", () -> {
+            CollabDocument a = new CollabDocument("s1");
+            a.getText("t").insert(0, "snap\tshot~");
+            a.getText("t").remove(0, 2);
+            a.getMap("m").put("k", "v");
+            a.getMap("m").remove("k");
+            String snap = a.snapshot();
+            CollabDocument b = CollabDocument.fromSnapshot("s2", snap);
+            Bulk.p("snapshot", snap);
+            Bulk.p("same", b.snapshot().equals(snap));
+            Bulk.p("text", b.getText("t").toString());
+        });
+        Bulk.check("OfficeCore.snapshotMergesWithOps", () -> {
+            CollabDocument a = new CollabDocument("a");
+            CollabDocument b = new CollabDocument("b");
+            a.getText("t").insert(0, "abc");
+            exchange(a, b);
+            a.getText("t").remove(1, 1);
+            String snap = a.snapshot();
+            b.getText("t").insert(2, "X");
+            CollabDocument c = CollabDocument.fromSnapshot("c", snap);
+            c.receiveAll(b.getLog());
+            c.mergeSnapshot(snap);
+            exchange(b, a);
+            Bulk.p("c", c.getText("t").toString());
+            Bulk.p("a", a.getText("t").toString());
+            Bulk.p("equal", a.snapshot().equals(c.snapshot()));
+        });
         Bulk.check("OfficeCore.javascript", () -> {
             ScriptEngine js = ScriptEngine.javascript();
             Bulk.p("arith", js.eval("var x = 0; for (var i = 1; i <= 100; i++) { x += i * 0.5; } x"));

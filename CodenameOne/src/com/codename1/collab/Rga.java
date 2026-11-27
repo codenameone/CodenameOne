@@ -43,13 +43,18 @@ final class Rga {
 
     static final class Node {
         final OpId id;
+        /// The node this one was inserted after when it was created, or null
+        /// for the start of the sequence. Snapshots carry it so a merge can
+        /// integrate the node exactly as replaying its operation would.
+        final OpId origin;
         final String value;
         boolean deleted;
         Node next;
         Block block;
 
-        Node(OpId id, String value, Block block) {
+        Node(OpId id, OpId origin, String value, Block block) {
             this.id = id;
+            this.origin = origin;
             this.value = value;
             this.block = block;
         }
@@ -62,7 +67,7 @@ final class Rga {
         Block next;
     }
 
-    private final Node head = new Node(null, null, null);
+    private final Node head = new Node(null, null, null, null);
     private final Map<OpId, Node> index = new HashMap<OpId, Node>();
     private Block firstBlock;
     private int visible;
@@ -100,7 +105,7 @@ final class Rga {
         } else {
             b = left.block;
         }
-        Node node = new Node(id, value, b);
+        Node node = new Node(id, origin, value, b);
         if (left == head) { //NOPMD CompareObjectsWithEquals - the sentinel, by identity
             b.first = node;
         }

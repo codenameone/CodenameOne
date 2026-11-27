@@ -74,4 +74,13 @@ public abstract class SharedObject {
     /// Applies an operation that `canApply` accepted. Applying one twice is a
     /// no-op.
     abstract void apply(Op op);
+
+    /// Appends this object's state lines to a snapshot, tombstones included.
+    abstract void writeState(StringBuilder sb);
+
+    /// Merges the state of another object that held the same name, as if this
+    /// object had applied every operation that one applied. An object of an
+    /// incompatible shape contributes nothing, which is what replaying its
+    /// operations here would have done.
+    abstract void absorb(SharedObject other);
 }

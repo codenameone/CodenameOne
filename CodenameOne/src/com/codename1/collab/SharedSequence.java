@@ -160,4 +160,47 @@ public abstract class SharedSequence extends SharedObject {
             }
         }
     }
+
+    @Override
+    void writeState(StringBuilder sb) {
+        for (Rga.Node n = rga.first(); n != null; n = n.next) {
+            sb.append("n\t").append(n.id.toString()).append('\t');
+            OpCodec.field(sb, n.origin == null ? null : n.origin.toString());
+            sb.append('\t');
+            OpCodec.field(sb, n.value);
+            sb.append('\t').append(n.deleted ? '1' : '0').append('\n');
+        }
+    }
+
+    @Override
+    void absorb(SharedObject other) {
+        if (!(other instanceof SharedSequence)) {
+            return;
+        }
+        for (Rga.Node n = ((SharedSequence) other).rga.first(); n != null; n = n.next) {
+            mergeNode(n.id, n.origin, n.value, n.deleted);
+        }
+    }
+
+    /// Merges one node of a snapshot. Nodes arrive in integration order, so the
+    /// origin is always known by then; integrating them in that order gives the
+    /// same sequence as replaying their operations, whatever is already here.
+    void mergeNode(OpId id, OpId origin, String value, boolean deleted) {
+        Rga.Node n = rga.node(id);
+        CollabDocument doc = getDocument();
+        if (n == null) {
+            if (!rga.has(origin)) {
+                throw new IllegalArgumentException("Snapshot node " + id + " follows unknown node " + origin);
+            }
+            int at = rga.integrate(id, origin, value);
+            if (deleted) {
+                rga.delete(id);
+            } else {
+                doc.fireInserted(this, at, value);
+            }
+        } else if (deleted && !n.deleted) {
+            int at = rga.delete(id);
+            doc.fireDeleted(this, at, n.value);
+        }
+    }
 }

@@ -23,6 +23,7 @@
 package com.codename1.collab;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,5 +144,36 @@ public final class SharedMap extends SharedObject {
         if (!same) {
             getDocument().fireEntryChanged(this, op.getKey(), old, op.getValue());
         }
+    }
+
+    @Override
+    void writeState(StringBuilder sb) {
+        List<String> names = new ArrayList<String>(entries.keySet());
+        Collections.sort(names);
+        for (String k : names) {
+            Entry e = entries.get(k);
+            sb.append("e\t");
+            OpCodec.field(sb, k);
+            sb.append('\t').append(e.stamp.toString()).append('\t');
+            OpCodec.field(sb, e.value);
+            sb.append('\n');
+        }
+    }
+
+    @Override
+    void absorb(SharedObject other) {
+        if (!(other instanceof SharedMap)) {
+            return;
+        }
+        for (Map.Entry<String, Entry> e : ((SharedMap) other).entries.entrySet()) {
+            mergeEntry(e.getKey(), e.getValue().stamp, e.getValue().value);
+        }
+    }
+
+    /// Merges one entry of a snapshot: the later stamp wins, as it does for a
+    /// `SET` operation. A removed key keeps its stamp, so an older write that
+    /// arrives afterwards still loses to the removal.
+    void mergeEntry(String key, OpId stamp, String value) {
+        apply(new Op(stamp, 1, getName(), Op.SET, null, key, value));
     }
 }

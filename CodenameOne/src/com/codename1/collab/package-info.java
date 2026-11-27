@@ -32,6 +32,14 @@
 /// reconnect. `OpCodec` turns operations into text for any transport and for
 /// storage.
 ///
+/// `CollabDocument.snapshot` writes the whole state as text, deleted elements
+/// included, and `mergeSnapshot` or `fromSnapshot` brings it into a replica.
+/// A merge gives the same result as replaying the operations the snapshot
+/// covers, so a server can store a snapshot in place of a long operation log,
+/// and a late joiner can load it and then receive only the newer operations.
+/// Deleted elements are never dropped, because an operation from a replica
+/// that was offline may still refer to one.
+///
 /// Undo is per replica: `CollabDocument.undo` reverts this replica's own last
 /// step and leaves what others did since.
 package com.codename1.collab;
