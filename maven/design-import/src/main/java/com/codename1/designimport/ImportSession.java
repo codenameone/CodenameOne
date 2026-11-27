@@ -178,8 +178,20 @@ public final class ImportSession {
         return p.endsWith("Form") ? p : p + "Form";
     }
 
+    /// Receives each stage's summary line as the stage finishes; null for none.
+    public interface Progress {
+        /// Called on the importing thread with a line such as `detect: 35 nodes in "Login"`.
+        void step(String line);
+    }
+
+    /// Where stage lines go as they happen, as well as into the stage log.
+    public Progress progress;
+
     void log(String line) {
         stageLog.add(line);
+        if (progress != null) {
+            progress.step(line);
+        }
     }
 
     void clearResults() {

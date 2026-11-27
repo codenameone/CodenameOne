@@ -125,8 +125,8 @@ public final class DesignImportMcpTools {
     /// Registers every operation with the MCP server.
     public void register() {
         MCP.getServer().setServerInfo("codename-one-design-import", "8.0-SNAPSHOT");
-        for (int i = 0; i < DesignImportService.OPERATIONS.length; i++) {
-            final String op = DesignImportService.OPERATIONS[i];
+        for (int i = 0; i < DesignImportService.OPERATIONS.size(); i++) {
+            final String op = DesignImportService.OPERATIONS.get(i);
             MCP.addTool(new Tool("designimport_" + op, describe(op), schema(op), new ToolHandler() {
                 @Override
                 public String invoke(String argumentsJson) throws Exception {

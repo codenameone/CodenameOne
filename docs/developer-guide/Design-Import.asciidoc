@@ -15,9 +15,43 @@ that CSS can't express is recorded as an issue, with the layer it applies to and
 
 image::img/design-import/workbench.png[The Design Import window: layers on the left, the design and the live form side by side, the inspector and the issue checklist on the right,role="text-center"]
 
-=== Running it
+=== Importing a design into your project
 
-The tool lives in `scripts/designimport`. From a checkout of Codename One:
+Run the import from the root of a Codename One application:
+
+[source,bash]
+----
+mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
+----
+
+With Gradle:
+
+[source,bash]
+----
+./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+----
+
+The form goes into the package of your application, unless `cn1.design.package` names
+another. `cn1.design.frame` picks the frame when the file holds several: give a layer id, a
+name path such as `Page 1/Login`, or an index path such as `#0/2`. Without it the tool picks
+the most screen-like frame, and pairs it with a tablet frame of the same name when the file
+has one.
+
+The import writes `LoginFormBase.java`, `LoginForm.java`, `LoginForm.css` (imported from
+`theme.css`), the images and `LoginFormTest.java`. It prints each step as it runs, then the
+files it wrote, how well the form matches the design and the open issues. Renders of the
+design and of the form go to `target/design-import`, or `build/design-import` with Gradle, so you can
+compare the two. Importing again rewrites the base class and the stylesheet, and leaves the
+subclass and the test alone.
+
+The tool isn't part of the build plugin. The first import downloads it, as
+`com.codenameone:codenameone-design-import` at the plugin's version, and later imports read it from the
+local repository. An import takes a second or two.
+
+=== The desktop window
+
+The window lets you look at each decision and change it before writing the form. Run it
+from a checkout of Codename One:
 
 [source,bash]
 ----

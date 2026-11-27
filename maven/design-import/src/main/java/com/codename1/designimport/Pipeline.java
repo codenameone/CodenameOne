@@ -36,8 +36,8 @@ import java.util.List;
 /// deterministic: the same design and the same choices always give the same code.
 public final class Pipeline {
     /// The stages in order, as the app and the MCP tools name them.
-    public static final String[] STAGES = {"scope", "detect", "structure", "classify", "layout", "responsive",
-        "style", "emit"};
+    public static final java.util.List<String> STAGES = java.util.Collections.unmodifiableList(java.util.Arrays.asList("scope", "detect", "structure", "classify", "layout", "responsive",
+        "style", "emit"));
 
     private Pipeline() {
     }
@@ -178,11 +178,11 @@ public final class Pipeline {
     }
 
     static int indexOf(String stage) {
-        for (int i = 0; i < STAGES.length; i++) {
-            if (STAGES[i].equals(stage)) {
+        for (int i = 0; i < STAGES.size(); i++) {
+            if (STAGES.get(i).equals(stage)) {
                 return i;
             }
         }
-        return STAGES.length - 1;
+        return STAGES.size() - 1;
     }
 }

@@ -44,6 +44,11 @@ import javax.swing.JPanel;
 ///   results as a JSON array; stops at the first failure and exits 1.
 /// - `DESIGN OUT_DIR [ClassName]`: open, run, emit into `OUT_DIR`, write the preview and
 ///   the design render beside it, and print the score.
+/// - `--project DIR --design FILE [--class NAME] [--package PKG] [--frame SCOPE] [--preview DIR]`:
+///   what `cn1:import-design` and the Gradle `importDesign` task fork. Imports into the
+///   Codename One project at `DIR` (the module with `src/main/css/theme.css`), reports each
+///   step on standard error as it happens and a summary on standard output, and exits 1 when
+///   the import failed.
 public final class DesignImportCli {
     private DesignImportCli() {
     }
@@ -75,6 +80,10 @@ public final class DesignImportCli {
         boolean ok;
         if (args.length == 2 && "--script".equals(args[0])) {
             ok = script(service, new File(args[1]), results);
+        } else if (args.length >= 2 && args[0].startsWith("--")) {
+            int code = project(service, args, answer);
+            System.exit(code);
+            return;
         } else if (args.length >= 2) {
             ok = oneShot(service, args, results);
         } else {
@@ -85,6 +94,126 @@ public final class DesignImportCli {
         answer.println(JSONParser.toJson(results));
         answer.flush();
         System.exit(ok ? 0 : 1);
+    }
+
+    /// The build tools' mode. Returns the exit status.
+    private static int project(DesignImportService s, String[] args, java.io.PrintStream out) {
+        Map<String, String> o = new LinkedHashMap<String, String>();
+        for (int i = 0; i + 1 < args.length; i += 2) {
+            if (!args[i].startsWith("--")) {
+                System.err.println("unexpected argument " + args[i]);
+                return 2;
+            }
+            o.put(args[i].substring(2), args[i + 1]);
+        }
+        String design = o.get("design");
+        String dir = o.get("project");
+        if (design == null || dir == null) {
+            System.err.println("usage: DesignImportCli --project DIR --design FILE [--class NAME] [--package PKG]"
+                    + " [--frame SCOPE] [--preview DIR]");
+            return 2;
+        }
+        long start = System.currentTimeMillis();
+        progress("reading " + new File(design).getName());
+        Map<String, Object> a = new LinkedHashMap<String, Object>();
+        a.put("path", new File(design).getAbsolutePath());
+        Map<String, Object> opts = new LinkedHashMap<String, Object>();
+        if (o.get("class") != null) {
+            opts.put("className", o.get("class"));
+        }
+        if (o.get("package") != null) {
+            opts.put("packageName", o.get("package"));
+        }
+        if (o.get("frame") != null) {
+            // A frame id, an index path (#0/2) or a name path (Page 1/Login).
+            Map<String, Object> v = new LinkedHashMap<String, Object>();
+            v.put("scope", o.get("frame"));
+            v.put("kind", "phone");
+            List<Object> vs = new ArrayList<Object>();
+            vs.add(v);
+            opts.put("variants", vs);
+        }
+        a.put("options", opts);
+        if (!project(s, "open", a, out)) {
+            return 1;
+        }
+        s.getSession().progress = new ImportSession.Progress() {
+            @Override
+            public void step(String line) {
+                progress(line);
+            }
+        };
+        if (!project(s, "run", new LinkedHashMap<String, Object>(), out)) {
+            return 1;
+        }
+        progress("writing sources into " + dir);
+        Map<String, Object> e = new LinkedHashMap<String, Object>();
+        e.put("dir", new File(dir).getAbsolutePath());
+        Map<String, Object> written = new DesignImportMcpTools(s).invokeOnEdt("emit", e);
+        if (!Boolean.TRUE.equals(written.get("success"))) {
+            out.println("Design Import failed: " + written.get("error"));
+            return 1;
+        }
+        Map<String, Object> score = null;
+        if (o.get("preview") != null) {
+            progress("rendering the design and the form to compare them");
+            File pd = new File(o.get("preview"));
+            if (!pd.isDirectory() && !pd.mkdirs()) {
+                out.println("Design Import failed: cannot create " + pd);
+                return 1;
+            }
+            Map<String, Object> p = new LinkedHashMap<String, Object>();
+            p.put("path", new File(pd, "preview.png").getPath());
+            p.put("designPath", new File(pd, "design.png").getPath());
+            new DesignImportMcpTools(s).invokeOnEdt("preview", p);
+            score = new DesignImportMcpTools(s).invokeOnEdt("score", new LinkedHashMap<String, Object>());
+        }
+        ImportSession session = s.getSession();
+        out.println("Imported " + new File(design).getName() + " as " + session.getCode().packageName + "."
+                + session.getCode().className + " in " + (System.currentTimeMillis() - start) + " ms");
+        if (written.get("written") instanceof List) {
+            for (Object f : (List<?>) written.get("written")) {
+                out.println("  wrote " + f);
+            }
+        }
+        if (score != null && score.get("fidelity") instanceof Map) {
+            Map<?, ?> f = (Map<?, ?>) score.get("fidelity");
+            out.println("  matches the design: layout overlap " + f.get("layoutOverlap") + ", pixel similarity " + f.get("pixelSimilarity")
+                    + " (renders in " + o.get("preview") + ")");
+        }
+        // Several layers can raise the same line (five copies of one screenshot, each masked);
+        // the build log shows it once, with a count. The tree and the window keep them apart.
+        Map<String, Integer> lines = new LinkedHashMap<String, Integer>();
+        int open = 0;
+        for (Issue i : session.getIssues()) {
+            if (i.resolved) {
+                continue;
+            }
+            open++;
+            String line = i.severity + " [" + i.stage + "] " + i.message + (i.fix == null ? "" : " -- " + i.fix);
+            Integer n = lines.get(line);
+            lines.put(line, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
+        }
+        for (Map.Entry<String, Integer> l : lines.entrySet()) {
+            out.println("  " + l.getKey() + (l.getValue().intValue() > 1 ? " (" + l.getValue() + " layers)" : ""));
+        }
+        out.println(open == 0 ? "  no open issues" : "  " + open + " open issue(s); see above");
+        return 0;
+    }
+
+    private static boolean project(DesignImportService s, String op, Map<String, Object> a, java.io.PrintStream out) {
+        Map<String, Object> r = new DesignImportMcpTools(s).invokeOnEdt(op, a);
+        if (!Boolean.TRUE.equals(r.get("success"))) {
+            out.println("Design Import failed: " + r.get("error"));
+            return false;
+        }
+        return true;
+    }
+
+    /// One line on standard error per step: the build tools pass it on as it happens.
+    static void progress(String line) {
+        System.err.println("[design-import] " + line);
+        System.err.flush();
     }
 
     private static boolean step(DesignImportService s, String op, Map<String, Object> args, List<Object> results) {

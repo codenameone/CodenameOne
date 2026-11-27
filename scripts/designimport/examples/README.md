@@ -3,9 +3,9 @@
 Every example here was written by `ExamplesTest` and is rewritten the same way:
 
 ```bash
-cd scripts/designimport
-mvn -o install -Dtest=ExamplesTest -Dsurefire.failIfNoSpecifiedTests=false \
-  -DargLine="-Ddesignimport.examples=$PWD/examples" -Dmaven.repo.local=../../maven/.m2-repo
+cd maven
+mvn -o test -pl design-import -Dtest=ExamplesTest -Dmaven.repo.local=$PWD/.m2-repo \
+  -Ddesignimport.argLine="-Ddesignimport.examples=$PWD/../scripts/designimport/examples"
 ```
 
 Each folder holds `before.png` (the design, rendered), `after.png` (the generated form,

@@ -1,8 +1,10 @@
 name: Design Import
 
-# The Design Import tool (scripts/designimport) lives outside the Maven reactor, like the GUI
-# Builder. Its tests import the GUI Builder demo forms and the developer guide's Sketch files
-# through the core design readers, so a change to any of those is what can break it.
+# Design Import: the engine and its command line are the reactor module maven/design-import,
+# which cn1:import-design and the Gradle importDesign task resolve and fork; the desktop
+# workbench app is scripts/designimport. The tests import the GUI Builder demo forms and the
+# developer guide's Sketch files through the core design readers, so a change to any of those
+# is what can break it.
 # Per the nightly policy it runs on a pull request only when its own inputs change.
 
 on:
@@ -16,6 +18,8 @@ on:
       - 'scripts/ci/retry.sh'
       - '.github/workflows/designimport.yml'
       - 'scripts/designimport/**'
+      - 'maven/design-import/**'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/ImportDesignMojo.java'
       - '!scripts/designimport/**/*.md'
       - 'scripts/guibuilder/demo-project/**'
       - 'docs/developer-guide/sketch/**'
@@ -85,9 +89,30 @@ jobs:
           set -euo pipefail
           export JAVA_HOME="${JAVA_HOME_8}"
           export PATH="${JAVA_HOME}/bin:${PATH}"
+          (cd maven && mvn -B test -pl design-import \
+            -Ddesignimport.argLine="-Ddesignimport.examples=${GITHUB_WORKSPACE}/scripts/designimport/target/examples")
           cd scripts/designimport
-          mvn -B clean install -Dcodename1.platform=javase \
-            -DargLine="-Djava.awt.headless=true -Ddesignimport.examples=${GITHUB_WORKSPACE}/scripts/designimport/target/examples"
+          mvn -B clean install -Dcodename1.platform=javase -DargLine="-Djava.awt.headless=true"
+
+      - name: cn1:import-design in a new application
+        # The goal resolves the tool at the plugin's version and forks it; the form it writes
+        # has to build with the application, stylesheet and generated test included.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          APPS="${RUNNER_TEMP}/designimport-app"
+          rm -rf "$APPS" && mkdir -p "$APPS" && cd "$APPS"
+          VERSION=$(cd "${GITHUB_WORKSPACE}/maven" && mvn -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          mvn -B -q archetype:generate -DarchetypeGroupId=com.codenameone -DarchetypeArtifactId=cn1app-archetype \
+            -DarchetypeVersion="$VERSION" -DgroupId=com.acme -DartifactId=shop -Dversion=1.0 -DmainName=Shop \
+            -Dpackage=com.acme.shop -DinteractiveMode=false
+          cd shop
+          mvn -B cn1:import-design -Dcn1.design="${GITHUB_WORKSPACE}/docs/developer-guide/sketch/new-gui-builder-property-sheet.sketch" \
+            -Dcn1.design.class=SheetForm | tee import.log
+          grep -q '\[design-import\] emit:' import.log
+          test -f common/src/main/java/com/acme/shop/SheetFormBase.java
+          mvn -B test-compile
 
       - name: MCP smoke session
         run: |

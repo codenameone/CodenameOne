@@ -14,6 +14,8 @@
     </plugins></build>
     <dependencies>
         <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-core</artifactId></dependency>
+        <!-- The engine: maven/design-import. This app is its desktop window. -->
+        <dependency><groupId>com.codenameone</groupId><artifactId>codenameone-design-import</artifactId><version>${cn1.version}</version></dependency>
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter-api</artifactId><version>5.10.2</version><scope>test</scope></dependency>
         <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter-engine</artifactId><version>5.10.2</version><scope>test</scope></dependency>
     </dependencies>

@@ -51,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /// come back as the right kind of component, in the right place, and does the result look
 /// like the design?
 class RoundTripTest {
-    static final Path DEMO = Paths.get("../../guibuilder/demo-project/src/main/guibuilder/com/example");
+    static final Path DEMO = Paths.get("../../scripts/guibuilder/demo-project/src/main/guibuilder/com/example");
 
     @BeforeAll
     static void init() {

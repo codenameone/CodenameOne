@@ -68,7 +68,7 @@ class SmokeTest {
 
     @Test
     void docsSketchFilesImport() throws Exception {
-        File dir = new File("../../../docs/developer-guide/sketch");
+        File dir = new File("../../docs/developer-guide/sketch");
         File[] files = dir.listFiles();
         assertNotNull(files, dir.getAbsolutePath());
         for (File f : files) {

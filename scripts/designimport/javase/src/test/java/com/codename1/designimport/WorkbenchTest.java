@@ -73,7 +73,12 @@ class WorkbenchTest {
         f.paintComponent(shot.getGraphics(), true);
         String dir = System.getProperty("designimport.examples");
         if (dir != null) {
-            ExamplesTest.png(shot, new File(dir, "workbench.png"));
+            java.io.OutputStream o = new java.io.FileOutputStream(new File(dir, "workbench.png"));
+            try {
+                com.codename1.ui.util.ImageIO.getImageIO().save(shot, o, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+            } finally {
+                o.close();
+            }
         }
     }
 

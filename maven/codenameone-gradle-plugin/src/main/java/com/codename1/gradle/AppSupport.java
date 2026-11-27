@@ -286,6 +286,21 @@ final class AppSupport {
         main.getResources().exclude(new NestedDesktopResources(
                 new File(layout.buildDir(), "generated/resources/cn1-desktop").getAbsoluteFile()));
 
+        // Resolved only when importDesign runs, so a project that never imports a design
+        // never downloads the tool.
+        final Configuration designImport = resolvable(project, "cn1DesignImport", "The Codename One Design Import tool");
+        addFramework(project, designImport.getName(), version, "codenameone-design-import");
+        project.getTasks().register("importDesign", com.codename1.gradle.tasks.ImportDesignTask.class, t -> {
+            common(t, project, layout, ext, userProperties);
+            t.setDescription("Imports a Figma, Sketch, PSD or SVG design as a form: -Pcn1.design=FILE");
+            t.getToolClasspath().from(designImport);
+            t.getDesign().set(project.getProviders().gradleProperty("cn1.design"));
+            t.getClassName().set(project.getProviders().gradleProperty("cn1.design.class"));
+            t.getFrame().set(project.getProviders().gradleProperty("cn1.design.frame"));
+            t.getPackageName().set(project.getProviders().gradleProperty("cn1.design.package"));
+            t.getOutputs().upToDateWhen(x -> false);
+        });
+
         TaskProvider<Cn1CssTask> css = project.getTasks().register("cn1Css", Cn1CssTask.class, t -> {
             common(t, project, layout, ext, userProperties);
             t.setDescription("Compiles src/main/css into theme.res");

@@ -45,8 +45,8 @@ import java.util.Map;
 /// Each operation answers a map with `success` and, on failure, `error`.
 public final class DesignImportService {
     /// The operations, in the order an import usually uses them.
-    public static final String[] OPERATIONS = {"open", "frames", "options", "run", "tree", "issues", "set", "resolve",
-        "preview", "score", "emit"};
+    public static final java.util.List<String> OPERATIONS = java.util.Collections.unmodifiableList(java.util.Arrays.asList("open", "frames", "options", "run", "tree", "issues", "set", "resolve",
+        "preview", "score", "emit"));
 
     private ImportSession session;
 

@@ -61,7 +61,7 @@ class ServiceTest {
     void anImportDrivenThroughTheOperations() throws Exception {
         DesignImportService s = new DesignImportService();
         assertEquals(Boolean.FALSE, s.call("tree", null).get("success"), "nothing is open yet");
-        File design = new File("../../../docs/developer-guide/sketch/new-gui-builder-left-toolbar.sketch").getAbsoluteFile();
+        File design = new File("../../docs/developer-guide/sketch/new-gui-builder-left-toolbar.sketch").getAbsoluteFile();
         Map<String, Object> opened = ok(s, "open", args("path", design.getPath(), "options",
                 args("className", "LeftToolbarForm")));
         assertFalse(((List<?>) opened.get("frames")).isEmpty(), "the artboard is a candidate frame");

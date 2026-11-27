@@ -112,6 +112,7 @@ PR CI (`.github/workflows/pr.yml`, Java 8 leg) runs SpotBugs over
 `core-unittests`, `android`, `ios`, `ByteCodeTranslator`,
 `codenameone-maven-plugin`, `build-engine` (the Maven-free build logic both
 build plugins share), `project-model` (the project-layout API),
+`design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
 `vm/JavaCompiler`) and `python-transpiler`, plus `python-runtime` in a step of
@@ -131,7 +132,7 @@ any of them cannot skip it.
 - **Record intentional exceptions in the project's `spotbugs-exclude.xml`**
   (`maven/core-unittests/`, `Ports/Android/`, `Ports/iOSPort/`,
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
-  `maven/build-engine/`, `maven/project-model/`,
+  `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
   `maven/codenameone-gradle-plugin/`, `maven/javac/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,

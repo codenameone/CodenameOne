@@ -244,7 +244,6 @@ final class JavaEmitter {
     String base(String className) {
         List<ImportSession.Variant> vs = session.variants;
         List<String> methods = new ArrayList<String>();
-        List<String> contentVars = new ArrayList<String>();
         StringBuilder build = new StringBuilder();
         for (int i = 0; i < vs.size(); i++) {
             ImportSession.Variant v = vs.get(i);
@@ -256,7 +255,6 @@ final class JavaEmitter {
             new FormWalker(session, sink, v.width, v.width).walk(v.root);
             String m = vs.size() == 1 ? "build" : "build" + Text.pascal(Text.lower(v.kind.name()));
             methods.add(m);
-            contentVars.add(sink.contentVar == null ? "root" : sink.contentVar);
             build.append("    /// The ").append(Text.lower(v.kind.name())).append(" arrangement, from \"")
                     .append(v.root.name.replace('\n', ' ')).append("\" (").append(Text.num(v.width)).append(" x ")
                     .append(Text.num(v.height)).append(" design px).\n");
