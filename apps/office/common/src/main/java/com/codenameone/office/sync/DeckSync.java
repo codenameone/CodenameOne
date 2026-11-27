@@ -1,0 +1,326 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.sync;
+
+import com.codename1.collab.CollabAdapter;
+import com.codename1.collab.CollabDocument;
+import com.codename1.collab.SharedList;
+import com.codename1.collab.SharedMap;
+import com.codename1.collab.SharedObject;
+import com.codename1.presentation.Presentation;
+import com.codename1.presentation.PresentationListener;
+import com.codename1.presentation.PresentationModel;
+import com.codename1.presentation.Slide;
+import com.codename1.presentation.SlideElement;
+import com.codename1.util.Base64;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// A presentation as shared objects: a list of slide ids, each slide's own properties
+/// (background, notes, transition) as a last-writer-wins snapshot, and per slide a list
+/// of element ids with each element a last-writer-wins snapshot. Two people moving
+/// different shapes on one slide both keep their change; two people moving the same
+/// shape end with one of the two positions, the same one everywhere.
+public final class DeckSync implements PartSync {
+    private static final List<SlideElement> NONE = new ArrayList<SlideElement>();
+    private final PresentationModel model;
+    private final CollabDocument doc;
+    private final String prefix;
+    private final Mirror mirror = new Mirror();
+    private final Listener listener = new Listener();
+    private final Map<String, Object> decoded = new HashMap<String, Object>();
+    private boolean applying;
+    private boolean issuing;
+
+    /// A sync for a presentation.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the presentation being edited
+    ///
+    /// - `doc`: the collaborative document
+    ///
+    /// - `prefix`: the part's namespace, such as `root/`
+    public DeckSync(PresentationModel model, CollabDocument doc, String prefix) {
+        this.model = model;
+        this.doc = doc;
+        this.prefix = prefix;
+        model.setIdSuffix("~" + doc.getReplica());
+        model.addPresentationListener(mirror);
+        doc.addListener(listener);
+    }
+
+    private SharedList slides() {
+        return doc.getList(prefix + "slides");
+    }
+
+    private SharedMap shells() {
+        return doc.getMap(prefix + "slide");
+    }
+
+    private SharedList elements(String slideId) {
+        return doc.getList(prefix + "e/" + slideId);
+    }
+
+    private SharedMap elementData() {
+        return doc.getMap(prefix + "el");
+    }
+
+    private String encode(Slide s) {
+        List<Slide> one = new ArrayList<Slide>();
+        one.add(s);
+        try {
+            return Base64.encodeNoNewline(model.getPresentation().withSlides(one).toBytes(Presentation.Format.NATIVE));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot encode slide " + s.id, e);
+        }
+    }
+
+    private Slide decodeSlide(String v) {
+        if (v == null) {
+            return null;
+        }
+        Object c = decoded.get(v);
+        if (c instanceof Slide) {
+            return (Slide) c;
+        }
+        try {
+            Presentation p = Presentation.read(Base64.decode(v.getBytes(StandardCharsets.UTF_8)));
+            Slide s = p.slides.isEmpty() ? null : p.slides.get(0);
+            if (s != null) {
+                decoded.put(v, s);
+            }
+            return s;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private String shellOf(Slide s) {
+        return encode(s.withElements(NONE));
+    }
+
+    private String elementOf(Slide s, SlideElement e) {
+        List<SlideElement> one = new ArrayList<SlideElement>();
+        one.add(e);
+        return encode(s.withElements(one).withNotes(new ArrayList<com.codename1.wordprocessing.Block>()));
+    }
+
+    private SlideElement decodeElement(String v) {
+        Slide s = decodeSlide(v);
+        return s == null || s.elements.isEmpty() ? null : s.elements.get(0);
+    }
+
+    private void writeSlide(int index, Slide s) {
+        slides().insert(index, s.id);
+        shells().put(s.id, shellOf(s));
+        SharedList els = elements(s.id);
+        for (SlideElement e : s.elements) {
+            els.add(e.id);
+            elementData().put(e.id, elementOf(s, e));
+        }
+    }
+
+    @Override
+    public void seed() {
+        issuing = true;
+        doc.beginGroup();
+        try {
+            List<Slide> all = model.getPresentation().slides;
+            for (int i = 0; i < all.size(); i++) {
+                writeSlide(i, all.get(i));
+            }
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+        doc.clearHistory();
+    }
+
+    private Slide sharedSlide(String id) {
+        Slide shell = decodeSlide(shells().get(id));
+        if (shell == null) {
+            return null;
+        }
+        List<SlideElement> els = new ArrayList<SlideElement>();
+        for (String eid : elements(id).toList()) {
+            SlideElement e = decodeElement(elementData().get(eid));
+            if (e != null) {
+                els.add(e);
+            }
+        }
+        return shell.withElements(els);
+    }
+
+    /// Rebuilds the presentation's slides from the shared objects.
+    private void rebuild() {
+        List<Slide> out = new ArrayList<Slide>();
+        for (String id : slides().toList()) {
+            Slide s = sharedSlide(id);
+            if (s != null) {
+                out.add(s);
+            }
+        }
+        applying = true;
+        try {
+            model.setPresentation(model.getPresentation().withSlides(out));
+        } finally {
+            applying = false;
+        }
+    }
+
+    @Override
+    public void load() {
+        rebuild();
+    }
+
+    @Override
+    public void detach() {
+        model.removePresentationListener(mirror);
+        doc.removeListener(listener);
+    }
+
+    private static Slide find(List<Slide> slides, String id) {
+        for (Slide s : slides) {
+            if (s.id.equals(id)) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    /// Model edits into operations.
+    private final class Mirror implements PresentationListener {
+        @Override
+        public void presentationChanged(PresentationModel m, Presentation before, Presentation after) {
+            if (applying) {
+                return;
+            }
+            issuing = true;
+            doc.beginGroup();
+            try {
+                SharedList order = slides();
+                for (int i = order.size() - 1; i >= 0; i--) {
+                    if (find(after.slides, order.get(i)) == null) {
+                        order.remove(i, 1);
+                    }
+                }
+                List<String> ids = order.toList();
+                for (int i = 0; i < after.slides.size(); i++) {
+                    Slide s = after.slides.get(i);
+                    int at = ids.indexOf(s.id);
+                    if (at < 0) {
+                        writeSlide(Math.min(i, order.size()), s);
+                    } else {
+                        if (at != i) {
+                            order.move(at, i);
+                        }
+                        Slide was = find(before.slides, s.id);
+                        if (was != s) { //NOPMD CompareObjectsWithEquals - slides are immutable, a new object is a change
+                            slideChanged(was, s);
+                        }
+                    }
+                    ids = order.toList();
+                }
+            } finally {
+                doc.endGroup();
+                issuing = false;
+            }
+        }
+
+        private void slideChanged(Slide was, Slide s) {
+            String shell = shellOf(s);
+            if (!shell.equals(shells().get(s.id))) {
+                shells().put(s.id, shell);
+            }
+            SharedList els = elements(s.id);
+            for (int i = els.size() - 1; i >= 0; i--) {
+                boolean kept = false;
+                for (SlideElement e : s.elements) {
+                    if (e.id.equals(els.get(i))) {
+                        kept = true;
+                        break;
+                    }
+                }
+                if (!kept) {
+                    els.remove(i, 1);
+                }
+            }
+            List<String> ids = els.toList();
+            for (int i = 0; i < s.elements.size(); i++) {
+                SlideElement e = s.elements.get(i);
+                int at = ids.indexOf(e.id);
+                if (at < 0) {
+                    els.insert(Math.min(i, els.size()), e.id);
+                    elementData().put(e.id, elementOf(s, e));
+                } else {
+                    if (at != i) {
+                        els.move(at, i);
+                    }
+                    SlideElement old = null;
+                    if (was != null) {
+                        for (SlideElement o : was.elements) {
+                            if (o.id.equals(e.id)) {
+                                old = o;
+                                break;
+                            }
+                        }
+                    }
+                    if (old != e) { //NOPMD CompareObjectsWithEquals - elements are immutable, a new object is a change
+                        elementData().put(e.id, elementOf(s, e));
+                    }
+                }
+                ids = els.toList();
+            }
+        }
+    }
+
+    /// Operations this replica did not issue from the model, into the model.
+    private final class Listener extends CollabAdapter {
+        private void touched(SharedObject o) {
+            if (!issuing && o.getName().startsWith(prefix)) {
+                rebuild();
+            }
+        }
+
+        @Override
+        public void inserted(SharedObject object, int index, String value, boolean remote) {
+            touched(object);
+        }
+
+        @Override
+        public void deleted(SharedObject object, int index, String value, boolean remote) {
+            touched(object);
+        }
+
+        @Override
+        public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+            touched(map);
+        }
+    }
+}

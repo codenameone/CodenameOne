@@ -14,4 +14,14 @@
   <Match>
     <Bug pattern="SE_COMPARATOR_SHOULD_BE_SERIALIZABLE"/>
   </Match>
+  <!-- A sync mirrors the live editing model into the live collaborative document,
+       and the session hands its document to the transport; holding the caller's
+       objects, not copies, is what they are for. -->
+  <Match>
+    <Package name="com.codenameone.office.sync"/>
+    <Or>
+      <Bug pattern="EI_EXPOSE_REP"/>
+      <Bug pattern="EI_EXPOSE_REP2"/>
+    </Or>
+  </Match>
 </FindBugsFilter>

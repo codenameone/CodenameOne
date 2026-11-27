@@ -46,6 +46,7 @@ import java.util.Map;
 /// model.undo();
 /// ```
 public class DocumentModel {
+    private String idSuffix = "";
     private Document document;
     private final List<DocumentListener> listeners = new ArrayList<DocumentListener>();
     private final List<Document> undo = new ArrayList<Document>();
@@ -256,6 +257,18 @@ public class DocumentModel {
         listeners.remove(l);
     }
 
+    /// Appends `suffix` to every id this model issues from now on. Two models editing
+    /// copies of one document concurrently (collaborators, each on their own device)
+    /// issue ids from the same counter; giving each a different suffix keeps a
+    /// paragraph one of them adds from taking the id of one the other adds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suffix`: the suffix, or null for none
+    public void setIdSuffix(String suffix) {
+        idSuffix = suffix == null ? "" : suffix;
+    }
+
     /// A fresh block id, reserved so the next call returns another.
     ///
     /// #### Parameters
@@ -266,7 +279,7 @@ public class DocumentModel {
     ///
     /// the id
     public String newId(char prefix) {
-        String id = document.newId(prefix);
+        String id = document.newId(prefix) + idSuffix;
         // Reserving an id is not an edit: it changes nothing a user could undo.
         document = document.withNextId(document.nextId + 1);
         return id;
@@ -954,7 +967,7 @@ public class DocumentModel {
     }
 
     private String nextId() {
-        return document.newId('p');
+        return document.newId('p') + idSuffix;
     }
 
     private void editTyping(Document value, String group) {

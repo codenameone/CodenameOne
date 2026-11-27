@@ -57,6 +57,7 @@ public class ArtModel {
     private int groupDepth;
     private boolean groupSaved;
     private int nextId = 1;
+    private String idSuffix = "";
 
     /// Creates a model over an empty 800 by 600 document.
     public ArtModel() {
@@ -71,6 +72,18 @@ public class ArtModel {
     public ArtModel(ArtDocument document) {
         this.document = document;
         assignIds(document.getRoot());
+    }
+
+    /// Appends `suffix` to every id this model issues from now on. Two models editing
+    /// copies of one drawing concurrently (collaborators, each on their own device) issue
+    /// ids from the same counter; giving each a different suffix keeps what one of them
+    /// adds from taking the id of what the other adds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suffix`: the suffix, or null for none
+    public void setIdSuffix(String suffix) {
+        idSuffix = suffix == null ? "" : suffix;
     }
 
     /// The document.
@@ -162,7 +175,7 @@ public class ArtModel {
         if (n.getId() == null || n.getId().length() == 0 || (n != document.getRoot() && idTaken(n))) { // NOPMD CompareObjectsWithEquals - node identity
             String id;
             do {
-                id = "n" + nextId++;
+                id = "n" + nextId++ + idSuffix;
             } while (document.findById(id) != null);
             n.setId(id);
         }

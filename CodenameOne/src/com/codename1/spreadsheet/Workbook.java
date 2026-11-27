@@ -289,6 +289,7 @@ public final class Workbook {
     private boolean date1904;
     /// Set while a file is read: cells change and nobody is told.
     boolean silent;
+    private java.util.List<WorkbookListener> listeners;
 
     // Which formulas read which cells. Entries are only ever added: one left behind by a
     // formula that changed marks a cell stale that need not be, which costs a calculation
@@ -525,6 +526,29 @@ public final class Workbook {
     }
 
     // ------------------------------------------------------------------ sheets
+
+    /// Tells a listener about every edit from now on. See `WorkbookListener`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addWorkbookListener(WorkbookListener l) {
+        if (listeners == null) {
+            listeners = new ArrayList<WorkbookListener>();
+        }
+        listeners.add(l);
+    }
+
+    /// Stops telling a listener about edits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeWorkbookListener(WorkbookListener l) {
+        if (listeners != null) {
+            listeners.remove(l);
+        }
+    }
 
     /// The workbook's undo history, switched on by the first call. Until then no
     /// change is recorded and editing costs nothing extra.
@@ -942,6 +966,15 @@ public final class Workbook {
     /// Rows or columns of a sheet were inserted or removed: every formula and name that
     /// refers to the cells that moved is rewritten to follow them.
     void restructured(Sheet edited, boolean rows, int at, int delta) {
+        restructureFormulas(edited, rows, at, delta);
+        if (listeners != null && !silent) {
+            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+                l.structureChanged(edited, rows, at, delta);
+            }
+        }
+    }
+
+    private void restructureFormulas(Sheet edited, boolean rows, int at, int delta) {
         for (Sheet sheet : sheets) {
             int count = sheet.usedRows();
             for (int r = 0; r < count; r++) {
@@ -1360,6 +1393,11 @@ public final class Workbook {
     void cellChanged(Sheet sheet, int row, int col) {
         if (silent) {
             return;
+        }
+        if (listeners != null) {
+            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+                l.cellEdited(sheet, row, col);
+            }
         }
         if (pointReaders == null) {
             rebuildReaders();

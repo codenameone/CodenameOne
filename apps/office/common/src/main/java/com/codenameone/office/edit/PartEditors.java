@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.art.ArtEditor;
+import com.codename1.collab.CollabDocument;
 import com.codename1.art.ArtModel;
 import com.codename1.art.NativeFormat;
 import com.codename1.presentation.Presentation;
@@ -45,6 +46,11 @@ import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.model.PartKind;
+import com.codenameone.office.sync.DeckSync;
+import com.codenameone.office.sync.DocSync;
+import com.codenameone.office.sync.DrawingSync;
+import com.codenameone.office.sync.PartSync;
+import com.codenameone.office.sync.SheetSync;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -97,6 +103,11 @@ public final class PartEditors {
 
         DocumentModel getModel() {
             return model;
+        }
+
+        @Override
+        public PartSync collaborate(CollabDocument doc, String prefix) {
+            return new DocSync(model, doc, prefix);
         }
 
         @Override
@@ -169,6 +180,11 @@ public final class PartEditors {
         }
 
         @Override
+        public PartSync collaborate(CollabDocument doc, String prefix) {
+            return new SheetSync(workbook, doc, prefix);
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.SHEET;
         }
@@ -221,6 +237,15 @@ public final class PartEditors {
             view = new SlideView(model);
         }
 
+        PresentationModel getModel() {
+            return model;
+        }
+
+        @Override
+        public PartSync collaborate(CollabDocument doc, String prefix) {
+            return new DeckSync(model, doc, prefix);
+        }
+
         @Override
         public PartKind getKind() {
             return PartKind.DECK;
@@ -264,6 +289,15 @@ public final class PartEditors {
         DrawingEditor(com.codename1.art.ArtDocument doc) {
             model = new ArtModel(doc);
             editor = new ArtEditor(model);
+        }
+
+        ArtModel getModel() {
+            return model;
+        }
+
+        @Override
+        public PartSync collaborate(CollabDocument doc, String prefix) {
+            return new DrawingSync(model, doc, prefix);
         }
 
         @Override

@@ -41,6 +41,8 @@ import com.codenameone.office.model.PartKind;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.LocalStorageProvider;
 import com.codenameone.office.storage.StorageProvider;
+import com.codenameone.office.sync.CollabSession;
+import com.codenameone.office.sync.OpLog;
 import com.codenameone.office.ui.Appearance;
 
 import java.io.IOException;
@@ -48,6 +50,7 @@ import java.util.List;
 
 /// Codename One Office: the file list and the editor shell.
 public class OfficeApp extends Lifecycle {
+    private static final java.util.Random RANDOM = new java.util.Random();
     private final StorageProvider storage = new LocalStorageProvider();
 
     @Override
@@ -112,12 +115,43 @@ public class OfficeApp extends Lifecycle {
         Form f = new Form(file.getTitle(), new BorderLayout());
         f.add(BorderLayout.CENTER, editor.getComponent());
         Appearance.decorate(editor.getComponent());
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_UNDO, e -> editor.undo());
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_REDO, e -> editor.redo());
+        final CollabSession[] session = new CollabSession[1];
+        if (file.getCollabLog() != null) {
+            session[0] = startSession(id, file, editor);
+        }
+        // in a collaborative file undo is per person: it reverts this replica's own last
+        // step through the operation log, never a collaborator's edit
+        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_UNDO,
+                e -> {
+                    if (session[0] != null) {
+                        session[0].undo();
+                    } else {
+                        editor.undo();
+                    }
+                });
+        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_REDO,
+                e -> {
+                    if (session[0] != null) {
+                        session[0].redo();
+                    } else {
+                        editor.redo();
+                    }
+                });
+        f.getToolbar().addMaterialCommandToOverflowMenu("Collaborate", FontImage.MATERIAL_GROUP, e -> {
+            if (session[0] == null) {
+                session[0] = startSession(fileId[0], file, editor);
+            }
+        });
         f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_SAVE, e -> {
             try {
                 file.setPartData(file.getRoot().getId(), editor.save());
+                if (session[0] != null) {
+                    session[0].prepareSave();
+                }
                 fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+                if (session[0] != null) {
+                    session[0].saved();
+                }
             } catch (IOException ex) {
                 Dialog.show("Cannot save", ex.getMessage(), "OK", null);
             }
@@ -137,11 +171,22 @@ public class OfficeApp extends Lifecycle {
         f.getToolbar().setBackCommand(new Command("Files") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
+                if (session[0] != null) {
+                    session[0].close();
+                }
                 Embeds.bind(null);
                 showFiles();
             }
         });
         f.show();
         CN.callSerially(() -> editor.getComponent().requestFocus());
+    }
+
+    /// Starts collaboration on an open file, with an offline log keyed by its storage id.
+    private static CollabSession startSession(String id, OfficeFile file, PartEditor editor) {
+        String replica = Long.toString(System.currentTimeMillis(), 36)
+                + Integer.toString(RANDOM.nextInt(1 << 30), 36);
+        OpLog log = id == null ? null : new OpLog("office-pending-" + id);
+        return CollabSession.start(file, editor, replica, log);
     }
 }

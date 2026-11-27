@@ -44,6 +44,7 @@ import java.util.List;
 /// model.undo();
 /// ```
 public final class PresentationModel {
+    private String idSuffix = "";
     private Presentation presentation;
     private final List<Presentation> undo = new ArrayList<Presentation>();
     private final List<Presentation> redo = new ArrayList<Presentation>();
@@ -224,6 +225,18 @@ public final class PresentationModel {
         listeners.remove(l);
     }
 
+    /// Appends `suffix` to every id this model issues from now on. Two models editing
+    /// copies of one presentation concurrently (collaborators, each on their own device) issue
+    /// ids from the same counter; giving each a different suffix keeps what one of them
+    /// adds from taking the id of what the other adds.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suffix`: the suffix, or null for none
+    public void setIdSuffix(String suffix) {
+        idSuffix = suffix == null ? "" : suffix;
+    }
+
     /// Reserves an id no slide or element has. Reserving is not an edit.
     ///
     /// #### Parameters
@@ -234,7 +247,7 @@ public final class PresentationModel {
     ///
     /// the id
     public String newId(char prefix) {
-        String id = presentation.newId(prefix);
+        String id = presentation.newId(prefix) + idSuffix;
         presentation = presentation.withNextId(presentation.nextId + 1);
         return id;
     }

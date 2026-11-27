@@ -1,0 +1,304 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.sync;
+
+import com.codename1.collab.CollabAdapter;
+import com.codename1.collab.CollabDocument;
+import com.codename1.collab.Op;
+import com.codename1.collab.OpCodec;
+import com.codename1.collab.SharedMap;
+import com.codename1.util.Base64;
+import com.codenameone.office.edit.PartEditor;
+import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+/// One open collaborative file: its `CollabDocument`, the sync for the part being
+/// edited, and the offline log.
+///
+/// The operation log is what every replica agrees on, so a file that already has one is
+/// built from it and its stored part bytes are only a snapshot for readers that do not
+/// collaborate. A file without one is seeded from its content exactly once, by
+/// `start`, and the seed is saved with the file; seeding twice would make two replicas
+/// issue the same content under different operation ids and show it twice.
+///
+/// Embedded parts travel as snapshots in the `parts` map (kind and content per id),
+/// last writer wins; the part being edited is the one that merges keystroke by keystroke.
+public final class CollabSession {
+    /// Sends this replica's operations somewhere: a server, a peer. Called on the EDT.
+    public interface Transport {
+        /// Sends operations.
+        ///
+        /// #### Parameters
+        ///
+        /// - `ops`: the operations, oldest first
+        void send(List<Op> ops);
+    }
+
+    private final CollabDocument doc;
+    private final OfficeFile file;
+    private final PartSync sync;
+    private final OpLog pending;
+    private Transport transport;
+    private final List<Op> unsent = new ArrayList<Op>();
+    private boolean applyingParts;
+
+    private CollabSession(OfficeFile file, CollabDocument doc, PartSync sync, OpLog pending) {
+        this.file = file;
+        this.doc = doc;
+        this.sync = sync;
+        this.pending = pending;
+    }
+
+    /// Opens a file for collaboration, seeding it when it has no log yet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the file
+    ///
+    /// - `editor`: the editor of its root part, with the root's content loaded
+    ///
+    /// - `replica`: an id no other replica of this file uses, fresh for each session
+    ///
+    /// - `pending`: operations an earlier session made and did not save, or null
+    ///
+    /// #### Returns
+    ///
+    /// the session, or null when the editor does not support collaboration
+    public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending) {
+        CollabDocument doc = new CollabDocument(replica);
+        String log = file.getCollabLog();
+        if (log != null) {
+            doc.receiveAll(OpCodec.decodeAll(log));
+        }
+        if (pending != null) {
+            doc.receiveAll(pending.getOps());
+        }
+        // listen before anything can issue an operation: loading creates the shared
+        // objects this replica has not seen yet, and an operation that never leaves the
+        // replica stalls every later one at every peer, since a replica's operations
+        // apply in order
+        Holder h = new Holder();
+        doc.addListener(h);
+        PartSync sync = editor.collaborate(doc, "root/");
+        if (sync == null) {
+            doc.removeListener(h);
+            return null;
+        }
+        file.setIdSuffix("~" + replica);
+        CollabSession s = new CollabSession(file, doc, sync, pending);
+        h.attach(s);
+        if (log == null) {
+            sync.seed();
+            s.publishParts();
+            file.setCollabLog(OpCodec.encodeAll(doc.getLog()));
+        } else {
+            sync.load();
+            s.applyParts();
+        }
+        doc.clearHistory();
+        return s;
+    }
+
+    /// The collaborative document.
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    public CollabDocument getDocument() {
+        return doc;
+    }
+
+    /// Where local operations go; null keeps them local and in the offline log.
+    ///
+    /// #### Parameters
+    ///
+    /// - `t`: the transport
+    public void setTransport(Transport t) {
+        transport = t;
+        if (t == null) {
+            return;
+        }
+        List<Op> out = new ArrayList<Op>();
+        if (pending != null) {
+            // what earlier sessions made offline, then what this one made before connecting;
+            // a peer ignores an operation it already has
+            out.addAll(pending.getOps());
+        }
+        out.addAll(unsent);
+        unsent.clear();
+        if (!out.isEmpty()) {
+            t.send(out);
+        }
+    }
+
+    /// Applies operations from a collaborator.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ops`: the operations, in any order
+    public void receive(List<Op> ops) {
+        doc.receiveAll(ops);
+    }
+
+    /// Reverts this replica's own last step, leaving what others did since.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to undo
+    public boolean undo() {
+        if (!doc.canUndo()) {
+            return false;
+        }
+        doc.undo();
+        return true;
+    }
+
+    /// Redoes this replica's last undone step.
+    ///
+    /// #### Returns
+    ///
+    /// false when there was nothing to redo
+    public boolean redo() {
+        if (!doc.canRedo()) {
+            return false;
+        }
+        doc.redo();
+        return true;
+    }
+
+    /// Writes the log and the embedded parts into the file before it is saved. Call
+    /// `saved` once the bytes are stored.
+    public void prepareSave() {
+        publishParts();
+        file.setCollabLog(OpCodec.encodeAll(doc.getLog()));
+    }
+
+    /// Forgets the offline log, after a successful save.
+    public void saved() {
+        if (pending != null) {
+            pending.clear();
+        }
+    }
+
+    /// Stops mirroring.
+    public void close() {
+        sync.detach();
+    }
+
+    private SharedMap parts() {
+        return doc.getMap("parts");
+    }
+
+    private void publishParts() {
+        SharedMap map = parts();
+        List<OfficeFile.Part> all = file.getParts();
+        for (OfficeFile.Part p : all) {
+            if (p == file.getRoot()) { //NOPMD CompareObjectsWithEquals - the root part is an identity
+                continue;
+            }
+            String v = p.getKind().getId() + ":" + Base64.encodeNoNewline(p.getData());
+            if (!v.equals(map.get(p.getId()))) {
+                map.put(p.getId(), v);
+            }
+        }
+    }
+
+    private void applyParts() {
+        SharedMap map = parts();
+        for (String id : new ArrayList<String>(map.keys())) {
+            applyPart(id, map.get(id));
+        }
+    }
+
+    private void applyPart(String id, String v) {
+        if (v == null) {
+            file.removePart(id);
+            return;
+        }
+        int colon = v.indexOf(':');
+        PartKind kind = colon < 0 ? null : PartKind.forId(v.substring(0, colon));
+        if (kind != null) {
+            file.putPart(id, kind, Base64.decode(v.substring(colon + 1).getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    void local(Op op) {
+        if (pending != null) {
+            pending.append(op);
+        }
+        if (transport == null) {
+            unsent.add(op);
+        } else {
+            List<Op> one = new ArrayList<Op>(1);
+            one.add(op);
+            transport.send(one);
+        }
+    }
+
+    /// Records local operations offline and hands them to the transport; applies
+    /// collaborators' parts to the file. Operations issued before the session object
+    /// exists (while the sync seeds or loads) are queued and handed over once it does.
+    private static final class Holder extends CollabAdapter {
+        CollabSession session;
+        private final List<Op> early = new ArrayList<Op>();
+
+        void attach(CollabSession s) {
+            session = s;
+            for (Op e : early) {
+                s.local(e);
+            }
+            early.clear();
+        }
+
+        @Override
+        public void localOperation(Op op) {
+            if (session == null) {
+                early.add(op);
+            } else {
+                session.local(op);
+            }
+        }
+
+        @Override
+        public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+            if (session != null) {
+                session.partChanged(map, key, newValue, remote);
+            }
+        }
+    }
+
+    void partChanged(SharedMap map, String key, String newValue, boolean remote) {
+        if (remote && !applyingParts && "parts".equals(map.getName())) {
+            applyingParts = true;
+            try {
+                applyPart(key, newValue);
+            } finally {
+                applyingParts = false;
+            }
+        }
+    }
+}

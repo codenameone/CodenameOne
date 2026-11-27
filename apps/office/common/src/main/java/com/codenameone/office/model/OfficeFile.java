@@ -49,7 +49,10 @@ public final class OfficeFile {
     static final String ROOT = "root";
 
     private final Map<String, Part> parts = new LinkedHashMap<String, Part>();
+    static final String COLLAB_LOG = "collab.log";
     private String title;
+    private String collabLog;
+    private String idSuffix = "";
     private int nextId = 1;
 
     /// A part: its kind and its bytes in the kind's native format.
@@ -129,6 +132,53 @@ public final class OfficeFile {
         this.title = title;
     }
 
+    /// The collaboration log: every operation of the file's collaborative history,
+    /// as `OpCodec.encodeAll` writes them. Null until the file becomes collaborative.
+    ///
+    /// #### Returns
+    ///
+    /// the log, or null
+    public String getCollabLog() {
+        return collabLog;
+    }
+
+    /// Stores the collaboration log.
+    ///
+    /// #### Parameters
+    ///
+    /// - `log`: the encoded operations
+    public void setCollabLog(String log) {
+        collabLog = log;
+    }
+
+    /// Appends `suffix` to the ids of parts added from now on, so parts two
+    /// collaborators add at once get different ids.
+    ///
+    /// #### Parameters
+    ///
+    /// - `suffix`: the suffix, or null for none
+    public void setIdSuffix(String suffix) {
+        idSuffix = suffix == null ? "" : suffix;
+    }
+
+    /// Adds or replaces a part under a known id, as a collaborator created it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the part's id
+    ///
+    /// - `kind`: its kind
+    ///
+    /// - `data`: its content
+    public void putPart(String id, PartKind kind, byte[] data) {
+        Part p = parts.get(id);
+        if (p != null && p.getKind() == kind) {
+            p.setData(data);
+        } else {
+            parts.put(id, new Part(id, kind, data));
+        }
+    }
+
     /// The root part.
     ///
     /// #### Returns
@@ -174,7 +224,7 @@ public final class OfficeFile {
     public Part addPart(PartKind kind, byte[] data) {
         String id;
         do {
-            id = "p" + nextId++;
+            id = "p" + nextId++ + idSuffix;
         } while (parts.containsKey(id));
         Part p = new Part(id, kind, data == null ? kind.empty() : data);
         parts.put(id, p);
@@ -229,6 +279,11 @@ public final class OfficeFile {
         for (Part p : parts.values()) {
             zip.putNextEntry(new ZipEntry("parts/" + p.getId()));
             zip.write(p.getData());
+            zip.closeEntry();
+        }
+        if (collabLog != null) {
+            zip.putNextEntry(new ZipEntry(COLLAB_LOG));
+            zip.write(collabLog.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
         zip.finish();
@@ -293,6 +348,10 @@ public final class OfficeFile {
                     // an id this version did not issue; addPart skips taken ids
                 }
             }
+        }
+        byte[] log = entries.get(COLLAB_LOG);
+        if (log != null) {
+            f.collabLog = new String(log, StandardCharsets.UTF_8);
         }
         if (f.getRoot() == null) {
             throw new IOException("Damaged Office file: no root part");

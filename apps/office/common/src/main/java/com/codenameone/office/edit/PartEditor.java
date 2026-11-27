@@ -22,7 +22,9 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.collab.CollabDocument;
 import com.codename1.ui.Component;
+import com.codenameone.office.sync.PartSync;
 import com.codenameone.office.model.PartKind;
 
 import java.io.IOException;
@@ -78,4 +80,17 @@ public interface PartEditor {
     ///
     /// false when this editor cannot hold embedded parts
     boolean embed(PartKind kind);
+
+    /// Starts mirroring this editor's model into a collaborative document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the collaborative document
+    ///
+    /// - `prefix`: the part's namespace in it
+    ///
+    /// #### Returns
+    ///
+    /// the sync, or null when this kind does not collaborate
+    PartSync collaborate(CollabDocument doc, String prefix);
 }

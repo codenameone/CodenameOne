@@ -1,0 +1,351 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.sync;
+
+import com.codename1.collab.CollabAdapter;
+import com.codename1.collab.CollabDocument;
+import com.codename1.collab.SharedList;
+import com.codename1.collab.SharedMap;
+import com.codename1.collab.SharedObject;
+import com.codename1.spreadsheet.CellError;
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.spreadsheet.WorkbookListener;
+
+import java.util.Date;
+
+/// A workbook as shared objects. Each sheet has a list of row ids and a list of column
+/// ids, and a map from `rowId:columnId` to the cell's content. Ids never change, so a row
+/// one person inserts does not move the cells another is typing into: both edits land,
+/// in the right cells, whichever arrives first.
+///
+/// Formulas are stored with their references relative to their own cell (`R[0]C[-1]`
+/// for the cell to the left), so a formula someone typed before hearing of another's
+/// row insert still points where its author meant once both edits are applied.
+///
+/// Sheets themselves are fixed when the file becomes collaborative; adding, removing or
+/// renaming a sheet in a collaborative file is not mirrored.
+public final class SheetSync implements PartSync {
+    private final Workbook workbook;
+    private final CollabDocument doc;
+    private final String prefix;
+    private final Mirror mirror = new Mirror();
+    private final Listener listener = new Listener();
+    private boolean applying;
+    private boolean issuing;
+    private int nextId;
+
+    /// A sync for a workbook.
+    ///
+    /// #### Parameters
+    ///
+    /// - `workbook`: the workbook being edited
+    ///
+    /// - `doc`: the collaborative document
+    ///
+    /// - `prefix`: the part's namespace, such as `root/`
+    public SheetSync(Workbook workbook, CollabDocument doc, String prefix) {
+        this.workbook = workbook;
+        this.doc = doc;
+        this.prefix = prefix;
+        workbook.addWorkbookListener(mirror);
+        doc.addListener(listener);
+    }
+
+    private SharedList rows(Sheet s) {
+        return doc.getList(prefix + s.getName() + "/rows");
+    }
+
+    private SharedList cols(Sheet s) {
+        return doc.getList(prefix + s.getName() + "/cols");
+    }
+
+    private SharedMap cells(Sheet s) {
+        return doc.getMap(prefix + s.getName() + "/cells");
+    }
+
+    private String newId() {
+        nextId++;
+        return doc.getReplica() + "." + nextId;
+    }
+
+    private void pad(SharedList ids, int size) {
+        while (ids.size() < size) {
+            ids.add(newId());
+        }
+    }
+
+    @Override
+    public void seed() {
+        issuing = true;
+        doc.beginGroup();
+        try {
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet s = workbook.getSheet(i);
+                int rowCount = s.getRowCount() + 1;
+                int colCount = s.getColumnCount();
+                pad(rows(s), rowCount);
+                pad(cols(s), colCount);
+                for (int r = 0; r < rowCount; r++) {
+                    for (int c = 0; c < colCount; c++) {
+                        String v = encode(s, r, c);
+                        if (v != null) {
+                            cells(s).put(rows(s).get(r) + ":" + cols(s).get(c), v);
+                        }
+                    }
+                }
+            }
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+        doc.clearHistory();
+    }
+
+    @Override
+    public void load() {
+        applying = true;
+        try {
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet s = workbook.getSheet(i);
+                for (int r = s.getRowCount(); r >= 0; r--) {
+                    for (int c = s.getColumnCount() - 1; c >= 0; c--) {
+                        if (s.getCellFormula(r, c) != null || s.getCellValue(r, c) != null) {
+                            s.setCellValue(r, c, null);
+                        }
+                    }
+                }
+                SharedMap map = cells(s);
+                for (String key : map.keys()) {
+                    applyCell(s, key, map.get(key));
+                }
+            }
+        } finally {
+            applying = false;
+        }
+    }
+
+    @Override
+    public void detach() {
+        workbook.removeWorkbookListener(mirror);
+        doc.removeListener(listener);
+    }
+
+    /// A cell's content as the map stores it: `=formula`, `n<number>`, `b<boolean>`,
+    /// `d<epoch millis>`, `e<error>` or `s<text>`; null for an empty cell.
+    static String encode(Sheet s, int r, int c) {
+        String f = s.getCellFormula(r, c);
+        if (f != null) {
+            return "=" + FormulaRefs.toRelative(f.startsWith("=") ? f.substring(1) : f, r, c);
+        }
+        Object v = s.getCellValue(r, c);
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return "n" + ((Number) v).doubleValue();
+        }
+        if (v instanceof Boolean) {
+            return "b" + v;
+        }
+        if (v instanceof Date) {
+            return "d" + ((Date) v).getTime();
+        }
+        if (v instanceof CellError) {
+            return "e" + v;
+        }
+        return "s" + v;
+    }
+
+    static void decode(Sheet s, int r, int c, String v) {
+        if (v == null || v.length() == 0) {
+            s.setCellValue(r, c, null);
+            return;
+        }
+        String rest = v.substring(1);
+        switch (v.charAt(0)) {
+            case '=':
+                s.setCellFormula(r, c, "=" + FormulaRefs.toA1(rest, r, c));
+                break;
+            case 'n':
+                s.setCellValue(r, c, Double.valueOf(rest));
+                break;
+            case 'b':
+                s.setCellValue(r, c, Boolean.valueOf("true".equals(rest)));
+                break;
+            case 'd':
+                s.setCellValue(r, c, new Date(Long.parseLong(rest)));
+                break;
+            case 'e':
+                s.setCellValue(r, c, CellError.valueOf(rest));
+                break;
+            default:
+                s.setCellValue(r, c, rest);
+                break;
+        }
+    }
+
+    private void applyCell(Sheet s, String key, String value) {
+        int colon = key.indexOf(':');
+        if (colon < 0) {
+            return;
+        }
+        int r = rows(s).toList().indexOf(key.substring(0, colon));
+        int c = cols(s).toList().indexOf(key.substring(colon + 1));
+        if (r >= 0 && c >= 0) {
+            decode(s, r, c, value);
+        }
+    }
+
+    private Sheet sheetFor(SharedObject o) {
+        String name = o.getName();
+        if (!name.startsWith(prefix)) {
+            return null;
+        }
+        int slash = name.lastIndexOf('/');
+        if (slash <= prefix.length()) {
+            return null;
+        }
+        return workbook.getSheet(name.substring(prefix.length(), slash));
+    }
+
+    /// Re-applies every cell of a row or column that just arrived; a cell's entry can
+    /// arrive before the row it names.
+    private void applyLine(Sheet s, String id, boolean row) {
+        SharedMap map = cells(s);
+        for (String key : map.keys()) {
+            int colon = key.indexOf(':');
+            String part = row ? key.substring(0, colon) : key.substring(colon + 1);
+            if (part.equals(id)) {
+                applyCell(s, key, map.get(key));
+            }
+        }
+    }
+
+    /// Model edits into operations.
+    private final class Mirror implements WorkbookListener {
+        @Override
+        public void cellEdited(Sheet sheet, int row, int column) {
+            if (applying) {
+                return;
+            }
+            issuing = true;
+            try {
+                SharedList rs = rows(sheet);
+                SharedList cs = cols(sheet);
+                doc.beginGroup();
+                try {
+                    pad(rs, row + 1);
+                    pad(cs, column + 1);
+                    String key = rs.get(row) + ":" + cs.get(column);
+                    String v = encode(sheet, row, column);
+                    if (v == null) {
+                        cells(sheet).remove(key);
+                    } else {
+                        cells(sheet).put(key, v);
+                    }
+                } finally {
+                    doc.endGroup();
+                }
+            } finally {
+                issuing = false;
+            }
+        }
+
+        @Override
+        public void structureChanged(Sheet sheet, boolean rowsChanged, int at, int delta) {
+            if (applying) {
+                return;
+            }
+            issuing = true;
+            try {
+                SharedList ids = rowsChanged ? rows(sheet) : cols(sheet);
+                if (delta > 0) {
+                    pad(ids, at);
+                    for (int i = 0; i < delta; i++) {
+                        ids.insert(at + i, newId());
+                    }
+                } else if (at < ids.size()) {
+                    ids.remove(at, Math.min(-delta, ids.size() - at));
+                }
+            } finally {
+                issuing = false;
+            }
+        }
+    }
+
+    /// Operations this replica did not issue from the model, into the model.
+    private final class Listener extends CollabAdapter {
+        @Override
+        public void inserted(SharedObject object, int index, String value, boolean remote) {
+            Sheet s = issuing ? null : sheetFor(object);
+            if (s == null) {
+                return;
+            }
+            boolean row = object.getName().endsWith("/rows");
+            applying = true;
+            try {
+                if (row) {
+                    s.insertRows(index, 1);
+                } else {
+                    s.insertColumns(index, 1);
+                }
+                applyLine(s, value, row);
+            } finally {
+                applying = false;
+            }
+        }
+
+        @Override
+        public void deleted(SharedObject object, int index, String value, boolean remote) {
+            Sheet s = issuing ? null : sheetFor(object);
+            if (s == null) {
+                return;
+            }
+            applying = true;
+            try {
+                if (object.getName().endsWith("/rows")) {
+                    s.removeRows(index, 1);
+                } else {
+                    s.removeColumns(index, 1);
+                }
+            } finally {
+                applying = false;
+            }
+        }
+
+        @Override
+        public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+            Sheet s = issuing ? null : sheetFor(map);
+            if (s == null) {
+                return;
+            }
+            applying = true;
+            try {
+                applyCell(s, key, newValue);
+            } finally {
+                applying = false;
+            }
+        }
+    }
+}
