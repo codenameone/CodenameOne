@@ -115,7 +115,7 @@ public final class ScriptEngine {
         ctx.maxDepth = depth;
     }
 
-    /// Where `print` and `console.log` go; by default they go to `com.codename1.io.Log`.
+    /// Where `print` and `console.log` go; by default they go to standard out.
     ///
     /// #### Parameters
     ///
@@ -239,7 +239,9 @@ public final class ScriptEngine {
         if (output != null) {
             output.print(t, partial);
         } else {
-            com.codename1.io.Log.p(t);
+            // standard out rather than Log: the engine depends on nothing above
+            // java.*, so it runs wherever the class library does
+            System.out.print(partial ? t : t + "\n"); //NOPMD SystemPrintln - the documented default when no Output is set
         }
     }
 
