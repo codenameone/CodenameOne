@@ -108,15 +108,26 @@ public class OfficeApp extends Lifecycle {
         com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
                 20, com.codename1.ui.TextArea.PASSWORD);
         Command signIn = new Command("Sign in");
-        if (Dialog.show("Sign in to " + OfficeServer.name(), BoxLayout.encloseY(email, password), //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-                signIn, new Command("Cancel")) != signIn) {
-            return;
-        }
-        OfficeServer.signIn(email.getText(), password.getText(), () -> {
+        // the server's own page: every identity provider it is configured with,
+        // OpenID Connect and SAML alike
+        Command browser = new Command("Organization sign-in");
+        Command register = new Command("Create account");
+        Command picked = Dialog.show("Sign in to " + OfficeServer.name(), BoxLayout.encloseY(email, password),
+                signIn, browser, register, new Command("Cancel"));
+        Runnable done = () -> {
             storage = new ServerStorageProvider();
             com.codename1.io.Preferences.set("office.storage", SERVER);
             showFiles();
-        }, (status, message) -> Dialog.show("Cannot sign in", message, "OK", null));
+        };
+        OfficeServer.Failed failed = (status, message) -> Dialog.show("Cannot sign in", message, "OK", null);
+        if (picked == signIn) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            OfficeServer.signIn(email.getText(), password.getText(), done, failed);
+        } else if (picked == browser) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            OfficeServer.signInWithBrowser(done, failed);
+        } else if (picked == register) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            // the server applies its registration rules there; then sign in here
+            CN.execute(OfficeServer.registerUrl());
+        }
     }
 
     private static CloudAccounts account(String key) {

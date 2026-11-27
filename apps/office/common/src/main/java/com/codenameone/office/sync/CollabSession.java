@@ -121,7 +121,7 @@ public final class CollabSession {
             String snapshot, List<Op> serverOps, boolean owner) {
         if (snapshot != null || serverOps != null && !serverOps.isEmpty()) {
             return begin(file, editor, replica, pending, snapshot,
-                    serverOps == null ? new java.util.ArrayList<Op>() : serverOps);
+                    serverOps == null ? new ArrayList<Op>() : serverOps);
         }
         if (!owner) {
             return null;

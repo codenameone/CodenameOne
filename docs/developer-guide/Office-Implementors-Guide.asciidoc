@@ -30,9 +30,15 @@ Each editor's model is mirrored into a `CollabDocument` by an adapter in the app
 
 The operation log is the source of truth once a session has started. A file is seeded into the log once; after that, opening it replays the log. With a server, the decision is made only after the server has sent its log: the owner seeds an empty log, everyone else loads, so two people opening a file that was never shared don't both seed it.
 
-The server relays operations and keeps the log, but merges nothing: the replicas converge on their own. Its WebSocket is `/ws/doc?ticket=`, where the ticket comes from `POST /api/documents/{id}/ticket` and carries the caller's role.
+The server relays operations and stores them; the replicas converge on their own. Its WebSocket is `/ws/doc?ticket=`, where the ticket comes from `POST /api/documents/{id}/ticket` and carries the caller's role. On joining, a client receives the server's snapshot if there is one, the operations after it, `synced`, and a `peers` frame naming who else has the document open.
 
-What isn't there yet: the log is never compacted, so opening a long-edited file replays every operation; adding, removing and renaming sheets isn't mirrored; and a group in a drawing is one value, so concurrent edits inside it keep the last one.
+No edit is lost on the way. The app writes every operation to a log on the device before sending it, and removes it only when the server's `ack` frame says it's stored. An edit made offline, or in flight when the connection dropped, is sent again on the next connection, even from a later session. The editor is blocked only while it would be unsafe to type: while the document catches up with the server on opening and after a reconnect, and while it waits for the owner to open a document nobody has opened yet. Leaving a document waits until the server has every edit, unless the person chooses to leave them on the device.
+
+`presence` frames carry each person's caret, anchored to the id of the character before it rather than to an offset, so it stays in place while others type. The server appends the sender's own account to every presence frame, so a client can't speak for someone else.
+
+Once the log passes `office.compaction.ops` lines (2000 by default, 0 turns it off), the server folds it into a `CollabDocument` snapshot. The snapshot keeps deleted elements, so an operation from a device that was offline across the compaction still finds what it refers to, and the snapshot's version vector lets the server drop operations it already holds. The collaboration package is shared with the backend for this: the server applies operations the same way the app does.
+
+What isn't there yet: adding, removing and renaming sheets isn't mirrored; and a group in a drawing is one value, so concurrent edits inside it keep the last one.
 
 === One set of tools for the assistant, MCP and scripts
 
@@ -60,4 +66,15 @@ The server also compiles to a native binary (`server.sh build --native`). The co
 include::../demos/common/src/main/snippets/developer-guide/office.sh[tag=office-sh-impl-2,indent=0]
 ----
 
-A deployment reads its database and secrets from the environment; `backend/application.properties` lists them. Accounts are local to the server. Signing in through an organization's identity provider isn't supported yet: setting `office.oidc.issuer` stops the server at start-up rather than ignoring it.
+A deployment reads its database and secrets from the environment; `backend/application.properties` lists them.
+
+=== Accounts and corporate sign-in
+
+Identity is configured in `application.properties`, which has commented examples for Google, Microsoft Entra ID, Okta and a SAML identity provider:
+
+* Every `cn1.security.oauth2.client.registration.<id>.*` entry adds an OpenID Connect or OAuth 2 provider, and every `cn1.security.saml2.relyingparty.registration.<id>.*` entry a SAML one. The server's `/login` page lists each of them beside its own accounts.
+* `office.registration` is `open`, `invite` or `closed`. It's open in the development profile and by invitation everywhere else. `office.registration.domains` limits new accounts to a list of e-mail domains, for password and federated accounts alike.
+* An administrator (`office.admin.email`) invites people with `POST /api/account/invites`, and `/register` is the page for creating an account.
+* A federated account is found by its provider and subject, never by e-mail. An address that already has a password account here is refused rather than linked, and an e-mail claim counts only when the provider says it's verified, or when the registration is listed in `office.federation.trusted-email`.
+
+The app offers a password form and *Organization sign-in*, which opens the server's `/login` page in the system browser for an authorization code with PKCE. That's the way in for any configured provider.

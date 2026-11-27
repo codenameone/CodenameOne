@@ -80,6 +80,7 @@ public final class OfficeServer {
 
     private static String base;
     private static OidcRequestAuthorizer authorizer;
+    private static OidcClient client;
     private static TokenStore store;
     private static DocumentApi documents;
     private static AccountApi account;
@@ -185,7 +186,7 @@ public final class OfficeServer {
             NetworkManager.getInstance().setAuthorizer(base + "/api", null);
         }
         base = api;
-        OidcClient client = OidcClient.create(OidcConfiguration.newBuilder()
+        client = OidcClient.create(OidcConfiguration.newBuilder()
                         .issuer(base)
                         .authorizationEndpoint(base + "/oauth2/authorize")
                         .tokenEndpoint(base + "/oauth2/token")
@@ -260,6 +261,33 @@ public final class OfficeServer {
     /// the client, or `null` before [#connect]
     public static AccountApi account() {
         return account;
+    }
+
+    /// Signs in through the server's own sign-in page in the system browser, with
+    /// PKCE. That page offers whatever the server is configured with: its own
+    /// accounts, and every OpenID Connect, OAuth 2 or SAML identity provider
+    /// (Google, Microsoft Entra ID, Okta, a company's own), so this is the way in
+    /// for corporate accounts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: called on the EDT once signed in
+    /// - `failed`: called on the EDT otherwise
+    public static void signInWithBrowser(final Runnable done, final Failed failed) {
+        client.authorize().ready(tokens -> {
+            authorizer.setTokens(tokens);
+            done.run();
+        }).except(err -> failed.failed(0, "Signing in did not finish. Try again."));
+    }
+
+    /// The server's page for creating an account, which applies the server's
+    /// registration rules (open, by invitation, or only for some e-mail domains).
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public static String registerUrl() {
+        return base + "/register";
     }
 
     /// Signs in with an e-mail and password and keeps the tokens.
