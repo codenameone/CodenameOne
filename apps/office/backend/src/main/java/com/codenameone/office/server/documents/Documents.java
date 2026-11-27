@@ -1,0 +1,308 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server.documents;
+
+import com.codename1.backend.ResponseStatusException;
+import com.codename1.backend.annotations.Component;
+import com.codename1.backend.annotations.Transactional;
+import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.api.DocumentDto;
+import com.codenameone.office.api.ShareDto;
+import com.codenameone.office.server.Ids;
+import com.codenameone.office.server.account.Accounts;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/// The document store, and the one place access is decided.
+///
+/// Every method takes the caller and asks [#role] first. A document the caller
+/// has no part in answers 404 whether or not it exists, so ids cannot be probed;
+/// a reader that writes, and anyone but the owner who deletes or shares,
+/// answers 403.
+@Component
+public class Documents {
+    public static final String OWNER = "owner";
+    public static final String EDITOR = "editor";
+    public static final String READER = "reader";
+    static final int MAX_TITLE = 200;
+    /// The longest content accepted, in Base64 characters (about 24 MB).
+    static final int MAX_DATA = 32 * 1024 * 1024;
+
+    private final OfficeDocumentRepository documents;
+    private final DocumentShareRepository shares;
+    private final Accounts accounts;
+
+    public Documents(OfficeDocumentRepository documents, DocumentShareRepository shares,
+            Accounts accounts) {
+        this.documents = documents;
+        this.shares = shares;
+        this.accounts = accounts;
+    }
+
+    /// The caller's role on the document: [#OWNER], [#EDITOR] or [#READER].
+    /// 404 when they have none.
+    public String role(String username, String id) throws IOException {
+        OfficeDocument document = id == null ? null : documents.findById(id);
+        if (document == null || username == null) {
+            throw notFound();
+        }
+        if (document.getOwner().equals(username)) {
+            return OWNER;
+        }
+        DocumentShare share = shares.findById(DocumentShare.key(id, username));
+        if (share == null) {
+            throw notFound();
+        }
+        return share.getRole();
+    }
+
+    /// Whether the role may change the document.
+    public static boolean canWrite(String role) {
+        return OWNER.equals(role) || EDITOR.equals(role);
+    }
+
+    /// The documents the caller owns, then those shared with them.
+    public List<DocumentDto> list(String username) throws IOException {
+        List<DocumentDto> out = new ArrayList<DocumentDto>();
+        List<OfficeDocument> own = documents.findByOwner(username);
+        for (OfficeDocument document : own) {
+            out.add(describe(document, OWNER));
+        }
+        List<DocumentShare> given = shares.findByUsername(username);
+        for (DocumentShare share : given) {
+            OfficeDocument document = documents.findById(share.getDocumentId());
+            if (document != null) {
+                out.add(describe(document, share.getRole()));
+            }
+        }
+        return out;
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto create(String owner, String title, String data) throws IOException {
+        OfficeDocument document = new OfficeDocument();
+        document.setId(Ids.next());
+        document.setOwner(owner);
+        document.setTitle(title(title, "Untitled"));
+        document.setData(data(data));
+        document.setUpdatedAt(Instant.now());
+        documents.insert(document);
+        return describe(document, OWNER);
+    }
+
+    public ContentDto content(String username, String id) throws IOException {
+        role(username, id);
+        OfficeDocument document = documents.findById(id);
+        return new ContentDto(document.getTitle(), document.getData());
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto save(String username, String id, ContentDto content) throws IOException {
+        String role = role(username, id);
+        if (!canWrite(role)) {
+            throw new ResponseStatusException(403, "This document is shared with you to read");
+        }
+        if (content == null) {
+            throw new ResponseStatusException(400, "Send the content to save");
+        }
+        OfficeDocument document = documents.findById(id);
+        document.setTitle(title(content.title(), document.getTitle()));
+        document.setData(data(content.data()));
+        document.setUpdatedAt(Instant.now());
+        documents.save(document);
+        return describe(document, role);
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public DocumentDto delete(String username, String id) throws IOException {
+        owner(username, id);
+        OfficeDocument document = documents.findById(id);
+        shares.deleteByDocumentId(id);
+        documents.deleteById(id);
+        return describe(document, OWNER);
+    }
+
+    public List<ShareDto> shares(String username, String id) throws IOException {
+        role(username, id);
+        List<DocumentShare> rows = shares.findByDocumentId(id);
+        List<ShareDto> out = new ArrayList<ShareDto>();
+        for (DocumentShare row : rows) {
+            out.add(new ShareDto(row.getUsername(), row.getRole()));
+        }
+        return out;
+    }
+
+    /// Shares the document with `with`, or changes the role they have.
+    @Transactional(rollbackFor = IOException.class)
+    public List<ShareDto> share(String username, String id, String with, String role)
+            throws IOException {
+        owner(username, id);
+        if (!EDITOR.equals(role) && !READER.equals(role)) {
+            throw new ResponseStatusException(400, "A share is an editor or a reader");
+        }
+        String target = Accounts.email(with);
+        if (target.equals(username)) {
+            throw new ResponseStatusException(400, "You own this document");
+        }
+        if (!accounts.exists(target)) {
+            throw new ResponseStatusException(404, "There is no account with that e-mail");
+        }
+        DocumentShare share = shares.findById(DocumentShare.key(id, target));
+        if (share == null) {
+            share = new DocumentShare();
+            share.setId(DocumentShare.key(id, target));
+            share.setDocumentId(id);
+            share.setUsername(target);
+            share.setRole(role);
+            shares.insert(share);
+        } else {
+            share.setRole(role);
+            shares.save(share);
+        }
+        return shares(username, id);
+    }
+
+    @Transactional(rollbackFor = IOException.class)
+    public List<ShareDto> unshare(String username, String id, String with) throws IOException {
+        owner(username, id);
+        String key = DocumentShare.key(id, Accounts.email(with));
+        if (shares.existsById(key)) {
+            shares.deleteById(key);
+        }
+        return shares(username, id);
+    }
+
+    /// The document's whole operation log, or "" for a document that is gone.
+    public String log(String id) throws IOException {
+        OfficeDocument document = documents.findById(id);
+        return document == null ? "" : document.getOps();
+    }
+
+    /// Appends the operation lines the log does not have yet, and answers them.
+    ///
+    /// A line's identity is its second tab-separated field, the operation id
+    /// (`<clock>@<replica>`), compared as text; nothing else of the line is
+    /// read. A line with fewer than two tabs is not an operation and is
+    /// dropped. The log is read whole to check for duplicates, which is linear
+    /// in its length: a log that grows past what that allows is the point at
+    /// which the app should snapshot the content and the log start again.
+    @Transactional(rollbackFor = IOException.class)
+    public String appendOps(String id, String text) throws IOException {
+        OfficeDocument document = documents.findById(id);
+        if (document == null || text == null) {
+            return "";
+        }
+        String log = document.getOps();
+        Set<String> seen = new HashSet<String>();
+        int at = 0;
+        while (at < log.length()) {
+            int end = lineEnd(log, at);
+            String opId = opId(log, at, end);
+            if (opId != null) {
+                seen.add(opId);
+            }
+            at = end + 1;
+        }
+        StringBuilder accepted = new StringBuilder();
+        at = 0;
+        while (at < text.length()) {
+            int end = lineEnd(text, at);
+            int stop = end > at && text.charAt(end - 1) == '\r' ? end - 1 : end;
+            String opId = opId(text, at, stop);
+            if (opId != null && seen.add(opId)) {
+                accepted.append(text, at, stop).append('\n');
+            }
+            at = end + 1;
+        }
+        if (accepted.length() > 0) {
+            document.setOps(log + accepted);
+            document.setUpdatedAt(Instant.now());
+            documents.save(document);
+        }
+        return accepted.toString();
+    }
+
+    private static int lineEnd(String text, int from) {
+        int end = text.indexOf('\n', from);
+        return end < 0 ? text.length() : end;
+    }
+
+    /// The text between the first and second tab of the line, or null.
+    static String opId(String text, int from, int to) {
+        int first = text.indexOf('\t', from);
+        if (first < 0 || first >= to) {
+            return null;
+        }
+        int second = text.indexOf('\t', first + 1);
+        if (second < 0 || second >= to || second == first + 1) {
+            return null;
+        }
+        return text.substring(first + 1, second);
+    }
+
+    private void owner(String username, String id) throws IOException {
+        if (!OWNER.equals(role(username, id))) {
+            throw new ResponseStatusException(403, "Only the owner can do that");
+        }
+    }
+
+    private static DocumentDto describe(OfficeDocument document, String role) {
+        return new DocumentDto(document.getId(), document.getTitle(), document.getOwner(), role,
+                document.getUpdatedAt().toEpochMilli(), document.getData().length() / 4L * 3L);
+    }
+
+    private static String title(String title, String otherwise) {
+        String trimmed = title == null ? "" : title.trim();
+        if (trimmed.length() == 0) {
+            return otherwise;
+        }
+        return trimmed.length() > MAX_TITLE ? trimmed.substring(0, MAX_TITLE) : trimmed;
+    }
+
+    private static String data(String data) {
+        if (data == null) {
+            return "";
+        }
+        if (data.length() > MAX_DATA) {
+            throw new ResponseStatusException(413, "That document is too large");
+        }
+        for (int iter = 0; iter < data.length(); iter++) {
+            char c = data.charAt(iter);
+            boolean base64 = c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+                    || c == '+' || c == '/' || c == '=';
+            if (!base64) {
+                throw new ResponseStatusException(400, "The content is not Base64");
+            }
+        }
+        return data;
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(404, "No such document");
+    }
+}

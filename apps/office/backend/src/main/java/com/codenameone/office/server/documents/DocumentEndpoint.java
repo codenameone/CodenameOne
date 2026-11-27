@@ -1,0 +1,110 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server.documents;
+
+import com.codename1.appkit.server.Caller;
+import com.codename1.backend.annotations.Component;
+import com.codenameone.office.api.ContentDto;
+import com.codenameone.office.api.DocumentApiServer;
+import com.codenameone.office.api.DocumentDto;
+import com.codenameone.office.api.NewDocumentDto;
+import com.codenameone.office.api.ShareDto;
+import com.codenameone.office.api.TicketDto;
+import com.codenameone.office.server.relay.DocTickets;
+import com.codenameone.office.server.relay.RelayHub;
+
+import java.util.List;
+
+/// The document half of the contract, [com.codenameone.office.api.DocumentApi].
+/// Taking a document from someone, or deleting it, also closes the live
+/// connections that no longer have a right to it.
+@Component
+public class DocumentEndpoint implements DocumentApiServer {
+    private final Documents documents;
+    private final DocTickets tickets;
+    private final RelayHub hub;
+
+    public DocumentEndpoint(Documents documents, DocTickets tickets, RelayHub hub) {
+        this.documents = documents;
+        this.tickets = tickets;
+        this.hub = hub;
+    }
+
+    @Override
+    public List<DocumentDto> list() throws Exception {
+        return documents.list(Caller.name());
+    }
+
+    @Override
+    public DocumentDto create(NewDocumentDto document) throws Exception {
+        return documents.create(Caller.name(), document == null ? null : document.title(),
+                document == null ? null : document.data());
+    }
+
+    @Override
+    public ContentDto content(String id) throws Exception {
+        return documents.content(Caller.name(), id);
+    }
+
+    @Override
+    public DocumentDto save(String id, ContentDto content) throws Exception {
+        return documents.save(Caller.name(), id, content);
+    }
+
+    @Override
+    public DocumentDto delete(String id) throws Exception {
+        DocumentDto gone = documents.delete(Caller.name(), id);
+        hub.dropDocument(id);
+        return gone;
+    }
+
+    @Override
+    public List<ShareDto> shares(String id) throws Exception {
+        return documents.shares(Caller.name(), id);
+    }
+
+    @Override
+    public List<ShareDto> share(String id, ShareDto share) throws Exception {
+        String with = share == null ? null : share.username();
+        List<ShareDto> out = documents.share(Caller.name(), id, with,
+                share == null ? null : share.role());
+        // A role changed from editor to reader must not keep an editor's
+        // connection; the app reconnects and is told its new role.
+        hub.dropUser(id, with);
+        return out;
+    }
+
+    @Override
+    public List<ShareDto> unshare(String id, ShareDto share) throws Exception {
+        String with = share == null ? null : share.username();
+        List<ShareDto> out = documents.unshare(Caller.name(), id, with);
+        hub.dropUser(id, with);
+        return out;
+    }
+
+    @Override
+    public TicketDto ticket(String id) throws Exception {
+        documents.role(Caller.name(), id);
+        return tickets.issue(Caller.name(), id);
+    }
+}

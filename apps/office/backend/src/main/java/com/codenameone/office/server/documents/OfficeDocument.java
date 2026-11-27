@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server.documents;
+
+import com.codename1.annotations.Column;
+import com.codename1.annotations.Entity;
+import com.codename1.annotations.Id;
+
+import java.time.Instant;
+
+/// One document: who owns it, its title, its latest content and its operation
+/// log.
+///
+/// `data` is the Base64 of the last `.cn1office` file saved. `ops` is the
+/// collaboration log, one operation per line in `com.codename1.collab.OpCodec`'s
+/// format; the server stores the lines as text and reads nothing of them but
+/// the operation id (see [Documents#appendOps]).
+@Entity
+public class OfficeDocument {
+    @Id(autoIncrement = false)
+    @Column(nullable = false, type = "VARCHAR(32)")
+    private String id = "";
+
+    @Column(nullable = false, type = "VARCHAR(190)")
+    private String owner = "";
+
+    @Column(nullable = false, type = "VARCHAR(200)")
+    private String title = "";
+
+    @Column(nullable = false)
+    private Instant updatedAt = Instant.EPOCH;
+
+    @Column(nullable = false)
+    private String data = "";
+
+    @Column(nullable = false)
+    private String ops = "";
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public String getOwner() {
+        return owner;
+    }
+
+    public void setOwner(String owner) {
+        this.owner = owner;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+
+    public String getData() {
+        return data;
+    }
+
+    public void setData(String data) {
+        this.data = data;
+    }
+
+    public String getOps() {
+        return ops;
+    }
+
+    public void setOps(String ops) {
+        this.ops = ops;
+    }
+}
