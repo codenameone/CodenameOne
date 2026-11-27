@@ -33,6 +33,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -423,8 +424,12 @@ class ArtFormatsTest {
     }
 
     private static Raster sketchBoolean(int op) throws IOException {
+        return sketchPage(sketchShapeGroup(op));
+    }
+
+    private static Raster sketchPage(String layers) throws IOException {
         String page = "{\"_class\":\"page\",\"name\":\"P\",\"frame\":{\"x\":0,\"y\":0,\"width\":40,\"height\":20},"
-                + "\"layers\":[" + sketchShapeGroup(op) + "]}";
+                + "\"layers\":[" + layers + "]}";
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         ZipOutputStream z = new ZipOutputStream(bo);
         z.putNextEntry(new ZipEntry("document.json"));
@@ -435,6 +440,36 @@ class ArtFormatsTest {
         z.write(utf8("{\"version\":136}"));
         z.close();
         return ArtRenderer.render(ArtFormats.read(bo.toByteArray()), 1);
+    }
+
+    @Test
+    void sketchOutlineMaskWithNoFillStillClips() throws IOException {
+        // An outline mask (clippingMaskMode 0) with no fills, over the left half: Sketch clips to
+        // its shape whatever its style. Read as an alpha mask it hid the red layer entirely.
+        String mask = sketchRect(0, 0, 20, 20, -1).replace("{\"_class\":\"rectangle\",",
+                "{\"_class\":\"rectangle\",\"hasClippingMask\":true,\"clippingMaskMode\":0,\"style\":{\"fills\":[]},");
+        String red = sketchShapeGroup(-1);
+        Raster r = sketchPage(mask + "," + red);
+        assertEquals(0xffff0000, r.get(5, 10));
+        assertEquals(0, r.get(30, 10) >>> 24);
+    }
+
+    @Test
+    void layoutAttributesSurviveCopyAndNativeFormat() throws IOException {
+        GroupNode g = new GroupNode();
+        g.setAttribute("layoutMode", "VERTICAL");
+        g.setAttribute("itemSpacing", "8");
+        assertEquals("VERTICAL", g.copy().getAttribute("layoutMode"));
+        g.setAttribute("itemSpacing", null);
+        assertNull(g.getAttribute("itemSpacing"));
+        ArtDocument d = new ArtDocument(10, 10);
+        d.getRoot().getChildren().add(g);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        NativeFormat.write(d, out);
+        ArtDocument back = ArtFormats.read(out.toByteArray());
+        ArtNode first = back.getRoot().getChildren().get(0);
+        assertEquals("VERTICAL", first.getAttribute("layoutMode"));
+        assertEquals(1, first.getAttributes().size());
     }
 
     @Test

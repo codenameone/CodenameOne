@@ -211,6 +211,42 @@ public final class FigmaReader {
         }
     }
 
+    private static final String[] LAYOUT_KEYS = {
+        "type", "layoutMode", "layoutWrap", "itemSpacing", "counterAxisSpacing",
+        "paddingLeft", "paddingRight", "paddingTop", "paddingBottom",
+        "primaryAxisAlignItems", "counterAxisAlignItems", "primaryAxisSizingMode",
+        "counterAxisSizingMode", "layoutAlign", "layoutGrow", "layoutPositioning",
+        "layoutSizingHorizontal", "layoutSizingVertical", "componentId", "cornerRadius",
+        "minWidth", "maxWidth"
+    };
+
+    /// Keeps the auto-layout, constraint and component facts the render model has no
+    /// field for, so a design tool reading the document can still use them.
+    private static void layoutAttributes(Map<String, Object> n, ArtNode out) {
+        for (int i = 0; i < LAYOUT_KEYS.length; i++) {
+            Object v = n.get(LAYOUT_KEYS[i]);
+            if (v instanceof String || v instanceof Number || v instanceof Boolean) {
+                String key = "type".equals(LAYOUT_KEYS[i]) ? "sourceType" : LAYOUT_KEYS[i];
+                out.setAttribute(key, number(v));
+            }
+        }
+        Map<String, Object> c = Json.obj(n, "constraints");
+        if (c != null) {
+            out.setAttribute("constraints.horizontal", Json.str(c, "horizontal"));
+            out.setAttribute("constraints.vertical", Json.str(c, "vertical"));
+        }
+    }
+
+    private static String number(Object v) {
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d == Math.floor(d) && Math.abs(d) < 1e15) {
+                return String.valueOf((long) d);
+            }
+        }
+        return String.valueOf(v);
+    }
+
     private static double[] box(Map<String, Object> n) {
         Map<String, Object> b = Json.obj(n, "absoluteBoundingBox");
         if (b == null) {
@@ -312,6 +348,7 @@ public final class FigmaReader {
         }
         out.setName(name);
         out.setId(Json.str(n, "id"));
+        layoutAttributes(n, out);
         out.setVisible(Json.bool(n, "visible", true));
         out.setLocked(Json.bool(n, "locked", false));
         out.setOpacity((float) Json.num(n, "opacity", 1));

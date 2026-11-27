@@ -1,0 +1,239 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.designimport;
+
+import com.codename1.components.SpanLabel;
+import com.codename1.components.Switch;
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.CheckBox;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.Style;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/// Builds the live components of the preview. Every component is named after its node id,
+/// so a click in the preview selects the node, and the fidelity check finds each node's
+/// component.
+final class LiveSink implements Sink {
+    private final ImportSession session;
+    private final Map<String, Image> images;
+    final Map<String, Component> byNode = new LinkedHashMap<String, Component>();
+
+    LiveSink(ImportSession session, Map<String, Image> images) {
+        this.session = session;
+        this.images = images;
+    }
+
+    float mm(double px) {
+        return (float) (px / session.getEffectiveScale() * StyleStage.MM_PER_DP);
+    }
+
+    private Image image(DNode n) {
+        Image img = n.imageName == null ? null : images.get(n.imageName);
+        if (img == null) {
+            return null;
+        }
+        int w = Math.max(1, CN.convertToPixels(mm(n.w)));
+        int h = Math.max(1, CN.convertToPixels(mm(n.h)));
+        return img.scaled(w, h);
+    }
+
+    @Override
+    public Object leaf(DNode n, DNode parent) {
+        Component c;
+        DNode t = StyleStage.textChild(n);
+        String text = t == null ? "" : t.text;
+        if (parent != null && parent.role == DNode.Role.TABS) {
+            Button b = new Button(text);
+            DNode icon = firstPicture(n);
+            if (icon != null) {
+                b.setIcon(image(icon));
+            }
+            b.setTextPosition(Component.BOTTOM);
+            c = b;
+        } else {
+            switch (n.role) {
+                case BUTTON: {
+                    Button b = new Button(text);
+                    DNode icon = firstPicture(n);
+                    if (icon != null) {
+                        b.setIcon(image(icon));
+                    }
+                    c = b;
+                    break;
+                }
+                case TEXT_FIELD: {
+                    TextField f = new TextField("", text, 20, TextField.ANY);
+                    c = f;
+                    break;
+                }
+                case SWITCH:
+                    c = new Switch();
+                    break;
+                case CHECKBOX:
+                    c = new CheckBox(text);
+                    break;
+                case LABEL:
+                    if (n.multiline) {
+                        SpanLabel sl = new SpanLabel(n.text);
+                        sl.setTextUIID(n.uiid);
+                        sl.setUIID("Container");
+                        c = sl;
+                    } else {
+                        c = new Label(n.text);
+                    }
+                    break;
+                case DIVIDER:
+                    c = new Container();
+                    break;
+                default: {
+                    Image img = image(n);
+                    c = img == null ? new Label() : new Label(img);
+                }
+            }
+        }
+        if (!(c instanceof SpanLabel) && n.uiid != null) {
+            c.setUIID(n.uiid);
+        }
+        c.setName(n.id);
+        byNode.put(n.id, c);
+        return c;
+    }
+
+    private static DNode firstPicture(DNode n) {
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (c.imageName != null) {
+                return c;
+            }
+            DNode d = firstPicture(c);
+            if (d != null) {
+                return d;
+            }
+        }
+        return null;
+    }
+
+    static Layout layout(DNode n, int columns) {
+        switch (n.layout) {
+            case BOX_X:
+                return n.centerCross ? BoxLayout.xCenter() : new BoxLayout(BoxLayout.X_AXIS);
+            case BORDER:
+                return new BorderLayout();
+            case GRID:
+                return new GridLayout((n.children.size() + columns - 1) / columns, columns);
+            case LAYERED:
+                return new LayeredLayout();
+            case FLOW:
+                return new FlowLayout();
+            default:
+                return new BoxLayout(BoxLayout.Y_AXIS);
+        }
+    }
+
+    @Override
+    public Object container(DNode n, int columns) {
+        Container c = new Container(layout(n, columns));
+        if (n.uiid != null) {
+            c.setUIID(n.uiid);
+        }
+        if (n.imageBackground && n.imageName != null) {
+            Image img = images.get(n.imageName);
+            if (img != null) {
+                c.getAllStyles().setBgImage(img);
+                c.getAllStyles().setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);
+            }
+        }
+        if (n.role == DNode.Role.SCREEN || "CENTER".equals(n.slot) && n.layout == DNode.Layout.BOX_Y) {
+            c.setScrollableY(session.scrollable && n.layout == DNode.Layout.BOX_Y);
+        }
+        c.setName(n.id);
+        byNode.put(n.id, c);
+        return c;
+    }
+
+    @Override
+    public void add(Object parent, DNode parentNode, Object child, DNode childNode, String constraint,
+                    double[] margins, int wrap) {
+        Container p = (Container) parent;
+        Component c = (Component) child;
+        Component added = c;
+        if (wrap != 0) {
+            Container w = new Container(new FlowLayout(wrap == 2 ? Component.CENTER : wrap == 3 ? Component.RIGHT
+                    : Component.LEFT));
+            w.setUIID("Container");
+            w.add(c);
+            added = w;
+        }
+        Style s = added.getAllStyles();
+        // UNIT_TYPE_DIPS is millimetres, despite the name.
+        s.setMarginUnit(Style.UNIT_TYPE_DIPS);
+        s.setMargin(mm(margins[0]), mm(margins[2]), mm(margins[3]), mm(margins[1]));
+        if (constraint != null) {
+            p.add(borderConstraint(constraint), added);
+        } else {
+            p.add(added);
+        }
+    }
+
+    /// The engine names slots NORTH, CENTER...; BorderLayout's constants are "North", "Center".
+    static String borderConstraint(String slot) {
+        if ("NORTH".equals(slot)) {
+            return BorderLayout.NORTH;
+        }
+        if ("SOUTH".equals(slot)) {
+            return BorderLayout.SOUTH;
+        }
+        if ("EAST".equals(slot)) {
+            return BorderLayout.EAST;
+        }
+        if ("WEST".equals(slot)) {
+            return BorderLayout.WEST;
+        }
+        return BorderLayout.CENTER;
+    }
+
+    @Override
+    public void layered(Object parent, Object child, double[] insets) {
+        Container p = (Container) parent;
+        Component c = (Component) child;
+        LayeredLayout ll = (LayeredLayout) p.getLayout();
+        ll.setInsets(c, inset(insets[0]) + " " + inset(insets[1]) + " " + inset(insets[2]) + " " + inset(insets[3]));
+    }
+
+    private String inset(double px) {
+        return px < 0 ? "auto" : Text.num(mm(px)) + "mm";
+    }
+}

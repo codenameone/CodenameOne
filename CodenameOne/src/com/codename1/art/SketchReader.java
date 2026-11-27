@@ -206,6 +206,11 @@ public final class SketchReader {
                 m.setBlendMode(BlendMode.NORMAL);
                 m.getEffects().clear();
                 m.setVisible(true);
+                if (Json.num(l, "clippingMaskMode", 0) == 0) {
+                    // An outline mask clips to the layer's shape whatever its style: Sketch files
+                    // routinely carry one with no fill at all, which as an alpha mask hid everything.
+                    outline(m);
+                }
                 clipGroup.setMask(m, false);
                 into.add(clipGroup);
                 continue;
@@ -214,6 +219,23 @@ public final class SketchReader {
                 clipGroup.add(n);
             } else {
                 into.add(n);
+            }
+        }
+    }
+
+    /// Makes a mask layer opaque wherever its shapes are, ignoring their paints.
+    private static void outline(ArtNode n) {
+        if (n instanceof ShapeNode) {
+            ShapeNode s = (ShapeNode) n;
+            s.getFills().clear();
+            s.getFills().add(new SolidPaint(0xff000000));
+            s.getStrokes().clear();
+        } else if (n instanceof GroupNode) {
+            List<ArtNode> ch = ((GroupNode) n).getChildren();
+            for (int i = 0; i < ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                ArtNode c = ch.get(i);
+                c.setOpacity(1);
+                outline(c);
             }
         }
     }
@@ -299,6 +321,17 @@ public final class SketchReader {
         }
         n.setName(name);
         n.setId(Json.str(l, "do_objectID"));
+        n.setAttribute("sourceType", cls);
+        if (l.get("resizingConstraint") instanceof Number) {
+            n.setAttribute("resizingConstraint", String.valueOf((int) Json.num(l, "resizingConstraint", 63)));
+        }
+        n.setAttribute("symbolID", Json.str(l, "symbolID"));
+        Map<String, Object> gl = Json.obj(l, "groupLayout");
+        if (gl != null && gl.get("axis") instanceof Number) {
+            // MSImmutableInferredGroupLayout: axis 0 is horizontal, 1 vertical.
+            n.setAttribute("groupLayout.axis", String.valueOf((int) Json.num(gl, "axis", 0)));
+            n.setAttribute("groupLayout.anchor", String.valueOf((int) Json.num(gl, "layoutAnchor", 0)));
+        }
         n.setVisible(Json.bool(l, "isVisible", true));
         n.setLocked(Json.bool(l, "isLocked", false));
         n.setTransform(placement(l, f));
