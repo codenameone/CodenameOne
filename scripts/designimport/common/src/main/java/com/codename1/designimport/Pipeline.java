@@ -27,6 +27,7 @@ import com.codename1.art.ArtNode;
 import com.codename1.art.GroupNode;
 import com.codename1.art.ImportNote;
 import com.codename1.art.Matrix;
+import java.util.ArrayList;
 import java.util.List;
 
 /// Runs the import: scope, detect, structure, classify, layout, responsive, style, emit.
@@ -42,6 +43,38 @@ public final class Pipeline {
     }
 
     /// Runs every stage.
+    /// A screen that comes back as one picture is a flattened PSD or a screenshot: the form
+    /// would be an image of a UI, which is no UI at all. Say so rather than score it well.
+    static void flattened(ImportSession s, DNode root) {
+        List<DNode> leaves = new ArrayList<DNode>();
+        leaves(root, leaves);
+        int pictures = 0;
+        double pictureArea = 0;
+        for (int i = 0; i < leaves.size(); i++) {
+            DNode n = leaves.get(i);
+            if (n.rasterize) {
+                pictures++;
+                pictureArea += n.w * n.h;
+            }
+        }
+        if (!leaves.isEmpty() && pictures * 2 >= leaves.size() && pictureArea >= root.w * root.h * 0.6) {
+            s.issue("classify", Issue.Severity.WARNING, root, "flattened",
+                    "The design is mostly pictures (" + pictures + " of " + leaves.size()
+                    + " layers): it was probably flattened, so the form shows an image of a UI.",
+                    "Export the design with its layers (shapes and live text), or import it from the source file.");
+        }
+    }
+
+    private static void leaves(DNode n, List<DNode> out) {
+        if (n.children.isEmpty() || n.rasterize) {
+            out.add(n);
+            return;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            leaves(n.children.get(i), out);
+        }
+    }
+
     public static void run(ImportSession s) {
         run(s, "emit");
     }
@@ -101,6 +134,7 @@ public final class Pipeline {
         }
         for (int i = 0; i < s.variants.size(); i++) {
             new ClassifyStage(s).run(s.variants.get(i).root);
+            flattened(s, s.variants.get(i).root);
         }
         if (upTo < 4) {
             return;

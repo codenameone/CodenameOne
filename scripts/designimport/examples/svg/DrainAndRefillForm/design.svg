@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Drain a container, t" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Drain a container, then refill it</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Empty the left colum" x="20" y="93" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Empty the left column completely, then drag components back into it</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Group 8">
+<g data-name="Group 9">
+<path data-name="Rectangle 10" d="M26 106L73 106Q79 106 79 112L79 133Q79 139 73 139L26 139Q20 139 20 133L20 112Q20 106 26 106Z" fill="#2563eb"/>
+<text data-name="One" x="49.5" y="126" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">One</tspan></text>
+</g>
+<g data-name="Group 11">
+<path data-name="Rectangle 12" d="M26 149L73 149Q79 149 79 155L79 176Q79 182 73 182L26 182Q20 182 20 176L20 155Q20 149 26 149Z" fill="#2563eb"/>
+<text data-name="Two" x="49.5" y="169" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Two</tspan></text>
+</g>
+<g data-name="Group 13">
+<path data-name="Rectangle 14" d="M26 192L73 192Q79 192 79 198L79 219Q79 225 73 225L26 225Q20 225 20 219L20 198Q20 192 26 192Z" fill="#2563eb"/>
+<text data-name="Three" x="49.5" y="212" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Three</tspan></text>
+</g>
+<g data-name="Group 15">
+<path data-name="Rectangle 16" d="M26 235L73 235Q79 235 79 241L79 262Q79 268 73 268L26 268Q20 268 20 262L20 241Q20 235 26 235Z" fill="#2563eb"/>
+<text data-name="Four" x="49.5" y="255" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Four</tspan></text>
+</g>
+</g>
+<g data-name="Group 17">
+<g data-name="Group 18">
+<path data-name="Rectangle 19" d="M95 106L161 106Q167 106 167 112L167 365Q167 371 161 371L95 371Q89 371 89 365L89 112Q89 106 95 106Z" fill="#2563eb"/>
+<text data-name="Only child" x="128" y="242" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Only child</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

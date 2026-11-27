@@ -56,6 +56,7 @@ public final class ScopeStage {
         public ImportSession.Kind kind;
         public double scale;
         double score;
+        ArtNode node;
 
         /// The frame as JSON-ready values.
         public Map<String, Object> toMap() {
@@ -98,6 +99,14 @@ public final class ScopeStage {
                 classify(f);
             }
             out.add(f);
+        }
+        for (int i = 0; i < out.size(); i++) {
+            Frame f = out.get(i);
+            if (f.id == null && f.node != null) {
+                // SVG and hand-built documents carry no layer ids; a child-index path names the
+                // frame exactly, where a name path would not ("Login / Phone" has a slash).
+                f.id = indexPath(doc.getRoot(), f.node);
+            }
         }
         // Highest score first; a stable insertion sort keeps document order for ties.
         for (int i = 1; i < out.size(); i++) {
@@ -168,6 +177,7 @@ public final class ScopeStage {
         }
         Frame f = new Frame();
         f.id = g.getId();
+        f.node = g;
         f.name = g.getName() == null ? "Screen" : g.getName();
         f.path = path;
         f.x = m.mapX(b[0], b[1]);
@@ -200,7 +210,9 @@ public final class ScopeStage {
     static void classify(Frame f) {
         double aspect = f.w / Math.max(1, f.h);
         double portraitWidth = Math.min(f.w, f.h);
-        if (aspect < 0.7) {
+        // Phones are narrower than 0.62 (9:19.5 is 0.46, the old 16:9 0.56); tablets are not
+        // (iPad mini 0.66, iPad 0.69, 4:3 0.75).
+        if (aspect < 0.62) {
             f.kind = ImportSession.Kind.PHONE;
             f.scale = snapScale(f.w / 390);
             f.score = 3;
@@ -241,6 +253,16 @@ public final class ScopeStage {
             return;
         }
         List<Frame> c = candidates(s.getDocument());
+        if (s.designScale > 0) {
+            // A known scale settles what the aspect only guesses: the width in dp.
+            for (int i = 0; i < c.size(); i++) {
+                Frame f = c.get(i);
+                f.scale = s.designScale;
+                if (f.kind != ImportSession.Kind.DESKTOP) {
+                    f.kind = Math.min(f.w, f.h) / s.designScale >= 600 ? ImportSession.Kind.TABLET : ImportSession.Kind.PHONE;
+                }
+            }
+        }
         Frame best = c.get(0);
         Frame partner = null;
         String stem = stem(best.name);
@@ -307,10 +329,51 @@ public final class ScopeStage {
         return sb.substring(0, end);
     }
 
-    /// Finds the node a scope id or name path names.
+    /// `#0/2/1`: the child indices leading from the root to `target`, or null.
+    static String indexPath(GroupNode root, ArtNode target) {
+        if (root == target) { // NOPMD CompareObjectsWithEquals - identity
+            return "#";
+        }
+        List<ArtNode> ch = root.getChildren();
+        for (int i = 0; i < ch.size(); i++) {
+            ArtNode c = ch.get(i);
+            if (c == target) { // NOPMD CompareObjectsWithEquals - identity
+                return "#" + i;
+            }
+            if (c instanceof GroupNode) {
+                String sub = indexPath((GroupNode) c, target);
+                if (sub != null) {
+                    return "#" + i + "/" + sub.substring(1);
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Finds the node a scope id, index path (`#0/2`) or name path names.
     static ArtNode resolve(ArtDocument doc, String scope) {
         if (scope == null) {
             return doc.getRoot();
+        }
+        if (scope.startsWith("#")) {
+            ArtNode cur = doc.getRoot();
+            String rest = scope.substring(1);
+            while (rest.length() > 0) {
+                int slash = rest.indexOf('/');
+                String part = slash < 0 ? rest : rest.substring(0, slash);
+                rest = slash < 0 ? "" : rest.substring(slash + 1);
+                int i;
+                try {
+                    i = Integer.parseInt(part);
+                } catch (NumberFormatException ex) {
+                    return null;
+                }
+                if (!(cur instanceof GroupNode) || i < 0 || i >= ((GroupNode) cur).getChildren().size()) {
+                    return null;
+                }
+                cur = ((GroupNode) cur).getChildren().get(i);
+            }
+            return cur;
         }
         ArtNode n = doc.findById(scope);
         if (n != null) {
