@@ -1,0 +1,301 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.art.ArtEditor;
+import com.codename1.art.ArtModel;
+import com.codename1.art.NativeFormat;
+import com.codename1.presentation.Presentation;
+import com.codename1.presentation.EmbeddedPartElement;
+import com.codename1.presentation.PresentationModel;
+import com.codename1.presentation.SlideView;
+import com.codename1.spreadsheet.FormulaBar;
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.spreadsheet.WorkbookHistory;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.table.DataGrid;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentEditor;
+import com.codename1.wordprocessing.DocumentModel;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.TextPosition;
+import com.codenameone.office.model.PartKind;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+/// Opens a part's bytes in the core editor for its kind.
+public final class PartEditors {
+    private PartEditors() {
+    }
+
+    /// An editor for a part.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the part's kind
+    ///
+    /// - `data`: its native content
+    ///
+    /// #### Returns
+    ///
+    /// the editor
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the content cannot be read
+    public static PartEditor open(PartKind kind, byte[] data) throws IOException {
+        switch (kind) {
+            case DOCUMENT:
+                return new DocEditor(Document.read(new ByteArrayInputStream(data),
+                        Document.Format.NATIVE));
+            case SHEET:
+                return new SheetEditor(Workbook.read(new ByteArrayInputStream(data),
+                        Workbook.Format.XLSX));
+            case DECK:
+                return new DeckEditor(Presentation.read(data));
+            default:
+                return new DrawingEditor(NativeFormat.read(new ByteArrayInputStream(data)));
+        }
+    }
+
+    /// The word processor.
+    static final class DocEditor implements PartEditor {
+        private final DocumentModel model;
+        private final DocumentEditor editor;
+
+        DocEditor(Document doc) {
+            model = new DocumentModel(doc);
+            editor = new DocumentEditor(model);
+        }
+
+        DocumentModel getModel() {
+            return model;
+        }
+
+        @Override
+        public PartKind getKind() {
+            return PartKind.DOCUMENT;
+        }
+
+        @Override
+        public Component getComponent() {
+            return editor;
+        }
+
+        @Override
+        public boolean undo() {
+            return model.undo();
+        }
+
+        @Override
+        public boolean redo() {
+            return model.redo();
+        }
+
+        @Override
+        public byte[] save() throws IOException {
+            editor.commitComponents();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            model.getDocument().write(out, Document.Format.NATIVE);
+            return out.toByteArray();
+        }
+
+        @Override
+        public boolean embed(PartKind kind) {
+            DocumentView view = editor.getView();
+            TextPosition at = view.getCaret();
+            if (at == null) {
+                // never focused: insert at the start of the first paragraph
+                for (Block b : model.getDocument().blocks) {
+                    if (b instanceof Paragraph) {
+                        at = new TextPosition(((Paragraph) b).id, 0);
+                        break;
+                    }
+                }
+            }
+            if (at == null) {
+                return false;
+            }
+            model.insertObject(at, Embeds.newDocumentEmbed(kind, 360, 240));
+            return true;
+        }
+    }
+
+    /// The spreadsheet: the first sheet in a grid under a formula bar.
+    static final class SheetEditor implements PartEditor {
+        private final Workbook workbook;
+        private final Container root = new Container(new BorderLayout());
+
+        SheetEditor(Workbook workbook) {
+            this.workbook = workbook;
+            if (workbook.getSheetCount() == 0) {
+                workbook.addSheet("Sheet1");
+            }
+            Sheet sheet = workbook.getSheet(0);
+            DataGrid grid = new DataGrid(sheet);
+            root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
+            root.add(BorderLayout.CENTER, grid);
+        }
+
+        Workbook getWorkbook() {
+            return workbook;
+        }
+
+        @Override
+        public PartKind getKind() {
+            return PartKind.SHEET;
+        }
+
+        @Override
+        public Component getComponent() {
+            return root;
+        }
+
+        @Override
+        public boolean undo() {
+            WorkbookHistory h = workbook.getHistory();
+            if (!h.canUndo()) {
+                return false;
+            }
+            h.undo();
+            return true;
+        }
+
+        @Override
+        public boolean redo() {
+            WorkbookHistory h = workbook.getHistory();
+            if (!h.canRedo()) {
+                return false;
+            }
+            h.redo();
+            return true;
+        }
+
+        @Override
+        public byte[] save() throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out, Workbook.Format.XLSX);
+            return out.toByteArray();
+        }
+
+        @Override
+        public boolean embed(PartKind kind) {
+            return false;
+        }
+    }
+
+    /// The presentation editor.
+    static final class DeckEditor implements PartEditor {
+        private final PresentationModel model;
+        private final SlideView view;
+
+        DeckEditor(Presentation deck) {
+            model = new PresentationModel(deck);
+            view = new SlideView(model);
+        }
+
+        @Override
+        public PartKind getKind() {
+            return PartKind.DECK;
+        }
+
+        @Override
+        public Component getComponent() {
+            return view;
+        }
+
+        @Override
+        public boolean undo() {
+            return model.undo();
+        }
+
+        @Override
+        public boolean redo() {
+            return model.redo();
+        }
+
+        @Override
+        public byte[] save() throws IOException {
+            return model.getPresentation().toBytes(Presentation.Format.NATIVE);
+        }
+
+        @Override
+        public boolean embed(PartKind kind) {
+            int slide = view.getSlideIndex();
+            String partId = Embeds.newPartId(kind);
+            model.addElement(slide, new EmbeddedPartElement("e" + System.currentTimeMillis(),
+                    kind.getId(), partId, null, 80, 80, 480, 320));
+            return true;
+        }
+    }
+
+    /// The drawing editor.
+    static final class DrawingEditor implements PartEditor {
+        private final ArtModel model;
+        private final ArtEditor editor;
+
+        DrawingEditor(com.codename1.art.ArtDocument doc) {
+            model = new ArtModel(doc);
+            editor = new ArtEditor(model);
+        }
+
+        @Override
+        public PartKind getKind() {
+            return PartKind.DRAWING;
+        }
+
+        @Override
+        public Component getComponent() {
+            return editor;
+        }
+
+        @Override
+        public boolean undo() {
+            return model.undo();
+        }
+
+        @Override
+        public boolean redo() {
+            return model.redo();
+        }
+
+        @Override
+        public byte[] save() throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            NativeFormat.write(model.getDocument(), out);
+            return out.toByteArray();
+        }
+
+        @Override
+        public boolean embed(PartKind kind) {
+            return false;
+        }
+    }
+}

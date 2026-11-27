@@ -1,0 +1,319 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.model;
+
+import com.codename1.impl.office.ZipParts;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.util.StringUtil;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+
+/// An Office file: one root part (a document, a workbook, a deck or a drawing) and any
+/// number of embedded parts it refers to by id, kept together in one `.cn1office` zip.
+///
+/// Each part is stored in its kind's own native format (`cn1doc`, `xlsx`, `cn1slides`,
+/// the art native format), so a part can be lifted out and opened by itself.
+public final class OfficeFile {
+    /// The manifest entry: one line per part, `id kind`, the root first.
+    static final String MANIFEST = "manifest.txt";
+    static final String ROOT = "root";
+
+    private final Map<String, Part> parts = new LinkedHashMap<String, Part>();
+    private String title;
+    private int nextId = 1;
+
+    /// A part: its kind and its bytes in the kind's native format.
+    public static final class Part {
+        private final String id;
+        private final PartKind kind;
+        private byte[] data;
+
+        Part(String id, PartKind kind, byte[] data) {
+            this.id = id;
+            this.kind = kind;
+            this.data = data;
+        }
+
+        /// The part's id; the root's is `root`.
+        ///
+        /// #### Returns
+        ///
+        /// the id
+        public String getId() {
+            return id;
+        }
+
+        /// What the part is.
+        ///
+        /// #### Returns
+        ///
+        /// the kind
+        public PartKind getKind() {
+            return kind;
+        }
+
+        /// The part's content in its native format.
+        ///
+        /// #### Returns
+        ///
+        /// the bytes; callers must not change them
+        public byte[] getData() {
+            return data; //NOPMD MethodReturnsInternalArray - parts are large, copying each read is waste
+        }
+
+        void setData(byte[] data) {
+            this.data = data;
+        }
+    }
+
+    /// A new file whose root is an empty part of `kind`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the root's kind
+    ///
+    /// - `title`: the title shown in the file list
+    public OfficeFile(PartKind kind, String title) {
+        this.title = title;
+        parts.put(ROOT, new Part(ROOT, kind, kind.empty()));
+    }
+
+    private OfficeFile() {
+    }
+
+    /// The title.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public String getTitle() {
+        return title;
+    }
+
+    /// Changes the title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the new title
+    public void setTitle(String title) {
+        this.title = title;
+    }
+
+    /// The root part.
+    ///
+    /// #### Returns
+    ///
+    /// the root
+    public Part getRoot() {
+        return parts.get(ROOT);
+    }
+
+    /// A part by id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// #### Returns
+    ///
+    /// the part, or null
+    public Part getPart(String id) {
+        return parts.get(id);
+    }
+
+    /// Every part, the root first.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<Part> getParts() {
+        return new ArrayList<Part>(parts.values());
+    }
+
+    /// Adds an embedded part.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: its kind
+    ///
+    /// - `data`: its content, or null for an empty one
+    ///
+    /// #### Returns
+    ///
+    /// the new part
+    public Part addPart(PartKind kind, byte[] data) {
+        String id;
+        do {
+            id = "p" + nextId++;
+        } while (parts.containsKey(id));
+        Part p = new Part(id, kind, data == null ? kind.empty() : data);
+        parts.put(id, p);
+        return p;
+    }
+
+    /// Replaces a part's content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the part
+    ///
+    /// - `data`: the new content
+    public void setPartData(String id, byte[] data) {
+        Part p = parts.get(id);
+        if (p == null) {
+            throw new IllegalArgumentException("No part " + id);
+        }
+        p.setData(data);
+    }
+
+    /// Removes an embedded part; the root cannot be removed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the part
+    public void removePart(String id) {
+        if (!ROOT.equals(id)) {
+            parts.remove(id);
+        }
+    }
+
+    /// Writes the file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream, left open
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public void write(OutputStream out) throws IOException {
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
+        StringBuilder manifest = new StringBuilder();
+        manifest.append("title ").append(title == null ? "" : title.replace('\n', ' ')).append('\n');
+        for (Part p : parts.values()) {
+            manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
+        }
+        zip.putNextEntry(new ZipEntry(MANIFEST));
+        zip.write(manifest.toString().getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+        for (Part p : parts.values()) {
+            zip.putNextEntry(new ZipEntry("parts/" + p.getId()));
+            zip.write(p.getData());
+            zip.closeEntry();
+        }
+        zip.finish();
+    }
+
+    /// The file as bytes.
+    ///
+    /// #### Returns
+    ///
+    /// the zip
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when serialising fails
+    public byte[] toBytes() throws IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        write(bo);
+        return bo.toByteArray();
+    }
+
+    /// Reads a file written by `write`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the stream
+    ///
+    /// #### Returns
+    ///
+    /// the file
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it is not an Office file
+    public static OfficeFile read(InputStream in) throws IOException {
+        Map<String, byte[]> entries = ZipParts.read(in, "Office file");
+        byte[] m = entries.get(MANIFEST);
+        if (m == null) {
+            throw new IOException("Not an Office file: no manifest");
+        }
+        OfficeFile f = new OfficeFile();
+        List<String> lines = StringUtil.tokenize(new String(m, StandardCharsets.UTF_8), '\n');
+        for (String line : lines) {
+            if (line.startsWith("title ")) {
+                f.title = line.substring(6);
+                continue;
+            }
+            int sp = line.indexOf(' ');
+            if (sp <= 0) {
+                continue;
+            }
+            String id = line.substring(0, sp);
+            PartKind kind = PartKind.forId(line.substring(sp + 1).trim());
+            byte[] data = entries.get("parts/" + id);
+            if (kind == null || data == null) {
+                throw new IOException("Damaged Office file: part " + id);
+            }
+            f.parts.put(id, new Part(id, kind, data));
+            if (id.startsWith("p")) {
+                try {
+                    f.nextId = Math.max(f.nextId, Integer.parseInt(id.substring(1)) + 1);
+                } catch (NumberFormatException ignore) {
+                    // an id this version did not issue; addPart skips taken ids
+                }
+            }
+        }
+        if (f.getRoot() == null) {
+            throw new IOException("Damaged Office file: no root part");
+        }
+        return f;
+    }
+
+    /// Reads a file from bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the zip
+    ///
+    /// #### Returns
+    ///
+    /// the file
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it is not an Office file
+    public static OfficeFile read(byte[] data) throws IOException {
+        return read(new ByteArrayInputStream(data));
+    }
+}

@@ -2,4 +2,16 @@
 <!-- Intentional SpotBugs exceptions for this module, each scoped to the class or
      method it applies to and with the reason beside it. -->
 <FindBugsFilter>
+  <!-- A part's bytes can be megabytes (embedded images, workbooks); copying them on
+       every read would double the memory of an open file. Callers treat them as
+       read only, and the accessor's documentation says so. -->
+  <Match>
+    <Class name="com.codenameone.office.model.OfficeFile$Part"/>
+    <Method name="getData"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <!-- Comparators are never serialised in Codename One; CLDC has no serialization. -->
+  <Match>
+    <Bug pattern="SE_COMPARATOR_SHOULD_BE_SERIALIZABLE"/>
+  </Match>
 </FindBugsFilter>

@@ -1,0 +1,72 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.storage;
+
+/// A file in a storage provider's listing.
+public final class FileEntry {
+    private final String id;
+    private final String title;
+    private final long modified;
+
+    /// An entry.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the provider's id for the file
+    ///
+    /// - `title`: the name shown to people
+    ///
+    /// - `modified`: last change, milliseconds since the epoch, or 0 when unknown
+    public FileEntry(String id, String title, long modified) {
+        this.id = id;
+        this.title = title;
+        this.modified = modified;
+    }
+
+    /// The provider's id for the file.
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public String getId() {
+        return id;
+    }
+
+    /// The name shown to people.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public String getTitle() {
+        return title;
+    }
+
+    /// Last change, milliseconds since the epoch, or 0 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the time
+    public long getModified() {
+        return modified;
+    }
+}
