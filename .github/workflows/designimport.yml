@@ -1,0 +1,111 @@
+name: Design Import
+
+# The Design Import tool (scripts/designimport) lives outside the Maven reactor, like the GUI
+# Builder. Its tests import the GUI Builder demo forms and the developer guide's Sketch files
+# through the core design readers, so a change to any of those is what can break it.
+# Per the nightly policy it runs on a pull request only when its own inputs change.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 0 * * *'
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'scripts/ci/retry.sh'
+      - '.github/workflows/designimport.yml'
+      - 'scripts/designimport/**'
+      - '!scripts/designimport/**/*.md'
+      - 'scripts/guibuilder/demo-project/**'
+      - 'docs/developer-guide/sketch/**'
+      - 'CodenameOne/src/com/codename1/art/**'
+      - 'CodenameOne/src/com/codename1/ui/css/**'
+      - 'CodenameOne/src/com/codename1/mcp/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  golden-plan:
+    uses: ./.github/workflows/golden-plan.yml
+    permissions:
+      contents: read
+
+  designimport:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Prepare Codename One binaries
+        # The JavaSE port needs jfxrt.jar from cn1-binaries; without it the
+        # build fails with a large, misleading set of missing javafx.* errors.
+        run: |
+          set -euo pipefail
+          rm -rf maven/target/cn1-binaries
+          mkdir -p maven/target
+          cp -r /opt/cn1-binaries maven/target/cn1-binaries
+
+      - name: Install Codename One artifacts (JDK 8)
+        # JAVA_HOME_8 / JAVA_HOME_17 are container image environment variables,
+        # so they are expanded by the shell rather than the env context.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          # Retried: Central has been answering 403 on this runner pool, and Maven treats a
+          # failed build-extension resolution as permanent -- the job dies in setup having
+          # proved nothing. Same rationale as setup-workspace.sh's mvn_retry.
+          bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
+            -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
+            -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      - name: Run Design Import tests (JDK 8)
+        # Headless: the workbench test paints the window into an image, nothing needs a display.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/designimport
+          mvn -B clean install -Dcodename1.platform=javase \
+            -DargLine="-Djava.awt.headless=true -Ddesignimport.examples=${GITHUB_WORKSPACE}/scripts/designimport/target/examples"
+
+      - name: MCP smoke session
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          MAVEN_REPO_LOCAL="${HOME}/.m2/repository" DESIGNIMPORT_MVN_OFFLINE= DESIGNIMPORT_SKIP_BUILD=1 \
+            scripts/designimport/design-import.sh --mcp-smoke
+
+      - name: Upload reports and the regenerated gallery
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: designimport-reports
+          path: |
+            scripts/designimport/javase/target/surefire-reports
+            scripts/designimport/target/examples
+          if-no-files-found: warn
+          retention-days: 14

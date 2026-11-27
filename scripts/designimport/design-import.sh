@@ -20,10 +20,10 @@ source "$ROOT/tools/env.sh" >/dev/null 2>&1 || true
 
 cd "$HERE"
 if [ "${DESIGNIMPORT_SKIP_BUILD:-}" != "1" ]; then
-  mvn -B -q -o install -DskipTests -Dmaven.repo.local="$REPO" >&2
+  mvn -B -q ${DESIGNIMPORT_MVN_OFFLINE--o} install -DskipTests -Dmaven.repo.local="$REPO" >&2
 fi
 CP_FILE="$HERE/javase/target/designimport.classpath"
-(cd javase && mvn -B -q -o dependency:build-classpath -Dmdep.outputFile="$CP_FILE" -Dmaven.repo.local="$REPO" >&2)
+(cd javase && mvn -B -q ${DESIGNIMPORT_MVN_OFFLINE--o} dependency:build-classpath -Dmdep.outputFile="$CP_FILE" -Dmaven.repo.local="$REPO" >&2)
 CP="$HERE/javase/target/classes:$(cat "$CP_FILE")"
 
 if [ "${1:-}" = "--mcp-smoke" ]; then

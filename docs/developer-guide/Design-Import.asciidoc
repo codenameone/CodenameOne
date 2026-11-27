@@ -1,0 +1,112 @@
+[[design-import]]
+== Design Import
+
+Design Import turns a design file into a Codename One form. Point it at a Figma (`.fig`),
+Sketch (`.sketch`), Photoshop (`.psd`) or SVG file and it writes three things:
+
+* a `Form` subclass that builds the screen, split into a generated base class and a subclass
+  that's yours to edit;
+* a stylesheet with one UIID for each distinct style in the design;
+* a unit test that checks the component tree, the UIIDs and the text, and the layout at phone
+  and tablet sizes.
+
+The tool doesn't pretend the result is finished. Every guess it makes and every effect
+that CSS can't express is recorded as an issue, with the layer it applies to and how to fix it.
+
+image::img/design-import/workbench.png[The Design Import window: layers on the left, the design and the live form side by side, the inspector and the issue checklist on the right,role="text-center"]
+
+=== Running it
+
+The tool lives in `scripts/designimport`. From a checkout of Codename One:
+
+[source,bash]
+----
+cd scripts/designimport
+./design-import.sh                                # the desktop window
+./design-import.sh login.sketch out LoginForm     # headless: writes the form, CSS and test
+./design-import.sh --script ops.json              # headless: plays a list of operations
+./design-import.sh --mcp-stdio                    # an MCP server on standard input and output
+----
+
+The headless form also writes `design.png` and `preview.png` next to the sources and prints
+how well the form matches the design.
+
+=== The stages
+
+Each import runs the same stages in order, and each one can be inspected:
+
+Scope:: Picks the frame to import. A document with several frames gets the most screen-like
+one. A phone frame and a tablet frame with the same name, such as `Login / Phone` and
+`Login / Tablet`, become two variants of one form. A screen pasted into a device mockup is
+found inside the bezel and imported without it.
+Detect and classify:: Decides what each layer is: a button, a text field, a check box, a
+label, an image, a title bar. Layer names help when they mean something, but the shapes
+decide: a filled box with one centred line of text is a button whether it's called
+`Button` or `Rectangle 9`.
+Structure and layout:: Groups layers into rows and columns and picks a layout for each
+container. Figma auto layout carries over unchanged.
+Responsive:: With one frame, the form adapts by default: wide components stretch, content is
+capped at a maximum width and centred on large screens, and the content scrolls. With two
+variants, the form switches between their layouts at a width breakpoint.
+Style:: Writes the stylesheet. Colors, fonts, corner radii, borders and gradients map to CSS.
+Effects that have no CSS form, such as blend modes and inner shadows, are rendered to an
+image or replaced, and each such compromise is an issue.
+Emit:: Writes the sources. A second import rewrites the base class and the stylesheet and
+never touches your subclass. The stylesheet is added to `theme.css` with `@import`, because a
+project build compiles only `theme.css`.
+
+=== Issues
+
+An issue has a severity (`INFO`, `WARNING` or `TODO`), the stage that raised it, the layer it
+applies to and a suggested fix. In the window, the checklist groups them by stage. Clicking
+one selects its layer, and *Accept* marks it as handled.
+
+One warning deserves mention. A design that comes back as pictures, such as a flattened PSD
+or a screenshot, raises a `flattened` warning. The form would be an image of a UI, and it
+would match the design while being useless, so the tool says so instead of reporting
+a good score.
+
+=== Driving it from an LLM
+
+The same operations the window uses are MCP tools. An LLM client can open a design, read the
+tree and the issues, override a role or a layout, render the preview at a width, score it
+against the design and emit the sources:
+
+[cols="1,3"]
+|===
+|Tool |What it does
+
+|`designimport_open` |Opens a design from a path or from base64 data.
+|`designimport_frames` |Lists the frames that look like screens.
+|`designimport_options` |Reads or sets the responsive options.
+|`designimport_run` |Runs the stages, optionally for a chosen scope.
+|`designimport_tree` |Returns the classified layer tree.
+|`designimport_issues` |Returns the open issues.
+|`designimport_set` |Overrides a layer's role, layout, alignment or UIID.
+|`designimport_resolve` |Marks an issue as handled.
+|`designimport_preview` |Renders the form, and the design, at a given width.
+|`designimport_score` |Measures how well the form matches the design.
+|`designimport_emit` |Writes the sources into a project, or returns them.
+|===
+
+Run `./design-import.sh --mcp-stdio` to serve them to a client that launches its servers as
+processes. The desktop window serves them on a socket when it starts with
+`-Ddesignimport.mcp.port=PORT`.
+
+=== How well it works
+
+The examples in `scripts/designimport/examples` show the input and the output side by side
+for every case below, with the generated sources and the issues each import raised.
+
+The tool's tests rebuild the twelve GUI Builder demo forms, export each to SVG with every layer
+renamed the way design tools name layers nobody named, and import them again. Because the
+answer is known, the result can be scored: 71 of 74 components come back as the right kind of
+component. The five Sketch files in this guide are imported too, and are never used to tune
+the rules.
+
+image::img/design-import/grid-before.png[A grid of buttons as designed,role="text-center"]
+
+image::img/design-import/grid-after.png[The same grid as a running Codename One form,role="text-center"]
+
+Treat the output as a starting point. The layout is usually right; spacing is close; multi-line
+text and unusual controls often need a role override or a hand edit in your subclass.
