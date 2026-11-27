@@ -460,4 +460,27 @@ class SpreadsheetModelTest extends UITestBase {
         shows("big", "[>100]\"big\";0", Double.valueOf(500));
         shows("50", "[>100]\"big\";0", Double.valueOf(50));
     }
+
+    @FormTest
+    void aMinimumSizeShowsEmptyCellsAndWritesNone() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("Sheet1");
+        assertEquals(0, s.getRowCount());
+        s.setMinimumSize(100, 26);
+        assertEquals(100, s.getRowCount());
+        assertEquals(26, s.getColumnCount());
+        assertEquals(null, s.getValueAt(99, 25));
+        // typing into the shown range is an ordinary edit
+        s.setCellValue(3, 2, "x");
+        assertEquals("x", s.getCellValue(3, 2));
+        assertEquals(100, s.getRowCount());
+        assertEquals(4, s.getUsedRowCount());
+        assertEquals(3, s.getUsedColumnCount());
+        // the file holds the one cell, not the empty page around it
+        for (Workbook.Format f : new Workbook.Format[] {Workbook.Format.XLSX, Workbook.Format.CSV}) {
+            Sheet back = copy(book, f).getSheet(0);
+            assertEquals(4, back.getRowCount(), f.name());
+            assertEquals(3, back.getColumnCount(), f.name());
+        }
+    }
 }

@@ -27,6 +27,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Painter;
 import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.painter.PainterChain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -148,11 +149,15 @@ public abstract class Presence {
         if (f == null) {
             return;
         }
-        if (!(f.getGlassPane() instanceof Carets)) {
-            f.setGlassPane(new Carets());
+        if (carets == null) {
+            // a chain, since inverted editing paints the same glass pane
+            carets = new Carets();
+            PainterChain.installGlassPane(f, carets);
         }
         f.repaint();
     }
+
+    private Carets carets;
 
     private final class Carets implements Painter {
         @Override

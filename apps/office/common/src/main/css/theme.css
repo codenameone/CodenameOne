@@ -49,7 +49,108 @@ LiveAvatar {
     border-radius: 1mm;
 }
 
+/* The spreadsheet's formula bar: no native theme styles it, and an unstyled
+   component paints an opaque white box. */
+FormulaBar {
+    background-color: #f1f3f7;
+    padding: 1mm;
+    margin: 0;
+}
+
+FormulaBarName {
+    color: #3c4250;
+    background-color: transparent;
+    font-size: 2.5mm;
+    padding: 0.5mm 1mm 0.5mm 1mm;
+    margin: 0;
+}
+
+FormulaBarFx {
+    color: #6b7280;
+    background-color: transparent;
+    font-size: 2.5mm;
+    font-style: italic;
+    padding: 0.5mm 1mm 0.5mm 1mm;
+    margin: 0;
+}
+
+/* The slide and drawing editors' chrome. No native theme styles these UIIDs,
+   and an unstyled component paints an opaque white box, dark mode or not. The
+   canvases' background is the desk around the slide or drawing, which keeps its
+   own colours. */
+SlideView, ArtEditor, SlideViewCanvas, ArtView {
+    background-color: #e5e7eb;
+    padding: 0;
+    margin: 0;
+}
+
+SlideViewThumbnails, ArtEditorToolbar, ArtEditorPanel {
+    background-color: #f8f9fb;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+ArtEditorTool, ArtEditorAction, ArtEditorLayerButton {
+    color: #3c4250;
+    background-color: transparent;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+ArtEditorToolSelected {
+    color: #1f3a8a;
+    background-color: #dbe3f5;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+ArtEditorHeading, ArtEditorLayer, ArtEditorLayerName, ArtEditorHint, ArtEditorField {
+    color: #3c4250;
+    background-color: transparent;
+    font-size: 2.5mm;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+ArtEditorLayerSelected {
+    color: #1f3a8a;
+    background-color: #dbe3f5;
+    font-size: 2.5mm;
+    padding: 0.5mm;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
+    SlideView, ArtEditor, SlideViewCanvas, ArtView {
+        background-color: #15171b;
+    }
+
+    SlideViewThumbnails, ArtEditorToolbar, ArtEditorPanel {
+        background-color: #23262d;
+    }
+
+    ArtEditorTool, ArtEditorAction, ArtEditorLayerButton,
+    ArtEditorHeading, ArtEditorLayer, ArtEditorLayerName, ArtEditorHint, ArtEditorField {
+        color: #d5d9e2;
+    }
+
+    ArtEditorToolSelected, ArtEditorLayerSelected {
+        color: #ffffff;
+        background-color: #2c4fb8;
+    }
+
+    FormulaBar {
+        background-color: #23262d;
+    }
+
+    FormulaBarName {
+        color: #d5d9e2;
+    }
+
+    FormulaBarFx {
+        color: #9aa1ae;
+    }
+
     LiveBar {
         background-color: #23262d;
     }

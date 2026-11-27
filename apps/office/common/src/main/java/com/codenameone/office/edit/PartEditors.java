@@ -240,6 +240,8 @@ public final class PartEditors {
     }
 
     static final class SheetEditor implements PartEditor {
+        private static final int MINIMUM_ROWS = 100;
+        private static final int MINIMUM_COLUMNS = 26;
         private final Workbook workbook;
         private final Container root = new Container(new BorderLayout());
         private final DataGrid grid;
@@ -252,6 +254,8 @@ public final class PartEditors {
             // the history records only once it exists, so create it before any edit
             workbook.getHistory();
             Sheet sheet = workbook.getSheet(0);
+            // a new sheet holds no cells; show a page of empty ones to start typing in
+            sheet.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
             grid = new DataGrid(sheet);
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
             root.add(BorderLayout.CENTER, grid);

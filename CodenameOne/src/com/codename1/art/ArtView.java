@@ -28,6 +28,7 @@ import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.plaf.UIManager;
 
 import java.util.List;
 
@@ -83,6 +84,7 @@ public class ArtView extends Component implements ArtListener {
     private boolean panning;
     private double pinchStartZoom;
     private boolean showSelection = true;
+    private static final int DESK = 0x9e9e9e;
     private int selectionColor = 0x1e88e5;
 
     /// Creates a view of an empty document.
@@ -395,7 +397,8 @@ public class ArtView extends Component implements ArtListener {
         if (fitPending) {
             fit();
         }
-        g.setColor(0x9e9e9e);
+        // the desk is the theme's when it styles this UIID, dark mode included
+        g.setColor(UIManager.getInstance().isThemeStyleDefined(getUIID()) ? getStyle().getBgColor() : DESK);
         g.fillRect(getX(), getY(), w, h);
         ArtDocument d = model.getDocument();
         int dx = (int) Math.floor(panX);

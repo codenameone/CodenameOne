@@ -160,11 +160,16 @@ jobs:
       # quality script below judges.
       - name: Build the suite and run its tests
         working-directory: apps/office
-        # the second pass builds the server half, which is analysed with the backend
-        # platform's own classpath. The app's tests boot the simulator, which needs a
-        # display: with java.awt.headless the extension skips every one of them and the
-        # step stays green, so they run under xvfb and a skipped class fails the step.
+        # The app's tests boot the simulator, which needs a display: with
+        # java.awt.headless the extension skips every one of them and the step stays
+        # green. So the build (the CSS compile included) runs first with no display,
+        # where a compiler that reaches for one fails; then the tests run under xvfb,
+        # where the CSS goal finds nothing changed, and a skipped class fails the step.
+        # The last pass builds the server half, which is analysed with the backend
+        # platform's own classpath.
         run: |
+          env -u DISPLAY -u WAYLAND_DISPLAY \
+            mvn -B verify -DskipTests -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           xvfb-run -a -s "-screen 0 1280x1024x24" \
             mvn -B verify -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
           if grep -lE ' (tests="0"|skipped="[1-9])' common/target/surefire-reports/TEST-*.xml; then

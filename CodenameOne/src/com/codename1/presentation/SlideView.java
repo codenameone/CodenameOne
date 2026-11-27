@@ -33,6 +33,7 @@ import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.util.MathUtil;
 import com.codename1.wordprocessing.Block;
@@ -587,7 +588,8 @@ public class SlideView extends Container {
 
         @Override
         public void paintBackground(Graphics g) {
-            g.setColor(DESK);
+            // the desk is the theme's when it styles this UIID, dark mode included
+            g.setColor(UIManager.getInstance().isThemeStyleDefined(getUIID()) ? getStyle().getBgColor() : DESK);
             g.fillRect(getX(), getY(), getWidth(), getHeight());
         }
 

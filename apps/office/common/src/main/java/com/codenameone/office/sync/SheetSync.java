@@ -102,8 +102,9 @@ public final class SheetSync implements PartSync {
         try {
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
-                int rowCount = s.getRowCount() + 1;
-                int colCount = s.getColumnCount();
+                // the cells there are, not the empty page the grid shows
+                int rowCount = s.getUsedRowCount();
+                int colCount = s.getUsedColumnCount();
                 pad(rows(s), rowCount);
                 pad(cols(s), colCount);
                 for (int r = 0; r < rowCount; r++) {
@@ -128,8 +129,8 @@ public final class SheetSync implements PartSync {
         try {
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
-                for (int r = s.getRowCount(); r >= 0; r--) {
-                    for (int c = s.getColumnCount() - 1; c >= 0; c--) {
+                for (int r = s.getUsedRowCount() - 1; r >= 0; r--) {
+                    for (int c = s.getUsedColumnCount() - 1; c >= 0; c--) {
                         if (s.getCellFormula(r, c) != null || s.getCellValue(r, c) != null) {
                             s.setCellValue(r, c, null);
                         }

@@ -723,6 +723,9 @@ public final class Sheet extends AbstractTableModel {
         this.editable = editable;
     }
 
+    private int minimumRows;
+    private int minimumColumns;
+
     private int offset() {
         return headerRow ? 1 : 0;
     }
@@ -767,12 +770,48 @@ public final class Sheet extends AbstractTableModel {
 
     @Override
     public int getRowCount() {
-        return Math.max(0, rows.size() - offset());
+        return Math.max(0, Math.max(rows.size(), minimumRows) - offset());
     }
 
     @Override
     public int getColumnCount() {
+        return Math.max(usedColumns, minimumColumns);
+    }
+
+    /// The rows that hold or once held a cell, the header row included: the
+    /// extent a file or a copy needs, which `getRowCount` can exceed once
+    /// `setMinimumSize` asks for empty rows on screen.
+    ///
+    /// #### Returns
+    ///
+    /// the number of rows in use
+    public int getUsedRowCount() {
+        return rows.size();
+    }
+
+    /// The columns that hold or once held a cell; see `getUsedRowCount`.
+    ///
+    /// #### Returns
+    ///
+    /// the number of columns in use
+    public int getUsedColumnCount() {
         return usedColumns;
+    }
+
+    /// Shows at least this many rows and columns, empty ones included, as a
+    /// spreadsheet application does: a new sheet holds no cells, and a grid
+    /// over it would otherwise have nothing to tap. Only what the sheet reports
+    /// as its size changes; the file keeps the cells it has.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: the fewest rows to report, the header row included
+    ///
+    /// - `columns`: the fewest columns to report
+    public void setMinimumSize(int rows, int columns) {
+        minimumRows = Math.max(0, Math.min(rows, Node.MAX_ROW + 1));
+        minimumColumns = Math.max(0, Math.min(columns, Node.MAX_COL + 1));
+        fireAll();
     }
 
     /// The name of a column: the text of the header row's cell when the sheet has a header
