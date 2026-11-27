@@ -212,6 +212,10 @@ include::Bastion-Users-Guide.asciidoc[]
 
 include::Bastion-Implementors-Guide.asciidoc[]
 
+include::Office-Users-Guide.asciidoc[]
+
+include::Office-Implementors-Guide.asciidoc[]
+
 include::Pulse-Users-Guide.asciidoc[]
 
 include::Pulse-Implementors-Guide.asciidoc[]

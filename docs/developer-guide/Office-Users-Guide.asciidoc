@@ -1,0 +1,56 @@
+[[office-users-guide]]
+== Codename One Office: Documents, sheets, slides and drawings
+
+Codename One Office is an office suite written in Codename One: one app that edits word processing documents, spreadsheets, slide decks and drawings, on phones, tablets, desktops and in the browser. Several people can edit the same file at once, online or offline, and their changes merge without conflicts. Files live on the device, in Google Drive, in OneDrive, or on a server you run yourself.
+
+The suite lives in `apps/office`. This chapter is about using it. The next chapter, <<office-implementors-guide>>, is about how it's built.
+
+=== Trying it
+
+The server runs on the JVM with an in-memory database and two demo accounts, with nothing to install but a JDK 17:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/office.sh[tag=office-sh-users-1,indent=0]
+----
+
+The app then runs in the simulator from another terminal:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/office.sh[tag=office-sh-users-2,indent=0]
+----
+
+The development profile creates two accounts, `alice@office.example` and `bob@office.example`, both with the password `office-demo`. The app works without the server too: it starts on local storage, and the server is only needed for sharing and live editing.
+
+=== Files and storage
+
+The file list shows the files of the current storage. The storage menu switches between the device, Google Drive and OneDrive, and *Connect to server* adds a server by its host name. Each choice is remembered.
+
+A file holds one main part, a document, a sheet, a deck or a drawing, and any number of embedded parts. *Insert* places a sheet, a chart or a drawing inside a document or a slide, and the embedded part stays editable where it sits.
+
+=== Editing together
+
+A file on a server can be shared with other accounts as an editor or a reader. *Collaborate* in the editor's menu starts a live session, and everyone who opens the file sees the others' changes as they type. Editing works offline as well: changes are kept on the device and sent when the connection comes back, and edits made by two people at the same time are both kept. Undo reverts your own last change and leaves other people's alone.
+
+=== The assistant
+
+The assistant button opens a chat beside the open file. It can read the file and change it: rewrite a paragraph, put values into cells, add a slide. *Assistant settings* choose the model: the one the operating system provides, a model downloaded to the device, or any server that speaks the OpenAI chat API. A downloaded model works with no network at all.
+
+The same tools are available to other agents. On the desktop the app answers MCP requests, so an agent running on the same machine can open files and edit them.
+
+=== Scripts and macros
+
+*Scripts* opens a console that runs JavaScript or Python against the open file through one object, `office`:
+
+[source,javascript]
+----
+office.setCell("B2", "=SUM(A1:A10)");
+office.defineFunction("DOUBLE", function (x) { return x * 2; });
+----
+
+A function defined this way can be used in any cell formula of the sheet. *Record* turns the edits you make into a script that repeats them. Scripts saved in the console are stored inside the file. A file that carries scripts asks before running them when it opens.
+
+=== Appearance
+
+The app follows the system's light or dark setting. *Inverted editing* shows the page itself in dark colors while you edit, without changing the file: what you print or export keeps its own colors.

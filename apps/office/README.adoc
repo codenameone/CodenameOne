@@ -1,0 +1,35 @@
+= Codename One Office
+
+An office suite written in Codename One: documents, spreadsheets, slide decks
+and drawings in one app, with live collaboration that works offline, storage
+on the device, Google Drive, OneDrive or a self-hosted server, an assistant
+that runs on the device or against any OpenAI-compatible server, MCP tools,
+and JavaScript and Python scripting.
+
+* `shared` -- transfer objects and the `@RestClient` contracts
+* `common` -- the app, for every target including the browser
+* `backend` -- the self-hostable server
+
+== Running it
+
+[source,bash]
+----
+CN1_PROFILE=dev backend/server.sh run          # demo accounts alice@ / bob@office.example, password office-demo
+mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
+----
+
+== Testing it
+
+[source,bash]
+----
+mvn -Djava.awt.headless=true verify
+mvn -Dcodename1.platform=backend -pl shared,backend test -Dcn1.backend.compiledTests=true
+----
+
+The user's and implementor's guides are chapters of the developer guide,
+`docs/developer-guide/Office-Users-Guide.asciidoc` and
+`Office-Implementors-Guide.asciidoc`.
+
+== License
+
+GPL version 2 with the Classpath Exception, as the framework; see `LICENSE`.

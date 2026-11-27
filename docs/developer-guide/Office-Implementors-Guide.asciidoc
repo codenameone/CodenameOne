@@ -1,0 +1,63 @@
+[[office-implementors-guide]]
+== Codename One Office: How it's built
+
+`apps/office` is one Maven project with three modules:
+
+* `shared` holds the transfer objects and the `@RestClient` contracts, `AccountApi` and `DocumentApi`, that both sides compile against.
+* `common` is the app, for every target including the browser.
+* `backend` is the self-hostable server, a Codename One Backend.
+
+Unlike the samples, the suite is licensed like the framework itself: GPL version 2 with the class path exception.
+
+Most of what the suite does lives in the framework, so other apps can use it too. The app adds the shell, the storage providers and the glue:
+
+[cols="1,2",options="header"]
+|===
+|Package |What it provides
+|`com.codename1.collab` |The conflict-free replicated data types: `SharedText`, `SharedList` and `SharedMap` in a `CollabDocument`, with `OpCodec` for the wire and per-replica undo
+|`com.codename1.script` |JavaScript and Python interpreters with a step limit, `ScriptEngine`
+|`com.codename1.spreadsheet` |The workbook and formula engine; `WorkbookHistory` for undo, `CustomFunctions` for functions a script defines
+|`com.codename1.wordprocessing`, `presentation`, `art` |The document, deck and drawing models and editors; `EmbeddedPartElement` places another part on a slide
+|===
+
+=== The file
+
+An `OfficeFile` is a zip container holding a root part and embedded parts by id, each stored in its own format, plus `collab.log` when the file has been edited in a session and `macros/<name>.js` or `.py` for its scripts.
+
+=== Collaboration
+
+Each editor's model is mirrored into a `CollabDocument` by an adapter in the app's `sync` package (`DocSync`, `SheetSync`, `DeckSync`, `DrawingSync`). A local edit becomes operations, and a remote operation becomes a model edit. Formulas are stored relative to their own cell, so that a row inserted by one person and a formula typed by another still agree.
+
+The operation log is the source of truth once a session has started. A file is seeded into the log once; after that, opening it replays the log. With a server, the decision is made only after the server has sent its log: the owner seeds an empty log, everyone else loads, so two people opening a file that was never shared don't both seed it.
+
+The server relays operations and keeps the log, but merges nothing: the replicas converge on their own. Its WebSocket is `/ws/doc?ticket=`, where the ticket comes from `POST /api/documents/{id}/ticket` and carries the caller's role.
+
+What isn't there yet: the log is never compacted, so opening a long-edited file replays every operation; adding, removing and renaming sheets isn't mirrored; and a group in a drawing is one value, so concurrent edits inside it keep the last one.
+
+=== One set of tools for the assistant, MCP and scripts
+
+`EditorTools` defines the operations on the open file once: read and append to a document, read and write cell ranges, add a slide. The assistant's tool loop, the desktop MCP server (`MCP.addTool`) and the `office` object of scripts all call the same handlers, and every handler runs on the EDT whatever thread called it.
+
+=== Storage
+
+`StorageProvider` has four implementations: the device, Google Drive (Drive v3, limited to the files the app created), OneDrive (the app's own folder in Microsoft Graph) and the Office server. Client ids for Google and Microsoft come from the server's `/.well-known/cn1-office` when one is connected, and otherwise from the app's properties.
+
+=== Running and testing
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/office.sh[tag=office-sh-impl-1,indent=0]
+----
+
+`.github/workflows/office.yml` runs both on a pull request that changes `apps/office`, and nightly. The static analysis gates (SpotBugs, PMD and the style checker) are held at zero findings over all three modules.
+
+=== Hosting the server
+
+The server also compiles to a native binary (`server.sh build --native`). The container image runs it on the JVM and serves the browser build of the app at its own address:
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/office.sh[tag=office-sh-impl-2,indent=0]
+----
+
+A deployment reads its database and secrets from the environment; `backend/application.properties` lists them. Accounts are local to the server. Signing in through an organization's identity provider isn't supported yet: setting `office.oidc.issuer` stops the server at start-up rather than ignoring it.

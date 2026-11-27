@@ -1,0 +1,182 @@
+name: Codename One Office
+
+# apps/office is one Maven project holding the office suite and its server: a
+# `shared` module of transfer objects and @RestClient contracts, the Codename One
+# client in `common`, and the self-hostable Codename One Backend in `backend`.
+#
+#   backend  the server's tests (accounts, sharing and access, the live relay), on
+#            the JVM and compiled by ParparVM
+#   app      the suite's own tests (file container, collaboration convergence,
+#            storage providers, assistant tools, scripting), then SpotBugs, PMD
+#            and Checkstyle over all three modules, which must report nothing
+#
+# The suite's core APIs (collab, script, spreadsheet, wordprocessing,
+# presentation, art) are tested by core-unittests in pr.yml; this workflow covers
+# what the application adds on top.
+
+on:
+  # Nightly at 00:11 UTC on master (nightly-watchdog.yml opens an issue when it
+  # fails), and on a pull request only when this workflow's own tree changes.
+  # Core changes reach it through the nightly.
+  pull_request:
+    paths:
+      - 'apps/office/**'
+      # The app kit's server classes are the backend's own.
+      - 'maven/cn1-app-kit/**'
+      - '.github/workflows/office.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '11 0 * * *'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  golden-plan:
+    uses: ./.github/workflows/golden-plan.yml
+    permissions:
+      contents: read
+
+  backend:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    name: Server tests (JVM and compiled)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Install native build tools
+        run: |
+          bash scripts/ci/apt-get-update.sh
+          sudo apt-get install -y clang zlib1g-dev libcurl4-openssl-dev libssl-dev libnghttp2-dev
+      - name: Set up JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+          cache: 'maven'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 8 Path
+        run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 17 Path
+        run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Install the framework, the backend runtime and the plugin
+        working-directory: maven
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -B -pl core,backend,backend-test,codenameone-maven-plugin,cn1-app-kit/backend \
+            -am install -DskipTests -Plocal-dev-javase \
+            -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
+            -Dmaven.javadoc.skip=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_8_HOME }}
+          RETRY_ONLY_MATCHING: transient
+      - name: Run the server tests on the JVM and compiled
+        working-directory: apps/office
+        run: |
+          mvn -B -Dcodename1.platform=backend -pl shared,backend test \
+            -Dcn1.backend.compiledTests=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
+          JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      # A goal that skipped leaves the job green, so the reports are what prove
+      # that both runners ran.
+      - name: Check that both runners reported
+        working-directory: apps/office/backend/target/surefire-reports
+        run: |
+          jvm=$(find . -maxdepth 1 -name 'TEST-*.xml' ! -name '*-compiled.xml' | wc -l)
+          compiled=$(find . -maxdepth 1 -name 'TEST-*-compiled.xml' | wc -l)
+          echo "JVM reports: $jvm, compiled reports: $compiled"
+          if [ "$jvm" -eq 0 ] || [ "$compiled" -eq 0 ]; then
+            echo "::error::a runner produced no test reports"
+            exit 1
+          fi
+      - name: Upload the test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: office-backend-tests
+          path: apps/office/backend/target/surefire-reports
+
+  app:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    name: App tests and static analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Set up JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+          cache: 'maven'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 8 Path
+        run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 17 Path
+        run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Install Codename One artifacts
+        working-directory: maven
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -B \
+            -pl core,javase,css-compiler,codenameone-maven-plugin,backend,backend-test,cn1-app-kit/backend,cn1-app-kit/common,cn1-app-kit/lib \
+            -am install -DskipTests -Plocal-dev-javase \
+            -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
+            -Dmaven.javadoc.skip=true \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_8_HOME }}
+          RETRY_ONLY_MATCHING: transient
+      # verify runs the tests, the bytecode compliance check against the device
+      # runtime, SpotBugs and Checkstyle; PMD only writes its report, which the
+      # quality script below judges.
+      - name: Build the suite and run its tests
+        working-directory: apps/office
+        # the second pass builds the server half, which is analysed with the backend
+        # platform's own classpath
+        run: |
+          mvn -B -Djava.awt.headless=true verify -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+          mvn -B -Dcodename1.platform=backend -pl shared,backend -am verify \
+            -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
+      - name: Hold SpotBugs, PMD and Checkstyle at zero
+        env:
+          QUALITY_REPORT_TARGET_DIRS: apps/office/common/target:apps/office/shared/target:apps/office/backend/target
+          QUALITY_REPORT_REQUIRED_SPOTBUGS: common:shared:backend
+          QUALITY_REPORT_REQUIRED_PMD: common:shared:backend
+        run: python3 .github/scripts/generate-quality-report.py
+      - name: Upload the test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: office-app-tests
+          path: apps/office/*/target/surefire-reports
