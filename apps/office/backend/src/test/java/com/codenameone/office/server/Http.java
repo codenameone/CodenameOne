@@ -68,7 +68,7 @@ final class Http {
         return mvc.perform(request).andReturn().getResponse().getContentAsString();
     }
 
-    private static MockRequestBuilder form(String path, String... pairs) {
+    static MockRequestBuilder form(String path, String... pairs) {
         StringBuilder body = new StringBuilder();
         for (int i = 0; i < pairs.length; i += 2) {
             if (body.length() > 0) {

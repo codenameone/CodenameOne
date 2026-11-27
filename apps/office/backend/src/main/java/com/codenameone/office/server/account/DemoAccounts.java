@@ -35,7 +35,8 @@ import java.io.IOException;
 /// A development profile (dev, test, local) gets two demonstration accounts and
 /// one document the first shares with the second as an editor. Any other
 /// profile gets nothing but the first admin, when `office.admin.email` and
-/// `office.admin.password` are set.
+/// `office.admin.password` are set. The admin, and Alice in development, hold
+/// [Accounts#ADMIN], which is what may invite people.
 @Component
 public class DemoAccounts {
     public static final String ALICE = "alice@office.example";
@@ -63,9 +64,8 @@ public class DemoAccounts {
     public void seed() throws IOException {
         if (!config.isDevelopmentProfile()) {
             String admin = Accounts.email(adminEmail);
-            if (admin.length() > 0 && adminPassword.length() >= Accounts.MIN_PASSWORD
-                    && !accounts.exists(admin)) {
-                accounts.create(admin, adminPassword);
+            if (admin.length() > 0 && adminPassword.length() >= Accounts.MIN_PASSWORD) {
+                accounts.createAdmin(admin, adminPassword);
             }
             return;
         }
@@ -73,7 +73,7 @@ public class DemoAccounts {
         if (accounts.exists(ALICE)) {
             return;
         }
-        accounts.create(ALICE, PASSWORD);
+        accounts.createAdmin(ALICE, PASSWORD);
         accounts.create(BOB, PASSWORD);
         String id = documents.create(ALICE, SAMPLE_TITLE, "").id();
         documents.share(ALICE, id, BOB, Documents.EDITOR);

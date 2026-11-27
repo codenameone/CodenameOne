@@ -1,0 +1,207 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.backend.security.AuthenticationFailureHandler;
+import com.codename1.backend.security.GrantedAuthority;
+import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
+import com.codename1.backend.security.oauth2.client.DefaultOAuth2User;
+import com.codename1.backend.security.oauth2.client.DefaultOAuth2UserService;
+import com.codename1.backend.security.oauth2.client.DefaultOidcUser;
+import com.codename1.backend.security.oauth2.client.OAuth2User;
+import com.codename1.backend.security.oauth2.client.OAuth2UserRequest;
+import com.codename1.backend.security.oauth2.client.OAuth2UserService;
+import com.codename1.backend.security.oauth2.client.OidcUser;
+import com.codename1.backend.security.oauth2.client.OidcUserRequest;
+import com.codename1.backend.security.oauth2.client.OidcUserService;
+import com.codename1.backend.security.oauth2.core.OAuth2AuthenticationException;
+import com.codename1.backend.security.oauth2.core.OAuth2Error;
+import com.codename1.backend.security.saml2.Saml2AuthenticatedPrincipal;
+import com.codename1.backend.security.saml2.Saml2Authentication;
+import com.codename1.backend.security.saml2.Saml2AuthenticationConverter;
+import com.codename1.backend.security.saml2.Saml2AuthenticationException;
+import com.codenameone.office.server.account.FederatedAccounts;
+import com.codenameone.office.server.account.FederatedRefusal;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/// Ties the runtime's OAuth 2 / OpenID Connect and SAML sign-ins to
+/// [FederatedAccounts], so that whoever a provider signs in ends up in an
+/// ordinary session of a local account -- the one `/oauth2/authorize` then
+/// issues this server's own tokens for.
+///
+/// Whether an address is one the provider vouches for: OpenID Connect's
+/// `email_verified`, or Microsoft Entra ID's optional `xms_edov` claim. A
+/// registration named in `office.federation.trusted-email` is taken at its
+/// word without either -- right for a corporate directory that is the
+/// authority for its own domains, wrong for a public provider. A SAML
+/// assertion is always taken at its word: the operator configured the
+/// identity provider and its signing certificate by hand.
+final class FederatedSignIn {
+    private static final String NAMEID_TRANSIENT =
+            "urn:oasis:names:tc:SAML:2.0:nameid-format:transient";
+    private static final String NAMEID_EMAIL =
+            "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress";
+    private static final String[] SAML_EMAIL = {"email", "mail", "Email", "emailaddress",
+        "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress",
+        "urn:oid:0.9.2342.19200300.100.1.3"};
+
+    private final FederatedAccounts accounts;
+    private final JdbcUserDetailsManager users;
+    private final Set<String> trustedEmail = new HashSet<String>();
+    private final OidcUserService oidcDelegate = new OidcUserService();
+    private final DefaultOAuth2UserService oauth2Delegate = new DefaultOAuth2UserService();
+
+    FederatedSignIn(FederatedAccounts accounts, JdbcUserDetailsManager users,
+            String trustedEmailRegistrations) {
+        this.accounts = accounts;
+        this.users = users;
+        for (String id : trustedEmailRegistrations.split(",")) {
+            String trimmed = id.trim();
+            if (trimmed.length() > 0) {
+                trustedEmail.add(trimmed);
+            }
+        }
+    }
+
+    private List<GrantedAuthority> authorities(String username) {
+        return new ArrayList<GrantedAuthority>(users.loadUserByUsername(username)
+                .getAuthorities());
+    }
+
+    static boolean isTrue(Object value) {
+        return Boolean.TRUE.equals(value) || "true".equals(value);
+    }
+
+    private boolean vouched(String registrationId, Map<String, Object> claims) {
+        return trustedEmail.contains(registrationId) || isTrue(claims.get("email_verified"))
+                || isTrue(claims.get("xms_edov"));
+    }
+
+    private static String text(Object value) {
+        return value instanceof String ? (String) value : null;
+    }
+
+    private String local(String registrationId, String subject, Map<String, Object> claims) {
+        try {
+            return accounts.localAccount(registrationId, subject, text(claims.get("email")),
+                    vouched(registrationId, claims));
+        } catch (FederatedRefusal refused) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(refused.code(),
+                    refused.getMessage(), null), refused.getMessage(), refused);
+        } catch (IOException err) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("server_error"),
+                    "The account could not be read", err);
+        }
+    }
+
+    /// For a provider without OpenID Connect.
+    OAuth2UserService<OAuth2UserRequest, OAuth2User> oauth2() {
+        return request -> {
+            OAuth2User remote = oauth2Delegate.loadUser(request);
+            String username = local(request.getClientRegistration().getRegistrationId(),
+                    remote.getName(), remote.getAttributes());
+            return new DefaultOAuth2User(username, authorities(username), remote.getAttributes());
+        };
+    }
+
+    /// For an OpenID Connect provider.
+    OAuth2UserService<OidcUserRequest, OidcUser> oidc() {
+        return request -> {
+            OidcUser remote = oidcDelegate.loadUser(request);
+            String username = local(request.getClientRegistration().getRegistrationId(),
+                    remote.getSubject(), remote.getClaims());
+            return new DefaultOidcUser(username, authorities(username), remote.getIdToken(),
+                    remote.getClaims());
+        };
+    }
+
+    /// For SAML: the principal is renamed after the local account, which is
+    /// the name the session, the tokens and the API then see.
+    Saml2AuthenticationConverter saml() {
+        return principal -> {
+            if (NAMEID_TRANSIENT.equals(principal.getNameIdFormat())) {
+                throw new Saml2AuthenticationException(FederatedAccounts.EMAIL_NOT_VERIFIED,
+                        "The identity provider sends a different NameID every time; configure "
+                        + "it to send a persistent one or the e-mail address.");
+            }
+            String email = null;
+            for (String name : SAML_EMAIL) {
+                email = principal.getFirstAttribute(name);
+                if (email != null) {
+                    break;
+                }
+            }
+            if (email == null && NAMEID_EMAIL.equals(principal.getNameIdFormat())) {
+                email = principal.getName();
+            }
+            String username;
+            try {
+                username = accounts.localAccount(principal.getRelyingPartyRegistrationId(),
+                        principal.getName(), email, true);
+            } catch (FederatedRefusal refused) {
+                throw new Saml2AuthenticationException(refused.code(), refused.getMessage(),
+                        refused);
+            } catch (IOException err) {
+                throw new Saml2AuthenticationException("server_error",
+                        "The account could not be read", err);
+            }
+            Saml2AuthenticatedPrincipal renamed = new Saml2AuthenticatedPrincipal(username,
+                    principal.getNameIdFormat(), principal.getAttributes(),
+                    principal.getSessionIndexes(), principal.getRelyingPartyRegistrationId(),
+                    principal.getNameQualifier(), principal.getSpNameQualifier());
+            return new Saml2Authentication(renamed, authorities(username));
+        };
+    }
+
+    /// The page a refused sign-in ends on. Only this server's own refusals
+    /// say why; anything else the provider or the runtime refused is
+    /// answered with a general line, as the runtime's own page does.
+    static AuthenticationFailureHandler refusalPage() {
+        return (request, refused) -> {
+            String message = null;
+            if (refused instanceof OAuth2AuthenticationException) {
+                OAuth2Error error = ((OAuth2AuthenticationException) refused).getError();
+                if (error != null && error.getErrorCode() != null
+                        && error.getErrorCode().startsWith("office_")) {
+                    message = error.getDescription();
+                }
+            } else if (refused instanceof Saml2AuthenticationException) {
+                String code = ((Saml2AuthenticationException) refused).getErrorCode();
+                if (code != null && code.startsWith("office_")) {
+                    message = refused.getMessage();
+                }
+            }
+            if (message == null) {
+                message = "The sign-in did not complete. Try again, or ask your administrator.";
+            }
+            return Pages.page(403, "Cannot sign you in", "<p role=\"alert\">"
+                    + Pages.escape(message) + "</p>\n<p><a href=\"/login\">Back to sign in</a></p>\n");
+        };
+    }
+}

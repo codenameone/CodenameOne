@@ -23,8 +23,10 @@
 package com.codenameone.office.server.account;
 
 import com.codename1.appkit.server.Caller;
+import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.office.api.AccountApiServer;
+import com.codenameone.office.api.InviteDto;
 import com.codenameone.office.api.RegisterDto;
 import com.codenameone.office.api.UserDto;
 
@@ -32,9 +34,22 @@ import com.codenameone.office.api.UserDto;
 @Component
 public class AccountEndpoint implements AccountApiServer {
     private final Accounts accounts;
+    private final Invites invites;
 
-    public AccountEndpoint(Accounts accounts) {
+    public AccountEndpoint(Accounts accounts, Invites invites) {
         this.accounts = accounts;
+        this.invites = invites;
+    }
+
+    /// Admins only; the role is read from the account on every request, so
+    /// one withdrawn takes effect at once.
+    @Override
+    public InviteDto invite(InviteDto request) throws Exception {
+        String admin = Caller.name();
+        if (!Caller.hasRole(Accounts.ADMIN)) {
+            throw new ResponseStatusException(403, "Only an administrator can invite people");
+        }
+        return invites.invite(admin, request == null ? null : request.email());
     }
 
     @Override

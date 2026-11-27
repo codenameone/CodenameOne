@@ -37,6 +37,11 @@ public interface AccountApi {
     @POST("/api/account/register")
     void register(@Body RegisterDto request, OnComplete<Response<UserDto>> callback);
 
+    /// Invites an address to open an account, for a server whose
+    /// `office.registration` is `invite`. Admins only: 403 for anybody else.
+    @POST("/api/account/invites")
+    void invite(@Body InviteDto request, OnComplete<Response<InviteDto>> callback);
+
     @GET("/api/me")
     void me(OnComplete<Response<UserDto>> callback);
 }

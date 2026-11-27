@@ -26,43 +26,59 @@ import com.codename1.appkit.server.Grants;
 import com.codename1.appkit.server.security.AccountSecurity;
 import com.codename1.backend.Config;
 import com.codename1.backend.DataSource;
+import com.codename1.backend.HttpServer;
 import com.codename1.backend.annotations.Bean;
 import com.codename1.backend.annotations.Configuration;
 import com.codename1.backend.annotations.Order;
 import com.codename1.backend.annotations.Value;
 import com.codename1.backend.security.AntPathRequestMatcher;
 import com.codename1.backend.security.HttpSecurity;
+import com.codename1.backend.security.HttpStatusReturningLogoutSuccessHandler;
+import com.codename1.backend.security.LogoutFilter;
+import com.codename1.backend.security.SecurityFilter;
 import com.codename1.backend.security.SecurityFilterChain;
 import com.codename1.backend.security.SessionCreationPolicy;
 import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
 import com.codename1.backend.security.crypto.JwkSource;
 import com.codename1.backend.security.crypto.PasswordEncoder;
+import com.codename1.backend.security.oauth2.client.ClientRegistrations;
+import com.codename1.backend.security.oauth2.client.FederatedIdentityRepository;
+import com.codename1.backend.security.oauth2.client.JdbcFederatedIdentityRepository;
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerSettings;
 import com.codename1.backend.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import com.codename1.backend.security.oauth2.server.authorization.RegisteredClientRepository;
 import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
 import com.codename1.backend.security.ratelimit.RateLimitKeys;
+import com.codename1.backend.security.saml2.RelyingPartyRegistrations;
+import com.codenameone.office.server.account.FederatedAccounts;
 
 import java.io.IOException;
 
 /// Who may call what.
 ///
-/// The server is its own authorization server: the app signs a user in with an
-/// e-mail address and a password through the authorization-code flow with PKCE
-/// (`/login`, `/oauth2/authorize`, `/oauth2/token`, all the app-kit's) and gets
-/// an access token. Everything under `/api` takes that token as a bearer token,
-/// keeps no session, and answers for the caller's own account and documents.
-/// Opening an account is the one `/api` call a stranger may make.
+/// The server is its own authorization server: the app signs a user in through
+/// the authorization-code flow with PKCE (`/login`, `/oauth2/authorize`,
+/// `/oauth2/token`, all the app-kit's) and gets an access token. Everything
+/// under `/api` takes that token as a bearer token, keeps no session, and
+/// answers for the caller's own account and documents. Opening an account is
+/// the one `/api` call a stranger may make, and the [Pages] the one page.
 ///
-/// Signing in through an organization's own identity provider
-/// (`office.oidc.issuer`, `office.oidc.client`) is reserved: the app-kit has no
-/// client for an external OpenID Connect issuer yet, and this server does not
-/// carry one of its own. Setting the property refuses to start rather than
-/// quietly signing people in some other way; see [#api].
+/// Signing in may also go through an organization's identity provider: any
+/// `cn1.security.oauth2.client.registration.<id>.*` setting turns on OpenID
+/// Connect / OAuth 2 sign-in, any
+/// `cn1.security.saml2.relyingparty.registration.<id>.*` setting SAML, and
+/// `/login` then offers a link per provider. Either ends in the same session a
+/// password does, as the local account [FederatedAccounts] says it is, so
+/// `/oauth2/authorize` goes on to issue this server's own tokens.
 @Configuration
 public class SecurityConfig {
     public static final String CLIENT_ID = "office-app";
     public static final String AUDIENCE = "urn:cn1office:api";
-    public static final String OIDC_ISSUER_KEY = "office.oidc.issuer";
+    /// Where SAML sign-ins start, answer and publish this server's metadata:
+    /// under `/login`, the prefix the sign-in chain already claims.
+    public static final String SAML_AUTHENTICATE = "/login/saml2/authenticate";
+    public static final String SAML_SSO = "/login/saml2/sso";
+    public static final String SAML_METADATA = "/login/saml2/metadata";
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -72,6 +88,13 @@ public class SecurityConfig {
     @Bean
     public JdbcUserDetailsManager users(DataSource db) {
         return AccountSecurity.users(db);
+    }
+
+    /// The links between a provider's users and the accounts here, in the
+    /// runtime's `cn1_federated_identity` table.
+    @Bean
+    public FederatedIdentityRepository identities(DataSource db) {
+        return new JdbcFederatedIdentityRepository(db);
     }
 
     @Bean
@@ -96,13 +119,14 @@ public class SecurityConfig {
         return AccountSecurity.signingKeys(config);
     }
 
-    /// `/.well-known/cn1-office`, for anyone. It sits under the prefix the
-    /// sign-in chain claims for the authorization server's own discovery
-    /// documents, so it needs a chain of its own ahead of that one.
+    /// `/.well-known/cn1-office` and `/register`, for anyone. The first sits
+    /// under the prefix the sign-in chain claims for the authorization
+    /// server's own discovery documents, so it needs a chain of its own ahead
+    /// of that one.
     @Bean
     @Order(0)
     public SecurityFilterChain discovery(HttpSecurity http) throws IOException {
-        http.securityMatcher(WellKnown.PATH)
+        http.securityMatcher(WellKnown.PATH, Pages.REGISTER)
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
@@ -111,29 +135,77 @@ public class SecurityConfig {
 
     /// Signing in: ten tries a minute from one address unless
     /// `office.signin.per-minute` says otherwise (the test profile raises it).
+    ///
+    /// This is [AccountSecurity#signIn] written out, because the kit's
+    /// builds the chain itself and leaves no place to add a provider. Keep the
+    /// two in step. What differs: the provider sign-ins, and the same-origin
+    /// check lets through the one request that comes from another site by
+    /// design -- a SAML identity provider posting its answer to
+    /// [#SAML_SSO], which is held to the provider's signature instead.
     @Bean
     @Order(1)
-    public SecurityFilterChain signIn(HttpSecurity http,
+    public SecurityFilterChain signIn(HttpSecurity http, Config config,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
-            @Value("${office.signin.per-minute:10}") int signInsPerMinute) throws IOException {
-        return AccountSecurity.signIn(http, issuer, signInsPerMinute, AUDIENCE);
+            @Value("${office.signin.per-minute:10}") int signInsPerMinute,
+            @Value("${office.federation.trusted-email:}") String trustedEmail,
+            FederatedAccounts federated, JdbcUserDetailsManager users) throws IOException {
+        http.securityMatcher("/oauth2/**", "/.well-known/**", "/userinfo", "/login", "/login/**",
+                        "/logout")
+                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                // No CSRF token, for the reasons AccountSecurity#signIn gives:
+                // SameSite=Lax session cookies and the same-origin check stand in.
+                .csrf(csrf -> csrf.disable())
+                .addFilterBefore(sameOriginExceptSaml(issuer), LogoutFilter.class)
+                .logout(logout -> logout
+                        .logoutRequestMatcher(AntPathRequestMatcher.antMatcher("POST", "/logout"))
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(204)))
+                .formLogin(form -> form
+                        .successHandler((request, authentication) -> new HttpServer.Response(200,
+                                "application/json", "{\"signedIn\":true}".getBytes("UTF-8"))
+                                .header("Cache-Control", "no-store"))
+                        .failureHandler((request, refused) -> new HttpServer.Response(401,
+                                "application/json", "{\"signedIn\":false}".getBytes("UTF-8"))
+                                .header("Cache-Control", "no-store")))
+                .rateLimit("/login", RateLimitKeys.clientAddress(),
+                        new InMemoryRateLimiter(signInsPerMinute, 60))
+                .authorizationServer(server -> server
+                        .settings(AuthorizationServerSettings.builder()
+                                .defaultAudience(AUDIENCE).build()));
+        FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
+        if (!ClientRegistrations.fromConfig(config).isEmpty()) {
+            http.oauth2Login(oauth2 -> oauth2
+                    .userService(providers.oauth2())
+                    .oidcUserService(providers.oidc())
+                    .failureHandler(FederatedSignIn.refusalPage()));
+        }
+        if (!RelyingPartyRegistrations.fromConfig(config).isEmpty()) {
+            http.saml2Login(saml -> saml
+                    .authenticationRequestBaseUri(SAML_AUTHENTICATE)
+                    .loginProcessingBaseUri(SAML_SSO)
+                    .metadataBaseUri(SAML_METADATA)
+                    .authenticationConverter(providers.saml())
+                    .failureHandler(FederatedSignIn.refusalPage()));
+        }
+        return http.build();
+    }
+
+    private static SecurityFilter sameOriginExceptSaml(String issuer) {
+        final SecurityFilter sameOrigin = AccountSecurity.sameOrigin(issuer);
+        return (request, chain) -> {
+            // The target is the path with any query; the prefix test reads both alike.
+            String path = request.getTarget();
+            if (path != null && path.startsWith(SAML_SSO + "/")) {
+                return chain.doFilter(request);
+            }
+            return sameOrigin.doFilter(request, chain);
+        };
     }
 
     @Bean
     @Order(2)
     public SecurityFilterChain api(HttpSecurity http, JwkSource signingKeys,
             @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
-            @Value("${" + OIDC_ISSUER_KEY + ":}") String oidcIssuer,
             JdbcUserDetailsManager users) throws IOException {
-        // The hook for an external identity provider. When the app-kit grows an
-        // OpenID Connect client, this is where its filter goes, ahead of the
-        // bearer tokens below, and the accounts it signs in are created on first
-        // sign-in. Until then a deployment that asks for it is told so.
-        if (oidcIssuer.length() > 0) {
-            throw new IllegalStateException(OIDC_ISSUER_KEY + " is set, but signing in through an "
-                    + "external OpenID Connect issuer is not supported yet; unset it to use "
-                    + "this server's own accounts");
-        }
         http.securityMatcher("/api/**")
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

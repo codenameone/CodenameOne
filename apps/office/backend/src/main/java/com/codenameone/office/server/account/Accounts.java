@@ -22,11 +22,15 @@
  */
 package com.codenameone.office.server.account;
 
+import com.codename1.backend.Base64Url;
+import com.codename1.backend.Crypto;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
+import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.core.userdetails.User;
+import com.codename1.backend.security.core.userdetails.UserDetails;
 import com.codename1.backend.security.crypto.PasswordEncoder;
 import com.codenameone.office.api.RegisterDto;
 import com.codenameone.office.api.UserDto;
@@ -35,30 +39,40 @@ import java.io.IOException;
 
 /// Local accounts. The user name is the e-mail address, folded to lower case by
 /// hand (ASCII only, so the fold does not depend on the server's locale).
+///
+/// Opening one, by a password here or through an identity provider, is the
+/// [RegistrationPolicy]'s to allow.
 @Component
 public class Accounts {
     /// The one role every account has.
     public static final String ROLE = "USER";
+    /// What the first admin (`office.admin.email`) holds besides: inviting.
+    public static final String ADMIN = "ADMIN";
     static final int MIN_PASSWORD = 8;
     static final int MAX_EMAIL = 190;
 
     private final JdbcUserDetailsManager users;
     private final PasswordEncoder encoder;
+    private final RegistrationPolicy policy;
+    private final Invites invites;
 
-    public Accounts(JdbcUserDetailsManager users, PasswordEncoder encoder) {
+    public Accounts(JdbcUserDetailsManager users, PasswordEncoder encoder,
+            RegistrationPolicy policy, Invites invites) {
         this.users = users;
         this.encoder = encoder;
+        this.policy = policy;
+        this.invites = invites;
     }
 
     /// Opens an account. 400 for an address or a password that will not do,
-    /// 409 for an address that already has one.
+    /// 403 when the registration policy does not allow it, 409 for an address
+    /// that already has one.
     public UserDto register(RegisterDto request) throws IOException {
         if (request == null) {
             throw new ResponseStatusException(400, "Say which e-mail and password to use");
         }
         String username = email(request.email());
-        if (username.length() < 3 || username.length() > MAX_EMAIL || username.indexOf('@') < 1
-                || username.indexOf(' ') >= 0) {
+        if (!looksLikeEmail(username)) {
             throw new ResponseStatusException(400, "That is not an e-mail address");
         }
         String password = request.password();
@@ -69,8 +83,46 @@ public class Accounts {
         if (users.userExists(username)) {
             throw new ResponseStatusException(409, "That e-mail already has an account");
         }
+        policy.check(username, invites.waiting(username));
         create(username, password);
+        invites.used(username);
         return new UserDto(username);
+    }
+
+    /// Opens an account for somebody an identity provider signed in, with a
+    /// password nobody knows: they sign in through the provider. The caller
+    /// has checked the policy and that the name is free.
+    @Transactional(rollbackFor = IOException.class)
+    public void createFederated(String username) throws IOException {
+        String unknowable = Base64Url.encode(Crypto.randomBytes(32));
+        users.createUser(User.withUsername(username).password(encoder.encode(unknowable))
+                .roles(ROLE).build());
+        invites.used(username);
+    }
+
+    /// Creates the first admin, or makes the account of that name one.
+    @Transactional(rollbackFor = IOException.class)
+    public void createAdmin(String username, String password) throws IOException {
+        if (!users.userExists(username)) {
+            users.createUser(User.withUsername(username).password(encoder.encode(password))
+                    .roles(ROLE, ADMIN).build());
+            return;
+        }
+        UserDetails existing = users.loadUserByUsername(username);
+        for (GrantedAuthority held : existing.getAuthorities()) {
+            if (("ROLE_" + ADMIN).equals(held.getAuthority())) {
+                return;
+            }
+        }
+        users.updateUser(User.withUsername(username).password(existing.getPassword())
+                .roles(ROLE, ADMIN).build());
+    }
+
+    /// Whether a folded address has the shape of one.
+    static boolean looksLikeEmail(String username) {
+        return username.length() >= 3 && username.length() <= MAX_EMAIL
+                && username.indexOf('@') >= 1 && username.indexOf('@') < username.length() - 1
+                && username.indexOf(' ') < 0;
     }
 
     /// Creates the sign-in; the caller has checked the name is free.
