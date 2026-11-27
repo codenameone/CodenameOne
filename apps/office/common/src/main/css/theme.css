@@ -23,3 +23,38 @@
 #Constants {
     includeNativeBool: true;
 }
+
+/* The bar over a shared document: who else is in it, and whether every edit
+   reached the server. */
+LiveBar {
+    background-color: #f1f3f7;
+    padding: 1mm 2mm 1mm 2mm;
+    margin: 0;
+}
+
+LiveStatus {
+    color: #3c4250;
+    background-color: transparent;
+    font-size: 2.5mm;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+LiveAvatar {
+    color: #ffffff;
+    font-size: 2.5mm;
+    text-align: center;
+    padding: 0.5mm 1mm 0.5mm 1mm;
+    margin: 0 0 0 1mm;
+    border-radius: 1mm;
+}
+
+@media (prefers-color-scheme: dark) {
+    LiveBar {
+        background-color: #23262d;
+    }
+
+    LiveStatus {
+        color: #d5d9e2;
+    }
+}

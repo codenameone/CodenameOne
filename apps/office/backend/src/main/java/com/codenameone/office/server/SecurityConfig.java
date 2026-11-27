@@ -26,16 +26,13 @@ import com.codename1.appkit.server.Grants;
 import com.codename1.appkit.server.security.AccountSecurity;
 import com.codename1.backend.Config;
 import com.codename1.backend.DataSource;
-import com.codename1.backend.HttpServer;
 import com.codename1.backend.annotations.Bean;
 import com.codename1.backend.annotations.Configuration;
 import com.codename1.backend.annotations.Order;
 import com.codename1.backend.annotations.Value;
 import com.codename1.backend.security.AntPathRequestMatcher;
 import com.codename1.backend.security.HttpSecurity;
-import com.codename1.backend.security.HttpStatusReturningLogoutSuccessHandler;
 import com.codename1.backend.security.LogoutFilter;
-import com.codename1.backend.security.SecurityFilter;
 import com.codename1.backend.security.SecurityFilterChain;
 import com.codename1.backend.security.SessionCreationPolicy;
 import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
@@ -44,7 +41,6 @@ import com.codename1.backend.security.crypto.PasswordEncoder;
 import com.codename1.backend.security.oauth2.client.ClientRegistrations;
 import com.codename1.backend.security.oauth2.client.FederatedIdentityRepository;
 import com.codename1.backend.security.oauth2.client.JdbcFederatedIdentityRepository;
-import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerSettings;
 import com.codename1.backend.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import com.codename1.backend.security.oauth2.server.authorization.RegisteredClientRepository;
 import com.codename1.backend.security.ratelimit.InMemoryRateLimiter;
@@ -133,15 +129,17 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /// Signing in: ten tries a minute from one address unless
-    /// `office.signin.per-minute` says otherwise (the test profile raises it).
+    /// Signing in: the kit's chain ([AccountSecurity#signInChain]), ten tries
+    /// a minute from one address unless `office.signin.per-minute` says
+    /// otherwise (the test profile raises it), with the providers added.
     ///
-    /// This is [AccountSecurity#signIn] written out, because the kit's
-    /// builds the chain itself and leaves no place to add a provider. Keep the
-    /// two in step. What differs: the provider sign-ins, and the same-origin
-    /// check lets through the one request that comes from another site by
-    /// design -- a SAML identity provider posting its answer to
-    /// [#SAML_SSO], which is held to the provider's signature instead.
+    /// The kit already lets through the one request that comes from another
+    /// site by design -- a SAML identity provider posting its answer to
+    /// [#SAML_SSO] -- and answers a browser at the sign-in page with
+    /// redirects. What this server adds: the provider sign-ins, linking one to
+    /// an existing password account ([FederatedSignIn#refusalPage]), and
+    /// bringing a SAML sign-in back to the app's authorization request
+    /// ([SamlReturn]).
     @Bean
     @Order(1)
     public SecurityFilterChain signIn(HttpSecurity http, Config config,
@@ -149,56 +147,26 @@ public class SecurityConfig {
             @Value("${office.signin.per-minute:10}") int signInsPerMinute,
             @Value("${office.federation.trusted-email:}") String trustedEmail,
             FederatedAccounts federated, JdbcUserDetailsManager users) throws IOException {
-        http.securityMatcher("/oauth2/**", "/.well-known/**", "/userinfo", "/login", "/login/**",
-                        "/logout")
-                .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-                // No CSRF token, for the reasons AccountSecurity#signIn gives:
-                // SameSite=Lax session cookies and the same-origin check stand in.
-                .csrf(csrf -> csrf.disable())
-                .addFilterBefore(sameOriginExceptSaml(issuer), LogoutFilter.class)
-                .logout(logout -> logout
-                        .logoutRequestMatcher(AntPathRequestMatcher.antMatcher("POST", "/logout"))
-                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(204)))
-                .formLogin(form -> form
-                        .successHandler((request, authentication) -> new HttpServer.Response(200,
-                                "application/json", "{\"signedIn\":true}".getBytes("UTF-8"))
-                                .header("Cache-Control", "no-store"))
-                        .failureHandler((request, refused) -> new HttpServer.Response(401,
-                                "application/json", "{\"signedIn\":false}".getBytes("UTF-8"))
-                                .header("Cache-Control", "no-store")))
-                .rateLimit("/login", RateLimitKeys.clientAddress(),
-                        new InMemoryRateLimiter(signInsPerMinute, 60))
-                .authorizationServer(server -> server
-                        .settings(AuthorizationServerSettings.builder()
-                                .defaultAudience(AUDIENCE).build()));
-        FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
+        final FederatedSignIn providers = new FederatedSignIn(federated, users, trustedEmail);
+        AccountSecurity.signInChain(http, issuer, signInsPerMinute, AUDIENCE)
+                .formLogin(form -> form.successHandler(providers::passwordSignedIn));
         if (!ClientRegistrations.fromConfig(config).isEmpty()) {
             http.oauth2Login(oauth2 -> oauth2
                     .userService(providers.oauth2())
                     .oidcUserService(providers.oidc())
-                    .failureHandler(FederatedSignIn.refusalPage()));
+                    .failureHandler(providers.refusalPage()));
         }
         if (!RelyingPartyRegistrations.fromConfig(config).isEmpty()) {
-            http.saml2Login(saml -> saml
+            http.addFilterBefore(SamlReturn.remember(SAML_AUTHENTICATE), LogoutFilter.class)
+                    .saml2Login(saml -> saml
                     .authenticationRequestBaseUri(SAML_AUTHENTICATE)
                     .loginProcessingBaseUri(SAML_SSO)
                     .metadataBaseUri(SAML_METADATA)
                     .authenticationConverter(providers.saml())
-                    .failureHandler(FederatedSignIn.refusalPage()));
+                    .successHandler(SamlReturn::resume)
+                    .failureHandler(providers.refusalPage()));
         }
         return http.build();
-    }
-
-    private static SecurityFilter sameOriginExceptSaml(String issuer) {
-        final SecurityFilter sameOrigin = AccountSecurity.sameOrigin(issuer);
-        return (request, chain) -> {
-            // The target is the path with any query; the prefix test reads both alike.
-            String path = request.getTarget();
-            if (path != null && path.startsWith(SAML_SSO + "/")) {
-                return chain.doFilter(request);
-            }
-            return sameOrigin.doFilter(request, chain);
-        };
     }
 
     @Bean

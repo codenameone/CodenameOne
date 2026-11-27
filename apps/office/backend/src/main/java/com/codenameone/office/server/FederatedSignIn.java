@@ -22,6 +22,10 @@
  */
 package com.codenameone.office.server;
 
+import com.codename1.appkit.server.security.AccountSecurity;
+import com.codename1.backend.HttpServer;
+import com.codename1.backend.HttpSession;
+import com.codename1.backend.security.Authentication;
 import com.codename1.backend.security.AuthenticationFailureHandler;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.core.userdetails.JdbcUserDetailsManager;
@@ -179,10 +183,23 @@ final class FederatedSignIn {
         };
     }
 
+    /// Where the refused sign-in waiting to be linked is kept, in the session
+    /// the refusal page opened: the registration, the provider's user and the
+    /// account, one per line. Kept on the server, so the form that completes
+    /// it names nothing but the account's password.
+    static final String PENDING_LINK = "office.pending-link";
+    /// The field the refusal page's form sends along with the password.
+    static final String LINK_FIELD = "link";
+
     /// The page a refused sign-in ends on. Only this server's own refusals
     /// say why; anything else the provider or the runtime refused is
     /// answered with a general line, as the runtime's own page does.
-    static AuthenticationFailureHandler refusalPage() {
+    ///
+    /// A refusal because the address already has a password account offers
+    /// to link the two: the password, posted to `/login` like the sign-in
+    /// page's own form, proves the account is the person's, and
+    /// [#passwordSignedIn] then ties the provider's user to it.
+    AuthenticationFailureHandler refusalPage() {
         return (request, refused) -> {
             String message = null;
             if (refused instanceof OAuth2AuthenticationException) {
@@ -200,8 +217,60 @@ final class FederatedSignIn {
             if (message == null) {
                 message = "The sign-in did not complete. Try again, or ask your administrator.";
             }
-            return Pages.page(403, "Cannot sign you in", "<p role=\"alert\">"
-                    + Pages.escape(message) + "</p>\n<p><a href=\"/login\">Back to sign in</a></p>\n");
+            FederatedRefusal linkable = linkable(refused);
+            StringBuilder body = new StringBuilder(1024);
+            body.append("<p role=\"alert\">").append(Pages.escape(message)).append("</p>\n");
+            if (linkable != null) {
+                request.getSession(true).setAttribute(PENDING_LINK, linkable.registrationId()
+                        + "\n" + linkable.subject() + "\n" + linkable.address());
+                String address = Pages.escape(linkable.address());
+                body.append("<form method=\"post\" action=\"/login\">\n");
+                body.append("<input type=\"hidden\" name=\"username\" value=\"").append(address)
+                        .append("\">\n");
+                body.append("<input type=\"hidden\" name=\"" + LINK_FIELD + "\" value=\"1\">\n");
+                body.append("<p><label for=\"password\">Password for ").append(address)
+                        .append("</label>\n");
+                body.append("<input type=\"password\" id=\"password\" name=\"password\" required "
+                        + "autofocus autocomplete=\"current-password\"></p>\n"
+                        + "<button type=\"submit\">Link and sign in</button>\n</form>\n");
+            }
+            body.append("<p><a href=\"/login\">Back to sign in</a></p>\n");
+            return Pages.page(403, "Cannot sign you in", body.toString());
         };
+    }
+
+    /// The refusal a password can turn into a link, found among the causes.
+    private static FederatedRefusal linkable(Throwable refused) {
+        for (Throwable t = refused; t != null; t = t.getCause()) {
+            if (t instanceof FederatedRefusal) {
+                FederatedRefusal r = (FederatedRefusal) t;
+                return FederatedAccounts.ACCOUNT_EXISTS.equals(r.code())
+                        && r.registrationId() != null ? r : null;
+            }
+        }
+        return null;
+    }
+
+    /// The sign-in form accepted a password. When it was the refusal page's
+    /// form and the account is the one the waiting sign-in named, the
+    /// provider's user is linked to it. Then the browser goes back to what it
+    /// was signing in for -- after a SAML sign-in that is the
+    /// [SamlReturn] cookie -- and the app gets its status, as from the kit.
+    HttpServer.Response passwordSignedIn(HttpServer.Request request,
+            Authentication authentication) throws IOException {
+        HttpSession session = request.getSession(false);
+        Object pending = session == null ? null : session.getAttribute(PENDING_LINK);
+        if (pending instanceof String) {
+            session.removeAttribute(PENDING_LINK);
+            String[] parts = ((String) pending).split("\n", -1);
+            if (parts.length == 3 && request.param(LINK_FIELD) != null
+                    && parts[2].equals(authentication.getName())) {
+                accounts.link(parts[0], parts[1], parts[2]);
+            }
+        }
+        if (AccountSecurity.fromPage(request) && SamlReturn.read(request) != null) {
+            return SamlReturn.resume(request, authentication);
+        }
+        return AccountSecurity.passwordSignedIn(request, authentication);
     }
 }

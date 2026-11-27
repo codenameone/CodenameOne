@@ -27,10 +27,40 @@ package com.codenameone.office.server.account;
 public class FederatedRefusal extends RuntimeException {
     private static final long serialVersionUID = 1L;
     private final String code;
+    private final String registrationId;
+    private final String subject;
+    private final String address;
 
     public FederatedRefusal(String code, String message) {
+        this(code, message, null, null, null);
+    }
+
+    /// A refusal that the person can turn into a link: the provider's user
+    /// `subject` at `registrationId` could be tied to the account `address`
+    /// once its password is given.
+    public FederatedRefusal(String code, String message, String registrationId, String subject,
+            String address) {
         super(message);
         this.code = code;
+        this.registrationId = registrationId;
+        this.subject = subject;
+        this.address = address;
+    }
+
+    /// The registration a [FederatedAccounts#ACCOUNT_EXISTS] refusal can be
+    /// linked through, or null.
+    public String registrationId() {
+        return registrationId;
+    }
+
+    /// The provider's user, or null.
+    public String subject() {
+        return subject;
+    }
+
+    /// The existing account the sign-in would be linked to, or null.
+    public String address() {
+        return address;
     }
 
     /// One of the `FederatedAccounts` codes.

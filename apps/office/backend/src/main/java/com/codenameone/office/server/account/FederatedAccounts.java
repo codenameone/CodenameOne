@@ -87,8 +87,11 @@ public class FederatedAccounts {
                     + "an e-mail address it has verified, so no account can be opened for you.");
         }
         if (accounts.exists(address)) {
+            // Never linked on the address alone; the refusal page asks for the
+            // account's password, and [#link] ties the two once it was given.
             throw new FederatedRefusal(ACCOUNT_EXISTS, address + " already has an account here "
-                    + "that signs in with a password. Sign in with the password instead.");
+                    + "that signs in with a password. Enter that password to use this sign-in "
+                    + "for it from now on.", registrationId, subject, address);
         }
         String refused = policy.refusal(address, invites.waiting(address));
         if (refused != null) {
@@ -98,5 +101,18 @@ public class FederatedAccounts {
         // Of two sign-ins racing to link the same identity, both get the
         // account the table kept.
         return identities.link(registrationId, subject, address);
+    }
+
+    /// Ties `subject` at `registrationId` to `username`, an account whose
+    /// password was just given, so the provider signs it in from now on.
+    ///
+    /// @return whether the identity is now linked to `username`; false when it
+    ///     was linked to another account in the meantime
+    public boolean link(String registrationId, String subject, String username)
+            throws IOException {
+        if (!accounts.exists(username)) {
+            return false;
+        }
+        return username.equals(identities.link(registrationId, subject, username));
     }
 }
