@@ -5115,12 +5115,17 @@ public class JavaSEPort extends CodenameOneImplementation {
             if (getScreenCoordinates() == null) {
                 java.awt.Dimension d = getSize();
                 double cs = canvasScale();
-                if (buffer == null || buffer.getWidth() != (int)(d.width * cs) || buffer.getHeight() != (int)(d.height * cs)) {
+                // Compare against the size createBufferedImage really makes: it never goes below
+                // 20x20. Comparing against the raw size made a canvas that was never shown (0x0:
+                // headless runs, tests, command line tools) replace its buffer on every call, and
+                // getGraphics2D then slept 10ms -- once per stringWidth and font height.
+                if (buffer == null || buffer.getWidth() != Math.max(20, (int)(d.width * cs))
+                        || buffer.getHeight() != Math.max(20, (int)(d.height * cs))) {
                     buffer = createBufferedImage();
                 }
             } else {
-                if (buffer == null || buffer.getWidth() != (int) (getScreenCoordinates().width * zoomLevel)
-                        || buffer.getHeight() != (int) (getScreenCoordinates().height * zoomLevel)) {
+                if (buffer == null || buffer.getWidth() != Math.max(20, (int) (getScreenCoordinates().width * zoomLevel))
+                        || buffer.getHeight() != Math.max(20, (int) (getScreenCoordinates().height * zoomLevel))) {
                     buffer = createBufferedImage();
                 }
             }
