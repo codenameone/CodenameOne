@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Intentional SpotBugs exceptions for this module, each scoped to the class or
+     method it applies to and with the reason beside it. -->
+<FindBugsFilter>
+</FindBugsFilter>
