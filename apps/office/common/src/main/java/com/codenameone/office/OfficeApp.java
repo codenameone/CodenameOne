@@ -38,6 +38,10 @@ import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.edit.PartEditors;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
+import com.codenameone.office.ai.AiPanel;
+import com.codenameone.office.ai.AiSetup;
+import com.codenameone.office.edit.EditorTools;
+import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.LocalStorageProvider;
 import com.codenameone.office.storage.StorageProvider;
@@ -51,17 +55,60 @@ import java.util.List;
 /// Codename One Office: the file list and the editor shell.
 public class OfficeApp extends Lifecycle {
     private static final java.util.Random RANDOM = new java.util.Random();
-    private final StorageProvider storage = new LocalStorageProvider();
+    private StorageProvider storage = new LocalStorageProvider();
+    private final EditorTools.Current current = new EditorTools.Current();
+    private final List<com.codename1.ai.Tool> tools = EditorTools.create(current);
 
     @Override
     public void runApp() {
         Appearance.apply();
+        // the same tools the assistant uses, offered to an agent on the desktop through
+        // the app's MCP server; mobile and web reach them through the backend instead
+        for (com.codename1.ai.Tool t : tools) {
+            com.codename1.mcp.MCP.addTool(t);
+        }
+        String chosen = com.codename1.io.Preferences.get("office.storage", "local");
+        CloudAccounts acct = account(chosen);
+        if (acct != null && acct.isConfigured() && acct.isSignedIn()) {
+            storage = acct.provider();
+        }
         showFiles();
+    }
+
+    private static CloudAccounts account(String key) {
+        if ("google".equals(key)) {
+            return CloudAccounts.google();
+        }
+        if ("microsoft".equals(key)) {
+            return CloudAccounts.microsoft();
+        }
+        return null;
+    }
+
+    /// Switches the file list to another place, signing in first when it needs it.
+    private void useStorage(final String key) {
+        final CloudAccounts acct = account(key);
+        if (acct == null) {
+            storage = new LocalStorageProvider();
+            com.codename1.io.Preferences.set("office.storage", "local");
+            showFiles();
+            return;
+        }
+        Runnable switched = () -> {
+            storage = acct.provider();
+            com.codename1.io.Preferences.set("office.storage", key);
+            showFiles();
+        };
+        if (acct.isSignedIn()) {
+            switched.run();
+        } else {
+            acct.signIn(switched);
+        }
     }
 
     /// Shows the file list with a button per kind of new file.
     void showFiles() {
-        Form f = new Form("Office", new BorderLayout());
+        Form f = new Form("Office - " + storage.getName(), new BorderLayout());
         Container list = new Container(BoxLayout.y());
         list.setScrollableY(true);
         Container create = new Container(BoxLayout.x());
@@ -79,6 +126,16 @@ public class OfficeApp extends Lifecycle {
                 e -> Appearance.setMode(Appearance.DARK));
         f.getToolbar().addMaterialCommandToOverflowMenu("Follow system", FontImage.MATERIAL_SETTINGS,
                 e -> Appearance.setMode(Appearance.SYSTEM));
+        f.getToolbar().addMaterialCommandToOverflowMenu("On this device", FontImage.MATERIAL_PHONE_ANDROID,
+                e -> useStorage("local"));
+        if (CloudAccounts.google().isConfigured()) {
+            f.getToolbar().addMaterialCommandToOverflowMenu("Google Drive", FontImage.MATERIAL_CLOUD,
+                    e -> useStorage("google"));
+        }
+        if (CloudAccounts.microsoft().isConfigured()) {
+            f.getToolbar().addMaterialCommandToOverflowMenu("OneDrive", FontImage.MATERIAL_CLOUD_QUEUE,
+                    e -> useStorage("microsoft"));
+        }
         try {
             List<FileEntry> files = storage.list();
             if (files.isEmpty()) {
@@ -111,8 +168,9 @@ public class OfficeApp extends Lifecycle {
             return;
         }
         Embeds.bind(file);
+        current.set(editor, file.getTitle());
         final String[] fileId = {id};
-        Form f = new Form(file.getTitle(), new BorderLayout());
+        final Form f = new Form(file.getTitle(), new BorderLayout());
         f.add(BorderLayout.CENTER, editor.getComponent());
         Appearance.decorate(editor.getComponent());
         final CollabSession[] session = new CollabSession[1];
@@ -137,6 +195,10 @@ public class OfficeApp extends Lifecycle {
                         editor.redo();
                     }
                 });
+        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_AUTO_AWESOME,
+                e -> new AiPanel(tools).show(f));
+        f.getToolbar().addMaterialCommandToOverflowMenu("Assistant settings", FontImage.MATERIAL_TUNE,
+                e -> AiSetup.show(f));
         f.getToolbar().addMaterialCommandToOverflowMenu("Collaborate", FontImage.MATERIAL_GROUP, e -> {
             if (session[0] == null) {
                 session[0] = startSession(fileId[0], file, editor);
@@ -175,6 +237,7 @@ public class OfficeApp extends Lifecycle {
                     session[0].close();
                 }
                 Embeds.bind(null);
+                current.set(null, null);
                 showFiles();
             }
         });

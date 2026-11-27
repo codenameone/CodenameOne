@@ -24,4 +24,30 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- Generated at build time from the shared @RestClient contracts: the
+       implementations and the bootstrap that registers them are not our source. -->
+  <Match>
+    <Or>
+      <Class name="cn1app.RestClientBootstrap"/>
+      <Class name="~com\.codenameone\.office\.api\..*Impl(\$.*)?"/>
+    </Or>
+  </Match>
+  <!-- The assistant calls the app's one shared tool list; it is never mutated after
+       the app builds it. -->
+  <!-- A response body is handed to its one reader; copying it would double every
+       download for nothing. -->
+  <Match>
+    <Class name="com.codenameone.office.storage.Http$Reply"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
+  <!-- ConnectionRequest.equals serves duplicate-request detection, which this
+       request turns off (setDuplicateSupported); its body adds nothing to compare. -->
+  <Match>
+    <Class name="com.codenameone.office.storage.Http$BodyRequest"/>
+    <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+  </Match>
+  <Match>
+    <Class name="com.codenameone.office.ai.AiPanel"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
 </FindBugsFilter>

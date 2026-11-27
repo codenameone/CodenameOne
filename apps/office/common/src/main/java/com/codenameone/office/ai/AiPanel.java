@@ -1,0 +1,142 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.ai;
+
+import com.codename1.ai.ChatMessage;
+import com.codename1.ai.ChatRequest;
+import com.codename1.ai.ChatResponse;
+import com.codename1.ai.LlmClient;
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolCall;
+import com.codename1.components.ChatView;
+import com.codename1.ui.CN;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.util.AsyncResource;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The assistant panel. Each request runs a short tool loop: the model answers or
+/// asks for tools, the tools run against the open file on the EDT, their results go
+/// back, and that repeats up to `MAX_STEPS` times. Tool edits land in the editor's
+/// model, so the user's undo reverts them like their own typing.
+public final class AiPanel {
+    /// How many model turns one request may take.
+    public static final int MAX_STEPS = 8;
+    private static final String SYSTEM_PROMPT = "You are the assistant inside Codename One Office. "
+            + "Use the tools to read the open file before you answer questions about it, and to make "
+            + "any change the user asks for. Keep answers short.";
+
+    private final List<Tool> tools;
+    private final List<ChatMessage> history = new ArrayList<ChatMessage>();
+    private final ChatView view = new ChatView();
+
+    /// A panel over the suite's tools.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tools`: what the model may call
+    public AiPanel(List<Tool> tools) {
+        this.tools = tools;
+        history.add(ChatMessage.system(SYSTEM_PROMPT));
+        view.setOnSend(e -> {
+            String text = view.getInput().getText();
+            if (text == null || text.trim().length() == 0) {
+                return;
+            }
+            view.getInput().setText("");
+            ChatMessage m = ChatMessage.user(text);
+            view.addMessage(m);
+            history.add(m);
+            step(0);
+        });
+    }
+
+    /// Shows the panel as its own form, returning to `back`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `back`: the form to return to
+    public void show(final Form back) {
+        Form f = new Form("Assistant", new BorderLayout());
+        f.add(BorderLayout.CENTER, view);
+        f.getToolbar().setBackCommand("", e -> back.showBack());
+        f.show();
+    }
+
+    private void step(final int n) {
+        LlmClient client = AiSettings.client();
+        if (client == null) {
+            view.addMessage(ChatMessage.assistant("No model is set up. Choose one under Assistant settings."));
+            return;
+        }
+        ChatRequest req = ChatRequest.builder().messages(new ArrayList<ChatMessage>(history)).tools(tools).build();
+        AsyncResource<ChatResponse> r = client.chat(req);
+        r.ready(resp -> CN.callSerially(() -> answered(resp, n)));
+        r.except(err -> CN.callSerially(() -> view.addMessage(ChatMessage.assistant("The model failed: " + err.getMessage()))));
+    }
+
+    void answered(ChatResponse resp, int n) {
+        ChatMessage a = resp.getAssistantMessage();
+        if (a != null) {
+            history.add(a);
+        }
+        List<ToolCall> calls = resp.getToolCalls();
+        if (calls == null || calls.isEmpty()) {
+            String text = resp.getText();
+            view.addMessage(ChatMessage.assistant(text == null ? "" : text));
+            return;
+        }
+        for (ToolCall c : calls) {
+            String result;
+            try {
+                result = c.execute(tools);
+            } catch (Exception ex) { //NOPMD AvoidCatchingGenericException - a tool's failure is reported to the model, which can correct its call
+                result = "{\"error\":\"" + quote(ex.getMessage()) + "\"}";
+            }
+            history.add(ChatMessage.toolResult(c.getId(), result));
+        }
+        if (n + 1 >= MAX_STEPS) {
+            view.addMessage(ChatMessage.assistant("Stopped after " + MAX_STEPS + " steps."));
+            return;
+        }
+        step(n + 1);
+    }
+
+    private static String quote(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                b.append('\\').append(c);
+            } else if (c >= 0x20) {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+}

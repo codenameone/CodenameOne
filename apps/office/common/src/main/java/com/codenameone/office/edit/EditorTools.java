@@ -1,0 +1,311 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.ai.Tool;
+import com.codename1.ai.ToolHandler;
+import com.codename1.io.JSONParser;
+import com.codename1.presentation.PresentationModel;
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentModel;
+import com.codename1.wordprocessing.Paragraph;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/// The suite's tools: what the AI panel's model, a desktop MCP client and the scripting
+/// API can do to the open file. One set drives all three, so an agent connected over
+/// MCP can do exactly what the built-in assistant can, and no more.
+///
+/// The tools act on whatever editor `Current` holds when they are called, so they are
+/// registered once and follow the user from file to file. Every edit goes through the
+/// editor's model, which makes it undoable and, in a shared file, collaborative.
+public final class EditorTools {
+    /// The editor the tools act on.
+    public static final class Current {
+        private PartEditor editor;
+        private String title;
+
+        /// Points the tools at an editor.
+        ///
+        /// #### Parameters
+        ///
+        /// - `e`: the editor, or null when no file is open
+        /// - `fileTitle`: the open file's title
+        public void set(PartEditor e, String fileTitle) {
+            editor = e;
+            title = fileTitle;
+        }
+
+        PartEditor get() {
+            return editor;
+        }
+    }
+
+    private EditorTools() {
+    }
+
+    /// The tools, bound to `current`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `current`: the holder the app updates as files open and close
+    ///
+    /// #### Returns
+    ///
+    /// the tools
+    public static List<Tool> create(final Current current) {
+        List<Tool> t = new ArrayList<Tool>();
+        t.add(new Tool("office_open_file", "Describes the open file: its title and kind.", "{\"type\":\"object\",\"properties\":{}}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) {
+                        PartEditor e = current.get();
+                        if (e == null) {
+                            return "{\"open\":false}";
+                        }
+                        return "{\"open\":true,\"title\":\"" + esc(current.title) + "\",\"kind\":\"" + e.getKind().getId() + "\"}";
+                    }
+                }));
+        t.add(new Tool("document_read", "Returns the open document as Markdown.", "{\"type\":\"object\",\"properties\":{}}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        DocumentModel m = doc(current);
+                        return "{\"markdown\":\"" + esc(m.getDocument().toString(Document.Format.MARKDOWN)) + "\"}";
+                    }
+                }));
+        t.add(new Tool("document_append", "Appends paragraphs to the end of the open document. "
+                + "Each line of text becomes one paragraph.",
+                "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        DocumentModel m = doc(current);
+                        String text = arg(args, "text");
+                        int added = appendParagraphs(m, text);
+                        return "{\"paragraphs\":" + added + "}";
+                    }
+                }));
+        t.add(new Tool("sheet_read", "Returns cells of the open spreadsheet as rows of values, tab separated. "
+                + "Formulas are shown as =FORMULA.",
+                "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"range\":{\"type\":\"string\","
+                + "\"description\":\"A1:D20 style\"}},\"required\":[\"range\"]}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        Sheet s = sheet(current, arg(args, "sheet"));
+                        int[] r = range(arg(args, "range"));
+                        StringBuilder b = new StringBuilder();
+                        for (int row = r[0]; row <= r[2]; row++) {
+                            for (int col = r[1]; col <= r[3]; col++) {
+                                if (col > r[1]) {
+                                    b.append('\t');
+                                }
+                                String f = s.getCellFormula(row, col);
+                                Object v = s.getCellValue(row, col);
+                                b.append(f != null ? (f.startsWith("=") ? f : "=" + f) : v == null ? "" : String.valueOf(v));
+                            }
+                            b.append('\n');
+                        }
+                        return "{\"cells\":\"" + esc(b.toString()) + "\"}";
+                    }
+                }));
+        t.add(new Tool("sheet_write", "Sets one cell of the open spreadsheet. A value starting with = is a formula; "
+                + "a number is stored as a number.",
+                "{\"type\":\"object\",\"properties\":{\"sheet\":{\"type\":\"string\"},\"cell\":{\"type\":\"string\"},"
+                + "\"value\":{\"type\":\"string\"}},\"required\":[\"cell\",\"value\"]}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        Sheet s = sheet(current, arg(args, "sheet"));
+                        String cell = arg(args, "cell");
+                        String v = arg(args, "value");
+                        setCell(s, cell, v);
+                        Object now = s.getCellValue(cell);
+                        return "{\"cell\":\"" + esc(cell) + "\",\"value\":\"" + esc(now == null ? "" : String.valueOf(now)) + "\"}";
+                    }
+                }));
+        t.add(new Tool("deck_add_slide", "Adds a slide at the end of the open presentation.", "{\"type\":\"object\",\"properties\":{}}",
+                new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        PresentationModel m = deck(current);
+                        String id = m.addSlide(m.getSlideCount());
+                        return "{\"slide\":\"" + esc(id) + "\",\"count\":" + m.getSlideCount() + "}";
+                    }
+                }));
+        return t;
+    }
+
+    /// Appends one paragraph per line; returns how many.
+    static int appendParagraphs(DocumentModel m, String text) {
+        int added = 0;
+        int start = 0;
+        String s = text == null ? "" : text;
+        while (start <= s.length()) {
+            int nl = s.indexOf('\n', start);
+            String line = nl < 0 ? s.substring(start) : s.substring(start, nl);
+            if (line.length() > 0 || nl >= 0) {
+                m.insertBlock(m.size(), new Paragraph(m.newId('p'), com.codename1.wordprocessing.RichText.of(line)));
+                added++;
+            }
+            if (nl < 0) {
+                break;
+            }
+            start = nl + 1;
+        }
+        return added;
+    }
+
+    /// Sets a cell from text the way a user typing it would.
+    static void setCell(Sheet s, String cell, String v) {
+        if (v.startsWith("=")) {
+            s.setCellFormula(cell, v);
+            return;
+        }
+        try {
+            s.setCellValue(cell, Double.valueOf(Double.parseDouble(v)));
+        } catch (NumberFormatException e) {
+            s.setCellValue(cell, v);
+        }
+    }
+
+    /// `A1:D20` (or a single `B3`) as zero based {row0, col0, row1, col1}.
+    static int[] range(String a1) throws IOException {
+        String r = asciiUpper(a1 == null ? "" : a1.trim());
+        int colon = r.indexOf(':');
+        int[] a = cell(colon < 0 ? r : r.substring(0, colon));
+        int[] b = colon < 0 ? a : cell(r.substring(colon + 1));
+        return new int[] {Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])};
+    }
+
+    /// Cell references are ASCII; `toUpperCase` would fold an `i` to a dotted capital
+    /// on a Turkish device.
+    private static String asciiUpper(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= 'a' && c <= 'z' ? (char) (c - 32) : c);
+        }
+        return b.toString();
+    }
+
+    private static int[] cell(String ref) throws IOException {
+        int i = 0;
+        int col = 0;
+        while (i < ref.length() && ref.charAt(i) >= 'A' && ref.charAt(i) <= 'Z') {
+            col = col * 26 + ref.charAt(i) - 'A' + 1;
+            i++;
+        }
+        if (i == 0 || i == ref.length()) {
+            throw new IOException("Not a cell reference: " + ref);
+        }
+        try {
+            return new int[] {Integer.parseInt(ref.substring(i)) - 1, col - 1};
+        } catch (NumberFormatException e) {
+            throw new IOException("Not a cell reference: " + ref, e);
+        }
+    }
+
+    private static DocumentModel doc(Current c) throws IOException {
+        PartEditor e = c.get();
+        if (e instanceof PartEditors.DocEditor) {
+            return ((PartEditors.DocEditor) e).getModel();
+        }
+        throw new IOException("The open file is not a document");
+    }
+
+    private static Sheet sheet(Current c, String name) throws IOException {
+        PartEditor e = c.get();
+        if (!(e instanceof PartEditors.SheetEditor)) {
+            throw new IOException("The open file is not a spreadsheet");
+        }
+        Workbook w = ((PartEditors.SheetEditor) e).getWorkbook();
+        Sheet s = name == null || name.length() == 0 ? w.getSheet(0) : w.getSheet(name);
+        if (s == null) {
+            throw new IOException("No sheet named " + name);
+        }
+        return s;
+    }
+
+    private static PresentationModel deck(Current c) throws IOException {
+        PartEditor e = c.get();
+        if (e instanceof PartEditors.DeckEditor) {
+            return ((PartEditors.DeckEditor) e).getModel();
+        }
+        throw new IOException("The open file is not a presentation");
+    }
+
+    private static String arg(String json, String key) throws IOException {
+        if (json == null || json.length() == 0) {
+            return null;
+        }
+        Map<String, Object> m = new JSONParser().parseJSON(new InputStreamReader(
+                new ByteArrayInputStream(json.getBytes("UTF-8")), "UTF-8"));
+        Object v = m.get(key);
+        return v == null ? null : String.valueOf(v);
+    }
+
+    /// Escapes text for a JSON string.
+    static String esc(String s) {
+        if (s == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder(s.length() + 8);
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"':
+                    b.append("\\\"");
+                    break;
+                case '\\':
+                    b.append("\\\\");
+                    break;
+                case '\n':
+                    b.append("\\n");
+                    break;
+                case '\t':
+                    b.append("\\t");
+                    break;
+                case '\r':
+                    b.append("\\r");
+                    break;
+                default:
+                    if (c < 0x20) {
+                        String h = Integer.toHexString(c);
+                        b.append("\\u00").append(h.length() < 2 ? "0" : "").append(h);
+                    } else {
+                        b.append(c);
+                    }
+            }
+        }
+        return b.toString();
+    }
+}

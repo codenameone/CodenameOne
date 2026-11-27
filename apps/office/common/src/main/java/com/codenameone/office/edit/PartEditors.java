@@ -169,6 +169,8 @@ public final class PartEditors {
             if (workbook.getSheetCount() == 0) {
                 workbook.addSheet("Sheet1");
             }
+            // the history records only once it exists, so create it before any edit
+            workbook.getHistory();
             Sheet sheet = workbook.getSheet(0);
             DataGrid grid = new DataGrid(sheet);
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
