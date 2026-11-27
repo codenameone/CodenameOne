@@ -125,7 +125,7 @@ public final class LocalStorageProvider implements StorageProvider {
     }
 
     /// Orders entries by modification time, newest first.
-    private static final class NewestFirst implements Comparator<FileEntry> {
+    static final class NewestFirst implements Comparator<FileEntry> {
         @Override
         public int compare(FileEntry a, FileEntry b) {
             return Long.compare(b.getModified(), a.getModified());

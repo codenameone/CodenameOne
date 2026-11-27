@@ -1,0 +1,223 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.storage;
+
+import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.util.Calendar;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
+
+/// What the Google Drive and OneDrive providers share: a bearer token, JSON, and
+/// ISO 8601 times.
+public abstract class CloudProvider implements StorageProvider {
+    /// The file extension the suite stores under.
+    public static final String EXTENSION = ".cn1office";
+
+    /// Supplies the OAuth access token; the app's sign-in screen implements it with
+    /// `Oauth2`, tests with a constant.
+    public interface TokenSource {
+        /// The current access token.
+        ///
+        /// #### Returns
+        ///
+        /// the token, or null when the user is not signed in
+        String token();
+    }
+
+    private final Http http;
+    private final TokenSource tokens;
+
+    /// A provider.
+    ///
+    /// #### Parameters
+    ///
+    /// - `http`: the network
+    /// - `tokens`: the token source
+    protected CloudProvider(Http http, TokenSource tokens) {
+        this.http = http;
+        this.tokens = tokens;
+    }
+
+    /// Sends a request with the bearer token and fails on a non-2xx status.
+    ///
+    /// #### Parameters
+    ///
+    /// - `method`: the HTTP method
+    /// - `url`: the URL
+    /// - `contentType`: the body's type, or null
+    /// - `body`: the body, or null
+    ///
+    /// #### Returns
+    ///
+    /// the response body
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: on a network error, a missing sign-in or an error status
+    protected byte[] call(String method, String url, String contentType, byte[] body) throws IOException {
+        String t = tokens.token();
+        if (t == null) {
+            throw new IOException("Not signed in to " + getName());
+        }
+        Map<String, String> h = new LinkedHashMap<String, String>();
+        h.put("Authorization", "Bearer " + t);
+        if (contentType != null) {
+            h.put("Content-Type", contentType);
+        }
+        Http.Reply r = http.send(method, url, h, body);
+        if (!r.ok()) {
+            throw new IOException(getName() + " answered " + r.getStatus() + " for " + method + " " + url);
+        }
+        return r.getBody();
+    }
+
+    /// Parses a JSON object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: UTF-8 bytes
+    ///
+    /// #### Returns
+    ///
+    /// the object's map
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it does not parse
+    protected static Map<String, Object> json(byte[] json) throws IOException {
+        return new JSONParser().parseJSON(new InputStreamReader(new ByteArrayInputStream(json), "UTF-8"));
+    }
+
+    /// The list under `key`, or an empty one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: a parsed object
+    /// - `key`: the member name
+    ///
+    /// #### Returns
+    ///
+    /// the list
+    protected static List<Object> list(Map<String, Object> m, String key) {
+        Object v = m.get(key);
+        if (v instanceof List) {
+            @SuppressWarnings("unchecked")
+            List<Object> l = (List<Object>) v;
+            return l;
+        }
+        return new java.util.ArrayList<Object>();
+    }
+
+    /// A string member, or null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: a parsed object
+    /// - `key`: the member
+    ///
+    /// #### Returns
+    ///
+    /// its text
+    protected static String str(Object m, String key) {
+        if (m instanceof Map) {
+            Object v = ((Map<?, ?>) m).get(key);
+            return v == null ? null : v.toString();
+        }
+        return null;
+    }
+
+    /// Percent-encodes a URL component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the text
+    ///
+    /// #### Returns
+    ///
+    /// the encoded text
+    protected static String enc(String s) {
+        return Util.encodeUrl(s);
+    }
+
+    /// The title a stored name shows as: the name without the extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the file name
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    protected static String title(String name) {
+        if (name == null) {
+            return "";
+        }
+        return name.endsWith(EXTENSION) ? name.substring(0, name.length() - EXTENSION.length()) : name;
+    }
+
+    /// Milliseconds since the epoch for an ISO 8601 UTC time such as
+    /// `2026-11-27T10:15:30.123Z`; 0 when it does not parse. Both services answer in
+    /// UTC, so offsets other than `Z` are not handled.
+    ///
+    /// #### Parameters
+    ///
+    /// - `iso`: the time
+    ///
+    /// #### Returns
+    ///
+    /// the time in milliseconds
+    protected static long time(String iso) {
+        if (iso == null || iso.length() < 19) {
+            return 0;
+        }
+        try {
+            Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
+            c.set(Calendar.YEAR, Integer.parseInt(iso.substring(0, 4)));
+            c.set(Calendar.MONTH, Integer.parseInt(iso.substring(5, 7)) - 1);
+            c.set(Calendar.DAY_OF_MONTH, Integer.parseInt(iso.substring(8, 10)));
+            c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(iso.substring(11, 13)));
+            c.set(Calendar.MINUTE, Integer.parseInt(iso.substring(14, 16)));
+            c.set(Calendar.SECOND, Integer.parseInt(iso.substring(17, 19)));
+            int ms = 0;
+            if (iso.length() > 20 && iso.charAt(19) == '.') {
+                int end = 20;
+                while (end < iso.length() && Character.isDigit(iso.charAt(end))) {
+                    end++;
+                }
+                String frac = (iso.substring(20, end) + "000").substring(0, 3);
+                ms = Integer.parseInt(frac);
+            }
+            c.set(Calendar.MILLISECOND, ms);
+            return c.getTime().getTime();
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+}
