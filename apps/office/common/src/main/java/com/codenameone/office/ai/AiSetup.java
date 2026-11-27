@@ -113,7 +113,7 @@ public final class AiSetup {
     }
 
     private static void loadCatalog(ModelManager mm) {
-        String at = CN.getProperty("office.ai.catalog", null);
+        String at = com.codenameone.office.server.OfficeConfig.get("office.ai.catalog");
         if (at == null || !mm.getCatalog().isEmpty()) {
             return;
         }

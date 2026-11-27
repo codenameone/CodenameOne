@@ -42,14 +42,17 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     private final String authUrl;
     private final String tokenUrl;
     private final String scope;
-    private final String clientId;
 
     private CloudAccounts(String key, String authUrl, String tokenUrl, String scope) {
         this.key = key;
         this.authUrl = authUrl;
         this.tokenUrl = tokenUrl;
         this.scope = scope;
-        this.clientId = CN.getProperty("office." + key + ".clientId", null);
+    }
+
+    // read each time, not once: an Office server signed in to later may advertise it
+    private String clientId() {
+        return com.codenameone.office.server.OfficeConfig.get("office." + key + ".clientId");
     }
 
     /// The Google account.
@@ -76,6 +79,7 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
     ///
     /// true when sign-in is possible
     public boolean isConfigured() {
+        String clientId = clientId();
         return clientId != null && clientId.length() > 0;
     }
 
@@ -126,8 +130,11 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
         if (t != null && expires > 0 && System.currentTimeMillis() > expires - 60000L && refresh != null) {
             AccessToken fresh;
             try {
-                // blocks through invokeAndBlock, so the EDT keeps painting
-                fresh = oauth().refreshToken(refresh).get();
+                // blocks through invokeAndBlock, so the EDT keeps painting. Held as an
+                // Object and tested: a cast inside this try would rely on a
+                // ClassCastException ParparVM never throws.
+                Object got = oauth().refreshToken(refresh).get();
+                fresh = got instanceof AccessToken ? (AccessToken) got : null;
             } catch (RuntimeException ex) { //NOPMD AvoidCatchingGenericException - AsyncResource reports failure as AsyncExecutionException; the stale token then fails with the service's own 401
                 fresh = null;
             }
@@ -151,7 +158,7 @@ public final class CloudAccounts implements CloudProvider.TokenSource {
 
     private Oauth2 oauth() {
         String redirect = CN.getProperty("office.oauth.redirect", "http://localhost");
-        return new Oauth2(authUrl, clientId, redirect, scope, tokenUrl, null);
+        return new Oauth2(authUrl, clientId(), redirect, scope, tokenUrl, null);
     }
 
     private void store(AccessToken a) {

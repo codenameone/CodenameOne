@@ -1,0 +1,454 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.server;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkManager;
+import com.codename1.io.Preferences;
+import com.codename1.io.RequestAuthorizer;
+import com.codename1.io.Util;
+import com.codename1.io.oidc.OidcClient;
+import com.codename1.io.oidc.OidcConfiguration;
+import com.codename1.io.oidc.OidcRequestAuthorizer;
+import com.codename1.io.oidc.OidcTokens;
+import com.codename1.io.oidc.PkceChallenge;
+import com.codename1.io.oidc.SecureStorageTokenStore;
+import com.codename1.io.oidc.TokenStore;
+import com.codename1.io.rest.RestClients;
+import com.codename1.ui.CN;
+import com.codenameone.office.api.AccountApi;
+import com.codenameone.office.api.DocumentApi;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.util.Map;
+
+/// The Office server this app is signed in to, modeled on Wayline's `Session`.
+///
+/// [#connect] turns a host name into the server's addresses through its
+/// `/.well-known/cn1-office` document and remembers them; [#signIn] is the app-kit's
+/// password sign-in (`/login`, then `/oauth2/authorize` with PKCE, then `/oauth2/token`)
+/// for the client `office-app`; the tokens are kept in secure storage and attached to every
+/// `/api` call. Everything here runs on the EDT.
+///
+/// Signing in from the JavaScript build is not covered: that needs the page-origin
+/// redirect Wayline's web flow uses, and the server registers only the loopback one.
+public final class OfficeServer {
+    /// The client the server registers for the app.
+    public static final String CLIENT_ID = "office-app";
+    /// The redirect the server's app-kit accepts from a native client.
+    public static final String REDIRECT_URI = "http://127.0.0.1/callback";
+    private static final String DISCOVERY = "/.well-known/cn1-office";
+    private static final String SESSION_COOKIE = "CN1SESSION";
+    private static final String API_KEY = "office.server.api";
+    private static final String WS_KEY = "office.server.ws";
+    private static final String NAME_KEY = "office.server.name";
+
+    /// Reports a failure.
+    public interface Failed {
+        /// Called on the EDT.
+        ///
+        /// #### Parameters
+        ///
+        /// - `status`: the HTTP status, 0 when the server could not be reached
+        /// - `message`: what to show
+        void failed(int status, String message);
+    }
+
+    private static String base;
+    private static OidcRequestAuthorizer authorizer;
+    private static TokenStore store;
+    private static DocumentApi documents;
+    private static AccountApi account;
+
+    private OfficeServer() {
+    }
+
+    /// Whether a server was connected to before, so [#restore] has something to do.
+    ///
+    /// #### Returns
+    ///
+    /// true when a server address is remembered
+    public static boolean isKnown() {
+        return Preferences.get(API_KEY, (String) null) != null;
+    }
+
+    /// Picks up the server remembered from an earlier run, and its tokens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: called on the EDT with whether there are tokens to use
+    public static void restore(final com.codename1.util.SuccessCallback<Boolean> done) {
+        String api = Preferences.get(API_KEY, (String) null);
+        if (api == null) {
+            done.onSucess(Boolean.FALSE);
+            return;
+        }
+        start(api);
+        authorizer.load().ready(t -> done.onSucess(Boolean.valueOf(t != null && t.getAccessToken() != null)))
+                .except(err -> done.onSucess(Boolean.FALSE));
+    }
+
+    /// Finds the server at a host name and remembers its addresses.
+    ///
+    /// #### Parameters
+    ///
+    /// - `host`: a host name, `host:port`, or a full `http(s)://` address
+    /// - `done`: called on the EDT once connected
+    /// - `failed`: called on the EDT when the host is not an Office server
+    public static void connect(String host, final Runnable done, final Failed failed) {
+        final String origin = origin(host);
+        final Step d = new Step("GET", origin + DISCOVERY);
+        d.send(() -> {
+            Map<String, Object> json = d.status == 200 ? d.json() : null;
+            Object api = json == null ? null : json.get("api");
+            Object ws = json == null ? null : json.get("ws");
+            if (!(api instanceof String) || !(ws instanceof String)) {
+                failed.failed(d.status, d.status == 0 ? "Could not reach " + origin
+                        : origin + " is not an Office server.");
+                return;
+            }
+            String apiUrl = resolve(origin, (String) api);
+            Preferences.set(API_KEY, apiUrl);
+            Preferences.set(WS_KEY, resolve(socketOrigin(origin), (String) ws));
+            Object name = json.get("name");
+            Preferences.set(NAME_KEY, name instanceof String ? (String) name : origin);
+            OfficeConfig.advertised(json);
+            start(apiUrl);
+            done.run();
+        });
+    }
+
+    static String origin(String host) {
+        String h = host.trim();
+        while (h.endsWith("/")) {
+            h = h.substring(0, h.length() - 1);
+        }
+        if (h.regionMatches(true, 0, "http://", 0, 7) || h.regionMatches(true, 0, "https://", 0, 8)) {
+            return h;
+        }
+        return "https://" + h;
+    }
+
+    static String socketOrigin(String origin) {
+        if (origin.regionMatches(true, 0, "https://", 0, 8)) {
+            return "wss://" + origin.substring(8);
+        }
+        return "ws://" + origin.substring(origin.indexOf("://") + 3);
+    }
+
+    // the discovery document names absolute addresses only when the server knows its
+    // public name; otherwise they are paths on the host that was asked
+    static String resolve(String origin, String address) {
+        if (!address.startsWith("/") && address.indexOf("://") >= 0) {
+            return trim(address);
+        }
+        return trim(origin + (address.startsWith("/") ? address : "/" + address));
+    }
+
+    private static String trim(String url) {
+        String u = url;
+        while (u.endsWith("/")) {
+            u = u.substring(0, u.length() - 1);
+        }
+        return u;
+    }
+
+    private static void start(String api) {
+        if (store == null) { //NOPMD NonThreadSafeSingleton - EDT only
+            store = new SecureStorageTokenStore().allowPlainStorageFallback(true);
+        }
+        if (base != null) {
+            NetworkManager.getInstance().setAuthorizer(base + "/api", null);
+        }
+        base = api;
+        OidcClient client = OidcClient.create(OidcConfiguration.newBuilder()
+                        .issuer(base)
+                        .authorizationEndpoint(base + "/oauth2/authorize")
+                        .tokenEndpoint(base + "/oauth2/token")
+                        .revocationEndpoint(base + "/oauth2/revoke")
+                        .jwksUri(base + "/oauth2/jwks")
+                        .build())
+                .setClientId(CLIENT_ID)
+                .setRedirectUri(REDIRECT_URI)
+                .setScopes("openid", "profile")
+                .setTokenStore(store)
+                .setStoreKey(storeKey(base));
+        authorizer = new OidcRequestAuthorizer(client);
+        authorizer.install(base + "/api");
+        documents = RestClients.create(DocumentApi.class, base);
+        account = RestClients.create(AccountApi.class, base);
+    }
+
+    static String storeKey(String server) {
+        StringBuilder key = new StringBuilder("office-");
+        for (int i = 0; i < server.length(); i++) {
+            char c = server.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                key.append(c);
+            } else {
+                key.append('_').append(Integer.toHexString(c)).append('_');
+            }
+        }
+        return key.toString();
+    }
+
+    /// Whether there are tokens for the current server.
+    ///
+    /// #### Returns
+    ///
+    /// true when signed in
+    public static boolean isSignedIn() {
+        OidcTokens t = authorizer == null ? null : authorizer.getTokens();
+        return t != null && t.getAccessToken() != null;
+    }
+
+    /// The server's name as it describes itself.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or `null` before [#connect]
+    public static String name() {
+        return Preferences.get(NAME_KEY, (String) null);
+    }
+
+    /// The relay's address, `ws(s)://.../ws/doc`.
+    ///
+    /// #### Returns
+    ///
+    /// the address, or `null` before [#connect]
+    public static String socketUrl() {
+        return Preferences.get(WS_KEY, (String) null);
+    }
+
+    /// The document contract, bound to the current server.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static DocumentApi documents() {
+        return documents;
+    }
+
+    /// The account contract, bound to the current server.
+    ///
+    /// #### Returns
+    ///
+    /// the client, or `null` before [#connect]
+    public static AccountApi account() {
+        return account;
+    }
+
+    /// Signs in with an e-mail and password and keeps the tokens.
+    ///
+    /// #### Parameters
+    ///
+    /// - `email`: the account
+    /// - `password`: its password
+    /// - `done`: called on the EDT once signed in
+    /// - `failed`: called on the EDT otherwise
+    public static void signIn(String email, String password, final Runnable done, final Failed failed) {
+        final String server = base;
+        final PkceChallenge pkce = PkceChallenge.generate();
+        final String state = PkceChallenge.generate().getVerifier();
+        final Step login = new Step("POST", server + "/login");
+        login.addArgument("username", asciiLower(email.trim()));
+        login.addArgument("password", password);
+        login.send(() -> {
+            if (login.status == 0) {
+                failed.failed(0, "Could not reach the server. Check your connection.");
+                return;
+            }
+            if (login.status == 429) {
+                failed.failed(429, "Too many attempts. Wait a minute and try again.");
+                return;
+            }
+            if (login.session == null) {
+                failed.failed(401, "That e-mail and password do not match an account.");
+                return;
+            }
+            final Step authorize = new Step("GET", server + "/oauth2/authorize");
+            authorize.addRequestHeader("Cookie", login.session);
+            authorize.addArgument("response_type", "code");
+            authorize.addArgument("client_id", CLIENT_ID);
+            authorize.addArgument("redirect_uri", REDIRECT_URI);
+            authorize.addArgument("scope", "openid profile");
+            authorize.addArgument("state", state);
+            authorize.addArgument("code_challenge", pkce.getChallenge());
+            authorize.addArgument("code_challenge_method", pkce.getMethod());
+            authorize.send(() -> {
+                String code = parameter(authorize.location, "code");
+                if (code == null || !state.equals(parameter(authorize.location, "state"))) {
+                    failed.failed(authorize.status, "Signing in failed. Try again.");
+                    return;
+                }
+                final Step token = new Step("POST", server + "/oauth2/token");
+                token.addArgument("grant_type", "authorization_code");
+                token.addArgument("code", code);
+                token.addArgument("redirect_uri", REDIRECT_URI);
+                token.addArgument("code_verifier", pkce.getVerifier());
+                token.addArgument("client_id", CLIENT_ID);
+                token.send(() -> {
+                    OidcTokens tokens = token.status == 200 ? token.tokens() : null;
+                    if (tokens == null || tokens.getAccessToken() == null || !server.equals(base)) {
+                        failed.failed(token.status, "Signing in failed. Try again.");
+                        return;
+                    }
+                    authorizer.setTokens(tokens);
+                    store.save(storeKey(base), tokens);
+                    // the browser session was only the way to the code
+                    Step end = new Step("POST", server + "/logout");
+                    end.addRequestHeader("Cookie", login.session);
+                    end.send(() -> { });
+                    done.run();
+                });
+            });
+        });
+    }
+
+    /// Forgets the tokens for the current server.
+    public static void signOut() {
+        if (authorizer != null) {
+            authorizer.signOut();
+        }
+    }
+
+    // an e-mail address is the account name, which the server folds the same way
+    private static String asciiLower(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            b.append(c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c);
+        }
+        return b.toString();
+    }
+
+    static String parameter(String url, String name) {
+        int query = url == null ? -1 : url.indexOf('?');
+        if (query < 0) {
+            return null;
+        }
+        int at = query + 1;
+        while (at < url.length()) {
+            int end = url.indexOf('&', at);
+            if (end < 0) {
+                end = url.length();
+            }
+            if (url.startsWith(name + "=", at)) {
+                return Util.decode(url.substring(at + name.length() + 1, end), "UTF-8", false);
+            }
+            at = end + 1;
+        }
+        return null;
+    }
+
+    /// One unauthenticated request of the sign-in, read whatever its status.
+    private static final class Step extends ConnectionRequest {
+        int status;
+        String location;
+        String session;
+        private byte[] body;
+        private Runnable then;
+        private boolean reported;
+
+        Step(String method, String url) {
+            setUrl(url);
+            setHttpMethod(method);
+            setPost(!"GET".equals(method));
+            setFollowRedirects(false);
+            setCookiesEnabled(false);
+            setReadResponseForErrors(true);
+            setDuplicateSupported(true);
+            setFailSilently(true);
+            setAuthorizer(RequestAuthorizer.NONE);
+        }
+
+        void send(Runnable next) {
+            then = next;
+            NetworkManager.getInstance().addToQueue(this);
+        }
+
+        Map<String, Object> json() {
+            try {
+                return new JSONParser().parseJSON(new InputStreamReader(
+                        new ByteArrayInputStream(body == null ? new byte[0] : body), "UTF-8"));
+            } catch (IOException malformed) {
+                return null;
+            }
+        }
+
+        OidcTokens tokens() {
+            Map<String, Object> json = json();
+            return json == null ? null : OidcTokens.fromTokenResponse(json, null);
+        }
+
+        @Override
+        protected void readHeaders(Object connection) throws IOException {
+            location = getHeader(connection, "Location");
+            String[] cookies = getHeaders(connection, "Set-Cookie");
+            for (int i = 0; cookies != null && i < cookies.length; i++) {
+                if (cookies[i] != null && cookies[i].startsWith(SESSION_COOKIE + "=")) {
+                    int end = cookies[i].indexOf(';');
+                    session = end < 0 ? cookies[i] : cookies[i].substring(0, end);
+                }
+            }
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            status = code;
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            if (status == 0) {
+                status = getResponseCode();
+            }
+            body = Util.readInputStream(input);
+        }
+
+        @Override
+        protected void postResponse() {
+            if (status == 0) {
+                status = getResponseCode();
+            }
+            report();
+        }
+
+        @Override
+        protected void handleException(Exception err) {
+            status = 0;
+            report();
+        }
+
+        private void report() {
+            if (!reported) {
+                reported = true;
+                CN.callSerially(then);
+            }
+        }
+    }
+}

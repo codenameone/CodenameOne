@@ -43,6 +43,9 @@ import com.codenameone.office.ai.AiSetup;
 import com.codenameone.office.edit.EditorTools;
 import com.codenameone.office.script.OfficeScripting;
 import com.codenameone.office.script.ScriptConsole;
+import com.codenameone.office.server.OfficeServer;
+import com.codenameone.office.server.RelayTransport;
+import com.codenameone.office.server.ServerStorageProvider;
 import com.codenameone.office.storage.CloudAccounts;
 import com.codenameone.office.storage.FileEntry;
 import com.codenameone.office.storage.LocalStorageProvider;
@@ -74,7 +77,45 @@ public class OfficeApp extends Lifecycle {
         if (acct != null && acct.isConfigured() && acct.isSignedIn()) {
             storage = acct.provider();
         }
+        if (SERVER.equals(chosen) && OfficeServer.isKnown()) {
+            OfficeServer.restore(signedIn -> {
+                if (signedIn.booleanValue()) {
+                    storage = new ServerStorageProvider();
+                }
+                showFiles();
+            });
+            return;
+        }
         showFiles();
+    }
+
+    private static final String SERVER = "server";
+
+    // host name, then the account: the server decides who may open what
+    private void connectToServer() {
+        final com.codename1.ui.TextField host = new com.codename1.ui.TextField("", "office.example.com");
+        Command connect = new Command("Connect");
+        if (Dialog.show("Connect to server", host, connect, new Command("Cancel")) != connect) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            return;
+        }
+        OfficeServer.connect(host.getText(), this::signInToServer,
+                (status, message) -> Dialog.show("Cannot connect", message, "OK", null));
+    }
+
+    private void signInToServer() {
+        com.codename1.ui.TextField email = new com.codename1.ui.TextField("", "E-mail");
+        com.codename1.ui.TextField password = new com.codename1.ui.TextField("", "Password",
+                20, com.codename1.ui.TextArea.PASSWORD);
+        Command signIn = new Command("Sign in");
+        if (Dialog.show("Sign in to " + OfficeServer.name(), BoxLayout.encloseY(email, password), //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+                signIn, new Command("Cancel")) != signIn) {
+            return;
+        }
+        OfficeServer.signIn(email.getText(), password.getText(), () -> {
+            storage = new ServerStorageProvider();
+            com.codename1.io.Preferences.set("office.storage", SERVER);
+            showFiles();
+        }, (status, message) -> Dialog.show("Cannot sign in", message, "OK", null));
     }
 
     private static CloudAccounts account(String key) {
@@ -89,6 +130,16 @@ public class OfficeApp extends Lifecycle {
 
     /// Switches the file list to another place, signing in first when it needs it.
     private void useStorage(final String key) {
+        if (SERVER.equals(key)) {
+            if (OfficeServer.isSignedIn()) {
+                storage = new ServerStorageProvider();
+                com.codename1.io.Preferences.set("office.storage", SERVER);
+                showFiles();
+            } else {
+                connectToServer();
+            }
+            return;
+        }
         final CloudAccounts acct = account(key);
         if (acct == null) {
             storage = new LocalStorageProvider();
@@ -138,6 +189,12 @@ public class OfficeApp extends Lifecycle {
             f.getToolbar().addMaterialCommandToOverflowMenu("OneDrive", FontImage.MATERIAL_CLOUD_QUEUE,
                     e -> useStorage("microsoft"));
         }
+        f.getToolbar().addMaterialCommandToOverflowMenu("Connect to server...", FontImage.MATERIAL_DNS,
+                e -> connectToServer());
+        if (OfficeServer.isSignedIn()) {
+            f.getToolbar().addMaterialCommandToOverflowMenu(String.valueOf(OfficeServer.name()),
+                    FontImage.MATERIAL_CLOUD_DONE, e -> useStorage(SERVER));
+        }
         try {
             List<FileEntry> files = storage.list();
             if (files.isEmpty()) {
@@ -176,7 +233,9 @@ public class OfficeApp extends Lifecycle {
         f.add(BorderLayout.CENTER, editor.getComponent());
         Appearance.decorate(editor.getComponent());
         final CollabSession[] session = new CollabSession[1];
-        if (file.getCollabLog() != null) {
+        final RelayTransport relay = id != null && storage instanceof ServerStorageProvider
+                ? startRelay(id, file, editor, session) : null;
+        if (relay == null && file.getCollabLog() != null) {
             session[0] = startSession(id, file, editor);
         }
         // in a collaborative file undo is per person: it reverts this replica's own last
@@ -226,7 +285,7 @@ public class OfficeApp extends Lifecycle {
         f.getToolbar().addMaterialCommandToOverflowMenu("Assistant settings", FontImage.MATERIAL_TUNE,
                 e -> AiSetup.show(f));
         f.getToolbar().addMaterialCommandToOverflowMenu("Collaborate", FontImage.MATERIAL_GROUP, e -> {
-            if (session[0] == null) {
+            if (session[0] == null && relay == null) {
                 session[0] = startSession(fileId[0], file, editor);
             }
         });
@@ -259,6 +318,9 @@ public class OfficeApp extends Lifecycle {
         f.getToolbar().setBackCommand(new Command("Files") {
             @Override
             public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
+                if (relay != null) {
+                    relay.stop();
+                }
                 if (session[0] != null) {
                     session[0].close();
                 }
@@ -272,10 +334,41 @@ public class OfficeApp extends Lifecycle {
     }
 
     /// Starts collaboration on an open file, with an offline log keyed by its storage id.
+    private static String newReplica() {
+        return Long.toString(System.currentTimeMillis(), 36) + Integer.toString(RANDOM.nextInt(1 << 30), 36);
+    }
+
     private static CollabSession startSession(String id, OfficeFile file, PartEditor editor) {
-        String replica = Long.toString(System.currentTimeMillis(), 36)
-                + Integer.toString(RANDOM.nextInt(1 << 30), 36);
         OpLog log = id == null ? null : new OpLog("office-pending-" + id);
-        return CollabSession.start(file, editor, replica, log);
+        return CollabSession.start(file, editor, newReplica(), log);
+    }
+
+    // a server document is always live: the relay starts the session once the server has
+    // said whether anyone seeded it (see CollabSession.join)
+    private static RelayTransport startRelay(String id, final OfficeFile file, final PartEditor editor,
+            final CollabSession[] session) {
+        final String replica = newReplica();
+        final OpLog log = new OpLog("office-pending-server-" + id);
+        RelayTransport relay = new RelayTransport(id,
+                (ops, owner) -> CollabSession.join(file, editor, replica, log, ops, owner),
+                new RelayTransport.Listener() {
+                    @Override
+                    public void joined(CollabSession s, String role) {
+                        session[0] = s;
+                    }
+
+                    @Override
+                    public void presence(java.util.Map<String, Object> presence) {
+                        // no cursors of others drawn yet
+                    }
+
+                    @Override
+                    public void ended(int code) {
+                        Dialog.show("Not shared live", code == 4403 ? "You no longer have access to this document"
+                                : "Sign in to the server again to edit live", "OK", null);
+                    }
+                });
+        relay.start();
+        return relay;
     }
 }

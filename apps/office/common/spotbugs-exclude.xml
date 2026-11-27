@@ -50,4 +50,25 @@
     <Class name="com.codenameone.office.ai.AiPanel"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- Sign-in requests turn duplicate detection off (setDuplicateSupported); the
+       inherited equals has nothing to compare. -->
+  <Match>
+    <Class name="com.codenameone.office.server.OfficeServer$Step"/>
+    <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+  </Match>
+  <!-- The REST client and the session are shared handles by design, not internal
+       state to copy; the token store is created lazily on the EDT, the only thread
+       that touches it. -->
+  <Match>
+    <Class name="com.codenameone.office.server.OfficeServer"/>
+    <Or>
+      <Bug pattern="MS_EXPOSE_REP"/>
+      <Bug pattern="LI_LAZY_INIT_STATIC"/>
+    </Or>
+  </Match>
+  <Match>
+    <Class name="com.codenameone.office.server.RelayTransport"/>
+    <Method name="getSession"/>
+    <Bug pattern="EI_EXPOSE_REP"/>
+  </Match>
 </FindBugsFilter>

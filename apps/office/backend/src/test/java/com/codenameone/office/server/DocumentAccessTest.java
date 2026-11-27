@@ -139,5 +139,7 @@ class DocumentAccessTest {
         assertEquals("Codename One Office", info.get("name"));
         assertTrue(String.valueOf(info.get("ws")).endsWith("/ws/doc"), info.toString());
         assertTrue(info.get("api") instanceof String);
+        // the client ids and the model catalog are advertised only when configured
+        assertTrue(!info.containsKey("googleClientId") && !info.containsKey("aiCatalog"), info.toString());
     }
 }

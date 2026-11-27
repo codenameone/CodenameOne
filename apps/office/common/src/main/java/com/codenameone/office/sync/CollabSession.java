@@ -89,10 +89,56 @@ public final class CollabSession {
     ///
     /// the session, or null when the editor does not support collaboration
     public static CollabSession start(OfficeFile file, PartEditor editor, String replica, OpLog pending) {
-        CollabDocument doc = new CollabDocument(replica);
         String log = file.getCollabLog();
-        if (log != null) {
-            doc.receiveAll(OpCodec.decodeAll(log));
+        return begin(file, editor, replica, pending, log == null ? null : OpCodec.decodeAll(log));
+    }
+
+    /// Starts a session on a document a server relays, once the server has said what it
+    /// holds: called after its `synced`, never before, since only then is it known whether
+    /// anyone has made the document collaborative yet.
+    ///
+    /// The server's log decides, not the file's own. When it holds operations the session
+    /// loads them, whoever this is. When it holds none only the owner seeds -- from the
+    /// file's own log if it has one, so a file made collaborative locally keeps its history
+    /// -- and everything the session then holds is queued for the server. Anybody else gets
+    /// `null` and asks again when operations arrive: two people opening a document nobody
+    /// has shared would otherwise both seed it, and every paragraph would appear twice.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: the file as the server stored it
+    /// - `editor`: the editor showing it
+    /// - `replica`: this replica's name
+    /// - `pending`: operations made offline in earlier sessions, or `null`
+    /// - `serverOps`: every operation the server sent before `synced`
+    /// - `owner`: whether the server named this person the document's owner
+    ///
+    /// #### Returns
+    ///
+    /// the session, or `null` when this replica must wait for the owner to seed
+    public static CollabSession join(OfficeFile file, PartEditor editor, String replica, OpLog pending,
+            List<Op> serverOps, boolean owner) {
+        if (serverOps != null && !serverOps.isEmpty()) {
+            return begin(file, editor, replica, pending, serverOps);
+        }
+        if (!owner) {
+            return null;
+        }
+        CollabSession s = start(file, editor, replica, pending);
+        if (s != null) {
+            // the server has nothing: what this replica seeded, or loaded from the file,
+            // is the whole document as far as anyone else will ever know
+            s.unsent.clear();
+            s.unsent.addAll(s.doc.getLog());
+        }
+        return s;
+    }
+
+    private static CollabSession begin(OfficeFile file, PartEditor editor, String replica, OpLog pending,
+            List<Op> initial) {
+        CollabDocument doc = new CollabDocument(replica);
+        if (initial != null) {
+            doc.receiveAll(initial);
         }
         if (pending != null) {
             doc.receiveAll(pending.getOps());
@@ -111,7 +157,7 @@ public final class CollabSession {
         file.setIdSuffix("~" + replica);
         CollabSession s = new CollabSession(file, doc, sync, pending);
         h.attach(s);
-        if (log == null) {
+        if (initial == null) {
             sync.seed();
             s.publishParts();
             file.setCollabLog(OpCodec.encodeAll(doc.getLog()));

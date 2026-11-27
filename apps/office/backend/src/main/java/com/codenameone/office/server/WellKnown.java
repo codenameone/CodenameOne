@@ -40,6 +40,10 @@ import java.util.Map;
 /// `/api`, so it is the server's root) and `ws` the live channel. With
 /// `cn1.security.authorizationserver.issuer` set both are absolute; without it
 /// they are paths, which the app resolves against the host it asked.
+///
+/// `googleClientId`, `microsoftClientId` and `aiCatalog` are added when
+/// `office.google.clientId`, `office.microsoft.clientId` and `office.ai.catalog`
+/// are set: a device has no properties of its own to carry them.
 @RestController
 public class WellKnown {
     /// Where the description is served.
@@ -47,11 +51,20 @@ public class WellKnown {
 
     private final String name;
     private final String issuer;
+    private final String googleClientId;
+    private final String microsoftClientId;
+    private final String aiCatalog;
 
     public WellKnown(@Value("${office.name:Codename One Office}") String name,
-            @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer) {
+            @Value("${" + AccountSecurity.ISSUER_KEY + ":}") String issuer,
+            @Value("${office.google.clientId:}") String googleClientId,
+            @Value("${office.microsoft.clientId:}") String microsoftClientId,
+            @Value("${office.ai.catalog:}") String aiCatalog) {
         this.name = name;
         this.issuer = issuer;
+        this.googleClientId = googleClientId;
+        this.microsoftClientId = microsoftClientId;
+        this.aiCatalog = aiCatalog;
     }
 
     @GetMapping(PATH)
@@ -70,7 +83,19 @@ public class WellKnown {
         out.put("name", name);
         out.put("api", root.length() == 0 ? "/" : root);
         out.put("ws", ws + "/ws/doc");
+        // what a device cannot be configured with any other way: the app has no
+        // properties of its own on a phone, so the server it signs in to says which
+        // cloud accounts and which model catalog to offer. Absent when unset.
+        optional(out, "googleClientId", googleClientId);
+        optional(out, "microsoftClientId", microsoftClientId);
+        optional(out, "aiCatalog", aiCatalog);
         return new HttpServer.Response(200, "application/json; charset=utf-8",
                 Json.write(out).getBytes("UTF-8"));
+    }
+
+    private static void optional(Map<String, Object> out, String key, String value) {
+        if (value != null && value.length() > 0) {
+            out.put(key, value);
+        }
     }
 }
