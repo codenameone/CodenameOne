@@ -147,7 +147,8 @@ class ExamplesTest {
         StringBuilder index = new StringBuilder();
         index.append("| Example | Variants | Layout overlap | Pixel similarity | Issues |\n|---|---|---|---|---|\n");
         List<Path> forms = RoundTripTest.demoForms();
-        for (Path gui : forms) {
+        // RoundTripTest already imports and scores these twelve; here they only feed the gallery.
+        for (Path gui : out("") == null ? new java.util.ArrayList<Path>() : forms) {
             String name = gui.getFileName().toString().replace(".gui", "");
             byte[] svg = svg(export(gui, PHONE_W, PHONE_H));
             File dir = out("svg/" + name);

@@ -1,1 +1,43 @@
-/* Design Import app theme. */
+/* Design Import app theme: a dense desktop tool look, dark by default. */
+#Constants {
+    includeNativeBool: true;
+}
+:root {
+    --bg: #1e1f22;
+    --pane: #26282c;
+    --line: #34373c;
+    --text: #d8dade;
+    --muted: #8b9099;
+    --accent: #4c8dff;
+}
+Workbench { background-color: var(--bg); color: var(--text); padding: 0; margin: 0; }
+TitleArea { background-color: var(--pane); padding: 0; margin: 0; }
+Title { background-color: transparent; color: var(--text); font-size: 2.6mm; padding: 1mm; }
+WorkbenchTop, WorkbenchBottom { background-color: var(--pane); padding: 1mm; border-bottom: 1px solid var(--line); }
+WorkbenchPaneFrame { background-color: var(--pane); border: 1px solid var(--line); margin: 0; }
+WorkbenchPaneTitle { color: var(--muted); font-size: 2.2mm; font-weight: bold; padding: 1mm 2mm; background-color: var(--pane); }
+WorkbenchPane { background-color: var(--pane); padding: 1mm; }
+WorkbenchCanvas { background-color: #141517; padding: 2mm; }
+WorkbenchImage { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); padding: 1mm 2mm; font-size: 2.6mm; }
+WorkbenchButton { background-color: #33363b; color: var(--text); border: 1px solid var(--line); padding: 1mm 3mm; margin: 0.5mm; font-size: 2.4mm; }
+WorkbenchPrimary { background-color: var(--accent); color: #ffffff; padding: 1mm 3mm; margin: 0.5mm; font-size: 2.4mm; font-weight: bold; }
+WorkbenchLayer { background-color: transparent; color: var(--text); font-size: 2.3mm; padding: 0.5mm 1mm; margin: 0; text-align: left; }
+WorkbenchLayerSelected { background-color: #2f4a7a; color: #ffffff; font-size: 2.3mm; padding: 0.5mm 1mm; margin: 0; text-align: left; }
+WorkbenchHeading { background-color: transparent; color: var(--text); font-size: 3mm; font-weight: bold; }
+WorkbenchHint, WorkbenchStatus { color: var(--muted); font-size: 2.2mm; background-color: transparent; }
+WorkbenchFieldLabel { background-color: transparent; color: var(--muted); font-size: 2mm; margin-top: 1.5mm; }
+WorkbenchStage { background-color: transparent; color: var(--accent); font-size: 2.2mm; font-weight: bold; margin-top: 2mm; }
+WorkbenchIssueinfo { background-color: transparent; color: var(--text); font-size: 2.2mm; }
+WorkbenchIssuewarning { background-color: transparent; color: #f0c05a; font-size: 2.2mm; }
+WorkbenchIssuetodo { background-color: transparent; color: #9fd3ff; font-size: 2.2mm; }
+WorkbenchIssueDone { background-color: transparent; color: #5b5f66; font-size: 2.2mm; }
+WorkbenchIssueRow { background-color: transparent; padding: 0.5mm 0; border-bottom: 1px solid var(--line); }
+WorkbenchSurface { background-color: #ffffff; padding: 0; margin: 0; }
+Slider { background-color: #33363b; padding: 0; margin: 1.5mm 1mm; border: none; }
+SliderFull { background-color: var(--accent); padding: 0; margin: 1.5mm 1mm; border: none; }
+ToggleButton { background-color: #33363b; color: var(--text); font-size: 2.4mm; padding: 1mm 3mm; margin: 0.5mm; border: 1px solid var(--line); }
+ToggleButton.selected { background-color: var(--accent); color: #ffffff; }
+ComboBox { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 2.4mm; }
+ComboBoxItem { background-color: var(--pane); color: var(--text); font-size: 2.4mm; }
+TextField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 2.4mm; }

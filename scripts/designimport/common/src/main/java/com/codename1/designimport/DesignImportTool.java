@@ -24,8 +24,6 @@
 package com.codename1.designimport;
 
 import com.codename1.ui.Form;
-import com.codename1.ui.Label;
-import com.codename1.ui.layouts.BorderLayout;
 
 /// The Design Import desktop app.
 public class DesignImportTool {
@@ -51,9 +49,13 @@ public class DesignImportTool {
             current.show();
             return;
         }
-        current = new Form("Design Import", new BorderLayout());
-        current.add(BorderLayout.CENTER, new Label("Design Import"));
+        Workbench w = new Workbench(service);
+        current = w.getForm();
         current.show();
+        String file = System.getProperty("designimport.open");
+        if (file != null && file.length() > 0) {
+            w.open(file);
+        }
     }
 
     public void stop() {
