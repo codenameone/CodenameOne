@@ -18,7 +18,7 @@ public class GridLayoutFormBase extends Form {
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
 
-    protected Label gridLayoutReorderLabel;
+    protected Label gridLayoutReorder;
     protected Button cellAButton;
     protected Button cellBButton;
     protected Button cellCButton;
@@ -43,9 +43,9 @@ public class GridLayoutFormBase extends Form {
 
     /// Creates every component once; the arrangements only lay them out.
     protected void createComponents() {
-        gridLayoutReorderLabel = new Label("GridLayout \u2014 reorder cells");
-        gridLayoutReorderLabel.setUIID("GridLayoutText");
-        gridLayoutReorderLabel.setName("gridLayoutReorderLabel");
+        gridLayoutReorder = new Label("GridLayout \u2014 reorder cells");
+        gridLayoutReorder.setUIID("GridLayoutGridLayoutReorder");
+        gridLayoutReorder.setName("gridLayoutReorder");
         cellAButton = new Button("Cell A");
         cellAButton.setUIID("GridLayoutButton");
         cellAButton.setName("cellAButton");
@@ -84,20 +84,23 @@ public class GridLayoutFormBase extends Form {
     protected Container build(float widthMm) {
         Container root = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutScreen");
         root.setScrollableY(SCROLLABLE);
-        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutCard");
-        c1.setName("card");
-        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutToolbar");
-        c2.setName("toolbarItem");
-        c2.add(take(gridLayoutReorderLabel));
+        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutScreen2");
+        c1.setName("screen");
+        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutCard");
+        c2.setName("card");
+        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "GridLayoutToolbar");
+        c3.setName("toolbarItem");
+        c3.add(take(gridLayoutReorder));
+        c2.add(c3);
+        int c4Cols = columns(widthMm * 0.87f, 26.93f, 2.01f, 2, 4);
+        Container c4 = new Container(new GridLayout((4 + c4Cols - 1) / c4Cols, c4Cols), "GridLayoutScreen2");
+        c4.setName("container");
+        c4.add(margin(take(cellAButton), 1f, 1f, 1f, 1f));
+        c4.add(margin(take(cellBButton), 1f, 1f, 1f, 1f));
+        c4.add(margin(take(cellCButton), 1f, 1f, 1f, 1f));
+        c4.add(margin(take(cellDButton), 1f, 1f, 1f, 1f));
+        c2.add(margin(c4, 4.02f, 4.02f, 0f, 4.02f));
         c1.add(c2);
-        int c3Cols = columns(widthMm * 0.87f, 26.93f, 2.01f, 2, 4);
-        Container c3 = new Container(new GridLayout((4 + c3Cols - 1) / c3Cols, c3Cols), "GridLayoutContainer");
-        c3.setName("container");
-        c3.add(margin(take(cellAButton), 1f, 1f, 1f, 1f));
-        c3.add(margin(take(cellBButton), 1f, 1f, 1f, 1f));
-        c3.add(margin(take(cellCButton), 1f, 1f, 1f, 1f));
-        c3.add(margin(take(cellDButton), 1f, 1f, 1f, 1f));
-        c1.add(margin(c3, 4.02f, 4.02f, 0f, 4.02f));
         root.add(c1);
         content = root;
         return root;

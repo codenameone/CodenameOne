@@ -37,11 +37,14 @@ class ImportDesignMojoTest {
         File p = new File("/p").getAbsoluteFile();
         File d = new File("/d.fig").getAbsoluteFile();
         File out = new File("/p/target/design-import").getAbsoluteFile();
-        List<String> a = ImportDesignMojo.toolArguments(p, d, null, "com.acme", "", out);
+        List<String> a = ImportDesignMojo.toolArguments(false, p, d, null, "com.acme", "", out);
         assertEquals(Arrays.asList("--project", p.getPath(), "--design", d.getPath(), "--package", "com.acme",
                 "--preview", out.getPath()), a);
-        List<String> b = ImportDesignMojo.toolArguments(p, d, "LoginForm", null, "Page 1/Login", out);
+        List<String> b = ImportDesignMojo.toolArguments(false, p, d, "LoginForm", null, "Page 1/Login", out);
         assertEquals(Arrays.asList("--project", p.getPath(), "--design", d.getPath(), "--class", "LoginForm",
                 "--frame", "Page 1/Login", "--preview", out.getPath()), b);
+        // The wizard can start with nothing chosen, and renders nothing.
+        assertEquals(Arrays.asList("--gui", "--project", p.getPath()),
+                ImportDesignMojo.toolArguments(true, p, null, null, null, null, out));
     }
 }

@@ -24,8 +24,8 @@ public class NestedLayoutsFormTest extends AbstractTest {
         uiid("nestedHierarchyButton", "NestedLayoutsButton");
         text("nestedHierarchyButton", "Nested hierarchy");
         stretches("nestedHierarchyButton");
-        uiid("nestedBorderLabel", "NestedLayoutsCaption");
-        text("nestedBorderLabel", "Nested Border \u2192 Box X \u2192 Grid");
+        uiid("nestedBorderBox", "NestedLayoutsNestedBorderBox");
+        text("nestedBorderBox", "Nested Border \u2192 Box X \u2192 Grid");
         uiid("aButton", "NestedLayoutsButton2");
         text("aButton", "A");
         uiid("bButton", "NestedLayoutsButton3");
@@ -34,12 +34,12 @@ public class NestedLayoutsFormTest extends AbstractTest {
         text("cButton", "C");
         uiid("dButton", "NestedLayoutsButton2");
         text("dButton", "D");
-        uiid("dragComponentsBetweenLabel", "NestedLayoutsCaption");
-        text("dragComponentsBetweenLabel", "Drag components between both nested containers.");
-        stretches("dragComponentsBetweenLabel");
+        uiid("dragComponentsBetw", "NestedLayoutsNestedBorderBox");
+        text("dragComponentsBetw", "Drag components between both nested containers.");
+        stretches("dragComponentsBetw");
         uiid("actionButton", "NestedLayoutsButton4");
         text("actionButton", "Action");
-        above("dragComponentsBetweenLabel", "actionButton");
+        above("dragComponentsBetw", "actionButton");
         return true;
     }
 

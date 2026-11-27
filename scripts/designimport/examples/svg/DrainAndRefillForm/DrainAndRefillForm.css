@@ -13,14 +13,14 @@ DrainAndRefillScreen {
     margin: 0;
 }
 
-DrainAndRefillContainer {
+DrainAndRefillScreen2 {
     background-color: transparent;
     border: none;
     padding: 0 0 0 0;
     margin: 0;
 }
 
-DrainAndRefillContainer2 {
+DrainAndRefillContainer {
     background-color: #ffffff;
     border: none;
     padding: 0 0 121.37mm 0;
@@ -38,7 +38,7 @@ DrainAndRefillButton {
     margin: 0;
 }
 
-DrainAndRefillCaption {
+DrainAndRefillEmptyTheLeftColum {
     background-color: transparent;
     border: none;
     color: #374151;

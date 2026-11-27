@@ -21,15 +21,32 @@ Run the import from the root of a Codename One application:
 
 [source,bash]
 ----
-mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
+mvn cn1:import-design            # Maven
+./gradlew importDesign           # Gradle
 ----
 
-With Gradle:
+This opens the import wizard. It takes four steps:
+
+. *Design*: choose the file.
+. *Screen*: when the file holds several frames, pick one, or let the import pick. It takes the
+  most screen-like frame and pairs it with a tablet frame of the same name, so the form adapts
+  between the two.
+. *Review*: the workbench described below. Correct a role, a layout or a UIID, and accept the
+  issues that are fine as they are.
+. *Write*: confirm the class name and the package, and the form goes into the project.
+
+image::img/design-import/wizard.png[The wizard's screen step: the frames of the design listed on the left, the chosen frame rendered on the right,role="text-center"]
+
+Name the design to skip the window and import it as it comes:
 
 [source,bash]
 ----
+mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
 ./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
 ----
+
+`-Dcn1.design.gui=true` (`-Pcn1.design.gui=true` with Gradle) opens the wizard on a named
+design, starting at its second step.
 
 The form goes into the package of your application, unless `cn1.design.package` names
 another. `cn1.design.frame` picks the frame when the file holds several: give a layer id, a
@@ -41,17 +58,17 @@ The import writes `LoginFormBase.java`, `LoginForm.java`, `LoginForm.css` (impor
 `theme.css`), the images and `LoginFormTest.java`. It prints each step as it runs, then the
 files it wrote, how well the form matches the design and the open issues. Renders of the
 design and of the form go to `target/design-import`, or `build/design-import` with Gradle, so you can
-compare the two. Importing again rewrites the base class and the stylesheet, and leaves the
-subclass and the test alone.
+compare the two. Importing again rewrites the base class, the stylesheet and the test, and
+leaves the subclass alone.
 
 The tool isn't part of the build plugin. The first import downloads it, as
 `com.codenameone:codenameone-design-import` at the plugin's version, and later imports read it from the
 local repository. An import takes a second or two.
 
-=== The desktop window
+=== The workbench
 
-The window lets you look at each decision and change it before writing the form. Run it
-from a checkout of Codename One:
+The workbench is the wizard's review step, and it also runs on its own from a checkout of
+Codename One:
 
 [source,bash]
 ----

@@ -13,6 +13,7 @@
             <Class name="com.codename1.designimport.DesignImportMcpTools"/>
             <Class name="com.codename1.designimport.ImportSession"/>
             <Class name="com.codename1.designimport.Workbench"/>
+            <Class name="com.codename1.designimport.ImportWizard"/>
         </Or>
         <Or>
             <Bug pattern="EI_EXPOSE_REP"/>
@@ -33,5 +34,15 @@
             <Class name="com.codename1.designimport.StyleStage"/>
         </Or>
         <Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR"/>
+    </Match>
+
+    <!--
+        The window is the process: a build tool forks it, and the exit status is how it tells
+        the build whether the wizard wrote a form (0), was closed first (4) or had no display
+        to open on (2).
+    -->
+    <Match>
+        <Class name="~com\.codename1\.designimport\.DesignImportWindow(\$.*)?"/>
+        <Bug pattern="DM_EXIT"/>
     </Match>
 </FindBugsFilter>

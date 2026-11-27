@@ -43,9 +43,14 @@ import java.util.List;
 /// Imports a Figma, Sketch, PSD or SVG design as a form:
 ///
 /// ```
+/// mvn cn1:import-design                                   # the wizard, in a window
 /// mvn cn1:import-design -Dcn1.design=designs/login.fig [-Dcn1.design.class=LoginForm]
-///     [-Dcn1.design.frame="Page 1/Login"]
+///     [-Dcn1.design.frame="Page 1/Login"] [-Dcn1.design.gui=true]
 /// ```
+///
+/// With no design named, or with `cn1.design.gui`, it opens the import wizard: choose the
+/// design and the screen in it, review and correct what the import decided, and write the
+/// form. Otherwise it imports without a window and prints the issues.
 ///
 /// Writes a generated base class and a subclass that is yours to edit into the common
 /// module's package, the form's stylesheet (imported from `theme.css`), its images and a unit
@@ -59,6 +64,8 @@ import java.util.List;
 public class ImportDesignMojo extends AbstractCN1Mojo {
     static final String TOOL_ARTIFACT = "codenameone-design-import";
     static final String TOOL_MAIN = "com.codename1.designimport.DesignImportCli";
+    /// DesignImportWindow.CLOSED_WITHOUT_IMPORT: the tool is forked, not linked.
+    static final int CLOSED_WITHOUT_IMPORT = 4;
 
     /// The design file.
     @Parameter(property = "cn1.design")
@@ -78,15 +85,19 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
     @Parameter(property = "cn1.design.package")
     private String packageName;
 
+    /// Opens the wizard even though a design is named.
+    @Parameter(property = "cn1.design.gui", defaultValue = "false")
+    private boolean gui;
+
     @Override
     protected void executeImpl() throws MojoExecutionException, MojoFailureException {
-        if (design == null) {
-            throw new MojoFailureException("Name the design to import: -Dcn1.design=path/to/screen.fig"
-                    + " (Figma .fig, Sketch .sketch, Photoshop .psd or .svg)");
-        }
-        File file = design.isAbsolute() ? design : new File(project.getBasedir(), design.getPath());
-        if (!file.isFile()) {
-            throw new MojoFailureException("No design at " + file);
+        boolean window = gui || design == null;
+        File file = null;
+        if (design != null) {
+            file = design.isAbsolute() ? design : new File(project.getBasedir(), design.getPath());
+            if (!file.isFile()) {
+                throw new MojoFailureException("No design at " + file);
+            }
         }
         File common = getCN1ProjectDir();
         if (common == null) {
@@ -105,7 +116,11 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         List<File> cp = resolveTool(version);
         List<String> cmd = new ArrayList<String>();
         cmd.add(new File(new File(System.getProperty("java.home"), "bin"), "java").getPath());
-        cmd.add("-Djava.awt.headless=true");
+        if (!window) {
+            cmd.add("-Djava.awt.headless=true");
+        } else {
+            getLog().info("[design-import] opening the import wizard; close its window to stop");
+        }
         cmd.add("-cp");
         StringBuilder sb = new StringBuilder();
         for (File f : cp) {
@@ -116,7 +131,7 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         }
         cmd.add(sb.toString());
         cmd.add(TOOL_MAIN);
-        cmd.addAll(toolArguments(common, file, className, pkg, frame,
+        cmd.addAll(toolArguments(window, common, file, className, pkg, frame,
                 new File(common, "target/design-import")));
         int status;
         try {
@@ -132,19 +147,29 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
             Thread.currentThread().interrupt();
             throw new MojoExecutionException("Interrupted", ex);
         }
+        if (window && status == CLOSED_WITHOUT_IMPORT) {
+            getLog().info("The wizard was closed before it wrote anything; nothing was imported.");
+            return;
+        }
         if (status != 0) {
             throw new MojoFailureException("Design Import failed (exit status " + status + "); see above.");
         }
     }
 
-    /// The command line DesignImportCli's project mode takes.
-    static List<String> toolArguments(File project, File design, String className, String pkg, String frame,
-                                      File previewDir) {
+    /// The command line DesignImportCli takes: its project mode, or its wizard (`--gui`),
+    /// which may start without a design and writes no renders.
+    static List<String> toolArguments(boolean gui, File project, File design, String className, String pkg,
+                                      String frame, File previewDir) {
         List<String> a = new ArrayList<String>();
+        if (gui) {
+            a.add("--gui");
+        }
         a.add("--project");
         a.add(project.getAbsolutePath());
-        a.add("--design");
-        a.add(design.getAbsolutePath());
+        if (design != null) {
+            a.add("--design");
+            a.add(design.getAbsolutePath());
+        }
         if (className != null && className.length() > 0) {
             a.add("--class");
             a.add(className);
@@ -157,8 +182,10 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
             a.add("--frame");
             a.add(frame);
         }
-        a.add("--preview");
-        a.add(previewDir.getAbsolutePath());
+        if (!gui) {
+            a.add("--preview");
+            a.add(previewDir.getAbsolutePath());
+        }
         return a;
     }
 

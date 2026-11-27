@@ -24,19 +24,19 @@ public class BorderDropFormTest extends AbstractTest {
         uiid("borderLayoutDropTestButton", "BorderDropButton");
         text("borderLayoutDropTestButton", "BorderLayout Drop Test");
         stretches("borderLayoutDropTestButton");
-        uiid("nORTHDropLabel", "BorderDropCaption");
-        text("nORTHDropLabel", "NORTH \u2014 drop uses actual preferred height");
+        uiid("nORTHDropUsesAc", "BorderDropNORTHDropUsesAc");
+        text("nORTHDropUsesAc", "NORTH \u2014 drop uses actual preferred height");
         uiid("wESTButton", "BorderDropButton2");
         text("wESTButton", "WEST");
-        uiid("cENTERHasNoLabel", "BorderDropCaption2");
-        text("cENTERHasNoLabel", "CENTER has no stored constraint. Drag another component here to swap regions.");
-        leftOf("wESTButton", "cENTERHasNoLabel");
+        uiid("cENTERHasNoStored", "BorderDropCENTERHasNoStored");
+        text("cENTERHasNoStored", "CENTER has no stored constraint. Drag another component here to swap regions.");
+        leftOf("wESTButton", "cENTERHasNoStored");
         uiid("eASTButton", "BorderDropButton3");
         text("eASTButton", "EAST");
-        leftOf("cENTERHasNoLabel", "eASTButton");
+        leftOf("cENTERHasNoStored", "eASTButton");
         uiid("sOUTHButton", "BorderDropButton4");
         text("sOUTHButton", "SOUTH");
-        above("nORTHDropLabel", "sOUTHButton");
+        above("nORTHDropUsesAc", "sOUTHButton");
         return true;
     }
 

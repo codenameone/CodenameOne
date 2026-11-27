@@ -13,14 +13,14 @@ BorderDropScreen {
     margin: 0;
 }
 
-BorderDropContainer {
+BorderDropScreen2 {
     background-color: transparent;
     border: none;
     padding: 0 0 0 0;
     margin: 0;
 }
 
-BorderDropContainer2 {
+BorderDropContainer {
     background-color: #ffffff;
     border: none;
     padding: 0 0 121.37mm 0;
@@ -38,7 +38,7 @@ BorderDropButton {
     margin: 0;
 }
 
-BorderDropCaption {
+BorderDropNORTHDropUsesAc {
     background-color: transparent;
     border: none;
     color: #374151;
@@ -61,7 +61,7 @@ BorderDropButton2 {
     margin: 0;
 }
 
-BorderDropCaption2 {
+BorderDropCENTERHasNoStored {
     background-color: transparent;
     border: none;
     color: #4b5563;

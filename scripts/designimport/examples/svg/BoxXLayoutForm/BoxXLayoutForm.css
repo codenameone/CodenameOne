@@ -13,7 +13,7 @@ BoxXLayoutScreen {
     margin: 0;
 }
 
-BoxXLayoutContainer {
+BoxXLayoutScreen2 {
     background-color: transparent;
     border: none;
     padding: 0 0 0 0;
@@ -27,7 +27,7 @@ BoxXLayoutToolbar {
     margin: 0;
 }
 
-BoxXLayoutText {
+BoxXLayoutBoxLayoutXScroll {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -38,14 +38,14 @@ BoxXLayoutText {
     margin: 0;
 }
 
-BoxXLayoutContainer2 {
+BoxXLayoutContainer {
     background-color: #1e3a8a;
     border: none;
     padding: 0 0 0 0;
     margin: 0;
 }
 
-BoxXLayoutContainer3 {
+BoxXLayoutContainer2 {
     background-color: #ffffff;
     border: none;
     padding: 16.68mm 4.42mm 4.02mm 4.02mm;

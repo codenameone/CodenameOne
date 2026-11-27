@@ -18,7 +18,7 @@ public class BoxXLayoutFormBase extends Form {
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
 
-    protected Label boxLayoutXLabel;
+    protected Label boxLayoutXScroll;
     protected Label part1;
     protected Button firstButton;
     protected Button secondButton;
@@ -44,11 +44,11 @@ public class BoxXLayoutFormBase extends Form {
 
     /// Creates every component once; the arrangements only lay them out.
     protected void createComponents() {
-        boxLayoutXLabel = new Label("BoxLayout X \u2014 scroll and reorder horizontally");
-        boxLayoutXLabel.setUIID("BoxXLayoutText");
-        boxLayoutXLabel.setName("boxLayoutXLabel");
+        boxLayoutXScroll = new Label("BoxLayout X \u2014 scroll and reorder horizontally");
+        boxLayoutXScroll.setUIID("BoxXLayoutBoxLayoutXScroll");
+        boxLayoutXScroll.setName("boxLayoutXScroll");
         part1 = new Label();
-        part1.setUIID("BoxXLayoutContainer2");
+        part1.setUIID("BoxXLayoutContainer");
         part1.setName("part1");
         firstButton = new Button("First");
         firstButton.setUIID("BoxXLayoutButton");
@@ -88,27 +88,30 @@ public class BoxXLayoutFormBase extends Form {
     protected Container build(float widthMm) {
         Container root = new Container(new BoxLayout(BoxLayout.Y_AXIS), "BoxXLayoutScreen");
         root.setScrollableY(SCROLLABLE);
-        Container c1 = new Container(new LayeredLayout(), "BoxXLayoutContainer");
-        c1.setName("container");
-        Container c2 = new Container(new LayeredLayout(), "BoxXLayoutToolbar");
-        c2.setName("toolbarItem");
-        c2.add(take(boxLayoutXLabel));
-        ((LayeredLayout) c2.getLayout()).setInsets(boxLayoutXLabel, "4.31mm auto auto 0mm");
-        c2.add(take(part1));
-        ((LayeredLayout) c2.getLayout()).setInsets(part1, "0mm auto auto 5.83mm");
+        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "BoxXLayoutScreen2");
+        c1.setName("screen");
+        Container c2 = new Container(new LayeredLayout(), "BoxXLayoutScreen2");
+        c2.setName("container");
+        Container c3 = new Container(new LayeredLayout(), "BoxXLayoutToolbar");
+        c3.setName("toolbarItem");
+        c3.add(take(boxLayoutXScroll));
+        ((LayeredLayout) c3.getLayout()).setInsets(boxLayoutXScroll, "4.31mm auto auto 0mm");
+        c3.add(take(part1));
+        ((LayeredLayout) c3.getLayout()).setInsets(part1, "0mm auto auto 5.83mm");
+        c2.add(c3);
+        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto auto 0mm");
+        Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "BoxXLayoutContainer2");
+        c4.setName("container2");
+        Container c5 = new Container(BoxLayout.xCenter(), "BoxXLayoutScreen2");
+        c5.setName("container3");
+        c5.add(take(firstButton));
+        c5.add(margin(take(secondButton), 0f, 0f, 0f, 2.01f));
+        c5.add(margin(take(thirdButton), 0f, 0f, 0f, 2.01f));
+        c5.add(margin(take(fourthButton), 0f, 0f, 0f, 2.01f));
+        c4.add(c5);
+        c2.add(c4);
+        ((LayeredLayout) c2.getLayout()).setInsets(c4, "0mm auto auto 5.83mm");
         c1.add(c2);
-        ((LayeredLayout) c1.getLayout()).setInsets(c2, "0mm auto auto 0mm");
-        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "BoxXLayoutContainer3");
-        c3.setName("container2");
-        Container c4 = new Container(BoxLayout.xCenter(), "BoxXLayoutContainer");
-        c4.setName("container3");
-        c4.add(take(firstButton));
-        c4.add(margin(take(secondButton), 0f, 0f, 0f, 2.01f));
-        c4.add(margin(take(thirdButton), 0f, 0f, 0f, 2.01f));
-        c4.add(margin(take(fourthButton), 0f, 0f, 0f, 2.01f));
-        c3.add(c4);
-        c1.add(c3);
-        ((LayeredLayout) c1.getLayout()).setInsets(c3, "0mm auto auto 5.83mm");
         root.add(c1);
         content = root;
         return root;

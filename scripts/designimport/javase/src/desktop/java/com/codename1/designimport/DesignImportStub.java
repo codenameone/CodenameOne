@@ -20,57 +20,14 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-
 package com.codename1.designimport;
 
-import com.codename1.impl.javase.JavaSEPort;
-import com.codename1.ui.Display;
-import java.awt.Toolkit;
-import java.io.File;
-import javax.swing.JFrame;
-import javax.swing.SwingUtilities;
-
-/// Starts the JavaSE port in a desktop window and runs the tool in it.
-public final class DesignImportStub implements Runnable {
-    static final String APP_DISPLAY_NAME = "Codename One Design Import";
-    private static JFrame frame;
-
-    public static void main(String[] args) {
-        System.setProperty("apple.awt.application.name", APP_DISPLAY_NAME);
-        System.setProperty("sun.awt.application.name", APP_DISPLAY_NAME);
-        JavaSEPort.setNativeTheme("/NativeTheme.res");
-        JavaSEPort.blockMonitors();
-        JavaSEPort.setAppHomeDir(".CodenameOneDesignImport");
-        JavaSEPort.setExposeFilesystem(true);
-        JavaSEPort.setTablet(true);
-        JavaSEPort.setUseNativeInput(true);
-        JavaSEPort.setShowEDTViolationStacks(false);
-        JavaSEPort.setShowEDTWarnings(false);
-        JavaSEPort.setDesktopTitleBarMode("native");
-        JavaSEPort.setDesktopInteractiveScrollbars(true);
-        JavaSEPort.setFontFaces(File.separatorChar == '\\' ? "ArialUnicodeMS" : "Arial", "SansSerif", "Monospaced");
-        frame = new JFrame(APP_DISPLAY_NAME);
-        JavaSEPort.setDefaultPixelMilliRatio(Toolkit.getDefaultToolkit().getScreenResolution() / 25.4
-                * JavaSEPort.getRetinaScale());
-        Display.init(frame.getContentPane());
-        Display.getInstance().setProperty("AppName", APP_DISPLAY_NAME);
-        SwingUtilities.invokeLater(new DesignImportStub());
+/// Starts the app in a desktop window; see [DesignImportWindow].
+public final class DesignImportStub {
+    private DesignImportStub() {
     }
 
-    @Override
-    public void run() {
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.getContentPane().setPreferredSize(new java.awt.Dimension(1480, 920));
-        frame.pack();
-        frame.setLocationByPlatform(true);
-        frame.setVisible(true);
-        Display.getInstance().callSerially(new Runnable() {
-            @Override
-            public void run() {
-                DesignImportTool app = new DesignImportTool();
-                app.init(this);
-                app.start();
-            }
-        });
+    public static void main(String[] args) {
+        DesignImportWindow.main(args);
     }
 }

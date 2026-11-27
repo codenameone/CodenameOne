@@ -292,12 +292,13 @@ final class AppSupport {
         addFramework(project, designImport.getName(), version, "codenameone-design-import");
         project.getTasks().register("importDesign", com.codename1.gradle.tasks.ImportDesignTask.class, t -> {
             common(t, project, layout, ext, userProperties);
-            t.setDescription("Imports a Figma, Sketch, PSD or SVG design as a form: -Pcn1.design=FILE");
+            t.setDescription("Imports a Figma, Sketch, PSD or SVG design as a form (the wizard, or -Pcn1.design=FILE)");
             t.getToolClasspath().from(designImport);
             t.getDesign().set(project.getProviders().gradleProperty("cn1.design"));
             t.getClassName().set(project.getProviders().gradleProperty("cn1.design.class"));
             t.getFrame().set(project.getProviders().gradleProperty("cn1.design.frame"));
             t.getPackageName().set(project.getProviders().gradleProperty("cn1.design.package"));
+            t.getGui().set(project.getProviders().gradleProperty("cn1.design.gui"));
             t.getOutputs().upToDateWhen(x -> false);
         });
 

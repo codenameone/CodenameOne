@@ -14,6 +14,13 @@ NestedTableScreen {
     margin: 0;
 }
 
+NestedTableScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 NestedTableCard {
     background-color: #ffffff;
     border: none;
@@ -28,7 +35,7 @@ NestedTableToolbar {
     margin: 0;
 }
 
-NestedTableText {
+NestedTableTablesInsideTables {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -39,14 +46,7 @@ NestedTableText {
     margin: 0;
 }
 
-NestedTableContainer {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-NestedTableCaption {
+NestedTableOuter00 {
     background-color: transparent;
     border: none;
     color: #374151;

@@ -46,11 +46,8 @@ class WorkbenchTest {
 
     @Test
     void window() throws Exception {
-        // The app's own stylesheet, compiled the way a build compiles it.
-        com.codename1.ui.util.MutableResource res = new com.codename1.ui.util.MutableResource();
-        new com.codename1.ui.css.CSSThemeCompiler().compile(new String(java.nio.file.Files.readAllBytes(
-                new File("../common/src/main/css/theme.css").toPath()), "UTF-8"), res, "Theme");
-        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(res.getTheme("Theme"));
+        // The tool's own stylesheet, compiled the way the app compiles it when it starts.
+        DesignImportApp.installTheme();
         DesignImportService svc = new DesignImportService();
         Workbench w = new Workbench(svc);
         Form f = w.getForm();

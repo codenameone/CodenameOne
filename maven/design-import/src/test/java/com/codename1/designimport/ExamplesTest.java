@@ -191,6 +191,15 @@ class ExamplesTest {
     /// The same form laid out for a phone and a tablet, as two frames a designer names
     /// "Login / Phone" and "Login / Tablet".
     static ImportSession adaptivePair() throws Exception {
+        ImportSession s = importBytes(svgOrNative(adaptiveDocument()), "login-adaptive.svg", "LoginForm");
+        assertEquals(2, s.variants.size(), "the phone and tablet frames are one form: "
+                + ScopeStage.candidates(s.getDocument()).size() + " " + framesOf(s) + " " + s.getStageLog());
+        assertTrue(s.getCode().baseSource.indexOf("BREAKPOINT_MM") >= 0, "the form switches at a breakpoint");
+        return s;
+    }
+
+    /// The login form at phone and at tablet size, side by side in one document.
+    static ArtDocument adaptiveDocument() throws Exception {
         ArtDocument phone = export(form("LoginForm"), PHONE_W, PHONE_H);
         ArtDocument tablet = export(form("LoginForm"), TABLET_W, TABLET_H);
         double dp = Fidelity.dpPixels();
@@ -204,11 +213,7 @@ class ExamplesTest {
         tablet.getRoot().getChildren().remove(t);
         both.getRoot().getChildren().add(p);
         both.getRoot().getChildren().add(t);
-        ImportSession s = importBytes(svgOrNative(both), "login-adaptive.svg", "LoginForm");
-        assertEquals(2, s.variants.size(), "the phone and tablet frames are one form: "
-                + ScopeStage.candidates(s.getDocument()).size() + " " + framesOf(s) + " " + s.getStageLog());
-        assertTrue(s.getCode().baseSource.indexOf("BREAKPOINT_MM") >= 0, "the form switches at a breakpoint");
-        return s;
+        return both;
     }
 
     private static String framesOf(ImportSession s) {

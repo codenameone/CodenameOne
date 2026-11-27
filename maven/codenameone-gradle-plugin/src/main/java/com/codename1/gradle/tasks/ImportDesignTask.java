@@ -36,9 +36,10 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
-/// `gradle importDesign -Pcn1.design=designs/login.fig [-Pcn1.design.class=LoginForm]
-/// [-Pcn1.design.frame="Page 1/Login"] [-Pcn1.design.package=com.acme]`: the Gradle twin of
-/// `cn1:import-design`. Forks `codenameone-design-import`, which the `cn1DesignImport`
+/// `gradle importDesign [-Pcn1.design=designs/login.fig] [-Pcn1.design.class=LoginForm]
+/// [-Pcn1.design.frame="Page 1/Login"] [-Pcn1.design.package=com.acme] [-Pcn1.design.gui=true]`:
+/// the Gradle twin of `cn1:import-design`. With no design, or with `cn1.design.gui`, it opens
+/// the import wizard in a window. Forks `codenameone-design-import`, which the `cn1DesignImport`
 /// configuration resolves at the plugin's version the first time this task runs; its steps
 /// are printed as they happen.
 public abstract class ImportDesignTask extends Cn1Task {
@@ -63,44 +64,67 @@ public abstract class ImportDesignTask extends Cn1Task {
     @Optional
     public abstract Property<String> getPackageName();
 
+    /// `true` opens the wizard even though a design is named.
+    @Input
+    @Optional
+    public abstract Property<String> getGui();
+
     @Inject
     protected abstract ExecOperations getExecOperations();
 
     @TaskAction
     public void importDesign() {
-        if (!getDesign().isPresent() || getDesign().get().length() == 0) {
-            throw new GradleException("Name the design to import: -Pcn1.design=path/to/screen.fig"
-                    + " (Figma .fig, Sketch .sketch, Photoshop .psd or .svg)");
-        }
         File dir = getProjectDirectory().get().getAsFile();
-        File design = new File(getDesign().get());
-        if (!design.isAbsolute()) {
-            design = new File(dir, design.getPath());
-        }
-        if (!design.isFile()) {
-            throw new GradleException("No design at " + design);
+        boolean named = getDesign().isPresent() && getDesign().get().length() > 0;
+        final boolean window = !named || "true".equals(getGui().getOrNull());
+        File design = null;
+        if (named) {
+            design = new File(getDesign().get());
+            if (!design.isAbsolute()) {
+                design = new File(dir, design.getPath());
+            }
+            if (!design.isFile()) {
+                throw new GradleException("No design at " + design);
+            }
         }
         String pkg = getPackageName().getOrNull();
         if (pkg == null) {
             pkg = effectiveSettings().getProperty("codename1.packageName");
         }
         final List<String> args = new ArrayList<String>();
+        if (window) {
+            args.add("--gui");
+            getLogger().lifecycle("[design-import] opening the import wizard; close its window to stop");
+        }
         args.add("--project");
         args.add(dir.getAbsolutePath());
-        args.add("--design");
-        args.add(design.getAbsolutePath());
+        if (design != null) {
+            args.add("--design");
+            args.add(design.getAbsolutePath());
+        }
         add(args, "--class", getClassName().getOrNull());
         add(args, "--package", pkg);
         add(args, "--frame", getFrame().getOrNull());
-        args.add("--preview");
-        args.add(new File(getBuildDirectory().get().getAsFile(), "design-import").getAbsolutePath());
-        getExecOperations().javaexec(spec -> {
+        if (!window) {
+            args.add("--preview");
+            args.add(new File(getBuildDirectory().get().getAsFile(), "design-import").getAbsolutePath());
+        }
+        int status = getExecOperations().javaexec(spec -> {
             spec.classpath(getToolClasspath());
             spec.getMainClass().set("com.codename1.designimport.DesignImportCli");
-            spec.jvmArgs("-Djava.awt.headless=true");
+            if (!window) {
+                spec.jvmArgs("-Djava.awt.headless=true");
+            }
             spec.args(args);
             spec.setWorkingDir(dir);
-        });
+            spec.setIgnoreExitValue(true);
+        }).getExitValue();
+        // 4 is DesignImportWindow.CLOSED_WITHOUT_IMPORT: the tool is forked, not linked.
+        if (window && status == 4) {
+            getLogger().lifecycle("The wizard was closed before it wrote anything; nothing was imported.");
+        } else if (status != 0) {
+            throw new GradleException("Design Import failed (exit status " + status + "); see above.");
+        }
     }
 
     private static void add(List<String> args, String flag, String value) {

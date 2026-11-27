@@ -14,6 +14,13 @@ TableLayoutScreen {
     margin: 0;
 }
 
+TableLayoutScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 TableLayoutCard {
     background-color: #ffffff;
     border: none;
@@ -28,7 +35,7 @@ TableLayoutToolbar {
     margin: 0;
 }
 
-TableLayoutText {
+TableLayoutTableLayoutExplic {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -39,14 +46,7 @@ TableLayoutText {
     margin: 0;
 }
 
-TableLayoutContainer {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-TableLayoutCaption {
+TableLayoutName {
     background-color: transparent;
     border: none;
     color: #374151;

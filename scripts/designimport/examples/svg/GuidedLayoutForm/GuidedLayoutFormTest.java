@@ -24,18 +24,18 @@ public class GuidedLayoutFormTest extends AbstractTest {
         uiid("guidedLayoutButton", "GuidedLayoutButton");
         text("guidedLayoutButton", "Guided Layout");
         stretches("guidedLayoutButton");
-        uiid("dragComponentsByLabel", "GuidedLayoutCaption");
-        text("dragComponentsByLabel", "Drag components by their body. Drag the blue edge and corner handles to resize. Snap edges, centers, baselines, and matching sizes to build a responsive arbitrary UI.");
+        uiid("dragComponentsByT", "GuidedLayoutDragComponentsByT");
+        text("dragComponentsByT", "Drag components by their body. Drag the blue edge and corner handles to resize. Snap edges, centers, baselines, and matching sizes to build a responsive arbitrary UI.");
         uiid("primaryActionButton", "GuidedLayoutButton2");
         text("primaryActionButton", "Primary action");
         uiid("sameWidthButton", "GuidedLayoutButton3");
         text("sameWidthButton", "Same width");
-        uiid("baselineAlignedLabel", "GuidedLayoutCaption2");
-        text("baselineAlignedLabel", "Baseline aligned");
+        uiid("baselineAligned", "GuidedLayoutBaselineAligned");
+        text("baselineAligned", "Baseline aligned");
         uiid("actionButton", "GuidedLayoutButton4");
         text("actionButton", "Action");
-        uiid("guidedLayoutLabel2", "GuidedLayoutText");
-        text("guidedLayoutLabel2", "Guided Layout");
+        uiid("guidedLayout2", "GuidedLayoutGuidedLayout");
+        text("guidedLayout2", "Guided Layout");
         return true;
     }
 

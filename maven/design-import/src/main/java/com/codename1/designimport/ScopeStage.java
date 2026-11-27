@@ -163,7 +163,38 @@ public final class ScopeStage {
                 }
             }
         }
-        return false;
+        return layoutOfScreens(g);
+    }
+
+    /// A format with no artboards (SVG) still lays several screens out side by side, under one
+    /// wrapper group: the `<svg>` element itself, or a group a tool put everything in. Such a
+    /// wrapper draws nothing of its own, and every visible child is a screen-shaped group of
+    /// frame size that overlaps none of the others. A screen with two columns fails this: it
+    /// has a background, a header or text beside them.
+    static boolean layoutOfScreens(GroupNode g) {
+        List<ArtNode> ch = g.getChildren();
+        List<Frame> fs = new ArrayList<Frame>();
+        for (int i = 0; i < ch.size(); i++) {
+            ArtNode c = ch.get(i);
+            if (!c.isVisible()) {
+                continue;
+            }
+            if (!(c instanceof GroupNode)) {
+                return false;
+            }
+            Frame f = frameFor((GroupNode) c, c.getTransform(), "");
+            if (f == null || f.w < 160 || f.h < 160 || f.score < 2) {
+                return false;
+            }
+            for (int j = 0; j < fs.size(); j++) {
+                Frame o = fs.get(j);
+                if (f.x < o.x + o.w && o.x < f.x + f.w && f.y < o.y + o.h && o.y < f.y + f.h) {
+                    return false;
+                }
+            }
+            fs.add(f);
+        }
+        return fs.size() >= 2;
     }
 
     private static String safe(String s) {

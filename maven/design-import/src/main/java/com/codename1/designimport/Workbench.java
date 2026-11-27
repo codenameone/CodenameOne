@@ -54,6 +54,8 @@ public final class Workbench {
 
     private final DesignImportService service;
     private final Form form;
+    private final Container root = new Container(new BorderLayout(), "Workbench");
+    private Container top;
     private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg)", 40, TextField.ANY);
     private final Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
@@ -75,18 +77,37 @@ public final class Workbench {
         open.addActionListener(e -> open(path.getText()));
         Button emit = new Button("Emit...", "WorkbenchButton");
         emit.addActionListener(e -> emit());
-        Container top = BorderLayout.centerEastWest(path, FlowLayout.encloseRight(open, emit), null);
+        top = BorderLayout.centerEastWest(path, FlowLayout.encloseRight(open, emit), null);
         top.setUIID("WorkbenchTop");
-        form.add(BorderLayout.NORTH, top);
+        root.add(BorderLayout.NORTH, top);
 
         Container canvases = new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Design", design),
                 titled("Live form", preview), "25%", "50%", "75%");
         Container right = new SplitPane(SplitPane.VERTICAL_SPLIT, titled("Inspector", scroll(inspector)),
                 titled("Checklist", scroll(checklist)), "20%", "45%", "80%");
         Container middle = new SplitPane(SplitPane.HORIZONTAL_SPLIT, canvases, right, "50%", "72%", "85%");
-        form.add(BorderLayout.CENTER, new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Layers", scroll(layers)),
+        root.add(BorderLayout.CENTER, new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Layers", scroll(layers)),
                 middle, "12%", "20%", "40%"));
-        form.add(BorderLayout.SOUTH, bottomBar());
+        root.add(BorderLayout.SOUTH, bottomBar());
+        form.add(BorderLayout.CENTER, root);
+    }
+
+    /// The window's content without its form, for a host that shows it as one page of its own
+    /// (the import wizard). The host has its own way to choose and write a design, so the path
+    /// field and the Open and Emit buttons go.
+    public Container embed() {
+        if (top != null) {
+            root.removeComponent(top);
+            top = null;
+        }
+        root.remove();
+        return root;
+    }
+
+    /// Shows the design the session already holds, opened by someone else.
+    public void showSession() {
+        report(new LinkedHashMap<String, Object>());
+        refreshAll();
     }
 
     public Form getForm() {
@@ -156,7 +177,7 @@ public final class Workbench {
     private boolean report(Map<String, Object> r) {
         if (r.get("error") != null) {
             status.setText(String.valueOf(r.get("error")));
-            form.revalidateLater();
+            revalidate();
             return false;
         }
         ImportSession s = service.getSession();
@@ -170,7 +191,7 @@ public final class Workbench {
         refreshPreview();
         refreshInspector();
         refreshChecklist();
-        form.revalidateLater();
+        revalidate();
     }
 
     private void refreshLayers() {
@@ -198,7 +219,7 @@ public final class Workbench {
         selected = id;
         refreshLayers();
         refreshInspector();
-        form.revalidateLater();
+        revalidate();
     }
 
     private void refreshDesign() {
@@ -311,7 +332,7 @@ public final class Workbench {
         a.put("issue", id);
         if (report(service.call("resolve", a))) {
             refreshChecklist();
-            form.revalidateLater();
+            revalidate();
         }
     }
 
@@ -323,6 +344,13 @@ public final class Workbench {
         Map<String, Object> r = service.call("emit", a);
         if (report(r)) {
             status.setText("Wrote " + r.get("written"));
+        }
+    }
+
+    private void revalidate() {
+        Form f = root.getComponentForm();
+        if (f != null) {
+            f.revalidateLater();
         }
     }
 

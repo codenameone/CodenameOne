@@ -18,9 +18,9 @@ public class LoginFormBase extends Form {
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
 
-    protected Label signInLabel;
-    protected Label welcomeBackLabel;
-    protected Label signInToLabel;
+    protected Label signIn;
+    protected Label welcomeBack;
+    protected Label signInToContinue;
     protected TextField emailAddressField;
     protected TextField passwordField;
     protected CheckBox rememberMeCheck;
@@ -45,15 +45,15 @@ public class LoginFormBase extends Form {
 
     /// Creates every component once; the arrangements only lay them out.
     protected void createComponents() {
-        signInLabel = new Label("Sign in");
-        signInLabel.setUIID("LoginText");
-        signInLabel.setName("signInLabel");
-        welcomeBackLabel = new Label("Welcome back");
-        welcomeBackLabel.setUIID("LoginText2");
-        welcomeBackLabel.setName("welcomeBackLabel");
-        signInToLabel = new Label("Sign in to continue to your Codename One project.");
-        signInToLabel.setUIID("LoginCaption");
-        signInToLabel.setName("signInToLabel");
+        signIn = new Label("Sign in");
+        signIn.setUIID("LoginSignIn");
+        signIn.setName("signIn");
+        welcomeBack = new Label("Welcome back");
+        welcomeBack.setUIID("LoginWelcomeBack");
+        welcomeBack.setName("welcomeBack");
+        signInToContinue = new Label("Sign in to continue to your Codename One project.");
+        signInToContinue.setUIID("LoginSignInToContinue");
+        signInToContinue.setName("signInToContinue");
         emailAddressField = new TextField("", "Email address", 20, TextField.ANY);
         emailAddressField.setUIID("LoginTextField");
         emailAddressField.setName("emailAddressField");
@@ -92,27 +92,30 @@ public class LoginFormBase extends Form {
     protected Container build(float widthMm) {
         Container root = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginScreen");
         root.setScrollableY(SCROLLABLE);
-        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginCard");
-        c1.setName("card");
-        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginToolbar");
-        c2.setName("toolbarItem");
-        c2.add(take(signInLabel));
+        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginScreen2");
+        c1.setName("screen");
+        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginCard");
+        c2.setName("card");
+        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginToolbar");
+        c3.setName("toolbarItem");
+        c3.add(take(signIn));
+        c2.add(c3);
+        Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginScreen2");
+        c4.setName("container");
+        c4.add(margin(take(welcomeBack), 0f, 0f, 0f, 1f));
+        c4.add(margin(take(signInToContinue), 1.21f, 0f, 0f, 0f));
+        Container c5 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginScreen2");
+        c5.setName("container2");
+        c5.add(take(emailAddressField));
+        c4.add(margin(c5, 3.5f, 0f, 0f, 1f));
+        Container c6 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginScreen2");
+        c6.setName("container3");
+        c6.add(take(passwordField));
+        c4.add(margin(c6, 2.29f, 0f, 0f, 1f));
+        c4.add(margin(take(rememberMeCheck), 2.33f, 0f, 0f, 1f));
+        c4.add(margin(take(signInButton), 2.29f, 0f, 0f, 1f));
+        c2.add(margin(c4, 4.31f, 4.02f, 0f, 3.01f));
         c1.add(c2);
-        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginContainer");
-        c3.setName("container");
-        c3.add(margin(take(welcomeBackLabel), 0f, 0f, 0f, 1f));
-        c3.add(margin(take(signInToLabel), 1.21f, 0f, 0f, 0f));
-        Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginContainer");
-        c4.setName("container2");
-        c4.add(take(emailAddressField));
-        c3.add(margin(c4, 3.5f, 0f, 0f, 1f));
-        Container c5 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "LoginContainer");
-        c5.setName("container3");
-        c5.add(take(passwordField));
-        c3.add(margin(c5, 2.29f, 0f, 0f, 1f));
-        c3.add(margin(take(rememberMeCheck), 2.33f, 0f, 0f, 1f));
-        c3.add(margin(take(signInButton), 2.29f, 0f, 0f, 1f));
-        c1.add(margin(c3, 4.31f, 4.02f, 0f, 3.01f));
         root.add(c1);
         content = root;
         return root;

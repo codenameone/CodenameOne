@@ -13,6 +13,13 @@ GridLayoutScreen {
     margin: 0;
 }
 
+GridLayoutScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 GridLayoutCard {
     background-color: #ffffff;
     border: none;
@@ -27,20 +34,13 @@ GridLayoutToolbar {
     margin: 0;
 }
 
-GridLayoutText {
+GridLayoutGridLayoutReorder {
     background-color: transparent;
     border: none;
     color: #ffffff;
     font-family: "native:MainBold";
     font-size: 3.7mm;
     text-align: center;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-GridLayoutContainer {
-    background-color: transparent;
-    border: none;
     padding: 0 0 0 0;
     margin: 0;
 }

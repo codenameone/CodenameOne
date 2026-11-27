@@ -21,9 +21,9 @@ public class BoxXLayoutFormTest extends AbstractTest {
         form = new BoxXLayoutForm();
         form.show();
         form.revalidate();
-        uiid("boxLayoutXLabel", "BoxXLayoutText");
-        text("boxLayoutXLabel", "BoxLayout X \u2014 scroll and reorder horizontally");
-        uiid("part1", "BoxXLayoutContainer2");
+        uiid("boxLayoutXScroll", "BoxXLayoutBoxLayoutXScroll");
+        text("boxLayoutXScroll", "BoxLayout X \u2014 scroll and reorder horizontally");
+        uiid("part1", "BoxXLayoutContainer");
         uiid("firstButton", "BoxXLayoutButton");
         text("firstButton", "First");
         uiid("secondButton", "BoxXLayoutButton2");

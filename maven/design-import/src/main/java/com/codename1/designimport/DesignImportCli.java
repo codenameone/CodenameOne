@@ -44,6 +44,9 @@ import javax.swing.JPanel;
 ///   results as a JSON array; stops at the first failure and exits 1.
 /// - `DESIGN OUT_DIR [ClassName]`: open, run, emit into `OUT_DIR`, write the preview and
 ///   the design render beside it, and print the score.
+/// - `--gui [--project DIR] [--design FILE] [--class NAME] [--package PKG] [--frame SCOPE]`: the
+///   import wizard in a window ([ImportWizard]); exits 0 once it wrote the form and
+///   [DesignImportWindow#CLOSED_WITHOUT_IMPORT] when the window was closed first.
 /// - `--project DIR --design FILE [--class NAME] [--package PKG] [--frame SCOPE] [--preview DIR]`:
 ///   what `cn1:import-design` and the Gradle `importDesign` task fork. Imports into the
 ///   Codename One project at `DIR` (the module with `src/main/css/theme.css`), reports each
@@ -54,6 +57,26 @@ public final class DesignImportCli {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && "--gui".equals(args[0])) {
+            // The wizard: a window, so none of the headless set-up below.
+            ImportWizard.Config c = new ImportWizard.Config();
+            for (int i = 1; i + 1 < args.length; i += 2) {
+                String v = args[i + 1];
+                if ("--project".equals(args[i])) {
+                    c.project = new File(v).getAbsolutePath();
+                } else if ("--design".equals(args[i])) {
+                    c.design = new File(v).getAbsolutePath();
+                } else if ("--class".equals(args[i])) {
+                    c.className = v;
+                } else if ("--package".equals(args[i])) {
+                    c.packageName = v;
+                } else if ("--frame".equals(args[i])) {
+                    c.frame = v;
+                }
+            }
+            DesignImportWindow.wizard(c);
+            return;
+        }
         System.setProperty("java.awt.headless", "true");
         // Standard output carries the answer (or the MCP stream) and nothing else; the port's
         // own chatter goes to standard error.
@@ -124,18 +147,36 @@ public final class DesignImportCli {
         if (o.get("package") != null) {
             opts.put("packageName", o.get("package"));
         }
-        if (o.get("frame") != null) {
-            // A frame id, an index path (#0/2) or a name path (Page 1/Login).
-            Map<String, Object> v = new LinkedHashMap<String, Object>();
-            v.put("scope", o.get("frame"));
-            v.put("kind", "phone");
-            List<Object> vs = new ArrayList<Object>();
-            vs.add(v);
-            opts.put("variants", vs);
-        }
         a.put("options", opts);
         if (!project(s, "open", a, out)) {
             return 1;
+        }
+        if (o.get("frame") != null) {
+            // A frame id, an index path (#0/2) or a name path (Page 1/Login), imported as the
+            // kind of screen the scope stage takes it for.
+            String frame = o.get("frame");
+            String kind = "phone";
+            Object fs = new DesignImportMcpTools(s).invokeOnEdt("frames", new LinkedHashMap<String, Object>()).get("frames");
+            if (fs instanceof List) {
+                for (Object f : (List<?>) fs) {
+                    if (f instanceof Map && (frame.equals(((Map<?, ?>) f).get("path"))
+                            || frame.equals(((Map<?, ?>) f).get("id")))) {
+                        kind = String.valueOf(((Map<?, ?>) f).get("kind"));
+                    }
+                }
+            }
+            Map<String, Object> v = new LinkedHashMap<String, Object>();
+            v.put("scope", frame);
+            v.put("kind", kind);
+            List<Object> vs = new ArrayList<Object>();
+            vs.add(v);
+            Map<String, Object> set = new LinkedHashMap<String, Object>();
+            set.put("variants", vs);
+            Map<String, Object> oa = new LinkedHashMap<String, Object>();
+            oa.put("set", set);
+            if (!project(s, "options", oa, out)) {
+                return 1;
+            }
         }
         s.getSession().progress = new ImportSession.Progress() {
             @Override

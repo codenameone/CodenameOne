@@ -13,14 +13,14 @@ GuidedLayoutScreen {
     margin: 0;
 }
 
-GuidedLayoutContainer {
+GuidedLayoutScreen2 {
     background-color: transparent;
     border: none;
     padding: 0 0 0 0;
     margin: 0;
 }
 
-GuidedLayoutContainer2 {
+GuidedLayoutContainer {
     background-color: #ffffff;
     border: none;
     padding: 0 0 121.37mm 0;
@@ -38,7 +38,7 @@ GuidedLayoutButton {
     margin: 0;
 }
 
-GuidedLayoutCaption {
+GuidedLayoutDragComponentsByT {
     background-color: transparent;
     border: none;
     color: #4b5563;
@@ -73,7 +73,7 @@ GuidedLayoutButton3 {
     margin: 0;
 }
 
-GuidedLayoutCaption2 {
+GuidedLayoutBaselineAligned {
     background-color: transparent;
     border: none;
     color: #374151;
@@ -96,7 +96,7 @@ GuidedLayoutButton4 {
     margin: 0;
 }
 
-GuidedLayoutText {
+GuidedLayoutGuidedLayout {
     background-color: transparent;
     border: none;
     color: #111827;

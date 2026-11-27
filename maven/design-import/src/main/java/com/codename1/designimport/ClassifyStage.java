@@ -72,6 +72,14 @@ final class ClassifyStage {
         }
     }
 
+    static boolean namedForItsText(DNode n) {
+        if (n.text == null || n.name == null) {
+            return false;
+        }
+        String name = Text.lower(n.name.trim());
+        return name.length() > 0 && Text.lower(n.text.trim()).startsWith(name);
+    }
+
     private static final String[] BUTTON = {"button", "btn", "cta", "action"};
     private static final String[] FIELD = {"input", "field", "textfield", "text field", "search", "textbox", "edit"};
     private static final String[] ICON = {"icon", "ic_", "ic-", "glyph", "chevron", "arrow", "close"};
@@ -89,7 +97,9 @@ final class ClassifyStage {
             return;
         }
         String name = Text.lower(n.name);
-        boolean generic = Text.isGenericName(n.name);
+        // Sketch and Figma name a text layer after what it says: "Inner box button" is a label
+        // that reads so, not a layer someone named a button.
+        boolean generic = Text.isGenericName(n.name) || namedForItsText(n);
         int texts = 0;
         DNode onlyText = null;
         int icons = 0;

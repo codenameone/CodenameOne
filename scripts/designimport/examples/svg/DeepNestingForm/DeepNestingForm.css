@@ -14,6 +14,13 @@ DeepNestingScreen {
     margin: 0;
 }
 
+DeepNestingScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 DeepNestingCard {
     background-color: #ffffff;
     border: none;
@@ -28,7 +35,7 @@ DeepNestingToolbar {
     margin: 0;
 }
 
-DeepNestingText {
+DeepNestingDeepNestingFour {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -39,14 +46,7 @@ DeepNestingText {
     margin: 0;
 }
 
-DeepNestingContainer {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-DeepNestingCaption {
+DeepNestingDragDeepLeafOutTo {
     background-color: transparent;
     border: none;
     color: #374151;

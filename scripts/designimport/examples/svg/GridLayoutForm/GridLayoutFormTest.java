@@ -21,9 +21,9 @@ public class GridLayoutFormTest extends AbstractTest {
         form = new GridLayoutForm();
         form.show();
         form.revalidate();
-        uiid("gridLayoutReorderLabel", "GridLayoutText");
-        text("gridLayoutReorderLabel", "GridLayout \u2014 reorder cells");
-        stretches("gridLayoutReorderLabel");
+        uiid("gridLayoutReorder", "GridLayoutGridLayoutReorder");
+        text("gridLayoutReorder", "GridLayout \u2014 reorder cells");
+        stretches("gridLayoutReorder");
         uiid("cellAButton", "GridLayoutButton");
         text("cellAButton", "Cell A");
         uiid("cellBButton", "GridLayoutButton2");

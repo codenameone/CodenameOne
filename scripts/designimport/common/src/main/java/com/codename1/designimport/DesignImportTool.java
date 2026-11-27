@@ -20,47 +20,9 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-
 package com.codename1.designimport;
 
-import com.codename1.ui.Form;
-
-/// The Design Import desktop app.
-public class DesignImportTool {
-    private Form current;
-
-    private final DesignImportService service = new DesignImportService();
-
-    public void init(Object context) {
-        DesignImportMcpTools tools = new DesignImportMcpTools(service);
-        tools.register();
-        String port = System.getProperty("designimport.mcp.port");
-        if (port != null && port.trim().length() > 0 && !com.codename1.mcp.MCP.isRunning()) {
-            try {
-                com.codename1.mcp.MCP.startSocketServer(Integer.parseInt(port.trim()));
-            } catch (NumberFormatException ex) {
-                com.codename1.io.Log.p("designimport.mcp.port is not a number: " + port);
-            }
-        }
-    }
-
-    public void start() {
-        if (current != null) {
-            current.show();
-            return;
-        }
-        Workbench w = new Workbench(service);
-        current = w.getForm();
-        current.show();
-        String file = System.getProperty("designimport.open");
-        if (file != null && file.length() > 0) {
-            w.open(file);
-        }
-    }
-
-    public void stop() {
-    }
-
-    public void destroy() {
-    }
+/// The Design Import desktop app as a Codename One application. Everything is in
+/// [DesignImportApp], in the `codenameone-design-import` jar the build tools run.
+public class DesignImportTool extends DesignImportApp {
 }

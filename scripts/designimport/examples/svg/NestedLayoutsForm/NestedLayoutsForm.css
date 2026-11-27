@@ -14,14 +14,14 @@ NestedLayoutsScreen {
     margin: 0;
 }
 
-NestedLayoutsContainer {
+NestedLayoutsScreen2 {
     background-color: transparent;
     border: none;
     padding: 0 0 0 0;
     margin: 0;
 }
 
-NestedLayoutsContainer2 {
+NestedLayoutsContainer {
     background-color: #ffffff;
     border: none;
     padding: 0 0 121.37mm 0;
@@ -39,7 +39,7 @@ NestedLayoutsButton {
     margin: 0;
 }
 
-NestedLayoutsCaption {
+NestedLayoutsNestedBorderBox {
     background-color: transparent;
     border: none;
     color: #374151;

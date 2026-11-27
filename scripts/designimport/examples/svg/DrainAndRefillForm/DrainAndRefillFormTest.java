@@ -24,9 +24,9 @@ public class DrainAndRefillFormTest extends AbstractTest {
         uiid("drainAContainerButton", "DrainAndRefillButton");
         text("drainAContainerButton", "Drain a container, then refill it");
         stretches("drainAContainerButton");
-        uiid("emptyTheLeftLabel", "DrainAndRefillCaption");
-        text("emptyTheLeftLabel", "Empty the left column completely, then drag components back into it");
-        stretches("emptyTheLeftLabel");
+        uiid("emptyTheLeftColum", "DrainAndRefillEmptyTheLeftColum");
+        text("emptyTheLeftColum", "Empty the left column completely, then drag components back into it");
+        stretches("emptyTheLeftColum");
         uiid("oneButton", "DrainAndRefillButton2");
         text("oneButton", "One");
         stretches("oneButton");

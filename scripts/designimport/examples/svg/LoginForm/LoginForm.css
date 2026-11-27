@@ -15,6 +15,13 @@ LoginScreen {
     margin: 0;
 }
 
+LoginScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 LoginCard {
     background-color: #ffffff;
     border: none;
@@ -29,7 +36,7 @@ LoginToolbar {
     margin: 0;
 }
 
-LoginText {
+LoginSignIn {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -40,14 +47,7 @@ LoginText {
     margin: 0;
 }
 
-LoginContainer {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-LoginText2 {
+LoginWelcomeBack {
     background-color: transparent;
     border: none;
     color: #111827;
@@ -58,7 +58,7 @@ LoginText2 {
     margin: 0;
 }
 
-LoginCaption {
+LoginSignInToContinue {
     background-color: transparent;
     border: none;
     color: #4b5563;
@@ -112,7 +112,7 @@ LoginCheckbox2 {
     margin: 0;
 }
 
-LoginCaption2 {
+LoginRememberMe {
     background-color: transparent;
     border: none;
     color: #111827;

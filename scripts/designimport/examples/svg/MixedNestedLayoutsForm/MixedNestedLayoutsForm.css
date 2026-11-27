@@ -14,6 +14,13 @@ MixedNestedLayoutsScreen {
     margin: 0;
 }
 
+MixedNestedLayoutsScreen2 {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
 MixedNestedLayoutsCard {
     background-color: #ffffff;
     border: none;
@@ -28,7 +35,7 @@ MixedNestedLayoutsToolbar {
     margin: 0;
 }
 
-MixedNestedLayoutsText {
+MixedNestedLayoutsEveryLayoutNested {
     background-color: transparent;
     border: none;
     color: #ffffff;
@@ -39,14 +46,7 @@ MixedNestedLayoutsText {
     margin: 0;
 }
 
-MixedNestedLayoutsContainer {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-MixedNestedLayoutsCaption {
+MixedNestedLayoutsMoveAComponentThr {
     background-color: transparent;
     border: none;
     color: #374151;

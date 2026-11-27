@@ -18,10 +18,10 @@ public class TableLayoutFormBase extends Form {
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
 
-    protected Label tableLayoutExplicitLabel;
-    protected Label nameLabel;
+    protected Label tableLayoutExplic;
+    protected Label name;
     protected TextField field;
-    protected Label roleLabel;
+    protected Label role;
     protected Button designerButton;
     protected Button developerButton;
     /// The container that scrolls and is held to MAX_CONTENT_WIDTH_MM.
@@ -44,18 +44,18 @@ public class TableLayoutFormBase extends Form {
 
     /// Creates every component once; the arrangements only lay them out.
     protected void createComponents() {
-        tableLayoutExplicitLabel = new Label("TableLayout \u2014 explicit cells");
-        tableLayoutExplicitLabel.setUIID("TableLayoutText");
-        tableLayoutExplicitLabel.setName("tableLayoutExplicitLabel");
-        nameLabel = new Label("Name");
-        nameLabel.setUIID("TableLayoutCaption");
-        nameLabel.setName("nameLabel");
+        tableLayoutExplic = new Label("TableLayout \u2014 explicit cells");
+        tableLayoutExplic.setUIID("TableLayoutTableLayoutExplic");
+        tableLayoutExplic.setName("tableLayoutExplic");
+        name = new Label("Name");
+        name.setUIID("TableLayoutName");
+        name.setName("name");
         field = new TextField("", "", 20, TextField.ANY);
         field.setUIID("TableLayoutTextField");
         field.setName("field");
-        roleLabel = new Label("Role");
-        roleLabel.setUIID("TableLayoutCaption");
-        roleLabel.setName("roleLabel");
+        role = new Label("Role");
+        role.setUIID("TableLayoutName");
+        role.setName("role");
         designerButton = new Button("Designer");
         designerButton.setUIID("TableLayoutButton");
         designerButton.setName("designerButton");
@@ -88,26 +88,29 @@ public class TableLayoutFormBase extends Form {
     protected Container build(float widthMm) {
         Container root = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutScreen");
         root.setScrollableY(SCROLLABLE);
-        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutCard");
-        c1.setName("card");
-        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutToolbar");
-        c2.setName("toolbarItem");
-        c2.add(take(tableLayoutExplicitLabel));
+        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutScreen2");
+        c1.setName("screen");
+        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutCard");
+        c2.setName("card");
+        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutToolbar");
+        c3.setName("toolbarItem");
+        c3.add(take(tableLayoutExplic));
+        c2.add(c3);
+        Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutScreen2");
+        c4.setName("container");
+        Container c5 = new Container(BoxLayout.xCenter(), "TableLayoutScreen2");
+        c5.setName("row");
+        c5.add(take(name));
+        c5.add(margin(take(field), 0f, 0f, 0f, 2.61f));
+        c4.add(c5);
+        Container c6 = new Container(BoxLayout.xCenter(), "TableLayoutScreen2");
+        c6.setName("row2");
+        c6.add(take(role));
+        c6.add(margin(take(designerButton), 0f, 0f, 0f, 3.82f));
+        c6.add(margin(take(developerButton), 0f, 0f, 0f, 2.01f));
+        c4.add(margin(c6, 2.01f, 0f, 0f, 0f));
+        c2.add(margin(c4, 4.02f, 0f, 0f, 4.02f));
         c1.add(c2);
-        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "TableLayoutContainer");
-        c3.setName("container");
-        Container c4 = new Container(BoxLayout.xCenter(), "TableLayoutContainer");
-        c4.setName("row");
-        c4.add(take(nameLabel));
-        c4.add(margin(take(field), 0f, 0f, 0f, 2.61f));
-        c3.add(c4);
-        Container c5 = new Container(BoxLayout.xCenter(), "TableLayoutContainer");
-        c5.setName("row2");
-        c5.add(take(roleLabel));
-        c5.add(margin(take(designerButton), 0f, 0f, 0f, 3.82f));
-        c5.add(margin(take(developerButton), 0f, 0f, 0f, 2.01f));
-        c3.add(margin(c5, 2.01f, 0f, 0f, 0f));
-        c1.add(margin(c3, 4.02f, 0f, 0f, 4.02f));
         root.add(c1);
         content = root;
         return root;

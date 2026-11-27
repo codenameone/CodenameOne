@@ -18,13 +18,13 @@ public class NestedTableFormBase extends Form {
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
 
-    protected Label tablesInsideTablesLabel;
-    protected Label outer00Label;
+    protected Label tablesInsideTables;
+    protected Label outer00;
     protected Button inner00Button;
     protected Button inner01Button;
     protected Button inner10Button;
     protected Button outer10Button;
-    protected Label boxInALabel;
+    protected Label boxInACell;
     protected Button actionButton;
     protected Button outer22Button;
     /// The container that scrolls and is held to MAX_CONTENT_WIDTH_MM.
@@ -47,12 +47,12 @@ public class NestedTableFormBase extends Form {
 
     /// Creates every component once; the arrangements only lay them out.
     protected void createComponents() {
-        tablesInsideTablesLabel = new Label("Tables inside tables");
-        tablesInsideTablesLabel.setUIID("NestedTableText");
-        tablesInsideTablesLabel.setName("tablesInsideTablesLabel");
-        outer00Label = new Label("Outer 0,0");
-        outer00Label.setUIID("NestedTableCaption");
-        outer00Label.setName("outer00Label");
+        tablesInsideTables = new Label("Tables inside tables");
+        tablesInsideTables.setUIID("NestedTableTablesInsideTables");
+        tablesInsideTables.setName("tablesInsideTables");
+        outer00 = new Label("Outer 0,0");
+        outer00.setUIID("NestedTableOuter00");
+        outer00.setName("outer00");
         inner00Button = new Button("Inner 0,0");
         inner00Button.setUIID("NestedTableButton");
         inner00Button.setName("inner00Button");
@@ -65,9 +65,9 @@ public class NestedTableFormBase extends Form {
         outer10Button = new Button("Outer 1,0");
         outer10Button.setUIID("NestedTableButton2");
         outer10Button.setName("outer10Button");
-        boxInALabel = new Label("Box in a cell");
-        boxInALabel.setUIID("NestedTableCaption");
-        boxInALabel.setName("boxInALabel");
+        boxInACell = new Label("Box in a cell");
+        boxInACell.setUIID("NestedTableOuter00");
+        boxInACell.setName("boxInACell");
         actionButton = new Button("Action");
         actionButton.setUIID("NestedTableButton3");
         actionButton.setName("actionButton");
@@ -100,36 +100,39 @@ public class NestedTableFormBase extends Form {
     protected Container build(float widthMm) {
         Container root = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableScreen");
         root.setScrollableY(SCROLLABLE);
-        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableCard");
-        c1.setName("card");
-        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableToolbar");
-        c2.setName("toolbarItem");
-        c2.add(take(tablesInsideTablesLabel));
+        Container c1 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableScreen2");
+        c1.setName("screen");
+        Container c2 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableCard");
+        c2.setName("card");
+        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableToolbar");
+        c3.setName("toolbarItem");
+        c3.add(take(tablesInsideTables));
+        c2.add(c3);
+        Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableScreen2");
+        c4.setName("container");
+        Container c5 = new Container(BoxLayout.xCenter(), "NestedTableScreen2");
+        c5.setName("row");
+        c5.add(take(outer00));
+        int c6Cols = 2;
+        Container c6 = new Container(new GridLayout((3 + c6Cols - 1) / c6Cols, c6Cols), "NestedTableScreen2");
+        c6.setName("container2");
+        c6.add(margin(take(inner00Button), 1f, 1f, 1f, 1f));
+        c6.add(margin(take(inner01Button), 1f, 1f, 1f, 1f));
+        c6.add(margin(take(inner10Button), 1f, 1f, 1f, 1f));
+        c5.add(margin(c6, 0f, 0f, 0f, 9.04f));
+        c4.add(c5);
+        Container c7 = new Container(BoxLayout.xCenter(), "NestedTableScreen2");
+        c7.setName("row2");
+        c7.add(take(outer10Button));
+        Container c8 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableScreen2");
+        c8.setName("container3");
+        c8.add(take(boxInACell));
+        c8.add(margin(take(actionButton), 2.09f, 0f, 0f, 0f));
+        c7.add(margin(c8, 0f, 0f, 0f, 2.01f));
+        c4.add(margin(c7, 2.01f, 0f, 0f, 0f));
+        c4.add(margin(FlowLayout.encloseRight(take(outer22Button)), 2.01f, 0f, 0f, 0f));
+        c2.add(margin(c4, 4.02f, 0f, 0f, 4.02f));
         c1.add(c2);
-        Container c3 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableContainer");
-        c3.setName("container");
-        Container c4 = new Container(BoxLayout.xCenter(), "NestedTableContainer");
-        c4.setName("row");
-        c4.add(take(outer00Label));
-        int c5Cols = 2;
-        Container c5 = new Container(new GridLayout((3 + c5Cols - 1) / c5Cols, c5Cols), "NestedTableContainer");
-        c5.setName("container2");
-        c5.add(margin(take(inner00Button), 1f, 1f, 1f, 1f));
-        c5.add(margin(take(inner01Button), 1f, 1f, 1f, 1f));
-        c5.add(margin(take(inner10Button), 1f, 1f, 1f, 1f));
-        c4.add(margin(c5, 0f, 0f, 0f, 9.04f));
-        c3.add(c4);
-        Container c6 = new Container(BoxLayout.xCenter(), "NestedTableContainer");
-        c6.setName("row2");
-        c6.add(take(outer10Button));
-        Container c7 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedTableContainer");
-        c7.setName("container3");
-        c7.add(take(boxInALabel));
-        c7.add(margin(take(actionButton), 2.09f, 0f, 0f, 0f));
-        c6.add(margin(c7, 0f, 0f, 0f, 2.01f));
-        c3.add(margin(c6, 2.01f, 0f, 0f, 0f));
-        c3.add(margin(FlowLayout.encloseRight(take(outer22Button)), 2.01f, 0f, 0f, 0f));
-        c1.add(margin(c3, 4.02f, 0f, 0f, 4.02f));
         root.add(c1);
         content = root;
         return root;
