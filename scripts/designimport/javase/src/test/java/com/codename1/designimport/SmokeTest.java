@@ -94,6 +94,12 @@ class SmokeTest {
             Preview p = Preview.build(s, s.primary().width / s.getEffectiveScale());
             Fidelity fid = Fidelity.measure(s, p);
             System.out.println("fidelity=" + fid.toMap() + " cssError=" + p.cssError);
+            assertNull(p.cssError, f.getName() + ": generated CSS does not compile");
+            GeneratedCompiles.check(f.getName(), s.getCode());
+            // Held-out ratchet: these files are never tuned against. Measured today the worst
+            // is 0.56 layout and 0.65 pixels; raise the floors as the importer improves.
+            assertTrue(fid.layout >= 0.5, f.getName() + " layout overlap " + fid.layout);
+            assertTrue(fid.pixels >= 0.6, f.getName() + " pixel similarity " + fid.pixels);
             String out = System.getProperty("designimport.dump");
             if (out != null) {
                 ImportSession.Variant v = s.primary();

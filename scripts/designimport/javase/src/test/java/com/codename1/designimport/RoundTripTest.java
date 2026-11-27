@@ -154,6 +154,7 @@ class RoundTripTest {
         Preview p = Preview.build(s, v.width / s.getEffectiveScale());
         r.fidelity = Fidelity.measure(s, p);
         assertNull(p.cssError, name + ": generated CSS does not compile");
+        GeneratedCompiles.check(name, s.code);
         return r;
     }
 

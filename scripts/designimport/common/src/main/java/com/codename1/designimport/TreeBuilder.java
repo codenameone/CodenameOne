@@ -303,19 +303,17 @@ final class TreeBuilder {
         }
     }
 
-    /// A group that only wraps one layer and draws nothing of its own adds nesting and no
-    /// meaning; the layer takes its place, and its name when the layer has none.
+    /// A group nobody named that only wraps one layer and draws nothing of its own adds
+    /// nesting and no meaning; the layer takes its place. A group a designer named is kept:
+    /// the name is intent (measured on the docs Sketch files, collapsing those lowered the
+    /// layout score of every one).
     static void collapseWrappers(DNode d) {
         for (int i = 0; i < d.children.size(); i++) {
             DNode c = d.children.get(i);
-            while (c.children.size() == 1 && c.background == null && c.borderColor == null && !c.imageBackground
+            while (c.children.size() == 1 && Text.isGenericName(c.name) && c.background == null && c.borderColor == null && !c.imageBackground
                     && !c.rasterize && c.source instanceof GroupNode && ((GroupNode) c.source).getMask() == null
                     && c.source.getAttribute("layoutMode") == null) {
-                DNode only = c.children.get(0);
-                if (Text.isGenericName(only.name) && !Text.isGenericName(c.name)) {
-                    only.name = c.name;
-                }
-                c = only;
+                c = c.children.get(0);
             }
             d.children.set(i, c);
         }

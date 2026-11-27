@@ -223,10 +223,10 @@ public final class FigmaReader {
     /// Keeps the auto-layout, constraint and component facts the render model has no
     /// field for, so a design tool reading the document can still use them.
     private static void layoutAttributes(Map<String, Object> n, ArtNode out) {
-        for (int i = 0; i < LAYOUT_KEYS.length; i++) {
-            Object v = n.get(LAYOUT_KEYS[i]);
+        for (String k : LAYOUT_KEYS) {
+            Object v = n.get(k);
             if (v instanceof String || v instanceof Number || v instanceof Boolean) {
-                String key = "type".equals(LAYOUT_KEYS[i]) ? "sourceType" : LAYOUT_KEYS[i];
+                String key = "type".equals(k) ? "sourceType" : k;
                 out.setAttribute(key, number(v));
             }
         }
