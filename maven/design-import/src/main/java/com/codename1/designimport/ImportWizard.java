@@ -78,6 +78,11 @@ public final class ImportWizard {
     /// Asks the person for a design file; answers the chosen path or null.
     public interface Chooser {
         String choose(String current);
+
+        /// Asks for a folder; null when the person cancelled or there is no dialog.
+        default String chooseFolder(String current) {
+            return null;
+        }
     }
 
     /// One screen of the design: its frames (a phone frame and its tablet twin when the
@@ -114,7 +119,11 @@ public final class ImportWizard {
     private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 50, TextField.ANY);
     private final TextField className = new TextField("", "Class name", 24, TextField.ANY);
     private final TextField packageName = new TextField("", "Package", 24, TextField.ANY);
-    private final TextField outDir = new TextField("", "Directory to write into", 50, TextField.ANY);
+    /// Where the forms go: the module that holds src/main/java. The package names the folder
+    /// below it, so only the application is chosen, never a directory.
+    private String projectDir;
+    private final Label into = new Label("", "WorkbenchHint");
+    private final Button chooseApp = new Button("Choose the app's folder...", "WorkbenchButton");
     private final TextField filter = new TextField("", "Filter screens by name", 30, TextField.ANY);
     /// Made once: wrapping the field again on a second visit to the step would find it
     /// still inside the first wrapper.
@@ -160,7 +169,14 @@ public final class ImportWizard {
         path.setUIID("WorkbenchField");
         className.setUIID("WorkbenchField");
         packageName.setUIID("WorkbenchField");
-        outDir.setUIID("WorkbenchField");
+        packageName.addDataChangedListener((t, i) -> updateInto());
+        chooseApp.addActionListener(e -> {
+            String f = chooser == null ? null : chooser.chooseFolder(projectDir);
+            if (f != null) {
+                useProject(f);
+                form.revalidateLater();
+            }
+        });
         filter.setUIID("WorkbenchField");
         filterBox = ClearableTextField.wrap(filter);
         filter.addDataChangedListener((t, i) -> {
@@ -172,11 +188,11 @@ public final class ImportWizard {
         if (config.design != null) {
             path.setText(config.design);
         }
-        if (config.project != null) {
-            outDir.setText(config.project);
-        }
         if (config.packageName != null) {
             packageName.setText(config.packageName);
+        }
+        if (config.project != null) {
+            useProject(config.project);
         }
     }
 
@@ -761,10 +777,10 @@ public final class ImportWizard {
         p.add(new Label("Package", "WorkbenchFieldLabel"));
         p.add(detached(packageName));
         p.add(new Label("Into", "WorkbenchFieldLabel"));
-        if (config.project != null) {
-            p.add(new Label(config.project, "WorkbenchHint"));
-        } else {
-            p.add(detached(outDir));
+        updateInto();
+        p.add(detached(into));
+        if (config.project == null) {
+            p.add(FlowLayout.encloseIn(detached(chooseApp)));
         }
         if (c.size() > 1) {
             p.add(new Label("Forms", "WorkbenchFieldLabel"));
@@ -774,6 +790,64 @@ public final class ImportWizard {
         }
         countStatus();
         return p;
+    }
+
+    /// Takes an application's folder: the module that holds its sources (`common` in a Maven
+    /// project) and, when no package is set yet, the application's own package.
+    void useProject(String folder) {
+        File f = new File(folder);
+        File common = new File(f, "common");
+        File module = new File(common, "src/main").isDirectory() ? common : f;
+        projectDir = module.getAbsolutePath();
+        if (packageName.getText().trim().length() == 0) {
+            String pkg = appPackage(module, f);
+            if (pkg != null) {
+                packageName.setText(pkg);
+            }
+        }
+        updateInto();
+    }
+
+    /// The package in codenameone_settings.properties, or null.
+    static String appPackage(File... dirs) {
+        for (File d : dirs) {
+            File props = new File(d, "codenameone_settings.properties");
+            if (props.isFile()) {
+                java.util.Properties p = new java.util.Properties();
+                try (java.io.InputStream in = new java.io.FileInputStream(props)) {
+                    p.load(in);
+                } catch (java.io.IOException e) {
+                    continue;
+                }
+                String pkg = p.getProperty("codename1.packageName");
+                if (pkg != null && pkg.trim().length() > 0) {
+                    return pkg.trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    String intoText() {
+        return into.getText();
+    }
+
+    void setPackage(String pkg) {
+        packageName.setText(pkg);
+        updateInto();
+    }
+
+    private void updateInto() {
+        if (projectDir == null) {
+            into.setText("Choose the app's folder; the package names the folder inside it.");
+            return;
+        }
+        String pkg = packageName.getText().trim();
+        into.setText(new File(projectDir, "src/main/java" + (pkg.length() == 0 ? "" : "/" + pkg.replace('.', '/')))
+                .getPath());
+        if (into.getParent() != null) {
+            into.getParent().revalidateLater();
+        }
     }
 
     /// The fields outlive the page: a second visit to it (Back, then Next again) builds a new
@@ -786,9 +860,9 @@ public final class ImportWizard {
     }
 
     private void write() {
-        final String dir = config.project != null ? config.project : outDir.getText().trim();
+        final String dir = projectDir == null ? "" : projectDir;
         if (dir.length() == 0) {
-            status.setText("Name the directory to write into.");
+            status.setText("Choose the app's folder first.");
             form.revalidateLater();
             return;
         }

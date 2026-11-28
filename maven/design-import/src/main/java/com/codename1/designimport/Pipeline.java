@@ -75,6 +75,20 @@ public final class Pipeline {
         }
     }
 
+    /// Raises the elements a person marked as converted wrong, with their note.
+    static void flagged(ImportSession s, DNode root) {
+        for (java.util.Map.Entry<String, ImportSession.Override> e : s.overrides.entrySet()) {
+            String note = e.getValue().flag;
+            DNode n = note == null ? null : root.find(e.getKey());
+            if (n != null) {
+                s.issue("review", Issue.Severity.TODO, n, "flagged",
+                        "\"" + (n.name == null ? n.id : n.name) + "\" is marked as converted wrong"
+                        + (note.length() == 0 ? "." : ": " + note),
+                        "Pick what it is (its kind, or a picture of it), or leave it out; clear the mark when it looks right.");
+            }
+        }
+    }
+
     public static void run(ImportSession s) {
         run(s, "emit");
     }
@@ -135,6 +149,7 @@ public final class Pipeline {
         for (int i = 0; i < s.variants.size(); i++) {
             new ClassifyStage(s).run(s.variants.get(i).root);
             flattened(s, s.variants.get(i).root);
+            flagged(s, s.variants.get(i).root);
         }
         if (upTo < 4) {
             return;

@@ -69,6 +69,10 @@ public final class ImportSession {
         public Boolean rasterize;
         public Integer columns;
         public Double gap;
+        /// Set when a person marked the element as converted wrong: their note, possibly
+        /// empty. It is raised as an issue on every run until the flag is cleared, so an LLM
+        /// driving the import over MCP sees it as well.
+        public String flag;
     }
 
     private final ArtDocument document;
@@ -281,6 +285,9 @@ public final class ImportSession {
             if (o.gap != null) {
                 x.put("gap", o.gap);
             }
+            if (o.flag != null) {
+                x.put("flag", o.flag);
+            }
             om.put(e.getKey(), x);
         }
         m.put("overrides", om);
@@ -371,6 +378,11 @@ public final class ImportSession {
         }
         if (x.get("excluded") != null) {
             o.excluded = Boolean.valueOf(bool(x.get("excluded"), false));
+        }
+        if (x.containsKey("flag")) {
+            // false or null clears it; anything else is the note (true is a flag without one).
+            Object f = x.get("flag");
+            o.flag = f == null || Boolean.FALSE.equals(f) ? null : Boolean.TRUE.equals(f) ? "" : String.valueOf(f);
         }
         if (x.get("rasterize") != null) {
             o.rasterize = Boolean.valueOf(bool(x.get("rasterize"), false));

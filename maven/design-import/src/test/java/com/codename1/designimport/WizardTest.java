@@ -79,6 +79,23 @@ class WizardTest {
         }
     }
 
+    @Test
+    void anAppFolderGivesTheModuleAndThePackage(@org.junit.jupiter.api.io.TempDir Path tmp) throws Exception {
+        if (!Display.isInitialized()) {
+            Display.init(new javax.swing.JPanel());
+        }
+        File root = tmp.toFile();
+        File common = new File(root, "common");
+        assertTrue(new File(common, "src/main/java").mkdirs());
+        Files.write(new File(common, "codenameone_settings.properties").toPath(),
+                "codename1.packageName=com.example.myapp\n".getBytes(StandardCharsets.UTF_8));
+        ImportWizard w = new ImportWizard(new DesignImportService(), new ImportWizard.Config(), null);
+        onEdt(() -> {
+            w.useProject(root.getPath());
+            assertTrue(w.intoText().replace('\\', '/').endsWith("common/src/main/java/com/example/myapp"), w.intoText());
+        });
+    }
+
     static void assertFitsWidth(com.codename1.ui.Container c, int width) {
         for (int i = 0; i < c.getComponentCount(); i++) {
             com.codename1.ui.Component k = c.getComponentAt(i);
@@ -365,6 +382,13 @@ class WizardTest {
         Display.getInstance().callSeriallyAndWait(w::forward);
         assertEquals(3, w.step());
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-write.png"));
+        // Where the forms go follows the package; there is no directory to type.
+        onEdt(() -> {
+            assertTrue(w.intoText().replace('\\', '/').endsWith("src/main/java/com/acme/shop"), w.intoText());
+            w.setPackage("com.acme.store.ui");
+            assertTrue(w.intoText().replace('\\', '/').endsWith("src/main/java/com/acme/store/ui"), w.intoText());
+            w.setPackage("com.acme.shop");
+        });
         // Back to the review and forward again builds the write page a second time: its fields
         // are kept between the two and once threw "already contained in Container".
         Display.getInstance().callSeriallyAndWait(() -> w.go(2));

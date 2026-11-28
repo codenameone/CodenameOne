@@ -110,8 +110,41 @@ public final class DesignImportWindow implements Runnable {
             public String choose(String current) {
                 return pick(current);
             }
+
+            @Override
+            public String chooseFolder(String current) {
+                return pickFolder(current);
+            }
         };
         SwingUtilities.invokeLater(new DesignImportWindow());
+    }
+
+    /// A folder chooser on the Swing thread while the EDT waits.
+    static String pickFolder(final String current) {
+        final AtomicReference<String> chosen = new AtomicReference<String>();
+        Display.getInstance().invokeAndBlock(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    SwingUtilities.invokeAndWait(new Runnable() {
+                        @Override
+                        public void run() {
+                            javax.swing.JFileChooser c = new javax.swing.JFileChooser(current);
+                            c.setDialogTitle("Choose the application's folder");
+                            c.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
+                            if (c.showOpenDialog(frame) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                                chosen.set(c.getSelectedFile().getAbsolutePath());
+                            }
+                        }
+                    });
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } catch (java.lang.reflect.InvocationTargetException ex) {
+                    throw new IllegalStateException(ex);
+                }
+            }
+        });
+        return chosen.get();
     }
 
     /// The platform's own file dialog, shown on the Swing thread while the EDT waits.

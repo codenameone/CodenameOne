@@ -266,6 +266,27 @@ final class ClassifyStage {
         set(n, DNode.Role.CONTAINER, 0.8, "a group of " + n.children.size() + " items");
     }
 
+    /// True for a group with no text whose every leaf is a picture or a bare shape.
+    static boolean onlyDrawing(DNode n) {
+        if (n.text != null || n.roleLocked && n.role != DNode.Role.ICON && n.role != DNode.Role.IMAGE) {
+            return false;
+        }
+        if (n.children.isEmpty()) {
+            return n.rasterize || n.role == DNode.Role.ICON || n.role == DNode.Role.IMAGE
+                    || n.role == DNode.Role.CONTAINER || n.role == DNode.Role.SPACER;
+        }
+        if (n.role == DNode.Role.SWITCH || n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.BUTTON
+                || n.role == DNode.Role.TEXT_FIELD) {
+            return false;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            if (!onlyDrawing(n.children.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// Every child a picture or a bare shape, at least two of them overlapping, and no text
     /// anywhere inside. A row of separate icons does not overlap and stays a row.
     static boolean isIllustration(DNode n, int texts) {
@@ -277,7 +298,9 @@ final class ClassifyStage {
             boolean picture = c.role == DNode.Role.ICON || c.role == DNode.Role.IMAGE || c.rasterize;
             boolean bare = c.children.isEmpty() && (c.role == DNode.Role.CONTAINER || c.role == DNode.Role.SPACER
                     || c.role == DNode.Role.DIVIDER || c.role == DNode.Role.CHECKBOX);
-            if (!picture && !bare) {
+            // A group that is itself only drawing (an eye inside a speech bubble) is a piece
+            // of the same picture; taking it apart drew the pieces out of place.
+            if (!picture && !bare && !onlyDrawing(c)) {
                 return false;
             }
         }
@@ -320,7 +343,9 @@ final class ClassifyStage {
     /// A small square with an outline and no fill: a check box's box.
     static boolean outlinedSquare(DNode n) {
         return n.children.isEmpty() && n.text == null && n.borderColor != null
-                && (n.background == null || n.backgroundAlpha < 0.1) && n.w <= 30 && n.h <= 30 && n.w >= 8 && ratio(n) <= 1.2;
+                && (n.background == null || n.backgroundAlpha < 0.1) && n.w <= 30 && n.h <= 30 && n.w >= 8 && ratio(n) <= 1.2
+                // A ring is a radio button's or an icon's, never a check box's square.
+                && n.radius < Math.min(n.w, n.h) / 3;
     }
 
     /// Three or more consecutive siblings with the same shape are the items of a list.

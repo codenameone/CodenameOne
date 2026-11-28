@@ -74,7 +74,7 @@ public final class DesignImportMcpTools {
         if ("set".equals(op)) {
             return obj + "\"node\":{\"type\":\"string\"},\"role\":{\"type\":\"string\"},\"layout\":{\"type\":\"string\"},"
                     + "\"align\":{\"type\":\"string\"},\"uiid\":{\"type\":\"string\"},\"field\":{\"type\":\"string\"},"
-                    + "\"excluded\":{\"type\":\"boolean\"},\"rasterize\":{\"type\":\"boolean\"},"
+                    + "\"excluded\":{\"type\":\"boolean\"},\"rasterize\":{\"type\":\"boolean\"},\"flag\":{\"description\":\"a person marked it as converted wrong: their note; false clears it\"},"
                     + "\"columns\":{\"type\":\"integer\"},\"gap\":{\"type\":\"number\"}},\"required\":[\"node\"]}";
         }
         if ("resolve".equals(op)) {

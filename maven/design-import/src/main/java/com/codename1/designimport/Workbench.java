@@ -544,7 +544,36 @@ public final class Workbench {
         inspector.add(new Label((int) n.w + " x " + (int) n.h + " at " + (int) n.x + ", " + (int) n.y, "WorkbenchHint"));
         if (n != v.root) { // NOPMD CompareObjectsWithEquals - identity
             inspector.add(FlowLayout.encloseIn(leaveOut));
+            wrong(n);
         }
+    }
+
+    /// "Converted wrong?": the hints a person gives for an element the import got wrong. A
+    /// picture of it, or its layers back; its kind is the combo above. The mark itself, with
+    /// a note, is an override, so it is raised as an issue on every run (and an LLM driving
+    /// the import sees it) until it is cleared.
+    private void wrong(DNode n) {
+        ImportSession s = service.getSession();
+        ImportSession.Override o = s == null ? null : s.overrides.get(n.id);
+        String flag = o == null ? null : o.flag;
+        inspector.add(new Label("Converted wrong?", "WorkbenchFieldLabel"));
+        Button picture = new Button(n.rasterize ? "Build it from its layers" : "Use a picture of it", "WorkbenchButton");
+        FontImage.setMaterialIcon(picture, n.rasterize ? FontImage.MATERIAL_LAYERS : FontImage.MATERIAL_IMAGE);
+        picture.setTooltip(n.rasterize ? "Make components of what is inside it" : "Draw it exactly as designed, as one image");
+        picture.addActionListener(e -> override(n.id, "rasterize", Boolean.valueOf(!n.rasterize)));
+        TextField note = new TextField(flag == null ? "" : flag, "What is wrong (optional)", 20, TextField.ANY);
+        note.setUIID("WorkbenchField");
+        Button mark = new Button(flag == null ? "Mark as wrong" : "Clear the mark", "WorkbenchButton");
+        FontImage.setMaterialIcon(mark, flag == null ? FontImage.MATERIAL_FLAG : FontImage.MATERIAL_CHECK);
+        mark.addActionListener(e -> override(n.id, "flag", flag == null ? note.getText() : Boolean.FALSE));
+        note.addActionListener(e -> {
+            if (flag != null) {
+                override(n.id, "flag", note.getText());
+            }
+        });
+        inspector.add(FlowLayout.encloseIn(picture));
+        inspector.add(note);
+        inspector.add(FlowLayout.encloseIn(mark));
     }
 
     /// How the form adapts, changed here and seen at once in the form beside it.

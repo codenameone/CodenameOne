@@ -642,7 +642,29 @@ final class TreeBuilder {
                 return false;
             }
         }
-        return true;
+        // The probes above test points that must be inside, and a teardrop, an eye or a
+        // speech bubble contains all of them: they were drawn as a rounded box. So the path's
+        // coverage is also compared, over a grid, with the rounded rectangle it would be.
+        int n = 20;
+        int differ = 0;
+        for (int iy = 0; iy < n; iy++) {
+            double y = b[1] + (iy + 0.5) * b[3] / n;
+            for (int ix = 0; ix < n; ix++) {
+                double x = b[0] + (ix + 0.5) * b[2] / n;
+                if (p.contains((float) x, (float) y) != inRoundRect(x, y, b, r)) {
+                    differ++;
+                }
+            }
+        }
+        return differ <= n * n * 0.025;
+    }
+
+    private static boolean inRoundRect(double x, double y, double[] b, double r) {
+        double cx = x < b[0] + r ? b[0] + r : x > b[0] + b[2] - r ? b[0] + b[2] - r : x;
+        double cy = y < b[1] + r ? b[1] + r : y > b[1] + b[3] - r ? b[1] + b[3] - r : y;
+        double dx = x - cx;
+        double dy = y - cy;
+        return dx * dx + dy * dy <= r * r + 1e-9;
     }
 
     private void paint(ArtPaint paint, DNode d, ArtNode n) {
