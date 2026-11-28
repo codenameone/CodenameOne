@@ -94,21 +94,42 @@ final class FitView extends Component {
         int h = (int) Math.round(image.getHeight() * f[0]);
         g.drawImage(image, (int) f[1], (int) f[2], w, h);
         if (mark != null) {
-            outline(g, f, mark, 0xff5ca8);
+            spotlight(g, f, mark, (int) f[1], (int) f[2], w, h);
         }
     }
 
-    private static void outline(Graphics g, double[] f, double[] r, int color) {
+    /// Shows the selection as it is and dims what is around it, so the eye lands on it
+    /// without a tint hiding its detail. A selection as large as the picture is outlined only:
+    /// there is nothing around it to dim.
+    static void spotlight(Graphics g, double[] f, double[] r, int ix, int iy, int iw, int ih) {
         int x = (int) Math.round(f[1] + r[0] * f[0]);
         int y = (int) Math.round(f[2] + r[1] * f[0]);
         int w = Math.max(2, (int) Math.round(r[2] * f[0]));
         int h = Math.max(2, (int) Math.round(r[3] * f[0]));
         int a = g.getAlpha();
-        g.setColor(color);
-        g.setAlpha(50);
-        g.fillRect(x, y, w, h);
+        int x1 = Math.max(ix, x);
+        int y1 = Math.max(iy, y);
+        int x2 = Math.min(ix + iw, x + w);
+        int y2 = Math.min(iy + ih, y + h);
+        g.setColor(0x000000);
+        g.setAlpha(120);
+        if (y1 > iy) {
+            g.fillRect(ix, iy, iw, y1 - iy);
+        }
+        if (y2 < iy + ih) {
+            g.fillRect(ix, y2, iw, iy + ih - y2);
+        }
+        if (y2 > y1) {
+            if (x1 > ix) {
+                g.fillRect(ix, y1, x1 - ix, y2 - y1);
+            }
+            if (x2 < ix + iw) {
+                g.fillRect(x2, y1, ix + iw - x2, y2 - y1);
+            }
+        }
         g.setAlpha(255);
-        int t = Math.max(1, CN.convertToPixels(0.3f)) * 2;
+        g.setColor(0x5b8cff);
+        int t = Math.max(1, CN.convertToPixels(0.25f));
         for (int i = 0; i < t; i++) {
             g.drawRect(x - i - 1, y - i - 1, w + i * 2 + 1, h + i * 2 + 1);
         }

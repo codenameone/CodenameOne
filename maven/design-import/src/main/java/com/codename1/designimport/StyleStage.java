@@ -232,13 +232,22 @@ final class StyleStage {
         double[] pad = n.padding;
         if (t == null && n.isContainer() && n.children.size() == 1 && n.children.get(0).text != null
                 && n.children.get(0).w < n.w) {
-            // A bar around one centred title: the title stretches and centres itself, so the
-            // inset only has to leave the text its headroom.
             DNode only = n.children.get(0);
-            double spare = Math.max(0, n.w - only.w * 1.3) / 2;
             pad = pad.clone();
-            pad[1] = Math.min(pad[1], spare);
-            pad[3] = Math.min(pad[3], spare);
+            if (n.w >= only.w * 2) {
+                // A bar around one centred title: the title stretches and centres itself, so
+                // the inset only has to leave the text its headroom.
+                double spare = Math.max(0, n.w - only.w * 1.3) / 2;
+                pad[1] = Math.min(pad[1], spare);
+                pad[3] = Math.min(pad[3], spare);
+            } else {
+                // A pill or badge hugging its text: it grows with the text, so the design's
+                // inset stays whole. The text box's line spacing is uneven above and below,
+                // and the text reads as centred in the design, so it is centred here too.
+                double v = (pad[0] + pad[2]) / 2;
+                pad[0] = v;
+                pad[2] = v;
+            }
         }
         if (t != null && t != n) { // NOPMD CompareObjectsWithEquals - identity
             pad = new double[]{Math.max(0, t.y - n.y), Math.max(0, n.right() - t.right()),

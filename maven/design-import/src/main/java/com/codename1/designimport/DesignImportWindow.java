@@ -47,9 +47,20 @@ public final class DesignImportWindow implements Runnable {
     private DesignImportWindow() {
     }
 
-    /// The bare workbench, as `scripts/designimport` starts it.
+    /// The import wizard with no project yet, as `scripts/designimport` starts it: the design
+    /// and the folder to write into are chosen in its steps. `-Ddesignimport.workbench=true`
+    /// opens the bare workbench instead.
     public static void main(String[] args) {
-        open(null);
+        if (Boolean.getBoolean("designimport.workbench")) {
+            open(null);
+            return;
+        }
+        ImportWizard.Config c = new ImportWizard.Config();
+        String file = System.getProperty("designimport.open");
+        if (file != null && file.length() > 0) {
+            c.design = file;
+        }
+        open(c);
     }
 
     /// Opens the import wizard for a project. The process exits when the wizard finishes

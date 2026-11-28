@@ -24,14 +24,14 @@ TableLayoutScreen2 {
 TableLayoutCard {
     background-color: #ffffff;
     border: none;
-    padding: 0 0 101.68mm 0;
+    padding: 0 0 101.28mm 0;
     margin: 0;
 }
 
 TableLayoutToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 1.69mm 4.1mm 1.69mm;
+    padding: 4.2mm 8.44mm 4.2mm 8.44mm;
     margin: 0;
 }
 

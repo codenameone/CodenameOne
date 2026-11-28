@@ -95,6 +95,8 @@ public final class Workbench {
     private final Container inspector = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container codeCard = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container responsive = new Container(BoxLayout.y(), "WorkbenchCard");
+    private boolean codeOpen;
+    private boolean responsiveOpen;
     private final Container checklist = new Container(BoxLayout.y(), "WorkbenchPane");
     private final Container right = new Container(BoxLayout.y(), "WorkbenchPane");
     private Container designPane;
@@ -137,12 +139,14 @@ public final class Workbench {
         Container canvases = new Container(new GridLayout(1, 2), "Workbench");
         canvases.add(designPane).add(livePane);
         right.setScrollableY(true);
+        // What is under review first, then the list it comes from, then the selection's
+        // details; code and resizing open on request.
         right.add(guide);
+        right.add(new Label("All issues", "WorkbenchPaneTitle"));
+        right.add(checklist);
         right.add(inspector);
         right.add(codeCard);
         right.add(responsive);
-        right.add(new Label("All issues", "WorkbenchPaneTitle"));
-        right.add(checklist);
         Container middle = new SplitPane(SplitPane.HORIZONTAL_SPLIT, canvases, right, "45%", "68%", "85%");
         root.add(BorderLayout.CENTER, new SplitPane(SplitPane.HORIZONTAL_SPLIT, titled("Layers", scroll(layers)),
                 middle, "10%", "18%", "40%"));
@@ -420,6 +424,29 @@ public final class Workbench {
         ImportSession.Variant v = variant();
         DNode n = v == null || selected == null ? null : find(v.root, selected);
         CodeCard.fill(codeCard, s == null ? null : s.getCode(), n);
+        fold(codeCard, codeOpen, () -> {
+            codeOpen = !codeOpen;
+            refreshCode();
+            revalidate();
+        });
+    }
+
+    /// Turns a card's title into a header that opens and closes the card, so the column
+    /// shows what is under review and the details only on request.
+    private static void fold(Container card, boolean open, Runnable toggle) {
+        Component first = card.getComponentCount() == 0 ? null : card.getComponentAt(0);
+        if (!(first instanceof Label)) {
+            return;
+        }
+        Label title = (Label) first;
+        Button head = new Button(title.getText(), "WorkbenchCardTitle");
+        FontImage.setMaterialIcon(head, open ? FontImage.MATERIAL_EXPAND_LESS : FontImage.MATERIAL_EXPAND_MORE);
+        head.setTextPosition(Component.LEFT);
+        head.addActionListener(e -> toggle.run());
+        card.replace(title, head, null);
+        for (int i = 1; i < card.getComponentCount(); i++) {
+            card.getComponentAt(i).setHidden(!open);
+        }
     }
 
     private void refreshInspector() {
@@ -464,6 +491,15 @@ public final class Workbench {
 
     /// How the form adapts, changed here and seen at once in the form beside it.
     private void refreshResponsive() {
+        fillResponsive();
+        fold(responsive, responsiveOpen, () -> {
+            responsiveOpen = !responsiveOpen;
+            refreshResponsive();
+            revalidate();
+        });
+    }
+
+    private void fillResponsive() {
         responsive.removeAll();
         ImportSession s = service.getSession();
         responsive.add(new Label("Responsive", "WorkbenchCardTitle"));
@@ -746,10 +782,9 @@ public final class Workbench {
             row.setTextUIID(is.id.equals(current) ? "WorkbenchIssueOn"
                     : is.resolved ? "WorkbenchIssueDone" : "WorkbenchIssue" + Text.lower(is.severity.name()));
             row.setTooltip(is.fix == null ? is.message : is.message + "\n" + is.fix);
-            row.addActionListener(e -> {
-                guideTo(is.id);
-                right.scrollComponentToVisible(guide);
-            });
+            // The column stays where it is: the row lights up and the guide above it shows
+            // the issue, so the person never loses the place they clicked.
+            row.addActionListener(e -> guideTo(is.id));
             checklist.add(row);
         }
     }

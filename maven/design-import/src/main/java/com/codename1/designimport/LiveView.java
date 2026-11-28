@@ -395,16 +395,8 @@ final class LiveView extends Container {
             int y = c.getAbsoluteY() - getAbsoluteY() + getY();
             int[] clip = g.getClip();
             g.clipRect(getX(), getY(), getWidth(), getHeight());
-            int a = g.getAlpha();
-            g.setColor(0xff5ca8);
-            g.setAlpha(45);
-            g.fillRect(x, y, c.getWidth(), c.getHeight());
-            g.setAlpha(255);
-            int t = Math.max(1, CN.convertToPixels(0.3f)) * 2;
-            for (int i = 0; i < t; i++) {
-                g.drawRect(x - i - 1, y - i - 1, c.getWidth() + i * 2 + 1, c.getHeight() + i * 2 + 1);
-            }
-            g.setAlpha(a);
+            FitView.spotlight(g, new double[]{1, 0, 0}, new double[]{x, y, c.getWidth(), c.getHeight()},
+                    getX(), getY(), getWidth(), getHeight());
             g.setClip(clip);
         }
     }

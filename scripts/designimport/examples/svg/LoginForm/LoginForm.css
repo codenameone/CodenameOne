@@ -5,7 +5,7 @@
     --login-color-1: #ffffff;
     --login-color-2: #111827;
     --login-color-3: #94a3b8;
-    --login-color-4: #cccccc;
+    --login-color-4: #9298a2;
 }
 
 LoginScreen {
@@ -25,7 +25,7 @@ LoginScreen2 {
 LoginCard {
     background-color: #ffffff;
     border: none;
-    padding: 0 0 75.96mm 0;
+    padding: 0 0 75.16mm 0;
     margin: 0;
 }
 
@@ -73,20 +73,20 @@ LoginTextField {
     background-color: #ffffff;
     border: 0.4mm solid #94a3b8;
     border-radius: 2.41mm;
-    color: #cccccc;
+    color: #9298a2;
     font-family: "native:MainRegular";
-    font-size: 2.09mm;
+    font-size: 2.41mm;
     text-align: left;
-    padding: 2.31mm 35.13mm 2.31mm 2.01mm;
+    padding: 2.33mm 31.99mm 2.33mm 2.01mm;
     margin: 0;
 }
 
 LoginTextFieldHint {
-    color: #cccccc;
+    color: #9298a2;
     font-family: "native:MainRegular";
-    font-size: 2.09mm;
+    font-size: 2.41mm;
     text-align: left;
-    padding: 2.31mm 2.01mm 2.31mm 2.01mm;
+    padding: 2.33mm 2.01mm 2.33mm 2.01mm;
     background-color: transparent;
     border: none;
     margin: 0;
@@ -96,20 +96,20 @@ LoginTextField2 {
     background-color: #ffffff;
     border: 0.4mm solid #94a3b8;
     border-radius: 2.41mm;
-    color: #cccccc;
+    color: #9298a2;
     font-family: "native:MainRegular";
-    font-size: 2.09mm;
+    font-size: 2.41mm;
     text-align: left;
-    padding: 2.31mm 40.35mm 2.31mm 2.01mm;
+    padding: 2.33mm 37.74mm 2.33mm 2.01mm;
     margin: 0;
 }
 
 LoginTextField2Hint {
-    color: #cccccc;
+    color: #9298a2;
     font-family: "native:MainRegular";
-    font-size: 2.09mm;
+    font-size: 2.41mm;
     text-align: left;
-    padding: 2.31mm 2.01mm 2.31mm 2.01mm;
+    padding: 2.33mm 2.01mm 2.33mm 2.01mm;
     background-color: transparent;
     border: none;
     margin: 0;

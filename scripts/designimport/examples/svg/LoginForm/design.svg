@@ -22,27 +22,27 @@
 </g>
 <g data-name="Group 8">
 <g data-name="Rectangle 9">
-<path d="M24 141L284 141Q288 141 288 145L288 172Q288 176 284 176L24 176Q20 176 20 172L20 145Q20 141 24 141Z" fill="#ffffff"/>
-<path d="M24 141L284 141Q288 141 288 145L288 172Q288 176 284 176L24 176Q20 176 20 172L20 145Q20 141 24 141Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+<path d="M24 141L284 141Q288 141 288 145L288 174Q288 178 284 178L24 178Q20 178 20 174L20 145Q20 141 24 141Z" fill="#ffffff"/>
+<path d="M24 141L284 141Q288 141 288 145L288 174Q288 178 284 178L24 178Q20 178 20 174L20 145Q20 141 24 141Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
 </g>
-<text data-name="Email address" x="30" y="162" xml:space="preserve"><tspan font-size="10.4" fill="#cccccc">Email address</tspan></text>
+<text data-name="Email address" x="30" y="164" xml:space="preserve"><tspan font-size="12" fill="#9298a2">Email address</tspan></text>
 </g>
 <g data-name="Group 10">
 <g data-name="Rectangle 11">
-<path d="M24 186L284 186Q288 186 288 190L288 217Q288 221 284 221L24 221Q20 221 20 217L20 190Q20 186 24 186Z" fill="#ffffff"/>
-<path d="M24 186L284 186Q288 186 288 190L288 217Q288 221 284 221L24 221Q20 221 20 217L20 190Q20 186 24 186Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+<path d="M24 188L284 188Q288 188 288 192L288 221Q288 225 284 225L24 225Q20 225 20 221L20 192Q20 188 24 188Z" fill="#ffffff"/>
+<path d="M24 188L284 188Q288 188 288 192L288 221Q288 225 284 225L24 225Q20 225 20 221L20 192Q20 188 24 188Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
 </g>
-<text data-name="Password" x="30" y="207" xml:space="preserve"><tspan font-size="10.4" fill="#cccccc">Password</tspan></text>
+<text data-name="Password" x="30" y="211" xml:space="preserve"><tspan font-size="12" fill="#9298a2">Password</tspan></text>
 </g>
 <g data-name="Group 12">
 <g data-name="Rectangle 13">
-<path d="M21.5 234L27.5 234Q29 234 29 235.5L29 241.5Q29 243 27.5 243L21.5 243Q20 243 20 241.5L20 235.5Q20 234 21.5 234Z" fill="none" stroke="#111827" stroke-width="1.125"/>
+<path d="M21.5 238L27.5 238Q29 238 29 239.5L29 245.5Q29 247 27.5 247L21.5 247Q20 247 20 245.5L20 239.5Q20 238 21.5 238Z" fill="none" stroke="#111827" stroke-width="1.125"/>
 </g>
-<text data-name="Remember me" x="33" y="242" xml:space="preserve"><tspan font-size="10.4" fill="#111827">Remember me</tspan></text>
+<text data-name="Remember me" x="33" y="246" xml:space="preserve"><tspan font-size="10.4" fill="#111827">Remember me</tspan></text>
 </g>
 <g data-name="Group 14">
-<path data-name="Rectangle 15" d="M26 256L282 256Q288 256 288 262L288 283Q288 289 282 289L26 289Q20 289 20 283L20 262Q20 256 26 256Z" fill="#2563eb"/>
-<text data-name="Sign in" x="154" y="276" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Sign in</tspan></text>
+<path data-name="Rectangle 15" d="M26 260L282 260Q288 260 288 266L288 287Q288 293 282 293L26 293Q20 293 20 287L20 266Q20 260 26 260Z" fill="#2563eb"/>
+<text data-name="Sign in" x="154" y="280" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Sign in</tspan></text>
 </g>
 </g>
 </g>
