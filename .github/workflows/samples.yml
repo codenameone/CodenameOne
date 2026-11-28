@@ -78,6 +78,8 @@ jobs:
         fetch-depth: 0
         filter: blob:none
         persist-credentials: false
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - id: select
       name: Select
       env:
@@ -191,6 +193,8 @@ jobs:
         distribution: temurin
         java-version: '8'
         cache: maven
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 8 Path
       run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Set up JDK 17
@@ -198,6 +202,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install the framework, the backend runtime and the plugin
@@ -646,6 +652,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install the framework, the backend runtime and the plugin
@@ -720,6 +728,8 @@ jobs:
         distribution: temurin
         java-version: '8'
         cache: maven
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 8 Path
       run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Set up JDK 17
@@ -727,6 +737,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install the framework, the backend runtime and the plugin
@@ -1049,6 +1061,8 @@ jobs:
         distribution: temurin
         java-version: '8'
         cache: maven
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 8 Path
       run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Set up JDK 17
@@ -1056,6 +1070,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install Codename One artifacts (core / javase / css-compiler / plugin / backend)
@@ -1436,6 +1452,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Set up Node 20
@@ -2487,6 +2505,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install the framework and the plugin
@@ -2539,6 +2559,8 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+    - name: Use Google's copy of Maven Central first
+      uses: ./.github/actions/maven-central-mirror
     - name: Save JDK 17 Path
       run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
     - name: Install the framework and the plugin
