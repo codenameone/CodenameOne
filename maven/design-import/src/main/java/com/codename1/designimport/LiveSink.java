@@ -152,6 +152,10 @@ final class LiveSink implements Sink {
         if (!(c instanceof SpanLabel) && n.uiid != null) {
             c.setUIID(n.uiid);
         }
+        if (c instanceof Switch) {
+            int[] ink = switchInk(n);
+            switchInk((Switch) c, ink[0], ink[1]);
+        }
         c.setName(n.id);
         byNode.put(n.id, c);
         return c;
@@ -175,6 +179,39 @@ final class LiveSink implements Sink {
 
     /// The ring's colour and the chosen dot's, from the drawing: the first stroke and the
     /// first fill inside the radio button. A light grey ring when nothing says otherwise.
+    /// A switch draws its track in the background colour and its thumb in the foreground,
+    /// unselected when off and selected when on. The design's UIID is the switch's box, whose
+    /// colours were both dark, so the switch drew black on black: the track and thumb come
+    /// from the design's own shapes instead, and "on" swaps them so the change shows.
+    static int[] switchInk(DNode n) {
+        Integer track = n.background;
+        Integer thumb = null;
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode k = n.children.get(i);
+            if (k.w <= n.h * 1.3 && thumb == null) {
+                thumb = first(k, false);
+            } else if (track == null) {
+                track = k.background;
+                if (thumb == null) {
+                    int[] inner = switchInk(k);
+                    thumb = inner[1] == NO_THUMB ? null : Integer.valueOf(inner[1]);
+                }
+            }
+        }
+        return new int[] {track == null ? 0x3a3a3a : track.intValue(), thumb == null ? NO_THUMB : thumb.intValue()};
+    }
+
+    private static final int NO_THUMB = 0x9e9e9e;
+
+    static void switchInk(Switch sw, int track, int thumb) {
+        Style off = sw.getUnselectedStyle();
+        off.setBgColor(track);
+        off.setFgColor(thumb);
+        Style on = sw.getSelectedStyle();
+        on.setBgColor(thumb);
+        on.setFgColor(0xffffff);
+    }
+
     static int[] radioInk(DNode n) {
         Integer ring = first(n, true);
         Integer dot = first(n, false);

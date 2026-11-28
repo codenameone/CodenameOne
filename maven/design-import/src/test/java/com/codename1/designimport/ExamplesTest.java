@@ -102,7 +102,7 @@ class ExamplesTest {
         ImportSession.Variant v = s.primary();
         Preview p = Preview.build(s, v.width / s.getEffectiveScale());
         assertNull(p.cssError, title);
-        GeneratedCompiles.check(title, s.getCode());
+        GeneratedCompiles.check(title, s);
         Fidelity f = Fidelity.measure(s, p);
         if (dir != null) {
             int[] size = Fidelity.size(s, v);

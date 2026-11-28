@@ -79,6 +79,18 @@ class WizardTest {
         }
     }
 
+    static void assertFitsWidth(com.codename1.ui.Container c, int width) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            int right = k.getAbsoluteX() - c.getAbsoluteX() + k.getWidth() + c.getAbsoluteX();
+            int edge = c.getAbsoluteX() + (c.isScrollableX() ? Integer.MAX_VALUE / 2 : c.getWidth());
+            assertTrue(right <= edge + 1, k.getUIID() + " ends at " + right + ", past its parent " + c.getUIID() + " at " + edge);
+            if (k instanceof com.codename1.ui.Container && !c.isScrollableX()) {
+                assertFitsWidth((com.codename1.ui.Container) k, width);
+            }
+        }
+    }
+
     static void layoutAll(com.codename1.ui.Container c) {
         c.layoutContainer();
         for (int i = 0; i < c.getComponentCount(); i++) {
@@ -313,6 +325,14 @@ class WizardTest {
         assertEquals(2, w.step());
         assertEquals(2, service.getSession().variants.size());
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-review.png"));
+        // The form is laid out at its own screen width inside the scrolling stage: nothing runs
+        // past the right edge (a scrolling parent once made every container take its preferred
+        // width, so a long line pushed the whole form wider than the screen).
+        onEdt(() -> {
+            com.codename1.ui.Container root = w.workbench().liveView().getShown().root;
+            assertTrue(root.getWidth() > 0, "the form is laid out");
+            assertFitsWidth(root, root.getWidth());
+        });
         // Every issue about an element says where it is, and the guide outlines it on both sides.
         for (Issue is : service.getSession().getIssues()) {
             if (is.nodeId != null) {
@@ -345,6 +365,12 @@ class WizardTest {
         Display.getInstance().callSeriallyAndWait(w::forward);
         assertEquals(3, w.step());
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-write.png"));
+        // Back to the review and forward again builds the write page a second time: its fields
+        // are kept between the two and once threw "already contained in Container".
+        Display.getInstance().callSeriallyAndWait(() -> w.go(2));
+        assertEquals(2, w.step());
+        Display.getInstance().callSeriallyAndWait(w::forward);
+        assertEquals(3, w.step());
         Display.getInstance().callSeriallyAndWait(w::forward);
         waitFor(w);
         String cls = service.getSession().getCode().className;
@@ -353,6 +379,8 @@ class WizardTest {
         assertTrue(new File(pkg, cls + ".java").isFile(), "the subclass is written");
         assertTrue(new String(Files.readAllBytes(css.toPath()), StandardCharsets.UTF_8).contains(cls + ".css"),
                 "the form's stylesheet is imported from theme.css");
+        // What was written compiles, passes its own test and paints the screen the review showed.
+        GeneratedCompiles.check("wizard", service.getSession());
         Display.getInstance().callSeriallyAndWait(w::forward);
         assertTrue(finished.get(), "Close ends the wizard");
     }

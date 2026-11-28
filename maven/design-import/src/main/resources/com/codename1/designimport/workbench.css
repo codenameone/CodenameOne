@@ -68,7 +68,7 @@ WorkbenchLayer { background-color: transparent; color: var(--text); font-size: 2
 WorkbenchLayer.pressed { background-color: var(--raised); }
 WorkbenchLayerSelected { background-color: var(--accent-soft); color: #ffffff; font-size: 2.2mm; padding: 0.6mm 1mm; margin: 0; text-align: left; border-radius: 1mm; }
 WorkbenchHeading { background-color: transparent; color: var(--text); font-size: 3mm; font-weight: bold; }
-WorkbenchHint, WorkbenchStatus { color: var(--muted); font-size: 2.2mm; background-color: transparent; }
+WorkbenchHint, WorkbenchStatus { color: var(--muted); font-size: 2.2mm; background-color: transparent; padding: 1mm 1mm; margin: 0.5mm 0; }
 WorkbenchFieldLabel { background-color: transparent; color: var(--muted); font-size: 2mm; margin-top: 1.5mm; }
 WorkbenchStage { background-color: transparent; color: var(--muted); font-size: 2mm; font-weight: bold; margin-top: 2mm; padding: 0 1mm; }
 WorkbenchIssueinfo, WorkbenchIssuewarning, WorkbenchIssuetodo, WorkbenchIssueDone, WorkbenchIssueOn {
@@ -137,7 +137,7 @@ ScrollThumb, HorizontalScrollThumb {
 }
 
 /* The live form: a bar of screen sizes and modes over the screen itself. */
-WorkbenchViewBar { background-color: transparent; padding: 0 0 1mm 0; margin: 0; }
+WorkbenchViewBar { background-color: transparent; padding: 0; margin: 0; }
 WorkbenchViewStage { background-color: transparent; padding: 1mm; margin: 0; }
 WorkbenchViewport { background-color: #ffffff; padding: 0; margin: 0; border: 1px solid var(--line); }
 WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }

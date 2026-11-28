@@ -266,6 +266,11 @@ final class JavaEmitter {
                     .append(");\n");
         }
         DNode picture = n.imageName != null ? n : icon;
+        if ("Switch".equals(type)) {
+            int[] ink = LiveSink.switchInk(n);
+            create.append("        switchInk(").append(f).append(", 0x").append(Integer.toHexString(ink[0])).append(", 0x")
+                    .append(Integer.toHexString(ink[1])).append(");\n");
+        }
         if ("RadioButton".equals(type)) {
             picture = null;
             int[] ink = LiveSink.radioInk(n);
@@ -383,7 +388,10 @@ final class JavaEmitter {
         sb.append("    protected void createComponents() {\n").append(create).append("    }\n\n");
         sb.append("    /// Lays the components out for the current width. Runs again whenever the size changes.\n");
         sb.append("    protected void arrange() {\n");
-        sb.append("        float widthMm = CN.getDisplayWidth() / (float) CN.convertToPixels(1f);\n");
+        // The form's own width once it has one: a form in a window or beside another pane is
+        // narrower than the display. The display's before the first layout.
+        sb.append("        int widthPx = getWidth() > 0 ? getWidth() : CN.getDisplayWidth();\n");
+        sb.append("        float widthMm = widthPx / (float) CN.convertToPixels(1f);\n");
         sb.append("        if (Math.abs(widthMm - arrangedWidthMm) < 1) {\n            return;\n        }\n");
         sb.append("        arrangedWidthMm = widthMm;\n");
         sb.append("        removeAll();\n");
@@ -427,6 +435,12 @@ final class JavaEmitter {
         sb.append("        if (!ADAPTIVE_GRID) {\n            return designColumns;\n        }\n");
         sb.append("        int c = (int) Math.floor((availMm + gapMm) / (cellMm + gapMm) + 0.15f);\n");
         sb.append("        return Math.max(1, Math.min(max, c));\n    }\n");
+        if (usesSwitch) {
+            sb.append("\n    /// The track and thumb in the design's colours; on swaps them so the change shows.\n");
+            sb.append("    protected static void switchInk(Switch sw, int track, int thumb) {\n");
+            sb.append("        Style off = sw.getUnselectedStyle();\n        off.setBgColor(track);\n        off.setFgColor(thumb);\n");
+            sb.append("        Style on = sw.getSelectedStyle();\n        on.setBgColor(thumb);\n        on.setFgColor(0xffffff);\n    }\n");
+        }
         if (usesRadio) {
             sb.append("\n    /// A ring, and a ring with a dot when chosen, in the design's colours.\n");
             sb.append("    protected static void radioIcons(RadioButton rb, float sizeMm, int ring, int dot) {\n");
@@ -436,10 +450,13 @@ final class JavaEmitter {
             sb.append("        rb.setPressedIcon(FontImage.createMaterial(FontImage.MATERIAL_RADIO_BUTTON_CHECKED, on, sizeMm));\n    }\n");
         }
         if (usesImages) {
+            sb.append("\n    /// Opens a generated image. Override it to load the pictures from somewhere else.\n");
+            sb.append("    protected InputStream resource(String name) {\n");
+            sb.append("        return CN.getResourceAsStream(\"/\" + name);\n    }\n");
             sb.append("\n    /// Loads a generated image from the resources, sized in millimetres.\n");
             sb.append("    protected Image image(String name, float widthMm, float heightMm) {\n");
             sb.append("        try {\n");
-            sb.append("            InputStream in = CN.getResourceAsStream(\"/\" + name);\n");
+            sb.append("            InputStream in = resource(name);\n");
             sb.append("            if (in == null) {\n                return null;\n            }\n");
             sb.append("            Image img = Image.createImage(in);\n");
             sb.append("            in.close();\n");
@@ -448,7 +465,7 @@ final class JavaEmitter {
             sb.append("    /// Fills a container's background with a generated image.\n");
             sb.append("    protected void background(Container c, String name) {\n");
             sb.append("        try {\n");
-            sb.append("            InputStream in = CN.getResourceAsStream(\"/\" + name);\n");
+            sb.append("            InputStream in = resource(name);\n");
             sb.append("            if (in == null) {\n                return;\n            }\n");
             sb.append("            // The picture has the design's corners and outline; a border would paint over it.\n");
             sb.append("            c.getAllStyles().setBorder(Border.createEmpty());\n");

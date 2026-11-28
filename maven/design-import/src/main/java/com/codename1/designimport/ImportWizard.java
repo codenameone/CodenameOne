@@ -104,6 +104,9 @@ public final class ImportWizard {
     private final Chooser chooser;
     private final Form form = new Form("Design Import", new BorderLayout());
     private final Container steps = new Container(BoxLayout.x(), "WizardSteps");
+    /// The step's own controls, in the bar at the top: the screen under review and the size
+    /// of the form on the review step, nothing on the others.
+    private final Container tools = new Container(LiveView.row(Component.LEFT), "Container");
     private final Container body = new Container(new BorderLayout(), "Workbench");
     private final Label status = new Label("", "WorkbenchStatus");
     private final Button back = new Button("Back", "WorkbenchButton");
@@ -144,11 +147,12 @@ public final class ImportWizard {
                 workbench.tour();
             }
         });
-        Container header = BorderLayout.centerEastWest(steps, FlowLayout.encloseRight(help, smaller, bigger), null);
+        Container header = BorderLayout.centerEastWest(tools, FlowLayout.encloseRightMiddle(help, smaller, bigger), null);
         header.setUIID("WizardHeader");
         form.add(BorderLayout.NORTH, header);
         form.add(BorderLayout.CENTER, body);
-        Container nav = BorderLayout.centerEastWest(status, FlowLayout.encloseRight(back, next), null);
+        // One line at the bottom: where the import is, what it says, and the way on.
+        Container nav = BorderLayout.centerEastWest(status, FlowLayout.encloseRightMiddle(back, next), steps);
         nav.setUIID("WorkbenchBottom");
         form.add(BorderLayout.SOUTH, nav);
         back.addActionListener(e -> go(step == 2 && screens.size() < 2 ? 0 : step - 1));
@@ -276,6 +280,7 @@ public final class ImportWizard {
             steps.add(l);
         }
         body.removeAll();
+        tools.removeAll();
         back.setVisible(step > 0);
         next.setText(step == STEPS.length - 1 ? writeLabel() : "Next");
         switch (step) {
@@ -292,9 +297,10 @@ public final class ImportWizard {
                 }
                 Container review = new Container(new BorderLayout(), "Workbench");
                 if (chosen().size() > 1) {
-                    review.add(BorderLayout.NORTH, screenSwitcher());
+                    tools.add(screenSwitcher());
                 }
                 review.add(BorderLayout.CENTER, workbench.embed());
+                tools.add(detached(workbench.liveView().controls()));
                 body.add(BorderLayout.CENTER, review);
                 List<Screen> c = chosen();
                 if (active == null || !c.contains(active)) {
@@ -717,9 +723,9 @@ public final class ImportWizard {
         Button nxt = icon(FontImage.MATERIAL_CHEVRON_RIGHT, "Next screen");
         nxt.setEnabled(at < c.size() - 1);
         nxt.addActionListener(e -> show(c.get(Math.min(c.size() - 1, c.indexOf(active) + 1))));
-        Container bar = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
+        Container bar = new Container(LiveView.row(Component.LEFT));
         bar.addAll(new Label("Screen", "WorkbenchHint"), prev, pick, nxt, new Label("of " + c.size(), "WorkbenchHint"));
-        bar.setUIID("WorkbenchTop");
+        bar.setUIID("Container");
         return bar;
     }
 
@@ -750,15 +756,15 @@ public final class ImportWizard {
                 className.setText(one != null ? one.className : s != null && s.getCode() != null ? s.getCode().className : "");
             }
             p.add(new Label("Class", "WorkbenchFieldLabel"));
-            p.add(className);
+            p.add(detached(className));
         }
         p.add(new Label("Package", "WorkbenchFieldLabel"));
-        p.add(packageName);
+        p.add(detached(packageName));
         p.add(new Label("Into", "WorkbenchFieldLabel"));
         if (config.project != null) {
             p.add(new Label(config.project, "WorkbenchHint"));
         } else {
-            p.add(outDir);
+            p.add(detached(outDir));
         }
         if (c.size() > 1) {
             p.add(new Label("Forms", "WorkbenchFieldLabel"));
@@ -768,6 +774,15 @@ public final class ImportWizard {
         }
         countStatus();
         return p;
+    }
+
+    /// The fields outlive the page: a second visit to it (Back, then Next again) builds a new
+    /// page while the old one still holds them, and adding them again threw.
+    private static Component detached(Component c) {
+        if (c.getParent() != null) {
+            c.remove();
+        }
+        return c;
     }
 
     private void write() {

@@ -81,7 +81,26 @@ final class LiveView extends Container {
     private final Button fit = new Button("Fit", "WorkbenchSegment");
     private final Viewport viewport = new Viewport();
     private final Cover cover = new Cover();
-    private final Container stage = new Container(new FlowLayout(Component.CENTER), "WorkbenchViewStage");
+    /// Scrolls when the screen is bigger than the pane, but the form inside lays out at its
+    /// own screen size: inside a scrolling parent a container otherwise takes its preferred
+    /// size, so text ran past the screen's edge and a long form never scrolled itself.
+    private final Container stage = new Stage();
+
+    private static final class Stage extends Container {
+        Stage() {
+            super(new FlowLayout(Component.CENTER), "WorkbenchViewStage");
+        }
+
+        @Override
+        protected boolean constrainWidthWhenScrollable() {
+            return true;
+        }
+
+        @Override
+        protected boolean constrainHeightWhenScrollable() {
+            return true;
+        }
+    }
     private final FitView picture = new FitView();
     private final Container body = new Container(new BorderLayout());
     private int widthDp;
@@ -131,7 +150,7 @@ final class LiveView extends Container {
         heightField.setColumns(4);
         // One row the host puts above the design and the form together, so neither pane
         // starts lower than the other and the two can be read side by side.
-        controls = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
+        controls = new Container(row(Component.RIGHT));
         controls.addAll(device, swap, widthField, x, heightField, inspect, interact, fit);
         controls.setUIID("WorkbenchViewBar");
 
@@ -372,6 +391,15 @@ final class LiveView extends Container {
         if (best != null) {
             host.picked(best);
         }
+    }
+
+    /// A row whose items are centred on one line. FlowLayout's vertical alignment places the
+    /// whole row in its container; only valign-by-row centres a short button beside a taller
+    /// field, which is what a toolbar needs.
+    static FlowLayout row(int align) {
+        FlowLayout f = new FlowLayout(align, Component.CENTER);
+        f.setValignByRow(true);
+        return f;
     }
 
     /// Holds the form at exactly the screen size, and outlines the selected element over it.
