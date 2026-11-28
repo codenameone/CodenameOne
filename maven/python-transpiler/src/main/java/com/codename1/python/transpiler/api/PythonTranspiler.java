@@ -396,13 +396,22 @@ public final class PythonTranspiler {
                 com.codename1.python.transpiler.codegen.Directives.parse(
                         sources.get(com.codename1.python.transpiler.codegen.Directives.FILE), sources);
         Map<String, Node.Module> byName = new LinkedHashMap<String, Node.Module>();
+        // Only a package's files lose their main blocks. A top-level file is a
+        // script, and the generated exec(runName) can run any module as
+        // __main__ (a harness that runs several scripts in one program does),
+        // so its block stays; a file inside a package is library code, which
+        // runs as __main__ only under python -m and never in a translation.
+        Set<String> inPackage = new HashSet<String>();
         for (Map.Entry<String, Node.Module> e : trees.entrySet()) {
             byName.put(moduleOf(e.getKey()), e.getValue());
+            if (e.getKey().indexOf('/') >= 0) {
+                inPackage.add(moduleOf(e.getKey()));
+            }
         }
         directives.apply(byName);
         for (Map.Entry<String, Node.Module> e : byName.entrySet()) {
             dropOverloads(e.getValue().body);
-            if (!e.getKey().equals(mainModule)) {
+            if (!e.getKey().equals(mainModule) && inPackage.contains(e.getKey())) {
                 dropMainBlocks(e.getValue().body);
             }
         }
@@ -1085,10 +1094,10 @@ public final class PythonTranspiler {
     /// character a Java identifier cannot hold (including the dots) written
     /// as `$` and its hex code. Python names never contain `$`, so two
     /// modules never share a class.
-    /// Replaces each top-level `if __name__ == "__main__":` of a module
-    /// that is not the program's entry by its `else` (usually nothing). A
-    /// translated program runs only its entry as `__main__`, so the block
-    /// never runs; analysed anyway, bs4's demo `print(soup.prettify())`
+    /// Replaces each top-level `if __name__ == "__main__":` of a package
+    /// module that is not the program's entry by its `else` (usually
+    /// nothing). Nothing runs library code as `__main__` in a translation,
+    /// so the block never runs; analysed anyway, bs4's demo `print(soup.prettify())`
     /// reached BeautifulSoup's constructor with arguments of no type.
     static void dropMainBlocks(List<Node.Stmt> body) {
         for (int i = 0; i < body.size(); i++) {
