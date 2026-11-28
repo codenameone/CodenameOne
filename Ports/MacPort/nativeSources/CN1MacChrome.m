@@ -113,7 +113,11 @@ static NSMenu *cn1TopLevelMenu(NSMenu *mainMenu, NSString *title, BOOL createIfM
     NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
     item.submenu = menu;
     NSInteger insertAt = mainMenu.numberOfItems;
-    for (NSInteger i = 0; i < mainMenu.numberOfItems; i++) {
+    // File comes straight after the application menu, ahead of the stock Edit
+    // menu: appended before Window it read Edit, File, which no Mac app does.
+    if ([title isEqualToString:@"File"] && mainMenu.numberOfItems > 0) {
+        insertAt = 1;
+    } else for (NSInteger i = 0; i < mainMenu.numberOfItems; i++) {
         NSMenu *sub = [mainMenu itemAtIndex:i].submenu;
         if (sub != nil && [sub.title isEqualToString:@"Window"]) {
             insertAt = i;
