@@ -721,6 +721,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int clipH = g.getClipHeight();
         TextPosition[] sel = getSelection();
         float[] caretRect = caret != null && sel == null && caretOn && editable && hasFocus()
+                && com.codename1.ui.Desktop.getInstance().isWindowFocused(this)
                 ? l.caretRect(caret) : null;
         for (int p = 0; p < l.getPageCount(); p++) {
             int top = y + pageTop(p);
@@ -1228,7 +1229,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // animation kept the form's frame loop going and repainted the whole page sixty times
     // a second for as long as a document had focus.
     private void blink() {
-        if (caret != null && hasFocus() && editable) {
+        if (caret != null && hasFocus() && editable
+                && com.codename1.ui.Desktop.getInstance().isWindowFocused(this)) {
             caretOn = !caretOn;
             repaint();
         }

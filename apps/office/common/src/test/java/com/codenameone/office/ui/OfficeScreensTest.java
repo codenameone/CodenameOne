@@ -288,6 +288,70 @@ public class OfficeScreensTest {
         }
     }
 
+    /// A document with a drawing in it, focused, while the window goes to the
+    /// background and back: the caret beside the drawing is one line tall, not the
+    /// drawing's height, and nothing on the screen changes while the window is inactive.
+    @Test
+    public void theCaretRestsWhileTheWindowIsInactive() throws Exception {
+        OfficeFile file = new OfficeFile(PartKind.DOCUMENT, "Flicker");
+        com.codenameone.office.edit.Embeds.bind(file);
+        PartEditor ed = editor(file);
+        Form[] shown = new Form[1];
+        CN.callSeriallyAndWait(() -> {
+            Appearance.setMode(Appearance.LIGHT);
+            ed.embed(PartKind.DRAWING);
+            Form f = form("Flicker", ed);
+            f.setTransitionInAnimator(CommonTransitions.createEmpty());
+            f.show();
+            shown[0] = f;
+        });
+        Thread.sleep(500);
+        CN.callSeriallyAndWait(() -> {
+            com.codename1.ui.Component v = ed.getComponent();
+            v.requestFocus();
+        });
+        Thread.sleep(400);
+        List<int[]> frames = new ArrayList<int[]>();
+        for (int k = 0; k < 24; k++) {
+            if (k == 8) {
+                com.codename1.ui.Desktop.getInstance().windowFocusChanged(0, false);
+            }
+            if (k == 16) {
+                com.codename1.ui.Desktop.getInstance().windowFocusChanged(0, true);
+            }
+            Thread.sleep(90);
+            int[][] got = new int[1][];
+            CN.callSeriallyAndWait(() -> {
+                Image screen = Image.createImage(Display.getInstance().getDisplayWidth(),
+                        Display.getInstance().getDisplayHeight(), 0xff000000);
+                shown[0].paintComponent(screen.getGraphics(), true);
+                got[0] = screen.getRGB();
+            });
+            frames.add(got[0]);
+        }
+        final int w = Display.getInstance().getDisplayWidth();
+        for (int k = 1; k < frames.size(); k++) {
+            int[] a = frames.get(k - 1);
+            int[] b = frames.get(k);
+            int n = 0;
+            int y0 = Integer.MAX_VALUE;
+            int y1 = -1;
+            for (int i = 0; i < a.length; i++) {
+                if (a[i] != b[i]) {
+                    n++;
+                    y0 = Math.min(y0, i / w);
+                    y1 = Math.max(y1, i / w);
+                }
+            }
+            if (n > 0) {
+                assertTrue(y1 - y0 < Display.getInstance().convertToPixels(12),
+                        "frame " + k + " changed a box " + (y1 - y0) + "px tall");
+                // frames 9..16 are captured with the window in the background
+                assertTrue(k < 9 || k > 16, "frame " + k + " changed while the window was inactive");
+            }
+        }
+    }
+
     /// A Markdown file side by side with its source, in both themes: the source pane
     /// highlighted and its diagnostics in the gutter, the page next to it.
     @Test

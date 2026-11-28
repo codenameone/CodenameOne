@@ -258,6 +258,38 @@ public final class Desktop {
     /// #### Returns
     ///
     /// the focused window, or null when the main form has focus or none is open
+    /// Whether the application's main surface is the active window; true on a
+    /// platform with one window. An editor hides its caret while it is false, as a
+    /// native text view does when its window is in the background.
+    ///
+    /// #### Returns
+    ///
+    /// true while the main surface has the keyboard
+    public boolean isMainSurfaceFocused() {
+        return mainSurfaceFocused;
+    }
+
+    /// Whether the window holding `c` is the active one: a component in a `Window`
+    /// asks for that window, anything else for the main surface.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the component
+    ///
+    /// #### Returns
+    ///
+    /// true when keystrokes would reach the window `c` is in
+    public boolean isWindowFocused(Component c) {
+        for (Container p = c == null ? null : c.getParent(); p != null; p = p.getParent()) {
+            if (p instanceof Window) {
+                return getFocusedWindow() == p; //NOPMD CompareObjectsWithEquals
+            }
+        }
+        return mainSurfaceFocused;
+    }
+
+    private boolean mainSurfaceFocused = true;
+
     public Window getFocusedWindow() {
         return focusedWindow;
     }
@@ -861,6 +893,13 @@ public final class Desktop {
             this.kind = kind;
         }
 
+        private static void repaintCurrent() {
+            Form f = Display.getInstance().getCurrent();
+            if (f != null) {
+                f.repaint();
+            }
+        }
+
         @Override
         public void run() {
             Desktop desktop = Desktop.getInstance();
@@ -868,6 +907,10 @@ public final class Desktop {
             switch (kind) {
                 case FOCUS_GAINED:
                     desktop.setFocusedWindow(w);
+                    if (windowId == 0) {
+                        desktop.mainSurfaceFocused = true;
+                        repaintCurrent();
+                    }
                     break;
                 case FOCUS_LOST:
                     if (desktop.getFocusedWindow() == w) { //NOPMD CompareObjectsWithEquals
@@ -890,6 +933,10 @@ public final class Desktop {
                         // delivered to another application then left the main form
                         // repeating for as long as it stayed open.
                         Display.getInstance().mainSurfaceInputCancelled();
+                    }
+                    if (windowId == 0) {
+                        desktop.mainSurfaceFocused = false;
+                        repaintCurrent();
                     }
                     break;
                 case CLOSE_REQUESTED:

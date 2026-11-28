@@ -1498,18 +1498,30 @@ public final class DocumentLayout {
                     float dx = it.kind == LayoutItem.TEXT && it.field == null
                             ? measurer.width(it.text.substring(0, position.offset - it.start),
                             it.style) : 0;
-                    return new float[] {p, it.x + dx, it.y, it.height};
+                    return caretBox(p, it.x + dx, it);
                 }
                 if (position.offset == it.start + len) {
-                    fallback = new float[] {p, it.x + it.width, it.y, it.height};
+                    fallback = caretBox(p, it.x + it.width, it);
                     if (it.kind == LayoutItem.TEXT && it.text.endsWith(" ")) {
                         fallback[1] = it.x + measurer.width(it.text, it.style);
                     }
                 } else if (fallback == null && position.offset <= it.start) {
-                    fallback = new float[] {p, it.x, it.y, it.height};
+                    fallback = caretBox(p, it.x, it);
                 }
             }
         }
         return fallback;
+    }
+
+    /// The caret beside `it`: as tall as the item for text, one line of text standing
+    /// on the bottom of anything else. A caret as tall as an embedded drawing read as
+    /// a bar the height of the page blinking beside it.
+    private float[] caretBox(int page, float x, LayoutItem it) {
+        if (it.kind == LayoutItem.TEXT) {
+            return new float[] {page, x, it.y, it.height};
+        }
+        TextStyle st = it.style != null ? it.style : TextStyle.DEFAULT;
+        float h = Math.min(it.height, measurer.ascent(st) + measurer.descent(st));
+        return new float[] {page, x, it.y + it.height - h, h};
     }
 }
