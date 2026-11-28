@@ -125,6 +125,14 @@ public final class ToolStrips {
         return commands;
     }
 
+    /// The tools a document keeps on its one row; null starts a group. Everything else is in
+    /// the Insert menu, the side panel or the command search.
+    private static final String[] DOC_ESSENTIALS = {
+        "para.style", null, "format.font", "format.size", null,
+        "format.bold", "format.italic", "format.underline", "format.color", "format.highlight", null,
+        "para.bullets", "para.numbering", "para.alignLeft", "para.alignCenter", null,
+        "insert.link", "review.newComment"};
+
     private Component documentRibbon(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
             InsertHandler insert) {
         final DocumentView view = doc.getView();
@@ -152,7 +160,9 @@ public final class ToolStrips {
             }
         }
         commands = set;
-        com.codenameone.office.commands.Ribbon ribbon = new com.codenameone.office.commands.Ribbon(set, lead);
+        com.codenameone.office.commands.CommandBar ribbon = new com.codenameone.office.commands.CommandBar(set, lead,
+                DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
+                java.util.Arrays.asList("Layout", "References", "Review", "View", "Home"));
         refreshers.add(ribbon::refresh);
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());

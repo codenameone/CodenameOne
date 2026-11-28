@@ -754,57 +754,97 @@ ToolLabel.pressed {
     background-color: #e3e6ec;
 }
 
-RibbonTabs {
-    background-color: transparent;
-    padding: 0 0 0.8mm 0;
+CommandBar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 2mm 3mm 1.6mm 3mm;
     margin: 0;
 }
 
-RibbonTab {
+CommandSearch {
+    color: #5f6673;
+    background-color: #eceef2;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 2.4mm;
+    padding: 1mm 3mm;
+    margin: 0 1.5mm 0 0;
+    text-align: left;
+}
+
+CommandSearch.hover {
+    color: #1a1d23;
+    background-color: #eef0f4;
+}
+
+ToolLabelContext {
+    color: #14a35a;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 2mm;
+    margin: 0 0.2mm;
+    text-align: left;
+}
+
+ToolLabelContext.hover {
+    background-color: #eef0f4;
+}
+
+Segmented {
+    background-color: #eceef2;
+    border-radius: 2mm;
+    padding: 0.5mm;
+    margin: 0 0 2mm 0;
+    margin: 0;
+}
+
+Segment {
     color: #5f6673;
     background-color: transparent;
     font-family: "native:MainRegular";
-    font-size: 7.6pt;
+    font-size: 7.2pt;
     border: none;
-    border-bottom: 0.5mm solid transparent;
-    padding: 1mm 2.2mm;
+    border-radius: 1.6mm;
+    padding: 1mm 2mm;
     margin: 0;
+    text-align: center;
 }
 
-RibbonTab.hover {
+Segment.hover {
     color: #1a1d23;
 }
 
-RibbonTabSelected {
-    color: #3a45b8;
+SegmentSelected {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainBold";
+    font-size: 7.2pt;
+    border: none;
+    border-radius: 1.6mm;
+    padding: 1mm 2mm;
+    margin: 0;
+    text-align: center;
+}
+
+MenuHeader {
+    color: #5f6673;
     background-color: transparent;
     font-family: "native:MainBold";
-    font-size: 7.6pt;
-    border: none;
-    border-bottom: 0.5mm solid #4f5bd5;
-    padding: 1mm 2.2mm;
+    font-size: 6.4pt;
+    padding: 3mm 3mm 1mm 3mm;
     margin: 0;
 }
 
-RibbonTabContext {
-    color: #14a35a;
-    background-color: transparent;
-    font-family: "native:MainRegular";
-    font-size: 7.6pt;
-    border: none;
-    border-bottom: 0.5mm solid transparent;
-    padding: 1mm 2.2mm;
-    margin: 0;
-}
-
-RibbonTabContextSelected {
-    color: #14a35a;
+MenuHeaderFirst {
+    color: #5f6673;
     background-color: transparent;
     font-family: "native:MainBold";
-    font-size: 7.6pt;
-    border: none;
-    border-bottom: 0.5mm solid #14a35a;
-    padding: 1mm 2.2mm;
+    font-size: 6.4pt;
+    padding: 1mm 3mm 1mm 3mm;
     margin: 0;
 }
 
@@ -1552,26 +1592,52 @@ MarkupSource {
         background-color: #2a2f38;
     }
 
-    RibbonTab {
+    CommandBar {
+        background-color: #171a20;
+        border-bottom: 1px solid #2a2f38;
+    }
+
+    CommandSearch {
+        color: #a0a7b4;
+        background-color: #12151a;
+    }
+
+    CommandSearch.hover {
+        color: #e8eaef;
+        background-color: #22262e;
+    }
+
+    ToolLabelContext {
+        color: #33c27a;
+    }
+
+    ToolLabelContext.hover {
+        background-color: #22262e;
+    }
+
+    Segmented {
+        background-color: #12151a;
+    }
+
+    Segment {
         color: #a0a7b4;
     }
 
-    RibbonTab.hover {
+    Segment.hover {
         color: #e8eaef;
     }
 
-    RibbonTabSelected {
-        color: #b4b9ff;
-        border-bottom: 0.5mm solid #8b93ff;
+    SegmentSelected {
+        color: #e8eaef;
+        background-color: #171a20;
     }
 
-    RibbonTabContext {
-        color: #33c27a;
+    MenuHeader {
+        color: #a0a7b4;
     }
 
-    RibbonTabContextSelected {
-        color: #33c27a;
-        border-bottom: 0.5mm solid #33c27a;
+    MenuHeaderFirst {
+        color: #a0a7b4;
     }
 
     ToolLabelOn {

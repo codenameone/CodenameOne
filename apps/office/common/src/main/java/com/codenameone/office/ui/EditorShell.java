@@ -153,8 +153,15 @@ public final class EditorShell {
         top.add(BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
 
-        Component ribbon = tools.size() == 1 && tools.get(0) instanceof com.codenameone.office.commands.Ribbon
+        Component ribbon = tools.size() == 1 && tools.get(0) instanceof com.codenameone.office.commands.CommandBar
                 ? tools.get(0) : classicRibbon(tools);
+        Component center = editor;
+        if (ribbon instanceof com.codenameone.office.commands.CommandBar) {
+            Container withPanel = new Container(new BorderLayout());
+            withPanel.add(BorderLayout.CENTER, editor);
+            withPanel.add(BorderLayout.EAST, ((com.codenameone.office.commands.CommandBar) ribbon).getPanel());
+            center = withPanel;
+        }
 
         Container status = new Container(new BorderLayout(), "StatusBar");
         status.add(BorderLayout.WEST, statusLeft);
@@ -162,7 +169,7 @@ public final class EditorShell {
         status.add(BorderLayout.EAST, hint);
 
         form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
-        form.add(BorderLayout.CENTER, editor);
+        form.add(BorderLayout.CENTER, center);
         form.add(BorderLayout.SOUTH, status);
     }
 

@@ -55,11 +55,12 @@ public class DocCommandsTest {
         final CommandSet set;
         final DocumentView view;
         final List<String> inserted = new ArrayList<String>();
+        final List<com.codename1.ui.Component> built;
 
         Doc() throws Exception {
             editor = (PartEditors.DocEditor) PartEditors.open(PartKind.DOCUMENT, PartKind.DOCUMENT.empty());
             ToolStrips s = new ToolStrips(editor);
-            s.build(() -> editor.undo(), () -> editor.redo(), k -> inserted.add(k.name()));
+            built = s.build(() -> editor.undo(), () -> editor.redo(), k -> inserted.add(k.name()));
             set = s.getCommands();
             view = editor.getView();
             Paragraph first = (Paragraph) view.getModel().getBlock(0);

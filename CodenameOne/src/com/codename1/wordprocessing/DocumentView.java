@@ -277,6 +277,17 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return editable;
     }
 
+    /// Key codes reaching an editable document are text. Without this the desktop port's left
+    /// soft key, `VK_F1` (112), took every lowercase `p` before the document saw it.
+    ///
+    /// #### Returns
+    ///
+    /// true while the document is editable
+    @Override
+    protected boolean consumesRawTextInput() {
+        return editable;
+    }
+
     /// Lets the user edit the document, or only read and select it.
     ///
     /// #### Parameters
