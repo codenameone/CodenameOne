@@ -431,7 +431,10 @@ public class OfficeApp extends Lifecycle {
                 }
                 byte[] content = editor.save();
                 file.setPartData(file.getRoot().getId(), content);
-                file.setThumbnail(com.codenameone.office.ui.Thumbnails.render(editor.getComponent()));
+                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor.getComponent());
+                if (thumb.length > 0) {
+                    file.setThumbnail(thumb);
+                }
                 String source = sourcePaths.get(file);
                 if (source != null) {
                     java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(source);

@@ -88,6 +88,18 @@ public class CollaborationTest {
         return ((PartEditors.SheetEditor) r.editor).getWorkbook().getSheet(0);
     }
 
+    /// Saving straight after opening, before the source pane has loaded its text,
+    /// keeps the document: an untouched source pane never overwrites the page.
+    @Test
+    public void savingBeforeTheSourcePaneLoadsKeepsTheDocument() throws Exception {
+        String src = "# Guide\n\nIntro text.\n";
+        for (int i = 0; i < 20; i++) {
+            OfficeFile f = Imports.read("guide.md", src.getBytes("UTF-8"));
+            Replica a = new Replica(f, "a" + i);
+            assertEquals(src, new String(a.editor.save(), "UTF-8"));
+        }
+    }
+
     @Test
     public void markdownSourceAndPageEditorsConverge() throws Exception {
         String src = "# Guide\n\nIntro text.\n\nSecond paragraph.\n\nLast one.\n";

@@ -47,16 +47,16 @@ public final class Thumbnails {
     ///
     /// #### Returns
     ///
-    /// the PNG bytes; null when the component has not been laid out or the
+    /// the PNG bytes; empty when the component has not been laid out or the
     /// platform cannot encode PNG
     public static byte[] render(Component c) {
         ImageIO io = ImageIO.getImageIO();
         if (c.getWidth() <= 0 || c.getHeight() <= 0 || io == null || !io.isFormatSupported(ImageIO.FORMAT_PNG)) {
-            return null;
+            return new byte[0];
         }
         Image whole = c.toImage();
         if (whole == null) {
-            return null;
+            return new byte[0];
         }
         int w = whole.getWidth();
         int h = Math.min(whole.getHeight(), w * 25 / 40);
@@ -65,7 +65,7 @@ public final class Thumbnails {
         try {
             io.save(top, out, ImageIO.FORMAT_PNG, 1);
         } catch (IOException ex) {
-            return null;
+            return new byte[0];
         }
         return out.toByteArray();
     }

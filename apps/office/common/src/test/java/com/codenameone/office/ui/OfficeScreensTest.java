@@ -57,7 +57,6 @@ import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -289,7 +288,7 @@ public class OfficeScreensTest {
         Thread.sleep(400);
         byte[][] png = new byte[1][];
         CN.callSeriallyAndWait(() -> png[0] = Thumbnails.render(ed.getComponent()));
-        assertNotNull(png[0], "no thumbnail");
+        assertTrue(png[0].length > 0, "no thumbnail");
         int[][] px = new int[1][];
         int[] size = new int[2];
         CN.callSeriallyAndWait(() -> {

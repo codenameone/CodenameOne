@@ -209,6 +209,12 @@ public final class MarkupPane extends Container {
             pending.cancel();
             pending = null;
         }
+        // Only an edit in the source pane may change the page. Read otherwise, a
+        // source editor still loading its text answers "" and the save that
+        // flushes it would empty the document.
+        if (!dirty) {
+            return;
+        }
         source.getText(text -> applySource(text));
     }
 
