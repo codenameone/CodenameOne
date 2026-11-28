@@ -32,6 +32,7 @@ import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.animations.CommonTransitions;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codenameone.office.edit.PartEditor;
+import com.codenameone.office.edit.MarkupPane;
 import com.codenameone.office.edit.PartEditors;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
@@ -117,7 +118,7 @@ public class OfficeScreensTest {
 
     private static PartEditor editor(OfficeFile file) {
         try {
-            return PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
+            return PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup());
         } catch (java.io.IOException ex) {
             throw new IllegalStateException(ex);
         }
@@ -284,6 +285,31 @@ public class OfficeScreensTest {
             }
         } finally {
             Appearance.setInvertEditing(was);
+        }
+    }
+
+    /// A Markdown file side by side with its source, in both themes: the source pane
+    /// highlighted and its diagnostics in the gutter, the page next to it.
+    @Test
+    public void aMarkdownFileWithItsSource() throws Exception {
+        for (final boolean dark : new boolean[] {false, true}) {
+            shot("markdown-split-" + (dark ? "dark" : "light"), dark, () -> {
+                PartEditor ed = markdown();
+                PartEditors.markupPane(ed).setMode(MarkupPane.Mode.SPLIT);
+                return form("Guide", ed);
+            });
+        }
+    }
+
+    private static PartEditor markdown() {
+        String src = "# Getting started\n\nCodename One builds **native** apps from one Java codebase.\n\n"
+                + "## Install\n\n- Download the plugin\n- Create a project\n- Run it with `mvn cn1:run`\n\n"
+                + "| Target | Command |\n| --- | --- |\n| Simulator | run |\n| iOS | build |\n\n"
+                + "See the [guide](https://www.codenameone.com) for more.\n";
+        try {
+            return editor(com.codenameone.office.edit.Imports.read("guide.md", src.getBytes("UTF-8")));
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException(ex);
         }
     }
 

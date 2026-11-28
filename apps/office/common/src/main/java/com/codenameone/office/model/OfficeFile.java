@@ -52,6 +52,7 @@ public final class OfficeFile {
     private final Map<String, Part> parts = new LinkedHashMap<String, Part>();
     static final String COLLAB_LOG = "collab.log";
     private String title;
+    private String markup;
     private String collabLog;
     private byte[] thumbnail;
     static final String MACROS = "macros/";
@@ -118,7 +119,27 @@ public final class OfficeFile {
     private OfficeFile() {
     }
 
-    /// The title.
+    /// The markup format the document is restricted to.
+    ///
+    /// #### Returns
+    ///
+    /// "md", "adoc", or null for a full word-processing document
+    public String getMarkup() {
+        return markup;
+    }
+
+    /// Restricts the document to what a markup format can hold: "md" or "adoc", or null for
+    /// a full word-processing document. Formatting the format cannot write is then refused
+    /// rather than lost on save.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the format's file extension, or null
+    public void setMarkup(String value) {
+        markup = value;
+    }
+
+    /// The title shown for the file.
     ///
     /// #### Returns
     ///
@@ -293,6 +314,9 @@ public final class OfficeFile {
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
         StringBuilder manifest = new StringBuilder();
         manifest.append("title ").append(title == null ? "" : title.replace('\n', ' ')).append('\n');
+        if (markup != null) {
+            manifest.append("markup ").append(markup).append('\n');
+        }
         for (Part p : parts.values()) {
             manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
         }
@@ -411,6 +435,10 @@ public final class OfficeFile {
         for (String line : lines) {
             if (line.startsWith("title ")) {
                 f.title = line.substring(6);
+                continue;
+            }
+            if (line.startsWith("markup ")) {
+                f.markup = line.substring(7).trim();
                 continue;
             }
             int sp = line.indexOf(' ');

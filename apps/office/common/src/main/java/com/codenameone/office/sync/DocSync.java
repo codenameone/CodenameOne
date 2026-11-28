@@ -35,7 +35,9 @@ import com.codename1.wordprocessing.DocumentListener;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.PageSpec;
 import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TextPosition;
+import com.codename1.wordprocessing.TextStyle;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -125,7 +127,7 @@ public final class DocSync implements PartSync {
             }
             Document d = model.getDocument();
             if (blocks.isEmpty()) {
-                blocks.add(new Paragraph(model.newId('p'), com.codename1.wordprocessing.RichText.EMPTY));
+                blocks.add(new Paragraph(model.newId('p'), RichText.EMPTY));
             }
             model.reset(d.withBlocks(blocks));
         } finally {
@@ -304,6 +306,45 @@ public final class DocSync implements PartSync {
             }
         }
 
+        /// True when `b` is `was` with characters typed or deleted in one place and
+        /// nothing else: same paragraph attributes, the same styles on the untouched
+        /// text, and the typed characters in the style of the text next to them.
+        private boolean onlyTyped(Paragraph was, Paragraph b, int start, int end) {
+            if (!was.withText(b.text).equals(b)) {
+                return false;
+            }
+            RichText x = was.text;
+            RichText y = b.text;
+            int xl = x.length();
+            int yl = y.length();
+            for (int i = 0; i < start; i++) {
+                if (!same(x.styleAt(i), y.styleAt(i))) {
+                    return false;
+                }
+            }
+            for (int i = 0; i < end; i++) {
+                if (!same(x.styleAt(xl - 1 - i), y.styleAt(yl - 1 - i))) {
+                    return false;
+                }
+            }
+            if (yl - end > start) {
+                TextStyle typed = y.styleAt(start);
+                for (int i = start + 1; i < yl - end; i++) {
+                    if (!same(typed, y.styleAt(i))) {
+                        return false;
+                    }
+                }
+                boolean likeBefore = start > 0 && same(typed, x.styleAt(start - 1));
+                boolean likeAfter = end > 0 && same(typed, x.styleAt(xl - end));
+                return likeBefore || likeAfter || xl == 0;
+            }
+            return true;
+        }
+
+        private boolean same(TextStyle a, TextStyle z) {
+            return a == null ? z == null : a.equals(z);
+        }
+
         private void changed(Block was, Block b) {
             if (b instanceof Paragraph && was instanceof Paragraph) {
                 String a = ((Paragraph) was).plainText();
@@ -313,6 +354,12 @@ public final class DocSync implements PartSync {
                     int end = commonSuffix(a, z, start);
                     text(b.id()).replace(start, a.length() - end - start,
                             z.substring(start, z.length() - end));
+                    // a source pane re-parse changes text and formatting in one step
+                    // (typing **bold** makes new text AND a bold run). Only plain typing
+                    // may skip the snapshot, or peers get the words and lose the bold.
+                    if (!onlyTyped((Paragraph) was, (Paragraph) b, start, end)) {
+                        writeBlock(b, false);
+                    }
                     return;
                 }
             }

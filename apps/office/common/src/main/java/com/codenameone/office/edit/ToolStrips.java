@@ -38,7 +38,9 @@ import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.table.DataGrid;
+import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.MarkupProfile;
 import com.codename1.wordprocessing.Paragraph;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Shell;
@@ -101,7 +103,7 @@ public final class ToolStrips {
         out.add(Shell.tool(FontImage.MATERIAL_REDO, "Redo", e -> redo.run()));
         out.add(Shell.divider());
         if (editor instanceof PartEditors.DocEditor) {
-            document(out, ((PartEditors.DocEditor) editor).getView(), insert);
+            document(out, (PartEditors.DocEditor) editor, insert);
         } else if (editor instanceof PartEditors.SheetEditor) {
             PartEditors.SheetEditor se = (PartEditors.SheetEditor) editor;
             sheet(out, se.getGrid(), se.getWorkbook().getSheet(0));
@@ -123,14 +125,36 @@ public final class ToolStrips {
         void insert(PartKind kind);
     }
 
-    private void document(List<Component> out, final DocumentView view, final InsertHandler insert) {
-        final Button style = new Button(DocFormat.STYLE_LABELS[0], "ToolLabel");
+    /// Turns off a tool for formatting the document's markup format cannot hold, saying why.
+    private static void gate(Button b, MarkupProfile p, MarkupProfile.Feature f) {
+        if (p != null && !p.allows(f)) {
+            b.setEnabled(false);
+            b.setTooltip(f.label() + " is not available in " + formatName(p));
+        }
+    }
+
+    private static String formatName(MarkupProfile p) {
+        return p.getFormat() == Document.Format.MARKDOWN ? "Markdown" : "AsciiDoc";
+    }
+
+    private static boolean allows(MarkupProfile p, MarkupProfile.Feature f) {
+        return p == null || p.allows(f);
+    }
+
+    private void document(List<Component> out, final PartEditors.DocEditor doc, final InsertHandler insert) {
+        final DocumentView view = doc.getView();
+        final MarkupProfile profile = doc.getProfile();
+        if (doc.getPane() != null) {
+            modes(out, doc.getPane());
+            out.add(Shell.divider());
+        }
+        final Button style = new Button(DocFormat.styleLabel(0), "ToolLabel");
         FontImage.setMaterialIcon(style, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
         style.setTextPosition(Component.LEFT);
         style.setFocusable(false);
         style.setTooltip("Paragraph style");
         style.addActionListener(e -> {
-            Runnable[] actions = new Runnable[DocFormat.STYLES.length];
+            Runnable[] actions = new Runnable[DocFormat.styleCount()];
             for (int i = 0; i < actions.length; i++) {
                 final int n = i;
                 actions[i] = () -> {
@@ -138,10 +162,10 @@ public final class ToolStrips {
                     refresh();
                 };
             }
-            Shell.popup(style, DocFormat.STYLE_LABELS, DocFormat.styleIndex(view), actions);
+            Shell.popup(style, DocFormat.styleLabels(), DocFormat.styleIndex(view), actions);
         });
         refreshers.add(() -> {
-            String now = DocFormat.STYLE_LABELS[DocFormat.styleIndex(view)];
+            String now = DocFormat.styleLabel(DocFormat.styleIndex(view));
             if (!now.equals(style.getText())) {
                 style.setText(now);
                 style.getParent().revalidateLater();
@@ -152,6 +176,8 @@ public final class ToolStrips {
         char[] icons = {FontImage.MATERIAL_FORMAT_BOLD, FontImage.MATERIAL_FORMAT_ITALIC,
             FontImage.MATERIAL_FORMAT_UNDERLINED, FontImage.MATERIAL_STRIKETHROUGH_S};
         String[] tips = {"Bold", "Italic", "Underline", "Strikethrough"};
+        MarkupProfile.Feature[] features = {MarkupProfile.Feature.BOLD, MarkupProfile.Feature.ITALIC,
+            MarkupProfile.Feature.UNDERLINE, MarkupProfile.Feature.STRIKETHROUGH};
         for (int i = 0; i < icons.length; i++) {
             final int attr = i;
             final Button b = Shell.tool(icons[i], tips[i], e -> {
@@ -159,6 +185,7 @@ public final class ToolStrips {
                 refresh();
             });
             refreshers.add(() -> Shell.setOn(b, DocFormat.has(view, attr)));
+            gate(b, profile, features[i]);
             out.add(b);
         }
         out.add(Shell.divider());
@@ -173,6 +200,9 @@ public final class ToolStrips {
                 refresh();
             });
             refreshers.add(() -> Shell.setOn(b, a.equals(DocFormat.align(view))));
+            if (i > 0) {
+                gate(b, profile, MarkupProfile.Feature.ALIGNMENT);
+            }
             out.add(b);
         }
         out.add(Shell.divider());
@@ -188,14 +218,24 @@ public final class ToolStrips {
             Shell.setOn(bullets, DocFormat.inList(view, Paragraph.BULLET));
             Shell.setOn(numbers, DocFormat.inList(view, Paragraph.NUMBERED));
         });
+        gate(bullets, profile, MarkupProfile.Feature.LISTS);
+        gate(numbers, profile, MarkupProfile.Feature.LISTS);
         out.add(bullets);
         out.add(numbers);
         out.add(Shell.divider());
-        out.add(Shell.tool(FontImage.MATERIAL_ADD_COMMENT, "Comment", e -> comment(view)));
-        out.add(Shell.tool(FontImage.MATERIAL_IMAGE, "Insert image", e -> DocInserts.image(view)));
-        out.add(Shell.tool(FontImage.MATERIAL_TABLE_CHART, "Insert table", e -> DocInserts.askTable(view)));
-        out.add(Shell.tool(FontImage.MATERIAL_LINK, "Insert link", e -> DocInserts.link(view)));
-        documentInsert(out, view, insert);
+        Button commentTool = Shell.tool(FontImage.MATERIAL_ADD_COMMENT, "Comment", e -> comment(view));
+        Button imageTool = Shell.tool(FontImage.MATERIAL_IMAGE, "Insert image", e -> DocInserts.image(view));
+        Button tableTool = Shell.tool(FontImage.MATERIAL_TABLE_CHART, "Insert table", e -> DocInserts.askTable(view));
+        Button linkTool = Shell.tool(FontImage.MATERIAL_LINK, "Insert link", e -> DocInserts.link(view));
+        gate(commentTool, profile, MarkupProfile.Feature.COMMENTS);
+        gate(imageTool, profile, MarkupProfile.Feature.IMAGES);
+        gate(tableTool, profile, MarkupProfile.Feature.TABLES);
+        gate(linkTool, profile, MarkupProfile.Feature.LINKS);
+        out.add(commentTool);
+        out.add(imageTool);
+        out.add(tableTool);
+        out.add(linkTool);
+        documentInsert(out, view, insert, profile);
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());
     }
@@ -221,27 +261,36 @@ public final class ToolStrips {
 
     /// The document's Insert menu: the everyday objects first, then the live parts.
     private static void documentInsert(List<Component> out, final DocumentView view,
-            final InsertHandler insert) {
+            final InsertHandler insert, final MarkupProfile profile) {
         final Button add = new Button("Insert", "ToolLabel");
         FontImage.setMaterialIcon(add, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
         add.setTextPosition(Component.LEFT);
         add.setFocusable(false);
         add.setTooltip("Insert an image, table, link or a live part");
         add.addActionListener(e -> {
-            List<String> labels = new java.util.ArrayList<String>();
-            List<Runnable> actions = new java.util.ArrayList<Runnable>();
-            labels.add("Image...");
-            actions.add(() -> DocInserts.image(view));
-            labels.add("Table...");
-            actions.add(() -> DocInserts.askTable(view));
-            labels.add("Link...");
-            actions.add(() -> DocInserts.link(view));
+            List<String> labels = new ArrayList<String>();
+            List<Runnable> actions = new ArrayList<Runnable>();
+            // a markup document offers only what its format can write
+            if (allows(profile, MarkupProfile.Feature.IMAGES)) {
+                labels.add("Image...");
+                actions.add(() -> DocInserts.image(view));
+            }
+            if (allows(profile, MarkupProfile.Feature.TABLES)) {
+                labels.add("Table...");
+                actions.add(() -> DocInserts.askTable(view));
+            }
+            if (allows(profile, MarkupProfile.Feature.LINKS)) {
+                labels.add("Link...");
+                actions.add(() -> DocInserts.link(view));
+            }
             labels.add("Today's date");
             actions.add(() -> DocInserts.date(view));
-            labels.add("Comment...");
-            actions.add(() -> comment(view));
+            if (allows(profile, MarkupProfile.Feature.COMMENTS)) {
+                labels.add("Comment...");
+                actions.add(() -> comment(view));
+            }
             for (final PartKind k : PartKind.values()) {
-                if (k != PartKind.DOCUMENT) {
+                if (k != PartKind.DOCUMENT && allows(profile, MarkupProfile.Feature.EMBEDS)) {
                     labels.add(k.getLabel() + " (live)");
                     actions.add(() -> insert.insert(k));
                 }
@@ -249,6 +298,22 @@ public final class ToolStrips {
             Shell.popup(add, labels.toArray(new String[0]), -1, actions.toArray(new Runnable[0]));
         });
         out.add(add);
+    }
+
+    /// The Page, Split and Source switch of a markup document.
+    private void modes(List<Component> out, final MarkupPane pane) {
+        char[] icons = {FontImage.MATERIAL_ARTICLE, FontImage.MATERIAL_VERTICAL_SPLIT, FontImage.MATERIAL_CODE};
+        String[] tips = {"Page", "Source and page side by side", "Source"};
+        final MarkupPane.Mode[] modes = MarkupPane.Mode.values();
+        for (int i = 0; i < modes.length; i++) {
+            final MarkupPane.Mode m = modes[i];
+            final Button b = Shell.tool(icons[i], tips[i], e -> {
+                pane.setMode(m);
+                refresh();
+            });
+            refreshers.add(() -> Shell.setOn(b, pane.getMode() == m));
+            out.add(b);
+        }
     }
 
     private static void embeds(List<Component> out, final InsertHandler insert) {
@@ -271,8 +336,21 @@ public final class ToolStrips {
     }
 
     /// Number formats offered for cells: label, format code.
-    public static final String[][] NUMBER_FORMATS = {{"Automatic", null}, {"Number", "#,##0.00"},
+    private static final String[][] NUMBER_FORMATS = {{"Automatic", null}, {"Number", "#,##0.00"},
         {"Percent", "0.00%"}, {"Currency", "$#,##0.00"}, {"Date", "d mmm yyyy"}, {"Plain text", "@"}};
+
+    /// The number formats offered, as pairs of label and pattern (null for automatic).
+    ///
+    /// #### Returns
+    ///
+    /// a copy
+    public static String[][] numberFormats() {
+        String[][] out = new String[NUMBER_FORMATS.length][];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = new String[] {NUMBER_FORMATS[i][0], NUMBER_FORMATS[i][1]};
+        }
+        return out;
+    }
 
     private void sheet(List<Component> out, final DataGrid grid, final Sheet sheet) {
         out.add(Shell.tool(FontImage.MATERIAL_ATTACH_MONEY, "Currency", e -> format(grid, "$#,##0.00")));

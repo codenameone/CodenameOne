@@ -62,6 +62,10 @@ public class CodePureEditor extends PureEditor {
             codeView.setShowLineNumbers("1".equals(arg));
             return;
         }
+        if ("setFontSize".equals(name)) {
+            codeView.setFontSizeDips(parseInt(arg, 0));
+            return;
+        }
         if ("setTabSize".equals(name)) {
             codeView.setTabSize(parseInt(arg, 4));
             return;

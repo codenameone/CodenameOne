@@ -366,8 +366,31 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         caretOn = true;
         pushInputState();
+        revealCaret();
         caretListeners.fireActionEvent(new ActionEvent(this));
         repaint();
+    }
+
+    /// Scrolls the least distance that brings the caret into view, so arrow keys, typing
+    /// and a jump to a found place never leave it off screen.
+    public void revealCaret() {
+        if (caret == null || getHeight() <= 0) {
+            return;
+        }
+        float[] r = getLayout().caretRect(caret);
+        if (r == null) {
+            return;
+        }
+        float scale = getScale();
+        int margin = getHeight() / 8;
+        int top = pageTop((int) r[0]) + Math.round(r[2] * scale);
+        int bottom = top + Math.max(1, Math.round(r[3] * scale));
+        int y = getOffsetY();
+        if (top < y) {
+            scrollTo(getOffsetX(), Math.max(0, top - margin));
+        } else if (bottom > y + getHeight()) {
+            scrollTo(getOffsetX(), Math.min(getMaxOffsetY(), bottom - getHeight() + margin));
+        }
     }
 
     /// The selection, earlier end first, or null when nothing is selected.

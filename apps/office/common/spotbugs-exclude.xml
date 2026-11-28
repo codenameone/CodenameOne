@@ -77,4 +77,16 @@
     <Method name="getSession"/>
     <Bug pattern="EI_EXPOSE_REP"/>
   </Match>
+  <!-- UI composites hand out their own child components and keep the model and view
+       they are built over; sharing those, not copies, is what a component tree is. -->
+  <Match>
+    <Or>
+      <Class name="com.codenameone.office.edit.MarkupPane"/>
+      <Class name="com.codenameone.office.ui.EditorShell"/>
+    </Or>
+    <Or>
+      <Bug pattern="EI_EXPOSE_REP"/>
+      <Bug pattern="EI_EXPOSE_REP2"/>
+    </Or>
+  </Match>
 </FindBugsFilter>

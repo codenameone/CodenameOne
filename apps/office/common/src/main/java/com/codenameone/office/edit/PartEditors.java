@@ -44,6 +44,7 @@ import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.MarkupProfile;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.model.PartKind;
@@ -75,6 +76,41 @@ public final class PartEditors {
     private PartEditors() {
     }
 
+    /// The page and source panes of a Markdown or AsciiDoc document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: any editor
+    ///
+    /// #### Returns
+    ///
+    /// the panes, or null when `editor` is not a markup document
+    public static MarkupPane markupPane(PartEditor editor) {
+        return editor instanceof DocEditor ? ((DocEditor) editor).getPane() : null;
+    }
+
+    /// The markup format a file extension names.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ext`: "md", "adoc" or another extension, or null
+    ///
+    /// #### Returns
+    ///
+    /// `Document.Format.MARKDOWN`, `Document.Format.ASCIIDOC`, or null
+    public static Document.Format markupFormat(String ext) {
+        if (ext == null) {
+            return null;
+        }
+        if ("md".equalsIgnoreCase(ext) || "markdown".equalsIgnoreCase(ext)) {
+            return Document.Format.MARKDOWN;
+        }
+        if ("adoc".equalsIgnoreCase(ext) || "asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext)) {
+            return Document.Format.ASCIIDOC;
+        }
+        return null;
+    }
+
     /// An editor for a part.
     ///
     /// #### Parameters
@@ -91,10 +127,37 @@ public final class PartEditors {
     ///
     /// - `IOException`: when the content cannot be read
     public static PartEditor open(PartKind kind, byte[] data) throws IOException {
+        return open(kind, data, null);
+    }
+
+    /// An editor for a part, restricted to a markup format when `markup` names one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the part's kind
+    ///
+    /// - `data`: its content: native, or the markup source for a markup document
+    ///
+    /// - `markup`: "md", "adoc" or null
+    ///
+    /// #### Returns
+    ///
+    /// the editor
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the content cannot be read
+    public static PartEditor open(PartKind kind, byte[] data, String markup) throws IOException {
+        Document.Format mf = markupFormat(markup);
+        if (kind == PartKind.DOCUMENT && mf != null) {
+            // the source itself is the part: every block remembers the text it was read
+            // from, so a save rewrites only what was edited and a git diff stays small
+            return new DocEditor(Document.fromString(new String(data, "UTF-8"), mf), mf);
+        }
         switch (kind) {
             case DOCUMENT:
                 return new DocEditor(Document.read(new ByteArrayInputStream(data),
-                        Document.Format.NATIVE));
+                        Document.Format.NATIVE), null);
             case SHEET:
                 return new SheetEditor(Workbook.read(new ByteArrayInputStream(data),
                         Workbook.Format.XLSX));
@@ -112,10 +175,36 @@ public final class PartEditors {
         // edited in a window of its own. Live components laid over the page took every
         // click meant for the page and could not be used as editors in a box that size.
         private final DocumentView view;
+        private final Document.Format markup;
+        private final MarkupPane pane;
 
-        DocEditor(Document doc) {
+        DocEditor(Document doc, Document.Format markup) {
             model = new DocumentModel(doc);
             view = new DocumentView(model);
+            this.markup = markup;
+            if (markup != null) {
+                // formatting the format cannot write is refused as it is made, so what
+                // is on the page is always what the file will say
+                model.setBlockFilter(MarkupProfile.forFormat(markup));
+                pane = new MarkupPane(model, view, markup);
+            } else {
+                pane = null;
+            }
+        }
+
+        /// The markup format this document is restricted to, or null.
+        Document.Format getMarkup() {
+            return markup;
+        }
+
+        /// The page/source panes of a markup document, or null.
+        MarkupPane getPane() {
+            return pane;
+        }
+
+        /// What the restricted format can hold, or null for a full document.
+        MarkupProfile getProfile() {
+            return markup == null ? null : MarkupProfile.forFormat(markup);
         }
 
         DocumentModel getModel() {
@@ -146,7 +235,7 @@ public final class PartEditors {
 
         @Override
         public Component getComponent() {
-            return view;
+            return pane != null ? pane : view;
         }
 
         @Override
@@ -161,6 +250,10 @@ public final class PartEditors {
 
         @Override
         public byte[] save() throws IOException {
+            if (pane != null) {
+                pane.flush();
+                return model.getDocument().toString(markup).getBytes("UTF-8");
+            }
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             model.getDocument().write(out, Document.Format.NATIVE);
             return out.toByteArray();
@@ -168,6 +261,9 @@ public final class PartEditors {
 
         @Override
         public boolean embed(PartKind kind) {
+            if (markup != null) {
+                return false;
+            }
             TextPosition at = view.getCaret();
             if (at == null) {
                 // never focused: insert at the start of the first paragraph

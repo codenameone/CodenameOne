@@ -194,6 +194,16 @@ public class CodeEditor extends AbstractEditorComponent {
         command("setLineNumbers", show ? "1" : "0");
     }
 
+    /// Sets the size of the code font in device independent pixels; 0 restores the
+    /// size the component's style gives.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dips`: the size, or 0
+    public void setFontSizeDips(int dips) {
+        command("setFontSize", String.valueOf(dips));
+    }
+
     /// Returns true if the line-number gutter is shown.
     public boolean isShowLineNumbers() {
         return showLineNumbers;

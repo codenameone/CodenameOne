@@ -31,10 +31,43 @@ import com.codename1.wordprocessing.TextStyle;
 /// Formatting commands of the word processor, shared by its toolbar and the Format menu.
 public final class DocFormat {
     /// The paragraph styles offered, by style name.
-    public static final String[] STYLES = {"Normal", "Title", "Heading1", "Heading2", "Heading3", "Quote", "Code"};
+    private static final String[] STYLES = {"Normal", "Title", "Heading1", "Heading2", "Heading3", "Quote", "Code"};
     /// The names the styles are shown as.
-    public static final String[] STYLE_LABELS = {"Normal text", "Title", "Heading 1", "Heading 2", "Heading 3",
+    private static final String[] STYLE_LABELS = {"Normal text", "Title", "Heading 1", "Heading 2", "Heading 3",
         "Quote", "Code"};
+
+    /// The number of paragraph styles offered.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public static int styleCount() {
+        return STYLES.length;
+    }
+
+    /// The name a style is shown as.
+    ///
+    /// #### Parameters
+    ///
+    /// - `i`: the style's index
+    ///
+    /// #### Returns
+    ///
+    /// its label
+    public static String styleLabel(int i) {
+        return STYLE_LABELS[i];
+    }
+
+    /// The names every style is shown as, in order.
+    ///
+    /// #### Returns
+    ///
+    /// a copy
+    public static String[] styleLabels() {
+        String[] out = new String[STYLE_LABELS.length];
+        System.arraycopy(STYLE_LABELS, 0, out, 0, out.length);
+        return out;
+    }
 
     /// A character attribute.
     public static final int BOLD = 0;

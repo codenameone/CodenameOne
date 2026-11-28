@@ -327,9 +327,13 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         cachedFrom = sf;
         Font result = sf;
-        if (fontSizeOverridePx > 0 && sf.isTTFNativeFont()) {
+        if (fontSizeOverridePx > 0) {
             try {
-                result = sf.derive(fontSizeOverridePx, Font.STYLE_PLAIN);
+                // a size can only be derived from a TrueType font; a bitmap or system
+                // style font gives way to the platform's main face
+                Font ttf = sf.isTTFNativeFont() || !Font.isTrueTypeFileSupported()
+                        ? sf : Font.createTrueTypeFont("native:MainRegular");
+                result = ttf.isTTFNativeFont() ? ttf.derive(fontSizeOverridePx, Font.STYLE_PLAIN) : sf;
             } catch (Throwable t) {
                 result = sf;
             }

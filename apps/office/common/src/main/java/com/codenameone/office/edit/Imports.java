@@ -39,8 +39,8 @@ public final class Imports {
     private Imports() {
     }
 
-    private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "html",
-        "htm", "cn1doc"};
+    private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "markdown",
+        "adoc", "asciidoc", "asc", "html", "htm", "cn1doc"};
     private static final String[] SHEET_EXT = {"xlsx", "xlsm", "ods", "csv", "tsv"};
     private static final String[] DECK_EXT = {"pptx", "odp", "key", "ppt", "cn1slides"};
     private static final String[] DRAWING_EXT = {"svg", "psd", "psb", "sketch", "cn1gfx"};
@@ -127,6 +127,13 @@ public final class Imports {
             return OfficeFile.read(data);
         }
         String title = title(path);
+        if (PartEditors.markupFormat(ext) != null) {
+            // kept as the text it is: the document opens restricted to what the format
+            // can say and saves back as the same file, untouched lines unchanged
+            OfficeFile f = wrap(PartKind.DOCUMENT, title, data);
+            f.setMarkup(PartEditors.markupFormat(ext) == Document.Format.MARKDOWN ? "md" : "adoc");
+            return f;
+        }
         if (in(ext, DOCUMENT_EXT)) {
             Document.Format f = Document.Format.forFileName(path);
             if (f == null) {
@@ -175,7 +182,7 @@ public final class Imports {
         switch (kind) {
             case DOCUMENT:
                 return new String[][]{{"Word document", "docx"}, {"PDF", "pdf"}, {"OpenDocument text", "odt"},
-                    {"Rich text", "rtf"}, {"Markdown", "md"}, {"Web page", "html"}, {"Plain text", "txt"}};
+                    {"Rich text", "rtf"}, {"Markdown", "md"}, {"AsciiDoc", "adoc"}, {"Web page", "html"}, {"Plain text", "txt"}};
             case SHEET:
                 return new String[][]{{"Excel workbook", "xlsx"}, {"OpenDocument spreadsheet", "ods"},
                     {"Comma-separated values", "csv"}};

@@ -57,7 +57,7 @@ public class CollaborationTest {
 
         Replica(OfficeFile file, String name) throws Exception {
             this.file = file;
-            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
+            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup());
             session = CollabSession.start(file, editor, name, null);
             assertNotNull(session);
             session.setTransport(ops -> outbox.addAll(ops));
@@ -86,6 +86,48 @@ public class CollaborationTest {
 
     private static Sheet sheet(Replica r) {
         return ((PartEditors.SheetEditor) r.editor).getWorkbook().getSheet(0);
+    }
+
+    @Test
+    public void markdownSourceAndPageEditorsConverge() throws Exception {
+        String src = "# Guide\n\nIntro text.\n\nSecond paragraph.\n\nLast one.\n";
+        OfficeFile f = Imports.read("guide.md", src.getBytes("UTF-8"));
+        assertEquals("md", f.getMarkup());
+        Replica a = new Replica(f, "a");
+        a.session.prepareSave();
+        Replica b = new Replica(OfficeFile.read(a.file.toBytes()), "b");
+        assertEquals("md", b.file.getMarkup());
+        DocumentModel am = ((PartEditors.DocEditor) a.editor).getModel();
+        DocumentModel bm = ((PartEditors.DocEditor) b.editor).getModel();
+        // a types in the source pane: bold markup and a new paragraph
+        String edited = "# Guide\n\nIntro text, now **bold**.\n\nSecond paragraph.\n\nAdded in source.\n\nLast one.\n";
+        new com.codename1.wordprocessing.DocumentReconciler(com.codename1.wordprocessing.Document.Format.MARKDOWN)
+                .apply(am, com.codename1.wordprocessing.Document.fromString(edited,
+                        com.codename1.wordprocessing.Document.Format.MARKDOWN));
+        // b, at the same time, types on the page in a paragraph a left alone
+        Paragraph last = (Paragraph) bm.getDocument().blocks.get(bm.size() - 1);
+        bm.insertText(new TextPosition(last.id, 0), "Truly the ", null);
+        exchange(a, b);
+        String aText = am.getDocument().toString(com.codename1.wordprocessing.Document.Format.MARKDOWN);
+        String bText = bm.getDocument().toString(com.codename1.wordprocessing.Document.Format.MARKDOWN);
+        assertEquals(aText, bText);
+        assertTrue(aText.contains("now **bold**."), aText);
+        assertTrue(aText.contains("Added in source."), aText);
+        assertTrue(aText.contains("Truly the Last one."), aText);
+        // the file saved is the markup itself
+        assertEquals(aText, new String(b.editor.save(), "UTF-8"));
+    }
+
+    @Test
+    public void markdownDocumentsRefuseFormattingTheFormatLacks() throws Exception {
+        OfficeFile f = Imports.read("notes.md", "Plain words here.\n".getBytes("UTF-8"));
+        PartEditors.DocEditor ed = (PartEditors.DocEditor) PartEditors.open(f.getRoot().getKind(),
+                f.getRoot().getData(), f.getMarkup());
+        DocumentModel m = ed.getModel();
+        Paragraph p0 = (Paragraph) m.getDocument().blocks.get(0);
+        m.setBlock(0, p0.withAlign(Paragraph.CENTER));
+        assertFalse(Paragraph.CENTER.equals(((Paragraph) m.getDocument().blocks.get(0)).align));
+        assertFalse(ed.getProfile().allows(com.codename1.wordprocessing.MarkupProfile.Feature.UNDERLINE));
     }
 
     @Test

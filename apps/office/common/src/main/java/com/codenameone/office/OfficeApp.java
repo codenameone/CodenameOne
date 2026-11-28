@@ -25,7 +25,6 @@ package com.codenameone.office;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
-import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
@@ -39,6 +38,8 @@ import com.codenameone.office.edit.Imports;
 import com.codenameone.office.edit.ToolStrips;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.edit.PartEditors;
+import com.codenameone.office.edit.MarkupExportWizard;
+import com.codename1.wordprocessing.Document;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ai.AiPanel;
@@ -260,6 +261,9 @@ public class OfficeApp extends Lifecycle {
         f.show();
     }
 
+    // the text file each open Markdown or AsciiDoc document came from, saved back on Save
+    private final java.util.Map<OfficeFile, String> sourcePaths = new java.util.IdentityHashMap<OfficeFile, String>();
+
     private void newFile(PartKind kind) {
         open(null, new OfficeFile(kind, "Untitled " + kind.getLabel()));
     }
@@ -278,7 +282,12 @@ public class OfficeApp extends Lifecycle {
             String path = result.getPath();
             try {
                 byte[] data = readAll(path);
-                open(null, Imports.read(path, data));
+                OfficeFile opened = Imports.read(path, data);
+                if (opened.getMarkup() != null) {
+                    // a Markdown or AsciiDoc file is edited in place: Save writes it back
+                    sourcePaths.put(opened, path);
+                }
+                open(null, opened);
             } catch (IOException ex) {
                 Dialog.show("Cannot open", ex.getMessage(), "OK", null);
             }
@@ -296,11 +305,11 @@ public class OfficeApp extends Lifecycle {
 
     private void appMenu(AppMenus m, final Form f) {
         m.menu("Office")
-                .system("About Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
+                .system("About Codename One Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
                 .separator()
                 .item("Assistant Settings...", ',', AppMenus.CMD, () -> AiSetup.show(f))
                 .separator()
-                .system("Quit Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
+                .system("Quit Codename One Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
                         () -> Display.getInstance().exitApplication());
     }
 
@@ -378,14 +387,15 @@ public class OfficeApp extends Lifecycle {
         final PartEditor editor;
         final String[] fileId;
         final CollabSession[] session = new CollabSession[1];
-        Form form;
+        final Form form;
         EditorShell shell;
         LiveEditing live;
         RelayTransport relay;
         boolean saved;
 
-        OpenDoc(String id, OfficeFile file, PartEditor editor) {
+        OpenDoc(String id, OfficeFile file, PartEditor editor, Form form) {
             this.file = file;
+            this.form = form;
             this.editor = editor;
             this.fileId = new String[]{id};
             this.saved = id != null;
@@ -419,7 +429,17 @@ public class OfficeApp extends Lifecycle {
                 if (t.length() > 0) {
                     file.setTitle(t);
                 }
-                file.setPartData(file.getRoot().getId(), editor.save());
+                byte[] content = editor.save();
+                file.setPartData(file.getRoot().getId(), content);
+                String source = sourcePaths.get(file);
+                if (source != null) {
+                    java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(source);
+                    try {
+                        out.write(content);
+                    } finally {
+                        out.close();
+                    }
+                }
                 if (session[0] != null) {
                     session[0].prepareSave();
                 }
@@ -437,6 +457,18 @@ public class OfficeApp extends Lifecycle {
         }
 
         void export(final String ext) {
+            final Document.Format markup = PartEditors.markupFormat(ext);
+            DocumentView page = documentView();
+            if (markup != null && page != null) {
+                // what Markdown or AsciiDoc cannot hold is listed and shown before anything
+                // is written, instead of vanishing from the file without a word
+                MarkupExportWizard.run(page, markup, () -> writeExport(ext));
+                return;
+            }
+            writeExport(ext);
+        }
+
+        private void writeExport(final String ext) {
             final byte[] data;
             try {
                 data = Imports.export(editor, ext);
@@ -481,6 +513,7 @@ public class OfficeApp extends Lifecycle {
                     session[0].close();
                 }
                 Embeds.bind(null);
+                sourcePaths.remove(file);
                 current.set(null, null);
                 showFiles();
             };
@@ -498,18 +531,17 @@ public class OfficeApp extends Lifecycle {
     void open(final String id, final OfficeFile file) {
         final PartEditor editor;
         try {
-            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData());
+            editor = PartEditors.open(file.getRoot().getKind(), file.getRoot().getData(), file.getMarkup());
         } catch (IOException ex) {
             Dialog.show("Cannot open", ex.getMessage(), "OK", null);
             return;
         }
         Embeds.bind(file);
         current.set(editor, file.getTitle());
-        final OpenDoc doc = new OpenDoc(id, file, editor);
         final Form f = new Form(file.getTitle(), new BorderLayout());
-        doc.form = f;
-        final ToolStrips tools = new ToolStrips(editor);
-        java.util.List<com.codename1.ui.Component> strip = tools.build(doc::undo, doc::redo, k -> insert(editor, k));
+        final OpenDoc doc = new OpenDoc(id, file, editor, f);
+        final ToolStrips strips = new ToolStrips(editor);
+        List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
         doc.shell = new EditorShell(f, editor.getKind(), file.getTitle(), editor.getComponent(), strip,
                 new EditorShell.Host() {
                     @Override
@@ -527,7 +559,7 @@ public class OfficeApp extends Lifecycle {
 
                     @Override
                     public void assistant() {
-                        new AiPanel(OfficeApp.this.tools).show(f);
+                        new AiPanel(tools).show(f);
                     }
 
                     @Override
@@ -536,7 +568,7 @@ public class OfficeApp extends Lifecycle {
                     }
                 });
         doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
-        tools.setStatusChanged(() -> doc.shell.setStatus(tools.status()));
+        strips.setStatusChanged(() -> doc.shell.setStatus(strips.status()));
         Appearance.decorate(editor.getComponent());
         DocumentView view = doc.documentView();
         if (view != null) {
@@ -550,7 +582,7 @@ public class OfficeApp extends Lifecycle {
         if (doc.relay == null && file.getCollabLog() != null) {
             doc.session[0] = startSession(id, file, editor);
         }
-        final OfficeScripting scripting = new OfficeScripting(OfficeApp.this.tools);
+        final OfficeScripting scripting = new OfficeScripting(tools);
         final Runnable installFunctions = () -> {
             if (scripting.hasSheetFunctions()) {
                 EditorTools.installFunctions(editor, scripting.sheetFunctions());
@@ -609,7 +641,7 @@ public class OfficeApp extends Lifecycle {
         if (view != null) {
             final DocumentView v = view;
             m.separator().item("Comment", 'm', AppMenus.CMD | AppMenus.ALT, () -> ToolStrips.comment(v));
-            formatMenu(m, v, tools);
+            formatMenu(m, v, strips);
         }
         final com.codename1.presentation.SlideView slides = EditorTools.slideView(editor);
         if (slides != null) {
@@ -629,20 +661,20 @@ public class OfficeApp extends Lifecycle {
         final com.codename1.ui.table.DataGrid grid = EditorTools.grid(editor);
         if (grid != null) {
             m.menu("Format").submenu("Number");
-            for (final String[] fmt : ToolStrips.NUMBER_FORMATS) {
+            for (final String[] fmt : ToolStrips.numberFormats()) {
                 m.item(fmt[0], () -> ToolStrips.format(grid, fmt[1]));
             }
             m.end();
         }
         m.menu("Tools")
-                .item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(OfficeApp.this.tools).show(f))
+                .item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .separator()
                 .item("Assistant Settings...", () -> AiSetup.show(f));
         helpMenu(m);
         m.install(f);
         f.show();
-        tools.refresh();
+        strips.refresh();
         // the page itself takes the keyboard, so the caret blinks where typing goes
         final com.codename1.ui.Component focus = view != null ? view : editor.getComponent();
         CN.callSerially(focus::requestFocus);
@@ -656,10 +688,10 @@ public class OfficeApp extends Lifecycle {
                 .item("Strikethrough", 'x', AppMenus.CMD | AppMenus.SHIFT, () -> fmt(v, DocFormat.STRIKE, tools))
                 .separator()
                 .submenu("Paragraph Style");
-        for (int i = 0; i < DocFormat.STYLES.length; i++) {
+        for (int i = 0; i < DocFormat.styleCount(); i++) {
             final int n = i;
             char key = i == 0 ? '0' : i >= 2 && i <= 4 ? (char) ('1' + i - 2) : (char) 0;
-            m.item(DocFormat.STYLE_LABELS[i], key, AppMenus.CMD | AppMenus.ALT, () -> {
+            m.item(DocFormat.styleLabel(i), key, AppMenus.CMD | AppMenus.ALT, () -> {
                 DocFormat.setStyle(v, n);
                 tools.refresh();
             });
@@ -726,7 +758,7 @@ public class OfficeApp extends Lifecycle {
             CN.callSerially(page::requestFocus);
         };
         ToolStrips subTools = new ToolStrips(sub);
-        java.util.List<com.codename1.ui.Component> strip = subTools.build(
+        List<com.codename1.ui.Component> strip = subTools.build(
                 () -> sub.undo(), () -> sub.redo(), k -> insert(sub, k));
         EditorShell shell = new EditorShell(f, part.getKind(), part.getKind().getLabel() + " in "
                 + doc.file.getTitle(), sub.getComponent(), strip, EditorShell.embedded(done));
