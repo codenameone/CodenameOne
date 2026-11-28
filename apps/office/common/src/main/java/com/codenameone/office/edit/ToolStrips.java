@@ -92,6 +92,11 @@ public final class ToolStrips {
     /// the tools, left to right
     public List<Component> build(Runnable undo, Runnable redo, InsertHandler insert) {
         List<Component> out = new ArrayList<Component>();
+        if (editor instanceof PartEditors.DrawingEditor) {
+            // the drawing editor carries its own tool bar, undo, redo and layers included;
+            // a second row repeating them was noise
+            return out;
+        }
         out.add(Shell.tool(FontImage.MATERIAL_UNDO, "Undo", e -> undo.run()));
         out.add(Shell.tool(FontImage.MATERIAL_REDO, "Redo", e -> redo.run()));
         out.add(Shell.divider());
@@ -187,7 +192,10 @@ public final class ToolStrips {
         out.add(numbers);
         out.add(Shell.divider());
         out.add(Shell.tool(FontImage.MATERIAL_ADD_COMMENT, "Comment", e -> comment(view)));
-        embeds(out, insert);
+        out.add(Shell.tool(FontImage.MATERIAL_IMAGE, "Insert image", e -> DocInserts.image(view)));
+        out.add(Shell.tool(FontImage.MATERIAL_TABLE_CHART, "Insert table", e -> DocInserts.askTable(view)));
+        out.add(Shell.tool(FontImage.MATERIAL_LINK, "Insert link", e -> DocInserts.link(view)));
+        documentInsert(out, view, insert);
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());
     }
@@ -209,6 +217,38 @@ public final class ToolStrips {
                 && text.getText().trim().length() > 0) {
             view.commentSelection(text.getText().trim());
         }
+    }
+
+    /// The document's Insert menu: the everyday objects first, then the live parts.
+    private static void documentInsert(List<Component> out, final DocumentView view,
+            final InsertHandler insert) {
+        final Button add = new Button("Insert", "ToolLabel");
+        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
+        add.setTextPosition(Component.LEFT);
+        add.setFocusable(false);
+        add.setTooltip("Insert an image, table, link or a live part");
+        add.addActionListener(e -> {
+            List<String> labels = new java.util.ArrayList<String>();
+            List<Runnable> actions = new java.util.ArrayList<Runnable>();
+            labels.add("Image...");
+            actions.add(() -> DocInserts.image(view));
+            labels.add("Table...");
+            actions.add(() -> DocInserts.askTable(view));
+            labels.add("Link...");
+            actions.add(() -> DocInserts.link(view));
+            labels.add("Today's date");
+            actions.add(() -> DocInserts.date(view));
+            labels.add("Comment...");
+            actions.add(() -> comment(view));
+            for (final PartKind k : PartKind.values()) {
+                if (k != PartKind.DOCUMENT) {
+                    labels.add(k.getLabel() + " (live)");
+                    actions.add(() -> insert.insert(k));
+                }
+            }
+            Shell.popup(add, labels.toArray(new String[0]), -1, actions.toArray(new Runnable[0]));
+        });
+        out.add(add);
     }
 
     private static void embeds(List<Component> out, final InsertHandler insert) {

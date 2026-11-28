@@ -27,6 +27,9 @@ import com.codename1.ui.Display;
 import com.codename1.spellcheck.ProofIssue;
 import com.codename1.spellcheck.Proofreader;
 import com.codename1.ui.Font;
+import com.codename1.ui.Image;
+import com.codename1.ui.Form;
+import com.codename1.ui.util.UITimer;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.ScrollSurface;
 import com.codename1.ui.TextInputClient;
@@ -137,6 +140,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     });
     private boolean caretOn = true;
     private long lastBlink;
+    private UITimer blinker;
+    private EmbedListener embedListener;
+    private final java.util.Map<EmbeddedComponent, Image> embedPictures =
+            new java.util.HashMap<EmbeddedComponent, Image>();
     private final ScreenMeasurer screenFonts = new ScreenMeasurer();
     /// While painting: whether the item being painted ends its line.
     private boolean paintLastOnLine = true;
@@ -425,6 +432,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected void deinitialize() {
+        stopBlink();
         stopInput();
         unlisten();
         super.deinitialize();
@@ -800,6 +808,19 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             paintPicture(g, snap, x, y, w, h);
             return;
         }
+        if (EmbeddedComponents.get(item.component.type) != null) {
+            // rendered once per size and kept: rendering builds the component, far too
+            // much work for every frame
+            Image img = embedPictures.get(item.component);
+            if (img == null || img.getWidth() != w || img.getHeight() != h) {
+                img = EmbeddedComponents.render(item.component, w, h);
+                embedPictures.put(item.component, img);
+            }
+            g.drawImage(img, x, y);
+            g.setColor(PAGE_EDGE);
+            g.drawRect(x, y, w - 1, h - 1);
+            return;
+        }
         g.setColor(0xf3f5f7);
         g.fillRect(x, y, w, h);
         g.setColor(PAGE_EDGE);
@@ -1004,6 +1025,60 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // ------------------------------------------------------------------ pointer
 
+    /// Receives a double click on an embedded component, so an application can open
+    /// the component in an editor of its own. The page shows an embedded component as a
+    /// picture and never passes it pointer events, so this is the way into one.
+    public interface EmbedListener {
+        /// The user asked to open an embedded component.
+        ///
+        /// #### Parameters
+        ///
+        /// - `at`: the component's position in its paragraph
+        ///
+        /// - `component`: the component
+        void embedActivated(TextPosition at, EmbeddedComponent component);
+    }
+
+    /// Sets the listener told when an embedded component is double clicked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null for none
+    public void setEmbedListener(EmbedListener l) {
+        embedListener = l;
+    }
+
+    /// Forgets the pictures drawn for embedded components without a snapshot, so the next
+    /// paint renders them again; call it after changing what such a component shows.
+    public void refreshEmbeds() {
+        embedPictures.clear();
+        repaint();
+    }
+
+    /// The laid out embedded component under a point, or null.
+    private LayoutItem componentAt(int x, int y) {
+        DocumentLayout l = getLayout();
+        if (l.getPageCount() == 0) {
+            return null;
+        }
+        int cx = x + getOffsetX();
+        int cy = y + getOffsetY();
+        int page = 0;
+        while (page + 1 < l.getPageCount() && cy >= pageTop(page + 1) - gap() / 2) {
+            page++;
+        }
+        float scale = getScale();
+        float lx = (cx - pageLeft(page)) / scale;
+        float ly = (cy - pageTop(page)) / scale;
+        for (LayoutItem it : l.getPage(page).getItems()) {
+            if (it.kind == LayoutItem.COMPONENT && it.component != null && it.paragraphId != null
+                    && lx >= it.x && lx < it.x + it.width && ly >= it.y && ly < it.y + it.height) {
+                return it;
+            }
+        }
+        return null;
+    }
+
     /// The text position under a point in the view.
     ///
     /// #### Parameters
@@ -1032,6 +1107,16 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (getSelection() != null
                 && touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY())
                 != TouchSelection.MISSED) {
+            return;
+        }
+        LayoutItem obj = componentAt(x, y);
+        if (obj != null) {
+            // a click selects the object as one character; a double click opens it
+            TextPosition at = new TextPosition(obj.paragraphId, obj.start);
+            setSelection(at, new TextPosition(obj.paragraphId, obj.start + 1));
+            if (doubleTap && embedListener != null) {
+                embedListener.embedActivated(at, obj.component);
+            }
             return;
         }
         TextPosition p = positionAt(x, y);
@@ -1118,18 +1203,36 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
     }
 
-    @Override
-    protected boolean animateSurface() {
+    // The caret blinks on a timer of its own, twice a second. Running it as a surface
+    // animation kept the form's frame loop going and repainted the whole page sixty times
+    // a second for as long as a document had focus.
+    private void blink() {
         if (caret != null && hasFocus() && editable) {
-            long now = System.currentTimeMillis();
-            if (now - lastBlink >= 500) {
-                caretOn = !caretOn;
-                lastBlink = now;
-                repaint();
-            }
-            return true;
+            caretOn = !caretOn;
+            lastBlink = System.currentTimeMillis();
+            repaint();
         }
-        return false;
+    }
+
+    private void startBlink() {
+        stopBlink();
+        Form f = getComponentForm();
+        if (f != null) {
+            blinker = new UITimer(new Runnable() {
+                @Override
+                public void run() {
+                    blink();
+                }
+            });
+            blinker.schedule(500, true, f);
+        }
+    }
+
+    private void stopBlink() {
+        if (blinker != null) {
+            blinker.cancel();
+            blinker = null;
+        }
     }
 
     @Override
@@ -1149,7 +1252,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (editable) {
             startInput();
         }
-        requestAnimation();
+        caretOn = true;
+        startBlink();
     }
 
     /// Text shown in the first paragraph while the document is empty, as a text field
@@ -1185,7 +1289,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     protected void focusLost() {
         super.focusLost();
+        stopBlink();
         stopInput();
+        repaint();
     }
 
     /// Paints the view, then the touch selection handles and toolbar over it.

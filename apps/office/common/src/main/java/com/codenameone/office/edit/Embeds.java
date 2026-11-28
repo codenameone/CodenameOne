@@ -120,7 +120,7 @@ public final class Embeds {
             return new Label("Missing part " + partId);
         }
         try {
-            Component c = PartEditors.open(p.getKind(), p.getData()).getComponent();
+            Component c = PartPreviews.preview(p.getKind(), p.getData());
             c.putClientProperty(TYPE, partId);
             return c;
         } catch (IOException e) {

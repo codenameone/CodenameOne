@@ -837,6 +837,13 @@ public final class DocumentLayout {
             }
             x += w;
         }
+        if (line.isEmpty()) {
+            // an empty paragraph still has a line the caret stands on (and a hint is drawn
+            // at); without an item of its own, caretRect found nothing and the caret
+            // vanished after every Enter
+            s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, 0, height, baseline, "", base,
+                    p.id, 0, null, null, 0, null));
+        }
         return s;
     }
 

@@ -541,6 +541,8 @@ public class OfficeApp extends Lifecycle {
         DocumentView view = doc.documentView();
         if (view != null) {
             view.setHint("Start writing, or press " + (isMac() ? "Cmd" : "Ctrl") + "+O to open a file");
+            final DocumentView page = view;
+            view.setEmbedListener((at, embedded) -> editEmbed(doc, page, embedded.state));
         }
         doc.live = id != null && storage instanceof ServerStorageProvider
                 ? new LiveEditing(f, doc.shell.getLiveSlot(), editor, doc.session) : null;
@@ -589,9 +591,21 @@ public class OfficeApp extends Lifecycle {
         }
         viewMenu(m, doc);
         m.menu("Insert");
-        for (final PartKind k : PartKind.values()) {
-            m.item(k.getLabel(), () -> insert(editor, k));
+        if (view != null) {
+            final DocumentView v = view;
+            m.item("Image...", () -> com.codenameone.office.edit.DocInserts.image(v))
+                    .item("Table...", () -> com.codenameone.office.edit.DocInserts.askTable(v))
+                    .item("Link...", 'k', AppMenus.CMD, () -> com.codenameone.office.edit.DocInserts.link(v))
+                    .item("Today's Date", () -> com.codenameone.office.edit.DocInserts.date(v))
+                    .separator();
         }
+        m.submenu("Live Part");
+        for (final PartKind k : PartKind.values()) {
+            if (view == null || k != PartKind.DOCUMENT) {
+                m.item(k.getLabel(), () -> insert(editor, k));
+            }
+        }
+        m.end();
         if (view != null) {
             final DocumentView v = view;
             m.separator().item("Comment", 'm', AppMenus.CMD | AppMenus.ALT, () -> ToolStrips.comment(v));
@@ -681,6 +695,55 @@ public class OfficeApp extends Lifecycle {
 
     private static boolean isMac() {
         return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3);
+    }
+
+    /// Opens a part embedded in the open document in a full editor of its own: the page
+    /// shows the part as a picture, so this is where it is drawn, typed or calculated in.
+    /// Done writes it back into the file and redraws its picture.
+    private void editEmbed(final OpenDoc doc, final DocumentView page, final String partId) {
+        final OfficeFile.Part part = doc.file.getPart(partId);
+        if (part == null) {
+            return;
+        }
+        final PartEditor sub;
+        try {
+            sub = PartEditors.open(part.getKind(), part.getData());
+        } catch (IOException ex) {
+            Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            return;
+        }
+        final Form f = new Form(part.getKind().getLabel(), new BorderLayout());
+        final Runnable done = () -> {
+            try {
+                doc.file.setPartData(partId, sub.save());
+            } catch (IOException ex) {
+                Dialog.show("Cannot keep the changes", ex.getMessage(), "OK", null);
+                return;
+            }
+            page.refreshEmbeds();
+            doc.shell.setSaveStatus(doc.saved ? "Edited, not saved" : "Not saved yet");
+            doc.form.showBack();
+            CN.callSerially(page::requestFocus);
+        };
+        ToolStrips subTools = new ToolStrips(sub);
+        java.util.List<com.codename1.ui.Component> strip = subTools.build(
+                () -> sub.undo(), () -> sub.redo(), k -> insert(sub, k));
+        EditorShell shell = new EditorShell(f, part.getKind(), part.getKind().getLabel() + " in "
+                + doc.file.getTitle(), sub.getComponent(), strip, EditorShell.embedded(done));
+        shell.setSaveStatus("Changes go into the document when you press Done");
+        Appearance.decorate(sub.getComponent());
+        AppMenus m = new AppMenus();
+        appMenu(m, f);
+        m.menu("File").item("Done", 'w', AppMenus.CMD, done);
+        m.menu("Edit")
+                .item("Undo", 'z', AppMenus.CMD, () -> sub.undo())
+                .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, () -> sub.redo());
+        helpMenu(m);
+        m.install(f);
+        f.addKeyListener(27, e -> done.run());
+        f.show();
+        subTools.refresh();
+        CN.callSerially(sub.getComponent()::requestFocus);
     }
 
     private static void insert(PartEditor editor, PartKind k) {

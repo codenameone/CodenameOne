@@ -37,6 +37,48 @@ import java.util.List;
 /// The frame around an editor: a top bar with the file's kind, title and save state, the
 /// people editing, the assistant and Share; a row of tools; and a status bar.
 public final class EditorShell {
+    /// The host of a part edited from inside another document: the kind tile and Done
+    /// both run `done`, and there is no title to rename, nothing to share.
+    ///
+    /// #### Parameters
+    ///
+    /// - `done`: keeps the changes and goes back
+    ///
+    /// #### Returns
+    ///
+    /// the host
+    public static Host embedded(Runnable done) {
+        return new EmbeddedHost(done);
+    }
+
+    private static final class EmbeddedHost implements Host {
+        private final Runnable done;
+
+        EmbeddedHost(Runnable done) {
+            this.done = done;
+        }
+
+        @Override
+        public void home() {
+            done.run();
+        }
+
+        @Override
+        public void rename(String title) {
+            // the title is not editable here
+        }
+
+        @Override
+        public void assistant() {
+            // not offered here
+        }
+
+        @Override
+        public void share() {
+            // not offered here
+        }
+    }
+
     /// What the shell's own controls do.
     public interface Host {
         /// Back to the file list.
@@ -90,12 +132,23 @@ public final class EditorShell {
         });
         Container titleBlock = BoxLayout.encloseY(title, saveStatus);
         Container west = BoxLayout.encloseXCenter(tile, titleBlock);
-        Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
-        ai.setTooltip("Assistant");
-        ai.setFocusable(false);
-        Button share = Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
-        share.setFocusable(false);
-        Container east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+        Container east;
+        if (host instanceof EmbeddedHost) {
+            // a part opened from inside a document: one way out, which keeps the changes
+            title.setEditable(false);
+            tile.setTooltip("Back to the document");
+            tile.setAccessibilityText("Back to the document");
+            Button done = Shell.button("Done", FontImage.MATERIAL_CHECK, "ShareButton", e -> host.home());
+            done.setFocusable(false);
+            east = BoxLayout.encloseXCenter(done);
+        } else {
+            Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
+            ai.setTooltip("Assistant");
+            ai.setFocusable(false);
+            Button share = Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
+            share.setFocusable(false);
+            east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+        }
         Container top = new Container(new BorderLayout(), "TopBar");
         top.add(BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
@@ -109,6 +162,8 @@ public final class EditorShell {
         scroller.setScrollableX(true);
         scroller.add(strip);
         ribbon.add(BorderLayout.CENTER, scroller);
+        // an editor with a tool bar of its own gets no empty ribbon over it
+        ribbon.setHidden(tools.isEmpty());
 
         Container status = new Container(new BorderLayout(), "StatusBar");
         status.add(BorderLayout.WEST, statusLeft);
@@ -140,7 +195,7 @@ public final class EditorShell {
             case DECK:
                 return "Double-click text to edit it";
             case DRAWING:
-                return "Pick a tool on the left to draw";
+                return "Pick a tool above to draw";
             default:
                 return "Select text to format it";
         }

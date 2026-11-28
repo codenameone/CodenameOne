@@ -42,7 +42,6 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
-import com.codename1.wordprocessing.DocumentEditor;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.Paragraph;
@@ -109,11 +108,14 @@ public final class PartEditors {
     /// The word processor.
     static final class DocEditor implements PartEditor {
         private final DocumentModel model;
-        private final DocumentEditor editor;
+        // a plain view, not a DocumentEditor: an embedded part is shown as its picture and
+        // edited in a window of its own. Live components laid over the page took every
+        // click meant for the page and could not be used as editors in a box that size.
+        private final DocumentView view;
 
         DocEditor(Document doc) {
             model = new DocumentModel(doc);
-            editor = new DocumentEditor(model);
+            view = new DocumentView(model);
         }
 
         DocumentModel getModel() {
@@ -121,7 +123,7 @@ public final class PartEditors {
         }
 
         DocumentView getView() {
-            return editor.getView();
+            return view;
         }
 
         @Override
@@ -131,7 +133,6 @@ public final class PartEditors {
 
         @Override
         public Presence presence(final CollabDocument doc, final String prefix) {
-            final DocumentView view = editor.getView();
             final Presence p = new DocPresence(view, doc, prefix);
             view.addCaretListener(e -> p.localChanged());
             return p;
@@ -145,7 +146,7 @@ public final class PartEditors {
 
         @Override
         public Component getComponent() {
-            return editor;
+            return view;
         }
 
         @Override
@@ -160,7 +161,6 @@ public final class PartEditors {
 
         @Override
         public byte[] save() throws IOException {
-            editor.commitComponents();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             model.getDocument().write(out, Document.Format.NATIVE);
             return out.toByteArray();
@@ -168,7 +168,6 @@ public final class PartEditors {
 
         @Override
         public boolean embed(PartKind kind) {
-            DocumentView view = editor.getView();
             TextPosition at = view.getCaret();
             if (at == null) {
                 // never focused: insert at the start of the first paragraph
