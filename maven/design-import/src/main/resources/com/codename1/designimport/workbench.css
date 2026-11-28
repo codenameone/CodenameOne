@@ -142,10 +142,8 @@ WorkbenchViewStage { background-color: transparent; padding: 1mm; margin: 0; }
 WorkbenchViewport { background-color: #ffffff; padding: 0; margin: 0; border: 1px solid var(--line); }
 WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }
 WorkbenchHandle.pressed { background-color: var(--raised); }
-WizardScreenStrip { background-color: transparent; padding: 0 1mm; margin: 0; }
-WizardScreenChip { background-color: transparent; color: var(--muted); font-size: 2.3mm; padding: 1mm 2.5mm; margin: 0 0.5mm; border-radius: 3mm; border: 1px solid var(--line); }
-WizardScreenChip.pressed { background-color: var(--raised); color: var(--text); }
-WizardScreenChipOn { background-color: var(--accent-soft); color: #ffffff; font-size: 2.3mm; font-weight: bold; padding: 1mm 2.5mm; margin: 0 0.5mm; border-radius: 3mm; border: 1px solid var(--accent); }
+WizardScreenPick { background-color: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 1.5mm; font-size: 2.3mm; font-weight: bold; padding: 0.8mm 2mm; margin: 0 0.5mm; }
+WizardScreenPick.pressed, WizardScreenPick.selected { background-color: var(--raised); color: var(--text); border: 1px solid var(--accent); }
 WorkbenchCode { background-color: #0d0e10; padding: 1.5mm; margin: 0.5mm 0 1.5mm 0; border-radius: 1mm; border: 1px solid var(--line); }
 WorkbenchCodeLine { background-color: transparent; color: #c9d1d9; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; }
 WorkbenchCheck { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1mm 0; margin: 0; }

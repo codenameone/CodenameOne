@@ -366,8 +366,9 @@ final class TreeBuilder {
         for (int i = 0; i < d.children.size(); i++) {
             DNode c = d.children.get(i);
             boolean outside = c.right() <= r[0] || c.x >= r[0] + r[2] || c.bottom() <= r[1] || c.y >= r[1] + r[3];
-            boolean inside = c.x >= r[0] - 1 && c.y >= r[1] - 1 && c.right() <= r[0] + r[2] + 1
-                    && c.bottom() <= r[1] + r[3] + 1;
+            // Inside top to bottom is enough: a strip running past the side is a row that
+            // scrolls sideways (LayoutStage.fitToScreen), which a container does by itself.
+            boolean inside = c.y >= r[1] - 1 && c.bottom() <= r[1] + r[3] + 1;
             if (!outside && !inside) {
                 return false;
             }
@@ -536,9 +537,12 @@ final class TreeBuilder {
             }
         }
         if (visible > 1) {
-            session.issue("style", Issue.Severity.WARNING, d, "multiple-fills",
-                    "\"" + label(s) + "\" stacks " + visible + " fills; only the top one is kept.",
-                    "Flatten the fills in the design or rasterize the layer.");
+            // A photo under a fade, a colour under a gradient: only the stack is the look, and
+            // one CSS background cannot draw it. The layer ships as an image.
+            d.rasterize = true;
+            session.issue("style", Issue.Severity.INFO, d, "multiple-fills",
+                    "\"" + label(s) + "\" stacks " + visible + " fills; it is exported as one image.",
+                    "Accept, or flatten the fills in the design to style it in CSS.");
         }
         List<StrokeStyle> strokes = s.getStrokes();
         for (int i = 0; i < strokes.size(); i++) {

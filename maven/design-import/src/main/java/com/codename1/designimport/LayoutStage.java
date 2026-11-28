@@ -113,8 +113,38 @@ final class LayoutStage {
         for (int i = 0; i < c.children.size(); i++) {
             area += c.children.get(i).w * c.children.get(i).h;
         }
-        // The popup leaves most of the screen to the dimmed form.
-        return covers && seeThrough && area < c.w * c.h * 0.75;
+        // The popup leaves most of the screen to the dimmed form. A designer's name for it says
+        // so too, when the backdrop is opaque or a blur that did not come through.
+        return covers && (seeThrough || namedPopup(c)) && area < c.w * c.h * 0.75;
+    }
+
+    private static final String[] POPUP_WORDS = {"dialog", "popup", "pop-up", "pop up", "modal", "sheet", "alert",
+        "overlay", "scrim", "backdrop"};
+
+    /// Whether the layer or the one it holds is named like a popup.
+    static boolean namedPopup(DNode c) {
+        if (named(c.name)) {
+            return true;
+        }
+        for (int i = 0; i < c.children.size(); i++) {
+            if (named(c.children.get(i).name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean named(String name) {
+        if (name == null) {
+            return false;
+        }
+        String l = Text.lower(name);
+        for (String w : POPUP_WORDS) {
+            if (l.contains(w)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static final String STAGE = "layout";
@@ -127,7 +157,9 @@ final class LayoutStage {
 
     void run(DNode root) {
         hoistWrapper(root);
+        wrapLongText(root, root);
         visit(root);
+        stretchRows(root);
         fitToScreen(root, root);
         screen(root);
         name(root);
@@ -224,6 +256,43 @@ final class LayoutStage {
         String axis = s.getAttribute("groupLayout.axis");
         if (axis != null && (n.layout == DNode.Layout.BOX_X || n.layout == DNode.Layout.BOX_Y)) {
             n.layout = "0".equals(axis) ? DNode.Layout.BOX_X : DNode.Layout.BOX_Y;
+        }
+    }
+
+    /// A line of text drawn across most of the screen wraps on a narrower one instead of
+    /// running past its edge.
+    static void wrapLongText(DNode root, DNode n) {
+        if (n.role == DNode.Role.LABEL && n.text != null && n.w >= root.w * 0.6 && n.text.indexOf(' ') > 0) {
+            n.multiline = true;
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            wrapLongText(root, n.children.get(i));
+        }
+    }
+
+    /// A price and a wide button, a label and a field: when a row's button or field runs to the
+    /// row's far edge and takes most of it, it takes what the row has left on any screen, as
+    /// the design draws it, instead of shrinking to its text.
+    static void stretchRows(DNode n) {
+        if (n.layout == DNode.Layout.BOX_X && n.role != DNode.Role.TOOLBAR && n.role != DNode.Role.TABS
+                && !n.layoutLocked && n.children.size() >= 2 && n.children.size() <= 3) {
+            for (int i = 0; i < n.children.size(); i++) {
+                DNode c = n.children.get(i);
+                boolean control = c.role == DNode.Role.BUTTON || c.role == DNode.Role.TEXT_FIELD;
+                boolean last = i == n.children.size() - 1;
+                if (control && last && c.right() >= n.right() - 2 && c.w >= n.w * 0.4) {
+                    n.layout = DNode.Layout.BORDER;
+                    assignRowSlots(n, i);
+                    if (n.layout == DNode.Layout.BORDER) {
+                        // The row spans its column, or the control would have nothing to take.
+                        n.align = DNode.Align.FILL;
+                    }
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            stretchRows(n.children.get(i));
         }
     }
 

@@ -27,6 +27,7 @@ import com.codename1.components.EmptyState;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -287,6 +288,7 @@ public final class ImportWizard {
             case 2:
                 if (workbench == null) {
                     workbench = new Workbench(service);
+                    workbench.reportTo(status);
                 }
                 Container review = new Container(new BorderLayout(), "Workbench");
                 if (chosen().size() > 1) {
@@ -690,29 +692,33 @@ public final class ImportWizard {
 
     // ---- the review step ----
 
-    /// A chip for each chosen screen, the one under review highlighted: every screen is one
-    /// click away and the strip says how many there are, which a drop-down hid.
+    /// A compact drop-down of the chosen screens, numbered, beside previous and next: every
+    /// screen is two clicks away and the bar stays one line high however many there are.
     private Component screenSwitcher() {
         final List<Screen> c = chosen();
         int at = Math.max(0, c.indexOf(active));
-        Container chips = new Container(BoxLayout.x(), "WizardScreenStrip");
-        chips.setScrollableX(true);
+        final ComboBox<String> pick = new ComboBox<String>();
+        pick.setUIID("WizardScreenPick");
+        pick.setName("screens");
         for (int i = 0; i < c.size(); i++) {
-            final Screen sc = c.get(i);
-            Button b = new Button((i + 1) + "  " + sc.name, i == at ? "WizardScreenChipOn" : "WizardScreenChip");
-            b.setName("screen:" + sc.name);
-            b.setTooltip(sc.frames.size() > 1 ? sc.frames.size() + " size variants" : "One frame");
-            b.addActionListener(e -> show(sc));
-            chips.add(b);
+            Screen sc = c.get(i);
+            pick.addItem((i + 1) + ". " + sc.name + (sc.frames.size() > 1 ? "  (" + sc.frames.size() + " sizes)" : ""));
         }
+        pick.setSelectedIndex(at);
+        pick.addActionListener(e -> {
+            int i = pick.getSelectedIndex();
+            if (i >= 0 && i < c.size()) {
+                show(c.get(i));
+            }
+        });
         Button prev = icon(FontImage.MATERIAL_CHEVRON_LEFT, "Previous screen");
         prev.setEnabled(at > 0);
         prev.addActionListener(e -> show(c.get(Math.max(0, c.indexOf(active) - 1))));
         Button nxt = icon(FontImage.MATERIAL_CHEVRON_RIGHT, "Next screen");
         nxt.setEnabled(at < c.size() - 1);
         nxt.addActionListener(e -> show(c.get(Math.min(c.size() - 1, c.indexOf(active) + 1))));
-        Container bar = BorderLayout.centerEastWest(chips, FlowLayout.encloseRight(prev, nxt),
-                new Label("Screen " + (at + 1) + " of " + c.size(), "WorkbenchHint"));
+        Container bar = FlowLayout.encloseIn(new Label("Screen", "WorkbenchHint"), prev, pick, nxt,
+                new Label("of " + c.size(), "WorkbenchHint"));
         bar.setUIID("WorkbenchTop");
         return bar;
     }

@@ -194,7 +194,11 @@ final class StyleStage {
         } else {
             prop(sb, "background-color", "transparent");
         }
-        if (n.borderColor != null && n.borderWidth > 0) {
+        if (n.imageBackground) {
+            // The picture carries its own corners and outline; a CSS border would paint its own
+            // background over it.
+            prop(sb, "border", "none");
+        } else if (n.borderColor != null && n.borderWidth > 0) {
             color(n.borderColor.intValue());
             // Millimetres: the runtime CSS compiler refuses a fractional px thickness.
             prop(sb, "border", mm(Math.max(n.borderWidth, session.getEffectiveScale() * 0.5)) + " solid "
@@ -202,10 +206,10 @@ final class StyleStage {
         } else {
             prop(sb, "border", "none");
         }
-        if (n.radius > 0.5 && (n.background != null || n.borderColor != null)) {
+        if (n.radius > 0.5 && !n.imageBackground && (n.background != null || n.borderColor != null)) {
             prop(sb, "border-radius", mm(Math.min(n.radius, Math.min(n.w, n.h) / 2)));
         }
-        if (n.shadow) {
+        if (n.shadow && !n.imageBackground) {
             prop(sb, "box-shadow", "0 " + mm(2) + " " + mm(6) + " rgba(0,0,0,0.2)");
         }
         if (t != null) {
@@ -292,6 +296,12 @@ final class StyleStage {
     private static int textAlignInBox(DNode box, DNode t) {
         double centreDiff = Math.abs((t.x + t.w / 2) - (box.x + box.w / 2));
         if (centreDiff <= Math.max(3, box.w * 0.06)) {
+            return 0;
+        }
+        // Text set off to one side but far from both edges is a centred caption drawn a little
+        // off (a button's text nudged by an icon that is not there): aligned text hugs its edge.
+        double near = Math.min(t.x - box.x, box.right() - t.right());
+        if (near > box.w * 0.25) {
             return 0;
         }
         return t.x - box.x > box.right() - t.right() ? 1 : -1;

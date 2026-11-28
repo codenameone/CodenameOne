@@ -198,6 +198,9 @@ final class LiveSink implements Sink {
         if (n.imageBackground && n.imageName != null) {
             Image img = images.get(n.imageName);
             if (img != null) {
+                // A CSS border paints its own background over the picture; the picture already
+                // has the design's corners and outline.
+                c.getAllStyles().setBorder(com.codename1.ui.plaf.Border.createEmpty());
                 c.getAllStyles().setBgImage(img);
                 c.getAllStyles().setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);
             }

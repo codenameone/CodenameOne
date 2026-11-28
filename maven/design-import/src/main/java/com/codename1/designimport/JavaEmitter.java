@@ -308,6 +308,7 @@ final class JavaEmitter {
         sb.append("import com.codename1.ui.events.ActionEvent;\n");
         sb.append("import com.codename1.ui.events.ActionListener;\n");
         sb.append("import com.codename1.ui.layouts.*;\n");
+        sb.append("import com.codename1.ui.plaf.Border;\n");
         sb.append("import com.codename1.ui.plaf.Style;\n");
         if (usesSpan) {
             sb.append("import com.codename1.components.SpanLabel;\n");
@@ -417,6 +418,8 @@ final class JavaEmitter {
             sb.append("        try {\n");
             sb.append("            InputStream in = CN.getResourceAsStream(\"/\" + name);\n");
             sb.append("            if (in == null) {\n                return;\n            }\n");
+            sb.append("            // The picture has the design's corners and outline; a border would paint over it.\n");
+            sb.append("            c.getAllStyles().setBorder(Border.createEmpty());\n");
             sb.append("            c.getAllStyles().setBgImage(Image.createImage(in));\n");
             sb.append("            c.getAllStyles().setBackgroundType(Style.BACKGROUND_IMAGE_SCALED_FILL);\n");
             sb.append("            in.close();\n");

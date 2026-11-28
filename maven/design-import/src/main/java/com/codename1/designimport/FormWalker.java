@@ -94,9 +94,10 @@ final class FormWalker {
                 double[] in = new double[4];
                 in[0] = ch.y - n.y;
                 in[3] = ch.x - n.x;
-                // A layer as wide as its parent is pinned to both sides so it stretches with it
-                // (a bar over a photo); one as tall, top and bottom. Others keep their size.
-                in[1] = ch.w >= n.w - 1 ? n.right() - ch.right() : -1;
+                // A layer as wide as its parent, or most of it with margins either side (a photo,
+                // a sheet's button), is pinned to both sides so it narrows and widens with the
+                // screen; one as tall, top and bottom. Small layers keep their size.
+                in[1] = ch.w >= n.w - 1 || ch.w >= n.w * 0.6 && n.right() - ch.right() >= 0 ? n.right() - ch.right() : -1;
                 in[2] = ch.h >= n.h - 1 ? n.bottom() - ch.bottom() : -1;
                 sink.add(c, n, cc, ch, null, nonNegative(m), 0);
                 sink.layered(c, cc, in);

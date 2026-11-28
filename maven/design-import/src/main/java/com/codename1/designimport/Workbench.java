@@ -61,7 +61,8 @@ public final class Workbench {
     private final Container root = new Container(new BorderLayout(), "Workbench");
     private Container top;
     private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 40, TextField.ANY);
-    private final Label status = new Label("Open a design to start.", "WorkbenchStatus");
+    private Label status = new Label("Open a design to start.", "WorkbenchStatus");
+    private Container bottom;
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
     private final FitView design = new FitView();
     private final LiveView live = new LiveView(new LiveView.Host() {
@@ -201,7 +202,18 @@ public final class Workbench {
     private Container bottomBar() {
         Container c = BorderLayout.center(status);
         c.setUIID("WorkbenchBottom");
+        bottom = c;
         return c;
+    }
+
+    /// Reports into a host's status line instead of a row of its own: inside the wizard one
+    /// line at the bottom says everything, and the room goes to the design.
+    void reportTo(Label line) {
+        if (bottom != null && bottom.getParent() != null) {
+            bottom.remove();
+        }
+        line.setText(status.getText());
+        status = line;
     }
 
     private static Container titled(String title, Component body) {
@@ -279,7 +291,9 @@ public final class Workbench {
     }
 
     private void addLayer(DNode n, int depth) {
-        Button b = new Button(Text.lower(n.role.name()) + "  " + (n.name == null ? n.id : n.name),
+        // A popup's backdrop reads as what it is, not as the container it is built from.
+        String kind = n.overlay ? "popup" : Text.lower(n.role.name()).replace('_', ' ');
+        Button b = new Button(kind + "  " + (n.name == null ? n.id : n.name),
                 n.id != null && n.id.equals(selected) ? "WorkbenchLayerSelected" : "WorkbenchLayer");
         b.getAllStyles().setPaddingLeft(1 + depth * 3);
         b.addActionListener(e -> select(n.id));
