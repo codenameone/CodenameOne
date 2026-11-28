@@ -68,7 +68,7 @@ public final class Shell {
     public static Button button(String text, char icon, String uiid, ActionListener action) {
         Button b = new Button(text == null ? "" : text, uiid);
         if (icon != 0) {
-            FontImage.setMaterialIcon(b, icon, 3.6f);
+            b.setMaterialIcon(icon, 3.6f);
             b.setGap(mm(2));
         }
         if (action != null) {
@@ -189,7 +189,7 @@ public final class Shell {
     /// the button
     public static Button tool(char icon, String tip, ActionListener action) {
         Button b = new Button("", "Tool");
-        FontImage.setMaterialIcon(b, icon, 3.4f);
+        b.setMaterialIcon(icon, 3.4f);
         b.setFocusable(false);
         b.setAccessibilityText(tip);
         b.setTooltip(tip);

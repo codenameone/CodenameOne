@@ -67,6 +67,7 @@ public class GridColumn {
     private float maxWidthMM = 120;
     private int flex;
     private int alignment = -1;
+    private int headerAlignment = -1;
     private boolean sortable = true;
     private boolean resizable = true;
     private boolean movable = true;
@@ -174,6 +175,27 @@ public class GridColumn {
     /// numbers, centres check boxes and left aligns the rest.
     public GridColumn setAlignment(int alignment) {
         this.alignment = alignment;
+        return this;
+    }
+
+    /// The alignment of the title in the header; -1, the default, follows the
+    /// values' alignment.
+    public int getHeaderAlignment() {
+        return headerAlignment;
+    }
+
+    /// Sets the alignment of the title in the header, apart from the values': a
+    /// spreadsheet centres its column letters over numbers aligned right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `alignment`: `Component.LEFT`, `CENTER` or `RIGHT`, or -1 to follow the values
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setHeaderAlignment(int alignment) {
+        this.headerAlignment = alignment;
         return this;
     }
 

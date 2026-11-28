@@ -161,6 +161,9 @@ public class DataGrid extends ScrollSurface {
     private int scrollW;
     private int rowH = 1;
     private int headerH;
+    // the row-number gutter at the start of the frozen region, 0 when hidden
+    private boolean rowNumbers;
+    private int gutterW;
     private int indentW;
     private int arrowW;
 
@@ -1134,6 +1137,20 @@ public class DataGrid extends ScrollSurface {
         repaint();
     }
 
+    /// Whether row numbers are shown in a gutter before the first column.
+    public boolean isRowNumbersVisible() {
+        return rowNumbers;
+    }
+
+    /// Shows the 1-based row numbers in a gutter before the first column, as a
+    /// spreadsheet does. The gutter stays put while the grid scrolls sideways and
+    /// is painted in `DataGridHeader`.
+    public void setRowNumbersVisible(boolean visible) {
+        rowNumbers = visible;
+        dirty = true;
+        repaint();
+    }
+
     /// Whether every other row is painted in `DataGridRowAlt`.
     public boolean isStriped() {
         return striped;
@@ -1253,7 +1270,13 @@ public class DataGrid extends ScrollSurface {
             }
         }
         frozenCount = Math.min(frozen, n);
-        int x = 0;
+        gutterW = 0;
+        if (rowNumbers) {
+            Font hf = GridLook.style("DataGridHeader").getFont();
+            gutterW = Math.max(GridLook.mm(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
+                    + GridLook.mm(4));
+        }
+        int x = gutterW;
         for (int i = 0; i < frozenCount; i++) {
             colX[i] = x;
             x += colW[i];
@@ -1377,9 +1400,42 @@ public class DataGrid extends ScrollSurface {
         Style bg = GridLook.style("DataGrid");
         GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
         paintRows(g, x, y, 0, frozenCount);
+        paintGutter(g, x, y);
         g.setColor(lineColor(150));
         int sep = isRTL() ? x : x + frozenW - 1;
         g.drawLine(sep, g.getClipY(), sep, g.getClipY() + g.getClipHeight());
+    }
+
+    // The gutter's left edge: the start of the frozen region, mirrored right to left.
+    private int gutterX(int x) {
+        return isRTL() ? x + frozenW - gutterW : x;
+    }
+
+    private void paintGutter(Graphics g, int x, int y) {
+        if (gutterW == 0 || rows.size() == 0) {
+            return;
+        }
+        Style head = GridLook.style("DataGridHeader");
+        Style headSel = GridLook.selected("DataGridHeader");
+        int gx = gutterX(x);
+        int cy = g.getClipY();
+        int ch = g.getClipHeight();
+        int first = Math.max(0, (cy - y) / rowH);
+        int last = Math.min(rows.size() - 1, (cy + ch - 1 - y) / rowH);
+        Font f = head.getFont();
+        g.setFont(f);
+        int line = lineColor(60);
+        for (int r = first; r <= last; r++) {
+            int ry = (int) (y + (long) r * rowH);
+            boolean sel = selectionMode != SelectionMode.NONE && selection.contains(r);
+            Style st = sel ? headSel : head;
+            GridLook.fill(g, st, gx, ry, gutterW, rowH);
+            String t = String.valueOf(r + 1);
+            g.setColor(st.getFgColor());
+            g.drawString(t, gx + (gutterW - f.stringWidth(t)) / 2, ry + (rowH - f.getHeight()) / 2);
+            g.setColor(line);
+            g.drawLine(gx, ry + rowH - 1, gx + gutterW - 1, ry + rowH - 1);
+        }
     }
 
     @Override
@@ -1390,6 +1446,9 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected void paintCorner(Graphics g, int x, int y) {
         paintHeaders(g, x, y, 0, frozenCount);
+        if (gutterW > 0) {
+            GridLook.fill(g, GridLook.style("DataGridHeader"), gutterX(x), y, gutterW, headerH);
+        }
         g.setColor(lineColor(150));
         int sep = isRTL() ? x : x + frozenW - 1;
         g.drawLine(sep, y, sep, y + headerH);
@@ -1558,6 +1617,9 @@ public class DataGrid extends ScrollSurface {
             int align = c.resolveAlignment(null);
             if (c.getKind() == GridColumn.Kind.NUMBER) {
                 align = Component.RIGHT;
+            }
+            if (c.getHeaderAlignment() >= 0) {
+                align = c.getHeaderAlignment();
             }
             boolean rtl = isRTL();
             align = DefaultGridCellRenderer.mirror(align, rtl);

@@ -40,6 +40,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
+import com.codename1.ui.table.GridColumn;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentModel;
@@ -356,6 +357,11 @@ public final class PartEditors {
             // a new sheet holds no cells; show a page of empty ones to start typing in
             sheet.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
             grid = new DataGrid(sheet);
+            // a spreadsheet's frame: numbered rows, column letters centred over the cells
+            grid.setRowNumbersVisible(true);
+            for (GridColumn c : grid.getColumns()) {
+                c.setHeaderAlignment(Component.CENTER);
+            }
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
             root.add(BorderLayout.CENTER, grid);
         }

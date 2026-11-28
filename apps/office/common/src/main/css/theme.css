@@ -218,12 +218,18 @@ Sidebar {
     margin: 0;
 }
 
+BrandRow {
+    background-color: transparent;
+    padding: 0.5mm 0 0 0;
+    margin: 0 0 3mm 0;
+}
+
 Brand {
     color: #1a1d23;
     background-color: transparent;
     font-family: "native:MainBold";
     font-size: 9.6pt;
-    padding: 1mm 1.5mm 3mm 1.5mm;
+    padding: 0 0 0 2mm;
     margin: 0;
 }
 
@@ -234,7 +240,7 @@ BrandMark {
     font-size: 8.8pt;
     border-radius: 1.5mm;
     padding: 1mm;
-    margin: 0 1.5mm 0 0;
+    margin: 0;
     text-align: center;
 }
 
@@ -510,7 +516,7 @@ EmptyState {
     border: 1px solid #cfd4dc;
     border-radius: 2.5mm;
     padding: 8mm;
-    margin: 0;
+    margin: 0 2mm 0 0;
     text-align: center;
 }
 
@@ -991,6 +997,14 @@ FormulaBarName {
     margin: 0 1.5mm 0 0;
 }
 
+CodeEditor {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 1mm;
+    padding: 0.5mm;
+    margin: 0;
+}
+
 FormulaBarFx {
     color: #8a919e;
     background-color: transparent;
@@ -1052,8 +1066,8 @@ DataGridGroupRow {
 }
 
 DataGridLine {
-    color: #e2e5ea;
-    background-color: #e2e5ea;
+    color: #1a1d23;
+    background-color: #1a1d23;
     padding: 0;
     margin: 0;
 }
@@ -1589,6 +1603,12 @@ MarkupSource {
         border-radius: 1mm;
     }
 
+    CodeEditor {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 1mm;
+    }
+
     FormulaBarFx {
         color: #737b88;
     }
@@ -1624,8 +1644,8 @@ MarkupSource {
     }
 
     DataGridLine {
-        color: #2a2f38;
-        background-color: #2a2f38;
+        color: #e8eaef;
+        background-color: #e8eaef;
     }
 
     DataGridCheck {

@@ -117,7 +117,7 @@ public final class EditorShell {
             final Host host) {
         form.getContentPane().setUIID("ContentPane");
         Button tile = new Button("", tileUiid(kind));
-        FontImage.setMaterialIcon(tile, kind.getIcon(), 4.2f);
+        tile.setMaterialIcon(kind.getIcon(), 4.2f);
         tile.setTooltip("All files");
         tile.setAccessibilityText("All files");
         tile.addActionListener(e -> host.home());

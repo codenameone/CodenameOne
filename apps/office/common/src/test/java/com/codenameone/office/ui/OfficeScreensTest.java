@@ -346,8 +346,9 @@ public class OfficeScreensTest {
             if (n > 0) {
                 assertTrue(y1 - y0 < Display.getInstance().convertToPixels(12),
                         "frame " + k + " changed a box " + (y1 - y0) + "px tall");
-                // frames 9..16 are captured with the window in the background
-                assertTrue(k < 9 || k > 16, "frame " + k + " changed while the window was inactive");
+                // focus goes at k == 8 and comes back at k == 16, each before that
+                // frame is captured, so frames 9..15 are the ones in the background
+                assertTrue(k < 9 || k > 15, "frame " + k + " changed while the window was inactive");
             }
         }
     }

@@ -161,7 +161,7 @@ public final class AiSetup {
     private static Container card(char icon, String title, String meta, boolean selected, final Runnable pick) {
         Container c = new Container(new BorderLayout(), selected ? "ChoiceCardSelected" : "ChoiceCard");
         Label ic = new Label("", "BarIcon");
-        FontImage.setMaterialIcon(ic, icon, 4f);
+        ic.setMaterialIcon(icon, 4f);
         Label t = new Label(title, "CardTitle");
         Label m = new Label(meta, "CardMeta");
         c.putClientProperty("meta", m);

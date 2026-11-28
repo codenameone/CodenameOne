@@ -149,7 +149,7 @@ public final class ToolStrips {
             out.add(Shell.divider());
         }
         final Button style = new Button(DocFormat.styleLabel(0), "ToolLabel");
-        FontImage.setMaterialIcon(style, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
+        style.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
         style.setTextPosition(Component.LEFT);
         style.setFocusable(false);
         style.setTooltip("Paragraph style");
@@ -263,7 +263,7 @@ public final class ToolStrips {
     private static void documentInsert(List<Component> out, final DocumentView view,
             final InsertHandler insert, final MarkupProfile profile) {
         final Button add = new Button("Insert", "ToolLabel");
-        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
+        add.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
         add.setTextPosition(Component.LEFT);
         add.setFocusable(false);
         add.setTooltip("Insert an image, table, link or a live part");
@@ -318,7 +318,7 @@ public final class ToolStrips {
 
     private static void embeds(List<Component> out, final InsertHandler insert) {
         final Button add = new Button("Insert", "ToolLabel");
-        FontImage.setMaterialIcon(add, FontImage.MATERIAL_ADD_BOX, 3.4f);
+        add.setMaterialIcon(FontImage.MATERIAL_ADD_BOX, 3.4f);
         add.setFocusable(false);
         add.setTooltip("Insert a live spreadsheet, slide or drawing");
         add.addActionListener(e -> {
@@ -357,7 +357,7 @@ public final class ToolStrips {
         out.add(Shell.tool(FontImage.MATERIAL_PERCENT, "Percent", e -> format(grid, "0.00%")));
         out.add(Shell.tool(FontImage.MATERIAL_TAG, "Number", e -> format(grid, "#,##0.00")));
         final Button more = new Button("Format", "ToolLabel");
-        FontImage.setMaterialIcon(more, FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
+        more.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
         more.setTextPosition(Component.LEFT);
         more.setFocusable(false);
         more.addActionListener(e -> {
@@ -448,7 +448,7 @@ public final class ToolStrips {
         embeds(out, insert);
         out.add(Shell.divider());
         Button play = new Button("Present", "ToolLabel");
-        FontImage.setMaterialIcon(play, FontImage.MATERIAL_PLAY_ARROW, 3.4f);
+        play.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW, 3.4f);
         play.setFocusable(false);
         play.addActionListener(e -> present(model));
         out.add(play);

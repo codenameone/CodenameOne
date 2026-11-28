@@ -92,7 +92,7 @@ public final class ScriptConsole {
             list.add(b);
         }
         Button run = new Button("Run");
-        FontImage.setMaterialIcon(run, FontImage.MATERIAL_PLAY_ARROW);
+        run.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
         run.addActionListener(e -> {
             out.setText(host.run(name.getText(), source.getText()));
             if (afterRun != null) {

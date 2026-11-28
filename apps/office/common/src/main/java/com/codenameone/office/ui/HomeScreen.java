@@ -122,7 +122,7 @@ public final class HomeScreen {
         final TextField search = new TextField("", "Search files", 30, TextField.ANY);
         search.setUIID("SearchInput");
         Label glass = new Label("", "SearchIcon");
-        FontImage.setMaterialIcon(glass, FontImage.MATERIAL_SEARCH, 3.6f);
+        glass.setMaterialIcon(FontImage.MATERIAL_SEARCH, 3.6f);
         Container pill = new Container(new BorderLayout(), "SearchField");
         pill.add(BorderLayout.WEST, glass);
         pill.add(BorderLayout.CENTER, search);
@@ -145,6 +145,10 @@ public final class HomeScreen {
         final Container recent = new Container(new FlowLayout());
         final List<Component> cards = new ArrayList<Component>();
         final List<String> titles = new ArrayList<String>();
+        if (files == null || files.isEmpty()) {
+            // a message, not a card: as wide as the template row above it
+            recent.setLayout(BoxLayout.y());
+        }
         if (files == null) {
             recent.add(empty("Cannot list files", error == null ? "" : error, null));
         } else if (files.isEmpty()) {
@@ -190,8 +194,14 @@ public final class HomeScreen {
         Container side = new Container(new BorderLayout(), "Sidebar");
         Container topPart = new Container(BoxLayout.y());
         Label mark = new Label("", "BrandMark");
-        FontImage.setMaterialIcon(mark, FontImage.MATERIAL_AUTO_AWESOME_MOSAIC, 3.6f);
-        topPart.add(Shell.line(mark, Shell.label("Office", "Brand")));
+        mark.setMaterialIcon(FontImage.MATERIAL_AUTO_AWESOME_MOSAIC, 3.6f);
+        // a row of its own: centred vertically, laid out at the tile's own square size
+        // (a box row stretched it to the label's height) and spaced from the button by
+        // the row's margin
+        Container brand = new Container(new FlowLayout(Component.LEFT, Component.CENTER), "BrandRow");
+        brand.add(mark);
+        brand.add(Shell.label("Office", "Brand"));
+        topPart.add(brand);
         Button openFile = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "NewButton",
                 e -> host.openFile());
         openFile.setTooltip("Open or import a Word, Excel, PowerPoint or other file");
@@ -210,7 +220,7 @@ public final class HomeScreen {
             int next = (Appearance.getMode() + 1) % 3;
             Appearance.setMode(next);
             mode.setText(modeLabel());
-            FontImage.setMaterialIcon(mode, modeIcon(), 3.6f);
+            mode.setMaterialIcon(modeIcon(), 3.6f);
         });
         bottom.add(mode);
         side.add(BorderLayout.SOUTH, bottom);
@@ -294,7 +304,7 @@ public final class HomeScreen {
         card.add(picture);
         Container info = new Container(new BorderLayout(), "FileCardInfo");
         Label icon = new Label("", "CardMeta");
-        FontImage.setMaterialIcon(icon, kind.getIcon(), 3.4f);
+        icon.setMaterialIcon(kind.getIcon(), 3.4f);
         icon.getAllStyles().setFgColor(KindArt.colorOf(kind));
         Container text = BoxLayout.encloseY(Shell.label(fe.getTitle(), "CardTitle"),
                 Shell.label(Shell.ago(fe.getModified(), now), "CardMeta"));
