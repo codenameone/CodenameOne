@@ -56,6 +56,8 @@ import java.util.Map;
 import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -271,6 +273,41 @@ public class OfficeScreensTest {
         for (PartKind kind : PartKind.values()) {
             shot("editor-" + kind.getId() + "-dark", true, () -> form("Screen", editor(kind)));
         }
+    }
+
+    /// A saved file's card shows the top of its editor: a PNG in the card's shape
+    /// that decodes and is not one flat colour.
+    @Test
+    public void savingRendersTheCardThumbnail() throws Exception {
+        PartEditor ed = editor(PartKind.SHEET);
+        CN.callSeriallyAndWait(() -> {
+            Appearance.setMode(Appearance.LIGHT);
+            Form f = form("Thumb", ed);
+            f.setTransitionInAnimator(CommonTransitions.createEmpty());
+            f.show();
+        });
+        Thread.sleep(400);
+        byte[][] png = new byte[1][];
+        CN.callSeriallyAndWait(() -> png[0] = Thumbnails.render(ed.getComponent()));
+        assertNotNull(png[0], "no thumbnail");
+        int[][] px = new int[1][];
+        int[] size = new int[2];
+        CN.callSeriallyAndWait(() -> {
+            Image img = Image.createImage(png[0], 0, png[0].length);
+            size[0] = img.getWidth();
+            size[1] = img.getHeight();
+            px[0] = img.getRGB();
+        });
+        assertEquals(Thumbnails.WIDTH, size[0]);
+        assertTrue(size[1] > 0 && size[1] <= Thumbnails.WIDTH * 25 / 40, "height " + size[1]);
+        boolean varied = false;
+        for (int p : px[0]) {
+            if (far(p, px[0][0])) {
+                varied = true;
+                break;
+            }
+        }
+        assertTrue(varied, "the thumbnail is one flat colour");
     }
 
     /// Inverted editing in the dark theme: the page is drawn inverted, the
