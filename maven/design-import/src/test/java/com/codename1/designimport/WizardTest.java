@@ -88,10 +88,29 @@ class WizardTest {
         }
     }
 
+    /// Runs on the EDT and rethrows here what it threw there; callSeriallyAndWait alone never
+    /// returns when the runnable throws, and the test hangs instead of failing.
+    static void onEdt(Runnable r) throws Exception {
+        java.util.concurrent.atomic.AtomicReference<Throwable> err = new java.util.concurrent.atomic.AtomicReference<>();
+        Display.getInstance().callSeriallyAndWait(() -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                err.set(t);
+            }
+        });
+        if (err.get() instanceof Exception) {
+            throw (Exception) err.get();
+        }
+        if (err.get() != null) {
+            throw new AssertionError(err.get());
+        }
+    }
+
     /// Runs the EDT until the wizard finished writing.
     static void waitFor(ImportWizard w) throws Exception {
         for (int i = 0; i < 400 && !w.finished(); i++) {
-            Display.getInstance().callSeriallyAndWait(() -> { });
+            onEdt(() -> { });
         }
         assertTrue(w.finished(), "the wizard finished writing");
     }
@@ -130,7 +149,7 @@ class WizardTest {
         c.packageName = "com.acme.multi";
         final AtomicReference<ImportWizard> ref = new AtomicReference<ImportWizard>();
         final DesignImportService service = new DesignImportService();
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             ImportWizard w = new ImportWizard(service, c, null);
             ref.set(w);
             w.start();
@@ -141,7 +160,7 @@ class WizardTest {
         assertEquals(3, w.chosen().size(), "every screen is chosen to begin with");
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-screen.png"));
         // A real press on the second card, the way a person leaves a screen out.
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             com.codename1.ui.Component card = cardOf(w.getForm(), "Profile");
             assertTrue(card != null, "the Profile card is shown");
             int x = card.getAbsoluteX() + card.getWidth() / 2;
@@ -152,12 +171,12 @@ class WizardTest {
         assertEquals(2, w.chosen().size(), "the pressed card is left out, and stays out");
         // Back to the first step and forward again rebuilds the page around the same filter
         // field; that once threw "already contained". Typing narrows the cards.
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             w.go(0);
             w.go(1);
             w.go(1);
         });
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             com.codename1.ui.TextField f = filterOf(w.getForm());
             f.setText("sett");
             assertTrue(cardOf(w.getForm(), "Settings") != null);
@@ -165,6 +184,33 @@ class WizardTest {
             f.setText("");
         });
         assertTrue(!w.screens().get(1).chosen);
+        // Every step rebuilt from every other: each rebuild re-adds components that live as
+        // long as the wizard, the class of bug that threw twice.
+        onEdt(() -> {
+            for (int from = 0; from < 3; from++) {
+                for (int to = 0; to < 3; to++) {
+                    w.go(from);
+                    w.go(to);
+                }
+            }
+        });
+        // A step already passed is a button back to it, pressed as a person would.
+        onEdt(() -> {
+            w.go(2);
+            w.getForm().revalidate();
+        });
+        onEdt(() -> {
+            com.codename1.ui.Component chip = buttonText(w.getForm(), "2  Screens");
+            assertTrue(chip != null && chip.isEnabled(), "the passed step is a button");
+            int x = chip.getAbsoluteX() + chip.getWidth() / 2;
+            int y = chip.getAbsoluteY() + chip.getHeight() / 2;
+            w.getForm().pointerPressed(x, y);
+            w.getForm().pointerReleased(x, y);
+        });
+        assertEquals(1, w.step(), "pressing a passed step goes back to it");
+        assertTrue(com.codename1.ui.plaf.UIManager.getInstance().getLookAndFeel().isInteractiveScroll(),
+                "desktop scrollbars: a click on the track pages, the thumb drags");
+        assertEquals(2, w.chosen().size(), "going back keeps the choice");
         Display.getInstance().callSeriallyAndWait(w::forward);
         assertEquals(2, w.step());
         Display.getInstance().callSeriallyAndWait(w::forward);
@@ -178,6 +224,22 @@ class WizardTest {
             assertEquals(theme.indexOf(n + ".css"), theme.lastIndexOf(n + ".css"));
         }
         assertTrue(!new File(pkg, "ProfileFormBase.java").exists(), "the screen left out is not written");
+    }
+
+    static com.codename1.ui.Component buttonText(com.codename1.ui.Container c, String text) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.ui.Button && text.equals(((com.codename1.ui.Button) k).getText())) {
+                return k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.Component f = buttonText((com.codename1.ui.Container) k, text);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     static com.codename1.ui.TextField filterOf(com.codename1.ui.Container c) {
@@ -239,7 +301,7 @@ class WizardTest {
         c.onFinish = () -> finished.set(true);
         final AtomicReference<ImportWizard> ref = new AtomicReference<ImportWizard>();
         final DesignImportService service = new DesignImportService();
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             ImportWizard w = new ImportWizard(service, c, null);
             ref.set(w);
             w.start();
@@ -257,7 +319,7 @@ class WizardTest {
                 assertTrue(is.bounds != null, "issue without bounds: " + is.message);
             }
         }
-        Display.getInstance().callSeriallyAndWait(() -> {
+        onEdt(() -> {
             Workbench wb = w.workbench();
             Issue first = null;
             for (Issue is : wb.walk()) {

@@ -260,10 +260,17 @@ public final class ImportWizard {
                 FontImage.setMaterialIcon(sep, FontImage.MATERIAL_CHEVRON_RIGHT);
                 steps.add(sep);
             }
-            Label l = new Label((i + 1) + "  " + STEPS[i], i == step ? "WizardStepOn"
+            Button l = new Button((i + 1) + "  " + STEPS[i], i == step ? "WizardStepOn"
                     : i < step ? "WizardStepDone" : "WizardStep");
             if (i < step) {
+                // A step already passed is a way back to it.
                 FontImage.setMaterialIcon(l, FontImage.MATERIAL_CHECK_CIRCLE);
+                final int to = i;
+                l.addActionListener(e -> go(to));
+                l.setTooltip("Back to " + STEPS[i]);
+            } else {
+                l.setEnabled(i == step);
+                l.setFocusable(false);
             }
             steps.add(l);
         }

@@ -24,6 +24,8 @@
    text size control scales them all by rewriting this file before it is compiled. */
 #Constants {
     includeNativeBool: true;
+    /* Desktop scrollbars: a track that pages on a click and a thumb that drags. */
+    interactiveScrollBool: true;
 }
 :root {
     --bg: #17181b;
@@ -112,3 +114,16 @@ CoachMarkTitle { color: var(--text); background-color: transparent; font-size: 3
 CoachMarkText { color: var(--text); background-color: transparent; font-size: 2.4mm; }
 CoachMarkStep { color: var(--muted); background-color: transparent; font-size: 2mm; }
 CoachMarkButton { background-color: var(--accent); color: #ffffff; font-size: 2.4mm; padding: 1mm 3mm; border-radius: 1.5mm; margin: 0.5mm; }
+
+/* The interactive scrollbars' track and thumb. */
+Scroll, HorizontalScroll {
+    background-color: var(--pane);
+    margin: 0;
+    padding: 0.4mm;
+}
+ScrollThumb, HorizontalScrollThumb {
+    background-color: #5a606a;
+    border: 1px solid #5a606a;
+    border-radius: 1mm;
+    margin: 0.3mm;
+}

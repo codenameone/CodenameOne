@@ -307,11 +307,14 @@ public final class ImportSession {
             variants.clear();
             List<?> vs = (List<?>) m.get("variants");
             for (int i = 0; i < vs.size(); i++) {
-                if (vs.get(i) instanceof Map) {
-                    Map<?, ?> vm = (Map<?, ?>) vs.get(i);
-                    Kind k = kind(String.valueOf(vm.get("kind")));
-                    variants.add(new Variant(String.valueOf(vm.get("scope")), k));
+                if (!(vs.get(i) instanceof Map) || !(((Map<?, ?>) vs.get(i)).get("scope") instanceof String)) {
+                    // A bare id here was once ignored, and the default screen was imported instead.
+                    throw new IllegalArgumentException("variants[" + i + "] must be {\"scope\": <frame id or path>,"
+                            + " \"kind\": <phone|tablet|...>}, not " + vs.get(i));
                 }
+                Map<?, ?> vm = (Map<?, ?>) vs.get(i);
+                Kind k = kind(String.valueOf(vm.get("kind")));
+                variants.add(new Variant((String) vm.get("scope"), k));
             }
         }
         fillWidth = bool(m.get("fillWidth"), fillWidth);
