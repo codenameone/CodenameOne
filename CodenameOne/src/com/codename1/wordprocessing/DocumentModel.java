@@ -58,6 +58,7 @@ public class DocumentModel {
     private String author = "";
     private Revision insertion;
     private boolean autoRecalculate = true;
+    private BlockFilter blockFilter;
 
     /// A model holding a new empty document.
     public DocumentModel() {
@@ -128,7 +129,66 @@ public class DocumentModel {
     }
 
     private Document recalculated(Document value) {
-        return autoRecalculate ? TableSheets.recalculate(value) : value;
+        Document d = filtered(value);
+        return autoRecalculate ? TableSheets.recalculate(d) : d;
+    }
+
+    /// The block filter, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the filter set with `setBlockFilter`
+    public BlockFilter getBlockFilter() {
+        return blockFilter;
+    }
+
+    /// Passes every block an edit adds or changes through a filter before the model keeps it,
+    /// such as a `MarkupProfile` that keeps a document inside what Markdown can hold.
+    ///
+    /// The filter sees the top-level blocks of each document given to `setDocument` and of each
+    /// edit the model makes itself, except blocks equal to the current block with the same id,
+    /// so untouched blocks are never rewritten. A block it returns with a different id gets the
+    /// original id back; a null return removes the block. Headers and footers are not filtered.
+    ///
+    /// Undo, redo and `reset` do not pass through the filter: undo and redo restore documents
+    /// the model already held, which were filtered when they were made (or predate the filter,
+    /// and undoing to them should restore them exactly), and `reset` loads a file as it is.
+    /// Installing a filter does not change the current document; filter it explicitly, for
+    /// instance with `MarkupProfile.conform`, if that is wanted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `filter`: the filter, or null for none
+    public void setBlockFilter(BlockFilter filter) {
+        blockFilter = filter;
+    }
+
+    private Document filtered(Document value) {
+        if (blockFilter == null) {
+            return value;
+        }
+        Map<String, Block> current = new HashMap<String, Block>();
+        for (Block b : document.blocks) {
+            current.put(b.id(), b);
+        }
+        List<Block> out = new ArrayList<Block>(value.blocks.size());
+        boolean changed = false;
+        for (Block b : value.blocks) {
+            Block old = current.get(b.id());
+            if (old == b || b.equals(old)) {
+                out.add(b);
+                continue;
+            }
+            Block f = blockFilter.filter(b);
+            if (f != null && !f.id().equals(b.id())) {
+                f = f.withId(b.id());
+            }
+            changed |= f != b;
+            if (f != null) {
+                out.add(f);
+            }
+        }
+        return changed ? value.withBlocks(out) : value;
     }
 
     /// Replaces the document and forgets the history, as when a different file is opened.

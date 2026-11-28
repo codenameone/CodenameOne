@@ -34,6 +34,7 @@ import java.util.List;
 /// The rich text editor has its own Markdown importer, but it fills the editor's flat buffer,
 /// which has no tables or pictures; this one builds blocks.
 final class MarkdownFormat {
+    static final String RAW = "RawMarkdown";
     private MarkdownFormat() {
     }
 
@@ -523,7 +524,7 @@ final class MarkdownFormat {
     }
 
     /// An image: embedded when the URL is a base64 `data:` URL, linked otherwise.
-    private static Picture image(String src, String alt, Ids ids) {
+    static Picture image(String src, String alt, Ids ids) {
         if (src.startsWith("data:")) {
             int comma = src.indexOf(',');
             int semi = src.indexOf(";base64");

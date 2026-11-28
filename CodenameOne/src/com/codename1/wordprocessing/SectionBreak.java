@@ -30,6 +30,20 @@ package com.codename1.wordprocessing;
 /// before it is balanced across its own columns first, as a word processor does, so a page can
 /// carry a one-column heading over three-column text.
 public final class SectionBreak implements Block {
+    /// A copy with a different id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    @Override
+    public SectionBreak withId(String value) {
+        return new SectionBreak(value, page, newPage);
+    }
+
     /// The block id.
     public final String id;
 

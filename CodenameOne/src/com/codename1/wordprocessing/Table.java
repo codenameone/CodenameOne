@@ -124,6 +124,9 @@ public final class Table implements Block {
     private final int columnCount;
     private final List<Float> widths;
 
+    // the markup the table was read from; see Paragraph.markup
+    MarkupSource markup;
+
     /// Creates a table.
     ///
     /// #### Parameters
@@ -392,6 +395,22 @@ public final class Table implements Block {
     /// the copy
     public Table withHeaderRows(int value) {
         return new Table(id, cells, merges, value, widths);
+    }
+
+    /// A copy with a different id; the blocks in the cells keep theirs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    @Override
+    public Table withId(String value) {
+        Table t = new Table(value, cells, merges, headerRows, widths);
+        t.markup = markup;
+        return t;
     }
 
     /// A copy with a row of empty cells inserted. Merges below move down; a merge the new row

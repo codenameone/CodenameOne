@@ -34,4 +34,16 @@ public interface Block {
     ///
     /// the id, never null
     String id();
+
+    /// An otherwise identical copy carrying a different id. A table keeps the ids of the blocks
+    /// in its cells.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the new id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    Block withId(String id);
 }

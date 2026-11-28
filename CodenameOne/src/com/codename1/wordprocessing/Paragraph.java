@@ -105,6 +105,11 @@ public final class Paragraph implements Block {
     /// The tab stops, ordered by position; empty for the default stops every half inch.
     public final List<TabStop> tabs;
 
+    // The markup this paragraph was read from (with the blank lines before it), so an unedited
+    // paragraph is written back byte for byte. Every copy but withId starts without it, which is
+    // what makes an edit fall back to the canonical form. Not part of equals.
+    MarkupSource markup;
+
     /// A `Normal` paragraph with default layout.
     ///
     /// #### Parameters
@@ -420,9 +425,12 @@ public final class Paragraph implements Block {
     /// #### Returns
     ///
     /// the copy
+    @Override
     public Paragraph withId(String value) {
-        return new Paragraph(value, style, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+        Paragraph p = new Paragraph(value, style, align, list, listLevel, listStart, before, after,
+                indent, lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+        p.markup = markup;
+        return p;
     }
 
     /// Two paragraphs are equal when every attribute, the id included, is.

@@ -76,6 +76,15 @@ public final class Document {
         /// columns, headers, footers, text wrap, tab stops and column widths are dropped.
         MARKDOWN("md"),
 
+        /// AsciiDoc. Sections, paragraphs, admonition paragraphs, lists, listings, simple tables,
+        /// images, links, cross references and inline formatting become blocks; anything else --
+        /// attribute entries, includes, conditionals, comments, block attributes and titles,
+        /// delimited blocks other than listings -- is kept verbatim as a raw block (see
+        /// `MarkupProfile.isRaw`). A block read from AsciiDoc that was not edited is written back
+        /// exactly as it was read, so saving a file changes only what was edited. Page features
+        /// are not kept, as in Markdown.
+        ASCIIDOC("adoc"),
+
         /// Office Open XML, the format of Word 2007 and later. Reads and writes styles,
         /// lists, tables with merged cells and column widths, pictures inline and floating
         /// with text wrap, fields, notes, comments, tracked changes, sections with columns,
@@ -142,6 +151,9 @@ public final class Document {
             }
             if ("markdown".equalsIgnoreCase(ext)) {
                 return MARKDOWN;
+            }
+            if ("asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext)) {
+                return ASCIIDOC;
             }
             Format[] all = values();
             for (Format f : all) {
@@ -627,15 +639,36 @@ public final class Document {
         if (text.length() > 0 && text.charAt(0) == 0xfeff) {
             text = text.substring(1);
         }
+        return fromString(text, format);
+    }
+
+    /// Reads a document from text in one of the text formats.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the document's text
+    /// - `format`: `TEXT`, `HTML`, `MARKDOWN` or `ASCIIDOC`
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the format is not a text format
+    public static Document fromString(String text, Format format) throws IOException {
+        String t = text == null ? "" : text;
         switch (format) {
             case TEXT:
-                return TextFormat.read(text);
+                return TextFormat.read(t);
             case HTML:
-                return HtmlFormat.read(text);
+                return HtmlFormat.read(t);
             case MARKDOWN:
-                return MarkdownFormat.read(text);
+                return MarkdownFormat.read(t);
+            case ASCIIDOC:
+                return AsciiDocFormat.read(t);
             default:
-                throw new IOException("Unsupported format " + format);
+                throw new IOException(format + " is not a text format; use read(InputStream, Format)");
         }
     }
 
@@ -675,6 +708,9 @@ public final class Document {
                 case MARKDOWN:
                     s = MarkdownFormat.write(this);
                     break;
+                case ASCIIDOC:
+                    s = AsciiDocFormat.write(this);
+                    break;
                 default:
                     throw new IOException("Unsupported format " + format);
             }
@@ -687,7 +723,7 @@ public final class Document {
     ///
     /// #### Parameters
     ///
-    /// - `format`: `TEXT`, `HTML` or `MARKDOWN`
+    /// - `format`: `TEXT`, `HTML`, `MARKDOWN` or `ASCIIDOC`
     ///
     /// #### Returns
     ///
@@ -700,6 +736,8 @@ public final class Document {
                 return HtmlFormat.write(this);
             case MARKDOWN:
                 return MarkdownFormat.write(this);
+            case ASCIIDOC:
+                return AsciiDocFormat.write(this);
             default:
                 throw new IllegalArgumentException(format + " is not a text format");
         }

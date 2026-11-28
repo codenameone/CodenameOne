@@ -85,6 +85,9 @@ public final class Picture implements Block, Inline {
 
     private final byte[] data;
 
+    // the markup the picture was read from; see Paragraph.markup
+    MarkupSource markup;
+
     /// Creates a picture.
     ///
     /// #### Parameters
@@ -283,6 +286,23 @@ public final class Picture implements Block, Inline {
     public Picture withSize(float w, float h) {
         return new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
                 distance);
+    }
+
+    /// A copy with a different id.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the new id
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    @Override
+    public Picture withId(String value) {
+        Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
+                align, offsetY, distance);
+        p.markup = markup;
+        return p;
     }
 
     /// Two pictures are equal when their id, bytes, source, type, size, description and placement
