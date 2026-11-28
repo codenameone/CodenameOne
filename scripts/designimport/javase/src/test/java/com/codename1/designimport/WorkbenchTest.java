@@ -60,7 +60,7 @@ class WorkbenchTest {
         assertNotNull(s, "the design opened");
         DNode leaf = firstLeaf(s.primary().root);
         w.select(leaf.id);
-        w.size(Workbench.TABLET_DP);
+        w.liveView().resize(820, 1180, true);
         f.setShouldCalcPreferredSize(true);
         layoutAll(f);
         assertTrue(count(f, "WorkbenchLayer") + count(f, "WorkbenchLayerSelected") > 3, "the layer tree is filled");
