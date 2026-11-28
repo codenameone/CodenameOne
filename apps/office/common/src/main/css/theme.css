@@ -754,6 +754,72 @@ ToolLabel.pressed {
     background-color: #e3e6ec;
 }
 
+RibbonTabs {
+    background-color: transparent;
+    padding: 0 0 0.8mm 0;
+    margin: 0;
+}
+
+RibbonTab {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-bottom: 0.5mm solid transparent;
+    padding: 1mm 2.2mm;
+    margin: 0;
+}
+
+RibbonTab.hover {
+    color: #1a1d23;
+}
+
+RibbonTabSelected {
+    color: #3a45b8;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    border: none;
+    border-bottom: 0.5mm solid #4f5bd5;
+    padding: 1mm 2.2mm;
+    margin: 0;
+}
+
+RibbonTabContext {
+    color: #14a35a;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-bottom: 0.5mm solid transparent;
+    padding: 1mm 2.2mm;
+    margin: 0;
+}
+
+RibbonTabContextSelected {
+    color: #14a35a;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    border: none;
+    border-bottom: 0.5mm solid #14a35a;
+    padding: 1mm 2.2mm;
+    margin: 0;
+}
+
+ToolLabelOn {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 2mm;
+    margin: 0 0.2mm;
+    text-align: left;
+}
+
 ToolDivider {
     background-color: #cfd4dc;
     padding: 0;
@@ -1484,6 +1550,33 @@ MarkupSource {
 
     ToolLabel.pressed {
         background-color: #2a2f38;
+    }
+
+    RibbonTab {
+        color: #a0a7b4;
+    }
+
+    RibbonTab.hover {
+        color: #e8eaef;
+    }
+
+    RibbonTabSelected {
+        color: #b4b9ff;
+        border-bottom: 0.5mm solid #8b93ff;
+    }
+
+    RibbonTabContext {
+        color: #33c27a;
+    }
+
+    RibbonTabContextSelected {
+        color: #33c27a;
+        border-bottom: 0.5mm solid #33c27a;
+    }
+
+    ToolLabelOn {
+        color: #b4b9ff;
+        background-color: #262a4a;
     }
 
     ToolDivider {

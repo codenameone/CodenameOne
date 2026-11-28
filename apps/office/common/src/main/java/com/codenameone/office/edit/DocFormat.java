@@ -92,7 +92,7 @@ public final class DocFormat {
     ///
     /// true when it has
     public static boolean has(DocumentView view, int attribute) {
-        TextStyle s = view.getStyleAtCaret();
+        TextStyle s = caretStyle(view);
         if (s == null) {
             return false;
         }
@@ -240,5 +240,19 @@ public final class DocFormat {
             }
         }
         return n;
+    }
+
+    /// The style text typed at the caret takes, or the default style while there is no caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document
+    ///
+    /// #### Returns
+    ///
+    /// the style, never null
+    static TextStyle caretStyle(DocumentView view) {
+        TextStyle s = view.getStyleAtCaret();
+        return s == null ? TextStyle.DEFAULT : s;
     }
 }

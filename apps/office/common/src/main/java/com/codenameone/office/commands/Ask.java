@@ -1,0 +1,208 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.commands;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Command;
+import com.codename1.ui.Component;
+import com.codename1.ui.Dialog;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codenameone.office.ui.Shell;
+
+/// The small questions commands ask: a value in a field, or one of a few choices, as a menu
+/// under the tool that asked or, from a menu or a search, as a dialog.
+public final class Ask {
+    /// Answers questions without showing anything, for tests and agents; null shows dialogs.
+    public interface Answers {
+        /// The answer to a question for a value.
+        ///
+        /// #### Parameters
+        ///
+        /// - `title`: the question
+        ///
+        /// #### Returns
+        ///
+        /// the value, or null to cancel
+        String value(String title);
+
+        /// The answer to a choice.
+        ///
+        /// #### Parameters
+        ///
+        /// - `title`: the question
+        /// - `labels`: the choices
+        ///
+        /// #### Returns
+        ///
+        /// the index chosen, or -1 to cancel
+        int choice(String title, String[] labels);
+
+        /// A message was shown.
+        ///
+        /// #### Parameters
+        ///
+        /// - `title`: its title
+        /// - `text`: what it said
+        void told(String title, String text);
+    }
+
+    private static Answers answers;
+
+    private Ask() {
+    }
+
+    /// Routes every question to an answerer instead of the screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `a`: the answerer, or null to show dialogs again
+    public static void setAnswers(Answers a) {
+        answers = a;
+    }
+
+    /// Asks for a value.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the question
+    /// - `hint`: the field's hint
+    /// - `initial`: the value to start from
+    ///
+    /// #### Returns
+    ///
+    /// the value, trimmed, or null when cancelled or empty
+    public static String value(String title, String hint, String initial) {
+        if (answers != null) {
+            return answers.value(title);
+        }
+        TextField f = new TextField(initial == null ? "" : initial, hint, 20, TextField.ANY);
+        Command ok = new Command("OK");
+        Command cancel = new Command("Cancel");
+        Command r = Dialog.show(title, f, ok, cancel);
+        if (r != ok) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+            return null;
+        }
+        String t = f.getText().trim();
+        return t.length() == 0 ? null : t;
+    }
+
+    /// Offers choices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the tool that asked, or null
+    /// - `title`: the question
+    /// - `labels`: the choices
+    /// - `checked`: the current one, -1 for none
+    /// - `actions`: what each does
+    public static void choose(Component anchor, String title, String[] labels, int checked, Runnable[] actions) {
+        if (answers != null) {
+            int i = answers.choice(title, labels);
+            if (i >= 0 && i < actions.length) {
+                actions[i].run();
+            }
+            return;
+        }
+        if (anchor != null && anchor.isVisible() && anchor.getComponentForm() != null) {
+            Shell.popup(anchor, labels, checked, actions);
+            return;
+        }
+        final Dialog d = new Dialog(title, BoxLayout.y());
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.getContentPane().setScrollableY(true);
+        for (int i = 0; i < labels.length; i++) {
+            final int n = i;
+            Button b = Shell.button(labels[i], i == checked ? FontImage.MATERIAL_CHECK : 0,
+                    i == checked ? "MenuItemSelected" : "MenuItem", e -> {
+                        d.dispose();
+                        actions[n].run();
+                    });
+            d.add(b);
+        }
+        d.showPacked(com.codename1.ui.layouts.BorderLayout.CENTER, true);
+    }
+
+    /// Tells the person something.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title
+    /// - `text`: the message
+    public static void tell(String title, String text) {
+        if (answers != null) {
+            answers.told(title, text);
+            return;
+        }
+        Dialog.show(title, text, "OK", null);
+    }
+
+    /// Asks a yes or no question.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title
+    /// - `text`: the question
+    /// - `yes`: the label of yes
+    ///
+    /// #### Returns
+    ///
+    /// true for yes
+    public static boolean confirm(String title, String text, String yes) {
+        if (answers != null) {
+            return answers.choice(title, new String[] {yes, "Cancel"}) == 0;
+        }
+        return Dialog.show(title, text, yes, "Cancel");
+    }
+
+    /// Parses a number a person typed, with an optional unit after it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the text
+    /// - `fallback`: the answer when it is not a number
+    ///
+    /// #### Returns
+    ///
+    /// the number
+    public static float number(String s, float fallback) {
+        if (s == null) {
+            return fallback;
+        }
+        int end = 0;
+        String t = s.trim();
+        while (end < t.length() && (Character.isDigit(t.charAt(end)) || t.charAt(end) == '.'
+                || end == 0 && t.charAt(end) == '-')) {
+            end++;
+        }
+        if (end == 0) {
+            return fallback;
+        }
+        try {
+            return Float.parseFloat(t.substring(0, end));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+}

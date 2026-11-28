@@ -83,6 +83,8 @@
     <Or>
       <Class name="com.codenameone.office.edit.MarkupPane"/>
       <Class name="com.codenameone.office.ui.EditorShell"/>
+      <Class name="com.codenameone.office.commands.Ribbon"/>
+      <Class name="com.codenameone.office.edit.ToolStrips"/>
     </Or>
     <Or>
       <Bug pattern="EI_EXPOSE_REP"/>

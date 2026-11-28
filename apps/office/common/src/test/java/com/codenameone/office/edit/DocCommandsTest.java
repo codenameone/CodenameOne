@@ -1,0 +1,266 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.TextPosition;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.model.PartKind;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// The document's commands, held to the reference word processor's command catalog.
+@CodenameOneTest
+public class DocCommandsTest {
+    static final class Doc {
+        final PartEditors.DocEditor editor;
+        final CommandSet set;
+        final DocumentView view;
+
+        Doc() throws Exception {
+            editor = (PartEditors.DocEditor) PartEditors.open(PartKind.DOCUMENT, PartKind.DOCUMENT.empty());
+            ToolStrips s = new ToolStrips(editor);
+            s.build(() -> editor.undo(), () -> editor.redo(), k -> { });
+            set = s.getCommands();
+            view = editor.getView();
+            Paragraph first = (Paragraph) view.getModel().getBlock(0);
+            view.setCaret(new TextPosition(first.id, 0));
+        }
+
+        String run(String id, String arg) {
+            assertNotNull(set.get(id), id);
+            return set.run(id, arg);
+        }
+    }
+
+    /// Every question a command asks is answered here; a message nobody expected fails the test
+    /// rather than leaving a modal dialog up forever.
+    @org.junit.jupiter.api.BeforeEach
+    public void answerer() {
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return null;
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                return -1;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                throw new AssertionError("unexpected message: " + title + ": " + text);
+            }
+        });
+    }
+
+    @AfterEach
+    public void reset() {
+        Ask.setAnswers(null);
+    }
+
+    /// Reads `word-parity.txt`: catalog id, then `yes`, `todo` or `n/a: why`.
+    static Map<String, String> parity() throws Exception {
+        Map<String, String> out = new LinkedHashMap<String, String>();
+        InputStream in = DocCommandsTest.class.getResourceAsStream("/word-parity.txt");
+        assertNotNull(in, "word-parity.txt");
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
+        String line;
+        while ((line = r.readLine()) != null) {
+            if (line.trim().length() == 0 || line.startsWith("#")) {
+                continue;
+            }
+            int tab = line.indexOf('\t');
+            out.put(line.substring(0, tab), line.substring(tab + 1).trim());
+        }
+        return out;
+    }
+
+    @Test
+    public void everyCatalogCommandIsAccountedFor() throws Exception {
+        Doc d = new Doc();
+        Map<String, String> table = parity();
+        List<String> wrong = new ArrayList<String>();
+        int yes = 0;
+        int na = 0;
+        int todo = 0;
+        for (Map.Entry<String, String> e : table.entrySet()) {
+            boolean registered = d.set.get(e.getKey()) != null;
+            String s = e.getValue();
+            if ("yes".equals(s)) {
+                yes++;
+                if (!registered) {
+                    wrong.add(e.getKey() + " is marked yes but not registered");
+                }
+            } else if (s.startsWith("n/a: ") && s.length() > 8) {
+                na++;
+                if (registered) {
+                    wrong.add(e.getKey() + " is registered but marked n/a");
+                }
+            } else if ("todo".equals(s)) {
+                todo++;
+                if (registered) {
+                    wrong.add(e.getKey() + " is registered; mark it yes");
+                }
+            } else {
+                wrong.add(e.getKey() + ": unknown status " + s);
+            }
+        }
+        System.out.println("word parity: " + yes + " yes, " + na + " n/a, " + todo + " todo of " + table.size());
+        if (!wrong.isEmpty()) {
+            fail(String.join("\n", wrong));
+        }
+    }
+
+    @Test
+    public void formattingCommandsChangeTheModel() throws Exception {
+        Doc d = new Doc();
+        d.view.typeText("Hello world");
+        d.view.selectAll();
+        assertEquals(null, d.run("format.bold", null));
+        assertTrue(d.view.getStyleAtCaret().bold || styleOfFirst(d).bold);
+        assertEquals(null, d.run("format.size", "18"));
+        assertEquals(18f, styleOfFirst(d).size, 0.01f);
+        assertEquals(null, d.run("para.alignCenter", null));
+        assertEquals(Paragraph.CENTER, d.view.getParagraphAtCaret().align);
+        assertEquals(null, d.run("para.bullets", null));
+        assertEquals(Paragraph.BULLET, d.view.getParagraphAtCaret().list);
+    }
+
+    @Test
+    public void replaceAllIsOneUndoStep() throws Exception {
+        Doc d = new Doc();
+        d.view.typeText("cat and cat");
+        assertEquals(null, d.run("edit.replaceAll", "cat=>dog"));
+        assertEquals("dog and dog", d.view.getParagraphAtCaret().text.plainText());
+        assertTrue(d.editor.undo());
+        assertEquals("cat and cat", d.view.getParagraphAtCaret().text.plainText());
+    }
+
+    @Test
+    public void layoutCommandsChangeThePage() throws Exception {
+        Doc d = new Doc();
+        float w = doc(d).page.width;
+        assertEquals(null, d.run("layout.orientation", "landscape"));
+        assertTrue(doc(d).page.width > doc(d).page.height);
+        assertEquals(null, d.run("layout.columns", "2"));
+        assertEquals(2, doc(d).page.columns);
+        assertEquals(null, d.run("layout.margins", "36"));
+        assertEquals(36f, doc(d).page.left, 0.01f);
+        assertTrue(w > 0);
+    }
+
+    @Test
+    public void insertAndReferences() throws Exception {
+        Doc d = new Doc();
+        d.view.typeText("Title");
+        assertEquals(null, d.run("para.heading1", null));
+        assertEquals(null, d.run("insert.footer", "Confidential"));
+        assertEquals(1, doc(d).footer.size());
+        assertEquals(null, d.run("insert.table", "2x3"));
+        boolean table = false;
+        for (com.codename1.wordprocessing.Block b : doc(d).blocks) {
+            table |= b instanceof com.codename1.wordprocessing.Table;
+        }
+        assertTrue(table);
+        d.view.setCaret(new TextPosition(((Paragraph) doc(d).blocks.get(0)).id, 0));
+        assertEquals(null, d.run("references.toc", null));
+        assertTrue(((Paragraph) doc(d).blocks.get(0)).style.startsWith("TOC"), "a table of contents went in");
+        assertEquals(null, d.run("references.footnote", "A note"));
+        final String[] told = new String[1];
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return null;
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                return 0;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                told[0] = text;
+            }
+        });
+        assertEquals(null, d.run("review.wordCount", null));
+        assertTrue(told[0] != null && told[0].contains("Words: "), String.valueOf(told[0]));
+    }
+
+    @Test
+    public void trackChangesToggles() throws Exception {
+        Doc d = new Doc();
+        assertEquals(null, d.run("review.trackChanges", null));
+        assertTrue(doc(d).trackChanges);
+        d.view.typeText("new");
+        assertEquals(null, d.run("review.acceptAll", null));
+        assertTrue(d.editor.getView().getModel().getRevisions().isEmpty());
+    }
+
+    @Test
+    public void tellMeFindsCommands() throws Exception {
+        Doc d = new Doc();
+        List<OfficeCommand> found = d.set.search("page break");
+        assertTrue(!found.isEmpty() && "insert.pageBreak".equals(found.get(0).getId()), found.toString());
+    }
+
+    @Test
+    public void dumpRegistered() throws Exception {
+        Doc d = new Doc();
+        StringBuilder sb = new StringBuilder();
+        for (OfficeCommand c : d.set.all()) {
+            sb.append(c.getId()).append('\n');
+        }
+        java.nio.file.Files.write(java.nio.file.Paths.get("target/registered-doc-commands.txt"),
+                sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static com.codename1.wordprocessing.TextStyle styleOfFirst(Doc d) {
+        Paragraph p = (Paragraph) doc(d).blocks.get(0);
+        return p.text.styleAt(0);
+    }
+
+    private static com.codename1.wordprocessing.Document doc(Doc d) {
+        return d.view.getModel().getDocument();
+    }
+}

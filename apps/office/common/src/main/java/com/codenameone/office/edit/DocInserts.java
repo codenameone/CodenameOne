@@ -157,7 +157,7 @@ public final class DocInserts {
             view.formatSelection(s -> s.withLink(address).withUnderline(true).withColor(0x2f6bff));
             return;
         }
-        TextStyle st = view.getStyleAtCaret().withLink(address).withUnderline(true).withColor(0x2f6bff);
+        TextStyle st = DocFormat.caretStyle(view).withLink(address).withUnderline(true).withColor(0x2f6bff);
         view.setCaret(view.getModel().insertText(caret(view), address, st));
     }
 
@@ -168,7 +168,57 @@ public final class DocInserts {
     /// - `view`: the document
     public static void date(DocumentView view) {
         String text = new com.codename1.l10n.SimpleDateFormat("d MMMM yyyy").format(new Date());
-        view.setCaret(view.getModel().insertText(caret(view), text, view.getStyleAtCaret()));
+        view.setCaret(view.getModel().insertText(caret(view), text, DocFormat.caretStyle(view)));
+    }
+
+    /// Asks for a text file and inserts its contents at the caret, one paragraph per line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document
+    public static void textFromFile(final DocumentView view) {
+        OpenFileRequest req = new OpenFileRequest().title("Insert text from file");
+        req.addFilter(new FileTypeFilter("Text").extensions("txt", "md", "csv"));
+        Display.getInstance().showOpenDialog(req, r -> {
+            if (r == null || r.isCancelled() || r.getPath() == null) {
+                return;
+            }
+            try {
+                insertText(view, new String(read(r.getPath()), "UTF-8"));
+            } catch (IOException e) {
+                Dialog.show("Insert text", "That file could not be read.", "OK", null);
+            }
+        });
+    }
+
+    /// Inserts `text` at the caret, splitting a paragraph at every line break.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document
+    ///
+    /// - `text`: the text
+    public static void insertText(DocumentView view, String text) {
+        DocumentModel m = view.getModel();
+        TextStyle st = DocFormat.caretStyle(view);
+        TextPosition at = caret(view);
+        m.beginGroup();
+        try {
+            int start = 0;
+            for (int i = 0; i <= text.length(); i++) {
+                if (i == text.length() || text.charAt(i) == '\n') {
+                    int end = i > start && text.charAt(i - 1) == '\r' ? i - 1 : i;
+                    at = m.insertText(at, text.substring(start, end), st);
+                    if (i < text.length()) {
+                        at = m.splitParagraph(at);
+                    }
+                    start = i + 1;
+                }
+            }
+        } finally {
+            m.endGroup();
+        }
+        view.setCaret(at);
     }
 
     private static TextPosition caret(DocumentView view) {

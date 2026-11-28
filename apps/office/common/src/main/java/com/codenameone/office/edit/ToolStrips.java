@@ -38,10 +38,7 @@ import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.table.DataGrid;
-import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
-import com.codename1.wordprocessing.MarkupProfile;
-import com.codename1.wordprocessing.Paragraph;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Shell;
 import java.util.ArrayList;
@@ -52,6 +49,8 @@ public final class ToolStrips {
     private final List<Runnable> refreshers = new ArrayList<Runnable>();
     private final PartEditor editor;
     private Runnable statusChanged;
+
+    private com.codenameone.office.commands.CommandSet commands;
 
     /// The tools of an editor.
     ///
@@ -103,7 +102,9 @@ public final class ToolStrips {
         out.add(Shell.tool(FontImage.MATERIAL_REDO, "Redo", e -> redo.run()));
         out.add(Shell.divider());
         if (editor instanceof PartEditors.DocEditor) {
-            document(out, (PartEditors.DocEditor) editor, insert);
+            out.clear();
+            out.add(documentRibbon((PartEditors.DocEditor) editor, undo, redo, insert));
+            return out;
         } else if (editor instanceof PartEditors.SheetEditor) {
             PartEditors.SheetEditor se = (PartEditors.SheetEditor) editor;
             sheet(out, se.getGrid(), se.getWorkbook().getSheet(0));
@@ -115,6 +116,48 @@ public final class ToolStrips {
         return out;
     }
 
+    /// The commands of the editor, once [#build(Runnable, Runnable, InsertHandler)] made them:
+    /// what the ribbon, the menus, Tell me and the MCP tools run. Null for an editor that has none.
+    ///
+    /// #### Returns
+    ///
+    /// the commands
+    public com.codenameone.office.commands.CommandSet getCommands() {
+        return commands;
+    }
+
+    private Component documentRibbon(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
+            InsertHandler insert) {
+        final DocumentView view = doc.getView();
+        final com.codenameone.office.commands.CommandSet set = new com.codenameone.office.commands.CommandSet();
+        List<com.codenameone.office.commands.OfficeCommand> lead =
+                new ArrayList<com.codenameone.office.commands.OfficeCommand>();
+        lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.undo", "Home", "Undo", "Undo",
+                FontImage.MATERIAL_UNDO, a -> undo.run()).hide()));
+        lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.redo", "Home", "Undo", "Redo",
+                FontImage.MATERIAL_REDO, a -> redo.run()).hide()));
+        new DocHome(view, doc.getProfile()).register(set);
+        new DocTabs(view, doc.getProfile(), insert).register(set);
+        final MarkupPane pane = doc.getPane();
+        if (pane != null) {
+            char[] icons = {FontImage.MATERIAL_ARTICLE, FontImage.MATERIAL_VERTICAL_SPLIT, FontImage.MATERIAL_CODE};
+            String[] ids = {"view.markupPage", "view.markupSplit", "view.markupSource"};
+            String[] labels = {"Page", "Side by side", "Source"};
+            final MarkupPane.Mode[] modes = MarkupPane.Mode.values();
+            for (int i = 0; i < modes.length; i++) {
+                final MarkupPane.Mode m = modes[i];
+                set.add(new com.codenameone.office.commands.OfficeCommand(ids[i], "View", "Markup", labels[i],
+                        icons[i], a -> pane.setMode(m)).on(() -> pane.getMode() == m));
+            }
+        }
+        commands = set;
+        com.codenameone.office.commands.Ribbon ribbon = new com.codenameone.office.commands.Ribbon(set, lead);
+        refreshers.add(ribbon::refresh);
+        view.addCaretListener(e -> refresh());
+        view.getModel().addDocumentListener((m, before, after) -> refresh());
+        return ribbon;
+    }
+
     /// Inserts an embedded part.
     public interface InsertHandler {
         /// Inserts a part of a kind at the caret.
@@ -123,121 +166,6 @@ public final class ToolStrips {
         ///
         /// - `kind`: the kind
         void insert(PartKind kind);
-    }
-
-    /// Turns off a tool for formatting the document's markup format cannot hold, saying why.
-    private static void gate(Button b, MarkupProfile p, MarkupProfile.Feature f) {
-        if (p != null && !p.allows(f)) {
-            b.setEnabled(false);
-            b.setTooltip(f.label() + " is not available in " + formatName(p));
-        }
-    }
-
-    private static String formatName(MarkupProfile p) {
-        return p.getFormat() == Document.Format.MARKDOWN ? "Markdown" : "AsciiDoc";
-    }
-
-    private static boolean allows(MarkupProfile p, MarkupProfile.Feature f) {
-        return p == null || p.allows(f);
-    }
-
-    private void document(List<Component> out, final PartEditors.DocEditor doc, final InsertHandler insert) {
-        final DocumentView view = doc.getView();
-        final MarkupProfile profile = doc.getProfile();
-        if (doc.getPane() != null) {
-            modes(out, doc.getPane());
-            out.add(Shell.divider());
-        }
-        final Button style = new Button(DocFormat.styleLabel(0), "ToolLabel");
-        style.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
-        style.setTextPosition(Component.LEFT);
-        style.setFocusable(false);
-        style.setTooltip("Paragraph style");
-        style.addActionListener(e -> {
-            Runnable[] actions = new Runnable[DocFormat.styleCount()];
-            for (int i = 0; i < actions.length; i++) {
-                final int n = i;
-                actions[i] = () -> {
-                    DocFormat.setStyle(view, n);
-                    refresh();
-                };
-            }
-            Shell.popup(style, DocFormat.styleLabels(), DocFormat.styleIndex(view), actions);
-        });
-        refreshers.add(() -> {
-            String now = DocFormat.styleLabel(DocFormat.styleIndex(view));
-            if (!now.equals(style.getText())) {
-                style.setText(now);
-                style.getParent().revalidateLater();
-            }
-        });
-        out.add(style);
-        out.add(Shell.divider());
-        char[] icons = {FontImage.MATERIAL_FORMAT_BOLD, FontImage.MATERIAL_FORMAT_ITALIC,
-            FontImage.MATERIAL_FORMAT_UNDERLINED, FontImage.MATERIAL_STRIKETHROUGH_S};
-        String[] tips = {"Bold", "Italic", "Underline", "Strikethrough"};
-        MarkupProfile.Feature[] features = {MarkupProfile.Feature.BOLD, MarkupProfile.Feature.ITALIC,
-            MarkupProfile.Feature.UNDERLINE, MarkupProfile.Feature.STRIKETHROUGH};
-        for (int i = 0; i < icons.length; i++) {
-            final int attr = i;
-            final Button b = Shell.tool(icons[i], tips[i], e -> {
-                DocFormat.toggle(view, attr);
-                refresh();
-            });
-            refreshers.add(() -> Shell.setOn(b, DocFormat.has(view, attr)));
-            gate(b, profile, features[i]);
-            out.add(b);
-        }
-        out.add(Shell.divider());
-        char[] alignIcons = {FontImage.MATERIAL_FORMAT_ALIGN_LEFT, FontImage.MATERIAL_FORMAT_ALIGN_CENTER,
-            FontImage.MATERIAL_FORMAT_ALIGN_RIGHT, FontImage.MATERIAL_FORMAT_ALIGN_JUSTIFY};
-        final String[] aligns = {Paragraph.LEFT, Paragraph.CENTER, Paragraph.RIGHT, Paragraph.JUSTIFY};
-        String[] alignTips = {"Align left", "Center", "Align right", "Justify"};
-        for (int i = 0; i < aligns.length; i++) {
-            final String a = aligns[i];
-            final Button b = Shell.tool(alignIcons[i], alignTips[i], e -> {
-                DocFormat.setAlign(view, a);
-                refresh();
-            });
-            refreshers.add(() -> Shell.setOn(b, a.equals(DocFormat.align(view))));
-            if (i > 0) {
-                gate(b, profile, MarkupProfile.Feature.ALIGNMENT);
-            }
-            out.add(b);
-        }
-        out.add(Shell.divider());
-        final Button bullets = Shell.tool(FontImage.MATERIAL_FORMAT_LIST_BULLETED, "Bulleted list", e -> {
-            DocFormat.toggleList(view, Paragraph.BULLET);
-            refresh();
-        });
-        final Button numbers = Shell.tool(FontImage.MATERIAL_FORMAT_LIST_NUMBERED, "Numbered list", e -> {
-            DocFormat.toggleList(view, Paragraph.NUMBERED);
-            refresh();
-        });
-        refreshers.add(() -> {
-            Shell.setOn(bullets, DocFormat.inList(view, Paragraph.BULLET));
-            Shell.setOn(numbers, DocFormat.inList(view, Paragraph.NUMBERED));
-        });
-        gate(bullets, profile, MarkupProfile.Feature.LISTS);
-        gate(numbers, profile, MarkupProfile.Feature.LISTS);
-        out.add(bullets);
-        out.add(numbers);
-        out.add(Shell.divider());
-        Button commentTool = Shell.tool(FontImage.MATERIAL_ADD_COMMENT, "Comment", e -> comment(view));
-        Button imageTool = Shell.tool(FontImage.MATERIAL_IMAGE, "Insert image", e -> DocInserts.image(view));
-        Button tableTool = Shell.tool(FontImage.MATERIAL_TABLE_CHART, "Insert table", e -> DocInserts.askTable(view));
-        Button linkTool = Shell.tool(FontImage.MATERIAL_LINK, "Insert link", e -> DocInserts.link(view));
-        gate(commentTool, profile, MarkupProfile.Feature.COMMENTS);
-        gate(imageTool, profile, MarkupProfile.Feature.IMAGES);
-        gate(tableTool, profile, MarkupProfile.Feature.TABLES);
-        gate(linkTool, profile, MarkupProfile.Feature.LINKS);
-        out.add(commentTool);
-        out.add(imageTool);
-        out.add(tableTool);
-        out.add(linkTool);
-        documentInsert(out, view, insert, profile);
-        view.addCaretListener(e -> refresh());
-        view.getModel().addDocumentListener((m, before, after) -> refresh());
     }
 
     /// Asks for a comment on the selection and adds it.
@@ -256,63 +184,6 @@ public final class ToolStrips {
         if (Dialog.show("Comment", text, ok, new com.codename1.ui.Command("Cancel")) == ok //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
                 && text.getText().trim().length() > 0) {
             view.commentSelection(text.getText().trim());
-        }
-    }
-
-    /// The document's Insert menu: the everyday objects first, then the live parts.
-    private static void documentInsert(List<Component> out, final DocumentView view,
-            final InsertHandler insert, final MarkupProfile profile) {
-        final Button add = new Button("Insert", "ToolLabel");
-        add.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
-        add.setTextPosition(Component.LEFT);
-        add.setFocusable(false);
-        add.setTooltip("Insert an image, table, link or a live part");
-        add.addActionListener(e -> {
-            List<String> labels = new ArrayList<String>();
-            List<Runnable> actions = new ArrayList<Runnable>();
-            // a markup document offers only what its format can write
-            if (allows(profile, MarkupProfile.Feature.IMAGES)) {
-                labels.add("Image...");
-                actions.add(() -> DocInserts.image(view));
-            }
-            if (allows(profile, MarkupProfile.Feature.TABLES)) {
-                labels.add("Table...");
-                actions.add(() -> DocInserts.askTable(view));
-            }
-            if (allows(profile, MarkupProfile.Feature.LINKS)) {
-                labels.add("Link...");
-                actions.add(() -> DocInserts.link(view));
-            }
-            labels.add("Today's date");
-            actions.add(() -> DocInserts.date(view));
-            if (allows(profile, MarkupProfile.Feature.COMMENTS)) {
-                labels.add("Comment...");
-                actions.add(() -> comment(view));
-            }
-            for (final PartKind k : PartKind.values()) {
-                if (k != PartKind.DOCUMENT && allows(profile, MarkupProfile.Feature.EMBEDS)) {
-                    labels.add(k.getLabel() + " (live)");
-                    actions.add(() -> insert.insert(k));
-                }
-            }
-            Shell.popup(add, labels.toArray(new String[0]), -1, actions.toArray(new Runnable[0]));
-        });
-        out.add(add);
-    }
-
-    /// The Page, Split and Source switch of a markup document.
-    private void modes(List<Component> out, final MarkupPane pane) {
-        char[] icons = {FontImage.MATERIAL_ARTICLE, FontImage.MATERIAL_VERTICAL_SPLIT, FontImage.MATERIAL_CODE};
-        String[] tips = {"Page", "Source and page side by side", "Source"};
-        final MarkupPane.Mode[] modes = MarkupPane.Mode.values();
-        for (int i = 0; i < modes.length; i++) {
-            final MarkupPane.Mode m = modes[i];
-            final Button b = Shell.tool(icons[i], tips[i], e -> {
-                pane.setMode(m);
-                refresh();
-            });
-            refreshers.add(() -> Shell.setOn(b, pane.getMode() == m));
-            out.add(b);
         }
     }
 

@@ -153,6 +153,20 @@ public final class EditorShell {
         top.add(BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
 
+        Component ribbon = tools.size() == 1 && tools.get(0) instanceof com.codenameone.office.commands.Ribbon
+                ? tools.get(0) : classicRibbon(tools);
+
+        Container status = new Container(new BorderLayout(), "StatusBar");
+        status.add(BorderLayout.WEST, statusLeft);
+        Label hint = new Label(kindHint(kind), "StatusText");
+        status.add(BorderLayout.EAST, hint);
+
+        form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
+        form.add(BorderLayout.CENTER, editor);
+        form.add(BorderLayout.SOUTH, status);
+    }
+
+    private static Container classicRibbon(List<Component> tools) {
         Container strip = new Container(BoxLayout.xCenter(), "ToolStrip");
         for (Component t : tools) {
             strip.add(t);
@@ -164,15 +178,7 @@ public final class EditorShell {
         ribbon.add(BorderLayout.CENTER, scroller);
         // an editor with a tool bar of its own gets no empty ribbon over it
         ribbon.setHidden(tools.isEmpty());
-
-        Container status = new Container(new BorderLayout(), "StatusBar");
-        status.add(BorderLayout.WEST, statusLeft);
-        Label hint = new Label(kindHint(kind), "StatusText");
-        status.add(BorderLayout.EAST, hint);
-
-        form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
-        form.add(BorderLayout.CENTER, editor);
-        form.add(BorderLayout.SOUTH, status);
+        return ribbon;
     }
 
     private static String tileUiid(PartKind kind) {
