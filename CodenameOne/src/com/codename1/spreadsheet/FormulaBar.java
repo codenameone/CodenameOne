@@ -53,7 +53,8 @@ import com.codename1.ui.table.GridColumn;
 /// The bar follows the grid's selection and the sheet's changes. Escape puts back what the
 /// cell holds; a formula that cannot be read is not written, and the bar says why. The name
 /// box is a `Label` with the UIID `FormulaBarName`, the `fx` before the editor one with
-/// `FormulaBarFx`, and the bar itself has the UIID `FormulaBar`.
+/// `FormulaBarFx`, the editor has `FormulaBarInput`, and the bar itself has the UIID
+/// `FormulaBar`.
 public class FormulaBar extends Container {
     private final Sheet sheet;
     private final DataGrid grid;
@@ -79,6 +80,7 @@ public class FormulaBar extends Container {
         editing = new FormulaEditing(sheet, grid, editor, "", new Enter(this, true), new Enter(this, false));
         editing.setOnlyWhileTyped(true);
         editor.bar = this;
+        editor.setUIID("FormulaBarInput");
         Container west = new Container(new BorderLayout());
         west.add(BorderLayout.CENTER, name);
         west.add(BorderLayout.EAST, new Label("fx", "FormulaBarFx"));

@@ -1300,6 +1300,16 @@ public class DataGrid extends ScrollSurface {
         setHeaderSize(frozenW, headerH);
     }
 
+    /// The column positions are mirrored when they are laid out, so a change of
+    /// direction lays them out again; without it they kept the old direction's
+    /// places until something else did.
+    @Override
+    public void setRTL(boolean rtl) {
+        super.setRTL(rtl);
+        dirty = true;
+        repaint();
+    }
+
     /// Right to left the grid is mirrored: the first column, and the frozen
     /// ones, are at the right, and it scrolls toward the left.
     @Override
@@ -1446,8 +1456,11 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected void paintCorner(Graphics g, int x, int y) {
         paintHeaders(g, x, y, 0, frozenCount);
-        if (gutterW > 0) {
-            GridLook.fill(g, GridLook.style("DataGridHeader"), gutterX(x), y, gutterW, headerH);
+        if (gutterW > 0 && headerH > 0) {
+            int gx = gutterX(x);
+            GridLook.fill(g, GridLook.style("DataGridHeader"), gx, y, gutterW, headerH);
+            g.setColor(lineColor(110));
+            g.drawLine(gx, y + headerH - 1, gx + gutterW, y + headerH - 1);
         }
         g.setColor(lineColor(150));
         int sep = isRTL() ? x : x + frozenW - 1;

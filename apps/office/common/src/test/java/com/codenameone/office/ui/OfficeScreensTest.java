@@ -287,7 +287,7 @@ public class OfficeScreensTest {
         });
         Thread.sleep(400);
         byte[][] png = new byte[1][];
-        CN.callSeriallyAndWait(() -> png[0] = Thumbnails.render(ed.getComponent()));
+        CN.callSeriallyAndWait(() -> png[0] = Thumbnails.render(ed));
         assertTrue(png[0].length > 0, "no thumbnail");
         int[][] px = new int[1][];
         int[] size = new int[2];
@@ -298,7 +298,7 @@ public class OfficeScreensTest {
             px[0] = img.getRGB();
         });
         assertEquals(Thumbnails.WIDTH, size[0]);
-        assertTrue(size[1] > 0 && size[1] <= Thumbnails.WIDTH * 25 / 40, "height " + size[1]);
+        assertEquals(Thumbnails.HEIGHT, size[1]);
         boolean varied = false;
         for (int p : px[0]) {
             if (far(p, px[0][0])) {

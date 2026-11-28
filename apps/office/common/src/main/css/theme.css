@@ -997,7 +997,7 @@ FormulaBarName {
     margin: 0 1.5mm 0 0;
 }
 
-CodeEditor {
+FormulaBarInput {
     background-color: #ffffff;
     border: 1px solid #e2e5ea;
     border-radius: 1mm;
@@ -1031,6 +1031,11 @@ DataGridHeader {
     padding: 0.8mm 1.5mm;
     margin: 0;
     text-align: center;
+}
+
+DataGridHeader.selected {
+    color: #4f5bd5;
+    background-color: #eceefd;
 }
 
 DataGridRow {
@@ -1603,7 +1608,7 @@ MarkupSource {
         border-radius: 1mm;
     }
 
-    CodeEditor {
+    FormulaBarInput {
         background-color: #171a20;
         border: 1px solid #2a2f38;
         border-radius: 1mm;
@@ -1621,6 +1626,11 @@ MarkupSource {
     DataGridHeader {
         color: #a0a7b4;
         background-color: #12151a;
+    }
+
+    DataGridHeader.selected {
+        color: #8b93ff;
+        background-color: #262a4a;
     }
 
     DataGridRow {

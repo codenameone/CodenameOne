@@ -431,7 +431,7 @@ public class OfficeApp extends Lifecycle {
                 }
                 byte[] content = editor.save();
                 file.setPartData(file.getRoot().getId(), content);
-                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor.getComponent());
+                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
                 if (thumb.length > 0) {
                     file.setThumbnail(thumb);
                 }
@@ -813,6 +813,10 @@ public class OfficeApp extends Lifecycle {
         live.setOnSaveCopy(() -> {
             try {
                 file.setPartData(file.getRoot().getId(), editor.save());
+                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
+                if (thumb.length > 0) {
+                    file.setThumbnail(thumb);
+                }
                 new LocalStorageProvider().save(null, file.getTitle() + " (copy)", file.toBytes());
                 Dialog.show("Saved", "A copy is in the files on this device", "OK", null);
             } catch (IOException ex) {

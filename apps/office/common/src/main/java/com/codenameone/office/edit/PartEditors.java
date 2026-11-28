@@ -170,6 +170,79 @@ public final class PartEditors {
     }
 
     /// The word processor.
+    /// A picture of a part's content alone, `width` by `height`, for the home
+    /// screen's file cards: the top of a document's first page, the first slide,
+    /// the drawing, or the top left of a sheet. Pages, slides and drawings are
+    /// painted from the model, so the picture is the same whatever the theme,
+    /// the inverted-editing setting or where the editor is scrolled; a sheet is
+    /// its grid as shown, which is all theme and never inverted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the part's editor
+    ///
+    /// - `width`: the picture's width in pixels
+    ///
+    /// - `height`: the picture's height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the picture, or null when there is nothing to draw yet
+    public static com.codename1.ui.Image thumbnail(PartEditor editor, int width, int height) {
+        com.codename1.ui.Image out = com.codename1.ui.Image.createImage(width, height, 0xffffffff);
+        com.codename1.ui.Graphics g = out.getGraphics();
+        g.setAntiAliased(true);
+        g.setAntiAliasedText(true);
+        if (editor instanceof DocEditor) {
+            com.codename1.wordprocessing.DocumentLayout layout = new com.codename1.wordprocessing.DocumentLayout(
+                    ((DocEditor) editor).getModel().getDocument(), new com.codename1.wordprocessing.ScreenMeasurer());
+            if (layout.getPageCount() == 0) {
+                return out;
+            }
+            com.codename1.wordprocessing.LayoutPage page = layout.getPage(0);
+            new com.codename1.wordprocessing.LayoutPainter(layout.getMeasurer())
+                    .paint(g, page.getItems(), 0, 0, width / page.getWidth());
+            return out;
+        }
+        if (editor instanceof DeckEditor) {
+            Presentation deck = ((DeckEditor) editor).getModel().getPresentation();
+            if (deck.getSlides().isEmpty()) {
+                return out;
+            }
+            // the slide fills the width; a wider slide than the card is centred on it
+            com.codename1.ui.Image slide = new com.codename1.presentation.SlideRenderer()
+                    .toImage(deck, deck.getSlides().get(0), width);
+            g.drawImage(slide, 0, (height - slide.getHeight()) / 2);
+            return out;
+        }
+        if (editor instanceof DrawingEditor) {
+            com.codename1.art.ArtDocument art = ((DrawingEditor) editor).getModel().getDocument();
+            if (art.getWidth() <= 0 || art.getHeight() <= 0) {
+                return out;
+            }
+            double scale = Math.min(width / art.getWidth(), height / art.getHeight());
+            com.codename1.ui.Image pic = com.codename1.art.ArtRenderer.toImage(art, scale);
+            g.drawImage(pic, (width - pic.getWidth()) / 2, (height - pic.getHeight()) / 2);
+            return out;
+        }
+        Component c = editor instanceof SheetEditor ? ((SheetEditor) editor).grid : editor.getComponent();
+        if (c.getWidth() <= 0 || c.getHeight() <= 0) {
+            return null;
+        }
+        com.codename1.ui.Image whole = c.toImage();
+        if (whole == null) {
+            return null;
+        }
+        // the top left at its shown size: scaling down is nearest neighbour and drops
+        // the one-pixel grid lines
+        int w = Math.min(Math.min(whole.getWidth(), width), whole.getHeight() * width / height);
+        int h = w * height / width;
+        if (w == width) {
+            return whole.subImage(0, 0, w, h, true);
+        }
+        return whole.subImage(0, 0, w, h, true).scaled(width, height);
+    }
+
     static final class DocEditor implements PartEditor {
         private final DocumentModel model;
         // a plain view, not a DocumentEditor: an embedded part is shown as its picture and

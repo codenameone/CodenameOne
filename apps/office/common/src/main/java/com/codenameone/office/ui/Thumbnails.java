@@ -22,48 +22,47 @@
  */
 package com.codenameone.office.ui;
 
-import com.codename1.ui.Component;
 import com.codename1.ui.Image;
 import com.codename1.ui.util.ImageIO;
+import com.codenameone.office.edit.PartEditor;
+import com.codenameone.office.edit.PartEditors;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
 /// The pictures the home screen's file cards show, taken from an editor when its
 /// file is saved.
 public final class Thumbnails {
-    /// The width of a thumbnail in pixels; its height follows the card, 40 by 25.
+    /// The width of a thumbnail in pixels.
     public static final int WIDTH = 480;
+
+    /// The height of a thumbnail in pixels: the card is 40 by 25.
+    public static final int HEIGHT = 300;
 
     private Thumbnails() {
     }
 
-    /// The top of a laid-out component as PNG, in the file card's shape: the
-    /// start of a document, not its middle, which is what the card's centred
-    /// fill would otherwise show.
+    /// A part's thumbnail as PNG, 480 by 300, the file card's shape.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the editor
+    /// - `editor`: the part's editor
     ///
     /// #### Returns
     ///
-    /// the PNG bytes; empty when the component has not been laid out or the
-    /// platform cannot encode PNG
-    public static byte[] render(Component c) {
+    /// the PNG bytes; empty when there is nothing to draw yet or the platform
+    /// cannot encode PNG
+    public static byte[] render(PartEditor editor) {
         ImageIO io = ImageIO.getImageIO();
-        if (c.getWidth() <= 0 || c.getHeight() <= 0 || io == null || !io.isFormatSupported(ImageIO.FORMAT_PNG)) {
+        if (io == null || !io.isFormatSupported(ImageIO.FORMAT_PNG)) {
             return new byte[0];
         }
-        Image whole = c.toImage();
-        if (whole == null) {
+        Image img = PartEditors.thumbnail(editor, WIDTH, HEIGHT);
+        if (img == null) {
             return new byte[0];
         }
-        int w = whole.getWidth();
-        int h = Math.min(whole.getHeight(), w * 25 / 40);
-        Image top = whole.subImage(0, 0, w, h, true).scaled(WIDTH, WIDTH * h / w);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
-            io.save(top, out, ImageIO.FORMAT_PNG, 1);
+            io.save(img, out, ImageIO.FORMAT_PNG, 1);
         } catch (IOException ex) {
             return new byte[0];
         }

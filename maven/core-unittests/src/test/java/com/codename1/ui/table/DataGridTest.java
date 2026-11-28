@@ -118,6 +118,52 @@ class DataGridTest extends UITestBase {
     }
 
     @FormTest
+    void rowNumbersTakeAGutterThatIsNoCell() {
+        DataGrid g = show(new DataGrid(people()));
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        int before = b[0];
+        g.setRowNumbersVisible(true);
+        g.refreshLayout();
+        assertTrue(g.isRowNumbersVisible());
+        g.getCellBounds(0, 0, b);
+        int gutter = b[0] - before;
+        assertTrue(gutter > 0, "the first column did not move past the gutter");
+        // a tap on a row's number selects no cell, and nothing throws
+        int[] cell = at(g, 1, 0);
+        tap(g, new int[]{before + gutter / 2, cell[1]});
+        assertEquals(1, g.getSelectedRow(), "a tap on a row's number selects the row");
+        Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        g.paintComponent(img.getGraphics(), true);
+    }
+
+    @FormTest
+    void rightToLeftTheRowNumbersAreAtTheRight() {
+        DataGrid g = show(new DataGrid(people()));
+        g.setRTL(true);
+        g.refreshLayout();
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        // the first column is against the right edge once the direction changes
+        assertEquals(g.getWidth(), b[0] + b[2]);
+        g.setRowNumbersVisible(true);
+        g.refreshLayout();
+        g.getCellBounds(0, 0, b);
+        assertTrue(g.getHeaderWidth() > 0);
+        assertEquals(g.getWidth() - g.getHeaderWidth(), g.getHeaderX());
+        assertEquals(g.getHeaderX(), b[0] + b[2], "the first column ends where the gutter begins");
+    }
+
+    @FormTest
+    void aHeaderAlignmentOverridesTheValues() {
+        GridColumn c = new GridColumn(2, "Score");
+        assertEquals(-1, c.getHeaderAlignment());
+        assertSame(c, c.setHeaderAlignment(Component.CENTER));
+        assertEquals(Component.CENTER, c.getHeaderAlignment());
+        assertEquals(Component.RIGHT, c.resolveAlignment(Integer.valueOf(3)));
+    }
+
+    @FormTest
     void tappingAHeaderSortsAscendingThenDescendingThenNot() {
         DataGrid g = show(new DataGrid(people()));
         tap(g, header(g, 0));
