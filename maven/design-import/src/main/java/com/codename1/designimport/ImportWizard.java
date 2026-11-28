@@ -108,7 +108,7 @@ public final class ImportWizard {
     private final Label status = new Label("", "WorkbenchStatus");
     private final Button back = new Button("Back", "WorkbenchButton");
     private final Button next = new Button("Next", "WorkbenchPrimary");
-    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg)", 50, TextField.ANY);
+    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 50, TextField.ANY);
     private final TextField className = new TextField("", "Class name", 24, TextField.ANY);
     private final TextField packageName = new TextField("", "Package", 24, TextField.ANY);
     private final TextField outDir = new TextField("", "Directory to write into", 50, TextField.ANY);
@@ -215,7 +215,8 @@ public final class ImportWizard {
 
     static boolean isDesign(String name) {
         String n = Text.lower(name);
-        return n.endsWith(".fig") || n.endsWith(".sketch") || n.endsWith(".psd") || n.endsWith(".svg");
+        return n.endsWith(".fig") || n.endsWith(".sketch") || n.endsWith(".psd") || n.endsWith(".svg")
+                || HtmlPrototypeReader.handles(name);
     }
 
     void forward() {
@@ -328,8 +329,8 @@ public final class ImportWizard {
 
     private Component designPage() {
         EmptyState empty = new EmptyState(FontImage.MATERIAL_UPLOAD_FILE, "Choose a design",
-                "A Figma (.fig), Sketch (.sketch), Photoshop (.psd) or SVG file. It is read here; nothing is"
-                        + " uploaded anywhere.");
+                "A Figma (.fig), Sketch (.sketch), Photoshop (.psd) or SVG file, or a React/HTML prototype (.html)."
+                        + " It is read here; nothing is uploaded anywhere.");
         if (chooser != null) {
             empty.setAction("Browse...", e -> {
                 String f = chooser.choose(path.getText());
@@ -359,7 +360,7 @@ public final class ImportWizard {
             return false;
         }
         if (!isDesign(file)) {
-            status.setText("That is not a .fig, .sketch, .psd or .svg file.");
+            status.setText("That is not a .fig, .sketch, .psd, .svg or .html file.");
             return false;
         }
         if (file.equals(openedPath) && service.getSession() != null) {

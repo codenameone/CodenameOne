@@ -70,6 +70,29 @@ The tool isn't part of the build plugin. The first import downloads it, as
 `com.codenameone:codenameone-design-import` at the plugin's version, and later imports read it from the
 local repository. An import takes a second or two.
 
+=== Importing a React or HTML prototype
+
+Tools that generate prototypes as code, such as Claude Design, v0 and Lovable, usually produce one
+`.html` file that loads React and Babel from a CDN, sometimes with `.jsx` files beside an `index.html`.
+Open the `.html` file, the folder holding `index.html`, or one of the `.jsx` files beside it, the same
+way you open a design file.
+
+The tool doesn't parse the code. It runs the prototype in headless Chrome and reads what the page
+rendered, so it works however the prototype is packaged. That has two requirements:
+
+* Google Chrome, Chromium or Microsoft Edge must be installed. If the tool can't find it, set the
+  `designimport.chrome` system property or the `CHROME_PATH` environment variable to the browser's
+  executable.
+* The machine needs a network connection when the prototype loads its scripts from a CDN. When a
+  script can't be reached the page renders nothing, and the import stops with an error naming the
+  script, rather than importing an empty screen.
+
+The page renders twice, at a phone width of 390 and a desktop width of 1440, and each render becomes
+one frame as tall as the page, named `Phone` and `Desktop`. A tall page becomes a scrolling form. Flex
+and grid containers keep their direction, gap and padding, and elements with fixed or sticky positioning
+are marked as such, so the layout follows the prototype's own CSS rather than a guess from positions.
+Images the page loads from the web aren't fetched; local images and inline SVG are imported.
+
 === The workbench
 
 The workbench shows the design and the form it became side by side, each scaled to fit its

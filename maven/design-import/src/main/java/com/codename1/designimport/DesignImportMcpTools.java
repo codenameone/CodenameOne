@@ -54,7 +54,7 @@ public final class DesignImportMcpTools {
         String obj = "{\"type\":\"object\",\"properties\":{";
         String variant = "\"variant\":{\"type\":\"string\",\"enum\":[\"phone\",\"tablet\",\"desktop\"]}";
         if ("open".equals(op)) {
-            return obj + "\"path\":{\"type\":\"string\",\"description\":\"Absolute path of a .psd, .sketch, .fig, .svg or .cn1art file\"},"
+            return obj + "\"path\":{\"type\":\"string\",\"description\":\"Absolute path of a .psd, .sketch, .fig, .svg or .cn1art file, or of a React/HTML prototype (.html, a folder with index.html, or a .jsx beside one; needs Chrome)\"},"
                     + "\"base64\":{\"type\":\"string\"},\"name\":{\"type\":\"string\"},\"options\":{\"type\":\"object\"}}}";
         }
         if ("options".equals(op)) {

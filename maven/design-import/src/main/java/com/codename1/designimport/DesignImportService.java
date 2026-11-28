@@ -102,9 +102,15 @@ public final class DesignImportService {
     private Map<String, Object> open(Map<String, Object> a) throws IOException {
         String path = str(a, "path");
         String data = str(a, "base64");
-        byte[] bytes;
+        byte[] bytes = null;
         String name;
-        if (data != null) {
+        ArtDocument doc = null;
+        if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
+            // A prototype is a program, not a file format: it is run in Chrome, not parsed.
+            doc = HtmlPrototypeReader.read(path);
+            int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+            name = path.substring(slash + 1);
+        } else if (data != null) {
             bytes = Base64.decode(data.getBytes("UTF-8"));
             name = str(a, "name") == null ? "design" : str(a, "name");
         } else if (path != null) {
@@ -114,7 +120,9 @@ public final class DesignImportService {
         } else {
             return error("open needs path or base64.");
         }
-        ArtDocument doc = ArtFormats.read(bytes);
+        if (doc == null) {
+            doc = ArtFormats.read(bytes);
+        }
         session = new ImportSession(doc, name);
         if (a.get("options") instanceof Map) {
             session.applyOptions(cast(a.get("options")));

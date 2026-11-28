@@ -60,7 +60,7 @@ public final class Workbench {
     private final Form form;
     private final Container root = new Container(new BorderLayout(), "Workbench");
     private Container top;
-    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg)", 40, TextField.ANY);
+    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 40, TextField.ANY);
     private final Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
     private final FitView design = new FitView();
