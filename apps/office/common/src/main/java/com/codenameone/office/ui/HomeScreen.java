@@ -1,0 +1,324 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.ui;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.EncodedImage;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.storage.FileEntry;
+import java.util.ArrayList;
+import java.util.List;
+
+/// The home screen: places on the left, new files and recent files on the right.
+public final class HomeScreen {
+    /// What the home screen asks of the application.
+    public interface Host {
+        /// Starts a new file.
+        ///
+        /// #### Parameters
+        ///
+        /// - `kind`: what to make
+        void create(PartKind kind);
+
+        /// Opens a listed file.
+        ///
+        /// #### Parameters
+        ///
+        /// - `entry`: the file
+        void open(FileEntry entry);
+
+        /// Switches to another place.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: `local`, `server`, `google` or `microsoft`
+        void useStorage(String key);
+
+        /// Opens or imports a file from the device: an Office file, or a Word, Excel,
+        /// PowerPoint, OpenDocument, Keynote, text or graphics file.
+        void openFile();
+    }
+
+    /// One place in the sidebar.
+    public static final class Place {
+        final String key;
+        final String label;
+        final char icon;
+
+        /// A place.
+        ///
+        /// #### Parameters
+        ///
+        /// - `key`: what `Host.useStorage` receives
+        ///
+        /// - `label`: the name shown
+        ///
+        /// - `icon`: a material icon
+        public Place(String key, String label, char icon) {
+            this.key = key;
+            this.label = label;
+            this.icon = icon;
+        }
+    }
+
+    private HomeScreen() {
+    }
+
+    /// Fills a form with the home screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: a form with a border layout
+    ///
+    /// - `host`: the application
+    ///
+    /// - `places`: the places to offer, in order
+    ///
+    /// - `current`: the key of the place being shown
+    ///
+    /// - `placeName`: its name
+    ///
+    /// - `files`: its files, newest first, or null when they could not be listed
+    ///
+    /// - `error`: why they could not be listed, or null
+    public static void build(Form f, final Host host, List<Place> places, String current, String placeName,
+            List<FileEntry> files, String error) {
+        f.setUIID("Form");
+        f.getContentPane().setUIID("ContentPane");
+        f.add(BorderLayout.WEST, sidebar(host, places, current));
+
+        Container main = new Container(BoxLayout.y(), "HomeMain");
+        main.setScrollableY(true);
+        final TextField search = new TextField("", "Search files", 30, TextField.ANY);
+        search.setUIID("SearchInput");
+        Label glass = new Label("", "SearchIcon");
+        FontImage.setMaterialIcon(glass, FontImage.MATERIAL_SEARCH, 3.6f);
+        Container pill = new Container(new BorderLayout(), "SearchField");
+        pill.add(BorderLayout.WEST, glass);
+        pill.add(BorderLayout.CENTER, search);
+        pill.setPreferredW(Shell.mm(110));
+        Container top = new Container(new BorderLayout(), "HomeTop");
+        top.add(BorderLayout.WEST, pill);
+        main.add(top);
+
+        main.add(Shell.label(placeName, "PageHeading"));
+        main.add(Shell.label("Start something new, or pick up where you left off.", "PageSubheading"));
+
+        main.add(Shell.label("Start new", "SectionHeading"));
+        Container templates = new Container(new com.codename1.ui.layouts.GridLayout(1, PartKind.values().length));
+        for (final PartKind k : PartKind.values()) {
+            templates.add(templateCard(k, () -> host.create(k)));
+        }
+        main.add(templates);
+
+        main.add(Shell.label("Recent", "SectionHeading"));
+        final Container recent = new Container(new FlowLayout());
+        final List<Component> cards = new ArrayList<Component>();
+        final List<String> titles = new ArrayList<String>();
+        if (files == null) {
+            recent.add(empty("Cannot list files", error == null ? "" : error, null));
+        } else if (files.isEmpty()) {
+            Button open = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "SectionAction",
+                    ev -> host.openFile());
+            recent.add(empty("No files here yet",
+                    "Start one above, or open a Word, Excel, PowerPoint or OpenDocument file you have.",
+                    FlowLayout.encloseCenter(open)));
+        } else {
+            long now = System.currentTimeMillis();
+            for (final FileEntry fe : files) {
+                Component card = fileCard(fe, now, () -> host.open(fe));
+                cards.add(card);
+                titles.add(fe.getTitle() == null ? "" : fe.getTitle());
+                recent.add(card);
+            }
+        }
+        main.add(recent);
+        search.addDataChangedListener((type, index) -> {
+            String q = search.getText().trim();
+            for (int i = 0; i < cards.size(); i++) {
+                boolean show = q.length() == 0 || containsIgnoreCase(titles.get(i), q);
+                cards.get(i).setHidden(!show);
+                cards.get(i).setVisible(show);
+            }
+            recent.revalidate();
+        });
+        f.add(BorderLayout.CENTER, main);
+    }
+
+    // equalsIgnoreCase at each offset: locale independent, unlike toLowerCase
+    static boolean containsIgnoreCase(String text, String part) {
+        int n = part.length();
+        for (int i = 0; i + n <= text.length(); i++) {
+            if (text.regionMatches(true, i, part, 0, n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Container sidebar(final Host host, List<Place> places, String current) {
+        Container side = new Container(new BorderLayout(), "Sidebar");
+        Container topPart = new Container(BoxLayout.y());
+        Label mark = new Label("", "BrandMark");
+        FontImage.setMaterialIcon(mark, FontImage.MATERIAL_AUTO_AWESOME_MOSAIC, 3.6f);
+        topPart.add(Shell.line(mark, Shell.label("Office", "Brand")));
+        Button openFile = Shell.button("Open a file", FontImage.MATERIAL_FOLDER_OPEN, "NewButton",
+                e -> host.openFile());
+        openFile.setTooltip("Open or import a Word, Excel, PowerPoint or other file");
+        topPart.add(openFile);
+        topPart.add(Shell.label("Places", "NavHeading"));
+        for (final Place p : places) {
+            String uiid = p.key.equals(current) ? "NavItemSelected" : "NavItem";
+            Button b = Shell.button(p.label, p.icon, uiid, e -> host.useStorage(p.key));
+            topPart.add(b);
+        }
+        side.add(BorderLayout.NORTH, topPart);
+
+        Container bottom = new Container(BoxLayout.y());
+        final Button mode = Shell.button(modeLabel(), modeIcon(), "NavItem", null);
+        mode.addActionListener(e -> {
+            int next = (Appearance.getMode() + 1) % 3;
+            Appearance.setMode(next);
+            mode.setText(modeLabel());
+            FontImage.setMaterialIcon(mode, modeIcon(), 3.6f);
+        });
+        bottom.add(mode);
+        side.add(BorderLayout.SOUTH, bottom);
+        side.setPreferredW(Shell.mm(44));
+        return side;
+    }
+
+    private static String modeLabel() {
+        switch (Appearance.getMode()) {
+            case Appearance.LIGHT:
+                return "Light";
+            case Appearance.DARK:
+                return "Dark";
+            default:
+                return "Match system";
+        }
+    }
+
+    private static char modeIcon() {
+        switch (Appearance.getMode()) {
+            case Appearance.LIGHT:
+                return FontImage.MATERIAL_LIGHT_MODE;
+            case Appearance.DARK:
+                return FontImage.MATERIAL_DARK_MODE;
+            default:
+                return FontImage.MATERIAL_BRIGHTNESS_AUTO;
+        }
+    }
+
+    private static Component templateCard(PartKind k, final Runnable action) {
+        // an empty, visible lead: the whole card is the button, and screen readers and
+        // automation find it under the card's name
+        Button lead = new Button();
+        lead.setUIID("Container");
+        lead.setAccessibilityText("New " + k.getLabel());
+        lead.addActionListener(e -> action.run());
+        Container card = new Container(BoxLayout.y(), "TemplateCard");
+        card.add(new KindArt(k, 30, 19));
+        card.add(Shell.label(k.getLabel(), "CardTitle"));
+        card.add(Shell.label(hint(k), "CardMeta"));
+        card.add(lead);
+        card.setLeadComponent(lead);
+        return card;
+    }
+
+    private static String hint(PartKind k) {
+        switch (k) {
+            case SHEET:
+                return "Numbers and charts";
+            case DECK:
+                return "Slides to present";
+            case DRAWING:
+                return "Shapes, diagrams";
+            default:
+                return "Reports and notes";
+        }
+    }
+
+    private static Component fileCard(FileEntry fe, long now, final Runnable action) {
+        Button lead = new Button();
+        lead.setUIID("Container");
+        lead.setAccessibilityText(fe.getTitle());
+        lead.addActionListener(e -> action.run());
+        Container card = new Container(BoxLayout.y(), "FileCard");
+        PartKind kind = fe.getKind() == null ? PartKind.DOCUMENT : fe.getKind();
+        Component picture = null;
+        if (fe.getThumbnail() != null) {
+            try {
+                EncodedImage img = EncodedImage.create(fe.getThumbnail());
+                int w = Shell.mm(40);
+                int h = Shell.mm(25);
+                Label l = new Label(img.fill(w, h), "Container");
+                picture = l;
+            } catch (RuntimeException badImage) {
+                picture = null;
+            }
+        }
+        if (picture == null) {
+            picture = new KindArt(kind, 40, 25);
+        }
+        card.add(picture);
+        Container info = new Container(new BorderLayout(), "FileCardInfo");
+        Label icon = new Label("", "CardMeta");
+        FontImage.setMaterialIcon(icon, kind.getIcon(), 3.4f);
+        icon.getAllStyles().setFgColor(KindArt.colorOf(kind));
+        Container text = BoxLayout.encloseY(Shell.label(fe.getTitle(), "CardTitle"),
+                Shell.label(Shell.ago(fe.getModified(), now), "CardMeta"));
+        info.add(BorderLayout.WEST, icon);
+        info.add(BorderLayout.CENTER, text);
+        card.add(info);
+        card.add(lead);
+        card.setLeadComponent(lead);
+        card.setPreferredW(Shell.mm(40) + 2);
+        return card;
+    }
+
+    private static Container empty(String title, String body, Component action) {
+        Container c = new Container(BoxLayout.y(), "EmptyState");
+        c.add(Shell.label(title, "EmptyTitle"));
+        Label b = Shell.label(body, "CardMeta");
+        b.getAllStyles().setAlignment(Component.CENTER);
+        c.add(b);
+        if (action != null) {
+            c.add(action);
+        }
+        Container wrap = new Container(new LayeredLayout());
+        wrap.add(c);
+        wrap.setPreferredW(Shell.mm(150));
+        return wrap;
+    }
+}

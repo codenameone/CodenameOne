@@ -1,0 +1,190 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.ui;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Form;
+import com.codename1.ui.Label;
+import com.codename1.ui.TextField;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codenameone.office.model.PartKind;
+import java.util.List;
+
+/// The frame around an editor: a top bar with the file's kind, title and save state, the
+/// people editing, the assistant and Share; a row of tools; and a status bar.
+public final class EditorShell {
+    /// What the shell's own controls do.
+    public interface Host {
+        /// Back to the file list.
+        void home();
+
+        /// The title was edited.
+        ///
+        /// #### Parameters
+        ///
+        /// - `title`: the new title
+        void rename(String title);
+
+        /// Opens the assistant.
+        void assistant();
+
+        /// Shares the file for live editing.
+        void share();
+    }
+
+    private final Container liveSlot = new Container(BoxLayout.xCenter());
+    private final Label saveStatus = new Label("", "SaveStatus");
+    private final Label statusLeft = new Label("", "StatusText");
+    private final TextField title;
+
+    /// Builds the frame on a form whose center is the editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form, in a border layout
+    /// - `kind`: the file's kind
+    /// - `fileTitle`: its title
+    /// - `editor`: the editor
+    /// - `tools`: the tools, left to right
+    /// - `host`: what the controls do
+    public EditorShell(Form form, PartKind kind, String fileTitle, Component editor, List<Component> tools,
+            final Host host) {
+        form.getContentPane().setUIID("ContentPane");
+        Button tile = new Button("", tileUiid(kind));
+        FontImage.setMaterialIcon(tile, kind.getIcon(), 4.2f);
+        tile.setTooltip("All files");
+        tile.setAccessibilityText("All files");
+        tile.addActionListener(e -> host.home());
+        title = new TextField(fileTitle);
+        title.setUIID("DocTitle");
+        title.setColumns(Math.max(12, Math.min(40, fileTitle.length() + 2)));
+        title.addActionListener(e -> {
+            String t = title.getText().trim();
+            if (t.length() > 0) {
+                host.rename(t);
+            }
+        });
+        Container titleBlock = BoxLayout.encloseY(title, saveStatus);
+        Container west = BoxLayout.encloseXCenter(tile, titleBlock);
+        Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
+        ai.setTooltip("Assistant");
+        ai.setFocusable(false);
+        Button share = Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
+        share.setFocusable(false);
+        Container east = BoxLayout.encloseXCenter(liveSlot, ai, share);
+        Container top = new Container(new BorderLayout(), "TopBar");
+        top.add(BorderLayout.WEST, west);
+        top.add(BorderLayout.EAST, east);
+
+        Container strip = new Container(BoxLayout.xCenter(), "ToolStrip");
+        for (Component t : tools) {
+            strip.add(t);
+        }
+        Container ribbon = new Container(new BorderLayout(), "Ribbon");
+        Container scroller = new Container(BoxLayout.x());
+        scroller.setScrollableX(true);
+        scroller.add(strip);
+        ribbon.add(BorderLayout.CENTER, scroller);
+
+        Container status = new Container(new BorderLayout(), "StatusBar");
+        status.add(BorderLayout.WEST, statusLeft);
+        Label hint = new Label(kindHint(kind), "StatusText");
+        status.add(BorderLayout.EAST, hint);
+
+        form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
+        form.add(BorderLayout.CENTER, editor);
+        form.add(BorderLayout.SOUTH, status);
+    }
+
+    private static String tileUiid(PartKind kind) {
+        switch (kind) {
+            case SHEET:
+                return "KindTileSheet";
+            case DECK:
+                return "KindTileDeck";
+            case DRAWING:
+                return "KindTileDrawing";
+            default:
+                return "KindTile";
+        }
+    }
+
+    private static String kindHint(PartKind kind) {
+        switch (kind) {
+            case SHEET:
+                return "Type = to start a formula";
+            case DECK:
+                return "Double-click text to edit it";
+            case DRAWING:
+                return "Pick a tool on the left to draw";
+            default:
+                return "Select text to format it";
+        }
+    }
+
+    /// Where the people editing and the connection state go.
+    ///
+    /// #### Returns
+    ///
+    /// the slot
+    public Container getLiveSlot() {
+        return liveSlot;
+    }
+
+    /// Shows whether the file is saved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the state
+    public void setSaveStatus(String text) {
+        if (!text.equals(saveStatus.getText())) {
+            saveStatus.setText(text);
+            saveStatus.getParent().revalidateLater();
+        }
+    }
+
+    /// Shows the content's status: pages and words, the slide, the cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the status
+    public void setStatus(String text) {
+        if (!text.equals(statusLeft.getText())) {
+            statusLeft.setText(text);
+            statusLeft.getParent().revalidateLater();
+        }
+    }
+
+    /// The title as edited.
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public String getTitle() {
+        return title.getText().trim();
+    }
+}

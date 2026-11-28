@@ -27,13 +27,16 @@ import com.codename1.ui.CN;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
+import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
-import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.components.MultiButton;
+import com.codename1.wordprocessing.DocumentView;
+import com.codenameone.office.edit.DocFormat;
 import com.codenameone.office.edit.Embeds;
+import com.codenameone.office.edit.Imports;
+import com.codenameone.office.edit.ToolStrips;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.edit.PartEditors;
 import com.codenameone.office.model.OfficeFile;
@@ -53,9 +56,13 @@ import com.codenameone.office.storage.LocalStorageProvider;
 import com.codenameone.office.storage.StorageProvider;
 import com.codenameone.office.sync.CollabSession;
 import com.codenameone.office.sync.OpLog;
+import com.codenameone.office.ui.AppMenus;
 import com.codenameone.office.ui.Appearance;
+import com.codenameone.office.ui.EditorShell;
+import com.codenameone.office.ui.HomeScreen;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /// Codename One Office: the file list and the editor shell.
@@ -69,6 +76,7 @@ public class OfficeApp extends Lifecycle {
 
     @Override
     public void runApp() {
+        fitWindow();
         storage = new LocalStorageProvider();
         Appearance.apply();
         // the same tools the assistant uses, offered to an agent on the desktop through
@@ -94,6 +102,24 @@ public class OfficeApp extends Lifecycle {
     }
 
     private static final String SERVER = "server";
+
+    // a desktop window big enough for a page and its tools; a window the person made
+    // bigger stays as it is, and devices have no window to size
+    private static void fitWindow() {
+        if (!CN.isDesktop()) {
+            return;
+        }
+        com.codename1.ui.geom.Dimension screen = CN.getDesktopSize();
+        com.codename1.ui.geom.Rectangle now = CN.getWindowBounds();
+        if (screen == null || now == null) {
+            return;
+        }
+        int w = screen.getWidth() * 78 / 100;
+        int h = screen.getHeight() * 86 / 100;
+        if (now.getWidth() < w || now.getHeight() < h) {
+            CN.setWindowSize(Math.max(w, now.getWidth()), Math.max(h, now.getHeight()));
+        }
+    }
 
     // host name, then the account: the server decides who may open what
     private void connectToServer() {
@@ -174,62 +200,298 @@ public class OfficeApp extends Lifecycle {
         }
     }
 
-    /// Shows the file list with a button per kind of new file.
+    /// Shows the file list.
     void showFiles() {
-        Form f = new Form("Office - " + storage.getName(), new BorderLayout());
-        Container list = new Container(BoxLayout.y());
-        list.setScrollableY(true);
-        Container create = new Container(BoxLayout.x());
-        for (final PartKind k : PartKind.values()) {
-            MultiButton b = new MultiButton("New " + k.getLabel());
-            FontImage.setMaterialIcon(b, k.getIcon());
-            b.addActionListener(e -> open(null, new OfficeFile(k, "Untitled " + k.getLabel())));
-            create.add(b);
-        }
-        f.add(BorderLayout.NORTH, create);
-        f.add(BorderLayout.CENTER, list);
-        f.getToolbar().addMaterialCommandToOverflowMenu("Light", FontImage.MATERIAL_LIGHT_MODE,
-                e -> Appearance.setMode(Appearance.LIGHT));
-        f.getToolbar().addMaterialCommandToOverflowMenu("Dark", FontImage.MATERIAL_DARK_MODE,
-                e -> Appearance.setMode(Appearance.DARK));
-        f.getToolbar().addMaterialCommandToOverflowMenu("Follow system", FontImage.MATERIAL_SETTINGS,
-                e -> Appearance.setMode(Appearance.SYSTEM));
-        f.getToolbar().addMaterialCommandToOverflowMenu("On this device", FontImage.MATERIAL_PHONE_ANDROID,
-                e -> useStorage("local"));
+        Form f = new Form("Office", new BorderLayout());
+        List<HomeScreen.Place> places = new ArrayList<HomeScreen.Place>();
+        places.add(new HomeScreen.Place("local", "This device", FontImage.MATERIAL_LAPTOP_MAC));
+        places.add(new HomeScreen.Place(SERVER, OfficeServer.isSignedIn() ? String.valueOf(OfficeServer.name())
+                : "Connect to server", FontImage.MATERIAL_DNS));
         if (CloudAccounts.google().isConfigured()) {
-            f.getToolbar().addMaterialCommandToOverflowMenu("Google Drive", FontImage.MATERIAL_CLOUD,
-                    e -> useStorage("google"));
+            places.add(new HomeScreen.Place("google", "Google Drive", FontImage.MATERIAL_CLOUD));
         }
         if (CloudAccounts.microsoft().isConfigured()) {
-            f.getToolbar().addMaterialCommandToOverflowMenu("OneDrive", FontImage.MATERIAL_CLOUD_QUEUE,
-                    e -> useStorage("microsoft"));
+            places.add(new HomeScreen.Place("microsoft", "OneDrive", FontImage.MATERIAL_CLOUD_QUEUE));
         }
-        f.getToolbar().addMaterialCommandToOverflowMenu("Connect to server...", FontImage.MATERIAL_DNS,
-                e -> connectToServer());
-        if (OfficeServer.isSignedIn()) {
-            f.getToolbar().addMaterialCommandToOverflowMenu(String.valueOf(OfficeServer.name()),
-                    FontImage.MATERIAL_CLOUD_DONE, e -> useStorage(SERVER));
-        }
+        List<FileEntry> files = null;
+        String error = null;
         try {
-            List<FileEntry> files = storage.list();
-            if (files.isEmpty()) {
-                list.add(new Label("No files yet"));
-            }
-            for (final FileEntry fe : files) {
-                MultiButton b = new MultiButton(fe.getTitle());
-                b.addActionListener(e -> {
-                    try {
-                        open(fe.getId(), OfficeFile.read(storage.load(fe.getId())));
-                    } catch (IOException ex) {
-                        Dialog.show("Cannot open", ex.getMessage(), "OK", null);
-                    }
-                });
-                list.add(b);
-            }
+            files = storage.list();
         } catch (IOException ex) {
-            list.add(new Label("Cannot list files: " + ex.getMessage()));
+            error = ex.getMessage();
         }
+        String key = storage instanceof LocalStorageProvider ? "local"
+                : com.codename1.io.Preferences.get("office.storage", "local");
+        HomeScreen.build(f, new HomeScreen.Host() {
+            @Override
+            public void create(PartKind kind) {
+                newFile(kind);
+            }
+
+            @Override
+            public void open(FileEntry fe) {
+                try {
+                    OfficeApp.this.open(fe.getId(), OfficeFile.read(storage.load(fe.getId())));
+                } catch (IOException ex) {
+                    Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+                }
+            }
+
+            @Override
+            public void useStorage(String k) {
+                OfficeApp.this.useStorage(k);
+            }
+
+            @Override
+            public void openFile() {
+                OfficeApp.this.openFile();
+            }
+        }, places, key, storage.getName(), files, error);
+        AppMenus m = new AppMenus();
+        appMenu(m, f);
+        fileMenu(m, null);
+        m.menu("Edit")
+                .system("Cut", Command.DESKTOP_ROLE_CUT, 'x', AppMenus.CMD, null)
+                .system("Copy", Command.DESKTOP_ROLE_COPY, 'c', AppMenus.CMD, null)
+                .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD, null);
+        viewMenu(m, null);
+        helpMenu(m);
+        m.install(f);
         f.show();
+    }
+
+    private void newFile(PartKind kind) {
+        open(null, new OfficeFile(kind, "Untitled " + kind.getLabel()));
+    }
+
+    /// Opens or imports a file from the device through the platform's Open dialog.
+    void openFile() {
+        com.codename1.io.filechooser.OpenFileRequest req = new com.codename1.io.filechooser.OpenFileRequest()
+                .title("Open");
+        for (com.codename1.io.filechooser.FileTypeFilter filter : Imports.openFilters()) {
+            req.addFilter(filter);
+        }
+        Display.getInstance().showOpenDialog(req, result -> {
+            if (result == null || result.isCancelled() || result.getPath() == null) {
+                return;
+            }
+            String path = result.getPath();
+            try {
+                byte[] data = readAll(path);
+                open(null, Imports.read(path, data));
+            } catch (IOException ex) {
+                Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            }
+        });
+    }
+
+    private static byte[] readAll(String path) throws IOException {
+        java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+        try {
+            return com.codename1.io.Util.readInputStream(in);
+        } finally {
+            in.close();
+        }
+    }
+
+    private void appMenu(AppMenus m, final Form f) {
+        m.menu("Office")
+                .system("About Office", Command.DESKTOP_ROLE_ABOUT, (char) 0, 0, () -> about())
+                .separator()
+                .item("Assistant Settings...", ',', AppMenus.CMD, () -> AiSetup.show(f))
+                .separator()
+                .system("Quit Office", Command.DESKTOP_ROLE_QUIT, 'q', AppMenus.CMD,
+                        () -> Display.getInstance().exitApplication());
+    }
+
+    private static void about() {
+        Dialog.show("Codename One Office", "Documents, spreadsheets, presentations and drawings, "
+                + "on every device, online or offline.", "OK", null);
+    }
+
+    // the File menu; `doc` is null on the file list
+    private void fileMenu(AppMenus m, final OpenDoc doc) {
+        m.menu("File").submenu("New");
+        for (final PartKind k : PartKind.values()) {
+            char key = k == PartKind.DOCUMENT ? 'n' : (char) 0;
+            m.item(k.getLabel(), key, AppMenus.CMD, () -> newFile(k));
+        }
+        m.end()
+                .item("Open...", 'o', AppMenus.CMD, this::openFile)
+                .separator();
+        if (doc != null) {
+            m.item("Save", 's', AppMenus.CMD, doc::save)
+                    .submenu("Download as");
+            for (final String[] fmt : Imports.exportFormats(doc.editor.getKind())) {
+                m.item(fmt[0] + " (." + fmt[1] + ")", () -> doc.export(fmt[1]));
+            }
+            m.end()
+                    .separator()
+                    .item("Share...", doc::share)
+                    .separator()
+                    .item("Close", 'w', AppMenus.CMD, doc::close);
+        } else {
+            m.item("Connect to Server...", this::connectToServer);
+        }
+    }
+
+    private void viewMenu(AppMenus m, final OpenDoc doc) {
+        m.menu("View")
+                .radio("appearance", "Light", () -> Appearance.getMode() == Appearance.LIGHT,
+                        () -> Appearance.setMode(Appearance.LIGHT))
+                .radio("appearance", "Dark", () -> Appearance.getMode() == Appearance.DARK,
+                        () -> Appearance.setMode(Appearance.DARK))
+                .radio("appearance", "Match System", () -> Appearance.getMode() == Appearance.SYSTEM,
+                        () -> Appearance.setMode(Appearance.SYSTEM));
+        if (doc != null) {
+            m.separator()
+                    .toggle("Dark Page While Dark", Appearance::isInvertEditing, () -> {
+                        Appearance.setInvertEditing(!Appearance.isInvertEditing());
+                        Appearance.decorate(doc.editor.getComponent());
+                    });
+            final DocumentView view = doc.documentView();
+            if (view != null) {
+                m.separator()
+                        .item("Zoom In", '=', AppMenus.CMD, () -> zoom(view, 1.1f))
+                        .item("Zoom Out", '-', AppMenus.CMD, () -> zoom(view, 1 / 1.1f))
+                        .item("Fit Width", '0', AppMenus.CMD, () -> view.setFitWidth(true));
+            }
+        }
+    }
+
+    private static void zoom(DocumentView view, float by) {
+        view.setFitWidth(false);
+        view.setZoom(Math.max(0.3f, Math.min(4f, view.getZoom() * by)));
+    }
+
+    private static void helpMenu(AppMenus m) {
+        m.menu("Help")
+                .item("Codename One Office Help", () -> Display.getInstance()
+                        .execute("https://www.codenameone.com/developer-guide/"))
+                .item("Report a Problem", () -> Display.getInstance()
+                        .execute("https://github.com/codenameone/CodenameOne/issues"));
+    }
+
+    /// An open file and what its menus and tools act on.
+    private final class OpenDoc {
+        final OfficeFile file;
+        final PartEditor editor;
+        final String[] fileId;
+        final CollabSession[] session = new CollabSession[1];
+        Form form;
+        EditorShell shell;
+        LiveEditing live;
+        RelayTransport relay;
+        boolean saved;
+
+        OpenDoc(String id, OfficeFile file, PartEditor editor) {
+            this.file = file;
+            this.editor = editor;
+            this.fileId = new String[]{id};
+            this.saved = id != null;
+        }
+
+        DocumentView documentView() {
+            return EditorTools.documentView(editor);
+        }
+
+        // in a collaborative file undo is per person: it reverts this replica's own last
+        // step through the operation log, never a collaborator's edit
+        void undo() {
+            if (session[0] != null) {
+                session[0].undo();
+            } else {
+                editor.undo();
+            }
+        }
+
+        void redo() {
+            if (session[0] != null) {
+                session[0].redo();
+            } else {
+                editor.redo();
+            }
+        }
+
+        void save() {
+            try {
+                String t = shell.getTitle();
+                if (t.length() > 0) {
+                    file.setTitle(t);
+                }
+                file.setPartData(file.getRoot().getId(), editor.save());
+                if (session[0] != null) {
+                    session[0].prepareSave();
+                }
+                fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+                // a live document's edits are safe only once the relay confirms them
+                // (RelayTransport's ack); saving the content does not reach the peers
+                if (session[0] != null && relay == null) {
+                    session[0].saved();
+                }
+                saved = true;
+                shell.setSaveStatus("Saved to " + storage.getName());
+            } catch (IOException ex) {
+                Dialog.show("Cannot save", ex.getMessage(), "OK", null);
+            }
+        }
+
+        void export(final String ext) {
+            final byte[] data;
+            try {
+                data = Imports.export(editor, ext);
+            } catch (IOException ex) {
+                Dialog.show("Cannot export", ex.getMessage(), "OK", null);
+                return;
+            }
+            com.codename1.io.filechooser.SaveFileRequest req = new com.codename1.io.filechooser.SaveFileRequest()
+                    .suggestedName(shell.getTitle() + "." + ext)
+                    .content((result, out) -> out.write(data));
+            req.title("Download as ." + ext);
+            req.addFilter(new com.codename1.io.filechooser.FileTypeFilter("." + ext).extensions(ext));
+            Display.getInstance().showSaveDialog(req, result -> {
+                if (result != null && result.getError() != null) {
+                    Dialog.show("Cannot export", String.valueOf(result.getError().getMessage()), "OK", null);
+                }
+            });
+        }
+
+        void share() {
+            if (live != null) {
+                Dialog.show("Share", "This file is on " + storage.getName()
+                        + " and everyone with access edits it live.", "OK", null);
+                return;
+            }
+            if (session[0] == null) {
+                session[0] = startSession(fileId[0], file, editor);
+            }
+            Dialog.show("Share", OfficeServer.isSignedIn()
+                    ? "Live editing is on. Save the file to " + OfficeServer.name()
+                    + " to share it with others."
+                    : "Live editing is on for this file. Connect to a server from the file list to share it "
+                    + "with others.", "OK", null);
+        }
+
+        void close() {
+            Runnable leave = () -> {
+                if (relay != null) {
+                    relay.stop();
+                }
+                if (session[0] != null) {
+                    session[0].close();
+                }
+                Embeds.bind(null);
+                current.set(null, null);
+                showFiles();
+            };
+            if (live != null) {
+                // blocked until the server has every edit, or the person chooses to
+                // leave them waiting on the device
+                live.leave(leave);
+            } else {
+                leave.run();
+            }
+        }
     }
 
     /// Opens a file's root part in its editor.
@@ -243,45 +505,55 @@ public class OfficeApp extends Lifecycle {
         }
         Embeds.bind(file);
         current.set(editor, file.getTitle());
-        final String[] fileId = {id};
+        final OpenDoc doc = new OpenDoc(id, file, editor);
         final Form f = new Form(file.getTitle(), new BorderLayout());
-        f.add(BorderLayout.CENTER, editor.getComponent());
+        doc.form = f;
+        final ToolStrips tools = new ToolStrips(editor);
+        java.util.List<com.codename1.ui.Component> strip = tools.build(doc::undo, doc::redo, k -> insert(editor, k));
+        doc.shell = new EditorShell(f, editor.getKind(), file.getTitle(), editor.getComponent(), strip,
+                new EditorShell.Host() {
+                    @Override
+                    public void home() {
+                        doc.close();
+                    }
+
+                    @Override
+                    public void rename(String title) {
+                        file.setTitle(title);
+                        f.setTitle(title);
+                        current.set(editor, title);
+                        doc.shell.setSaveStatus(doc.saved ? "Renamed, not saved" : "Not saved yet");
+                    }
+
+                    @Override
+                    public void assistant() {
+                        new AiPanel(OfficeApp.this.tools).show(f);
+                    }
+
+                    @Override
+                    public void share() {
+                        doc.share();
+                    }
+                });
+        doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
+        tools.setStatusChanged(() -> doc.shell.setStatus(tools.status()));
         Appearance.decorate(editor.getComponent());
-        final CollabSession[] session = new CollabSession[1];
-        final LiveEditing live = id != null && storage instanceof ServerStorageProvider
-                ? new LiveEditing(f, editor, session) : null;
-        final RelayTransport relay = live == null ? null : startRelay(id, file, editor, live);
-        if (relay == null && file.getCollabLog() != null) {
-            session[0] = startSession(id, file, editor);
+        DocumentView view = doc.documentView();
+        if (view != null) {
+            view.setHint("Start writing, or press " + (isMac() ? "Cmd" : "Ctrl") + "+O to open a file");
         }
-        // in a collaborative file undo is per person: it reverts this replica's own last
-        // step through the operation log, never a collaborator's edit
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_UNDO,
-                e -> {
-                    if (session[0] != null) {
-                        session[0].undo();
-                    } else {
-                        editor.undo();
-                    }
-                });
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_REDO,
-                e -> {
-                    if (session[0] != null) {
-                        session[0].redo();
-                    } else {
-                        editor.redo();
-                    }
-                });
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_AUTO_AWESOME,
-                e -> new AiPanel(tools).show(f));
-        final OfficeScripting scripting = new OfficeScripting(tools);
+        doc.live = id != null && storage instanceof ServerStorageProvider
+                ? new LiveEditing(f, doc.shell.getLiveSlot(), editor, doc.session) : null;
+        doc.relay = doc.live == null ? null : startRelay(id, file, editor, doc.live);
+        if (doc.relay == null && file.getCollabLog() != null) {
+            doc.session[0] = startSession(id, file, editor);
+        }
+        final OfficeScripting scripting = new OfficeScripting(OfficeApp.this.tools);
         final Runnable installFunctions = () -> {
             if (scripting.hasSheetFunctions()) {
                 EditorTools.installFunctions(editor, scripting.sheetFunctions());
             }
         };
-        f.getToolbar().addMaterialCommandToOverflowMenu("Scripts", FontImage.MATERIAL_CODE,
-                e -> ScriptConsole.show(f, file, editor, scripting, installFunctions));
         if (!file.getMacros().isEmpty()) {
             // a file's scripts run only when the person opening it says so: a file from
             // someone else is someone else's code
@@ -298,66 +570,124 @@ public class OfficeApp extends Lifecycle {
                 }
             });
         }
-        f.getToolbar().addMaterialCommandToOverflowMenu("Assistant settings", FontImage.MATERIAL_TUNE,
-                e -> AiSetup.show(f));
-        f.getToolbar().addMaterialCommandToOverflowMenu("Collaborate", FontImage.MATERIAL_GROUP, e -> {
-            if (session[0] == null && relay == null) {
-                session[0] = startSession(fileId[0], file, editor);
-            }
-        });
-        f.getToolbar().addMaterialCommandToRightBar("", FontImage.MATERIAL_SAVE, e -> {
-            try {
-                file.setPartData(file.getRoot().getId(), editor.save());
-                if (session[0] != null) {
-                    session[0].prepareSave();
-                }
-                fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
-                // a live document's edits are safe only once the relay confirms them
-                // (RelayTransport's ack); saving the content does not reach the peers
-                if (session[0] != null && relay == null) {
-                    session[0].saved();
-                }
-            } catch (IOException ex) {
-                Dialog.show("Cannot save", ex.getMessage(), "OK", null);
-            }
-        });
+
+        AppMenus m = new AppMenus();
+        appMenu(m, f);
+        fileMenu(m, doc);
+        m.menu("Edit")
+                .item("Undo", 'z', AppMenus.CMD, doc::undo)
+                .item("Redo", 'z', AppMenus.CMD | AppMenus.SHIFT, doc::redo)
+                .separator()
+                .system("Cut", Command.DESKTOP_ROLE_CUT, 'x', AppMenus.CMD,
+                        view == null ? null : view::cutSelection)
+                .system("Copy", Command.DESKTOP_ROLE_COPY, 'c', AppMenus.CMD,
+                        view == null ? null : view::copySelection)
+                .system("Paste", Command.DESKTOP_ROLE_PASTE, 'v', AppMenus.CMD,
+                        view == null ? null : view::pasteClipboard);
+        if (view != null) {
+            m.item("Select All", 'a', AppMenus.CMD, view::selectAll);
+        }
+        viewMenu(m, doc);
+        m.menu("Insert");
         for (final PartKind k : PartKind.values()) {
-            f.getToolbar().addMaterialCommandToOverflowMenu("Insert " + k.getLabel(), k.getIcon(), e -> {
-                if (!editor.embed(k)) {
-                    Dialog.show("Insert", "This editor cannot hold embedded parts", "OK", null);
-                }
+            m.item(k.getLabel(), () -> insert(editor, k));
+        }
+        if (view != null) {
+            final DocumentView v = view;
+            m.separator().item("Comment", 'm', AppMenus.CMD | AppMenus.ALT, () -> ToolStrips.comment(v));
+            formatMenu(m, v, tools);
+        }
+        final com.codename1.presentation.SlideView slides = EditorTools.slideView(editor);
+        if (slides != null) {
+            m.separator()
+                    .item("New Slide", 'm', AppMenus.CMD | AppMenus.SHIFT,
+                            () -> ToolStrips.addSlide(slides, slides.getModel()))
+                    .item("Text Box", slides::addTextBox);
+            m.menu("Slide")
+                    .item("Duplicate Slide", () -> {
+                        slides.getModel().duplicateSlide(slides.getSlideIndex());
+                        slides.setSlideIndex(slides.getSlideIndex() + 1);
+                    })
+                    .item("Delete Slide", () -> ToolStrips.deleteSlide(slides, slides.getModel()))
+                    .separator()
+                    .item("Present", '\n', AppMenus.CMD, () -> ToolStrips.present(slides.getModel()));
+        }
+        final com.codename1.ui.table.DataGrid grid = EditorTools.grid(editor);
+        if (grid != null) {
+            m.menu("Format").submenu("Number");
+            for (final String[] fmt : ToolStrips.NUMBER_FORMATS) {
+                m.item(fmt[0], () -> ToolStrips.format(grid, fmt[1]));
+            }
+            m.end();
+        }
+        m.menu("Tools")
+                .item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(OfficeApp.this.tools).show(f))
+                .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
+                .separator()
+                .item("Assistant Settings...", () -> AiSetup.show(f));
+        helpMenu(m);
+        m.install(f);
+        f.show();
+        tools.refresh();
+        // the page itself takes the keyboard, so the caret blinks where typing goes
+        final com.codename1.ui.Component focus = view != null ? view : editor.getComponent();
+        CN.callSerially(focus::requestFocus);
+    }
+
+    private void formatMenu(AppMenus m, final DocumentView v, final ToolStrips tools) {
+        m.menu("Format")
+                .item("Bold", 'b', AppMenus.CMD, () -> fmt(v, DocFormat.BOLD, tools))
+                .item("Italic", 'i', AppMenus.CMD, () -> fmt(v, DocFormat.ITALIC, tools))
+                .item("Underline", 'u', AppMenus.CMD, () -> fmt(v, DocFormat.UNDERLINE, tools))
+                .item("Strikethrough", 'x', AppMenus.CMD | AppMenus.SHIFT, () -> fmt(v, DocFormat.STRIKE, tools))
+                .separator()
+                .submenu("Paragraph Style");
+        for (int i = 0; i < DocFormat.STYLES.length; i++) {
+            final int n = i;
+            char key = i == 0 ? '0' : i >= 2 && i <= 4 ? (char) ('1' + i - 2) : (char) 0;
+            m.item(DocFormat.STYLE_LABELS[i], key, AppMenus.CMD | AppMenus.ALT, () -> {
+                DocFormat.setStyle(v, n);
+                tools.refresh();
             });
         }
-        f.getToolbar().addMaterialCommandToOverflowMenu("Inverted editing",
-                FontImage.MATERIAL_INVERT_COLORS, e -> {
-                    Appearance.setInvertEditing(!Appearance.isInvertEditing());
-                    Appearance.decorate(editor.getComponent());
+        m.end().submenu("Align");
+        String[] labels = {"Left", "Center", "Right", "Justify"};
+        String[] aligns = {com.codename1.wordprocessing.Paragraph.LEFT, com.codename1.wordprocessing.Paragraph.CENTER,
+            com.codename1.wordprocessing.Paragraph.RIGHT, com.codename1.wordprocessing.Paragraph.JUSTIFY};
+        char[] keys = {'l', 'e', 'r', 'j'};
+        for (int i = 0; i < labels.length; i++) {
+            final String a = aligns[i];
+            m.item(labels[i], keys[i], AppMenus.CMD | AppMenus.SHIFT, () -> {
+                DocFormat.setAlign(v, a);
+                tools.refresh();
+            });
+        }
+        m.end()
+                .separator()
+                .item("Bulleted List", '8', AppMenus.CMD | AppMenus.SHIFT, () -> {
+                    DocFormat.toggleList(v, com.codename1.wordprocessing.Paragraph.BULLET);
+                    tools.refresh();
+                })
+                .item("Numbered List", '7', AppMenus.CMD | AppMenus.SHIFT, () -> {
+                    DocFormat.toggleList(v, com.codename1.wordprocessing.Paragraph.NUMBERED);
+                    tools.refresh();
                 });
-        f.getToolbar().setBackCommand(new Command("Files") {
-            @Override
-            public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
-                Runnable leave = () -> {
-                    if (relay != null) {
-                        relay.stop();
-                    }
-                    if (session[0] != null) {
-                        session[0].close();
-                    }
-                    Embeds.bind(null);
-                    current.set(null, null);
-                    showFiles();
-                };
-                if (live != null) {
-                    // blocked until the server has every edit, or the person chooses to
-                    // leave them waiting on the device
-                    live.leave(leave);
-                } else {
-                    leave.run();
-                }
-            }
-        });
-        f.show();
-        CN.callSerially(() -> editor.getComponent().requestFocus());
+    }
+
+    private static void fmt(DocumentView v, int attr, ToolStrips tools) {
+        DocFormat.toggle(v, attr);
+        tools.refresh();
+    }
+
+    private static boolean isMac() {
+        return CN.getProperty("os.name", "").regionMatches(true, 0, "mac", 0, 3);
+    }
+
+    private static void insert(PartEditor editor, PartKind k) {
+        if (!editor.embed(k)) {
+            Dialog.show("Insert", k.getLabel() + " parts cannot be placed inside this kind of file yet.",
+                    "OK", null);
+        }
     }
 
     /// Starts collaboration on an open file, with an offline log keyed by its storage id.

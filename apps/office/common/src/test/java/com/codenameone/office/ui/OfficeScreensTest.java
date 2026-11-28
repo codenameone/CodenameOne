@@ -319,7 +319,9 @@ public class OfficeScreensTest {
         PartEditor editor = editor(file);
         Form f = form("Budget", editor);
         CollabSession[] session = new CollabSession[1];
-        LiveEditing live = new LiveEditing(f, editor, session);
+        com.codename1.ui.Container slot = new com.codename1.ui.Container();
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, slot);
+        LiveEditing live = new LiveEditing(f, slot, editor, session);
         CollabSession s = CollabSession.start(file, editor, "me", null);
         live.joined(s, "editor");
         Map<String, Object> peers = new HashMap<String, Object>();

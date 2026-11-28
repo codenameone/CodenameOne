@@ -46,12 +46,14 @@ import java.util.zip.ZipEntry;
 public final class OfficeFile {
     /// The manifest entry: one line per part, `id kind`, the root first.
     static final String MANIFEST = "manifest.txt";
+    static final String THUMBNAIL = "thumbnail.png";
     static final String ROOT = "root";
 
     private final Map<String, Part> parts = new LinkedHashMap<String, Part>();
     static final String COLLAB_LOG = "collab.log";
     private String title;
     private String collabLog;
+    private byte[] thumbnail;
     static final String MACROS = "macros/";
     private final Map<String, String> macros = new java.util.TreeMap<String, String>();
     private String idSuffix = "";
@@ -142,6 +144,25 @@ public final class OfficeFile {
     /// the log, or null
     public String getCollabLog() {
         return collabLog;
+    }
+
+    /// A picture of the first page, as PNG, which file lists show. It is
+    /// written when the file is saved and plays no part in the content.
+    ///
+    /// #### Returns
+    ///
+    /// the PNG bytes, or null
+    public byte[] getThumbnail() {
+        return thumbnail == null ? null : thumbnail.clone();
+    }
+
+    /// Stores the first-page picture.
+    ///
+    /// #### Parameters
+    ///
+    /// - `png`: PNG bytes, or null for none
+    public void setThumbnail(byte[] png) {
+        thumbnail = png == null ? null : png.clone();
     }
 
     /// Stores the collaboration log.
@@ -288,6 +309,11 @@ public final class OfficeFile {
             zip.write(m.getValue().getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
+        if (thumbnail != null) {
+            zip.putNextEntry(new ZipEntry(THUMBNAIL));
+            zip.write(thumbnail);
+            zip.closeEntry();
+        }
         if (collabLog != null) {
             zip.putNextEntry(new ZipEntry(COLLAB_LOG));
             zip.write(collabLog.getBytes(StandardCharsets.UTF_8));
@@ -412,6 +438,7 @@ public final class OfficeFile {
                 f.macros.put(n.substring(MACROS.length()), new String(e.getValue(), StandardCharsets.UTF_8));
             }
         }
+        f.thumbnail = entries.get(THUMBNAIL);
         byte[] log = entries.get(COLLAB_LOG);
         if (log != null) {
             f.collabLog = new String(log, StandardCharsets.UTF_8);

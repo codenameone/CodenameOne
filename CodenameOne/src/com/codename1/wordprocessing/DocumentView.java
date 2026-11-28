@@ -92,6 +92,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean editable = true;
     private TextPosition caret;
     private TextPosition anchor;
+    // what the next typed text gets when formatting was chosen with nothing selected
+    private RichText.StyleMapper pending;
+    private TextPosition pendingAt;
     private Object inputHandle;
     private boolean touchEdit;
     private final TouchSelection touchChrome = new TouchSelection(new TouchSelection.Host() {
@@ -351,6 +354,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         anchor = from;
         caret = to;
+        if (pending != null && (to == null || !to.equals(pendingAt))) {
+            pending = null;
+            pendingAt = null;
+        }
         caretOn = true;
         lastBlink = System.currentTimeMillis();
         pushInputState();
@@ -711,6 +718,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             if (sel != null) {
                 paintSelection(g, l, p, sel, left, top, scale);
             }
+            if (p == 0 && hint != null && isEmptyDocument()) {
+                paintHint(g, l, left, top, scale);
+            }
             if (caretRect != null && (int) caretRect[0] == p) {
                 g.setColor(CARET);
                 g.fillRect(left + Math.round(caretRect[1] * scale), top
@@ -719,6 +729,25 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         }
     }
+
+    private void paintHint(Graphics g, DocumentLayout l, int left, int top, float scale) {
+        float[] r = l.caretRect(new TextPosition(((Paragraph) model.getBlock(0)).id, 0));
+        if (r == null || r[0] != 0) {
+            return;
+        }
+        int lineH = Math.max(1, Math.round(r[3] * scale));
+        Font f = Font.isNativeFontSchemeSupported()
+                ? Font.createTrueTypeFont("native:MainRegular").derive(lineH * 0.78f, Font.STYLE_PLAIN)
+                : Font.getDefaultFont();
+        Font old = g.getFont();
+        g.setFont(f);
+        g.setColor(HINT);
+        g.drawString(hint, left + Math.round(r[1] * scale) + Math.max(2, lineH / 6),
+                top + Math.round(r[2] * scale) + (lineH - f.getHeight()) / 2);
+        g.setFont(old);
+    }
+
+    private static final int HINT = 0x9aa0aa;
 
     private void paintItem(Graphics g, LayoutItem it, int left, int top, float scale) {
         int x = left + Math.round(it.x * scale);
@@ -1106,7 +1135,51 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     protected void focusGained() {
         super.focusGained();
+        if (caret == null && editable) {
+            // focus that arrives from the keyboard or from code, not a tap, still needs a
+            // place to type: without one the view had focus, no caret and ignored keys
+            for (int i = 0; i < model.size(); i++) {
+                Block b = model.getBlock(i);
+                if (b instanceof Paragraph) {
+                    setCaret(new TextPosition(((Paragraph) b).id, 0));
+                    break;
+                }
+            }
+        }
+        if (editable) {
+            startInput();
+        }
         requestAnimation();
+    }
+
+    /// Text shown in the first paragraph while the document is empty, as a text field
+    /// shows its hint; null shows nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the hint
+    public void setHint(String value) {
+        hint = value;
+        repaint();
+    }
+
+    /// The hint shown in an empty document.
+    ///
+    /// #### Returns
+    ///
+    /// the hint or null
+    public String getHint() {
+        return hint;
+    }
+
+    private String hint;
+
+    private boolean isEmptyDocument() {
+        if (model.size() != 1) {
+            return false;
+        }
+        Block b = model.getBlock(0);
+        return b instanceof Paragraph && ((Paragraph) b).text.length() == 0;
     }
 
     @Override
@@ -1324,9 +1397,158 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             nl = text.indexOf('\n');
         }
         if (text.length() > 0) {
-            at = model.insertText(at, text, null);
+            at = model.insertText(at, text, pendingStyle(at));
         }
         setCaret(at);
+    }
+
+    private TextStyle pendingStyle(TextPosition at) {
+        if (pending == null || pendingAt == null || !pendingAt.paragraphId.equals(at.paragraphId)) {
+            return null;
+        }
+        Paragraph p = model.findParagraph(at.paragraphId);
+        return p == null ? null : pending.map(DocumentModel.typingStyle(p, at.offset));
+    }
+
+    /// The style text typed at the caret would get, with any formatting chosen since the
+    /// caret last moved. A toolbar shows it as the state of its bold, italic and font
+    /// controls.
+    ///
+    /// #### Returns
+    ///
+    /// the style, or null without a caret
+    public TextStyle getStyleAtCaret() {
+        if (caret == null) {
+            return null;
+        }
+        Paragraph p = model.findParagraph(caret.paragraphId);
+        if (p == null) {
+            return null;
+        }
+        TextStyle s = pendingStyle(caret);
+        return s != null ? s : DocumentModel.typingStyle(p, caret.offset);
+    }
+
+    /// The paragraph holding the caret.
+    ///
+    /// #### Returns
+    ///
+    /// the paragraph, or null
+    public Paragraph getParagraphAtCaret() {
+        return caret == null ? null : model.findParagraph(caret.paragraphId);
+    }
+
+    /// Changes the style of the selected text, across every paragraph it spans, as one
+    /// undo step. With nothing selected the change applies to what is typed next at the
+    /// caret, the way a word processor's bold button works before typing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mapper`: computes each run's new style
+    public void formatSelection(final RichText.StyleMapper mapper) {
+        if (!editable || caret == null) {
+            return;
+        }
+        TextPosition[] sel = getSelection();
+        if (sel == null) {
+            final RichText.StyleMapper before = pending != null && caret.equals(pendingAt) ? pending : null;
+            pending = before == null ? mapper : new RichText.StyleMapper() {
+                @Override
+                public TextStyle map(TextStyle style) {
+                    return mapper.map(before.map(style));
+                }
+            };
+            pendingAt = caret;
+            caretListeners.fireActionEvent(new ActionEvent(this));
+            return;
+        }
+        List<Paragraph> ps = selectedParagraphs(sel);
+        model.beginGroup();
+        try {
+            for (Paragraph p : ps) {
+                int from = p.id.equals(sel[0].paragraphId) ? sel[0].offset : 0;
+                int to = p.id.equals(sel[1].paragraphId) ? sel[1].offset : p.text.length();
+                if (to > from) {
+                    model.restyle(new TextPosition(p.id, from), new TextPosition(p.id, to), mapper);
+                }
+            }
+        } finally {
+            model.endGroup();
+        }
+        caretListeners.fireActionEvent(new ActionEvent(this));
+        repaint();
+    }
+
+    /// Changes every paragraph the selection touches, or the caret's paragraph, as one
+    /// undo step: a style such as `Heading1`, an alignment or a list.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mapper`: computes each paragraph's replacement, keeping its id
+    public void formatParagraphs(ParagraphMapper mapper) {
+        if (!editable || caret == null) {
+            return;
+        }
+        TextPosition[] sel = getSelection();
+        if (sel == null) {
+            sel = new TextPosition[] {caret, caret};
+        }
+        List<Paragraph> ps = selectedParagraphs(sel);
+        model.beginGroup();
+        try {
+            for (Paragraph p : ps) {
+                Paragraph q = mapper.map(p);
+                if (q != null && !q.equals(p)) {
+                    model.replaceParagraph(q.withId(p.id));
+                }
+            }
+        } finally {
+            model.endGroup();
+        }
+        caretListeners.fireActionEvent(new ActionEvent(this));
+        repaint();
+    }
+
+    /// Computes a paragraph's replacement for `formatParagraphs`.
+    public interface ParagraphMapper {
+        /// Maps one paragraph.
+        ///
+        /// #### Parameters
+        ///
+        /// - `p`: the paragraph as it is
+        ///
+        /// #### Returns
+        ///
+        /// the paragraph it becomes
+        Paragraph map(Paragraph p);
+    }
+
+    // the paragraphs from one end to the other: both in one paragraph, or both at the
+    // top level of the document, where the blocks between are walked in order
+    private List<Paragraph> selectedParagraphs(TextPosition[] sel) {
+        List<Paragraph> out = new ArrayList<Paragraph>();
+        Paragraph first = model.findParagraph(sel[0].paragraphId);
+        if (first == null) {
+            return out;
+        }
+        if (sel[0].paragraphId.equals(sel[1].paragraphId)) {
+            out.add(first);
+            return out;
+        }
+        int a = topIndex(sel[0].paragraphId);
+        int b = topIndex(sel[1].paragraphId);
+        if (a < 0 || b < 0) {
+            // an end inside a table: format the paragraph the selection starts in
+            out.add(first);
+            return out;
+        }
+        for (int i = a; i <= b; i++) {
+            Block blk = model.getBlock(i);
+            if (blk instanceof Paragraph) {
+                out.add((Paragraph) blk);
+            }
+        }
+        return out;
     }
 
     private TextPosition deleteSelection() {

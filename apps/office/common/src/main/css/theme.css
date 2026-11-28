@@ -20,142 +20,1553 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
+
+/* Generated from one rule table (tokens below); every colour has a light and a
+   dark value, and the dark block repeats only the colour properties.
+   Light tokens: canvas #f4f5f7, surface #ffffff, sunken #eceef2, hover #eef0f4, press #e3e6ec, border #e2e5ea, strong #cfd4dc, text #1a1d23, muted #5f6673, faint #8a919e, accent #4f5bd5, accentText #ffffff, accentSoft #eceefd, accentInk #3a45b8, desk #eef0f3, page #ffffff, danger #d64545, doc #2f6bff, sheet #14a35a, deck #f08a24, drawing #a052f0.
+*/
+
 #Constants {
     includeNativeBool: true;
 }
 
-/* The bar over a shared document: who else is in it, and whether every edit
-   reached the server. */
+Form {
+    background-color: #f4f5f7;
+    padding: 0;
+    margin: 0;
+}
+
+ContentPane {
+    background-color: #f4f5f7;
+    padding: 0;
+    margin: 0;
+}
+
+Container {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
+Label {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0.5mm;
+    margin: 0;
+}
+
+SecondaryLabel {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 0;
+    margin: 0;
+}
+
+TextField, TextArea {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: 1px solid #cfd4dc;
+    border-radius: 1.2mm;
+    padding: 1.5mm 2mm;
+    margin: 0.5mm;
+}
+
+TextHint {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+Button {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: 1px solid #e2e5ea;
+    border-radius: 1.2mm;
+    padding: 1.4mm 3mm;
+    margin: 0.5mm;
+    text-align: center;
+}
+
+Button.hover {
+    background-color: #eef0f4;
+}
+
+Button.pressed {
+    background-color: #e3e6ec;
+}
+
+RaisedButton {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.4mm 3.5mm;
+    margin: 0.5mm;
+    text-align: center;
+}
+
+RaisedButton.pressed {
+    background-color: #3a45b8;
+}
+
+Dialog {
+    background-color: #ffffff;
+    border-radius: 3mm;
+    padding: 3mm;
+    margin: 0;
+}
+
+DialogBody, DialogContentPane {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+DialogTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 10.4pt;
+    padding: 1mm 1mm 2mm 1mm;
+    margin: 0;
+    text-align: left;
+}
+
+DialogCommandArea {
+    background-color: transparent;
+    padding: 1mm 0 0 0;
+    margin: 0;
+}
+
+DialogButton {
+    color: #3a45b8;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.4mm 3mm;
+    margin: 0.5mm;
+    text-align: center;
+}
+
+DialogButton.pressed {
+    background-color: #eceefd;
+}
+
+PopupDialog {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 1mm;
+    margin: 0;
+}
+
+Command, CommandFocus {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1.5mm 3mm;
+    margin: 0;
+}
+
+Toolbar {
+    background-color: #ffffff;
+    padding: 0;
+    margin: 0;
+}
+
+Title {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.8pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+TitleCommand, BackCommand {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+Sidebar {
+    background-color: #eceef2;
+    border-right: 1px solid #e2e5ea;
+    padding: 3mm 2mm;
+    margin: 0;
+}
+
+Brand {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 9.6pt;
+    padding: 1mm 1.5mm 3mm 1.5mm;
+    margin: 0;
+}
+
+BrandMark {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    font-family: "native:MainBold";
+    font-size: 8.8pt;
+    border-radius: 1.5mm;
+    padding: 1mm;
+    margin: 0 1.5mm 0 0;
+    text-align: center;
+}
+
+NewButton {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 2mm;
+    padding: 2mm 3mm;
+    margin: 0 0 3mm 0;
+    text-align: left;
+}
+
+NewButton.hover {
+    background-color: #3a45b8;
+}
+
+NewButton.pressed {
+    background-color: #3a45b8;
+}
+
+NavHeading {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 6.4pt;
+    padding: 3mm 2mm 1mm 2mm;
+    margin: 0;
+}
+
+NavItem {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.5mm;
+    padding: 1.6mm 2mm;
+    margin: 0.2mm 0;
+    text-align: left;
+}
+
+NavItem.hover {
+    background-color: #eef0f4;
+    color: #1a1d23;
+}
+
+NavItem.pressed {
+    background-color: #e3e6ec;
+}
+
+NavItemSelected {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.5mm;
+    padding: 1.6mm 2mm;
+    margin: 0.2mm 0;
+    text-align: left;
+}
+
+Account {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    border: none;
+    border-radius: 1.5mm;
+    padding: 1.6mm 2mm;
+    margin: 0;
+    text-align: left;
+}
+
+Account.hover {
+    background-color: #eef0f4;
+}
+
+HomeMain {
+    background-color: #f4f5f7;
+    padding: 4mm 7mm;
+    margin: 0;
+}
+
+HomeTop {
+    background-color: transparent;
+    padding: 0 0 4mm 0;
+    margin: 0;
+}
+
+SearchField {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: 1px solid #e2e5ea;
+    border-radius: 5mm;
+    padding: 1.2mm 3mm;
+    margin: 0;
+}
+
+SearchInput {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    padding: 0.4mm 1mm;
+    margin: 0;
+}
+
+SearchIcon {
+    color: #8a919e;
+    background-color: transparent;
+    padding: 0 1mm 0 0;
+    margin: 0;
+}
+
+SearchFieldHint {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0;
+    margin: 0;
+}
+
+PageHeading {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 14.4pt;
+    padding: 1mm 0 0.5mm 0;
+    margin: 0;
+}
+
+PageSubheading {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    padding: 0 0 4mm 0;
+    margin: 0;
+}
+
+SectionHeading {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.8pt;
+    padding: 4mm 0 2mm 0;
+    margin: 0;
+}
+
+SectionAction {
+    color: #3a45b8;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    border: none;
+    padding: 4mm 1mm 2mm 1mm;
+    margin: 0;
+}
+
+TemplateCard {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 2mm;
+    margin: 0 2mm 0 0;
+}
+
+TemplateCard.hover {
+    background-color: #ffffff;
+    border: 1px solid #4f5bd5;
+}
+
+TemplateCard.pressed {
+    background-color: #eef0f4;
+    border: 1px solid #4f5bd5;
+}
+
+CardTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    padding: 2mm 0.5mm 0 0.5mm;
+    margin: 0;
+}
+
+CardMeta {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0.4mm 0.5mm 0 0.5mm;
+    margin: 0;
+}
+
+FileCard {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 0;
+    margin: 0 3mm 3mm 0;
+}
+
+FileCard.hover {
+    background-color: #ffffff;
+    border: 1px solid #4f5bd5;
+}
+
+FileCard.pressed {
+    background-color: #eef0f4;
+    border: 1px solid #4f5bd5;
+}
+
+FileCardInfo {
+    background-color: transparent;
+    border-top: 1px solid #e2e5ea;
+    padding: 2mm 2.5mm 2.5mm 2.5mm;
+    margin: 0;
+}
+
+EmptyState {
+    color: #5f6673;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: 1px solid #cfd4dc;
+    border-radius: 2.5mm;
+    padding: 8mm;
+    margin: 0;
+    text-align: center;
+}
+
+EmptyTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 9.6pt;
+    padding: 2mm 0 1mm 0;
+    margin: 0;
+    text-align: center;
+}
+
+TopBar {
+    background-color: #ffffff;
+    padding: 1.5mm 3mm 0.5mm 2mm;
+    margin: 0;
+}
+
+KindTile {
+    color: #ffffff;
+    background-color: #2f6bff;
+    font-family: "native:MainBold";
+    font-size: 10.4pt;
+    border: none;
+    border-radius: 1.8mm;
+    padding: 1.2mm;
+    margin: 0 2mm 0 0;
+    text-align: center;
+}
+
+KindTileSheet {
+    color: #ffffff;
+    background-color: #14a35a;
+    font-family: "native:MainBold";
+    font-size: 10.4pt;
+    border: none;
+    border-radius: 1.8mm;
+    padding: 1.2mm;
+    margin: 0 2mm 0 0;
+    text-align: center;
+}
+
+KindTileDeck {
+    color: #ffffff;
+    background-color: #f08a24;
+    font-family: "native:MainBold";
+    font-size: 10.4pt;
+    border: none;
+    border-radius: 1.8mm;
+    padding: 1.2mm;
+    margin: 0 2mm 0 0;
+    text-align: center;
+}
+
+KindTileDrawing {
+    color: #ffffff;
+    background-color: #a052f0;
+    font-family: "native:MainBold";
+    font-size: 10.4pt;
+    border: none;
+    border-radius: 1.8mm;
+    padding: 1.2mm;
+    margin: 0 2mm 0 0;
+    text-align: center;
+}
+
+DocTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 9.6pt;
+    border: 1px solid transparent;
+    border-radius: 1mm;
+    padding: 0.4mm 1mm;
+    margin: 0;
+}
+
+DocTitle.hover {
+    border: 1px solid #cfd4dc;
+}
+
+SaveStatus {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0 1mm;
+    margin: 0;
+}
+
+MenuTab {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 0.8mm 2mm;
+    margin: 0 0.5mm 0 0;
+}
+
+MenuTab.hover {
+    background-color: #eef0f4;
+    color: #1a1d23;
+}
+
+MenuTabSelected {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 0.8mm 2mm;
+    margin: 0 0.5mm 0 0;
+}
+
+ShareButton {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    font-family: "native:MainBold";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 4mm;
+    padding: 1.4mm 3.5mm;
+    margin: 0 0 0 1.5mm;
+    text-align: center;
+}
+
+ShareButton.hover {
+    background-color: #3a45b8;
+}
+
+ShareButton.pressed {
+    background-color: #3a45b8;
+}
+
+BarIcon {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 4mm;
+    padding: 1.4mm;
+    margin: 0 0 0 0.5mm;
+    text-align: center;
+}
+
+BarIcon.hover {
+    background-color: #eef0f4;
+    color: #1a1d23;
+}
+
+BarIcon.pressed {
+    background-color: #e3e6ec;
+}
+
+BarIconSelected {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 4mm;
+    padding: 1.4mm;
+    margin: 0 0 0 0.5mm;
+    text-align: center;
+}
+
+Ribbon {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 0.8mm 2mm 1.4mm 2mm;
+    margin: 0;
+}
+
+ToolStrip {
+    background-color: #eceef2;
+    border-radius: 2.5mm;
+    padding: 0.6mm 1mm;
+    margin: 0;
+}
+
+Tool {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 1.4mm;
+    margin: 0 0.2mm;
+    text-align: center;
+}
+
+Tool.hover {
+    background-color: #eef0f4;
+}
+
+Tool.pressed {
+    background-color: #e3e6ec;
+}
+
+ToolOn {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 1.4mm;
+    margin: 0 0.2mm;
+    text-align: center;
+}
+
+ToolLabel {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1mm 2mm;
+    margin: 0 0.2mm;
+    text-align: left;
+}
+
+ToolLabel.hover {
+    background-color: #eef0f4;
+}
+
+ToolLabel.pressed {
+    background-color: #e3e6ec;
+}
+
+ToolDivider {
+    background-color: #cfd4dc;
+    padding: 0;
+    margin: 1.2mm 1mm;
+}
+
+MenuItem {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.6mm 3mm;
+    margin: 0;
+    text-align: left;
+}
+
+MenuItem.hover {
+    background-color: #eef0f4;
+}
+
+MenuItem.pressed {
+    background-color: #e3e6ec;
+}
+
+MenuItemSelected {
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.6mm 3mm;
+    margin: 0;
+    text-align: left;
+}
+
+SlideShowForm {
+    background-color: #000000;
+    padding: 0;
+    margin: 0;
+}
+
+MenuShortcut {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 0 0 0 4mm;
+    margin: 0;
+}
+
+StatusBar {
+    color: #5f6673;
+    background-color: #ffffff;
+    border-top: 1px solid #e2e5ea;
+    padding: 0.8mm 3mm;
+    margin: 0;
+}
+
+StatusText {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0.3mm 1.5mm;
+    margin: 0;
+}
+
+SidePanel {
+    background-color: #ffffff;
+    border-left: 1px solid #e2e5ea;
+    padding: 3mm;
+    margin: 0;
+}
+
+PanelTitle {
+    color: #1a1d23;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 8.8pt;
+    padding: 0.5mm 0 2mm 0;
+    margin: 0;
+}
+
+Avatar {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    font-family: "native:MainBold";
+    font-size: 6.8pt;
+    border-radius: 3mm;
+    padding: 0.8mm 1.4mm;
+    margin: 0 0 0 -0.6mm;
+    text-align: center;
+}
+
 LiveBar {
-    background-color: #f1f3f7;
-    padding: 1mm 2mm 1mm 2mm;
+    background-color: transparent;
+    padding: 0;
     margin: 0;
 }
 
 LiveStatus {
-    color: #3c4250;
+    color: #8a919e;
     background-color: transparent;
-    font-size: 2.5mm;
-    padding: 0.5mm;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0 1mm;
     margin: 0;
 }
 
 LiveAvatar {
     color: #ffffff;
-    font-size: 2.5mm;
+    font-family: "native:MainRegular";
+    font-size: 6.4pt;
     text-align: center;
-    padding: 0.5mm 1mm 0.5mm 1mm;
-    margin: 0 0 0 1mm;
-    border-radius: 1mm;
+    padding: 0.6mm 1.2mm;
+    margin: 0 0 0 0.6mm;
+    border-radius: 3mm;
 }
 
-/* The spreadsheet's formula bar: no native theme styles it, and an unstyled
-   component paints an opaque white box. */
-FormulaBar {
-    background-color: #f1f3f7;
-    padding: 1mm;
-    margin: 0;
-}
-
-FormulaBarName {
-    color: #3c4250;
-    background-color: transparent;
-    font-size: 2.5mm;
-    padding: 0.5mm 1mm 0.5mm 1mm;
-    margin: 0;
-}
-
-FormulaBarFx {
-    color: #6b7280;
-    background-color: transparent;
-    font-size: 2.5mm;
-    font-style: italic;
-    padding: 0.5mm 1mm 0.5mm 1mm;
-    margin: 0;
-}
-
-/* The slide and drawing editors' chrome. No native theme styles these UIIDs,
-   and an unstyled component paints an opaque white box, dark mode or not. The
-   canvases' background is the desk around the slide or drawing, which keeps its
-   own colours. */
-SlideView, ArtEditor, SlideViewCanvas, ArtView, DocumentView {
-    background-color: #e5e7eb;
+DocumentView {
+    background-color: #eef0f3;
     padding: 0;
     margin: 0;
 }
 
-SlideViewThumbnails, ArtEditorToolbar, ArtEditorPanel {
-    background-color: #f8f9fb;
-    padding: 0.5mm;
+SlideView, SlideViewCanvas, ArtEditor, ArtView {
+    background-color: #eef0f3;
+    padding: 0;
+    margin: 0;
+}
+
+SlideViewThumbnails {
+    background-color: #ffffff;
+    border-right: 1px solid #e2e5ea;
+    padding: 2mm;
+    margin: 0;
+}
+
+ArtEditorToolbar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 1mm 2mm;
+    margin: 0;
+}
+
+ArtEditorPanel {
+    background-color: #ffffff;
+    border-left: 1px solid #e2e5ea;
+    padding: 2.5mm;
     margin: 0;
 }
 
 ArtEditorTool, ArtEditorAction, ArtEditorLayerButton {
-    color: #3c4250;
+    color: #1a1d23;
     background-color: transparent;
-    padding: 0.5mm;
-    margin: 0;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.2mm;
+    margin: 0 0.3mm;
+}
+
+ArtEditorTool.hover, ArtEditorAction.hover, ArtEditorLayerButton.hover {
+    background-color: #eef0f4;
 }
 
 ArtEditorToolSelected {
-    color: #1f3a8a;
-    background-color: #dbe3f5;
-    padding: 0.5mm;
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 8.0pt;
+    border: none;
+    border-radius: 1.2mm;
+    padding: 1.2mm;
+    margin: 0 0.3mm;
+}
+
+ArtEditorHeading {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 6.4pt;
+    padding: 2mm 0 1mm 0;
     margin: 0;
 }
 
-ArtEditorHeading, ArtEditorLayer, ArtEditorLayerName, ArtEditorHint, ArtEditorField {
-    color: #3c4250;
+ArtEditorLayer, ArtEditorLayerName, ArtEditorField {
+    color: #1a1d23;
     background-color: transparent;
-    font-size: 2.5mm;
-    padding: 0.5mm;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+ArtEditorHint {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 7.2pt;
+    padding: 1mm;
     margin: 0;
 }
 
 ArtEditorLayerSelected {
-    color: #1f3a8a;
-    background-color: #dbe3f5;
-    font-size: 2.5mm;
-    padding: 0.5mm;
+    color: #3a45b8;
+    background-color: #eceefd;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border-radius: 1.2mm;
+    padding: 1mm;
+    margin: 0;
+}
+
+ArtEditorSwatch {
+    border: 1px solid #e2e5ea;
+    border-radius: 1mm;
+    padding: 1.4mm;
+    margin: 0 0.3mm;
+}
+
+FormulaBar {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e5ea;
+    padding: 1mm 2mm;
+    margin: 0;
+}
+
+FormulaBarName {
+    color: #1a1d23;
+    background-color: #eceef2;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: 1px solid #e2e5ea;
+    border-radius: 1mm;
+    padding: 1mm 2mm;
+    margin: 0 1.5mm 0 0;
+}
+
+FormulaBarFx {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:ItalicBold";
+    font-size: 8.0pt;
+    padding: 1mm;
+    margin: 0;
+}
+
+DataGrid {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 0;
+    margin: 0;
+}
+
+DataGridHeader {
+    color: #5f6673;
+    background-color: #eceef2;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 0.8mm 1.5mm;
+    margin: 0;
+    text-align: center;
+}
+
+DataGridRow {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 0.8mm 1.5mm;
+    margin: 0;
+}
+
+DataGridRow.selected {
+    color: #1a1d23;
+    background-color: #eceefd;
+}
+
+DataGridRowAlt {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    padding: 0.8mm 1.5mm;
+    margin: 0;
+}
+
+DataGridGroupRow {
+    color: #1a1d23;
+    background-color: #eceef2;
+    font-family: "native:MainBold";
+    font-size: 7.6pt;
+    padding: 0.8mm 1.5mm;
+    margin: 0;
+}
+
+DataGridLine {
+    color: #e2e5ea;
+    background-color: #e2e5ea;
+    padding: 0;
+    margin: 0;
+}
+
+DataGridCheck {
+    color: #ffffff;
+    background-color: #4f5bd5;
+    padding: 0;
+    margin: 0;
+}
+
+DataGridEditor {
+    color: #1a1d23;
+    background-color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 7.6pt;
+    border: 2px solid #4f5bd5;
+    padding: 0.6mm 1.3mm;
     margin: 0;
 }
 
 @media (prefers-color-scheme: dark) {
-    SlideView, ArtEditor, SlideViewCanvas, ArtView, DocumentView {
-        background-color: #15171b;
+
+    Form {
+        background-color: #0e1014;
     }
 
-    SlideViewThumbnails, ArtEditorToolbar, ArtEditorPanel {
-        background-color: #23262d;
+    ContentPane {
+        background-color: #0e1014;
     }
 
-    ArtEditorTool, ArtEditorAction, ArtEditorLayerButton,
-    ArtEditorHeading, ArtEditorLayer, ArtEditorLayerName, ArtEditorHint, ArtEditorField {
-        color: #d5d9e2;
+    Label {
+        color: #e8eaef;
     }
 
-    ArtEditorToolSelected, ArtEditorLayerSelected {
-        color: #ffffff;
-        background-color: #2c4fb8;
+    SecondaryLabel {
+        color: #a0a7b4;
     }
 
-    FormulaBar {
-        background-color: #23262d;
+    TextField, TextArea {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #3a404b;
+        border-radius: 1.2mm;
     }
 
-    FormulaBarName {
-        color: #d5d9e2;
+    TextHint {
+        color: #737b88;
     }
 
-    FormulaBarFx {
-        color: #9aa1ae;
+    Button {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 1.2mm;
     }
 
-    LiveBar {
-        background-color: #23262d;
+    Button.hover {
+        background-color: #22262e;
+    }
+
+    Button.pressed {
+        background-color: #2a2f38;
+    }
+
+    RaisedButton {
+        color: #0e1014;
+        background-color: #8b93ff;
+    }
+
+    RaisedButton.pressed {
+        background-color: #b4b9ff;
+    }
+
+    Dialog {
+        background-color: #171a20;
+    }
+
+    DialogBody, DialogContentPane {
+        color: #e8eaef;
+    }
+
+    DialogTitle {
+        color: #e8eaef;
+    }
+
+    DialogButton {
+        color: #b4b9ff;
+    }
+
+    DialogButton.pressed {
+        background-color: #262a4a;
+    }
+
+    PopupDialog {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    Command, CommandFocus {
+        color: #e8eaef;
+    }
+
+    Toolbar {
+        background-color: #171a20;
+    }
+
+    Title {
+        color: #e8eaef;
+    }
+
+    TitleCommand, BackCommand {
+        color: #a0a7b4;
+    }
+
+    Sidebar {
+        background-color: #12151a;
+        border-right: 1px solid #2a2f38;
+    }
+
+    Brand {
+        color: #e8eaef;
+    }
+
+    BrandMark {
+        color: #0e1014;
+        background-color: #8b93ff;
+    }
+
+    NewButton {
+        color: #0e1014;
+        background-color: #8b93ff;
+    }
+
+    NewButton.hover {
+        background-color: #b4b9ff;
+    }
+
+    NewButton.pressed {
+        background-color: #b4b9ff;
+    }
+
+    NavHeading {
+        color: #737b88;
+    }
+
+    NavItem {
+        color: #a0a7b4;
+    }
+
+    NavItem.hover {
+        background-color: #22262e;
+        color: #e8eaef;
+    }
+
+    NavItem.pressed {
+        background-color: #2a2f38;
+    }
+
+    NavItemSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    Account {
+        color: #e8eaef;
+    }
+
+    Account.hover {
+        background-color: #22262e;
+    }
+
+    HomeMain {
+        background-color: #0e1014;
+    }
+
+    SearchField {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 5mm;
+    }
+
+    SearchInput {
+        color: #e8eaef;
+    }
+
+    SearchIcon {
+        color: #737b88;
+    }
+
+    SearchFieldHint {
+        color: #737b88;
+    }
+
+    PageHeading {
+        color: #e8eaef;
+    }
+
+    PageSubheading {
+        color: #a0a7b4;
+    }
+
+    SectionHeading {
+        color: #e8eaef;
+    }
+
+    SectionAction {
+        color: #b4b9ff;
+    }
+
+    TemplateCard {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    TemplateCard.hover {
+        background-color: #171a20;
+        border: 1px solid #8b93ff;
+    }
+
+    TemplateCard.pressed {
+        background-color: #22262e;
+        border: 1px solid #8b93ff;
+    }
+
+    CardTitle {
+        color: #e8eaef;
+    }
+
+    CardMeta {
+        color: #a0a7b4;
+    }
+
+    FileCard {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    FileCard.hover {
+        background-color: #171a20;
+        border: 1px solid #8b93ff;
+    }
+
+    FileCard.pressed {
+        background-color: #22262e;
+        border: 1px solid #8b93ff;
+    }
+
+    FileCardInfo {
+        border-top: 1px solid #2a2f38;
+    }
+
+    EmptyState {
+        color: #a0a7b4;
+        background-color: #171a20;
+        border: 1px solid #3a404b;
+        border-radius: 2.5mm;
+    }
+
+    EmptyTitle {
+        color: #e8eaef;
+    }
+
+    TopBar {
+        background-color: #171a20;
+    }
+
+    KindTile {
+        background-color: #5b8cff;
+    }
+
+    KindTileSheet {
+        background-color: #33c27a;
+    }
+
+    KindTileDeck {
+        background-color: #ff9f4a;
+    }
+
+    KindTileDrawing {
+        background-color: #b77bff;
+    }
+
+    DocTitle {
+        color: #e8eaef;
+    }
+
+    DocTitle.hover {
+        border: 1px solid #3a404b;
+    }
+
+    SaveStatus {
+        color: #737b88;
+    }
+
+    MenuTab {
+        color: #a0a7b4;
+    }
+
+    MenuTab.hover {
+        background-color: #22262e;
+        color: #e8eaef;
+    }
+
+    MenuTabSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    ShareButton {
+        color: #0e1014;
+        background-color: #8b93ff;
+    }
+
+    ShareButton.hover {
+        background-color: #b4b9ff;
+    }
+
+    ShareButton.pressed {
+        background-color: #b4b9ff;
+    }
+
+    BarIcon {
+        color: #a0a7b4;
+    }
+
+    BarIcon.hover {
+        background-color: #22262e;
+        color: #e8eaef;
+    }
+
+    BarIcon.pressed {
+        background-color: #2a2f38;
+    }
+
+    BarIconSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    Ribbon {
+        background-color: #171a20;
+        border-bottom: 1px solid #2a2f38;
+    }
+
+    ToolStrip {
+        background-color: #12151a;
+    }
+
+    Tool {
+        color: #e8eaef;
+    }
+
+    Tool.hover {
+        background-color: #22262e;
+    }
+
+    Tool.pressed {
+        background-color: #2a2f38;
+    }
+
+    ToolOn {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    ToolLabel {
+        color: #e8eaef;
+    }
+
+    ToolLabel.hover {
+        background-color: #22262e;
+    }
+
+    ToolLabel.pressed {
+        background-color: #2a2f38;
+    }
+
+    ToolDivider {
+        background-color: #3a404b;
+    }
+
+    MenuItem {
+        color: #e8eaef;
+    }
+
+    MenuItem.hover {
+        background-color: #22262e;
+    }
+
+    MenuItem.pressed {
+        background-color: #2a2f38;
+    }
+
+    MenuItemSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    MenuShortcut {
+        color: #737b88;
+    }
+
+    StatusBar {
+        color: #a0a7b4;
+        background-color: #171a20;
+        border-top: 1px solid #2a2f38;
+    }
+
+    StatusText {
+        color: #a0a7b4;
+    }
+
+    SidePanel {
+        background-color: #171a20;
+        border-left: 1px solid #2a2f38;
+    }
+
+    PanelTitle {
+        color: #e8eaef;
+    }
+
+    Avatar {
+        background-color: #8b93ff;
     }
 
     LiveStatus {
-        color: #d5d9e2;
+        color: #737b88;
     }
+
+    DocumentView {
+        background-color: #0b0d10;
+    }
+
+    SlideView, SlideViewCanvas, ArtEditor, ArtView {
+        background-color: #0b0d10;
+    }
+
+    SlideViewThumbnails {
+        background-color: #171a20;
+        border-right: 1px solid #2a2f38;
+    }
+
+    ArtEditorToolbar {
+        background-color: #171a20;
+        border-bottom: 1px solid #2a2f38;
+    }
+
+    ArtEditorPanel {
+        background-color: #171a20;
+        border-left: 1px solid #2a2f38;
+    }
+
+    ArtEditorTool, ArtEditorAction, ArtEditorLayerButton {
+        color: #e8eaef;
+    }
+
+    ArtEditorTool.hover, ArtEditorAction.hover, ArtEditorLayerButton.hover {
+        background-color: #22262e;
+    }
+
+    ArtEditorToolSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    ArtEditorHeading {
+        color: #737b88;
+    }
+
+    ArtEditorLayer, ArtEditorLayerName, ArtEditorField {
+        color: #e8eaef;
+    }
+
+    ArtEditorHint {
+        color: #a0a7b4;
+    }
+
+    ArtEditorLayerSelected {
+        color: #b4b9ff;
+        background-color: #262a4a;
+    }
+
+    ArtEditorSwatch {
+        border: 1px solid #2a2f38;
+        border-radius: 1mm;
+    }
+
+    FormulaBar {
+        background-color: #171a20;
+        border-bottom: 1px solid #2a2f38;
+    }
+
+    FormulaBarName {
+        color: #e8eaef;
+        background-color: #12151a;
+        border: 1px solid #2a2f38;
+        border-radius: 1mm;
+    }
+
+    FormulaBarFx {
+        color: #737b88;
+    }
+
+    DataGrid {
+        color: #e8eaef;
+        background-color: #171a20;
+    }
+
+    DataGridHeader {
+        color: #a0a7b4;
+        background-color: #12151a;
+    }
+
+    DataGridRow {
+        color: #e8eaef;
+        background-color: #171a20;
+    }
+
+    DataGridRow.selected {
+        color: #e8eaef;
+        background-color: #262a4a;
+    }
+
+    DataGridRowAlt {
+        color: #e8eaef;
+        background-color: #171a20;
+    }
+
+    DataGridGroupRow {
+        color: #e8eaef;
+        background-color: #12151a;
+    }
+
+    DataGridLine {
+        color: #2a2f38;
+        background-color: #2a2f38;
+    }
+
+    DataGridCheck {
+        color: #0e1014;
+        background-color: #8b93ff;
+    }
+
+    DataGridEditor {
+        color: #e8eaef;
+        background-color: #171a20;
+        border: 2px solid #8b93ff;
+    }
+
 }

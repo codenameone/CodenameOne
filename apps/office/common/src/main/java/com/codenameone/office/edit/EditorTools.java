@@ -362,4 +362,43 @@ public final class EditorTools {
         }
         return b.toString();
     }
+
+    /// The word processor's view, when the editor is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    ///
+    /// #### Returns
+    ///
+    /// the view, or null
+    public static com.codename1.wordprocessing.DocumentView documentView(PartEditor editor) {
+        return editor instanceof PartEditors.DocEditor ? ((PartEditors.DocEditor) editor).getView() : null;
+    }
+
+    /// The slide editor's view, when the editor is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    ///
+    /// #### Returns
+    ///
+    /// the view, or null
+    public static com.codename1.presentation.SlideView slideView(PartEditor editor) {
+        return editor instanceof PartEditors.DeckEditor ? ((PartEditors.DeckEditor) editor).getView() : null;
+    }
+
+    /// The spreadsheet's grid, when the editor is one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    ///
+    /// #### Returns
+    ///
+    /// the grid, or null
+    public static com.codename1.ui.table.DataGrid grid(PartEditor editor) {
+        return editor instanceof PartEditors.SheetEditor ? ((PartEditors.SheetEditor) editor).getGrid() : null;
+    }
 }

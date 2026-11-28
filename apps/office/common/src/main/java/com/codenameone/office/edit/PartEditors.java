@@ -120,6 +120,10 @@ public final class PartEditors {
             return model;
         }
 
+        DocumentView getView() {
+            return editor.getView();
+        }
+
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
             return new DocSync(model, doc, prefix);
@@ -265,6 +269,10 @@ public final class PartEditors {
             return workbook;
         }
 
+        DataGrid getGrid() {
+            return grid;
+        }
+
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
             return new SheetSync(workbook, doc, prefix);
@@ -335,6 +343,10 @@ public final class PartEditors {
             return model;
         }
 
+        SlideView getView() {
+            return view;
+        }
+
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
             return new DeckSync(model, doc, prefix);
@@ -387,6 +399,10 @@ public final class PartEditors {
 
         ArtModel getModel() {
             return model;
+        }
+
+        ArtEditor getEditor() {
+            return editor;
         }
 
         @Override

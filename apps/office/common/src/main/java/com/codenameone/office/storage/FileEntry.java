@@ -22,11 +22,15 @@
  */
 package com.codenameone.office.storage;
 
+import com.codenameone.office.model.PartKind;
+
 /// A file in a storage provider's listing.
 public final class FileEntry {
     private final String id;
     private final String title;
     private final long modified;
+    private PartKind kind;
+    private byte[] thumbnail;
 
     /// An entry.
     ///
@@ -68,5 +72,40 @@ public final class FileEntry {
     /// the time
     public long getModified() {
         return modified;
+    }
+
+    /// What the file is, when the place it is listed from knows.
+    ///
+    /// #### Returns
+    ///
+    /// the root part's kind, or null
+    public PartKind getKind() {
+        return kind;
+    }
+
+    /// A picture of the first page, when the place it is listed from has one.
+    ///
+    /// #### Returns
+    ///
+    /// PNG bytes, or null
+    public byte[] getThumbnail() {
+        return thumbnail == null ? null : thumbnail.clone();
+    }
+
+    /// Adds what a listing learned about the file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the root part's kind, or null
+    ///
+    /// - `thumbnail`: PNG bytes, or null
+    ///
+    /// #### Returns
+    ///
+    /// this entry
+    public FileEntry describe(PartKind kind, byte[] thumbnail) {
+        this.kind = kind;
+        this.thumbnail = thumbnail == null ? null : thumbnail.clone();
+        return this;
     }
 }

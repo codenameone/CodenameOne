@@ -1,0 +1,230 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.art.ArtFormats;
+import com.codename1.art.NativeFormat;
+import com.codename1.io.filechooser.FileTypeFilter;
+import com.codename1.presentation.Presentation;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.wordprocessing.Document;
+import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+/// Opening files made elsewhere, and exporting to them.
+public final class Imports {
+    private Imports() {
+    }
+
+    private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "html",
+        "htm", "cn1doc"};
+    private static final String[] SHEET_EXT = {"xlsx", "xlsm", "ods", "csv", "tsv"};
+    private static final String[] DECK_EXT = {"pptx", "odp", "key", "ppt", "cn1slides"};
+    private static final String[] DRAWING_EXT = {"svg", "psd", "psb", "sketch", "cn1gfx"};
+
+    /// The filters of the Open dialog: every file that can be opened, then each kind.
+    ///
+    /// #### Returns
+    ///
+    /// the filters
+    public static FileTypeFilter[] openFilters() {
+        String[] all = concat(new String[]{"cn1office"}, DOCUMENT_EXT, SHEET_EXT, DECK_EXT, DRAWING_EXT);
+        return new FileTypeFilter[]{
+            new FileTypeFilter("All documents").extensions(all),
+            new FileTypeFilter("Office files").extensions("cn1office"),
+            new FileTypeFilter("Documents").extensions(DOCUMENT_EXT),
+            new FileTypeFilter("Spreadsheets").extensions(SHEET_EXT),
+            new FileTypeFilter("Presentations").extensions(DECK_EXT),
+            new FileTypeFilter("Drawings").extensions(DRAWING_EXT)
+        };
+    }
+
+    private static String[] concat(String[]... parts) {
+        int n = 0;
+        for (String[] p : parts) {
+            n += p.length;
+        }
+        String[] out = new String[n];
+        int at = 0;
+        for (String[] p : parts) {
+            System.arraycopy(p, 0, out, at, p.length);
+            at += p.length;
+        }
+        return out;
+    }
+
+    private static String extension(String name) {
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        int dot = name.lastIndexOf('.');
+        return dot <= slash ? "" : name.substring(dot + 1);
+    }
+
+    private static boolean in(String ext, String[] list) {
+        for (String e : list) {
+            if (e.equalsIgnoreCase(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The title a file gets from its name: the name without folder or extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's path or name
+    ///
+    /// #### Returns
+    ///
+    /// the title
+    public static String title(String path) {
+        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        String name = path.substring(slash + 1);
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /// Reads a file of any supported kind into an Office file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's name, for its extension and title
+    /// - `data`: its content
+    ///
+    /// #### Returns
+    ///
+    /// the file, not yet stored anywhere
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the file is not one that can be opened, or is damaged
+    public static OfficeFile read(String path, byte[] data) throws IOException {
+        String ext = extension(path);
+        if ("cn1office".equalsIgnoreCase(ext)) {
+            return OfficeFile.read(data);
+        }
+        String title = title(path);
+        if (in(ext, DOCUMENT_EXT)) {
+            Document.Format f = Document.Format.forFileName(path);
+            if (f == null) {
+                throw new IOException("Not a document: " + path);
+            }
+            Document doc = Document.read(new ByteArrayInputStream(data), f);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.write(out, Document.Format.NATIVE);
+            return wrap(PartKind.DOCUMENT, title, out.toByteArray());
+        }
+        if (in(ext, SHEET_EXT)) {
+            byte[] head = new byte[Math.min(8, data.length)];
+            System.arraycopy(data, 0, head, 0, head.length);
+            Workbook wb = Workbook.read(new ByteArrayInputStream(data), Workbook.Format.detect(path, head));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            wb.write(out, Workbook.Format.XLSX);
+            return wrap(PartKind.SHEET, title, out.toByteArray());
+        }
+        if (in(ext, DECK_EXT)) {
+            return wrap(PartKind.DECK, title, Presentation.read(data).toBytes(Presentation.Format.NATIVE));
+        }
+        if (in(ext, DRAWING_EXT)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            NativeFormat.write(ArtFormats.read(data), out);
+            return wrap(PartKind.DRAWING, title, out.toByteArray());
+        }
+        throw new IOException("Office cannot open ." + ext + " files");
+    }
+
+    private static OfficeFile wrap(PartKind kind, String title, byte[] data) {
+        OfficeFile f = new OfficeFile(kind, title);
+        f.setPartData(f.getRoot().getId(), data);
+        return f;
+    }
+
+    /// The formats a kind can be exported to: label and extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the kind
+    ///
+    /// #### Returns
+    ///
+    /// pairs of label and extension
+    public static String[][] exportFormats(PartKind kind) {
+        switch (kind) {
+            case DOCUMENT:
+                return new String[][]{{"Word document", "docx"}, {"PDF", "pdf"}, {"OpenDocument text", "odt"},
+                    {"Rich text", "rtf"}, {"Markdown", "md"}, {"Web page", "html"}, {"Plain text", "txt"}};
+            case SHEET:
+                return new String[][]{{"Excel workbook", "xlsx"}, {"OpenDocument spreadsheet", "ods"},
+                    {"Comma-separated values", "csv"}};
+            case DECK:
+                return new String[][]{{"PowerPoint", "pptx"}, {"PDF", "pdf"}, {"OpenDocument presentation", "odp"}};
+            default:
+                return new String[][]{{"SVG image", "svg"}, {"PNG image", "png"}, {"Photoshop", "psd"}};
+        }
+    }
+
+    /// Writes an editor's content in another format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    /// - `ext`: the extension of the format, one of `exportFormats`
+    ///
+    /// #### Returns
+    ///
+    /// the file's content
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static byte[] export(PartEditor editor, String ext) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (editor instanceof PartEditors.DocEditor) {
+            PartEditors.DocEditor d = (PartEditors.DocEditor) editor;
+            d.save();
+            Document.Format f = Document.Format.forFileName("x." + ext);
+            d.getModel().getDocument().write(out, f == null ? Document.Format.DOCX : f);
+        } else if (editor instanceof PartEditors.SheetEditor) {
+            Workbook.Format f = "ods".equals(ext) ? Workbook.Format.ODS : "csv".equals(ext) ? Workbook.Format.CSV
+                    : Workbook.Format.XLSX;
+            ((PartEditors.SheetEditor) editor).getWorkbook().write(out, f);
+        } else if (editor instanceof PartEditors.DeckEditor) {
+            Presentation.Format f = Presentation.Format.forFileName("x." + ext);
+            ((PartEditors.DeckEditor) editor).getModel().getPresentation().write(out,
+                    f == null ? Presentation.Format.PPTX : f);
+        } else if (editor instanceof PartEditors.DrawingEditor) {
+            com.codename1.art.ArtEditor a = ((PartEditors.DrawingEditor) editor).getEditor();
+            if ("png".equals(ext)) {
+                a.exportPng(out, 1);
+            } else if ("psd".equals(ext)) {
+                a.exportPsd(out);
+            } else {
+                a.exportSvg(out);
+            }
+        }
+        return out.toByteArray();
+    }
+}

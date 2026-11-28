@@ -84,12 +84,18 @@ public final class LocalStorageProvider implements StorageProvider {
                     continue;
                 }
                 String title;
+                OfficeFile file = null;
                 try {
-                    title = OfficeFile.read(load(name)).getTitle();
+                    file = OfficeFile.read(load(name));
+                    title = file.getTitle();
                 } catch (IOException e) {
                     title = name.substring(0, name.length() - EXT.length());
                 }
-                out.add(new FileEntry(name, title, fs.getLastModified(path(name))));
+                FileEntry entry = new FileEntry(name, title, fs.getLastModified(path(name)));
+                if (file != null) {
+                    entry.describe(file.getRoot().getKind(), file.getThumbnail());
+                }
+                out.add(entry);
             }
         }
         Collections.sort(out, NEWEST_FIRST);

@@ -5781,6 +5781,13 @@ public class JavaSEPort extends CodenameOneImplementation {
             return c != null && c.getClientProperty("cn1$shortcutKeys") != null;
         }
 
+        // any component that takes text itself (the word processor's page as well as the code
+        // editor) needs real Space and Enter characters; FIRE dropped every space it was typed
+        private boolean isTextClientFocused() {
+            com.codename1.ui.TopLevelContainer f = canvasTopLevel();
+            return f != null && f.getFocused() instanceof com.codename1.ui.TextInputClient;
+        }
+
         private boolean isPureEditorFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
             return f != null && (f.getFocused() instanceof com.codename1.ui.editor.EditorView);
@@ -5907,7 +5914,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             int code = getCode(e);
             // a pure editor needs the real Enter / Space characters; getCode() otherwise collapses both
             // to the FIRE game key which the editor cannot distinguish
-            if (editorFocused) {
+            if (editorFocused || isTextClientFocused()) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     code = '\n';
                 } else if (e.getKeyCode() == KeyEvent.VK_SPACE) {
@@ -5947,7 +5954,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return;
             }
             int code = getCode(e);
-            if (editorFocused) {
+            if (editorFocused || isTextClientFocused()) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     code = '\n';
                 } else if (e.getKeyCode() == KeyEvent.VK_SPACE) {

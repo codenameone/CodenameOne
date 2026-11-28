@@ -80,10 +80,11 @@ public final class LiveEditing implements RelayTransport.Listener {
     ///
     /// #### Parameters
     ///
-    /// - `form`: the editor's form; a bar with the status and the people goes on top
+    /// - `form`: the editor's form
+    /// - `slot`: where the connection state and the people editing are shown
     /// - `editor`: the editor
     /// - `session`: where the session is put once it starts
-    public LiveEditing(Form form, PartEditor editor, CollabSession[] session) {
+    public LiveEditing(Form form, Container slot, PartEditor editor, CollabSession[] session) {
         this.form = form;
         this.editor = editor;
         this.session = session;
@@ -92,7 +93,7 @@ public final class LiveEditing implements RelayTransport.Listener {
         status.setUIID("LiveStatus");
         bar.add(BorderLayout.WEST, status);
         bar.add(BorderLayout.EAST, people);
-        form.add(BorderLayout.NORTH, bar);
+        slot.add(bar);
     }
 
     /// Starts the relay.
