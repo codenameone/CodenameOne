@@ -61,12 +61,15 @@ import java.util.List;
 /// Codename One Office: the file list and the editor shell.
 public class OfficeApp extends Lifecycle {
     private static final java.util.Random RANDOM = new java.util.Random();
-    private StorageProvider storage = new LocalStorageProvider();
+    // made in runApp: the simulator constructs the main class before Codename One
+    // starts, and local storage asks the platform for the app's home directory
+    private StorageProvider storage;
     private final EditorTools.Current current = new EditorTools.Current();
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current);
 
     @Override
     public void runApp() {
+        storage = new LocalStorageProvider();
         Appearance.apply();
         // the same tools the assistant uses, offered to an agent on the desktop through
         // the app's MCP server; mobile and web reach them through the backend instead

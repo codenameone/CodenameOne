@@ -22,7 +22,7 @@ mvn verify -Psimulator -DskipTests -Dcodename1.platform=javase
 
 [source,bash]
 ----
-mvn -Djava.awt.headless=true verify
+mvn verify                                     # needs a display (xvfb-run on Linux); headless skips the screen tests
 mvn -Dcodename1.platform=backend -pl shared,backend test -Dcn1.backend.compiledTests=true
 ----
 
