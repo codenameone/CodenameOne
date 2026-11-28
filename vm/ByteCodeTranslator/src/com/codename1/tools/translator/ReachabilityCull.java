@@ -266,8 +266,7 @@ final class ReachabilityCull {
         // TypeAwareCullIntegrationTest reads it.
         if (alloc != null && !alloc.unnarrowedForName.isEmpty()) {
             System.out.println("reachability cull: Class.forName in " + alloc.unnarrowedForName
-                    + " is not narrowed, so every concrete class with a no-argument constructor"
-                    + " counts as allocated");
+                    + " is not narrowed; a class reached only through it is not kept");
         }
         if (via != null) {
             // Tokenised by hand: the translator also runs translated on its own JavaAPI
@@ -697,13 +696,14 @@ final class ReachabilityCull {
     /// ancestor of an allocated class, whose methods are already admitted through the
     /// subtree. So only forName needs a seed, and each live method that calls it gets one:
     /// a known site gets every concrete no-arg class assignable to the one type its result
-    /// is used as, and any other caller -- an app's, a cn1lib's -- gets every concrete
-    /// no-arg class, since nothing bounds its names.
+    /// is used as, and any other caller -- an app's, a cn1lib's -- gets nothing: a class
+    /// it can only reach by a run-time name is stripped unless something else keeps it.
     static final class Allocation {
         /// {class, method, type}: a live forName call in that method only ever feeds a
         /// newInstance whose result is used as that type. Each is also named at the call
         /// site, so an edit there can see this table. A method missing from here is not
-        /// unsafe, only unnarrowed: it falls back to every concrete no-arg class.
+        /// unsafe, only unnarrowed: it keeps no class alive, so what it names must be
+        /// referenced some other way.
         private static final String[][] FOR_NAME_SITES = {
             // NativeLookup.create: forName(c.getName() + "Impl"), c a NativeInterface.
             {"com_codename1_system_NativeLookup", "create", "com_codename1_system_NativeInterface"},
@@ -764,7 +764,6 @@ final class ReachabilityCull {
         /// Live methods calling Class.forName that FOR_NAME_SITES does not narrow.
         final List<String> unnarrowedForName = new ArrayList<String>();
         private boolean reflective;
-        private boolean everything;
         /// -Dcn1.cullClinit=false makes every static initializer a root again.
         static final boolean CONDITIONAL_CLINIT =
                 !"false".equalsIgnoreCase(Util.getProperty("cn1.cullClinit", "true"));
@@ -1024,18 +1023,21 @@ final class ReachabilityCull {
                     reflectiveOnly += allocated.size() - before;
                     return;
                 }
+                // No fallback. A name built at run time keeps nothing alive by itself:
+                // keeping every concrete no-arg class "in case" turned the cull off for
+                // any app that links a library calling forName (kotlinx.coroutines did,
+                // and the hello suite's C build grew 4x). A class an application loads
+                // only by name has to be referenced some other way -- a class literal,
+                // a new, a FOR_NAME_SITES entry -- or forName finds it stripped.
                 unnarrowedForName.add(site.getClsName() + "." + site.getMethodName());
-            }
-            if (everything) {
                 return;
             }
-            everything = type == null;
             int before = allocated.size();
             for (ByteCodeClass c : byName.values().toArray(new ByteCodeClass[0])) {
                 if (c.isIsInterface() || c.isIsAbstract() || !hasNoArgConstructor(c)) {
                     continue;
                 }
-                if (type == null || isAssignable(c, type)) {
+                if (isAssignable(c, type)) {
                     allocate(c.getClsName());
                 }
             }

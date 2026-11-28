@@ -80,18 +80,20 @@ class ForNameSeedIntegrationTest {
         check(f, "SiteNativeLookup", "SeedNativeImpl", "CASE|native|true");
     }
 
+    /// An unlisted forName site keeps nothing alive: there is no "every no-arg class"
+    /// fallback, so a class reached only by a run-time name is culled. That fallback
+    /// switched the cull off for every application linking kotlinx.coroutines.
     @Test
-    void anUnlistedSiteFallsBackToEveryNoArgClass() throws Exception {
+    void anUnlistedSiteKeepsNothing() throws Exception {
         Fixture f = compileFixture();
         String log = translate(f, "SiteUnlisted");
         assertTrue(log.contains("Class.forName in [SiteUnlisted.main] is not narrowed"),
                 "An unknown forName caller must be reported. Translator output:\n" + log);
         Path src = f.out.resolve("SiteUnlisted").resolve("dist").resolve("SiteUnlisted-src");
         for (String seed : SEEDS) {
-            assertFalse(read(src, seed).contains(stub(seed)),
-                    seed + " must be kept when a forName site is not narrowed");
+            assertTrue(read(src, seed).contains(stub(seed)),
+                    seed + " must be culled: an unnarrowed forName site keeps no class");
         }
-        assertTrue(buildAndRun(f, "SiteUnlisted").contains("CASE|other|probed"));
     }
 
     /// Mirrors kotlin.jvm.internal.Reflection's own `static {}`: a literal naming a class
