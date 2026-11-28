@@ -40,7 +40,7 @@ targets:
       base:
                   CLANG_ENABLE_MODULES: YES
                   CODE_SIGNING_ALLOWED: NO
-'''.replace('DEPLOYMENT', '15.0' if ad else '14.0') + header + '''      configs:
+'''.replace('DEPLOYMENT', '15.0') + header + '''      configs:
         DebugMRR:
           CLANG_ENABLE_OBJC_ARC: NO
         DebugARC:
