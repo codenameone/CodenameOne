@@ -27,7 +27,10 @@ import com.codename1.components.SpanLabel;
 import com.codename1.components.Switch;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.ButtonGroup;
 import com.codename1.ui.CheckBox;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.RadioButton;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Image;
@@ -48,6 +51,7 @@ import java.util.Map;
 /// component.
 final class LiveSink implements Sink {
     private final ImportSession session;
+    private final ButtonGroup radios = new ButtonGroup();
     private final Map<String, Image> images;
     final Map<String, Component> byNode = new LinkedHashMap<String, Component>();
 
@@ -110,6 +114,15 @@ final class LiveSink implements Sink {
                     // A drawn square or ring is the check box's own box, which the theme draws;
                     // only a picture of something else makes the control a picture toggle.
                     boolean picture = icon != null && !boxLike(icon, t);
+                    if (n.radio) {
+                        // The theme draws the ring; a drawn dot in it says which one is chosen.
+                        RadioButton rb = RadioButton.createToggle(text, radios);
+                        int[] ink = radioInk(n);
+                        radioIcons(rb, mm(icon == null ? n.h : icon.h), ink[0], ink[1]);
+                        rb.setSelected(picture);
+                        c = rb;
+                        break;
+                    }
                     CheckBox cb = picture ? CheckBox.createToggle(text) : new CheckBox(text);
                     if (picture) {
                         cb.setIcon(image(icon));
@@ -146,6 +159,37 @@ final class LiveSink implements Sink {
 
     /// Whether a check box's picture is just its box: an empty outlined square, about as tall
     /// as its caption. A filled ring, a tick or a styled dot is the design's own look, kept.
+    /// A ring and a ring with a dot, the design's size, in the control's colour: the theme's
+    /// own radio is a square on some themes, and the design drew a ring.
+    /// The icons are made from a style of their own: the control's is the theme's toggle
+    /// style at this point, whose opaque background the icon would bake in.
+    static void radioIcons(RadioButton rb, float mm, int ring, int dot) {
+        com.codename1.ui.plaf.Style s = new com.codename1.ui.plaf.Style();
+        s.setBgTransparency(0);
+        s.setFgColor(ring);
+        rb.setIcon(FontImage.createMaterial(FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, s, mm));
+        com.codename1.ui.plaf.Style on = new com.codename1.ui.plaf.Style(s);
+        on.setFgColor(dot);
+        rb.setPressedIcon(FontImage.createMaterial(FontImage.MATERIAL_RADIO_BUTTON_CHECKED, on, mm));
+    }
+
+    /// The ring's colour and the chosen dot's, from the drawing: the first stroke and the
+    /// first fill inside the radio button. A light grey ring when nothing says otherwise.
+    static int[] radioInk(DNode n) {
+        Integer ring = first(n, true);
+        Integer dot = first(n, false);
+        int r = ring == null ? 0xcccccc : ring.intValue();
+        return new int[] {r, dot == null ? r : dot.intValue()};
+    }
+
+    private static Integer first(DNode n, boolean stroke) {
+        Integer v = stroke ? (n.borderWidth > 0 ? n.borderColor : null) : n.background;
+        for (int i = 0; v == null && i < n.children.size(); i++) {
+            v = first(n.children.get(i), stroke);
+        }
+        return v;
+    }
+
     static boolean boxLike(DNode icon, DNode caption) {
         double line = caption == null ? 24 : Math.max(caption.h, 8);
         boolean square = Math.abs(icon.w - icon.h) <= Math.max(2, icon.w * 0.15) && icon.h <= line * 1.5;

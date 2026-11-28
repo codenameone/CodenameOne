@@ -29,6 +29,10 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.editor.LanguageDef;
+import com.codename1.ui.editor.SyntaxHighlightResult;
+import com.codename1.ui.editor.SyntaxToken;
+import com.codename1.ui.editor.Tokenizer;
 import com.codename1.ui.layouts.FlowLayout;
 
 /// What the selected element becomes in source: the Java lines that build it and the CSS
@@ -51,11 +55,11 @@ final class CodeCard {
             String css = cssFor(code.css, n.uiid);
             if (java.length() > 0) {
                 card.add(new Label("Java", "WorkbenchFieldLabel"));
-                card.add(block(java));
+                card.add(block(java, "java"));
             }
             if (css.length() > 0) {
                 card.add(new Label("CSS", "WorkbenchFieldLabel"));
-                card.add(block(css));
+                card.add(block(css, "css"));
             }
             if (java.length() == 0 && css.length() == 0) {
                 card.add(new Label("No code of its own: it is part of its parent.", "WorkbenchHint"));
@@ -170,22 +174,72 @@ final class CodeCard {
         return false;
     }
 
-    /// Source as a block of lines: one label each, monospaced, scrolling sideways for a long
-    /// line. Labels measure themselves exactly, which a read-only text area did not.
-    static Container block(String text) {
+    /// Source as a block of lines, coloured by the code editor's own highlighter: one row of
+    /// labels per line, a label per token, monospaced, scrolling sideways for a long line.
+    /// Labels measure themselves exactly, which a read-only text area did not.
+    static Container block(String text, String language) {
         Container lines = new Container(BoxLayout.y());
         lines.setUIID("Container");
+        Tokenizer tokens = new Tokenizer(LanguageDef.forName(language));
+        int state = Tokenizer.STATE_NORMAL;
         String[] l = text.split("\n", -1);
         for (int i = 0; i < l.length; i++) {
-            String line = l[i].length() == 0 ? " " : l[i].replace("\t", "    ");
-            Label lb = new Label(line, "WorkbenchCodeLine");
-            lb.setEndsWith3Points(false);
-            lines.add(lb);
+            String line = l[i].replace("\t", "    ");
+            Container row = new Container(BoxLayout.x());
+            row.setUIID("Container");
+            if (line.length() == 0) {
+                row.add(piece(" ", "WorkbenchCodeLine"));
+            } else {
+                SyntaxHighlightResult r = tokens.tokenize(line, state);
+                state = r.endState;
+                int at = 0;
+                for (int k = 0; k < r.tokens.size(); k++) {
+                    SyntaxToken t = r.tokens.get(k);
+                    int start = Math.max(at, Math.min(t.start, line.length()));
+                    int end = Math.min(line.length(), t.start + t.length);
+                    if (start > at) {
+                        row.add(piece(line.substring(at, start), "WorkbenchCodeLine"));
+                    }
+                    if (end > start) {
+                        row.add(piece(line.substring(start, end), kindUiid(t.kind)));
+                        at = end;
+                    }
+                }
+                if (at < line.length()) {
+                    row.add(piece(line.substring(at), "WorkbenchCodeLine"));
+                }
+            }
+            lines.add(row);
         }
         Container box = new Container(new BorderLayout(), "WorkbenchCode");
         box.setScrollableX(true);
         box.add(BorderLayout.CENTER, lines);
         return box;
+    }
+
+    private static Label piece(String text, String uiid) {
+        Label lb = new Label(text, uiid);
+        lb.setEndsWith3Points(false);
+        return lb;
+    }
+
+    private static String kindUiid(int kind) {
+        switch (kind) {
+            case SyntaxToken.KEYWORD:
+                return "WorkbenchCodeKeyword";
+            case SyntaxToken.STRING:
+                return "WorkbenchCodeString";
+            case SyntaxToken.COMMENT:
+                return "WorkbenchCodeComment";
+            case SyntaxToken.NUMBER:
+                return "WorkbenchCodeNumber";
+            case SyntaxToken.TYPE:
+                return "WorkbenchCodeType";
+            case SyntaxToken.PROPERTY:
+                return "WorkbenchCodeProperty";
+            default:
+                return "WorkbenchCodeLine";
+        }
     }
 
     /// The whole file in a dialog, scrolling, selectable.
@@ -195,7 +249,7 @@ final class CodeCard {
         d.getTitleComponent().setUIID("WorkbenchCardTitle");
         Container scroll = new Container(BoxLayout.y());
         scroll.setScrollableY(true);
-        scroll.add(block(text));
+        scroll.add(block(text, title.endsWith(".css") ? "css" : "java"));
         Button close = new Button("Close", "WorkbenchPrimary");
         close.addActionListener(e -> d.dispose());
         d.add(BorderLayout.CENTER, scroll);

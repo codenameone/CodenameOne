@@ -63,6 +63,7 @@ public final class Workbench {
     private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 40, TextField.ANY);
     private Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private Container bottom;
+    private final Map<String, Button> layerRows = new java.util.HashMap<String, Button>();
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
     private final FitView design = new FitView();
     private final LiveView live = new LiveView(new LiveView.Host() {
@@ -137,8 +138,11 @@ public final class Workbench {
         design.setPicker((x, y) -> pickDesign(x, y));
         designPane = titled("Design", design);
         livePane = titled("Form", live);
-        Container canvases = new Container(new GridLayout(1, 2), "Workbench");
-        canvases.add(designPane).add(livePane);
+        Container panes = new Container(new GridLayout(1, 2), "Workbench");
+        panes.add(designPane).add(livePane);
+        Container canvases = BorderLayout.center(panes);
+        canvases.setUIID("Workbench");
+        canvases.add(BorderLayout.NORTH, liveView().controls());
         right.setScrollableY(true);
         // What is under review first, then the list it comes from, then the selection's
         // details; code and resizing open on request.
@@ -172,8 +176,24 @@ public final class Workbench {
         current = null;
         selected = null;
         report(new LinkedHashMap<String, Object>());
+        fitLongDesign();
         refreshAll();
         guideTo(firstOpen());
+    }
+
+    /// A design drawn longer than a phone screen (a profile laid out top to bottom) shows the
+    /// form at the design's whole length, beside the design picture that shows it all: at the
+    /// device's height everything past the first screen looked missing.
+    private void fitLongDesign() {
+        ImportSession.Variant v = variant();
+        if (v == null || v.width <= 0) {
+            return;
+        }
+        int w = live.getWidthDp();
+        int tall = (int) Math.round(v.height * w / v.width);
+        if (tall > live.getHeightDp() + 40) {
+            live.resize(w, tall, false);
+        }
     }
 
     public Form getForm() {
@@ -284,6 +304,7 @@ public final class Workbench {
 
     private void refreshLayers() {
         layers.removeAll();
+        layerRows.clear();
         ImportSession.Variant v = variant();
         if (v != null && v.root != null) {
             addLayer(v.root, 0);
@@ -296,7 +317,11 @@ public final class Workbench {
         Button b = new Button(kind + "  " + (n.name == null ? n.id : n.name),
                 n.id != null && n.id.equals(selected) ? "WorkbenchLayerSelected" : "WorkbenchLayer");
         b.getAllStyles().setPaddingLeft(1 + depth * 3);
+        b.putClientProperty("depth", Integer.valueOf(depth));
         b.addActionListener(e -> select(n.id));
+        if (n.id != null) {
+            layerRows.put(n.id, b);
+        }
         layers.add(b);
         if (!n.rasterize) {
             for (int i = 0; i < n.children.size(); i++) {
@@ -305,10 +330,29 @@ public final class Workbench {
         }
     }
 
+    private static void indent(Button row) {
+        Object d = row.getClientProperty("depth");
+        row.getAllStyles().setPaddingLeft(1 + (d instanceof Integer ? ((Integer) d).intValue() : 0) * 3);
+    }
+
     /// Selects an element by node id and outlines it on both pictures.
     void select(String id) {
+        // Only the two rows that change are restyled: rebuilding the list scrolled it back to
+        // the top, losing the place of whoever had scrolled down to click.
+        Button was = selected == null ? null : layerRows.get(selected);
+        Button now = id == null ? null : layerRows.get(id);
         selected = id;
-        refreshLayers();
+        if (was != null) {
+            was.setUIID("WorkbenchLayer");
+            indent(was);
+        }
+        if (now != null) {
+            now.setUIID("WorkbenchLayerSelected");
+            indent(now);
+            layers.scrollComponentToVisible(now);
+        } else {
+            refreshLayers();
+        }
         refreshInspector();
         refreshCode();
         mark();

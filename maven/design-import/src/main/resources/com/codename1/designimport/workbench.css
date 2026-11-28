@@ -144,7 +144,16 @@ WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }
 WorkbenchHandle.pressed { background-color: var(--raised); }
 WizardScreenPick { background-color: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 1.5mm; font-size: 2.3mm; font-weight: bold; padding: 0.8mm 2mm; margin: 0 0.5mm; }
 WizardScreenPick.pressed, WizardScreenPick.selected { background-color: var(--raised); color: var(--text); border: 1px solid var(--accent); }
+WizardScreenPickItem { background-color: transparent; color: var(--text); font-size: 2.3mm; font-weight: bold; padding: 0; margin: 0; }
+WizardScreenPickItem.selected, WizardScreenPickItem.pressed { background-color: transparent; color: var(--text); }
+WizardScreenPickFocus { background-color: transparent; padding: 0; margin: 0; }
 WorkbenchCode { background-color: #0d0e10; padding: 1.5mm; margin: 0.5mm 0 1.5mm 0; border-radius: 1mm; border: 1px solid var(--line); }
 WorkbenchCodeLine { background-color: transparent; color: #c9d1d9; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; }
+WorkbenchCodeKeyword { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #ff7b72; }
+WorkbenchCodeString { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #a5d6ff; }
+WorkbenchCodeComment { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #8b949e; }
+WorkbenchCodeNumber { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #79c0ff; }
+WorkbenchCodeType { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #ffa657; }
+WorkbenchCodeProperty { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #7ee787; }
 WorkbenchCheck { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1mm 0; margin: 0; }
 WorkbenchDialog { background-color: var(--card); padding: 2mm; border-radius: 2mm; border: 1px solid var(--line); }

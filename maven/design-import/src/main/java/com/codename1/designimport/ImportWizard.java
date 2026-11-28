@@ -717,8 +717,8 @@ public final class ImportWizard {
         Button nxt = icon(FontImage.MATERIAL_CHEVRON_RIGHT, "Next screen");
         nxt.setEnabled(at < c.size() - 1);
         nxt.addActionListener(e -> show(c.get(Math.min(c.size() - 1, c.indexOf(active) + 1))));
-        Container bar = FlowLayout.encloseIn(new Label("Screen", "WorkbenchHint"), prev, pick, nxt,
-                new Label("of " + c.size(), "WorkbenchHint"));
+        Container bar = new Container(new FlowLayout(Component.LEFT, Component.CENTER));
+        bar.addAll(new Label("Screen", "WorkbenchHint"), prev, pick, nxt, new Label("of " + c.size(), "WorkbenchHint"));
         bar.setUIID("WorkbenchTop");
         return bar;
     }

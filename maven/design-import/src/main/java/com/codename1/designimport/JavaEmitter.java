@@ -46,6 +46,8 @@ final class JavaEmitter {
     private int unnamed;
     private boolean usesSpan;
     private boolean usesSwitch;
+    private boolean usesRadio;
+    private boolean radioSelected;
     private boolean usesImages;
 
     JavaEmitter(ImportSession session) {
@@ -204,6 +206,7 @@ final class JavaEmitter {
         String init;
         boolean tab = parent != null && parent.role == DNode.Role.TABS;
         DNode icon = firstPicture(n);
+        DNode icon0 = icon;
         if (n.role == DNode.Role.CHECKBOX && icon != null && LiveSink.boxLike(icon, t)) {
             // The drawn square is the check box's own box, which the theme draws.
             icon = null;
@@ -218,6 +221,17 @@ final class JavaEmitter {
             type = "Switch";
             init = "new Switch()";
             usesSwitch = true;
+        } else if (n.role == DNode.Role.CHECKBOX && n.radio) {
+            type = "RadioButton";
+            init = "RadioButton.createToggle(" + Text.javaString(text) + ", radios)";
+            radioSelected = icon != null && !LiveSink.boxLike(icon, t);
+            icon = null;
+            if (!usesRadio) {
+                // One set per form: a design with two sets of choices on one screen is rare,
+                // and splitting this group is a one-line edit in the subclass.
+                fields.append("    protected final ButtonGroup radios = new ButtonGroup();\n");
+            }
+            usesRadio = true;
         } else if (n.role == DNode.Role.CHECKBOX) {
             type = "CheckBox";
             // A control the design draws itself keeps its drawing: a toggle shows the picture
@@ -252,6 +266,16 @@ final class JavaEmitter {
                     .append(");\n");
         }
         DNode picture = n.imageName != null ? n : icon;
+        if ("RadioButton".equals(type)) {
+            picture = null;
+            int[] ink = LiveSink.radioInk(n);
+            create.append("        radioIcons(").append(f).append(", ").append(mm(icon0 == null ? n.h : icon0.h))
+                    .append(", 0x").append(Integer.toHexString(ink[0])).append(", 0x").append(Integer.toHexString(ink[1]))
+                    .append(");\n");
+            if (radioSelected) {
+                create.append("        ").append(f).append(".setSelected(true);\n");
+            }
+        }
         if (picture != null && picture.imageName != null && !"Container".equals(type) && !"Switch".equals(type)
                 && !"TextField".equals(type) && !"SpanLabel".equals(type)) {
             usesImages = true;
@@ -403,6 +427,14 @@ final class JavaEmitter {
         sb.append("        if (!ADAPTIVE_GRID) {\n            return designColumns;\n        }\n");
         sb.append("        int c = (int) Math.floor((availMm + gapMm) / (cellMm + gapMm) + 0.15f);\n");
         sb.append("        return Math.max(1, Math.min(max, c));\n    }\n");
+        if (usesRadio) {
+            sb.append("\n    /// A ring, and a ring with a dot when chosen, in the design's colours.\n");
+            sb.append("    protected static void radioIcons(RadioButton rb, float sizeMm, int ring, int dot) {\n");
+            sb.append("        Style s = new Style();\n        s.setBgTransparency(0);\n        s.setFgColor(ring);\n");
+            sb.append("        rb.setIcon(FontImage.createMaterial(FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, s, sizeMm));\n");
+            sb.append("        Style on = new Style(s);\n        on.setFgColor(dot);\n");
+            sb.append("        rb.setPressedIcon(FontImage.createMaterial(FontImage.MATERIAL_RADIO_BUTTON_CHECKED, on, sizeMm));\n    }\n");
+        }
         if (usesImages) {
             sb.append("\n    /// Loads a generated image from the resources, sized in millimetres.\n");
             sb.append("    protected Image image(String name, float widthMm, float heightMm) {\n");

@@ -86,6 +86,7 @@ final class ClassifyStage {
     private static final String[] IMAGE = {"image", "img", "photo", "picture", "avatar", "thumbnail", "hero", "cover", "logo"};
     private static final String[] DIVIDER = {"divider", "separator", "rule", "hairline"};
     private static final String[] SWITCH = {"switch", "toggle"};
+    private static final String[] RADIO = {"radio", "radiobutton", "radio button"};
     private static final String[] CHECK = {"checkbox", "check box", "tickbox", "radio", "radiobutton", "radio button"};
     private static final String[] TOOLBAR = {"toolbar", "app bar", "appbar", "navbar", "nav bar", "navigation bar", "header", "title bar"};
     private static final String[] TABS = {"tab bar", "tabbar", "bottom nav", "bottomnav", "tabs", "bottom bar"};
@@ -121,6 +122,7 @@ final class ClassifyStage {
             }
             if (Text.hasWord(name, CHECK)) {
                 set(n, DNode.Role.CHECKBOX, 0.9, "named \"" + n.name + "\"");
+                n.radio = Text.hasWord(name, RADIO);
                 return;
             }
             if (n.text == null && Text.hasWord(name, FIELD) && n.h <= 72 && !holdsControl(n)
@@ -128,7 +130,8 @@ final class ClassifyStage {
                 set(n, DNode.Role.TEXT_FIELD, 0.9, "named \"" + n.name + "\"");
                 return;
             }
-            if (Text.hasWord(name, BUTTON) && n.h <= 96) {
+            // "Buttons" holding a button and a link under it is a group of controls, not one.
+            if (Text.hasWord(name, BUTTON) && n.h <= 96 && textsIn(n) <= 1) {
                 set(n, DNode.Role.BUTTON, 0.9, "named \"" + n.name + "\"");
                 return;
             }
@@ -136,7 +139,8 @@ final class ClassifyStage {
                 set(n, DNode.Role.DIVIDER, 0.95, "named \"" + n.name + "\"");
                 return;
             }
-            if (n.text == null && Text.hasWord(name, ICON) && n.w <= 64 && n.h <= 64) {
+            // "Label + Icon" holds its caption: a picture of it would print the text twice.
+            if (n.text == null && textsIn(n) == 0 && Text.hasWord(name, ICON) && n.w <= 64 && n.h <= 64) {
                 set(n, DNode.Role.ICON, 0.9, "named \"" + n.name + "\"");
                 n.rasterize = true;
                 return;
@@ -398,6 +402,14 @@ final class ClassifyStage {
             // becomes one component.
             absorbWrapper(n);
         }
+    }
+
+    private static int textsIn(DNode n) {
+        int k = n.text != null && n.text.trim().length() > 0 ? 1 : 0;
+        for (int i = 0; i < n.children.size(); i++) {
+            k += textsIn(n.children.get(i));
+        }
+        return k;
     }
 
     /// Whether a check box, a radio button or a switch is inside: a kit's "Input" symbol

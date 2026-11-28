@@ -73,6 +73,7 @@ final class LiveView extends Container {
 
     private final Host host;
     private final ComboBox<String> device = new ComboBox<String>();
+    private Container controls;
     private final TextField widthField = new TextField("", "W", 5, TextField.NUMERIC);
     private final TextField heightField = new TextField("", "H", 5, TextField.NUMERIC);
     private final Button inspect = new Button("Inspect", "WorkbenchSegmentOn");
@@ -128,15 +129,11 @@ final class LiveView extends Container {
         Label x = new Label("x", "WorkbenchFieldLabel");
         widthField.setColumns(4);
         heightField.setColumns(4);
-        // Two rows, so nothing overlaps in a narrow pane: the device and its turn button, then
-        // the exact size and what a click does.
-        Container first = BorderLayout.centerEastWest(device, swap, null);
-        Container size = BoxLayout.encloseXCenter(widthField, x, heightField);
-        Container modes = BoxLayout.encloseXCenter(inspect, interact, fit);
-        Container second = BorderLayout.centerEastWest(null, modes, size);
-        Container bar = BoxLayout.encloseY(first, second);
-        bar.setUIID("WorkbenchViewBar");
-        add(BorderLayout.NORTH, bar);
+        // One row the host puts above the design and the form together, so neither pane
+        // starts lower than the other and the two can be read side by side.
+        controls = new Container(new FlowLayout(Component.RIGHT, Component.CENTER));
+        controls.addAll(device, swap, widthField, x, heightField, inspect, interact, fit);
+        controls.setUIID("WorkbenchViewBar");
 
         viewport.setLayout(new LayeredLayout());
         Handle right = new Handle(true, false);
@@ -153,6 +150,11 @@ final class LiveView extends Container {
         body.add(BorderLayout.CENTER, stage);
         add(BorderLayout.CENTER, body);
         syncFields();
+    }
+
+    /// The device, size and click-mode controls, for the host's toolbar.
+    Container controls() {
+        return controls;
     }
 
     int getWidthDp() {

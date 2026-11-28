@@ -126,6 +126,8 @@ public final class DNode {
     /// True for a dimming layer drawn over the whole screen with a popup on it: the screen
     /// shows a sheet or dialog over another form.
     public boolean overlay;
+    /// True for a check box the design names a radio button: one of a set, only one chosen.
+    public boolean radio;
     /// True when the node is design chrome (status bar, bezel) left out of the form.
     public boolean excluded;
 
