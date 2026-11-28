@@ -78,9 +78,14 @@ in both, so you can see what each part of the design turned into.
 
 The guide on the right walks the open issues one at a time, warnings first. Each one outlines
 the element it concerns. Accept it with *Fine as is*, change the element in the inspector below
-the guide, or take the element out of the form with *Leave it out*. *Accept all notes* clears the
+the guide, or take the element out of the form with *Leave it out*. Under *Or try*, the guide
+offers other readings of the element that answer the issue, such as a different kind of
+component, a picture of it, or its exact positions; one click applies it and moves on. *Accept all notes* clears the
 notes about faithful compromises, such as a shadow drawn as an elevation, in one step. The full
-list of issues is under the guide, and clicking one shows it in the guide.
+list of issues is under the guide. Hover over one to read it whole, and click it to show it in the guide.
+
+The form pane shows the form at the size of a real phone or tablet, the size the form fills on a
+device, so a design drawn narrower or shorter than that shows the difference.
 
 The workbench is the wizard's review step, and it also runs on its own from a checkout of
 Codename One:

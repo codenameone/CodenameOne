@@ -113,6 +113,11 @@ public final class ImportWizard {
     private final TextField packageName = new TextField("", "Package", 24, TextField.ANY);
     private final TextField outDir = new TextField("", "Directory to write into", 50, TextField.ANY);
     private final TextField filter = new TextField("", "Filter screens by name", 30, TextField.ANY);
+    /// Made once: wrapping the field again on a second visit to the step would find it
+    /// still inside the first wrapper.
+    private final ClearableTextField filterBox;
+    /// The screen cards; the filter refills it without rebuilding the page around the field.
+    private final Container grid = new Container(GridLayout.autoFit(), "Container");
     private final Map<String, Image> thumbs = new HashMap<String, Image>();
     private Workbench workbench;
     private final List<Screen> screens = new ArrayList<Screen>();
@@ -153,10 +158,11 @@ public final class ImportWizard {
         packageName.setUIID("WorkbenchField");
         outDir.setUIID("WorkbenchField");
         filter.setUIID("WorkbenchField");
+        filterBox = ClearableTextField.wrap(filter);
         filter.addDataChangedListener((t, i) -> {
             if (step == 1) {
-                go(1);
-                filter.startEditingAsync();
+                fillGrid();
+                form.revalidateLater();
             }
         });
         if (config.design != null) {
@@ -328,6 +334,8 @@ public final class ImportWizard {
         }
         Container c = new Container(BoxLayout.y(), "WizardPage");
         c.add(empty);
+        // The field outlives the page: Back rebuilds the page around the same one.
+        path.remove();
         Container row = BorderLayout.center(path);
         row.add(BorderLayout.NORTH, new Label("Or type its path", "WorkbenchFieldLabel"));
         c.add(row);
@@ -492,13 +500,24 @@ public final class ImportWizard {
             }
             go(1);
         });
-        Container tools = BorderLayout.centerEastWest(ClearableTextField.wrap(filter),
+        filterBox.remove();
+        Container tools = BorderLayout.centerEastWest(filterBox,
                 FlowLayout.encloseRightMiddle(all, new Label("  ", "WorkbenchHint"), none), null);
         head.add(tools);
         c.add(BorderLayout.NORTH, head);
         // Cards keep their own height: the grid sits in a scrolling column rather than being
         // stretched over the page.
-        Container grid = new Container(GridLayout.autoFit(), "Container");
+        grid.remove();
+        Container scroll = BoxLayout.encloseY(grid);
+        scroll.setScrollableY(true);
+        c.add(BorderLayout.CENTER, scroll);
+        fillGrid();
+        countStatus();
+        return c;
+    }
+
+    private void fillGrid() {
+        grid.removeAll();
         List<Screen> shown = visible();
         for (int i = 0; i < shown.size(); i++) {
             Screen s = shown.get(i);
@@ -510,12 +529,7 @@ public final class ImportWizard {
             }
             grid.add(card(s));
         }
-        Container scroll = BoxLayout.encloseY(grid);
-        scroll.setScrollableY(true);
-        c.add(BorderLayout.CENTER, scroll);
-        countStatus();
         thumbnails(new ArrayList<Screen>(shown), 0);
-        return c;
     }
 
     private List<Screen> visible() {

@@ -37,6 +37,15 @@ class MockupHeuristicsTest {
     }
 
     @Test
+    void namesMatchWordsNotLettersInsideWords() {
+        String[] field = {"input", "field", "edit"};
+        assertFalse(Text.hasWord("credits", field), "Credits holds \"edit\" and is a chip");
+        assertTrue(Text.hasWord("edit name", field));
+        assertTrue(Text.hasWord("emailfield", field), "a lowered camel-case name ends with the word");
+        assertTrue(Text.hasWord("input/email", field));
+    }
+
+    @Test
     void homeIndicatorIsPhoneChrome() {
         DNode screen = node("screen", 0, 0, 375, 812);
         DNode bar = node("Rectangle", 120, 799, 134, 5);

@@ -150,6 +150,20 @@ class WizardTest {
             w.getForm().pointerReleased(x, y);
         });
         assertEquals(2, w.chosen().size(), "the pressed card is left out, and stays out");
+        // Back to the first step and forward again rebuilds the page around the same filter
+        // field; that once threw "already contained". Typing narrows the cards.
+        Display.getInstance().callSeriallyAndWait(() -> {
+            w.go(0);
+            w.go(1);
+            w.go(1);
+        });
+        Display.getInstance().callSeriallyAndWait(() -> {
+            com.codename1.ui.TextField f = filterOf(w.getForm());
+            f.setText("sett");
+            assertTrue(cardOf(w.getForm(), "Settings") != null);
+            assertTrue(cardOf(w.getForm(), "Login") == null, "filtered out");
+            f.setText("");
+        });
         assertTrue(!w.screens().get(1).chosen);
         Display.getInstance().callSeriallyAndWait(w::forward);
         assertEquals(2, w.step());
@@ -164,6 +178,22 @@ class WizardTest {
             assertEquals(theme.indexOf(n + ".css"), theme.lastIndexOf(n + ".css"));
         }
         assertTrue(!new File(pkg, "ProfileFormBase.java").exists(), "the screen left out is not written");
+    }
+
+    static com.codename1.ui.TextField filterOf(com.codename1.ui.Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof com.codename1.ui.TextField && "Filter screens by name".equals(((com.codename1.ui.TextField) k).getHint())) {
+                return (com.codename1.ui.TextField) k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                com.codename1.ui.TextField f = filterOf((com.codename1.ui.Container) k);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 
     static com.codename1.ui.Component cardOf(com.codename1.ui.Container c, String name) {
@@ -241,6 +271,11 @@ class WizardTest {
             assertEquals(first.nodeId, wb.selected());
             assertTrue(wb.designView().getMark() != null, "outlined on the design");
             assertTrue(wb.liveView().getMark() != null, "outlined on the form");
+            for (Issue is : wb.walk()) {
+                if (is.nodeId != null && !"classify".equals(is.stage) && wb.alternatives(is).isEmpty()) {
+                    org.junit.jupiter.api.Assertions.fail("no alternative offered for " + is.kind + ": " + is.message);
+                }
+            }
             int before = wb.walk().size();
             wb.acceptNotes();
             assertTrue(wb.walk().size() <= before);

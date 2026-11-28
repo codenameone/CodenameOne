@@ -23,6 +23,7 @@
 package com.codename1.designimport;
 
 import com.codename1.components.CoachMarks;
+import com.codename1.components.SpanButton;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.SplitPane;
 import com.codename1.ui.Button;
@@ -53,6 +54,8 @@ import java.util.Map;
 public final class Workbench {
     static final int PHONE_DP = 390;
     static final int TABLET_DP = 820;
+    static final int PHONE_H_DP = 844;
+    static final int TABLET_H_DP = 1180;
     /// The Preferences key of the first-run tour.
     static final String TOUR = "designimport.review-tour";
 
@@ -68,6 +71,7 @@ public final class Workbench {
     private final Container guide = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container inspector = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container checklist = new Container(BoxLayout.y(), "WorkbenchPane");
+    private final Container right = new Container(BoxLayout.y(), "WorkbenchPane");
     private final Button phone = new Button("Phone", "WorkbenchSegmentOn");
     private final Button tablet = new Button("Tablet", "WorkbenchSegment");
     private Container designPane;
@@ -98,7 +102,6 @@ public final class Workbench {
         livePane = titled("Form", live);
         Container canvases = new Container(new GridLayout(1, 2), "Workbench");
         canvases.add(designPane).add(livePane);
-        Container right = new Container(BoxLayout.y(), "WorkbenchPane");
         right.setScrollableY(true);
         right.add(guide);
         right.add(inspector);
@@ -290,8 +293,12 @@ public final class Workbench {
             status.setText("CSS: " + shown.cssError);
         }
         ImportSession.Variant pv = shown.variant == null ? v : shown.variant;
+        // The form as a device shows it: the full width and height of a phone or a tablet,
+        // whatever size the design was drawn at, so where the two differ is visible. A page
+        // longer than the screen is shown whole.
         int w = (int) Math.round(widthDp * Fidelity.dpPixels());
-        int h = (int) Math.round(w * pv.height / Math.max(1, pv.width));
+        int deviceH = (int) Math.round((widthDp >= TABLET_DP ? TABLET_H_DP : PHONE_H_DP) * Fidelity.dpPixels());
+        int h = Math.max(deviceH, (int) Math.round(w * pv.height / Math.max(1, pv.width)));
         live.setImage(shown.snapshot(w, Math.max(1, h)));
     }
 
@@ -558,6 +565,26 @@ public final class Workbench {
         FontImage.setMaterialIcon(fine, FontImage.MATERIAL_CHECK);
         fine.addActionListener(e -> acceptAndAdvance(shownIssue, w, index));
         guide.add(BorderLayout.centerEastWest(FlowLayout.encloseIn(fine), FlowLayout.encloseRight(prev, next), null));
+        List<Object[]> alt = alternatives(is);
+        if (!alt.isEmpty()) {
+            guide.add(new Label("Or try", "WorkbenchFieldLabel"));
+            Container tries = new Container(new FlowLayout(), "Container");
+            for (Object[] a : alt) {
+                final String key = (String) a[1];
+                final Object value = a[2];
+                final String node = is.nodeId;
+                Button b = new Button((String) a[0], "WorkbenchButton");
+                b.setTooltip((String) a[3]);
+                b.addActionListener(e -> {
+                    resolve(shownIssue.id);
+                    override(node, key, value);
+                    select(node);
+                    guideTo(firstOpen());
+                });
+                tries.add(b);
+            }
+            guide.add(tries);
+        }
         int notes = 0;
         for (Issue o : w) {
             if (o.severity == Issue.Severity.INFO) {
@@ -569,6 +596,46 @@ public final class Workbench {
             all.addActionListener(e -> acceptNotes());
             guide.add(all);
         }
+    }
+
+    /// Other ways to settle an issue, each one change to its element: {label, key, value,
+    /// what it does}. A doubt about what an element is offers the other likely kinds; an
+    /// effect CSS cannot draw offers a picture of it; something left out offers it back.
+    List<Object[]> alternatives(Issue is) {
+        List<Object[]> out = new ArrayList<Object[]>();
+        ImportSession.Variant v = variant();
+        DNode n = v == null || is == null || is.nodeId == null ? null : find(v.root, is.nodeId);
+        if (n == null) {
+            return out;
+        }
+        String k = is.kind == null ? "" : is.kind;
+        if (k.equals("low-confidence-role") || k.equals("classify")) {
+            DNode.Role[] likely = {DNode.Role.BUTTON, DNode.Role.LABEL, DNode.Role.TEXT_FIELD, DNode.Role.IMAGE,
+                DNode.Role.CARD, DNode.Role.CONTAINER};
+            for (DNode.Role r : likely) {
+                if (r != n.role) {
+                    String name = Text.lower(r.name()).replace('_', ' ');
+                    out.add(new Object[]{"It's a " + name, "role", Text.lower(r.name()),
+                        "Build it as a " + name + " instead of a " + Text.lower(n.role.name()).replace('_', ' ')});
+                }
+            }
+        } else if (k.equals("flattened")) {
+            out.add(new Object[]{"Keep its layers", "rasterize", Boolean.FALSE,
+                "Build it from components rather than one picture"});
+        } else if (k.equals("chrome") || k.equals("device-skin")) {
+            out.add(new Object[]{"Keep it in the form", "excluded", Boolean.FALSE, "It is part of the app, not the phone"});
+        } else if (k.equals("uneven-spacing") || k.equals("misaligned")) {
+            out.add(new Object[]{"Keep exact positions", "layout", "layered",
+                "Place the children where the design has them instead of in a row or column"});
+        } else if (!n.rasterize && n != v.root) { // NOPMD CompareObjectsWithEquals - identity
+            // Anything CSS draws only approximately (a clip, a blend, a gradient, an effect).
+            out.add(new Object[]{"Use a picture of it", "rasterize", Boolean.TRUE,
+                "Draw it exactly as designed, as an image; it stops being editable components"});
+        }
+        if (n != v.root && !k.equals("chrome") && !k.equals("device-skin")) { // NOPMD CompareObjectsWithEquals - identity
+            out.add(new Object[]{"Leave it out", "excluded", Boolean.TRUE, "Remove it from the form"});
+        }
+        return out;
     }
 
     private void acceptAndAdvance(Issue is, List<Issue> w, int index) {
@@ -602,10 +669,16 @@ public final class Workbench {
                 stage = is.stage;
                 checklist.add(new Label(stage, "WorkbenchStage"));
             }
-            Button row = new Button(is.message, is.id.equals(current) ? "WorkbenchIssueOn"
+            // Wrapped, never cut off: the whole message is the point of the row.
+            SpanButton row = new SpanButton(is.message);
+            row.setUIID("Container");
+            row.setTextUIID(is.id.equals(current) ? "WorkbenchIssueOn"
                     : is.resolved ? "WorkbenchIssueDone" : "WorkbenchIssue" + Text.lower(is.severity.name()));
-            row.getAllStyles().setAlignment(Component.LEFT);
-            row.addActionListener(e -> guideTo(is.id));
+            row.setTooltip(is.fix == null ? is.message : is.message + "\n" + is.fix);
+            row.addActionListener(e -> {
+                guideTo(is.id);
+                right.scrollComponentToVisible(guide);
+            });
             checklist.add(row);
         }
     }

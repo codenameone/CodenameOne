@@ -60,8 +60,15 @@ public final class Text {
             return false;
         }
         for (int i = 0; i < words.length; i++) {
-            if (lowerName.indexOf(words[i]) >= 0) {
-                return true;
+            String w = words[i];
+            for (int at = lowerName.indexOf(w); at >= 0; at = lowerName.indexOf(w, at + 1)) {
+                // A word, not letters inside another one: "Credits" holds "edit" and is not an
+                // input. It counts where a word starts, or at the end of the name, which is
+                // where a lowered camel-case name puts it ("loginbutton").
+                boolean starts = at == 0 || !Character.isLetter(lowerName.charAt(at - 1));
+                if (starts || at + w.length() == lowerName.length()) {
+                    return true;
+                }
             }
         }
         return false;
