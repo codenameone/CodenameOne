@@ -720,6 +720,20 @@ final class ReachabilityCull {
             // IOSImplementation.runBackgroundProcessing: the persisted BackgroundWorker.
             {"com_codename1_impl_ios_IOSImplementation", "runBackgroundProcessing",
                     "com_codename1_background_BackgroundWorker"},
+            // kotlinx.coroutines' FastServiceLoader, in every application with Kotlin
+            // coroutines (Compose, KMP). Its only caller is MainDispatcherLoader, through
+            // loadMainDispatcherFactory, and the only service it ever loads is
+            // MainDispatcherFactory: the two literal forName calls (Android, test) and
+            // load -> loadProviders -> getProviderInstance -> createInstanceOf all cast
+            // to it. Unnarrowed, these sites made every concrete no-arg class of the
+            // program allocated, which turned the cull off for the whole hello suite
+            // and grew its native C build until the Linux x64 runner was lost mid-build.
+            {"kotlinx_coroutines_internal_FastServiceLoader", "loadMainDispatcherFactory$kotlinx_coroutines_core",
+                    "kotlinx_coroutines_internal_MainDispatcherFactory"},
+            {"kotlinx_coroutines_internal_FastServiceLoader", "getProviderInstance",
+                    "kotlinx_coroutines_internal_MainDispatcherFactory"},
+            {"kotlinx_coroutines_internal_FastServiceLoader", "createInstanceOf",
+                    "kotlinx_coroutines_internal_MainDispatcherFactory"},
         };
         private static final String FOR_NAME = "(Ljava/lang/String;)Ljava/lang/Class;.forName";
         private static final String FOR_NAME_3 = "(Ljava/lang/String;ZLjava/lang/ClassLoader;)Ljava/lang/Class;.forName";
