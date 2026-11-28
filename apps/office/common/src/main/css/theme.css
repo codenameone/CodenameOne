@@ -82,7 +82,7 @@ TextHint {
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
-    padding: 0;
+    padding: 0 0 0 2mm;
     margin: 0;
 }
 
@@ -418,6 +418,45 @@ TemplateCard.hover {
 TemplateCard.pressed {
     background-color: #eef0f4;
     border: 1px solid #4f5bd5;
+}
+
+ChoiceCard {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.5mm;
+    padding: 2.5mm 3mm;
+    margin: 0 0 2mm 0;
+}
+
+ChoiceCard.hover {
+    background-color: #ffffff;
+    border: 1px solid #4f5bd5;
+}
+
+ChoiceCardSelected {
+    background-color: #eceefd;
+    border: 1.5px solid #4f5bd5;
+    border-radius: 2.5mm;
+    padding: 2.5mm 3mm;
+    margin: 0 0 2mm 0;
+}
+
+ChoiceBadge {
+    color: #3a45b8;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 6.8pt;
+    padding: 0 1mm;
+    margin: 0;
+}
+
+FieldLabel {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 2mm 0.5mm 0.8mm 0.5mm;
+    margin: 0;
 }
 
 CardTitle {
@@ -1241,6 +1280,31 @@ DataGridEditor {
     TemplateCard.pressed {
         background-color: #22262e;
         border: 1px solid #8b93ff;
+    }
+
+    ChoiceCard {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.5mm;
+    }
+
+    ChoiceCard.hover {
+        background-color: #171a20;
+        border: 1px solid #8b93ff;
+    }
+
+    ChoiceCardSelected {
+        background-color: #262a4a;
+        border: 1.5px solid #8b93ff;
+        border-radius: 2.5mm;
+    }
+
+    ChoiceBadge {
+        color: #b4b9ff;
+    }
+
+    FieldLabel {
+        color: #a0a7b4;
     }
 
     CardTitle {

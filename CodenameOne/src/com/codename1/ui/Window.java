@@ -1669,8 +1669,21 @@ public class Window extends Container implements TopLevelContainer {
         WindowManager wm = manager();
         int[] chrome = measureChrome(wm, new int[2]);
         double units = wm.getDesktopUnitsPerPixel(nativePeer);
+        if (contentSizeInFlight && lastChromeW >= 0) {
+            // The frame was resized by an earlier call and the platform has not yet
+            // reported the drawable that goes with it, so frame minus drawable is the
+            // size change, not the chrome. A dialog sized twice in a row grew by
+            // exactly that difference (290x305 on a 1380x1098 request). The chrome
+            // does not change with the size, so the last real measurement stands.
+            chrome[0] = lastChromeW;
+            chrome[1] = lastChromeH;
+        } else {
+            lastChromeW = chrome[0];
+            lastChromeH = chrome[1];
+        }
         int chromeW = chrome[0];
         int chromeH = chrome[1];
+        contentSizeInFlight = true;
         applyingContentSize = true;
         try {
             setWindowSize((int) Math.round(width * units) + chromeW,
@@ -1850,6 +1863,15 @@ public class Window extends Container implements TopLevelContainer {
 
     /// True while `#setWindowContentSize(int, int)` is setting the frame itself.
     private boolean applyingContentSize;
+
+    /// True from a content-size request until the platform reports the new drawable.
+    private boolean contentSizeInFlight;
+
+    /// The chrome measured when no content-size request was in flight; -1 until then.
+    private int lastChromeW = -1;
+
+    /// The height counterpart of `lastChromeW`.
+    private int lastChromeH = -1;
 
     public void setWindowBounds(Rectangle r) {
         // Read now rather than when a queued call runs. The rectangle belongs to the
@@ -3287,6 +3309,7 @@ public class Window extends Container implements TopLevelContainer {
         int oldWidth = getWidth();
         int oldHeight = getHeight();
         setSize(new Dimension(w, h));
+        contentSizeInFlight = false;
         reapplyPendingContentSize();
         setShouldCalcPreferredSize(true);
         if (windowLayeredPane != null) {
