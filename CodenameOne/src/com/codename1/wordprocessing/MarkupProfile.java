@@ -330,7 +330,7 @@ public final class MarkupProfile implements BlockFilter {
                     .blocks;
         } catch (IOException e) {
             // fromString throws only for formats that are not text formats
-            throw new IllegalStateException(e.toString());
+            throw new IllegalStateException(e.toString()); //NOPMD PreserveStackTrace - unreachable for text formats; CLDC has no cause constructor
         }
     }
 
@@ -415,7 +415,7 @@ public final class MarkupProfile implements BlockFilter {
                     } else if (ob.getClass() != rb.getClass()) {
                         out.add(issue(ob.id(), -1, -1, Feature.TABLES));
                     }
-                    changed |= c != ob;
+                    changed |= c != ob; //NOPMD CompareObjectsWithEquals - identity says whether conform made a copy
                     cell.add(c);
                 }
                 if (changed) {
@@ -576,7 +576,7 @@ public final class MarkupProfile implements BlockFilter {
             p = p.withPageBreak(r.pageBreak).withKeepNext(r.keepNext).withTabs(r.tabs);
         }
         RichText t = inline(o, r, out);
-        if (t != o.text) {
+        if (t != o.text) { //NOPMD CompareObjectsWithEquals - identity says whether conform made a copy
             p = p.withText(t);
         }
         return p;

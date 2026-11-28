@@ -139,11 +139,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
     });
     private boolean caretOn = true;
-    private long lastBlink;
     private UITimer blinker;
     private EmbedListener embedListener;
-    private final java.util.Map<EmbeddedComponent, Image> embedPictures =
-            new java.util.HashMap<EmbeddedComponent, Image>();
+    private final Map<EmbeddedComponent, Image> embedPictures =
+            new HashMap<EmbeddedComponent, Image>();
     private final ScreenMeasurer screenFonts = new ScreenMeasurer();
     /// While painting: whether the item being painted ends its line.
     private boolean paintLastOnLine = true;
@@ -366,7 +365,6 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             pendingAt = null;
         }
         caretOn = true;
-        lastBlink = System.currentTimeMillis();
         pushInputState();
         caretListeners.fireActionEvent(new ActionEvent(this));
         repaint();
@@ -1209,7 +1207,6 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private void blink() {
         if (caret != null && hasFocus() && editable) {
             caretOn = !caretOn;
-            lastBlink = System.currentTimeMillis();
             repaint();
         }
     }
@@ -1272,7 +1269,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// #### Returns
     ///
     /// the hint or null
-    public String getHint() {
+    public String getHint() { //NOPMD MissingOverride - Component.getHint is package-private to ui, not an override
         return hint;
     }
 
@@ -1558,12 +1555,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         TextPosition[] sel = getSelection();
         if (sel == null) {
             final RichText.StyleMapper before = pending != null && caret.equals(pendingAt) ? pending : null;
-            pending = before == null ? mapper : new RichText.StyleMapper() {
-                @Override
-                public TextStyle map(TextStyle style) {
-                    return mapper.map(before.map(style));
-                }
-            };
+            pending = before == null ? mapper : new ComposedMapper(before, mapper);
             pendingAt = caret;
             caretListeners.fireActionEvent(new ActionEvent(this));
             return;
@@ -2175,5 +2167,21 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int a = Math.max(0, Math.min(p.text.length(), start));
         int b = Math.max(0, Math.min(p.text.length(), end));
         setSelection(new TextPosition(p.id, a), new TextPosition(p.id, b));
+    }
+
+    /// Applies `first`, then `then`: two formatting choices made before typing.
+    private static final class ComposedMapper implements RichText.StyleMapper {
+        private final RichText.StyleMapper first;
+        private final RichText.StyleMapper then;
+
+        ComposedMapper(RichText.StyleMapper first, RichText.StyleMapper then) {
+            this.first = first;
+            this.then = then;
+        }
+
+        @Override
+        public TextStyle map(TextStyle style) {
+            return then.map(first.map(style));
+        }
     }
 }

@@ -175,7 +175,7 @@ public class DocumentModel {
         boolean changed = false;
         for (Block b : value.blocks) {
             Block old = current.get(b.id());
-            if (old == b || b.equals(old)) {
+            if (old == b || b.equals(old)) { //NOPMD CompareObjectsWithEquals - identity is the unchanged-block fast path
                 out.add(b);
                 continue;
             }
@@ -183,7 +183,7 @@ public class DocumentModel {
             if (f != null && !f.id().equals(b.id())) {
                 f = f.withId(b.id());
             }
-            changed |= f != b;
+            changed |= f != b; //NOPMD CompareObjectsWithEquals - identity is the unchanged-block fast path
             if (f != null) {
                 out.add(f);
             }

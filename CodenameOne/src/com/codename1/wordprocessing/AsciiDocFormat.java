@@ -782,7 +782,7 @@ final class AsciiDocFormat {
                 }
                 String mark = s.substring(i, i + k);
                 int end = s.indexOf(mark, i + k);
-                if (end > i + k && end + k <= to && (k > 1 || constrainedOpen(s, i, from, to, '+')
+                if (end > i + k && end + k <= to && (k > 1 || constrainedOpen(s, i, to, '+')
                         && constrainedClose(s, end, to, '+'))) {
                     plain.append(s.substring(i, end + k));
                     i = end + k;
@@ -818,7 +818,7 @@ final class AsciiDocFormat {
                     len = 15;
                 }
                 if (role != null) {
-                    int[] span = span(s, i + len, from, to, '#');
+                    int[] span = span(s, i + len, to, '#');
                     if (span != null) {
                         flush(plain, style, b);
                         inline(s, span[0], span[1], role, b);
@@ -828,7 +828,7 @@ final class AsciiDocFormat {
                 }
             }
             if (c == '*' || c == '_' || c == '#') {
-                int[] span = span(s, i, from, to, c);
+                int[] span = span(s, i, to, c);
                 if (span != null) {
                     flush(plain, style, b);
                     TextStyle st = c == '*' ? style.withBold(true) : c == '_' ? style.withItalic(true)
@@ -954,7 +954,7 @@ final class AsciiDocFormat {
     }
 
     /// {inner start, inner end, marker length} of a `*`, `_` or `#` span at `i`, or null.
-    private static int[] span(String s, int i, int from, int to, char c) {
+    private static int[] span(String s, int i, int to, char c) {
         if (i + 1 < to && s.charAt(i + 1) == c) {
             int end = s.indexOf(String.valueOf(c) + c, i + 2);
             if (end > i + 2 && end + 2 <= to) {
@@ -962,7 +962,7 @@ final class AsciiDocFormat {
             }
             return null;
         }
-        if (!constrainedOpen(s, i, from, to, c)) {
+        if (!constrainedOpen(s, i, to, c)) {
             return null;
         }
         for (int j = i + 2; j < to; j++) {
@@ -973,7 +973,7 @@ final class AsciiDocFormat {
         return null;
     }
 
-    private static boolean constrainedOpen(String s, int i, int from, int to, char c) {
+    private static boolean constrainedOpen(String s, int i, int to, char c) {
         if (i > 0) {
             char p = s.charAt(i - 1);
             if (isWord(p) || p == c) {
