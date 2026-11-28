@@ -111,7 +111,20 @@ public final class Workbench {
         form.setUIID("Workbench");
         path.setUIID("WorkbenchField");
         Button open = new Button("Open", "WorkbenchPrimary");
-        open.addActionListener(e -> open(path.getText()));
+        open.addActionListener(e -> {
+            // Open asks for a file; the path field is for a person who typed one instead.
+            String typed = path.getText().trim();
+            ImportWizard.Chooser c = DesignImportApp.chooser;
+            String f = c == null ? typed : c.choose(typed);
+            if (f == null || f.length() == 0) {
+                if (c == null) {
+                    status.setText("Type the path of a design file, then press Open.");
+                    revalidate();
+                }
+                return;
+            }
+            open(f);
+        });
         Button emit = new Button("Emit...", "WorkbenchButton");
         emit.addActionListener(e -> emit());
         top = BorderLayout.centerEastWest(path, FlowLayout.encloseRight(open, emit), null);
