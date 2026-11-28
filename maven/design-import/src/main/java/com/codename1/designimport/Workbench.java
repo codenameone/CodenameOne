@@ -28,6 +28,7 @@ import com.codename1.components.SpanLabel;
 import com.codename1.components.SplitPane;
 import com.codename1.ui.Button;
 import com.codename1.ui.ComboBox;
+import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -52,10 +53,6 @@ import java.util.Map;
 /// Everything it does goes through [DesignImportService], the same operations an LLM calls
 /// over MCP, so the window and the headless tool cannot drift apart.
 public final class Workbench {
-    static final int PHONE_DP = 390;
-    static final int TABLET_DP = 820;
-    static final int PHONE_H_DP = 844;
-    static final int TABLET_H_DP = 1180;
     /// The Preferences key of the first-run tour.
     static final String TOUR = "designimport.review-tour";
 
@@ -67,16 +64,39 @@ public final class Workbench {
     private final Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private final Container layers = new Container(BoxLayout.y(), "WorkbenchPane");
     private final FitView design = new FitView();
-    private final FitView live = new FitView();
+    private final LiveView live = new LiveView(new LiveView.Host() {
+        @Override
+        public Preview build(int widthDp) {
+            ImportSession s = service.getSession();
+            return s == null ? null : Preview.build(s, widthDp);
+        }
+
+        @Override
+        public ImportSession.Variant variantAt(int widthDp) {
+            ImportSession s = service.getSession();
+            return s == null ? null : s.variants.size() > 1 ? s.variantFor(widthDp) : s.primary();
+        }
+
+        @Override
+        public void picked(String nodeId) {
+            select(nodeId);
+        }
+
+        @Override
+        public void rebuilt() {
+            shown = Workbench.this.live.getShown();
+            if (shown != null && shown.cssError != null) {
+                status.setText("CSS: " + shown.cssError);
+            }
+            CN.callSerially(() -> mark());
+        }
+    });
     private final Container guide = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container inspector = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container checklist = new Container(BoxLayout.y(), "WorkbenchPane");
     private final Container right = new Container(BoxLayout.y(), "WorkbenchPane");
-    private final Button phone = new Button("Phone", "WorkbenchSegmentOn");
-    private final Button tablet = new Button("Tablet", "WorkbenchSegment");
     private Container designPane;
     private Container livePane;
-    private int widthDp = PHONE_DP;
     private String selected;
     /// The issue the guide shows, by id; null starts at the first open one.
     private String current;
@@ -97,7 +117,6 @@ public final class Workbench {
         root.add(BorderLayout.NORTH, top);
 
         design.setPicker((x, y) -> pickDesign(x, y));
-        live.setPicker((x, y) -> pickLive(x, y));
         designPane = titled("Design", design);
         livePane = titled("Form", live);
         Container canvases = new Container(new GridLayout(1, 2), "Workbench");
@@ -159,11 +178,7 @@ public final class Workbench {
     }
 
     private Container bottomBar() {
-        phone.addActionListener(e -> size(PHONE_DP));
-        tablet.addActionListener(e -> size(TABLET_DP));
-        Container seg = new Container(new GridLayout(1, 2), "WorkbenchSegments");
-        seg.add(phone).add(tablet);
-        Container c = BorderLayout.centerEastWest(status, null, seg);
+        Container c = BorderLayout.center(status);
         c.setUIID("WorkbenchBottom");
         return c;
     }
@@ -198,11 +213,9 @@ public final class Workbench {
         path.setText(text);
     }
 
-    void size(int dp) {
-        widthDp = dp;
-        phone.setUIID(dp < TABLET_DP ? "WorkbenchSegmentOn" : "WorkbenchSegment");
-        tablet.setUIID(dp >= TABLET_DP ? "WorkbenchSegmentOn" : "WorkbenchSegment");
-        refreshLive();
+    /// Shows the form on a screen `w` by `h` dp.
+    void size(int w, int h) {
+        live.resize(w, h, true);
         mark();
         revalidate();
     }
@@ -281,25 +294,8 @@ public final class Workbench {
     }
 
     private void refreshLive() {
-        ImportSession s = service.getSession();
-        ImportSession.Variant v = variant();
-        if (v == null) {
-            live.setImage(null);
-            shown = null;
-            return;
-        }
-        shown = Preview.build(s, widthDp);
-        if (shown.cssError != null) {
-            status.setText("CSS: " + shown.cssError);
-        }
-        ImportSession.Variant pv = shown.variant == null ? v : shown.variant;
-        // The form as a device shows it: the full width and height of a phone or a tablet,
-        // whatever size the design was drawn at, so where the two differ is visible. A page
-        // longer than the screen is shown whole.
-        int w = (int) Math.round(widthDp * Fidelity.dpPixels());
-        int deviceH = (int) Math.round((widthDp >= TABLET_DP ? TABLET_H_DP : PHONE_H_DP) * Fidelity.dpPixels());
-        int h = Math.max(deviceH, (int) Math.round(w * pv.height / Math.max(1, pv.width)));
-        live.setImage(shown.snapshot(w, Math.max(1, h)));
+        live.refresh();
+        shown = live.getShown();
     }
 
     /// Outlines the selected element: on the design from its bounds, on the form from the
@@ -307,7 +303,7 @@ public final class Workbench {
     private void mark() {
         double[] b = bounds(selected);
         design.setMark(b == null ? null : scale(b, designScale));
-        live.setMark(b == null ? null : liveBounds(selected, b));
+        live.mark(b == null ? null : liveComponent(selected, b));
     }
 
     private static double[] scale(double[] b, double f) {
@@ -335,21 +331,22 @@ public final class Workbench {
         return null;
     }
 
-    private double[] liveBounds(String id, double[] designBounds) {
+    /// The component a node became; for one merged into a picture or left out, the smallest
+    /// component built that holds it.
+    private Component liveComponent(String id, double[] designBounds) {
         if (shown == null) {
             return null;
         }
         Component c = shown.components.get(id);
         if (c == null) {
-            // Merged into a picture or left out: the smallest element built that holds it.
-            DNode holder = holder(variant() == null ? null : variant().root, designBounds);
+            DNode holder = holder(shownRoot(), designBounds);
             c = holder == null ? null : shown.components.get(holder.id);
         }
-        if (c == null || c.getWidth() <= 0) {
-            return null;
-        }
-        return new double[]{c.getAbsoluteX() - shown.root.getAbsoluteX(), c.getAbsoluteY() - shown.root.getAbsoluteY(),
-            c.getWidth(), c.getHeight()};
+        return c;
+    }
+
+    private DNode shownRoot() {
+        return shown != null && shown.variant != null ? shown.variant.root : variant() == null ? null : variant().root;
     }
 
     private DNode holder(DNode n, double[] b) {
@@ -382,27 +379,6 @@ public final class Workbench {
         }
         if (n != null) {
             select(n.id);
-        }
-    }
-
-    private void pickLive(double x, double y) {
-        if (shown == null) {
-            return;
-        }
-        String best = null;
-        double area = Double.MAX_VALUE;
-        for (Map.Entry<String, Component> e : shown.components.entrySet()) {
-            Component c = e.getValue();
-            double cx = c.getAbsoluteX() - shown.root.getAbsoluteX();
-            double cy = c.getAbsoluteY() - shown.root.getAbsoluteY();
-            double a = (double) c.getWidth() * c.getHeight();
-            if (x >= cx && y >= cy && x <= cx + c.getWidth() && y <= cy + c.getHeight() && a < area && a > 0) {
-                area = a;
-                best = e.getKey();
-            }
-        }
-        if (best != null) {
-            select(best);
         }
     }
 
@@ -712,7 +688,7 @@ public final class Workbench {
         return design;
     }
 
-    FitView liveView() {
+    LiveView liveView() {
         return live;
     }
 

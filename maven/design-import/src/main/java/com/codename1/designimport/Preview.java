@@ -76,10 +76,7 @@ public final class Preview {
     public static Preview build(ImportSession s, double widthDp) {
         Preview p = new Preview();
         p.cssError = applyCss(s);
-        ImportSession.Variant v = s.primary();
-        if (s.variants.size() > 1 && widthDp >= s.tabletBreakpointDp) {
-            v = s.variants.get(1);
-        }
+        ImportSession.Variant v = s.variants.size() > 1 ? s.variantFor(widthDp) : s.primary();
         p.variant = v;
         if (v == null || v.root == null) {
             p.root = new Container();

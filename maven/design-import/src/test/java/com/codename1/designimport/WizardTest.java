@@ -332,7 +332,7 @@ class WizardTest {
             wb.guideTo(first.id);
             assertEquals(first.nodeId, wb.selected());
             assertTrue(wb.designView().getMark() != null, "outlined on the design");
-            assertTrue(wb.liveView().getMark() != null, "outlined on the form");
+            assertTrue(wb.liveView().getMarked() != null, "outlined on the form");
             for (Issue is : wb.walk()) {
                 if (is.nodeId != null && !"classify".equals(is.stage) && wb.alternatives(is).isEmpty()) {
                     org.junit.jupiter.api.Assertions.fail("no alternative offered for " + is.kind + ": " + is.message);

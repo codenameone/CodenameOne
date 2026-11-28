@@ -242,8 +242,9 @@ final class JavaEmitter {
 
     /// The base class source.
     String base(String className) {
-        List<ImportSession.Variant> vs = session.variants;
+        List<ImportSession.Variant> vs = session.byWidth();
         List<String> methods = new ArrayList<String>();
+        List<ImportSession.Variant> built = new ArrayList<ImportSession.Variant>();
         StringBuilder build = new StringBuilder();
         for (int i = 0; i < vs.size(); i++) {
             ImportSession.Variant v = vs.get(i);
@@ -255,6 +256,7 @@ final class JavaEmitter {
             new FormWalker(session, sink, v.width, v.width).walk(v.root);
             String m = vs.size() == 1 ? "build" : "build" + Text.pascal(Text.lower(v.kind.name()));
             methods.add(m);
+            built.add(v);
             build.append("    /// The ").append(Text.lower(v.kind.name())).append(" arrangement, from \"")
                     .append(v.root.name.replace('\n', ' ')).append("\" (").append(Text.num(v.width)).append(" x ")
                     .append(Text.num(v.height)).append(" design px).\n");
@@ -291,10 +293,11 @@ final class JavaEmitter {
         sb.append("    protected static final boolean SCROLLABLE = ").append(session.scrollable).append(";\n");
         sb.append("    /// Grids keep their design cell width and gain or lose columns with the screen.\n");
         sb.append("    protected static final boolean ADAPTIVE_GRID = ").append(session.adaptiveGrid).append(";\n");
-        if (methods.size() > 1) {
-            sb.append("    /// At or above this width the wider arrangement is used.\n");
-            sb.append("    protected static final float BREAKPOINT_MM = ")
-                    .append(Text.num(session.tabletBreakpointDp * StyleStage.MM_PER_DP)).append("f;\n");
+        for (int i = 1; i < built.size(); i++) {
+            String kind = built.get(i).kind.name();
+            sb.append("    /// At or above this width the ").append(Text.lower(kind)).append(" arrangement is used.\n");
+            sb.append("    protected static final float ").append(kind).append("_BREAKPOINT_MM = ")
+                    .append(Text.num(session.minWidthDp(built.get(i).kind) * StyleStage.MM_PER_DP)).append("f;\n");
         }
         sb.append('\n');
         sb.append(fields);
@@ -323,8 +326,14 @@ final class JavaEmitter {
         sb.append("        arrangedWidthMm = widthMm;\n");
         sb.append("        removeAll();\n");
         if (methods.size() > 1) {
-            sb.append("        Container root = widthMm >= BREAKPOINT_MM ? ").append(methods.get(1)).append("(widthMm) : ")
-                    .append(methods.get(0)).append("(widthMm);\n");
+            // The widest arrangement whose breakpoint the screen reaches.
+            sb.append("        Container root;\n");
+            for (int i = methods.size() - 1; i > 0; i--) {
+                sb.append(i == methods.size() - 1 ? "        if" : " else if").append(" (widthMm >= ")
+                        .append(built.get(i).kind.name()).append("_BREAKPOINT_MM) {\n            root = ")
+                        .append(methods.get(i)).append("(widthMm);\n        }");
+            }
+            sb.append(" else {\n            root = ").append(methods.get(0)).append("(widthMm);\n        }\n");
         } else if (methods.size() == 1) {
             sb.append("        Container root = ").append(methods.get(0)).append("(widthMm);\n");
         } else {

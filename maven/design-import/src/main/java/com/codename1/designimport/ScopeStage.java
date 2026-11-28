@@ -239,7 +239,17 @@ public final class ScopeStage {
 
     /// Guesses the form factor and the design scale from the frame's size.
     static void classify(Frame f) {
+        if (byName(f)) {
+            return;
+        }
         double aspect = f.w / Math.max(1, f.h);
+        if (aspect < 0.62 && isDesktopWidth(f.w)) {
+            // A long web page is as narrow as a phone for its height; its width says desktop.
+            f.kind = ImportSession.Kind.DESKTOP;
+            f.scale = 1;
+            f.score = 2;
+            return;
+        }
         double portraitWidth = Math.min(f.w, f.h);
         // Phones are narrower than 0.62 (9:19.5 is 0.46, the old 16:9 0.56); tablets are not
         // (iPad mini 0.66, iPad 0.69, 4:3 0.75).
@@ -261,6 +271,46 @@ public final class ScopeStage {
             f.scale = snapScale(f.w / 390);
             f.score = 0.5;
         }
+    }
+
+    /// The widths desktop and web frames are drawn at, by the presets of Figma and Sketch.
+    /// A phone drawn at 3x can be as wide (1125, 1170, 1242, 1284), and none of those is here.
+    private static final int[] DESKTOP_WIDTHS = {1280, 1366, 1440, 1536, 1600, 1680, 1728, 1920, 2560};
+
+    static boolean isDesktopWidth(double w) {
+        for (int i = 0; i < DESKTOP_WIDTHS.length; i++) {
+            if (Math.abs(w - DESKTOP_WIDTHS[i]) < 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// A frame named for its form factor ("Home / Desktop", "Checkout - iPad") is taken at its word.
+    private static boolean byName(Frame f) {
+        String n = f.name == null ? "" : Text.lower(f.name);
+        String[] desk = {"desktop", "web", "macbook", "laptop", "browser"};
+        String[] tab = {"tablet", "ipad"};
+        String[] phone = {"phone", "mobile", "iphone", "android"};
+        if (Text.hasWord(n, desk)) {
+            f.kind = ImportSession.Kind.DESKTOP;
+            f.scale = f.w > 2600 ? 2 : 1;
+            f.score = 2.5;
+            return true;
+        }
+        if (Text.hasWord(n, tab)) {
+            f.kind = ImportSession.Kind.TABLET;
+            f.scale = snapScale(Math.min(f.w, f.h) / 800);
+            f.score = 2.5;
+            return true;
+        }
+        if (Text.hasWord(n, phone)) {
+            f.kind = ImportSession.Kind.PHONE;
+            f.scale = snapScale(f.w / 390);
+            f.score = 3;
+            return true;
+        }
+        return false;
     }
 
     static double snapScale(double s) {

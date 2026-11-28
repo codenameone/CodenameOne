@@ -101,6 +101,8 @@ public final class ImportSession {
     public boolean scrollable = true;
     public boolean adaptiveGrid = true;
     public int tabletBreakpointDp = 600;
+    /// At or above this width a desktop or web variant is used, when there is one.
+    public int desktopBreakpointDp = 1024;
     public double snapTolerance = 3;
     public double confidenceThreshold = 0.6;
     /// Issue ids marked resolved; kept across reruns because ids are deterministic.
@@ -251,6 +253,7 @@ public final class ImportSession {
         m.put("scrollable", Boolean.valueOf(scrollable));
         m.put("adaptiveGrid", Boolean.valueOf(adaptiveGrid));
         m.put("tabletBreakpointDp", Integer.valueOf(tabletBreakpointDp));
+        m.put("desktopBreakpointDp", Integer.valueOf(desktopBreakpointDp));
         m.put("snapTolerance", Double.valueOf(snapTolerance));
         m.put("confidenceThreshold", Double.valueOf(confidenceThreshold));
         Map<String, Object> om = new LinkedHashMap<String, Object>();
@@ -322,6 +325,7 @@ public final class ImportSession {
         scrollable = bool(m.get("scrollable"), scrollable);
         adaptiveGrid = bool(m.get("adaptiveGrid"), adaptiveGrid);
         tabletBreakpointDp = (int) dbl(m.get("tabletBreakpointDp"), tabletBreakpointDp);
+        desktopBreakpointDp = (int) dbl(m.get("desktopBreakpointDp"), desktopBreakpointDp);
         snapTolerance = dbl(m.get("snapTolerance"), snapTolerance);
         confidenceThreshold = dbl(m.get("confidenceThreshold"), confidenceThreshold);
         if (m.get("overrides") instanceof Map) {
@@ -378,6 +382,41 @@ public final class ImportSession {
             o.gap = Double.valueOf(dbl(x.get("gap"), 0));
         }
         return null;
+    }
+
+    /// The narrowest width, in dp, at which a variant of this kind is used.
+    public int minWidthDp(Kind k) {
+        return k == Kind.DESKTOP ? desktopBreakpointDp : k == Kind.TABLET ? tabletBreakpointDp : 0;
+    }
+
+    /// The variants from the narrowest screen they serve to the widest.
+    public List<Variant> byWidth() {
+        List<Variant> out = new ArrayList<Variant>();
+        for (int i = 0; i < variants.size(); i++) {
+            Variant v = variants.get(i);
+            int at = 0;
+            while (at < out.size() && minWidthDp(out.get(at).kind) <= minWidthDp(v.kind)) {
+                at++;
+            }
+            out.add(at, v);
+        }
+        return out;
+    }
+
+    /// The variant a screen `widthDp` wide shows: the widest whose breakpoint it reaches, or
+    /// the narrowest when it reaches none.
+    public Variant variantFor(double widthDp) {
+        List<Variant> vs = byWidth();
+        if (vs.isEmpty()) {
+            return null;
+        }
+        Variant best = vs.get(0);
+        for (int i = 1; i < vs.size(); i++) {
+            if (widthDp >= minWidthDp(vs.get(i).kind)) {
+                best = vs.get(i);
+            }
+        }
+        return best;
     }
 
     static Kind kind(String s) {

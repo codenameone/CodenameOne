@@ -51,7 +51,7 @@ WorkbenchCard { background-color: var(--card); padding: 2.5mm; margin: 1mm; bord
 WorkbenchCardTitle { background-color: transparent; color: var(--text); font-size: 2.8mm; font-weight: bold; padding: 0 0 1mm 0; }
 WorkbenchGuideText { background-color: transparent; color: var(--text); font-size: 2.5mm; padding: 1mm 0; }
 WorkbenchImage { background-color: transparent; padding: 0; margin: 0; }
-WorkbenchField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; padding: 1.5mm 2mm; margin: 0.5mm 0; font-size: 2.5mm; }
+WorkbenchField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; padding: 1.2mm 1.5mm; margin: 0.5mm 0; font-size: 2.5mm; }
 WorkbenchButton { background-color: var(--raised); color: var(--text); border-radius: 1.5mm; padding: 1.2mm 3mm; margin: 0.5mm; font-size: 2.4mm; }
 WorkbenchButton.pressed { background-color: var(--line); }
 WorkbenchPrimary { background-color: var(--accent); color: #ffffff; border-radius: 1.5mm; padding: 1.2mm 3.5mm; margin: 0.5mm; font-size: 2.4mm; font-weight: bold; }
@@ -127,3 +127,10 @@ ScrollThumb, HorizontalScrollThumb {
     border-radius: 1mm;
     margin: 0.3mm;
 }
+
+/* The live form: a bar of screen sizes and modes over the screen itself. */
+WorkbenchViewBar { background-color: transparent; padding: 0 0 1mm 0; margin: 0; }
+WorkbenchViewStage { background-color: transparent; padding: 1mm; margin: 0; }
+WorkbenchViewport { background-color: #ffffff; padding: 0; margin: 0; border: 1px solid var(--line); }
+WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchHandle.pressed { background-color: var(--raised); }

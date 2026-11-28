@@ -76,7 +76,7 @@ final class ResponsiveStage {
                 "The design has one " + Text.lower(v.kind.name()) + " frame, so the form adapts by default: "
                 + join(applied) + ".",
                 "Tune the levers (fillWidth, maxContentWidthDp, scrollable, adaptiveGrid), or link a "
-                + (v.kind == ImportSession.Kind.PHONE ? "tablet" : "phone") + " frame as a second variant.");
+                + (v.kind == ImportSession.Kind.PHONE ? "tablet or desktop" : "phone") + " frame as another variant.");
         fixedWidths(v.root, v.width);
     }
 

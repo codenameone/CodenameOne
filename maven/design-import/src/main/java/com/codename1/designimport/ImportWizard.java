@@ -417,9 +417,9 @@ public final class ImportWizard {
             String name = f.get("name") == null ? String.valueOf(f.get("path")) : String.valueOf(f.get("name"));
             String stem = ScopeStage.stem(name);
             Screen s = stem.length() == 0 ? null : byStem.get(stem);
-            if (s != null && s.frames.size() == 1 && !String.valueOf(s.first().get("kind")).equals(String.valueOf(f.get("kind")))) {
+            if (s != null && !hasKind(s, String.valueOf(f.get("kind")))) {
+                // One frame per form factor: phone, tablet and desktop of one screen.
                 s.frames.add(f);
-                byStem.remove(stem);
                 continue;
             }
             s = new Screen(name);
@@ -430,6 +430,15 @@ public final class ImportWizard {
             }
         }
         return out;
+    }
+
+    private static boolean hasKind(Screen s, String kind) {
+        for (Map<String, Object> f : s.frames) {
+            if (kind.equals(String.valueOf(f.get("kind")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// A class per screen, named after it, never two alike.
