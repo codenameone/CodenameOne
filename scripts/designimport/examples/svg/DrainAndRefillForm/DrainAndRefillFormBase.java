@@ -100,7 +100,7 @@ public class DrainAndRefillFormBase extends Form {
         c3.setName("container2");
         c3.add(take(drainAContainerButton));
         c2.add(c3);
-        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto auto 0mm");
+        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto 0mm 0mm");
         Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "DrainAndRefillScreen2");
         c4.setName("container3");
         c4.add(take(emptyTheLeftColum));

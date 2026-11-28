@@ -93,6 +93,8 @@ public final class Workbench {
     });
     private final Container guide = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container inspector = new Container(BoxLayout.y(), "WorkbenchCard");
+    private final Container codeCard = new Container(BoxLayout.y(), "WorkbenchCard");
+    private final Container responsive = new Container(BoxLayout.y(), "WorkbenchCard");
     private final Container checklist = new Container(BoxLayout.y(), "WorkbenchPane");
     private final Container right = new Container(BoxLayout.y(), "WorkbenchPane");
     private Container designPane;
@@ -124,6 +126,8 @@ public final class Workbench {
         right.setScrollableY(true);
         right.add(guide);
         right.add(inspector);
+        right.add(codeCard);
+        right.add(responsive);
         right.add(new Label("All issues", "WorkbenchPaneTitle"));
         right.add(checklist);
         Container middle = new SplitPane(SplitPane.HORIZONTAL_SPLIT, canvases, right, "45%", "68%", "85%");
@@ -236,6 +240,8 @@ public final class Workbench {
         refreshDesign();
         refreshLive();
         refreshInspector();
+        refreshCode();
+        refreshResponsive();
         refreshGuide();
         refreshChecklist();
         mark();
@@ -273,6 +279,7 @@ public final class Workbench {
         selected = id;
         refreshLayers();
         refreshInspector();
+        refreshCode();
         mark();
         revalidate();
     }
@@ -395,6 +402,13 @@ public final class Workbench {
         return n;
     }
 
+    private void refreshCode() {
+        ImportSession s = service.getSession();
+        ImportSession.Variant v = variant();
+        DNode n = v == null || selected == null ? null : find(v.root, selected);
+        CodeCard.fill(codeCard, s == null ? null : s.getCode(), n);
+    }
+
     private void refreshInspector() {
         inspector.removeAll();
         ImportSession.Variant v = variant();
@@ -432,6 +446,73 @@ public final class Workbench {
         inspector.add(new Label((int) n.w + " x " + (int) n.h + " at " + (int) n.x + ", " + (int) n.y, "WorkbenchHint"));
         if (n != v.root) { // NOPMD CompareObjectsWithEquals - identity
             inspector.add(FlowLayout.encloseIn(leaveOut));
+        }
+    }
+
+    /// How the form adapts, changed here and seen at once in the form beside it.
+    private void refreshResponsive() {
+        responsive.removeAll();
+        ImportSession s = service.getSession();
+        responsive.add(new Label("Responsive", "WorkbenchCardTitle"));
+        if (s == null) {
+            return;
+        }
+        com.codename1.ui.CheckBox fill = new com.codename1.ui.CheckBox("Wide components stretch");
+        fill.setUIID("WorkbenchCheck");
+        fill.setSelected(s.fillWidth);
+        fill.addActionListener(e -> option("fillWidth", Boolean.valueOf(fill.isSelected())));
+        com.codename1.ui.CheckBox scroll = new com.codename1.ui.CheckBox("Content scrolls");
+        scroll.setUIID("WorkbenchCheck");
+        scroll.setSelected(s.scrollable);
+        scroll.addActionListener(e -> option("scrollable", Boolean.valueOf(scroll.isSelected())));
+        responsive.add(fill).add(scroll);
+        responsive.add(numberRow("Content max width", s.maxContentWidthDp, "maxContentWidthDp",
+                "Content is centred and no wider than this on large screens"));
+        if (s.variants.size() > 1) {
+            responsive.add(new SpanLabel("Breakpoints: the form switches arrangement at these widths.", "WorkbenchHint"));
+            boolean tab = false;
+            boolean desk = false;
+            for (ImportSession.Variant v : s.variants) {
+                tab |= v.kind == ImportSession.Kind.TABLET;
+                desk |= v.kind == ImportSession.Kind.DESKTOP;
+            }
+            if (tab) {
+                responsive.add(numberRow("Tablet from", s.tabletBreakpointDp, "tabletBreakpointDp", null));
+            }
+            if (desk) {
+                responsive.add(numberRow("Desktop from", s.desktopBreakpointDp, "desktopBreakpointDp", null));
+            }
+        }
+    }
+
+    private Container numberRow(String label, int value, String key, String tip) {
+        TextField f = new TextField(String.valueOf(value), label, 5, TextField.NUMERIC);
+        f.setUIID("WorkbenchField");
+        f.setName(key);
+        if (tip != null) {
+            f.setTooltip(tip);
+        }
+        f.setDoneListener(e -> {
+            try {
+                option(key, Integer.valueOf(Integer.parseInt(f.getText().trim())));
+            } catch (NumberFormatException ex) {
+                f.setText(String.valueOf(value));
+            }
+        });
+        Container row = BorderLayout.centerEastWest(new Label(label, "WorkbenchGuideText"),
+                FlowLayout.encloseIn(f, new Label("dp", "WorkbenchHint")), null);
+        row.setUIID("Container");
+        return row;
+    }
+
+    /// Changes one responsive option and runs the stages again; overrides survive.
+    void option(String key, Object value) {
+        Map<String, Object> set = new LinkedHashMap<String, Object>();
+        set.put(key, value);
+        Map<String, Object> a = new LinkedHashMap<String, Object>();
+        a.put("set", set);
+        if (report(service.call("options", a)) && report(service.call("run", null))) {
+            refreshAll();
         }
     }
 
@@ -476,6 +557,7 @@ public final class Workbench {
             selected = is.nodeId;
             refreshLayers();
             refreshInspector();
+            refreshCode();
             mark();
         }
         refreshGuide();

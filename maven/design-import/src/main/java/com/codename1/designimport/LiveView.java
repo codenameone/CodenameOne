@@ -126,9 +126,15 @@ final class LiveView extends Container {
         interact.addActionListener(e -> mode(false, false));
         fit.addActionListener(e -> mode(inspecting, !fitting));
         Label x = new Label("x", "WorkbenchFieldLabel");
-        Container size = FlowLayout.encloseIn(device, widthField, x, heightField, swap);
-        Container modes = FlowLayout.encloseRight(inspect, interact, fit);
-        Container bar = BorderLayout.centerEastWest(null, modes, size);
+        widthField.setColumns(4);
+        heightField.setColumns(4);
+        // Two rows, so nothing overlaps in a narrow pane: the device and its turn button, then
+        // the exact size and what a click does.
+        Container first = BorderLayout.centerEastWest(device, swap, null);
+        Container size = BoxLayout.encloseXCenter(widthField, x, heightField);
+        Container modes = BoxLayout.encloseXCenter(inspect, interact, fit);
+        Container second = BorderLayout.centerEastWest(null, modes, size);
+        Container bar = BoxLayout.encloseY(first, second);
         bar.setUIID("WorkbenchViewBar");
         add(BorderLayout.NORTH, bar);
 
@@ -295,7 +301,7 @@ final class LiveView extends Container {
     private double[] rectIn(Component c, Preview p, String id) {
         Component k = id == null || p == null ? null : p.components.get(id);
         if (k == null || p.root == null) {
-            return null;
+            return new double[0];
         }
         return new double[]{k.getAbsoluteX() - p.root.getAbsoluteX(), k.getAbsoluteY() - p.root.getAbsoluteY(),
             k.getWidth(), k.getHeight()};

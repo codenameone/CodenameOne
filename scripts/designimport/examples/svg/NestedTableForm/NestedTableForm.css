@@ -31,7 +31,7 @@ NestedTableCard {
 NestedTableToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 14.67mm 4.1mm 14.67mm;
+    padding: 4.31mm 9.79mm 4.1mm 9.79mm;
     margin: 0;
 }
 
@@ -65,7 +65,7 @@ NestedTableButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 2.81mm 2.11mm 2.81mm;
+    padding: 2.11mm 1.61mm 2.11mm 1.61mm;
     margin: 0;
 }
 
@@ -77,7 +77,7 @@ NestedTableButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 4.42mm 3.52mm 4.42mm 3.52mm;
+    padding: 4.42mm 2.28mm 4.42mm 2.28mm;
     margin: 0;
 }
 
@@ -89,7 +89,7 @@ NestedTableButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.01mm 2.11mm 3.01mm;
+    padding: 2.11mm 2.11mm 2.11mm 2.11mm;
     margin: 0;
 }
 
@@ -101,7 +101,7 @@ NestedTableButton4 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.52mm 2.11mm 3.52mm;
+    padding: 2.11mm 2.28mm 2.11mm 2.28mm;
     margin: 0;
 }
 

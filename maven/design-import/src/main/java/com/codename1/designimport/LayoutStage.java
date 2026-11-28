@@ -35,6 +35,88 @@ import java.util.List;
 /// screen itself -- toolbar to the north, tab bar to the south, the rest in a scrolling
 /// column -- and names the fields the generated form keeps.
 final class LayoutStage {
+    /// Finds the screens that are a popup over another form: a layer on top of the others that
+    /// covers the screen with a see-through dark (or light) fill and holds the popup. Kits draw a
+    /// sheet or dialog this way, over a copy of the form it opens from. The layer stays in the
+    /// form, so the screen looks as designed, and a tap on it outside the popup dismisses it.
+    static void markOverlays(ImportSession s, DNode root) {
+        paintOrder(root);
+        markOverlays(s, root, root);
+    }
+
+    private static void markOverlays(ImportSession s, DNode root, DNode n) {
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (n.layout == DNode.Layout.LAYERED && i > 0 && isScrim(root, c)) {
+                c.overlay = true;
+                DNode popup = c.children.get(0);
+                if (c.children.size() == 1 && popup.bottom() >= c.bottom() - 2 && popup.w >= c.w * 0.9) {
+                    // A sheet: it stays on the bottom edge whatever the screen's height.
+                    c.layout = DNode.Layout.BORDER;
+                    c.layoutLocked = true;
+                    popup.slot = "SOUTH";
+                }
+                s.issue(STAGE, Issue.Severity.INFO, c, "overlay",
+                        "\"" + nm(popup) + "\" is a popup over the screen: \"" + nm(c)
+                                + "\" dims the form under it. A tap outside the popup closes it.",
+                        "Accept, or show the popup from the form it opens over with a Sheet or Dialog.");
+                continue;
+            }
+            markOverlays(s, root, c);
+        }
+    }
+
+    /// Children of a LayeredLayout overlap, so they go in the order the design paints them;
+    /// the reading order the structure stage sorted them into would put a backdrop on top.
+    static void paintOrder(DNode n) {
+        if (n.layout == DNode.Layout.LAYERED) {
+            java.util.List<DNode> l = n.children;
+            for (int i = 1; i < l.size(); i++) {
+                DNode k = l.get(i);
+                int j = i - 1;
+                while (j >= 0 && zOf(l.get(j)) > zOf(k)) {
+                    l.set(j + 1, l.get(j));
+                    j--;
+                }
+                l.set(j + 1, k);
+            }
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            paintOrder(n.children.get(i));
+        }
+    }
+
+    /// A group the structure stage made up has no paint order of its own: it paints where its
+    /// first child does.
+    private static int zOf(DNode n) {
+        if (n.z > 0 || n.children.isEmpty()) {
+            return n.z;
+        }
+        int z = Integer.MAX_VALUE;
+        for (int i = 0; i < n.children.size(); i++) {
+            z = Math.min(z, zOf(n.children.get(i)));
+        }
+        return z;
+    }
+
+    private static String nm(DNode n) {
+        return n.name == null ? n.id : n.name;
+    }
+
+    static boolean isScrim(DNode root, DNode c) {
+        if (c.children.isEmpty() || c.background == null) {
+            return false;
+        }
+        boolean covers = c.w >= root.w * 0.95 && c.h >= root.h * 0.9;
+        boolean seeThrough = c.backgroundAlpha > 0.05 && c.backgroundAlpha < 0.9;
+        double area = 0;
+        for (int i = 0; i < c.children.size(); i++) {
+            area += c.children.get(i).w * c.children.get(i).h;
+        }
+        // The popup leaves most of the screen to the dimmed form.
+        return covers && seeThrough && area < c.w * c.h * 0.75;
+    }
+
     static final String STAGE = "layout";
     private final ImportSession session;
     private final List<String> usedFields = new ArrayList<String>();
@@ -44,7 +126,9 @@ final class LayoutStage {
     }
 
     void run(DNode root) {
+        hoistWrapper(root);
         visit(root);
+        fitToScreen(root, root);
         screen(root);
         name(root);
     }
@@ -155,6 +239,78 @@ final class LayoutStage {
         }
     }
 
+    /// Kits wrap a whole screen in one group. It paints nothing and holds everything, so its
+    /// children are the screen's: only then can a toolbar and a tab bar be the screen's own.
+    static void hoistWrapper(DNode root) {
+        while (root.children.size() == 1) {
+            DNode c = root.children.get(0);
+            boolean plain = c.background == null && c.gradientTo == null && c.borderColor == null && !c.shadow
+                    && !c.imageBackground && !c.rasterize && c.text == null;
+            if (!plain || c.children.size() < 2 || c.w < root.w * 0.9 || c.h < root.h * 0.9
+                    || c.layout == DNode.Layout.LAYERED || hasOverlap(c)) {
+                return;
+            }
+            root.children.clear();
+            root.children.addAll(c.children);
+        }
+    }
+
+    private static boolean hasOverlap(DNode n) {
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode a = n.children.get(i);
+            for (int j = i + 1; j < n.children.size(); j++) {
+                DNode b = n.children.get(j);
+                if (Math.min(a.right(), b.right()) - Math.max(a.x, b.x) > 1
+                        && Math.min(a.bottom(), b.bottom()) - Math.max(a.y, b.y) > 1) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// Nothing is wider than the screen. A row that runs past its right edge is a strip that
+    /// scrolls sideways (the design shows its start); anything else that grew past it only
+    /// because of such a row is cut back to the screen.
+    static boolean fitToScreen(DNode root, DNode n) {
+        // Top down: a column is cut back before its children are looked at, and what is inside
+        // a strip that scrolls sideways is left as it is, since it scrolls.
+        boolean cut = false;
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            boolean row = c.layout == DNode.Layout.BOX_X || c.layout == DNode.Layout.FLOW
+                    || c.layout == DNode.Layout.LAYERED && c.children.size() > 2;
+            // Only a strip is cut: a single layer hanging off the canvas is the designer's,
+            // drawn there on purpose, and is left as it is.
+            if (row && c.right() > root.right() + 1 && c.x < root.right()) {
+                c.scrollX = true;
+                // Kits keep the same margin on both sides of a column: a strip that starts 30
+                // in ends 30 before the edge.
+                double left = c.x - root.x;
+                double edge = left < root.w / 3 ? root.right() - left : root.right();
+                c.w = Math.max(1, edge - c.x);
+                cut = true;
+            }
+            if (!c.scrollX && fitToScreen(root, c)) {
+                cut = true;
+            }
+        }
+        // A plain group that only grew because of a strip shrinks back around what it holds,
+        // keeping its left inset on the right too, and its padding is measured again.
+        boolean plain = n.background == null && n.borderColor == null && n.gradientTo == null && !n.shadow;
+        if (cut && n != root && plain && !n.children.isEmpty()) { // NOPMD CompareObjectsWithEquals - the root itself
+            double minX = Double.MAX_VALUE;
+            double maxR = -Double.MAX_VALUE;
+            for (int i = 0; i < n.children.size(); i++) {
+                minX = Math.min(minX, n.children.get(i).x);
+                maxR = Math.max(maxR, n.children.get(i).right());
+            }
+            n.w = Math.max(1, maxR + Math.max(0, minX - n.x) - n.x);
+            StructureStage.padding(n);
+        }
+        return cut;
+    }
+
     /// Toolbar north, tab bar south, the rest a scrolling column in the centre.
     private void screen(DNode root) {
         if (root.layoutLocked || root.layout == DNode.Layout.LAYERED) {
@@ -181,8 +337,7 @@ final class LayoutStage {
         content.role = DNode.Role.CONTAINER;
         content.confidence = 1;
         content.reason = "the screen between its bars";
-        content.layout = DNode.Layout.BOX_Y;
-        StructureStage.padding(content);
+        new StructureStage(session).column(content);
         if (!middle.isEmpty()) {
             middle.get(0).before = 0;
         }

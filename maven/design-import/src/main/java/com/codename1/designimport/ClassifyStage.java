@@ -86,7 +86,7 @@ final class ClassifyStage {
     private static final String[] IMAGE = {"image", "img", "photo", "picture", "avatar", "thumbnail", "hero", "cover", "logo"};
     private static final String[] DIVIDER = {"divider", "separator", "rule", "hairline"};
     private static final String[] SWITCH = {"switch", "toggle"};
-    private static final String[] CHECK = {"checkbox", "check box", "tickbox"};
+    private static final String[] CHECK = {"checkbox", "check box", "tickbox", "radio", "radiobutton", "radio button"};
     private static final String[] TOOLBAR = {"toolbar", "app bar", "appbar", "navbar", "nav bar", "navigation bar", "header", "title bar"};
     private static final String[] TABS = {"tab bar", "tabbar", "bottom nav", "bottomnav", "tabs", "bottom bar"};
     private static final String[] CARD = {"card", "tile", "panel", "sheet"};
@@ -114,20 +114,22 @@ final class ClassifyStage {
         }
         // Names first.
         if (!generic) {
-            if (n.text == null && Text.hasWord(name, FIELD) && n.h <= 72) {
-                set(n, DNode.Role.TEXT_FIELD, 0.9, "named \"" + n.name + "\"");
-                return;
-            }
-            if (Text.hasWord(name, BUTTON) && n.h <= 96) {
-                set(n, DNode.Role.BUTTON, 0.9, "named \"" + n.name + "\"");
-                return;
-            }
+            // Before buttons: "RadioButton" is a radio button, not a button.
             if (Text.hasWord(name, SWITCH)) {
                 set(n, DNode.Role.SWITCH, 0.9, "named \"" + n.name + "\"");
                 return;
             }
             if (Text.hasWord(name, CHECK)) {
                 set(n, DNode.Role.CHECKBOX, 0.9, "named \"" + n.name + "\"");
+                return;
+            }
+            if (n.text == null && Text.hasWord(name, FIELD) && n.h <= 72 && !holdsControl(n)
+                    && !holds(n, DNode.Role.TEXT_FIELD)) {
+                set(n, DNode.Role.TEXT_FIELD, 0.9, "named \"" + n.name + "\"");
+                return;
+            }
+            if (Text.hasWord(name, BUTTON) && n.h <= 96) {
+                set(n, DNode.Role.BUTTON, 0.9, "named \"" + n.name + "\"");
                 return;
             }
             if (Text.hasWord(name, DIVIDER) && Math.min(n.w, n.h) <= 3) {
@@ -390,9 +392,36 @@ final class ClassifyStage {
         n.role = role;
         n.confidence = confidence;
         n.reason = reason;
-        if (role == DNode.Role.TABS || role == DNode.Role.TOOLBAR) {
+        if (role == DNode.Role.TABS || role == DNode.Role.TOOLBAR || role == DNode.Role.BUTTON
+                || role == DNode.Role.TEXT_FIELD) {
+            // A button whose fill is on a group inside it would otherwise lose the fill when it
+            // becomes one component.
             absorbWrapper(n);
         }
+    }
+
+    /// Whether a check box, a radio button or a switch is inside: a kit's "Input" symbol
+    /// reused for a payment choice is a row with a radio button, not a field to type in.
+    /// Whether a descendant has the role: a field symbol holding a caption and a field of its
+    /// own is a labelled field, a group, and the field inside is the field.
+    static boolean holds(DNode n, DNode.Role role) {
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (c.role == role || holds(c, role)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean holdsControl(DNode n) {
+        for (int i = 0; i < n.children.size(); i++) {
+            DNode c = n.children.get(i);
+            if (c.role == DNode.Role.CHECKBOX || c.role == DNode.Role.SWITCH || holdsControl(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Kits draw a bar as a group holding one background group that holds the items. The

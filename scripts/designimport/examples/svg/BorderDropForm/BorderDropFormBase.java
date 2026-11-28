@@ -96,12 +96,13 @@ public class BorderDropFormBase extends Form {
         c3.setName("container2");
         c3.add(take(borderLayoutDropTestButton));
         c2.add(c3);
-        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto auto 0mm");
+        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm 0mm 0mm 0mm");
         Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "BorderDropScreen2");
         c4.setName("container3");
         c4.add(take(nORTHDropUsesAc));
         Container c5 = new Container(BoxLayout.xCenter(), "BorderDropScreen2");
         c5.setName("row");
+        c5.setScrollableX(true);
         c5.add(take(wESTButton));
         c5.add(margin(take(cENTERHasNoStored), 0f, 0f, 0f, 1f));
         c5.add(take(eASTButton));

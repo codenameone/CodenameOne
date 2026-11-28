@@ -31,7 +31,7 @@ TableLayoutCard {
 TableLayoutToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 8.44mm 4.1mm 8.44mm;
+    padding: 4.31mm 1.69mm 4.1mm 1.69mm;
     margin: 0;
 }
 
@@ -73,7 +73,7 @@ TableLayoutButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.32mm 2.11mm 3.32mm;
+    padding: 2.11mm 2.08mm 2.11mm 2.08mm;
     margin: 0;
 }
 
@@ -85,7 +85,7 @@ TableLayoutButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.42mm 2.11mm 3.42mm;
+    padding: 2.11mm 2.03mm 2.11mm 2.03mm;
     margin: 0;
 }
 

@@ -31,7 +31,7 @@ DeepNestingCard {
 DeepNestingToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 10.25mm 4.1mm 10.25mm;
+    padding: 4.31mm 4.04mm 4.1mm 4.04mm;
     margin: 0;
 }
 
@@ -65,7 +65,7 @@ DeepNestingButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 5.73mm 2.11mm 5.73mm;
+    padding: 2.11mm 3.41mm 2.11mm 3.41mm;
     margin: 0;
 }
 
@@ -77,7 +77,7 @@ DeepNestingButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.22mm 2.11mm 3.22mm;
+    padding: 2.11mm 2.31mm 2.11mm 2.31mm;
     margin: 0;
 }
 
@@ -89,7 +89,7 @@ DeepNestingButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 16.98mm 2.11mm 16.98mm;
+    padding: 2.11mm 14mm 2.11mm 14mm;
     margin: 0;
 }
 

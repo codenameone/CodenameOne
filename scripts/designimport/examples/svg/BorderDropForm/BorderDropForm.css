@@ -34,7 +34,7 @@ BorderDropButton {
     font-family: "native:MainBold";
     font-size: 3.7mm;
     text-align: center;
-    padding: 4.2mm 11.55mm 4.2mm 11.55mm;
+    padding: 4.2mm 5.74mm 4.2mm 5.74mm;
     margin: 0;
 }
 
@@ -57,7 +57,7 @@ BorderDropButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 48.83mm 3.42mm 48.83mm 3.42mm;
+    padding: 48.83mm 2.6mm 48.83mm 2.6mm;
     margin: 0;
 }
 
@@ -80,7 +80,7 @@ BorderDropButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 48.83mm 3.32mm 48.83mm 3.32mm;
+    padding: 48.83mm 2.56mm 48.83mm 2.56mm;
     margin: 0;
 }
 
@@ -92,7 +92,7 @@ BorderDropButton4 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 23.61mm 2.11mm 23.61mm;
+    padding: 2.11mm 22.62mm 2.11mm 22.62mm;
     margin: 0;
 }
 

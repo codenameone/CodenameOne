@@ -34,7 +34,18 @@ GuidedLayoutButton {
     font-family: "native:MainBold";
     font-size: 3.7mm;
     text-align: center;
-    padding: 4.2mm 19.29mm 4.2mm 19.29mm;
+    padding: 4.2mm 15.79mm 4.2mm 15.79mm;
+    margin: 0;
+}
+
+GuidedLayoutGuidedLayout {
+    background-color: transparent;
+    border: none;
+    color: #111827;
+    font-family: "native:MainBold";
+    font-size: 3.7mm;
+    text-align: left;
+    padding: 0 0 0 0;
     margin: 0;
 }
 
@@ -57,7 +68,7 @@ GuidedLayoutButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.42mm 2.11mm 3.42mm;
+    padding: 2.11mm 1.43mm 2.11mm 1.43mm;
     margin: 0;
 }
 
@@ -69,7 +80,7 @@ GuidedLayoutButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 21.7mm 2.11mm 21.7mm;
+    padding: 2.11mm 20.14mm 2.11mm 20.14mm;
     margin: 0;
 }
 
@@ -92,18 +103,7 @@ GuidedLayoutButton4 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.01mm 2.11mm 3.01mm;
-    margin: 0;
-}
-
-GuidedLayoutGuidedLayout {
-    background-color: transparent;
-    border: none;
-    color: #111827;
-    font-family: "native:MainBold";
-    font-size: 3.7mm;
-    text-align: left;
-    padding: 0 0 0 0;
+    padding: 2.11mm 2.11mm 2.11mm 2.11mm;
     margin: 0;
 }
 

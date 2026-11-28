@@ -375,7 +375,9 @@ final class StructureStage {
         unevenGaps(c, ch, gaps, "horizontal");
     }
 
-    private void column(DNode c) {
+    /// Measures a column's padding and each child's alignment and gap; also used on the
+    /// content column the layout stage makes, whose children came from another parent.
+    void column(DNode c) {
         List<DNode> ch = c.children;
         c.layout = DNode.Layout.BOX_Y;
         padding(c);

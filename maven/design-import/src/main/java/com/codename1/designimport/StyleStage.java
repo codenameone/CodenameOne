@@ -79,6 +79,29 @@ final class StyleStage {
         return sb.toString();
     }
 
+    /// The hint a field shows looks like the text the design drew in it, not like the theme's
+    /// faint italic hint: the field's own colour, font and inset, on nothing.
+    static String hintRule(String fieldRule) {
+        StringBuilder sb = new StringBuilder();
+        String[] lines = fieldRule.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String l = lines[i].trim();
+            if (l.startsWith("padding:")) {
+                // The field's inset on the left and none to spare on the right: the room after
+                // the text is the field's, and would cut the hint short.
+                String[] v = l.substring(8).replace(";", "").trim().split(" ");
+                if (v.length == 4) {
+                    l = "padding: " + v[0] + " " + v[3] + " " + v[2] + " " + v[3] + ";";
+                }
+                sb.append("    ").append(l).append('\n');
+            } else if (l.startsWith("color:") || l.startsWith("font-") || l.startsWith("text-align:")) {
+                sb.append("    ").append(l).append('\n');
+            }
+        }
+        sb.append("    background-color: transparent;\n    border: none;\n    margin: 0;\n");
+        return sb.toString();
+    }
+
     Map<String, String> rules() {
         return ruleByUiid;
     }
@@ -95,6 +118,9 @@ final class StyleStage {
             }
             if (!ruleByUiid.containsKey(uiid)) {
                 ruleByUiid.put(uiid, rule);
+                if (n.role == DNode.Role.TEXT_FIELD && textChild(n) != null) {
+                    ruleByUiid.put(uiid + "Hint", hintRule(rule));
+                }
             }
             n.uiid = uiid;
         }
@@ -195,18 +221,49 @@ final class StyleStage {
                 prop(sb, "text-decoration", "underline");
             }
             int align = t == n ? t.textAlign : textAlignInBox(n, t);
+            if (n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH) {
+                // The caption follows its box; where it sits in the row is the row's business.
+                align = -1;
+            }
             prop(sb, "text-align", align == 0 ? "center" : align == 1 ? "right" : "left");
         }
         // Padding: a container's is its content inset; a button's or field's is where its
         // text sits inside its box; a label has none of its own.
         double[] pad = n.padding;
+        if (t == null && n.isContainer() && n.children.size() == 1 && n.children.get(0).text != null
+                && n.children.get(0).w < n.w) {
+            // A bar around one centred title: the title stretches and centres itself, so the
+            // inset only has to leave the text its headroom.
+            DNode only = n.children.get(0);
+            double spare = Math.max(0, n.w - only.w * 1.3) / 2;
+            pad = pad.clone();
+            pad[1] = Math.min(pad[1], spare);
+            pad[3] = Math.min(pad[3], spare);
+        }
         if (t != null && t != n) { // NOPMD CompareObjectsWithEquals - identity
             pad = new double[]{Math.max(0, t.y - n.y), Math.max(0, n.right() - t.right()),
                 Math.max(0, n.bottom() - t.bottom()), Math.max(0, t.x - n.x)};
-            if (textAlignInBox(n, t) == 0) {
-                double side = Math.min(pad[1], pad[3]);
+            // The room around the caption is the design's font's leftover. A device font set a
+            // little wider would be cut short by it, so the caption keeps 30% headroom inside
+            // the design's width: the box stays its size, and the text has room to grow.
+            double spare = Math.max(0, (n.w - t.w * 1.3));
+            int align = n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH ? -1 : textAlignInBox(n, t);
+            if (align == 0) {
+                double side = Math.min(Math.min(pad[1], pad[3]), spare / 2);
                 pad[1] = side;
                 pad[3] = side;
+            } else if (align < 0) {
+                pad[3] = Math.min(pad[3], spare);
+                pad[1] = Math.min(pad[1], spare - pad[3]);
+            } else {
+                pad[1] = Math.min(pad[1], spare);
+                pad[3] = Math.min(pad[3], spare - pad[1]);
+            }
+            if (n.role == DNode.Role.CHECKBOX || n.role == DNode.Role.SWITCH) {
+                // The space beside the caption is the row's, not the control's: the theme draws
+                // the box and its gap, and padding there would squeeze the caption out.
+                pad[1] = 0;
+                pad[3] = 0;
             }
             // The text's own box includes its line height; keep vertical padding modest so the
             // component's height comes out close to the design's.

@@ -57,9 +57,11 @@ public class LoginFormBase extends Form {
         emailAddressField = new TextField("", "Email address", 20, TextField.ANY);
         emailAddressField.setUIID("LoginTextField");
         emailAddressField.setName("emailAddressField");
+        emailAddressField.getHintLabel().setUIID("LoginTextFieldHint");
         passwordField = new TextField("", "Password", 20, TextField.ANY);
         passwordField.setUIID("LoginTextField2");
         passwordField.setName("passwordField");
+        passwordField.getHintLabel().setUIID("LoginTextField2Hint");
         rememberMeCheck = new CheckBox("Remember me");
         rememberMeCheck.setUIID("LoginCheckbox");
         rememberMeCheck.setName("rememberMeCheck");

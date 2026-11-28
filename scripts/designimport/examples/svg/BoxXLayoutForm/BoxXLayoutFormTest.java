@@ -21,9 +21,6 @@ public class BoxXLayoutFormTest extends AbstractTest {
         form = new BoxXLayoutForm();
         form.show();
         form.revalidate();
-        uiid("boxLayoutXScroll", "BoxXLayoutBoxLayoutXScroll");
-        text("boxLayoutXScroll", "BoxLayout X \u2014 scroll and reorder horizontally");
-        uiid("part1", "BoxXLayoutContainer");
         uiid("firstButton", "BoxXLayoutButton");
         text("firstButton", "First");
         uiid("secondButton", "BoxXLayoutButton2");
@@ -32,9 +29,12 @@ public class BoxXLayoutFormTest extends AbstractTest {
         uiid("thirdButton", "BoxXLayoutButton3");
         text("thirdButton", "Third");
         leftOf("secondButton", "thirdButton");
-        uiid("fourthButton", "BoxXLayoutButton");
+        uiid("fourthButton", "BoxXLayoutButton4");
         text("fourthButton", "Fourth");
         leftOf("thirdButton", "fourthButton");
+        uiid("part1", "BoxXLayoutContainer2");
+        uiid("boxLayoutXScroll", "BoxXLayoutBoxLayoutXScroll");
+        text("boxLayoutXScroll", "BoxLayout X \u2014 scroll and reorder horizontally");
         return true;
     }
 

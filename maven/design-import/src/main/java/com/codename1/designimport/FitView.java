@@ -56,8 +56,9 @@ final class FitView extends Component {
     }
 
     /// Outlines x, y, width, height (picture pixels); null clears it.
+    /// Outlines `r` (x, y, w, h); an empty array or null clears the outline.
     void setMark(double[] r) {
-        mark = r;
+        mark = r == null || r.length < 4 ? null : r;
         repaint();
     }
 

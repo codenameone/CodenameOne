@@ -104,12 +104,13 @@ public class NestedLayoutsFormBase extends Form {
         c3.setName("container2");
         c3.add(take(nestedHierarchyButton));
         c2.add(c3);
-        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto auto 0mm");
+        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm 0mm 0mm 0mm");
         Container c4 = new Container(new BoxLayout(BoxLayout.Y_AXIS), "NestedLayoutsScreen2");
         c4.setName("container3");
         c4.add(take(nestedBorderBox));
         Container c5 = new Container(BoxLayout.xCenter(), "NestedLayoutsScreen2");
         c5.setName("container4");
+        c5.setScrollableX(true);
         int c6Cols = 2;
         Container c6 = new Container(new GridLayout((4 + c6Cols - 1) / c6Cols, c6Cols), "NestedLayoutsScreen2");
         c6.setName("container5");

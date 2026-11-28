@@ -19,12 +19,12 @@ public class GuidedLayoutFormBase extends Form {
     protected static final boolean ADAPTIVE_GRID = true;
 
     protected Button guidedLayoutButton;
+    protected Label guidedLayout2;
     protected Label dragComponentsByT;
     protected Button primaryActionButton;
     protected Button sameWidthButton;
     protected Label baselineAligned;
     protected Button actionButton;
-    protected Label guidedLayout2;
     /// The container that scrolls and is held to MAX_CONTENT_WIDTH_MM.
     protected Container content;
     private float arrangedWidthMm = -1;
@@ -48,6 +48,9 @@ public class GuidedLayoutFormBase extends Form {
         guidedLayoutButton = new Button("Guided Layout");
         guidedLayoutButton.setUIID("GuidedLayoutButton");
         guidedLayoutButton.setName("guidedLayoutButton");
+        guidedLayout2 = new Label("Guided Layout");
+        guidedLayout2.setUIID("GuidedLayoutGuidedLayout");
+        guidedLayout2.setName("guidedLayout2");
         dragComponentsByT = new Label("Drag components by their body. Drag the blue edge and corner handles to resize. Snap edges, centers, baselines, and matching sizes to build a responsive arbitrary UI.");
         dragComponentsByT.setUIID("GuidedLayoutDragComponentsByT");
         dragComponentsByT.setName("dragComponentsByT");
@@ -63,9 +66,6 @@ public class GuidedLayoutFormBase extends Form {
         actionButton = new Button("Action");
         actionButton.setUIID("GuidedLayoutButton4");
         actionButton.setName("actionButton");
-        guidedLayout2 = new Label("Guided Layout");
-        guidedLayout2.setUIID("GuidedLayoutGuidedLayout");
-        guidedLayout2.setName("guidedLayout2");
     }
 
     /// Lays the components out for the current width. Runs again whenever the size changes.
@@ -100,9 +100,12 @@ public class GuidedLayoutFormBase extends Form {
         c3.setName("container2");
         c3.add(take(guidedLayoutButton));
         c2.add(c3);
-        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm auto auto 0mm");
+        ((LayeredLayout) c2.getLayout()).setInsets(c3, "0mm 0mm 0mm 0mm");
         Container c4 = new Container(new LayeredLayout(), "GuidedLayoutScreen2");
         c4.setName("container3");
+        c4.setScrollableX(true);
+        c4.add(take(guidedLayout2));
+        ((LayeredLayout) c4.getLayout()).setInsets(guidedLayout2, "5.11mm auto auto 5.83mm");
         c4.add(take(dragComponentsByT));
         ((LayeredLayout) c4.getLayout()).setInsets(dragComponentsByT, "1.54mm auto auto 0mm");
         c4.add(take(primaryActionButton));
@@ -113,8 +116,6 @@ public class GuidedLayoutFormBase extends Form {
         ((LayeredLayout) c4.getLayout()).setInsets(baselineAligned, "3.75mm auto auto 1mm");
         c4.add(take(actionButton));
         ((LayeredLayout) c4.getLayout()).setInsets(actionButton, "0mm auto auto 3.42mm");
-        c4.add(take(guidedLayout2));
-        ((LayeredLayout) c4.getLayout()).setInsets(guidedLayout2, "5.11mm auto auto 5.83mm");
         c2.add(c4);
         ((LayeredLayout) c2.getLayout()).setInsets(c4, "16.68mm auto auto 3.01mm");
         c1.add(c2);

@@ -125,6 +125,9 @@ final class JavaEmitter {
             if (content && n.layout == DNode.Layout.BOX_Y) {
                 body.append("        ").append(v).append(".setScrollableY(SCROLLABLE);\n");
             }
+            if (n.scrollX) {
+                body.append("        ").append(v).append(".setScrollableX(true);\n");
+            }
             if (content && (contentVar == null || n != root)) { // NOPMD CompareObjectsWithEquals - identity
                 contentVar = v;
             }
@@ -162,6 +165,29 @@ final class JavaEmitter {
                     + inset(insets[2]) + " " + inset(insets[3]))).append(");\n");
         }
 
+        @Override
+        public void overlay(Object scrim, DNode n) {
+            String c = (String) scrim;
+            body.append("        // \"").append(plain(n.name == null ? n.id : n.name))
+                    .append("\" dims the form under a popup; a tap outside the popup closes it.\n");
+            body.append("        ").append(c).append(".addPointerReleasedListener(e -> {\n");
+            body.append("            if (").append(c).append(".getComponentAt(e.getX(), e.getY()) == ").append(c).append(") {\n");
+            body.append("                ").append(c).append(".setVisible(false);\n");
+            body.append("                ").append(c).append(".getParent().repaint();\n");
+            body.append("            }\n");
+            body.append("        });\n");
+        }
+
+        /// Letters, digits and spaces only, for a comment.
+        private String plain(String s) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                b.append(ch < 128 && (Character.isLetterOrDigit(ch) || ch == ' ') ? ch : ' ');
+            }
+            return b.toString().trim();
+        }
+
         private String inset(double px) {
             if (px < 0) {
                 return "auto";
@@ -178,6 +204,10 @@ final class JavaEmitter {
         String init;
         boolean tab = parent != null && parent.role == DNode.Role.TABS;
         DNode icon = firstPicture(n);
+        if (n.role == DNode.Role.CHECKBOX && icon != null && LiveSink.boxLike(icon, t)) {
+            // The drawn square is the check box's own box, which the theme draws.
+            icon = null;
+        }
         if (tab || n.role == DNode.Role.BUTTON) {
             type = "Button";
             init = "new Button(" + Text.javaString(text) + ")";
@@ -190,7 +220,10 @@ final class JavaEmitter {
             usesSwitch = true;
         } else if (n.role == DNode.Role.CHECKBOX) {
             type = "CheckBox";
-            init = "new CheckBox(" + Text.javaString(text) + ")";
+            // A control the design draws itself keeps its drawing: a toggle shows the picture
+            // and no check box graphic of the theme's.
+            init = icon != null ? "CheckBox.createToggle(" + Text.javaString(text) + ")"
+                    : "new CheckBox(" + Text.javaString(text) + ")";
         } else if (n.role == DNode.Role.LABEL && n.multiline) {
             type = "SpanLabel";
             init = "new SpanLabel(" + Text.javaString(n.text) + ")";
@@ -214,6 +247,10 @@ final class JavaEmitter {
             create.append("        ").append(f).append(".setUIID(").append(Text.javaString(n.uiid)).append(");\n");
         }
         create.append("        ").append(f).append(".setName(").append(Text.javaString(f)).append(");\n");
+        if ("TextField".equals(type) && n.uiid != null && t != null) {
+            create.append("        ").append(f).append(".getHintLabel().setUIID(").append(Text.javaString(n.uiid + "Hint"))
+                    .append(");\n");
+        }
         DNode picture = n.imageName != null ? n : icon;
         if (picture != null && picture.imageName != null && !"Container".equals(type) && !"Switch".equals(type)
                 && !"TextField".equals(type) && !"SpanLabel".equals(type)) {

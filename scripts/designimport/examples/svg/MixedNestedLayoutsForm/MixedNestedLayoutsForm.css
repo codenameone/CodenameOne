@@ -31,7 +31,7 @@ MixedNestedLayoutsCard {
 MixedNestedLayoutsToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 14.67mm 4.1mm 14.67mm;
+    padding: 4.31mm 9.79mm 4.1mm 9.79mm;
     margin: 0;
 }
 
@@ -65,7 +65,7 @@ MixedNestedLayoutsButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 4.02mm 2.11mm 4.02mm;
+    padding: 2.11mm 1.52mm 2.11mm 1.52mm;
     margin: 0;
 }
 
@@ -77,7 +77,7 @@ MixedNestedLayoutsButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 7.13mm 2.11mm 7.13mm;
+    padding: 2.11mm 5.57mm 2.11mm 5.57mm;
     margin: 0;
 }
 
@@ -89,7 +89,7 @@ MixedNestedLayoutsButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 23.31mm 3.22mm 23.31mm 3.22mm;
+    padding: 23.31mm 2.37mm 23.31mm 2.37mm;
     margin: 0;
 }
 
@@ -101,7 +101,7 @@ MixedNestedLayoutsButton4 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.11mm 2.11mm 3.11mm;
+    padding: 2.11mm 1.82mm 2.11mm 1.82mm;
     margin: 0;
 }
 
@@ -113,7 +113,7 @@ MixedNestedLayoutsButton5 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.52mm 2.11mm 3.52mm;
+    padding: 2.11mm 1.8mm 2.11mm 1.8mm;
     margin: 0;
 }
 

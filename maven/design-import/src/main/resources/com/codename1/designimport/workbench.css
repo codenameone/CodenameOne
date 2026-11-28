@@ -86,9 +86,17 @@ WorkbenchChiptodo { background-color: #1d3a52; color: #9fd3ff; }
 WorkbenchSurface { background-color: #ffffff; padding: 0; margin: 0; }
 Slider { background-color: var(--raised); padding: 0; margin: 1.5mm 1mm; border: none; }
 SliderFull { background-color: var(--accent); padding: 0; margin: 1.5mm 1mm; border: none; }
-ComboBox { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; font-size: 2.4mm; }
-ComboBoxItem { background-color: var(--card); color: var(--text); font-size: 2.4mm; }
-ComboBoxPopup { background-color: var(--card); }
+/* Every state of a combo box and its popup, so the native theme never shows through
+   (it drew the selected row white on white). */
+ComboBox { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; font-size: 2.4mm; padding: 1mm 1.5mm; margin: 0.5mm 0; }
+ComboBox.pressed, ComboBox.selected { background-color: var(--raised); color: var(--text); border: 1px solid var(--accent); }
+ComboBoxItem, PopupItem { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1.2mm 2mm; margin: 0; }
+ComboBoxItem.selected, ComboBoxItem.pressed, PopupItem.selected, PopupItem.pressed { background-color: transparent; color: #ffffff; font-weight: bold; }
+ComboBoxFocus, PopupFocus { background-color: var(--accent-soft); border-radius: 1mm; padding: 0; margin: 0; }
+ComboBoxList { background-color: var(--card); padding: 0.5mm; margin: 0; }
+ComboBoxPopup { background-color: var(--card); border: 1px solid var(--line); border-radius: 1.5mm; padding: 0.5mm; margin: 0; }
+ComboBoxPopupTitle { background-color: transparent; color: var(--muted); font-size: 2.2mm; }
+PopupContentPane { background-color: var(--card); padding: 0; margin: 0; }
 TextField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 2.4mm; }
 TextHint { color: var(--muted); font-size: 2.4mm; background-color: transparent; }
 WizardHeader { background-color: var(--pane); padding: 1.5mm 2mm; border-bottom: 1px solid var(--line); }
@@ -134,3 +142,11 @@ WorkbenchViewStage { background-color: transparent; padding: 1mm; margin: 0; }
 WorkbenchViewport { background-color: #ffffff; padding: 0; margin: 0; border: 1px solid var(--line); }
 WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }
 WorkbenchHandle.pressed { background-color: var(--raised); }
+WizardScreenStrip { background-color: transparent; padding: 0 1mm; margin: 0; }
+WizardScreenChip { background-color: transparent; color: var(--muted); font-size: 2.3mm; padding: 1mm 2.5mm; margin: 0 0.5mm; border-radius: 3mm; border: 1px solid var(--line); }
+WizardScreenChip.pressed { background-color: var(--raised); color: var(--text); }
+WizardScreenChipOn { background-color: var(--accent-soft); color: #ffffff; font-size: 2.3mm; font-weight: bold; padding: 1mm 2.5mm; margin: 0 0.5mm; border-radius: 3mm; border: 1px solid var(--accent); }
+WorkbenchCode { background-color: #0d0e10; padding: 1.5mm; margin: 0.5mm 0 1.5mm 0; border-radius: 1mm; border: 1px solid var(--line); }
+WorkbenchCodeLine { background-color: transparent; color: #c9d1d9; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; }
+WorkbenchCheck { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1mm 0; margin: 0; }
+WorkbenchDialog { background-color: var(--card); padding: 2mm; border-radius: 2mm; border: 1px solid var(--line); }

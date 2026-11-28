@@ -20,32 +20,7 @@ BoxXLayoutScreen2 {
     margin: 0;
 }
 
-BoxXLayoutToolbar {
-    background-color: transparent;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-BoxXLayoutBoxLayoutXScroll {
-    background-color: transparent;
-    border: none;
-    color: #ffffff;
-    font-family: "native:MainBold";
-    font-size: 3.7mm;
-    text-align: center;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
 BoxXLayoutContainer {
-    background-color: #1e3a8a;
-    border: none;
-    padding: 0 0 0 0;
-    margin: 0;
-}
-
-BoxXLayoutContainer2 {
     background-color: #ffffff;
     border: none;
     padding: 16.68mm 4.42mm 4.02mm 4.02mm;
@@ -60,7 +35,7 @@ BoxXLayoutButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 55.47mm 3.11mm 55.47mm 3.11mm;
+    padding: 55.47mm 2.48mm 55.47mm 2.48mm;
     margin: 0;
 }
 
@@ -72,7 +47,7 @@ BoxXLayoutButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 55.47mm 3.32mm 55.47mm 3.32mm;
+    padding: 55.47mm 2.29mm 55.47mm 2.29mm;
     margin: 0;
 }
 
@@ -84,7 +59,44 @@ BoxXLayoutButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 55.47mm 3.01mm 55.47mm 3.01mm;
+    padding: 55.47mm 2.26mm 55.47mm 2.26mm;
+    margin: 0;
+}
+
+BoxXLayoutButton4 {
+    background-color: #2563eb;
+    border: none;
+    border-radius: 1mm;
+    color: #ffffff;
+    font-family: "native:MainRegular";
+    font-size: 2.09mm;
+    text-align: center;
+    padding: 55.47mm 2.18mm 55.47mm 2.18mm;
+    margin: 0;
+}
+
+BoxXLayoutToolbar {
+    background-color: transparent;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
+BoxXLayoutContainer2 {
+    background-color: #1e3a8a;
+    border: none;
+    padding: 0 0 0 0;
+    margin: 0;
+}
+
+BoxXLayoutBoxLayoutXScroll {
+    background-color: transparent;
+    border: none;
+    color: #ffffff;
+    font-family: "native:MainBold";
+    font-size: 3.7mm;
+    text-align: center;
+    padding: 0 0 0 0;
     margin: 0;
 }
 

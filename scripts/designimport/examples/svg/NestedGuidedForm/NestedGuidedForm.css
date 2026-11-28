@@ -31,7 +31,7 @@ NestedGuidedCard {
 NestedGuidedToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 0.4mm 4.1mm 0.4mm;
+    padding: 4.31mm 0 4.1mm 0;
     margin: 0;
 }
 
@@ -65,7 +65,7 @@ NestedGuidedButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.22mm 2.11mm 3.22mm;
+    padding: 2.11mm 2.13mm 2.11mm 2.13mm;
     margin: 0;
 }
 
@@ -77,7 +77,7 @@ NestedGuidedButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.32mm 2.11mm 3.32mm;
+    padding: 2.11mm 1.69mm 2.11mm 1.69mm;
     margin: 0;
 }
 
@@ -89,7 +89,7 @@ NestedGuidedButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 8.14mm 2.11mm 8.14mm;
+    padding: 2.11mm 6.03mm 2.11mm 6.03mm;
     margin: 0;
 }
 

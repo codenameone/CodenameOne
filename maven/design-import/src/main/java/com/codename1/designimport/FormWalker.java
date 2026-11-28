@@ -73,6 +73,9 @@ final class FormWalker {
             }
         }
         Object c = sink.container(n, Math.max(1, columns));
+        if (n.overlay) {
+            sink.overlay(c, n);
+        }
         for (int i = 0; i < n.children.size(); i++) {
             DNode ch = n.children.get(i);
             Object cc = node(ch, n);
@@ -91,9 +94,10 @@ final class FormWalker {
                 double[] in = new double[4];
                 in[0] = ch.y - n.y;
                 in[3] = ch.x - n.x;
-                boolean cover = ch.w >= n.w - 1 && ch.h >= n.h - 1;
-                in[1] = cover ? n.right() - ch.right() : -1;
-                in[2] = cover ? n.bottom() - ch.bottom() : -1;
+                // A layer as wide as its parent is pinned to both sides so it stretches with it
+                // (a bar over a photo); one as tall, top and bottom. Others keep their size.
+                in[1] = ch.w >= n.w - 1 ? n.right() - ch.right() : -1;
+                in[2] = ch.h >= n.h - 1 ? n.bottom() - ch.bottom() : -1;
                 sink.add(c, n, cc, ch, null, nonNegative(m), 0);
                 sink.layered(c, cc, in);
                 return;
@@ -101,12 +105,21 @@ final class FormWalker {
             case BORDER: {
                 String slot = ch.slot == null ? "CENTER" : ch.slot;
                 if ("EAST".equals(slot)) {
-                    m[3] = ch.before;
+                    // The centre stretches, so a wide gap before the east item is the centre's
+                    // own room; only a tight one is a real spacing to keep.
+                    m[3] = ch.before > n.w * 0.15 ? 0 : ch.before;
                 } else if ("CENTER".equals(slot) && index > 0 && n.layout == DNode.Layout.BORDER
                         && !"NORTH".equals(n.children.get(index - 1).slot)) {
                     m[3] = ch.before;
                 }
-                sink.add(c, n, cc, ch, slot, nonNegative(m), 0);
+                // A fixed-size item in the middle of a bar (a segmented control, a logo) keeps its
+                // size, centred, rather than stretching across the gap.
+                int wrap = 0;
+                if ("CENTER".equals(slot) && !fillsNaturally(ch) && n.role == DNode.Role.TOOLBAR) {
+                    wrap = 2;
+                    m[3] = 0;
+                }
+                sink.add(c, n, cc, ch, slot, nonNegative(m), wrap);
                 return;
             }
             case BOX_X:

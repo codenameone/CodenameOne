@@ -32,7 +32,7 @@ LoginCard {
 LoginToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 25.42mm 4.1mm 25.42mm;
+    padding: 4.31mm 23.76mm 4.1mm 23.76mm;
     margin: 0;
 }
 
@@ -77,7 +77,18 @@ LoginTextField {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: left;
-    padding: 2.31mm 38.98mm 2.31mm 2.01mm;
+    padding: 2.31mm 35.13mm 2.31mm 2.01mm;
+    margin: 0;
+}
+
+LoginTextFieldHint {
+    color: #cccccc;
+    font-family: "native:MainRegular";
+    font-size: 2.09mm;
+    text-align: left;
+    padding: 2.31mm 2.01mm 2.31mm 2.01mm;
+    background-color: transparent;
+    border: none;
     margin: 0;
 }
 
@@ -89,7 +100,18 @@ LoginTextField2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: left;
-    padding: 2.31mm 43mm 2.31mm 2.01mm;
+    padding: 2.31mm 40.35mm 2.31mm 2.01mm;
+    margin: 0;
+}
+
+LoginTextField2Hint {
+    color: #cccccc;
+    font-family: "native:MainRegular";
+    font-size: 2.09mm;
+    text-align: left;
+    padding: 2.31mm 2.01mm 2.31mm 2.01mm;
+    background-color: transparent;
+    border: none;
     margin: 0;
 }
 
@@ -99,8 +121,8 @@ LoginCheckbox {
     color: #111827;
     font-family: "native:MainRegular";
     font-size: 2.09mm;
-    text-align: right;
-    padding: 0mm 0 0mm 2.89mm;
+    text-align: left;
+    padding: 0mm 0 0mm 0;
     margin: 0;
 }
 
@@ -131,7 +153,7 @@ LoginButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 23.71mm 2.11mm 23.71mm;
+    padding: 2.11mm 22.75mm 2.11mm 22.75mm;
     margin: 0;
 }
 

@@ -107,8 +107,29 @@ component, a picture of it, or its exact positions; one click applies it and mov
 notes about faithful compromises, such as a shadow drawn as an elevation, in one step. The full
 list of issues is under the guide. Hover over one to read it whole, and click it to show it in the guide.
 
-The form pane shows the form at the size of a real phone or tablet, the size the form fills on a
-device, so a design drawn narrower or shorter than that shows the difference.
+The form pane is a live form, not a picture of one. Pick a device from the size menu, a phone, a
+tablet, a laptop or a desktop window, or type a width and height, and the form is built again at
+that size. Drag the handles at the right and bottom edges to resize it continuously and watch
+components stretch, wrap and move. The rotate button swaps width and height. Three modes decide
+what a click does:
+
+Inspect:: Selects the element under the pointer, in the form and in the design.
+Interact:: Hands the click to the form, so you can type in fields, flip switches, scroll a long
+screen and dismiss a popup.
+Fit:: Scales the whole form into the pane instead of showing it at its real size.
+
+When a document has a phone, a tablet and a desktop frame of one screen, the form uses each
+from its own width up, and the size menu shows which one is in use.
+
+Two cards under the inspector explain the selected element. *Code* shows the Java lines that
+build it and the CSS rule of its style, cut from the files the import writes; *Form Java* and
+*Stylesheet* open the whole files. *Resizing* holds the choices that decide how the form adapts:
+whether components stretch to the width, whether the content scrolls, the widest the content
+column gets, and the widths at which the tablet and desktop layouts take over. Changing one
+rebuilds the form at once.
+
+Several screens imported together are shown as a strip of chips above the panes; click one to
+review it.
 
 The workbench is the wizard's review step, and it also runs on its own from a checkout of
 Codename One:
@@ -139,6 +160,11 @@ decide: a filled box with one centred line of text is a button whether it's call
 `Button` or `Rectangle 9`.
 Structure and layout:: Groups layers into rows and columns and picks a layout for each
 container. Figma auto layout carries over unchanged.
+Popups and long screens:: A layer that dims the whole screen and holds a smaller panel is a
+popup. It becomes a layer over the form that a tap outside the panel closes, and a panel at the
+bottom edge becomes a bottom sheet. A screen drawn taller than a device is a scrolling form: the
+title bar stays at the top, the tab bar at the bottom, and the rest scrolls. A row that runs past
+the right edge, such as a strip of chips, scrolls sideways.
 Responsive:: With one frame, the form adapts by default: wide components stretch, content is
 capped at a maximum width and centred on large screens, and the content scrolls. With two
 variants, the form switches between their layouts at a width breakpoint.

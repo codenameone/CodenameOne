@@ -44,4 +44,7 @@ interface Sink {
 
     /// Positions a child of a LayeredLayout: insets in design pixels; negative means auto.
     void layered(Object parent, Object child, double[] insets);
+
+    /// Makes a dimming layer dismiss its popup: a tap on the layer, outside the popup, hides it.
+    void overlay(Object scrim, DNode n);
 }

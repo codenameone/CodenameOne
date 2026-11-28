@@ -96,15 +96,27 @@ final class LiveSink implements Sink {
                 }
                 case TEXT_FIELD: {
                     TextField f = new TextField("", text, 20, TextField.ANY);
+                    if (n.uiid != null && f.getHintLabel() != null) {
+                        f.getHintLabel().setUIID(n.uiid + "Hint");
+                    }
                     c = f;
                     break;
                 }
                 case SWITCH:
                     c = new Switch();
                     break;
-                case CHECKBOX:
-                    c = new CheckBox(text);
+                case CHECKBOX: {
+                    DNode icon = firstPicture(n);
+                    // A drawn square or ring is the check box's own box, which the theme draws;
+                    // only a picture of something else makes the control a picture toggle.
+                    boolean picture = icon != null && !boxLike(icon, t);
+                    CheckBox cb = picture ? CheckBox.createToggle(text) : new CheckBox(text);
+                    if (picture) {
+                        cb.setIcon(image(icon));
+                    }
+                    c = cb;
                     break;
+                }
                 case LABEL:
                     if (n.multiline) {
                         SpanLabel sl = new SpanLabel(n.text);
@@ -130,6 +142,16 @@ final class LiveSink implements Sink {
         c.setName(n.id);
         byNode.put(n.id, c);
         return c;
+    }
+
+    /// Whether a check box's picture is just its box: an empty outlined square, about as tall
+    /// as its caption. A filled ring, a tick or a styled dot is the design's own look, kept.
+    static boolean boxLike(DNode icon, DNode caption) {
+        double line = caption == null ? 24 : Math.max(caption.h, 8);
+        boolean square = Math.abs(icon.w - icon.h) <= Math.max(2, icon.w * 0.15) && icon.h <= line * 1.5;
+        boolean outline = icon.borderColor != null && (icon.background == null || icon.backgroundAlpha < 0.05)
+                && icon.children.isEmpty() && icon.radius < icon.w / 3;
+        return square && outline;
     }
 
     private static DNode firstPicture(DNode n) {
@@ -183,6 +205,9 @@ final class LiveSink implements Sink {
         if (n.role == DNode.Role.SCREEN || "CENTER".equals(n.slot) && n.layout == DNode.Layout.BOX_Y) {
             c.setScrollableY(session.scrollable && n.layout == DNode.Layout.BOX_Y);
         }
+        if (n.scrollX) {
+            c.setScrollableX(true);
+        }
         c.setName(n.id);
         byNode.put(n.id, c);
         return c;
@@ -235,6 +260,19 @@ final class LiveSink implements Sink {
         Component c = (Component) child;
         LayeredLayout ll = (LayeredLayout) p.getLayout();
         ll.setInsets(c, inset(insets[0]) + " " + inset(insets[1]) + " " + inset(insets[2]) + " " + inset(insets[3]));
+    }
+
+    @Override
+    public void overlay(Object scrim, DNode n) {
+        final Container c = (Container) scrim;
+        c.addPointerReleasedListener(e -> {
+            int x = e.getX() - c.getAbsoluteX() + c.getX();
+            int y = e.getY() - c.getAbsoluteY() + c.getY();
+            if (c.getComponentAt(e.getX(), e.getY()) == c && c.contains(x, y)) { // NOPMD CompareObjectsWithEquals - the layer itself
+                c.setVisible(false);
+                c.getParent().repaint();
+            }
+        });
     }
 
     private String inset(double px) {

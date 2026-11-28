@@ -44,6 +44,9 @@ import java.util.List;
 /// Turns the scoped layers into a [DNode] tree in the scope's coordinates, reading each
 /// layer's style into the node and noting what the generated form cannot reproduce.
 final class TreeBuilder {
+    /// Counts nodes in the order the design paints them.
+    private int painted;
+
     static final String STAGE = "detect";
     private final ImportSession session;
     private double originX;
@@ -199,6 +202,7 @@ final class TreeBuilder {
             return null;
         }
         DNode d = new DNode(id(n), label(n), x, y, w, h);
+        d.z = ++painted;
         d.source = n;
         return d;
     }
@@ -227,7 +231,19 @@ final class TreeBuilder {
                 d.children.add(c);
             }
         }
-        if (g.getMask() != null) {
+        double[] rect = g.getMask() != null && isRectangle(g.getMask()) ? maskBox(g.getMask(), m) : null;
+        if (rect != null && rect.length == 4 && layersFit(d, rect)) {
+            // A plain rectangle mask (an artboard's background marked as its mask is the common
+            // case) only cuts to a box, which a container does too: keep the layers. Layers
+            // wholly outside it never show, and go.
+            for (int i = d.children.size() - 1; i >= 0; i--) {
+                DNode c = d.children.get(i);
+                if (c.right() <= rect[0] || c.x >= rect[0] + rect[2] || c.bottom() <= rect[1] || c.y >= rect[1] + rect[3]) {
+                    d.children.remove(i);
+                }
+            }
+            clip(d, rect[0], rect[1], rect[2], rect[3]);
+        } else if (g.getMask() != null) {
             // What shows is the masked content, which only the renderer can produce: the group
             // ships as one picture, cut to the mask's box.
             double[] mb = g.getMask().getBounds();
@@ -333,6 +349,61 @@ final class TreeBuilder {
     }
 
     /// Whether every subpath of `p` is closed.
+    /// Whether a mask is an axis-aligned rectangle with square corners: every point of its
+    /// outline is a corner of its bounds and the outline has only straight segments.
+    private double[] maskBox(ArtNode mask, Matrix m) {
+        double[] mb = mask.getBounds();
+        if (mb == null) {
+            return new double[0];
+        }
+        return new double[]{m.mapX(mb[0], mb[1]) - originX, m.mapY(mb[0], mb[1]) - originY,
+            mb[2] * Math.abs(m.getA()), mb[3] * Math.abs(m.getD())};
+    }
+
+    /// Whether the mask box leaves every layer whole: each is inside it or wholly outside it.
+    /// A layer the box cuts through shows only in part, which only a picture reproduces.
+    private static boolean layersFit(DNode d, double[] r) {
+        for (int i = 0; i < d.children.size(); i++) {
+            DNode c = d.children.get(i);
+            boolean outside = c.right() <= r[0] || c.x >= r[0] + r[2] || c.bottom() <= r[1] || c.y >= r[1] + r[3];
+            boolean inside = c.x >= r[0] - 1 && c.y >= r[1] - 1 && c.right() <= r[0] + r[2] + 1
+                    && c.bottom() <= r[1] + r[3] + 1;
+            if (!outside && !inside) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isRectangle(ArtNode mask) {
+        if (!(mask instanceof ShapeNode) || mask.getTransform() != null && (Math.abs(mask.getTransform().getB()) > 1e-9 || Math.abs(mask.getTransform().getC()) > 1e-9)) {
+            return false;
+        }
+        GeneralPath p = ((ShapeNode) mask).getPath();
+        double[] b = ((ShapeNode) mask).getLocalBounds();
+        if (p == null || b == null) {
+            return false;
+        }
+        com.codename1.ui.geom.PathIterator it = p.getPathIterator();
+        float[] c = new float[6];
+        int points = 0;
+        while (!it.isDone()) {
+            int t = it.currentSegment(c);
+            if (t == com.codename1.ui.geom.PathIterator.SEG_MOVETO || t == com.codename1.ui.geom.PathIterator.SEG_LINETO) {
+                boolean xEdge = Math.abs(c[0] - b[0]) < 0.5 || Math.abs(c[0] - (b[0] + b[2])) < 0.5;
+                boolean yEdge = Math.abs(c[1] - b[1]) < 0.5 || Math.abs(c[1] - (b[1] + b[3])) < 0.5;
+                if (!xEdge || !yEdge) {
+                    return false;
+                }
+                points++;
+            } else if (t != com.codename1.ui.geom.PathIterator.SEG_CLOSE) {
+                return false;
+            }
+            it.next();
+        }
+        return points >= 4;
+    }
+
     static boolean isClosed(GeneralPath p) {
         if (p == null) {
             return true;
@@ -493,6 +564,10 @@ final class TreeBuilder {
             // A stroked open path -- a callout line, a chevron -- is not a box with a border.
             d.borderColor = null;
             d.radius = 0;
+            d.rasterize = true;
+        } else if (s.getMask() != null) {
+            // A boolean shape (subtract, intersect, difference) or a masked one: what it draws is
+            // not its outline, so it ships as an image.
             d.rasterize = true;
         } else if (!isRectangular(s.getPath(), b, d.radius / Math.max(0.0001, Math.abs(m.getA())),
                 d.borderColor == null ? 0 : d.borderWidth / Math.max(0.0001, Math.abs(m.getA())))) {

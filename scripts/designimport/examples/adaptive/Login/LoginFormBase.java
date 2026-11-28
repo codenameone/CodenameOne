@@ -17,8 +17,8 @@ public class LoginFormBase extends Form {
     protected static final boolean SCROLLABLE = true;
     /// Grids keep their design cell width and gain or lose columns with the screen.
     protected static final boolean ADAPTIVE_GRID = true;
-    /// At or above this width the wider arrangement is used.
-    protected static final float BREAKPOINT_MM = 95.25f;
+    /// At or above this width the tablet arrangement is used.
+    protected static final float TABLET_BREAKPOINT_MM = 95.25f;
 
     protected Label signIn;
     protected Label welcomeBack;
@@ -59,9 +59,11 @@ public class LoginFormBase extends Form {
         emailAddressField = new TextField("", "Email address", 20, TextField.ANY);
         emailAddressField.setUIID("LoginTextField");
         emailAddressField.setName("emailAddressField");
+        emailAddressField.getHintLabel().setUIID("LoginTextFieldHint");
         passwordField = new TextField("", "Password", 20, TextField.ANY);
         passwordField.setUIID("LoginTextField2");
         passwordField.setName("passwordField");
+        passwordField.getHintLabel().setUIID("LoginTextField2Hint");
         rememberMeCheck = new CheckBox("Remember me");
         rememberMeCheck.setUIID("LoginCheckbox");
         rememberMeCheck.setName("rememberMeCheck");
@@ -78,7 +80,12 @@ public class LoginFormBase extends Form {
         }
         arrangedWidthMm = widthMm;
         removeAll();
-        Container root = widthMm >= BREAKPOINT_MM ? buildTablet(widthMm) : buildPhone(widthMm);
+        Container root;
+        if (widthMm >= TABLET_BREAKPOINT_MM) {
+            root = buildTablet(widthMm);
+        } else {
+            root = buildPhone(widthMm);
+        }
         if (MAX_CONTENT_WIDTH_MM > 0 && content != null && widthMm > MAX_CONTENT_WIDTH_MM) {
             float side = (widthMm - MAX_CONTENT_WIDTH_MM) / 2;
             Style s = content.getAllStyles();

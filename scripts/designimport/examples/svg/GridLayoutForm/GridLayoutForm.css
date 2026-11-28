@@ -30,7 +30,7 @@ GridLayoutCard {
 GridLayoutToolbar {
     background-color: #1e3a8a;
     border: none;
-    padding: 4.31mm 9.44mm 4.1mm 9.44mm;
+    padding: 4.31mm 2.99mm 4.1mm 2.99mm;
     margin: 0;
 }
 
@@ -53,7 +53,7 @@ GridLayoutButton {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 26.63mm 10.25mm 26.63mm 10.25mm;
+    padding: 26.63mm 9.43mm 26.63mm 9.43mm;
     margin: 0;
 }
 
@@ -65,7 +65,7 @@ GridLayoutButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 26.63mm 10.35mm 26.63mm 10.35mm;
+    padding: 26.63mm 9.57mm 26.63mm 9.57mm;
     margin: 0;
 }
 

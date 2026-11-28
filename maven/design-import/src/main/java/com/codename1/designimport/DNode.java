@@ -117,6 +117,15 @@ public final class DNode {
     public String uiid;
     /// The Java field the generated form holds this node in, or null for an unnamed node.
     public String fieldName;
+    /// The order the design paints it in, across the whole tree: a later node is drawn over an
+    /// earlier one. Reading order rearranges children; overlapping ones go back to this.
+    public int z;
+    /// True for a row that runs past the screen's edge: the design shows its start and the
+    /// form scrolls it sideways, as a strip of chips or photos does on a device.
+    public boolean scrollX;
+    /// True for a dimming layer drawn over the whole screen with a popup on it: the screen
+    /// shows a sheet or dialog over another form.
+    public boolean overlay;
     /// True when the node is design chrome (status bar, bezel) left out of the form.
     public boolean excluded;
 

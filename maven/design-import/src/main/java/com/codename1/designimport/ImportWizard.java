@@ -27,7 +27,6 @@ import com.codename1.components.EmptyState;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
-import com.codename1.ui.ComboBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -657,7 +656,12 @@ public final class ImportWizard {
         int tw = CN.convertToPixels(24);
         int th = CN.convertToPixels(40);
         double f = Math.min(tw / v.width, th / v.height);
-        return Preview.designImage(s, v, Math.max(1, (int) (v.width * f)), Math.max(1, (int) (v.height * f)));
+        int w = Math.max(1, (int) (v.width * f));
+        int h = Math.max(1, (int) (v.height * f));
+        // Text drawn straight at a few pixels a line runs its glyphs together; drawn at three
+        // times the size and scaled down, it reads as a smooth, faithful miniature.
+        Image big = Preview.designImage(s, v, w * 3, h * 3);
+        return big == null ? null : big.scaled(w, h);
     }
 
     private static double dbl(Object o) {
@@ -686,23 +690,29 @@ public final class ImportWizard {
 
     // ---- the review step ----
 
+    /// A chip for each chosen screen, the one under review highlighted: every screen is one
+    /// click away and the strip says how many there are, which a drop-down hid.
     private Component screenSwitcher() {
         final List<Screen> c = chosen();
-        final ComboBox<String> pick = new ComboBox<String>();
-        for (Screen s : c) {
-            pick.addItem(s.name);
-        }
         int at = Math.max(0, c.indexOf(active));
-        pick.setSelectedIndex(at);
-        pick.addActionListener(e -> show(c.get(pick.getSelectedIndex())));
+        Container chips = new Container(BoxLayout.x(), "WizardScreenStrip");
+        chips.setScrollableX(true);
+        for (int i = 0; i < c.size(); i++) {
+            final Screen sc = c.get(i);
+            Button b = new Button((i + 1) + "  " + sc.name, i == at ? "WizardScreenChipOn" : "WizardScreenChip");
+            b.setName("screen:" + sc.name);
+            b.setTooltip(sc.frames.size() > 1 ? sc.frames.size() + " size variants" : "One frame");
+            b.addActionListener(e -> show(sc));
+            chips.add(b);
+        }
         Button prev = icon(FontImage.MATERIAL_CHEVRON_LEFT, "Previous screen");
         prev.setEnabled(at > 0);
         prev.addActionListener(e -> show(c.get(Math.max(0, c.indexOf(active) - 1))));
         Button nxt = icon(FontImage.MATERIAL_CHEVRON_RIGHT, "Next screen");
         nxt.setEnabled(at < c.size() - 1);
         nxt.addActionListener(e -> show(c.get(Math.min(c.size() - 1, c.indexOf(active) + 1))));
-        Container bar = BorderLayout.centerEastWest(FlowLayout.encloseIn(new Label("Screen " + (at + 1) + " of " + c.size(),
-                "WorkbenchHint"), pick), FlowLayout.encloseRight(prev, nxt), null);
+        Container bar = BorderLayout.centerEastWest(chips, FlowLayout.encloseRight(prev, nxt),
+                new Label("Screen " + (at + 1) + " of " + c.size(), "WorkbenchHint"));
         bar.setUIID("WorkbenchTop");
         return bar;
     }

@@ -141,6 +141,7 @@ public final class Pipeline {
         }
         for (int i = 0; i < s.variants.size(); i++) {
             new LayoutStage(s).run(s.variants.get(i).root);
+            LayoutStage.markOverlays(s, s.variants.get(i).root);
         }
         if (upTo < 5) {
             return;

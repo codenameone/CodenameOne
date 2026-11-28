@@ -34,7 +34,7 @@ DrainAndRefillButton {
     font-family: "native:MainBold";
     font-size: 3.7mm;
     text-align: center;
-    padding: 4.2mm 6.83mm 4.2mm 6.83mm;
+    padding: 4.2mm 0 4.2mm 0;
     margin: 0;
 }
 
@@ -64,7 +64,7 @@ DrainAndRefillButton2 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 4.12mm 2.11mm 4.12mm;
+    padding: 2.11mm 3.58mm 2.11mm 3.58mm;
     margin: 0;
 }
 
@@ -76,7 +76,7 @@ DrainAndRefillButton3 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 4.02mm 2.11mm 4.02mm;
+    padding: 2.11mm 3.45mm 2.11mm 3.45mm;
     margin: 0;
 }
 
@@ -88,7 +88,7 @@ DrainAndRefillButton4 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.32mm 2.11mm 3.32mm;
+    padding: 2.11mm 2.53mm 2.11mm 2.53mm;
     margin: 0;
 }
 
@@ -100,7 +100,7 @@ DrainAndRefillButton5 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 2.11mm 3.72mm 2.11mm 3.72mm;
+    padding: 2.11mm 3.05mm 2.11mm 3.05mm;
     margin: 0;
 }
 
@@ -112,7 +112,7 @@ DrainAndRefillButton6 {
     font-family: "native:MainRegular";
     font-size: 2.09mm;
     text-align: center;
-    padding: 25.42mm 3.22mm 25.42mm 3.22mm;
+    padding: 25.42mm 1.83mm 25.42mm 1.83mm;
     margin: 0;
 }
 
