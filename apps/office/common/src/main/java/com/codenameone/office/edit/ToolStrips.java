@@ -31,14 +31,13 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
-import com.codename1.ui.TextArea;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.wordprocessing.DocumentView;
+import com.codenameone.office.commands.Ask;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.ui.Shell;
 import java.util.ArrayList;
@@ -133,9 +132,11 @@ public final class ToolStrips {
         List<com.codenameone.office.commands.OfficeCommand> lead =
                 new ArrayList<com.codenameone.office.commands.OfficeCommand>();
         lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.undo", "Home", "Undo", "Undo",
-                FontImage.MATERIAL_UNDO, a -> undo.run()).hide()));
+                FontImage.MATERIAL_UNDO, a -> undo.run()).hide()
+                .enabledWhen(() -> view.getModel().canUndo(), "There is nothing to undo")));
         lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.redo", "Home", "Undo", "Redo",
-                FontImage.MATERIAL_REDO, a -> redo.run()).hide()));
+                FontImage.MATERIAL_REDO, a -> redo.run()).hide()
+                .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo")));
         new DocHome(view, doc.getProfile()).register(set);
         new DocTabs(view, doc.getProfile(), insert).register(set);
         final MarkupPane pane = doc.getPane();
@@ -175,17 +176,15 @@ public final class ToolStrips {
     /// - `view`: the document
     public static void comment(DocumentView view) {
         if (view.getSelection() == null) {
-            Dialog.show("Comment", "Select the text to comment on first.", "OK", null);
+            Ask.tell("Comment", "Select the text to comment on first.");
             return;
         }
-        TextArea text = new TextArea(3, 30);
-        text.setHint("Add a comment");
-        com.codename1.ui.Command ok = new com.codename1.ui.Command("Comment");
-        if (Dialog.show("Comment", text, ok, new com.codename1.ui.Command("Cancel")) == ok //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-                && text.getText().trim().length() > 0) {
-            view.commentSelection(text.getText().trim());
+        String text = Ask.value("Comment", "Add a comment", "");
+        if (text != null) {
+            view.commentSelection(text);
         }
     }
+
 
     private static void embeds(List<Component> out, final InsertHandler insert) {
         final Button add = new Button("Insert", "ToolLabel");
@@ -280,7 +279,7 @@ public final class ToolStrips {
             top--;
         }
         if (top == r) {
-            Dialog.show("Sum", "There are no numbers above this cell to add up.", "OK", null);
+            Ask.tell("Sum", "There are no numbers above this cell to add up.");
             return;
         }
         String col = column(c);
@@ -346,7 +345,7 @@ public final class ToolStrips {
     /// - `model`: the deck
     public static void deleteSlide(SlideView view, PresentationModel model) {
         if (model.getSlideCount() <= 1) {
-            Dialog.show("Delete slide", "A presentation keeps at least one slide.", "OK", null);
+            Ask.tell("Delete slide", "A presentation keeps at least one slide.");
             return;
         }
         int at = view.getSlideIndex();

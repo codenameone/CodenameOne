@@ -54,11 +54,12 @@ public class DocCommandsTest {
         final PartEditors.DocEditor editor;
         final CommandSet set;
         final DocumentView view;
+        final List<String> inserted = new ArrayList<String>();
 
         Doc() throws Exception {
             editor = (PartEditors.DocEditor) PartEditors.open(PartKind.DOCUMENT, PartKind.DOCUMENT.empty());
             ToolStrips s = new ToolStrips(editor);
-            s.build(() -> editor.undo(), () -> editor.redo(), k -> { });
+            s.build(() -> editor.undo(), () -> editor.redo(), k -> inserted.add(k.name()));
             set = s.getCommands();
             view = editor.getView();
             Paragraph first = (Paragraph) view.getModel().getBlock(0);
@@ -93,6 +94,30 @@ public class DocCommandsTest {
         });
     }
 
+    /// Something a test runs on the event dispatch thread.
+    interface EdtBody {
+        void run() throws Exception;
+    }
+
+    /// Runs a test's body on the event dispatch thread, where the editor's listeners also run,
+    /// and rethrows what it threw.
+    static void onEdt(EdtBody body) throws Throwable {
+        final Throwable[] failed = new Throwable[1];
+        com.codename1.ui.CN.callSeriallyAndWait(() -> {
+            try {
+                body.run();
+            } catch (Throwable t) {
+                failed[0] = t;
+            }
+        });
+        if (failed[0] != null) {
+            throw failed[0];
+        }
+    }
+
+    /// The most `todo` rows the parity table may hold.
+    static final int TODO_CEILING = 336;
+
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
@@ -116,7 +141,11 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void everyCatalogCommandIsAccountedFor() throws Exception {
+    public void everyCatalogCommandIsAccountedFor() throws Throwable {
+        DocCommandsTest.onEdt(this::everyCatalogCommandIsAccountedForOnEdt);
+    }
+
+    private void everyCatalogCommandIsAccountedForOnEdt() throws Exception {
         Doc d = new Doc();
         Map<String, String> table = parity();
         List<String> wrong = new ArrayList<String>();
@@ -149,10 +178,16 @@ public class DocCommandsTest {
         if (!wrong.isEmpty()) {
             fail(String.join("\n", wrong));
         }
+        // a ratchet: lower it as rows are implemented; parity is reached when it is zero
+        assertTrue(todo <= TODO_CEILING, todo + " rows are still todo; the ceiling is " + TODO_CEILING);
     }
 
     @Test
-    public void formattingCommandsChangeTheModel() throws Exception {
+    public void formattingCommandsChangeTheModel() throws Throwable {
+        DocCommandsTest.onEdt(this::formattingCommandsChangeTheModelOnEdt);
+    }
+
+    private void formattingCommandsChangeTheModelOnEdt() throws Exception {
         Doc d = new Doc();
         d.view.typeText("Hello world");
         d.view.selectAll();
@@ -167,7 +202,11 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void replaceAllIsOneUndoStep() throws Exception {
+    public void replaceAllIsOneUndoStep() throws Throwable {
+        DocCommandsTest.onEdt(this::replaceAllIsOneUndoStepOnEdt);
+    }
+
+    private void replaceAllIsOneUndoStepOnEdt() throws Exception {
         Doc d = new Doc();
         d.view.typeText("cat and cat");
         assertEquals(null, d.run("edit.replaceAll", "cat=>dog"));
@@ -177,7 +216,11 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void layoutCommandsChangeThePage() throws Exception {
+    public void layoutCommandsChangeThePage() throws Throwable {
+        DocCommandsTest.onEdt(this::layoutCommandsChangeThePageOnEdt);
+    }
+
+    private void layoutCommandsChangeThePageOnEdt() throws Exception {
         Doc d = new Doc();
         float w = doc(d).page.width;
         assertEquals(null, d.run("layout.orientation", "landscape"));
@@ -190,7 +233,11 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void insertAndReferences() throws Exception {
+    public void insertAndReferences() throws Throwable {
+        DocCommandsTest.onEdt(this::insertAndReferencesOnEdt);
+    }
+
+    private void insertAndReferencesOnEdt() throws Exception {
         Doc d = new Doc();
         d.view.typeText("Title");
         assertEquals(null, d.run("para.heading1", null));
@@ -228,7 +275,11 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void trackChangesToggles() throws Exception {
+    public void trackChangesToggles() throws Throwable {
+        DocCommandsTest.onEdt(this::trackChangesTogglesOnEdt);
+    }
+
+    private void trackChangesTogglesOnEdt() throws Exception {
         Doc d = new Doc();
         assertEquals(null, d.run("review.trackChanges", null));
         assertTrue(doc(d).trackChanges);
@@ -238,14 +289,22 @@ public class DocCommandsTest {
     }
 
     @Test
-    public void tellMeFindsCommands() throws Exception {
+    public void tellMeFindsCommands() throws Throwable {
+        DocCommandsTest.onEdt(this::tellMeFindsCommandsOnEdt);
+    }
+
+    private void tellMeFindsCommandsOnEdt() throws Exception {
         Doc d = new Doc();
         List<OfficeCommand> found = d.set.search("page break");
         assertTrue(!found.isEmpty() && "insert.pageBreak".equals(found.get(0).getId()), found.toString());
     }
 
     @Test
-    public void dumpRegistered() throws Exception {
+    public void dumpRegistered() throws Throwable {
+        DocCommandsTest.onEdt(this::dumpRegisteredOnEdt);
+    }
+
+    private void dumpRegisteredOnEdt() throws Exception {
         Doc d = new Doc();
         StringBuilder sb = new StringBuilder();
         for (OfficeCommand c : d.set.all()) {

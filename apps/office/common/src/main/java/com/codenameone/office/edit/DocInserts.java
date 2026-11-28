@@ -24,15 +24,11 @@ package com.codenameone.office.edit;
 
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.Util;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Image;
-import com.codename1.ui.TextField;
-import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.Container;
-import com.codename1.ui.Label;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.io.filechooser.OpenFileRequest;
+import com.codenameone.office.commands.Ask;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.DocumentModel;
 import com.codename1.wordprocessing.DocumentView;
@@ -72,7 +68,7 @@ public final class DocInserts {
             try {
                 placeImage(view, read(r.getPath()), r.getPath());
             } catch (IOException | RuntimeException e) {
-                Dialog.show("Insert image", "That file could not be read as an image.", "OK", null);
+                Ask.tell("Insert image", "That file could not be read as an image.");
             }
         });
     }
@@ -126,16 +122,18 @@ public final class DocInserts {
     ///
     /// - `view`: the document
     public static void askTable(DocumentView view) {
-        TextField rows = new TextField("3");
-        rows.setConstraint(TextField.NUMERIC);
-        TextField cols = new TextField("3");
-        cols.setConstraint(TextField.NUMERIC);
-        Container body = BoxLayout.encloseY(new Label("Rows"), rows, new Label("Columns"), cols);
-        com.codename1.ui.Command ok = new com.codename1.ui.Command("Insert");
-        if (Dialog.show("Insert table", body, ok, new com.codename1.ui.Command("Cancel")) == ok) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
-            table(view, clamp(rows.getText(), 1, 50), clamp(cols.getText(), 1, 20));
+        String v = Ask.value("Insert table", "Rows x columns, such as 3x4", "3x3");
+        if (v == null) {
+            return;
         }
+        int x = v.indexOf('x') < 0 ? v.indexOf('X') : v.indexOf('x');
+        if (x < 0) {
+            Ask.tell("Insert table", "Give the size as rows x columns, such as 3x4.");
+            return;
+        }
+        table(view, clamp(v.substring(0, x), 1, 50), clamp(v.substring(x + 1), 1, 20));
     }
+
 
     /// Links the selection to an address, or inserts the address as a link when nothing is
     /// selected.
@@ -144,15 +142,11 @@ public final class DocInserts {
     ///
     /// - `view`: the document
     public static void link(DocumentView view) {
-        TextField url = new TextField("https://");
-        com.codename1.ui.Command ok = new com.codename1.ui.Command("Link");
-        if (Dialog.show("Insert link", url, ok, new com.codename1.ui.Command("Cancel")) != ok) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+        String v = Ask.value("Insert link", "https://", "https://");
+        if (v == null || "https://".equals(v.trim())) {
             return;
         }
-        final String address = url.getText().trim();
-        if (address.length() == 0) {
-            return;
-        }
+        final String address = v.trim();
         if (view.getSelection() != null) {
             view.formatSelection(s -> s.withLink(address).withUnderline(true).withColor(0x2f6bff));
             return;
@@ -186,7 +180,7 @@ public final class DocInserts {
             try {
                 insertText(view, new String(read(r.getPath()), "UTF-8"));
             } catch (IOException e) {
-                Dialog.show("Insert text", "That file could not be read.", "OK", null);
+                Ask.tell("Insert text", "That file could not be read.");
             }
         });
     }

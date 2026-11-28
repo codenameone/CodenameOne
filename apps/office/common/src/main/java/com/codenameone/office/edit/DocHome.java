@@ -662,14 +662,14 @@ final class DocHome {
     private void editing(CommandSet set) {
         set.add(new OfficeCommand("edit.find", HOME, "Editing", "Find", FontImage.MATERIAL_SEARCH, a -> {
             String v = Ask.value("Find", "Text to find", findText);
-            if (v != null) {
-                find(v, true);
+            if (v != null && !find(v, true)) {
+                Ask.tell("Find", "\"" + v + "\" is not in the document.");
             }
         }).arg("the text to find", v -> find(v, true) ? null : "Not found: " + v).keywords("search"));
         set.add(new OfficeCommand("edit.findNext", HOME, "Editing", "Find next", (char) 0,
-                a -> find(findText, true)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
+                a -> findOrTell(true)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
         set.add(new OfficeCommand("edit.findPrevious", HOME, "Editing", "Find previous", (char) 0,
-                a -> find(findText, false)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
+                a -> findOrTell(false)).hide().enabledWhen(() -> findText.length() > 0, "Find something first"));
         set.add(new OfficeCommand("edit.replace", HOME, "Editing", "Replace", FontImage.MATERIAL_FIND_REPLACE,
                 a -> {
                     String what = Ask.value("Replace", "Text to find", findText);
@@ -695,6 +695,12 @@ final class DocHome {
                 a -> view.selectAll()));
         set.add(new OfficeCommand("select.similar", HOME, "Editing", "Select text with similar formatting",
                 (char) 0, a -> selectSimilar()).hide());
+    }
+
+    private void findOrTell(boolean forward) {
+        if (!find(findText, forward)) {
+            Ask.tell("Find", "\"" + findText + "\" is not in the document.");
+        }
     }
 
     /// Finds the next (or previous) match from the caret and selects it, wrapping around.

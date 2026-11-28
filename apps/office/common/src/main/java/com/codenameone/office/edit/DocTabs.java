@@ -447,14 +447,14 @@ final class DocTabs {
                 a -> {
                     Paragraph p = view.getParagraphAtCaret();
                     String v = Ask.value("Left indent (points)", "Points", p == null ? "0" : DocHome.sizeLabel(p.indent));
-                    indentArg(v);
+                    tellError("Indent", indentArg(v));
                 }).arg("the left indent in points", this::indentArg)), MarkupProfile.Feature.INDENT);
         gate(set.add(new OfficeCommand("para.spacing", LAYOUT, "Paragraph", "Spacing",
                 FontImage.MATERIAL_FORMAT_LINE_SPACING, a -> {
                     Paragraph p = view.getParagraphAtCaret();
                     String v = Ask.value("Space before and after (points)", "before, after",
                             p == null ? "0, 8" : DocHome.sizeLabel(p.before) + ", " + DocHome.sizeLabel(p.after));
-                    spacingArg(v);
+                    tellError("Spacing", spacingArg(v));
                 }).arg("before, after in points", this::spacingArg)), MarkupProfile.Feature.LINE_SPACING);
     }
 
@@ -482,6 +482,12 @@ final class DocTabs {
         }
         view.formatParagraphs(p -> p.withSpacing(before, after, p.lineSpacing));
         return null;
+    }
+
+    private static void tellError(String title, String error) {
+        if (error != null) {
+            Ask.tell(title, error);
+        }
     }
 
     private boolean landscape() {
@@ -976,7 +982,7 @@ final class DocTabs {
                 a -> navigate()).keywords("headings outline go to"));
         set.add(new OfficeCommand("edit.goto", VIEW, "Show", "Go to page", (char) 0, a -> {
             String v = Ask.value("Go to page", "Page number", "1");
-            gotoArg(v);
+            tellError("Go to page", gotoArg(v));
         }).hide().arg("a page number", this::gotoArg));
         set.add(new OfficeCommand("view.readMode", VIEW, "Views", "Read mode", FontImage.MATERIAL_CHROME_READER_MODE,
                 a -> view.setEditable(!view.isEditable())).on(() -> !view.isEditable()));
@@ -1081,6 +1087,17 @@ final class DocTabs {
                     }
                     replaceTable(t.withColumnWidths(w));
                 }));
+        requireTable(set);
+    }
+
+    /// Every Table command needs the caret in a table: the tab hides outside one, but Tell me, the
+    /// menus and agents can still reach the commands.
+    private void requireTable(CommandSet set) {
+        for (OfficeCommand c : set.all()) {
+            if (TABLE.equals(c.getTab()) && !"table.merge".equals(c.getId())) {
+                c.enabledWhen(() -> currentTable() != null, "Put the caret in a table");
+            }
+        }
     }
 
     private Table currentTable() {

@@ -1,0 +1,266 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentModel;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Note;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.Table;
+import com.codename1.wordprocessing.TextPosition;
+import com.codename1.wordprocessing.TextStyle;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.OfficeCommand;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// Runs every document command against a document that has something of everything, from several
+/// places, and fails on one that throws, or that changes nothing and says nothing from every place.
+@CodenameOneTest
+public class DocCommandSweepTest {
+    /// Commands that only open the platform's file chooser, which a test cannot answer, and the
+    /// clipboard commands: on the JavaSE port the clipboard is the machine's own, written later on
+    /// the AWT thread, and a test has no business overwriting what the developer copied.
+    private static final Set<String> FILE_PICKERS = new HashSet<String>(Arrays.asList(
+            "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
+            "edit.pasteMerge", "edit.pasteFormat"));
+
+    /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
+    private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat"));
+
+    private final List<String> told = new ArrayList<String>();
+
+    /// What a command needs done first: something to redo, something on the clipboard, a copied format.
+    private static void prepare(DocCommandsTest.Doc d, String id) {
+        if ("edit.redo".equals(id)) {
+            DocumentModel m = d.view.getModel();
+            Paragraph p = starting(m.getDocument(), "Heading");
+            m.insertText(new TextPosition(p.id, 0), "x", TextStyle.DEFAULT);
+            m.undo();
+        }
+    }
+
+    @AfterEach
+    public void reset() {
+        Ask.setAnswers(null);
+    }
+
+    /// A heading, a table of contents, a header and footer, paragraphs with a footnote, a
+    /// comment, a link, a tracked insertion and a stale date field, a list, and a table.
+    static DocCommandsTest.Doc fixture() throws Exception {
+        DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+        DocumentModel m = d.view.getModel();
+        Paragraph first = (Paragraph) m.getBlock(0);
+        m.replaceParagraph(first.withText(RichText.of("Heading", TextStyle.DEFAULT)).withStyle("Heading1"));
+        RichText bodyText = new RichText.Builder().append("The quick ", TextStyle.DEFAULT)
+                .append("brown", TextStyle.DEFAULT.withLink("https://example.com"))
+                .append(" fox jumps.", TextStyle.DEFAULT).build();
+        Paragraph body = new Paragraph(m.newId('p'), bodyText);
+        Paragraph second = new Paragraph(m.newId('p'), new RichText.Builder()
+                .append("Second paragraph here, dated ", TextStyle.DEFAULT)
+                .append(new com.codename1.wordprocessing.Field("DATE", "1 January 2000", false), TextStyle.DEFAULT)
+                .build()).withAlign(Paragraph.JUSTIFY);
+        Paragraph item = new Paragraph(m.newId('p'), RichText.of("Zebra item", TextStyle.DEFAULT))
+                .withList(Paragraph.NUMBERED, 1);
+        m.insertBlock(1, body);
+        m.insertBlock(2, second);
+        m.insertBlock(3, item);
+        List<Table.Merge> merged = new ArrayList<Table.Merge>();
+        merged.add(new Table.Merge(1, 0, 1, 2));
+        m.insertBlock(4, Table.ofText(m.newId('t'), new String[][] {{"b", "a"}, {"d", "c"}}).withMerges(merged));
+        m.insertBlock(5, new Paragraph(m.newId('p'), RichText.of("After the table.", TextStyle.DEFAULT)));
+        List<Block> note = new ArrayList<Block>();
+        note.add(new Paragraph(m.newId('p'), RichText.of("A note.", TextStyle.DEFAULT)));
+        m.insertObject(new TextPosition(body.id, body.text.length()), new Note(m.newId('n'), Note.FOOTNOTE, null, note));
+        m.addComment(new TextPosition(body.id, 4), new TextPosition(body.id, 9), "Check this");
+        m.setTrackChanges(true);
+        m.insertText(new TextPosition(second.id, 0), "New ", TextStyle.DEFAULT);
+        m.setTrackChanges(false);
+        d.set.run("insert.header", "Report");
+        d.set.run("insert.footer", "Confidential");
+        d.view.setCaret(new TextPosition(first.id, 0));
+        d.set.run("references.toc", null);
+        d.view.setFitWidth(false);
+        d.view.setZoom(1.5f);
+        return d;
+    }
+
+    private static Paragraph starting(Document doc, String prefix) {
+        for (Paragraph p : DocWalk.paragraphs(doc)) {
+            if (p.text.plainText().startsWith(prefix) && !p.style.startsWith(DocTabs.TOC_STYLE)) {
+                return p;
+            }
+        }
+        throw new AssertionError(prefix);
+    }
+
+    /// The places a command is tried from.
+    private static final int PLACES = 9;
+
+    private static void place(DocCommandsTest.Doc d, int where) {
+        Document doc = d.view.getModel().getDocument();
+        Paragraph body = starting(doc, "The quick");
+        Paragraph second = starting(doc, "New Second");
+        switch (where) {
+            case 0:
+                // the linked word
+                d.view.setSelection(new TextPosition(body.id, 10), new TextPosition(body.id, 15));
+                break;
+            case 1:
+                // in the comment
+                d.view.setCaret(new TextPosition(body.id, 6));
+                break;
+            case 2:
+                // in the tracked insertion, in a justified paragraph
+                d.view.setCaret(new TextPosition(second.id, 2));
+                break;
+            case 3:
+                d.view.setCaret(new TextPosition(starting(doc, "b").id, 1));
+                break;
+            case 4:
+                d.view.setCaret(new TextPosition(starting(doc, "Heading").id, 3));
+                break;
+            case 5:
+                d.view.setCaret(new TextPosition(starting(doc, "Zebra item").id, 2));
+                break;
+            case 6:
+                d.view.setSelection(new TextPosition(body.id, 0), new TextPosition(starting(doc, "Zebra item").id, 4));
+                break;
+            case 7:
+                d.view.setSelection(new TextPosition(starting(doc, "b").id, 0), new TextPosition(starting(doc, "a").id, 1));
+                break;
+            default:
+                // in the merged cell
+                d.view.setCaret(new TextPosition(starting(doc, "d").id, 0));
+                break;
+        }
+    }
+
+    private static String fingerprint(DocCommandsTest.Doc d) {
+        DocumentView v = d.view;
+        TextPosition[] sel = v.getSelection();
+        TextPosition c = v.getCaret();
+        StringBuilder on = new StringBuilder();
+        for (OfficeCommand x : d.set.all()) {
+            on.append(x.isToggle() && x.isOn() ? '1' : '0');
+        }
+        return v.getZoom() + "|" + v.isFitWidth() + "|" + v.isEditable() + "|"
+                + (c == null ? "" : c.paragraphId + ":" + c.offset) + "|"
+                + (sel == null ? "" : sel[0].paragraphId + ":" + sel[0].offset + "-" + sel[1].paragraphId + ":"
+                + sel[1].offset) + "|" + on + "|" + d.inserted.size();
+    }
+
+    @Test
+    public void everyCommandDoesSomething() throws Throwable {
+        DocCommandsTest.onEdt(this::everyCommandDoesSomethingOnEdt);
+    }
+
+    private void everyCommandDoesSomethingOnEdt() throws Exception {
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return "2";
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                return labels.length - 1;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                told.add(title + ": " + text);
+            }
+        });
+        DocCommandsTest.Doc d = fixture();
+        Document start = d.view.getModel().getDocument();
+        boolean fit = d.view.isFitWidth();
+        float zoom = d.view.getZoom();
+        List<String> ids = new ArrayList<String>();
+        for (OfficeCommand c : d.set.all()) {
+            ids.add(c.getId());
+        }
+        List<String> dead = new ArrayList<String>();
+        for (String id : ids) {
+            if (FILE_PICKERS.contains(id) || STATE_ONLY.contains(id)) {
+                continue;
+            }
+            boolean acted = false;
+            StringBuilder why = new StringBuilder();
+            for (int where = 0; where < PLACES && !acted; where++) {
+                d.view.getModel().setDocument(start);
+                d.view.setFitWidth(fit);
+                if (!fit) {
+                    d.view.setZoom(zoom);
+                }
+                d.view.setEditable(true);
+                place(d, where);
+                prepare(d, id);
+                OfficeCommand cmd = d.set.get(id);
+                if (!cmd.isEnabled()) {
+                    why.append(" [").append(where).append(" disabled: ").append(cmd.getDisabledReason()).append(']');
+                    if (cmd.getDisabledReason() == null) {
+                        dead.add(id + " is disabled with no reason");
+                        acted = true;
+                    }
+                    continue;
+                }
+                Document before = d.view.getModel().getDocument();
+                String fp = fingerprint(d);
+                told.clear();
+                try {
+                    String err = d.set.run(id, null);
+                    if (err != null) {
+                        why.append(" [").append(where).append("] ").append(err);
+                    }
+                } catch (RuntimeException e) {
+                    dead.add(id + " threw " + e + " at place " + where);
+                    acted = true;
+                    continue;
+                }
+                acted = !before.equals(d.view.getModel().getDocument()) || !fp.equals(fingerprint(d))
+                        || !told.isEmpty();
+            }
+            if (!acted) {
+                dead.add(id + " did nothing from any place" + why);
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(ids.size() > 100, "swept " + ids.size());
+        System.out.println("swept " + ids.size() + " document commands");
+        if (!dead.isEmpty()) {
+            fail(dead.size() + " commands:\n" + String.join("\n", dead));
+        }
+    }
+}
