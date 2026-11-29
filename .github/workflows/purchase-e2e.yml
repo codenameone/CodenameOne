@@ -205,6 +205,8 @@ jobs:
         id: build_ios_app
         env:
           CN1_APP_DIR: scripts/purchase-test-app/app
+          # This job stays on macos-15 (see runs-on), which has no Xcode 27.
+          CN1_XCODE_MAJOR: '16'
         run: ./scripts/build-ios-app.sh -q -DskipTests
         timeout-minutes: 30
 
