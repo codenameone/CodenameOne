@@ -188,6 +188,21 @@ class WizardTest {
         assertEquals(3, w.screens().size());
         assertEquals(3, w.chosen().size(), "every screen is chosen to begin with");
         Display.getInstance().callSeriallyAndWait(() -> shot(w, "wizard-screen.png"));
+        // Typing a filter while scrolled down starts the results at the top, where they are.
+        onEdt(() -> {
+            com.codename1.ui.Form f = w.getForm();
+            f.setWidth(400);
+            f.setHeight(480);
+            f.revalidate();
+            com.codename1.ui.Container sc = w.screenGrid().getParent();
+            sc.setSmoothScrolling(false);
+            sc.scrollRectToVisible(0, sc.getScrollDimension().getHeight() - 1, 1, 1, sc);
+            sc.setSmoothScrolling(true);
+            assertTrue(sc.getScrollY() > 0, "the grid scrolls at this size");
+            w.filterField().setText("o");
+            assertEquals(0, w.screenGrid().getParent().getScrollY(), "a new filter shows its results from the top");
+            w.filterField().setText("");
+        });
         // A real press on the second card, the way a person leaves a screen out.
         onEdt(() -> {
             com.codename1.ui.Component card = cardOf(w.getForm(), "Profile");

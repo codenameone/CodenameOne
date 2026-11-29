@@ -175,7 +175,10 @@ public final class ImportWizard {
                 // leave the matches above the view and read as "nothing found".
                 Container sc = grid.getParent();
                 if (sc != null) {
+                    boolean smooth = sc.isSmoothScrolling();
+                    sc.setSmoothScrolling(false);
                     sc.scrollRectToVisible(0, 0, 1, 1, sc);
+                    sc.setSmoothScrolling(smooth);
                 }
                 form.revalidateLater();
             }
@@ -818,6 +821,14 @@ public final class ImportWizard {
             }
         }
         return null;
+    }
+
+    TextField filterField() {
+        return filter;
+    }
+
+    Container screenGrid() {
+        return grid;
     }
 
     String intoText() {
