@@ -128,6 +128,17 @@ final class XlsxWriter {
         collectStrings();
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
         int sheets = Math.max(1, book.getSheetCount());
+        // the drawing of each sheet with charts, numbered from one; 0 for a sheet without
+        int[] drawingOf = new int[sheets];
+        int drawings = 0;
+        int chartCount = 0;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            int n = book.getSheet(i).getCharts().size();
+            if (n > 0) {
+                drawingOf[i] = ++drawings;
+                chartCount += n;
+            }
+        }
 
         XmlOut x = part(zip, "[Content_Types].xml");
         x.raw(HEAD).raw("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
@@ -136,6 +147,12 @@ final class XlsxWriter {
                 .raw("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
         for (int i = 1; i <= sheets; i++) {
             x.raw("<Override PartName=\"/xl/worksheets/sheet").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
+        }
+        for (int i = 1; i <= drawings; i++) {
+            x.raw("<Override PartName=\"/xl/drawings/drawing").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
+        }
+        for (int i = 1; i <= chartCount; i++) {
+            x.raw("<Override PartName=\"/xl/charts/chart").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
         }
         x.raw("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
                 .raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>")
@@ -165,8 +182,40 @@ final class XlsxWriter {
 
         for (int i = 0; i < sheets; i++) {
             x = part(zip, "xl/worksheets/sheet" + (i + 1) + ".xml");
-            writeSheet(x, i < book.getSheetCount() ? book.getSheet(i) : null);
+            writeSheet(x, i < book.getSheetCount() ? book.getSheet(i) : null, drawingOf[i] > 0);
             end(zip, x);
+        }
+
+        int chart = 0;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (drawingOf[i] == 0) {
+                continue;
+            }
+            Sheet sheet = book.getSheet(i);
+            java.util.List<SheetChart> charts = sheet.getCharts();
+            int d = drawingOf[i];
+            x = part(zip, "xl/worksheets/_rels/sheet" + (i + 1) + ".xml.rels");
+            x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">")
+                    .raw("<Relationship Id=\"rId1\" Type=\"").raw(REL).raw("/drawing\" Target=\"../drawings/drawing")
+                    .raw(d).raw(".xml\"/></Relationships>");
+            end(zip, x);
+            x = part(zip, "xl/drawings/_rels/drawing" + d + ".xml.rels");
+            x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">");
+            for (int k = 0; k < charts.size(); k++) {
+                x.raw("<Relationship Id=\"rId").raw(k + 1).raw("\" Type=\"").raw(REL)
+                        .raw("/chart\" Target=\"../charts/chart").raw(chart + k + 1).raw(".xml\"/>");
+            }
+            x.raw("</Relationships>");
+            end(zip, x);
+            x = part(zip, "xl/drawings/drawing" + d + ".xml");
+            writeDrawing(x, charts);
+            end(zip, x);
+            for (int k = 0; k < charts.size(); k++) {
+                chart++;
+                x = part(zip, "xl/charts/chart" + chart + ".xml");
+                writeChart(x, sheet, charts.get(k));
+                end(zip, x);
+            }
         }
 
         x = part(zip, "xl/styles.xml");
@@ -434,8 +483,12 @@ final class XlsxWriter {
         return sb.toString();
     }
 
-    private void writeSheet(XmlOut x, Sheet sheet) throws IOException {
-        x.raw(HEAD).raw("<worksheet xmlns=\"").raw(MAIN).raw("\">");
+    private void writeSheet(XmlOut x, Sheet sheet, boolean drawing) throws IOException {
+        x.raw(HEAD).raw("<worksheet xmlns=\"").raw(MAIN).raw("\"");
+        if (drawing) {
+            x.raw(" xmlns:r=\"").raw(REL).raw("\"");
+        }
+        x.raw(">");
         if (sheet == null) {
             x.raw("<sheetData/></worksheet>");
             return;
@@ -523,6 +576,10 @@ final class XlsxWriter {
             }
             x.raw("</mergeCells>");
         }
+        if (drawing) {
+            // after everything else this writer puts in a worksheet, as the schema orders it
+            x.raw("<drawing r:id=\"rId1\"/>");
+        }
         x.raw("</worksheet>");
     }
 
@@ -579,5 +636,162 @@ final class XlsxWriter {
             x.raw("<v>").raw(FormulaParser.numberText(((Double) v).doubleValue())).raw("</v>");
         }
         x.raw("</c>");
+    }
+
+    private static final String DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    private static final String A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static final String C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+    /// The drawing of a sheet: each chart anchored to the cells it covers.
+    private static void writeDrawing(XmlOut x, java.util.List<SheetChart> charts) throws IOException {
+        x.raw(HEAD).raw("<xdr:wsDr xmlns:xdr=\"").raw(DRAWING_NS).raw("\" xmlns:a=\"").raw(A_NS).raw("\">");
+        for (int k = 0; k < charts.size(); k++) {
+            SheetChart c = charts.get(k);
+            x.raw("<xdr:twoCellAnchor>");
+            anchor(x, "from", c.getColumn(), c.getRow());
+            anchor(x, "to", c.getColumn() + c.getColumns(), c.getRow() + c.getRows());
+            x.raw("<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr").attr("id", k + 2)
+                    .attr("name", "Chart " + (k + 1)).raw("/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>")
+                    .raw("<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>")
+                    .raw("<a:graphic><a:graphicData uri=\"").raw(C_NS).raw("\"><c:chart xmlns:c=\"").raw(C_NS)
+                    .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")
+                    .raw("</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>");
+        }
+        x.raw("</xdr:wsDr>");
+    }
+
+    private static void anchor(XmlOut x, String name, int col, int row) throws IOException {
+        x.raw("<xdr:").raw(name).raw("><xdr:col>").raw(col).raw("</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>")
+                .raw(row).raw("</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:").raw(name).raw(">");
+    }
+
+    /// `'Sheet name'!$A$2:$A$5`, a block of a sheet as a chart refers to it.
+    private static String chartRef(String sheet, int r1, int c1, int r2, int c2) {
+        StringBuilder sb = new StringBuilder(sheet.length() + 16).append('\'');
+        for (int i = 0; i < sheet.length(); i++) {
+            char ch = sheet.charAt(i);
+            if (ch == '\'') {
+                sb.append('\'');
+            }
+            sb.append(ch);
+        }
+        sb.append("'!");
+        absolute(sb, r1, c1);
+        if (r1 != r2 || c1 != c2) {
+            sb.append(':');
+            absolute(sb, r2, c2);
+        }
+        return sb.toString();
+    }
+
+    private static void absolute(StringBuilder sb, int row, int col) {
+        sb.append('$');
+        FormulaParser.appendColumn(sb, col);
+        sb.append('$').append(row + 1);
+    }
+
+    private static void formulaRef(XmlOut x, String kind, String ref) throws IOException {
+        x.raw("<c:").raw(kind).raw("><c:f>").text(ref, false).raw("</c:f></c:").raw(kind).raw(">");
+    }
+
+    /// A chart part. The first column of the data is the categories (the x values of a
+    /// scatter chart) and every column after it a series; a block of one column is a single
+    /// series without categories. When the top row is text it names the series.
+    private static void writeChart(XmlOut x, Sheet sheet, SheetChart chart) throws IOException {
+        int type = chart.getType();
+        String name = sheet.getName();
+        int r1 = chart.getFirstRow();
+        int r2 = chart.getLastRow();
+        int c1 = chart.getFirstColumn();
+        int c2 = chart.getLastColumn();
+        boolean categories = c2 > c1;
+        int firstSeries = categories ? c1 + 1 : c1;
+        boolean header = r2 > r1 && sheet.getCellValue(r1, firstSeries) instanceof String;
+        int d1 = header ? r1 + 1 : r1;
+        boolean textCategories = categories && sheet.getCellValue(d1, c1) instanceof String;
+        x.raw(HEAD).raw("<c:chartSpace xmlns:c=\"").raw(C_NS).raw("\" xmlns:a=\"").raw(A_NS).raw("\" xmlns:r=\"")
+                .raw(REL).raw("\"><c:roundedCorners val=\"0\"/><c:chart>");
+        String title = chart.getTitle();
+        if (title != null) {
+            x.raw("<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t>").text(title, false)
+                    .raw("</a:t></a:r></a:p></c:rich></c:tx><c:overlay val=\"0\"/></c:title>")
+                    .raw("<c:autoTitleDeleted val=\"0\"/>");
+        } else {
+            // without this a chart of one series is titled with the series' name
+            x.raw("<c:autoTitleDeleted val=\"1\"/>");
+        }
+        x.raw("<c:plotArea><c:layout/>");
+        switch (type) {
+            case SheetChart.BAR:
+            case SheetChart.COLUMN:
+                x.raw("<c:barChart><c:barDir val=\"").raw(type == SheetChart.BAR ? "bar" : "col")
+                        .raw("\"/><c:grouping val=\"clustered\"/><c:varyColors val=\"0\"/>");
+                break;
+            case SheetChart.LINE:
+                x.raw("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>");
+                break;
+            case SheetChart.PIE:
+                x.raw("<c:pieChart><c:varyColors val=\"1\"/>");
+                break;
+            default:
+                x.raw("<c:scatterChart><c:scatterStyle val=\"lineMarker\"/><c:varyColors val=\"0\"/>");
+                break;
+        }
+        boolean scatter = type == SheetChart.SCATTER;
+        for (int col = firstSeries; col <= c2; col++) {
+            int idx = col - firstSeries;
+            x.raw("<c:ser><c:idx val=\"").raw(idx).raw("\"/><c:order val=\"").raw(idx).raw("\"/>");
+            if (header) {
+                x.raw("<c:tx>");
+                formulaRef(x, "strRef", chartRef(name, r1, col, r1, col));
+                x.raw("</c:tx>");
+            }
+            if (type == SheetChart.BAR || type == SheetChart.COLUMN) {
+                x.raw("<c:invertIfNegative val=\"0\"/>");
+            } else if (type == SheetChart.LINE) {
+                x.raw("<c:marker><c:symbol val=\"none\"/></c:marker>");
+            }
+            if (categories) {
+                x.raw(scatter ? "<c:xVal>" : "<c:cat>");
+                formulaRef(x, textCategories ? "strRef" : "numRef", chartRef(name, d1, c1, r2, c1));
+                x.raw(scatter ? "</c:xVal>" : "</c:cat>");
+            }
+            x.raw(scatter ? "<c:yVal>" : "<c:val>");
+            formulaRef(x, "numRef", chartRef(name, d1, col, r2, col));
+            x.raw(scatter ? "</c:yVal>" : "</c:val>");
+            if (type == SheetChart.LINE || scatter) {
+                x.raw("<c:smooth val=\"0\"/>");
+            }
+            x.raw("</c:ser>");
+        }
+        switch (type) {
+            case SheetChart.BAR:
+            case SheetChart.COLUMN:
+                x.raw("<c:gapWidth val=\"150\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:barChart>");
+                axis(x, "catAx", 1, 2, type == SheetChart.BAR ? "l" : "b");
+                axis(x, "valAx", 2, 1, type == SheetChart.BAR ? "b" : "l");
+                break;
+            case SheetChart.LINE:
+                x.raw("<c:marker val=\"1\"/><c:axId val=\"1\"/><c:axId val=\"2\"/></c:lineChart>");
+                axis(x, "catAx", 1, 2, "b");
+                axis(x, "valAx", 2, 1, "l");
+                break;
+            case SheetChart.PIE:
+                x.raw("<c:firstSliceAng val=\"0\"/></c:pieChart>");
+                break;
+            default:
+                x.raw("<c:axId val=\"1\"/><c:axId val=\"2\"/></c:scatterChart>");
+                axis(x, "valAx", 1, 2, "b");
+                axis(x, "valAx", 2, 1, "l");
+                break;
+        }
+        x.raw("</c:plotArea><c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>")
+                .raw("<c:plotVisOnly val=\"1\"/></c:chart></c:chartSpace>");
+    }
+
+    private static void axis(XmlOut x, String kind, int id, int cross, String pos) throws IOException {
+        x.raw("<c:").raw(kind).raw("><c:axId val=\"").raw(id).raw("\"/><c:scaling><c:orientation val=\"minMax\"/>")
+                .raw("</c:scaling><c:delete val=\"0\"/><c:axPos val=\"").raw(pos).raw("\"/><c:crossAx val=\"")
+                .raw(cross).raw("\"/></c:").raw(kind).raw(">");
     }
 }

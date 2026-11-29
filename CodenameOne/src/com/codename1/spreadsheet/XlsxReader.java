@@ -58,6 +58,13 @@ final class XlsxReader {
     private final ArrayList<String[]> localNames = new ArrayList<String[]>();
     private String workbookPath;
     private final java.util.HashSet<Cell> isoDates = new java.util.HashSet<Cell>();
+    /// The relation of each worksheet part's drawing, by the part's path.
+    private final HashMap<String, String> sheetDrawings = new HashMap<String, String>();
+    private final HashMap<String, ArrayList<int[]>> drawingAnchors = new HashMap<String, ArrayList<int[]>>();
+    private final HashMap<String, ArrayList<String>> drawingCharts = new HashMap<String, ArrayList<String>>();
+    private final HashMap<String, ChartPart> chartParts = new HashMap<String, ChartPart>();
+    /// The drawing relation of the worksheet being read.
+    private String drawingId;
 
     XlsxReader(Workbook book) {
         this.book = book;
@@ -103,7 +110,28 @@ final class XlsxReader {
         if ("worksheet".equals(x.name)) {
             Sheet sheet = book.detachedSheet();
             parts.put(path, sheet);
+            drawingId = null;
             readSheet(sheet, x);
+            if (drawingId != null) {
+                sheetDrawings.put(path, drawingId);
+            }
+        } else if ("wsDr".equals(x.name)) {
+            try {
+                readDrawing(path, x);
+            } catch (IOException err) {
+                // a broken drawing loses its charts and nothing else
+                drawingAnchors.remove(path);
+            }
+        } else if ("chartSpace".equals(x.name)) {
+            try {
+                ChartPart chart = readChart(x);
+                if (chart != null) {
+                    chartParts.put(path, chart);
+                }
+            } catch (IOException err) {
+                // a broken chart is left out
+                chartParts.remove(path);
+            }
         } else if ("sst".equals(x.name)) {
             readStrings(x);
         } else if ("styleSheet".equals(x.name)) {
@@ -440,6 +468,11 @@ final class XlsxReader {
                 }
                 // one over another merge is repaired on opening by Excel; dropped here too
                 sheet.loadMergedRegion(r[0], r[1], r[2], r[3]);
+            } else if ("drawing".equals(tag)) {
+                drawingId = x.attr("r:id");
+                if (drawingId == null) {
+                    drawingId = x.attr("id");
+                }
             } else if ("pane".equals(tag)) {
                 String state = x.attr("state");
                 if ("frozen".equals(state) || "frozenSplit".equals(state)) {
@@ -712,6 +745,7 @@ final class XlsxReader {
                 inlineNames(sheet, inline);
             }
             resolve(sheet, formats);
+            attachCharts(sheet, path);
             book.attach(sheet, sheetNames.get(i));
         }
         for (String[] d : localNames) {
@@ -869,5 +903,205 @@ final class XlsxReader {
                 }
             }
         }
+    }
+
+    /// A chart part as read: its kind, its title and the block its references cover.
+    private static final class ChartPart {
+        int type = -1;
+        String title;
+        int[] block;
+    }
+
+    /// The directory of a part, with its slash.
+    private static String dirOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? "" : path.substring(0, slash + 1);
+    }
+
+    /// The relations of a part, null when it has none.
+    private HashMap<String, String> relationsOf(String path) {
+        int slash = path.lastIndexOf('/');
+        return relations.get(dirOf(path) + "_rels/" + path.substring(slash + 1) + ".rels");
+    }
+
+    private static String target(String from, String target) {
+        return target.startsWith("/") ? target.substring(1) : normalize(dirOf(from) + target);
+    }
+
+    /// The charts of a sheet, through its drawing. A chart that cannot be found or read is
+    /// left out; the rest of the workbook does not depend on it.
+    private void attachCharts(Sheet sheet, String sheetPath) {
+        String drawingId = sheetDrawings.get(sheetPath);
+        HashMap<String, String> rels = relationsOf(sheetPath);
+        if (drawingId == null || rels == null || rels.get(drawingId) == null) {
+            return;
+        }
+        String drawingPath = target(sheetPath, rels.get(drawingId));
+        ArrayList<int[]> anchors = drawingAnchors.get(drawingPath);
+        ArrayList<String> ids = drawingCharts.get(drawingPath);
+        HashMap<String, String> drawingRels = relationsOf(drawingPath);
+        if (anchors == null || ids == null || drawingRels == null) {
+            return;
+        }
+        ArrayList<SheetChart> list = new ArrayList<SheetChart>();
+        for (int i = 0; i < anchors.size(); i++) {
+            String t = drawingRels.get(ids.get(i));
+            ChartPart part = t == null ? null : chartParts.get(target(drawingPath, t));
+            if (part == null || part.type < 0 || part.block == null) {
+                continue;
+            }
+            int[] a = anchors.get(i);
+            int[] b = part.block;
+            try {
+                list.add(new SheetChart(part.type, b[0], b[1], b[2], b[3]).withTitle(part.title)
+                        .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])));
+            } catch (IllegalArgumentException e) {
+                // a block or a place past the sheet: the chart is left out
+                continue;
+            }
+        }
+        if (!list.isEmpty()) {
+            sheet.loadCharts(list);
+        }
+    }
+
+    /// A drawing: the two-cell anchors that hold a chart, as from row, from column, to row,
+    /// to column, beside the relation of each chart.
+    private void readDrawing(String path, XmlScanner x) throws IOException {
+        ArrayList<int[]> anchors = new ArrayList<int[]>();
+        ArrayList<String> ids = new ArrayList<String>();
+        int[] anchor = null;
+        String chartId = null;
+        int corner = -1;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("twoCellAnchor".equals(x.name)) {
+                    if (anchor != null && chartId != null && anchor[0] >= 0 && anchor[1] >= 0 && anchor[2] >= 0
+                            && anchor[3] >= 0) {
+                        anchors.add(anchor);
+                        ids.add(chartId);
+                    }
+                    anchor = null;
+                } else if ("from".equals(x.name) || "to".equals(x.name)) {
+                    corner = -1;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String tag = x.name;
+            if ("twoCellAnchor".equals(tag)) {
+                anchor = new int[] {-1, -1, -1, -1};
+                chartId = null;
+            } else if (anchor == null) {
+                if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
+                    x.skipElement();
+                }
+            } else if ("from".equals(tag)) {
+                corner = 0;
+            } else if ("to".equals(tag)) {
+                corner = 2;
+            } else if (corner >= 0 && ("row".equals(tag) || "col".equals(tag))) {
+                int at = corner + ("row".equals(tag) ? 0 : 1);
+                anchor[at] = cellIndex(x.elementText(), "row".equals(tag) ? Node.MAX_ROW : Node.MAX_COL);
+            } else if ("chart".equals(tag)) {
+                chartId = x.attr("r:id");
+                if (chartId == null) {
+                    chartId = x.attr("id");
+                }
+            }
+        }
+        drawingAnchors.put(path, anchors);
+        drawingCharts.put(path, ids);
+    }
+
+    private static int cellIndex(String text, int max) {
+        try {
+            int v = Integer.parseInt(text.trim());
+            return v >= 0 && v <= max ? v : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    /// A chart part. The kind is that of the first plot in it; a kind there is no
+    /// `SheetChart` type for leaves the chart out.
+    private static ChartPart readChart(XmlScanner x) throws IOException {
+        ChartPart part = new ChartPart();
+        boolean plotSeen = false;
+        int titleDepth = 0;
+        StringBuilder title = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("title".equals(x.name) && titleDepth > 0) {
+                    titleDepth--;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String tag = x.name;
+            if ("title".equals(tag)) {
+                titleDepth++;
+            } else if ("extLst".equals(tag)) {
+                x.skipElement();
+            } else if (titleDepth > 0) {
+                // a title's own references name no data
+                if ("t".equals(tag)) {
+                    title.append(x.elementText());
+                } else if ("strRef".equals(tag)) {
+                    x.skipElement();
+                }
+            } else if (tag.endsWith("Chart") && !plotSeen) {
+                plotSeen = true;
+                if ("barChart".equals(tag)) {
+                    part.type = SheetChart.COLUMN;
+                } else if ("lineChart".equals(tag)) {
+                    part.type = SheetChart.LINE;
+                } else if ("pieChart".equals(tag)) {
+                    part.type = SheetChart.PIE;
+                } else if ("scatterChart".equals(tag)) {
+                    part.type = SheetChart.SCATTER;
+                } else {
+                    return null;
+                }
+            } else if ("barDir".equals(tag) && part.type == SheetChart.COLUMN && "bar".equals(x.attr("val"))) {
+                part.type = SheetChart.BAR;
+            } else if ("f".equals(tag)) {
+                int[] r = chartRange(x.elementText());
+                if (r == null) {
+                    return null;
+                }
+                int[] b = part.block;
+                part.block = b == null ? r : new int[] {Math.min(b[0], r[0]), Math.min(b[1], r[1]),
+                    Math.max(b[2], r[2]), Math.max(b[3], r[3])};
+            }
+        }
+        part.title = title.length() == 0 ? null : title.toString();
+        return part;
+    }
+
+    /// `'Sheet name'!$A$2:$A$5` as the block it names; null for anything else.
+    private static int[] chartRange(String f) {
+        String text = f.trim();
+        int bang = text.lastIndexOf('!');
+        if (bang >= 0) {
+            text = text.substring(bang + 1);
+        }
+        StringBuilder sb = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c != '$') {
+                sb.append(c);
+            }
+        }
+        int[] r = range(sb.toString());
+        if (r == null || r[0] < 0 || r[1] < 0 || r[0] > r[2] || r[1] > r[3] || r[2] > Node.MAX_ROW
+                || r[3] > Node.MAX_COL) {
+            return null;
+        }
+        return r;
     }
 }
