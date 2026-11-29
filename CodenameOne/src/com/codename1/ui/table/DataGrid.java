@@ -1555,6 +1555,14 @@ public class DataGrid extends ScrollSurface {
         int oh = g.getClipHeight();
         g.clipRect(x0, ry, w, rowH);
         fillCell(r, c, st);
+        GridCellStyler styler = c.getStyler();
+        if (styler != null && !sel && !cell.group) {
+            int fill = styler.getFillColor(this, r, c);
+            if (fill >= 0) {
+                g.setColor(fill);
+                g.fillRect(x0, ry, w, rowH);
+            }
+        }
         // The cell's contents run from cx for cw: right to left the indent
         // and the arrow of a tree take the right end, and the rest is left.
         boolean rtl = isRTL();

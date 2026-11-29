@@ -160,6 +160,8 @@ public final class Workbook {
     private final HashMap<String, Node> nameNodes = new HashMap<String, Node>();
     private final HashMap<String, String> nameFormulas = new HashMap<String, String>();
     private final ArrayList<CellFormat> formats = new ArrayList<CellFormat>();
+    private final ArrayList<CellStyle> styles = new ArrayList<CellStyle>();
+    private final HashMap<CellStyle, Integer> styleIndex = new HashMap<CellStyle, Integer>();
     private final HashMap<String, Integer> formatIndex = new HashMap<String, Integer>();
     private final Evaluator evaluator = new Evaluator(this);
     private ArrayList<Object[]> arraySpans;
@@ -318,6 +320,8 @@ public final class Workbook {
     public Workbook() {
         formats.add(new CellFormat(CellFormat.GENERAL));
         formatIndex.put(CellFormat.GENERAL, Integer.valueOf(0));
+        styles.add(CellStyle.DEFAULT);
+        styleIndex.put(CellStyle.DEFAULT, Integer.valueOf(0));
     }
 
     // ------------------------------------------------------------------ reading and writing
@@ -972,6 +976,38 @@ public final class Workbook {
 
     int formatCount() {
         return formats.size();
+    }
+
+    /// The index of a style in this workbook's table, added when it is new; 0 for null.
+    int styleId(CellStyle style) {
+        if (style == null) {
+            return 0;
+        }
+        Integer id = styleIndex.get(style);
+        if (id == null) {
+            id = Integer.valueOf(styles.size());
+            styles.add(style);
+            styleIndex.put(style, id);
+        }
+        return id.intValue();
+    }
+
+    CellStyle style(int id) {
+        return styles.get(id < 0 || id >= styles.size() ? 0 : id);
+    }
+
+    int styleCount() {
+        return styles.size();
+    }
+
+    /// Only the look of a cell changed: tells the listeners, and leaves every formula as it is.
+    void styleChanged(Sheet sheet, int row, int col) {
+        if (silent || listeners == null) {
+            return;
+        }
+        for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+            l.cellEdited(sheet, row, col);
+        }
     }
 
     // ------------------------------------------------------------------ calculation

@@ -45,6 +45,10 @@ final class XlsxReader {
     private final ArrayList<String> strings = new ArrayList<String>();
     /// The number format id of every cell style, in the order cells refer to them.
     private final ArrayList<Integer> styleFormats = new ArrayList<Integer>();
+    /// The style of every cell format, in the same order.
+    private final ArrayList<CellStyle> styleLooks = new ArrayList<CellStyle>();
+    private final ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
+    private final ArrayList<Integer> fills = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
     private final HashMap<String, Sheet> parts = new HashMap<String, Sheet>();
     private final HashMap<String, HashMap<String, String>> relations = new HashMap<String, HashMap<String, String>>();
@@ -226,6 +230,10 @@ final class XlsxReader {
                     || "extLst".equals(x.name)) {
                 // these have xf and numFmt elements of their own that are not cell styles
                 x.skipElement();
+            } else if ("font".equals(x.name)) {
+                fonts.add(readFont(x));
+            } else if ("fill".equals(x.name)) {
+                fills.add(Integer.valueOf(readFill(x)));
             } else if ("cellXfs".equals(x.name)) {
                 for (e = x.next(); e != XmlScanner.EOF; e = x.next()) {
                     if (e == XmlScanner.END && "cellXfs".equals(x.name)) {
@@ -233,11 +241,108 @@ final class XlsxReader {
                     }
                     if (e == XmlScanner.START && "xf".equals(x.name)) {
                         styleFormats.add(Integer.valueOf(x.intAttr("numFmtId", 0)));
-                        x.skipElement();
+                        styleLooks.add(readXf(x));
                     }
                 }
             }
         }
+    }
+
+    /// An element such as `<b/>` that is on unless its value says otherwise.
+    private static boolean on(XmlScanner x) {
+        String v = x.attr("val");
+        return v == null || !("0".equals(v) || "false".equals(v) || "none".equals(v));
+    }
+
+    /// An `rgb` colour attribute, `FFRRGGBB` or `RRGGBB`; theme and indexed colours are none.
+    private static int rgb(XmlScanner x) {
+        String v = x.attr("rgb");
+        if (v == null || v.length() < 6) {
+            return CellStyle.NO_COLOR;
+        }
+        try {
+            return Integer.parseInt(v.substring(v.length() - 6), 16);
+        } catch (NumberFormatException e) {
+            return CellStyle.NO_COLOR;
+        }
+    }
+
+    /// A `font` element as the text part of a style.
+    private static CellStyle readFont(XmlScanner x) throws IOException {
+        CellStyle s = CellStyle.DEFAULT;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "font".equals(x.name)) {
+                break;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("b".equals(x.name)) {
+                s = s.withBold(on(x));
+            } else if ("i".equals(x.name)) {
+                s = s.withItalic(on(x));
+            } else if ("u".equals(x.name)) {
+                s = s.withUnderline(on(x));
+            } else if ("strike".equals(x.name)) {
+                s = s.withStrikethrough(on(x));
+            } else if ("color".equals(x.name)) {
+                s = s.withTextColor(rgb(x));
+            }
+        }
+        return s;
+    }
+
+    /// A `fill` element: the colour of a solid pattern, none for anything else.
+    private static int readFill(XmlScanner x) throws IOException {
+        boolean solid = false;
+        int color = CellStyle.NO_COLOR;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "fill".equals(x.name)) {
+                break;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("patternFill".equals(x.name)) {
+                solid = "solid".equals(x.attr("patternType"));
+            } else if ("fgColor".equals(x.name)) {
+                color = rgb(x);
+            }
+        }
+        return solid ? color : CellStyle.NO_COLOR;
+    }
+
+    /// An `xf` element of the cell formats: its font, fill and alignment as a style.
+    private CellStyle readXf(XmlScanner x) throws IOException {
+        int font = x.intAttr("fontId", 0);
+        int fill = x.intAttr("fillId", 0);
+        CellStyle s = font >= 0 && font < fonts.size() ? fonts.get(font) : CellStyle.DEFAULT;
+        if (fill >= 0 && fill < fills.size()) {
+            s = s.withFillColor(fills.get(fill).intValue());
+        }
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "xf".equals(x.name)) {
+                break;
+            }
+            if (e == XmlScanner.START && "alignment".equals(x.name)) {
+                String h = x.attr("horizontal");
+                if ("left".equals(h)) {
+                    s = s.withAlignment(CellStyle.ALIGN_LEFT);
+                } else if ("center".equals(h) || "centerContinuous".equals(h)) {
+                    s = s.withAlignment(CellStyle.ALIGN_CENTER);
+                } else if ("right".equals(h)) {
+                    s = s.withAlignment(CellStyle.ALIGN_RIGHT);
+                }
+                String v = x.attr("vertical");
+                if ("top".equals(v)) {
+                    s = s.withVerticalAlignment(CellStyle.VALIGN_TOP);
+                } else if ("center".equals(v)) {
+                    s = s.withVerticalAlignment(CellStyle.VALIGN_MIDDLE);
+                }
+                s = s.withWrap(x.boolAttr("wrapText"));
+            }
+        }
+        return s;
     }
 
     private static final int T_NUMBER = 0;
@@ -748,6 +853,8 @@ final class XlsxReader {
                     }
                     cell.value = strings.get(index);
                 }
+                // until now the format is the index of the cell format, which also names its style
+                cell.style = cell.format > 0 && cell.format < styleLooks.size() ? book.styleId(styleLooks.get(cell.format)) : 0;
                 cell.format = cell.format > 0 && cell.format < formats.length ? formats[cell.format] : 0;
                 // A cell written as an ISO date says it is a date by its type alone and need
                 // not have a date format; without one it would read as a bare day number.

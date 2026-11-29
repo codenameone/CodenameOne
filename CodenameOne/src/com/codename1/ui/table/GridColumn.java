@@ -76,6 +76,7 @@ public class GridColumn {
     private GridCellRenderer renderer;
     private GridCellEditor editor;
     private GridFormatter formatter;
+    private GridCellStyler styler;
     private Comparator<Object> comparator;
     private GridAggregate aggregate;
     private Object[] choices;
@@ -320,6 +321,29 @@ public class GridColumn {
     public GridColumn setFormatter(GridFormatter formatter) {
         this.formatter = formatter;
         width = -1;
+        return this;
+    }
+
+    /// What gives single cells of this column a look of their own.
+    ///
+    /// #### Returns
+    ///
+    /// the styler, or null when every cell is painted in its row's style
+    public GridCellStyler getStyler() {
+        return styler;
+    }
+
+    /// Sets what gives single cells of this column a look of their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `styler`: the styler, or null to paint every cell in its row's style
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setStyler(GridCellStyler styler) {
+        this.styler = styler;
         return this;
     }
 

@@ -39,6 +39,8 @@ final class Cell {
     String formulaText;
     /// Index into the workbook's number formats, 0 being General.
     int format;
+    /// Index into the workbook's cell styles, 0 being the plain style.
+    int style;
     byte state;
     /// For a formula that could not be read: whether its text is OpenDocument syntax.
     boolean odsSyntax;

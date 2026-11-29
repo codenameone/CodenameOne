@@ -28,6 +28,7 @@ import com.codename1.collab.SharedList;
 import com.codename1.collab.SharedMap;
 import com.codename1.collab.SharedObject;
 import com.codename1.spreadsheet.CellError;
+import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookListener;
@@ -42,6 +43,10 @@ import java.util.Date;
 /// Formulas are stored with their references relative to their own cell (`R[0]C[-1]`
 /// for the cell to the left), so a formula someone typed before hearing of another's
 /// row insert still points where its author meant once both edits are applied.
+///
+/// A cell's style is a second attribute of the cell, kept in a map of its own under the
+/// same key, so a style one person sets and a value another types into the same cell both
+/// land.
 ///
 /// Sheets themselves are fixed when the file becomes collaborative; adding, removing or
 /// renaming a sheet in a collaborative file is not mirrored.
@@ -84,6 +89,10 @@ public final class SheetSync implements PartSync {
         return doc.getMap(prefix + s.getName() + "/cells");
     }
 
+    private SharedMap styles(Sheet s) {
+        return doc.getMap(prefix + s.getName() + "/styles");
+    }
+
     private String newId() {
         nextId++;
         return doc.getReplica() + "." + nextId;
@@ -109,9 +118,14 @@ public final class SheetSync implements PartSync {
                 pad(cols(s), colCount);
                 for (int r = 0; r < rowCount; r++) {
                     for (int c = 0; c < colCount; c++) {
+                        String key = rows(s).get(r) + ":" + cols(s).get(c);
                         String v = encode(s, r, c);
                         if (v != null) {
-                            cells(s).put(rows(s).get(r) + ":" + cols(s).get(c), v);
+                            cells(s).put(key, v);
+                        }
+                        String look = encodeStyle(s.getCellStyle(r, c));
+                        if (look != null) {
+                            styles(s).put(key, look);
                         }
                     }
                 }
@@ -134,11 +148,16 @@ public final class SheetSync implements PartSync {
                         if (s.getCellFormula(r, c) != null || s.getCellValue(r, c) != null) {
                             s.setCellValue(r, c, null);
                         }
+                        s.setCellStyle(r, c, null);
                     }
                 }
                 SharedMap map = cells(s);
                 for (String key : map.keys()) {
                     applyCell(s, key, map.get(key));
+                }
+                SharedMap looks = styles(s);
+                for (String key : looks.keys()) {
+                    applyStyle(s, key, looks.get(key));
                 }
             }
         } finally {
@@ -176,6 +195,40 @@ public final class SheetSync implements PartSync {
             return "e" + v;
         }
         return "s" + v;
+    }
+
+    /// A style as the map stores it: `flags,text colour,fill colour,alignment,vertical
+    /// alignment`, the flags being bold 1, italic 2, underline 4, strikethrough 8 and wrap 16;
+    /// null for the plain style.
+    static String encodeStyle(CellStyle st) {
+        if (st == null || st.isDefault()) {
+            return null;
+        }
+        int flags = (st.isBold() ? 1 : 0) | (st.isItalic() ? 2 : 0) | (st.isUnderline() ? 4 : 0)
+                | (st.isStrikethrough() ? 8 : 0) | (st.isWrap() ? 16 : 0);
+        return flags + "," + st.getTextColor() + "," + st.getFillColor() + "," + st.getAlignment() + ","
+                + st.getVerticalAlignment();
+    }
+
+    /// The style `encodeStyle` wrote; the plain style for null or anything unreadable.
+    static CellStyle decodeStyle(String v) {
+        if (v == null) {
+            return CellStyle.DEFAULT;
+        }
+        java.util.List<String> parts = com.codename1.util.StringUtil.tokenize(v, ',');
+        if (parts.size() != 5) {
+            return CellStyle.DEFAULT;
+        }
+        String[] p = parts.toArray(new String[5]);
+        try {
+            int flags = Integer.parseInt(p[0]);
+            return CellStyle.DEFAULT.withBold((flags & 1) != 0).withItalic((flags & 2) != 0)
+                    .withUnderline((flags & 4) != 0).withStrikethrough((flags & 8) != 0).withWrap((flags & 16) != 0)
+                    .withTextColor(Integer.parseInt(p[1])).withFillColor(Integer.parseInt(p[2]))
+                    .withAlignment(Integer.parseInt(p[3])).withVerticalAlignment(Integer.parseInt(p[4]));
+        } catch (NumberFormatException e) {
+            return CellStyle.DEFAULT;
+        }
     }
 
     static void decode(Sheet s, int r, int c, String v) {
@@ -218,6 +271,18 @@ public final class SheetSync implements PartSync {
         }
     }
 
+    private void applyStyle(Sheet s, String key, String value) {
+        int colon = key.indexOf(':');
+        if (colon < 0) {
+            return;
+        }
+        int r = rows(s).toList().indexOf(key.substring(0, colon));
+        int c = cols(s).toList().indexOf(key.substring(colon + 1));
+        if (r >= 0 && c >= 0) {
+            s.setCellStyle(r, c, decodeStyle(value));
+        }
+    }
+
     private Sheet sheetFor(SharedObject o) {
         String name = o.getName();
         if (!name.startsWith(prefix)) {
@@ -241,6 +306,29 @@ public final class SheetSync implements PartSync {
                 applyCell(s, key, map.get(key));
             }
         }
+        SharedMap looks = styles(s);
+        for (String key : looks.keys()) {
+            int colon = key.indexOf(':');
+            String part = row ? key.substring(0, colon) : key.substring(colon + 1);
+            if (part.equals(id)) {
+                applyStyle(s, key, looks.get(key));
+            }
+        }
+    }
+
+    /// Puts `value` under `key`, or removes the entry for null, when the map holds something
+    /// else. A style edit and a value edit both arrive here as an edit of the cell; writing the
+    /// attribute that did not change would overwrite a concurrent edit of it elsewhere.
+    private static void putChanged(SharedMap map, String key, String value) {
+        String now = map.get(key);
+        if (value == null ? now == null : value.equals(now)) {
+            return;
+        }
+        if (value == null) {
+            map.remove(key);
+        } else {
+            map.put(key, value);
+        }
     }
 
     /// Model edits into operations.
@@ -259,12 +347,8 @@ public final class SheetSync implements PartSync {
                     pad(rs, row + 1);
                     pad(cs, column + 1);
                     String key = rs.get(row) + ":" + cs.get(column);
-                    String v = encode(sheet, row, column);
-                    if (v == null) {
-                        cells(sheet).remove(key);
-                    } else {
-                        cells(sheet).put(key, v);
-                    }
+                    putChanged(cells(sheet), key, encode(sheet, row, column));
+                    putChanged(styles(sheet), key, encodeStyle(sheet.getCellStyle(row, column)));
                 } finally {
                     doc.endGroup();
                 }
@@ -343,7 +427,11 @@ public final class SheetSync implements PartSync {
             }
             applying = true;
             try {
-                applyCell(s, key, newValue);
+                if (map.getName().endsWith("/styles")) {
+                    applyStyle(s, key, newValue);
+                } else {
+                    applyCell(s, key, newValue);
+                }
             } finally {
                 applying = false;
             }

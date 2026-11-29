@@ -584,6 +584,58 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
+    /// The style of a cell: its font decoration, colours, alignment and wrapping.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the cell's style, `CellStyle.DEFAULT` when it has none; never null
+    public CellStyle getCellStyle(int row, int column) {
+        Cell c = cell(row, column);
+        return workbook.style(c == null ? 0 : c.style);
+    }
+
+    /// Sets the style of a cell. The change is a step of the workbook's history, and the
+    /// listeners hear of it as an edit of the cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `column`: the column of the sheet
+    ///
+    /// - `style`: the new style; null for `CellStyle.DEFAULT`
+    public void setCellStyle(int row, int column, CellStyle style) {
+        int id = workbook.styleId(style);
+        Cell existing = cell(row, column);
+        if ((existing == null ? 0 : existing.style) == id) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            ensure(row, column).style = id;
+            fire(row, column);
+            workbook.styleChanged(this, row, column);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    void storeStyle(int row, int col, CellStyle style) {
+        ensure(row, col).style = workbook.styleId(style);
+    }
+
     void storeFormat(int row, int col, int format) {
         ensure(row, col).format = format;
     }
@@ -1232,6 +1284,7 @@ public final class Sheet extends AbstractTableModel {
     /// one column per column of the sheet
     public GridColumn[] createColumns() {
         GridColumn[] out = new GridColumn[usedColumns];
+        SheetCells.Styler styler = new SheetCells.Styler(this);
         int first = offset();
         int last = Math.min(rows.size(), first + 500);
         for (int col = 0; col < usedColumns; col++) {
@@ -1297,6 +1350,7 @@ public final class Sheet extends AbstractTableModel {
             // cells are painted and edited one by one, each in its own format
             column.setRenderer(new SheetCells.Renderer(this));
             column.setEditor(new SheetCells.Editor(this));
+            column.setStyler(styler);
             Double width = columnWidths.get(Integer.valueOf(col));
             if (width != null && width.doubleValue() > 0) {
                 column.setWidthMM((float) (width.doubleValue() * MM_PER_CHARACTER));

@@ -27,6 +27,7 @@ import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.DefaultGridCellEditor;
 import com.codename1.ui.table.DefaultGridCellRenderer;
 import com.codename1.ui.table.GridCell;
+import com.codename1.ui.table.GridCellStyler;
 import com.codename1.ui.table.GridColumn;
 
 /// How a grid shows and edits the cells of a sheet. A column of a grid has one formatter,
@@ -71,6 +72,65 @@ final class SheetCells {
         protected String text(GridCell cell) {
             String text = cell.isGroupRow() ? null : SheetCells.text(sheet, cell.getGrid(), cell.getRow(), cell.getColumn());
             return text == null ? super.text(cell) : text;
+        }
+    }
+
+    /// Gives each cell of a grid the look of its sheet cell's style.
+    static final class Styler implements GridCellStyler {
+        private final Sheet sheet;
+
+        Styler(Sheet sheet) {
+            this.sheet = sheet;
+        }
+
+        private CellStyle look(DataGrid grid, int viewRow, GridColumn column) {
+            int row = sheetRow(sheet, grid, viewRow);
+            return row < 0 ? CellStyle.DEFAULT : sheet.getCellStyle(row, column.getModelColumn());
+        }
+
+        @Override
+        public int getTextStyle(DataGrid grid, int row, GridColumn column) {
+            CellStyle s = look(grid, row, column);
+            return (s.isBold() ? BOLD : 0) | (s.isItalic() ? ITALIC : 0) | (s.isUnderline() ? UNDERLINE : 0)
+                    | (s.isStrikethrough() ? STRIKETHROUGH : 0) | (s.isWrap() ? WRAP : 0);
+        }
+
+        @Override
+        public int getTextColor(DataGrid grid, int row, GridColumn column) {
+            return look(grid, row, column).getTextColor();
+        }
+
+        @Override
+        public int getFillColor(DataGrid grid, int row, GridColumn column) {
+            return look(grid, row, column).getFillColor();
+        }
+
+        @Override
+        public int getAlignment(DataGrid grid, int row, GridColumn column) {
+            switch (look(grid, row, column).getAlignment()) {
+                case CellStyle.ALIGN_LEFT:
+                    return Component.LEFT;
+                case CellStyle.ALIGN_CENTER:
+                    return Component.CENTER;
+                case CellStyle.ALIGN_RIGHT:
+                    return Component.RIGHT;
+                default:
+                    return -1;
+            }
+        }
+
+        @Override
+        public int getVerticalAlignment(DataGrid grid, int row, GridColumn column) {
+            switch (look(grid, row, column).getVerticalAlignment()) {
+                case CellStyle.VALIGN_TOP:
+                    return Component.TOP;
+                case CellStyle.VALIGN_MIDDLE:
+                    return Component.CENTER;
+                default:
+                    // bottom is every cell's default; a grid row is one line high, where the
+                    // grid's own centring reads the same and keeps unstyled sheets as they were
+                    return -1;
+            }
         }
     }
 

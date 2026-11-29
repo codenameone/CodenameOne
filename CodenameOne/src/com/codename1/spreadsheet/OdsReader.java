@@ -45,6 +45,10 @@ final class OdsReader {
     private final java.util.HashSet<String> textStyles = new java.util.HashSet<String>();
     private final HashMap<String, ArrayList<String[]>> styleMaps = new HashMap<String, ArrayList<String[]>>();
     private final HashMap<String, String> cellStyles = new HashMap<String, String>();
+    /// The look of each cell style: weight, colours, alignment and wrapping.
+    private final HashMap<String, CellStyle> cellLooks = new HashMap<String, CellStyle>();
+    // the cell style whose properties are being read, null outside one
+    private String currentCellStyle;
     private final HashMap<String, Double> columnStyleWidths = new HashMap<String, Double>();
     private final HashMap<String, int[]> panes = new HashMap<String, int[]>();
     private final ArrayList<String[]> names = new ArrayList<String[]>();
@@ -235,7 +239,9 @@ final class OdsReader {
                 String family = x.attr("style:family");
                 String name = x.attr("style:name");
                 currentColumnStyle = null;
+                currentCellStyle = null;
                 if ("table-cell".equals(family) && name != null) {
+                    currentCellStyle = name;
                     String data = x.attr("style:data-style-name");
                     if (data != null) {
                         cellStyles.put(name, data);
@@ -243,6 +249,10 @@ final class OdsReader {
                 } else if ("table-column".equals(family)) {
                     currentColumnStyle = name;
                 }
+            } else if (currentCellStyle != null && ("table-cell-properties".equals(tag)
+                    || "paragraph-properties".equals(tag) || "text-properties".equals(tag))) {
+                CellStyle look = cellLooks.get(currentCellStyle);
+                cellLooks.put(currentCellStyle, readLook(x, tag, look == null ? CellStyle.DEFAULT : look));
             } else if ("table-column-properties".equals(tag)) {
                 double mm = length(x.attr("style:column-width"));
                 if (currentColumnStyle != null && mm > 0) {
@@ -251,6 +261,7 @@ final class OdsReader {
             } else if ("number-style".equals(tag) || "currency-style".equals(tag) || "percentage-style".equals(tag)
                     || "date-style".equals(tag) || "time-style".equals(tag) || "text-style".equals(tag)
                     || "boolean-style".equals(tag)) {
+                currentCellStyle = null;
                 String name = x.attr("style:name");
                 boolean elapsed = "false".equals(x.attr("number:truncate-on-overflow"));
                 ArrayList<String[]> maps = new ArrayList<String[]>();
@@ -446,10 +457,82 @@ final class OdsReader {
         return sb.append(own).toString();
     }
 
+    /// An `#rrggbb` colour; `transparent` and anything else unreadable is none.
+    private static int color(String v) {
+        if (v == null || v.length() != 7 || v.charAt(0) != '#') {
+            return CellStyle.NO_COLOR;
+        }
+        try {
+            return Integer.parseInt(v.substring(1), 16);
+        } catch (NumberFormatException e) {
+            return CellStyle.NO_COLOR;
+        }
+    }
+
+    private static boolean lined(String v) {
+        return v != null && !"none".equals(v);
+    }
+
+    /// The properties of a cell style's element `tag` over what was read of it before.
+    private static CellStyle readLook(XmlScanner x, String tag, CellStyle s) {
+        if ("text-properties".equals(tag)) {
+            String weight = x.attr("fo:font-weight");
+            if (weight != null) {
+                s = s.withBold("bold".equals(weight) || "600".equals(weight) || "700".equals(weight)
+                        || "800".equals(weight) || "900".equals(weight));
+            }
+            String italic = x.attr("fo:font-style");
+            if (italic != null) {
+                s = s.withItalic("italic".equals(italic) || "oblique".equals(italic));
+            }
+            String under = x.attr("style:text-underline-style");
+            if (under != null) {
+                s = s.withUnderline(lined(under));
+            }
+            String strike = x.attr("style:text-line-through-style");
+            if (strike != null) {
+                s = s.withStrikethrough(lined(strike));
+            }
+            String c = x.attr("fo:color");
+            if (c != null) {
+                s = s.withTextColor(color(c));
+            }
+        } else if ("paragraph-properties".equals(tag)) {
+            String a = x.attr("fo:text-align");
+            if ("start".equals(a) || "left".equals(a)) {
+                s = s.withAlignment(CellStyle.ALIGN_LEFT);
+            } else if ("center".equals(a)) {
+                s = s.withAlignment(CellStyle.ALIGN_CENTER);
+            } else if ("end".equals(a) || "right".equals(a)) {
+                s = s.withAlignment(CellStyle.ALIGN_RIGHT);
+            }
+        } else {
+            String bg = x.attr("fo:background-color");
+            if (bg != null) {
+                s = s.withFillColor(color(bg));
+            }
+            String v = x.attr("style:vertical-align");
+            if ("top".equals(v)) {
+                s = s.withVerticalAlignment(CellStyle.VALIGN_TOP);
+            } else if ("middle".equals(v)) {
+                s = s.withVerticalAlignment(CellStyle.VALIGN_MIDDLE);
+            } else if ("bottom".equals(v)) {
+                s = s.withVerticalAlignment(CellStyle.VALIGN_BOTTOM);
+            }
+            String wrap = x.attr("fo:wrap-option");
+            if (wrap != null) {
+                s = s.withWrap("wrap".equals(wrap));
+            }
+        }
+        return s;
+    }
+
     private void resolveFormats() {
         int[] ids = new int[pendingFormats.size() + 1];
+        int[] looks = new int[ids.length];
         for (int i = 1; i < ids.length; i++) {
             String[] pending = pendingFormats.get(i - 1);
+            looks[i] = pending[0] == null ? 0 : book.styleId(cellLooks.get(pending[0]));
             String data = pending[0] == null ? null : cellStyles.get(pending[0]);
             String code = data == null ? null : sectioned(data);
             int id = code == null ? 0 : book.formatId(code);
@@ -471,6 +554,7 @@ final class OdsReader {
                 Cell[] cells = sheet.rowCells(r);
                 for (int c = 0; cells != null && c < cells.length; c++) {
                     if (cells[c] != null && cells[c].format > 0 && cells[c].format < ids.length) {
+                        cells[c].style = looks[cells[c].format];
                         cells[c].format = ids[cells[c].format];
                     }
                 }
@@ -614,6 +698,16 @@ final class OdsReader {
             throw new IllegalArgumentException("an array formula runs past the edge of the sheet");
         }
         if (value == null && formulaText == null) {
+            CellStyle look = style == null ? null : cellLooks.get(style);
+            if (look != null && !look.isDefault() && repeat == 1 && col <= Node.MAX_COL) {
+                // an empty cell with a fill or a font of its own; a repeated run of them is
+                // the rest of a row LibreOffice styled, and is not kept
+                int format = pendingFormat(style, col, null);
+                if (format != 0) {
+                    sheet.storeFormat(row, col, format);
+                    rowHasContent = true;
+                }
+            }
             col = advance(col, repeat);
             return;
         }

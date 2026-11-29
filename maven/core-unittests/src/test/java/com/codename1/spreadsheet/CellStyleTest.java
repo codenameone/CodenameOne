@@ -1,0 +1,235 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.Component;
+import com.codename1.ui.table.DataGrid;
+import com.codename1.ui.table.GridCellStyler;
+import com.codename1.ui.table.GridColumn;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Cell styles: the value class, undo, the files and the grid.
+class CellStyleTest extends UITestBase {
+    private static final CellStyle[] EACH = {
+        CellStyle.DEFAULT.withBold(true),
+        CellStyle.DEFAULT.withItalic(true),
+        CellStyle.DEFAULT.withUnderline(true),
+        CellStyle.DEFAULT.withStrikethrough(true),
+        CellStyle.DEFAULT.withTextColor(0xff0000),
+        CellStyle.DEFAULT.withFillColor(0x00ff7f),
+        CellStyle.DEFAULT.withAlignment(CellStyle.ALIGN_LEFT),
+        CellStyle.DEFAULT.withAlignment(CellStyle.ALIGN_CENTER),
+        CellStyle.DEFAULT.withAlignment(CellStyle.ALIGN_RIGHT),
+        CellStyle.DEFAULT.withVerticalAlignment(CellStyle.VALIGN_TOP),
+        CellStyle.DEFAULT.withVerticalAlignment(CellStyle.VALIGN_MIDDLE),
+        CellStyle.DEFAULT.withWrap(true),
+        CellStyle.DEFAULT.withBold(true).withItalic(true).withTextColor(0x123456).withFillColor(0xabcdef)
+                .withAlignment(CellStyle.ALIGN_RIGHT).withVerticalAlignment(CellStyle.VALIGN_TOP).withWrap(true)
+                .withUnderline(true).withStrikethrough(true)
+    };
+
+    @FormTest
+    void valueClassComparesByContent() {
+        CellStyle a = CellStyle.DEFAULT.withBold(true).withFillColor(0xff00);
+        CellStyle b = CellStyle.DEFAULT.withFillColor(0xff00).withBold(true);
+        assertEquals(a, b);
+        assertEquals(a.hashCode(), b.hashCode());
+        assertNotEquals(a, a.withItalic(true));
+        assertSame(a, a.withBold(true));
+        assertTrue(CellStyle.DEFAULT.isDefault());
+        assertTrue(a.withBold(false).withFillColor(CellStyle.NO_COLOR).isDefault());
+        assertEquals(CellStyle.ALIGN_GENERAL, CellStyle.DEFAULT.withAlignment(99).getAlignment());
+    }
+
+    @FormTest
+    void setCellStyleUndoesAndRedoes() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        s.setCellValue("A1", "x");
+        CellStyle bold = CellStyle.DEFAULT.withBold(true);
+        s.setCellStyle(0, 0, bold);
+        assertEquals(bold, s.getCellStyle(0, 0));
+        CellStyle red = bold.withTextColor(0xff0000);
+        s.setCellStyle(0, 0, red);
+        h.undo();
+        assertEquals(bold, s.getCellStyle(0, 0));
+        h.undo();
+        assertEquals(CellStyle.DEFAULT, s.getCellStyle(0, 0));
+        assertEquals("x", s.getCellValue(0, 0));
+        h.redo();
+        h.redo();
+        assertEquals(red, s.getCellStyle(0, 0));
+        assertFalse(h.canRedo());
+        s.setCellStyle(0, 0, null);
+        assertEquals(CellStyle.DEFAULT, s.getCellStyle(0, 0));
+        h.undo();
+        assertEquals(red, s.getCellStyle(0, 0));
+    }
+
+    @FormTest
+    void setCellStyleTellsTheListeners() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        final int[] heard = new int[3];
+        book.addWorkbookListener(new WorkbookListener() {
+            @Override
+            public void cellEdited(Sheet sheet, int row, int column) {
+                heard[0]++;
+                heard[1] = row;
+                heard[2] = column;
+            }
+
+            @Override
+            public void structureChanged(Sheet sheet, boolean rows, int at, int delta) {
+            }
+        });
+        s.setCellStyle(2, 3, CellStyle.DEFAULT.withItalic(true));
+        assertEquals(1, heard[0]);
+        assertEquals(2, heard[1]);
+        assertEquals(3, heard[2]);
+        s.setCellStyle(2, 3, CellStyle.DEFAULT.withItalic(true));
+        assertEquals(1, heard[0], "an unchanged style is no edit");
+    }
+
+    @FormTest
+    void theStyleTableKeepsOneOfEach() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        int before = book.styleCount();
+        for (int r = 0; r < 20; r++) {
+            s.setCellStyle(r, 0, CellStyle.DEFAULT.withBold(true).withFillColor(0xeeeeee));
+            s.setCellStyle(r, 1, CellStyle.DEFAULT.withFillColor(0xeeeeee).withBold(true));
+        }
+        assertEquals(before + 1, book.styleCount());
+        assertEquals(0, book.styleId(CellStyle.DEFAULT));
+        assertEquals(0, book.styleId(null));
+    }
+
+    @FormTest
+    void xlsxKeepsEachProperty() throws IOException {
+        roundTripEach(Workbook.Format.XLSX);
+    }
+
+    @FormTest
+    void odsKeepsEachProperty() throws IOException {
+        roundTripEach(Workbook.Format.ODS);
+    }
+
+    @FormTest
+    void stylesAndNumberFormatsCombine() throws IOException {
+        for (Workbook.Format format : new Workbook.Format[] {Workbook.Format.XLSX, Workbook.Format.ODS}) {
+            Workbook book = new Workbook();
+            Sheet s = book.addSheet("S");
+            s.setCellValue(0, 0, Double.valueOf(0.25));
+            s.setCellFormat(0, 0, "0.0%");
+            s.setCellStyle(0, 0, CellStyle.DEFAULT.withBold(true));
+            s.setCellValue(1, 0, Double.valueOf(0.5));
+            s.setCellFormat(1, 0, "0.0%");
+            s.setCellValue(2, 0, Double.valueOf(3));
+            s.setCellStyle(2, 0, CellStyle.DEFAULT.withBold(true));
+            // a styled cell with nothing in it, a fill on an empty cell
+            s.setCellStyle(3, 0, CellStyle.DEFAULT.withFillColor(0xffff00));
+            Sheet t = copy(book, format).getSheet(0);
+            assertEquals("25.0%", t.getCellText(0, 0), format.name());
+            assertTrue(t.getCellStyle(0, 0).isBold(), format.name());
+            assertEquals("50.0%", t.getCellText(1, 0), format.name());
+            assertTrue(t.getCellStyle(1, 0).isDefault(), format.name());
+            assertEquals("General", t.getCellFormat(2, 0), format.name());
+            assertTrue(t.getCellStyle(2, 0).isBold(), format.name());
+            assertEquals(0xffff00, t.getCellStyle(3, 0).getFillColor(), format.name());
+        }
+    }
+
+    @FormTest
+    void theHeaderRowIsWrittenBold() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.addRow("Name", "Price");
+        s.addRow("Desk", Double.valueOf(3));
+        s.setHeaderRow(true);
+        Sheet t = copy(book, Workbook.Format.XLSX).getSheet(0);
+        assertTrue(t.getCellStyle(0, 0).isBold());
+        assertFalse(t.getCellStyle(1, 0).isBold());
+    }
+
+    @FormTest
+    void theGridAsksTheSheetForEachCellsStyle() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.addRow("a", "b");
+        s.addRow("c", "d");
+        CellStyle look = CellStyle.DEFAULT.withBold(true).withUnderline(true).withTextColor(0x112233)
+                .withFillColor(0x445566).withAlignment(CellStyle.ALIGN_CENTER)
+                .withVerticalAlignment(CellStyle.VALIGN_TOP).withWrap(true);
+        s.setCellStyle(1, 1, look);
+        DataGrid grid = new DataGrid(s);
+        GridColumn[] columns = s.createColumns();
+        grid.setColumns(columns);
+        GridCellStyler styler = columns[1].getStyler();
+        assertNotNull(styler);
+        int view = 1;
+        assertEquals(GridCellStyler.BOLD | GridCellStyler.UNDERLINE | GridCellStyler.WRAP,
+                styler.getTextStyle(grid, view, columns[1]));
+        assertEquals(0x112233, styler.getTextColor(grid, view, columns[1]));
+        assertEquals(0x445566, styler.getFillColor(grid, view, columns[1]));
+        assertEquals(Component.CENTER, styler.getAlignment(grid, view, columns[1]));
+        assertEquals(Component.TOP, styler.getVerticalAlignment(grid, view, columns[1]));
+        int other = 0;
+        assertEquals(0, styler.getTextStyle(grid, other, columns[1]));
+        assertEquals(-1, styler.getFillColor(grid, other, columns[1]));
+        assertEquals(-1, styler.getAlignment(grid, other, columns[1]));
+    }
+
+    private static void roundTripEach(Workbook.Format format) throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        for (int i = 0; i < EACH.length; i++) {
+            s.setCellValue(i, 0, "v" + i);
+            s.setCellStyle(i, 0, EACH[i]);
+        }
+        Sheet t = copy(book, format).getSheet(0);
+        for (int i = 0; i < EACH.length; i++) {
+            assertEquals("v" + i, t.getCellValue(i, 0), format + " value " + i);
+            assertEquals(EACH[i], t.getCellStyle(i, 0), format + " " + EACH[i]);
+        }
+    }
+
+    private static Workbook copy(Workbook book, Workbook.Format format) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, format);
+        return Workbook.read(new ByteArrayInputStream(out.toByteArray()), format);
+    }
+}

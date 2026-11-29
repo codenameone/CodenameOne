@@ -26,6 +26,8 @@ import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
@@ -167,18 +169,39 @@ final class OdsWriter {
         for (int i = 1; i < formats; i++) {
             hasDataStyle[i] = book.format(i).writeOds(x, "N" + i);
         }
-        for (int i = 0; i < formats; i++) {
-            for (int bold = 0; bold < 2; bold++) {
-                if (i == 0 && bold == 0) {
-                    continue;
+        // one cell style for each number format and style the cells use, the header row's bold
+        HashSet<String> seen = new HashSet<String>();
+        ArrayList<int[]> used = new ArrayList<int[]>();
+        for (int s = 0; s < book.getSheetCount(); s++) {
+            Sheet sheet = book.getSheet(s);
+            boolean header = sheet.isHeaderRow();
+            for (int r = 0; r < sheet.usedRows(); r++) {
+                Cell[] cells = sheet.rowCells(r);
+                for (int c = 0; cells != null && c < cells.length; c++) {
+                    boolean bold = header && r == 0;
+                    if (cells[c] != null && seen.add(cellStyleName(cells[c], bold))) {
+                        used.add(new int[] {cells[c].format, cells[c].style, bold ? 1 : 0});
+                    }
                 }
-                x.raw("<style:style").attr("style:name", (bold == 1 ? "ch" : "ce") + i)
-                        .raw(" style:family=\"table-cell\" style:parent-style-name=\"Default\"");
-                if (hasDataStyle[i]) {
-                    x.attr("style:data-style-name", "N" + i);
-                }
-                x.raw(bold == 1 ? "><style:text-properties fo:font-weight=\"bold\"/></style:style>" : "/>");
             }
+        }
+        for (int[] u : used) {
+            String name = cellStyleName(u[0], u[1], u[2] == 1);
+            if (name == null) {
+                continue;
+            }
+            CellStyle look = book.style(u[1]);
+            if (u[2] == 1) {
+                look = look.withBold(true);
+            }
+            x.raw("<style:style").attr("style:name", name)
+                    .raw(" style:family=\"table-cell\" style:parent-style-name=\"Default\"");
+            if (u[0] < formats && hasDataStyle[u[0]]) {
+                x.attr("style:data-style-name", "N" + u[0]);
+            }
+            x.raw(">");
+            writeLook(x, look);
+            x.raw("</style:style>");
         }
         x.raw("</office:automatic-styles><office:body><office:spreadsheet>");
         // The formulas are written with the meaning they have here, which is Excel's: a
@@ -269,7 +292,7 @@ final class OdsWriter {
             int last = -1;
             if (cells != null) {
                 for (int c = cells.length - 1; c >= 0 && last < 0; c--) {
-                    if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null)) {
+                    if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0)) {
                         last = c;
                     }
                 }
@@ -298,7 +321,7 @@ final class OdsWriter {
             for (int c = 0; c <= last; c++) {
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
-                boolean empty = cell == null || cell.value == null && cell.formulaText == null;
+                boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0;
                 if (empty && region == null) {
                     emptyCells++;
                     continue;
@@ -360,6 +383,80 @@ final class OdsWriter {
         sb.append(v);
     }
 
+    private static String cellStyleName(Cell cell, boolean bold) {
+        String name = cellStyleName(cell.format, cell.style, bold);
+        return name == null ? "" : name;
+    }
+
+    /// The name of the automatic style of a number format and a style, null for the plain one.
+    private static String cellStyleName(int format, int style, boolean bold) {
+        if (format == 0 && style == 0 && !bold) {
+            return null;
+        }
+        return (bold ? "ch" : "ce") + format + (style == 0 ? "" : "_" + style);
+    }
+
+    /// The properties of a style, in the order the schema wants them.
+    private static void writeLook(XmlOut x, CellStyle s) throws IOException {
+        boolean cellProps = s.getFillColor() != CellStyle.NO_COLOR || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM
+                || s.isWrap() || s.getAlignment() != CellStyle.ALIGN_GENERAL;
+        if (cellProps) {
+            x.raw("<style:table-cell-properties");
+            if (s.getFillColor() != CellStyle.NO_COLOR) {
+                x.attr("fo:background-color", hex(s.getFillColor()));
+            }
+            if (s.getVerticalAlignment() == CellStyle.VALIGN_TOP) {
+                x.raw(" style:vertical-align=\"top\"");
+            } else if (s.getVerticalAlignment() == CellStyle.VALIGN_MIDDLE) {
+                x.raw(" style:vertical-align=\"middle\"");
+            }
+            if (s.isWrap()) {
+                x.raw(" fo:wrap-option=\"wrap\"");
+            }
+            if (s.getAlignment() != CellStyle.ALIGN_GENERAL) {
+                // without it LibreOffice aligns by the value and ignores the paragraph's
+                x.raw(" style:text-align-source=\"fix\"");
+            }
+            x.raw("/>");
+        }
+        if (s.getAlignment() != CellStyle.ALIGN_GENERAL) {
+            String a = s.getAlignment() == CellStyle.ALIGN_LEFT ? "start"
+                    : s.getAlignment() == CellStyle.ALIGN_CENTER ? "center" : "end";
+            x.raw("<style:paragraph-properties").attr("fo:text-align", a).raw("/>");
+        }
+        if (s.isBold() || s.isItalic() || s.isUnderline() || s.isStrikethrough() || s.getTextColor() != CellStyle.NO_COLOR) {
+            x.raw("<style:text-properties");
+            if (s.isBold()) {
+                x.raw(" fo:font-weight=\"bold\"");
+            }
+            if (s.isItalic()) {
+                x.raw(" fo:font-style=\"italic\"");
+            }
+            if (s.isUnderline()) {
+                x.raw(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\""
+                        + " style:text-underline-color=\"font-color\"");
+            }
+            if (s.isStrikethrough()) {
+                x.raw(" style:text-line-through-style=\"solid\"");
+            }
+            if (s.getTextColor() != CellStyle.NO_COLOR) {
+                x.attr("fo:color", hex(s.getTextColor()));
+            }
+            x.raw("/>");
+        }
+    }
+
+    private static final String HEX = "0123456789abcdef";
+
+    /// A colour as OpenDocument writes it, such as `#ff0000`.
+    static String hex(int rgb) {
+        StringBuilder sb = new StringBuilder(7).append('#');
+        for (int shift = 20; shift >= 0; shift -= 4) {
+            sb.append(HEX.charAt((rgb >> shift) & 0xf));
+        }
+        return sb.toString();
+    }
+
     private void writeCell(XmlOut x, Cell cell, boolean bold, int[] region) throws IOException {
         if (cell == null) {
             x.raw("<table:table-cell");
@@ -375,8 +472,9 @@ final class OdsWriter {
             }
         }
         x.raw("<table:table-cell");
-        if (cell.format != 0 || bold) {
-            x.attr("table:style-name", (bold ? "ch" : "ce") + cell.format);
+        String styleName = cellStyleName(cell.format, cell.style, bold);
+        if (styleName != null) {
+            x.attr("table:style-name", styleName);
         }
         spans(x, region);
         if (cell.formula != null) {

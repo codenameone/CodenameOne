@@ -58,10 +58,11 @@ public final class WorkbookHistory {
         final Object value;
         final String formula;
         final String format;
+        final CellStyle style;
         final List<Change> cells;
 
         Change(int kind, Sheet sheet, int row, int col, int count, Object value, String formula, String format,
-                List<Change> cells) {
+                CellStyle style, List<Change> cells) {
             this.kind = kind;
             this.sheet = sheet;
             this.row = row;
@@ -70,6 +71,7 @@ public final class WorkbookHistory {
             this.value = value;
             this.formula = formula;
             this.format = format;
+            this.style = style;
             this.cells = cells;
         }
     }
@@ -223,7 +225,7 @@ public final class WorkbookHistory {
     private static Change snapshot(Sheet s, int row, int col) {
         String f = s.getCellFormula(row, col);
         Object v = f == null ? s.getCellValue(row, col) : null;
-        return new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), null);
+        return new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), s.getCellStyle(row, col), null);
     }
 
     void structure(Sheet s, boolean rows, int at, int count, boolean insert) {
@@ -251,7 +253,7 @@ public final class WorkbookHistory {
             }
         }
         int kind = rows ? (insert ? INSERT_ROWS : REMOVE_ROWS) : (insert ? INSERT_COLUMNS : REMOVE_COLUMNS);
-        step.add(new Change(kind, s, rows ? at : 0, rows ? 0 : at, count, null, null, null, saved));
+        step.add(new Change(kind, s, rows ? at : 0, rows ? 0 : at, count, null, null, null, null, saved));
         touched.clear();
     }
 
@@ -305,6 +307,9 @@ public final class WorkbookHistory {
         }
         if (!c.format.equals(c.sheet.getCellFormat(c.row, c.col))) {
             c.sheet.setCellFormat(c.row, c.col, c.format);
+        }
+        if (!c.style.equals(c.sheet.getCellStyle(c.row, c.col))) {
+            c.sheet.setCellStyle(c.row, c.col, c.style);
         }
     }
 }

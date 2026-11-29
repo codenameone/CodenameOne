@@ -48,6 +48,11 @@ final class XlsxWriter {
     private final ArrayList<String> strings = new ArrayList<String>();
     private final HashMap<String, Integer> stringIndex = new HashMap<String, Integer>();
     private int stringUses;
+    // the cell formats the sheets use, each a number format and a style; the first is the
+    // plain General one every cell without a style attribute has
+    private final ArrayList<Integer> xfFormats = new ArrayList<Integer>();
+    private final ArrayList<CellStyle> xfStyles = new ArrayList<CellStyle>();
+    private final HashMap<String, Integer> xfIndex = new HashMap<String, Integer>();
     private boolean formulas;
 
     XlsxWriter(Workbook book) {
@@ -116,6 +121,7 @@ final class XlsxWriter {
     }
 
     void write(OutputStream out) throws IOException {
+        xf(0, CellStyle.DEFAULT);
         if (book.isExcelLimitsEnforced()) {
             checkLimits();
         }
@@ -261,7 +267,57 @@ final class XlsxWriter {
         x.raw("</workbook>");
     }
 
-    /// Cell styles: one per number format, and the same again in bold for header rows.
+    /// The cell format of a number format and a style, added when it is new.
+    private int xf(int format, CellStyle style) {
+        String key = format + ":" + style;
+        Integer id = xfIndex.get(key);
+        if (id == null) {
+            id = Integer.valueOf(xfFormats.size());
+            xfFormats.add(Integer.valueOf(format));
+            xfStyles.add(style);
+            xfIndex.put(key, id);
+        }
+        return id.intValue();
+    }
+
+    private static final String HEX = "0123456789ABCDEF";
+
+    /// An opaque ARGB colour as XLSX writes it, such as `FFFF0000`.
+    static String argb(int rgb) {
+        StringBuilder sb = new StringBuilder(8).append("FF");
+        for (int shift = 20; shift >= 0; shift -= 4) {
+            sb.append(HEX.charAt((rgb >> shift) & 0xf));
+        }
+        return sb.toString();
+    }
+
+    private static String fontKey(CellStyle s) {
+        return (s.isBold() ? "b" : "") + (s.isItalic() ? "i" : "") + (s.isUnderline() ? "u" : "")
+                + (s.isStrikethrough() ? "s" : "") + s.getTextColor();
+    }
+
+    private static void writeFont(XmlOut x, CellStyle s) throws IOException {
+        x.raw("<font>");
+        if (s.isBold()) {
+            x.raw("<b/>");
+        }
+        if (s.isItalic()) {
+            x.raw("<i/>");
+        }
+        if (s.isStrikethrough()) {
+            x.raw("<strike/>");
+        }
+        if (s.isUnderline()) {
+            x.raw("<u/>");
+        }
+        x.raw("<sz val=\"11\"/>");
+        if (s.getTextColor() != CellStyle.NO_COLOR) {
+            x.raw("<color").attr("rgb", argb(s.getTextColor())).raw("/>");
+        }
+        x.raw("<name val=\"Calibri\"/><family val=\"2\"/></font>");
+    }
+
+    /// Cell styles: one per number format and style the cells use, the header row's in bold.
     private void writeStyles(XmlOut x) throws IOException {
         int count = book.formatCount();
         int[] ids = new int[count];
@@ -280,24 +336,92 @@ final class XlsxWriter {
             }
             x.raw("</numFmts>");
         }
-        x.raw("<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font>")
-                .raw("<font><b/><sz val=\"11\"/><name val=\"Calibri\"/><family val=\"2\"/></font></fonts>")
-                .raw("<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>")
-                .raw("<fill><patternFill patternType=\"gray125\"/></fill></fills>")
-                .raw("<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>")
-                .raw("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
-        x.raw("<cellXfs").attr("count", count * 2).raw(">");
-        for (int font = 0; font < 2; font++) {
-            for (int i = 0; i < count; i++) {
-                x.raw("<xf").attr("numFmtId", ids[i]).attr("fontId", font).raw(" fillId=\"0\" borderId=\"0\" xfId=\"0\"");
-                if (ids[i] != 0) {
-                    x.raw(" applyNumberFormat=\"1\"");
-                }
-                if (font != 0) {
-                    x.raw(" applyFont=\"1\"");
-                }
-                x.raw("/>");
+        int n = xfFormats.size();
+        // fonts and fills shared by the cell formats: font 0 is the plain one, and fills 0
+        // and 1 are the two every file has
+        ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
+        HashMap<String, Integer> fontIds = new HashMap<String, Integer>();
+        ArrayList<Integer> fills = new ArrayList<Integer>();
+        int[] fontOf = new int[n];
+        int[] fillOf = new int[n];
+        fonts.add(CellStyle.DEFAULT);
+        fontIds.put(fontKey(CellStyle.DEFAULT), Integer.valueOf(0));
+        for (int i = 0; i < n; i++) {
+            CellStyle s = xfStyles.get(i);
+            String k = fontKey(s);
+            Integer f = fontIds.get(k);
+            if (f == null) {
+                f = Integer.valueOf(fonts.size());
+                fonts.add(s);
+                fontIds.put(k, f);
             }
+            fontOf[i] = f.intValue();
+            if (s.getFillColor() != CellStyle.NO_COLOR) {
+                Integer color = Integer.valueOf(s.getFillColor());
+                int at = fills.indexOf(color);
+                if (at < 0) {
+                    at = fills.size();
+                    fills.add(color);
+                }
+                fillOf[i] = at + 2;
+            }
+        }
+        x.raw("<fonts").attr("count", fonts.size()).raw(">");
+        for (CellStyle s : fonts) {
+            writeFont(x, s);
+        }
+        x.raw("</fonts><fills").attr("count", fills.size() + 2).raw("><fill><patternFill patternType=\"none\"/></fill>")
+                .raw("<fill><patternFill patternType=\"gray125\"/></fill>");
+        for (Integer color : fills) {
+            x.raw("<fill><patternFill patternType=\"solid\"><fgColor").attr("rgb", argb(color.intValue()))
+                    .raw("/><bgColor indexed=\"64\"/></patternFill></fill>");
+        }
+        x.raw("</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>")
+                .raw("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
+        x.raw("<cellXfs").attr("count", n).raw(">");
+        for (int i = 0; i < n; i++) {
+            int numFmt = ids[xfFormats.get(i).intValue()];
+            CellStyle s = xfStyles.get(i);
+            x.raw("<xf").attr("numFmtId", numFmt).attr("fontId", fontOf[i]).attr("fillId", fillOf[i])
+                    .raw(" borderId=\"0\" xfId=\"0\"");
+            if (numFmt != 0) {
+                x.raw(" applyNumberFormat=\"1\"");
+            }
+            if (fontOf[i] != 0) {
+                x.raw(" applyFont=\"1\"");
+            }
+            if (fillOf[i] != 0) {
+                x.raw(" applyFill=\"1\"");
+            }
+            boolean aligned = s.getAlignment() != CellStyle.ALIGN_GENERAL
+                    || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap();
+            if (!aligned) {
+                x.raw("/>");
+                continue;
+            }
+            x.raw(" applyAlignment=\"1\"><alignment");
+            switch (s.getAlignment()) {
+                case CellStyle.ALIGN_LEFT:
+                    x.raw(" horizontal=\"left\"");
+                    break;
+                case CellStyle.ALIGN_CENTER:
+                    x.raw(" horizontal=\"center\"");
+                    break;
+                case CellStyle.ALIGN_RIGHT:
+                    x.raw(" horizontal=\"right\"");
+                    break;
+                default:
+                    break;
+            }
+            if (s.getVerticalAlignment() == CellStyle.VALIGN_TOP) {
+                x.raw(" vertical=\"top\"");
+            } else if (s.getVerticalAlignment() == CellStyle.VALIGN_MIDDLE) {
+                x.raw(" vertical=\"center\"");
+            }
+            if (s.isWrap()) {
+                x.raw(" wrapText=\"1\"");
+            }
+            x.raw("/></xf>");
         }
         x.raw("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>")
                 .raw("</styleSheet>");
@@ -361,7 +485,6 @@ final class XlsxWriter {
             x.raw("</cols>");
         }
         x.raw("<sheetData>");
-        int bold = book.formatCount();
         boolean header = sheet.isHeaderRow();
         for (int r = 0; r < rows; r++) {
             Cell[] cells = sheet.rowCells(r);
@@ -370,7 +493,7 @@ final class XlsxWriter {
             if (cells != null) {
                 for (int c = 0; c < cells.length && !any; c++) {
                     any = cells[c] != null && (cells[c].value != null || cells[c].formulaText != null
-                            || cells[c].format != 0);
+                            || cells[c].format != 0 || cells[c].style != 0);
                 }
             }
             if (!any && level == 0) {
@@ -384,7 +507,7 @@ final class XlsxWriter {
             if (any && cells != null) {
                 for (int c = 0; c < cells.length; c++) {
                     if (cells[c] != null) {
-                        writeCell(x, cells[c], r, c, header && r == 0 ? bold : 0);
+                        writeCell(x, cells[c], r, c, header && r == 0);
                     }
                 }
             }
@@ -403,10 +526,12 @@ final class XlsxWriter {
         x.raw("</worksheet>");
     }
 
-    private void writeCell(XmlOut x, Cell cell, int row, int col, int styleBase) throws IOException {
+    private void writeCell(XmlOut x, Cell cell, int row, int col, boolean header) throws IOException {
         Object v = cell.value;
         String formula = storedFormula(cell);
-        int style = styleBase + cell.format;
+        // the header row of a sheet is written in bold: a style like any other
+        CellStyle look = book.style(cell.style);
+        int style = xf(cell.format, header ? look.withBold(true) : look);
         if (v == null && formula == null && style == 0) {
             return;
         }
