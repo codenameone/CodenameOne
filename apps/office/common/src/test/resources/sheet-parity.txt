@@ -112,3 +112,5 @@ cell.format.4	yes
 cell.format.5	yes
 file.close	yes
 view.darkMode	yes
+tools.search	yes
+tools.macros	yes

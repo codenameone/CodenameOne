@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 313;
+    static final int TODO_CEILING = 309;
 
     @AfterEach
     public void reset() {

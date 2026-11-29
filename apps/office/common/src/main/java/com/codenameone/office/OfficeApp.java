@@ -556,6 +556,12 @@ public class OfficeApp extends Lifecycle {
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
+        final OfficeScripting scripting = new OfficeScripting(tools);
+        final Runnable installFunctions = () -> {
+            if (scripting.hasSheetFunctions()) {
+                EditorTools.installFunctions(editor, scripting.sheetFunctions());
+            }
+        };
         if (strips.getCommands() != null) {
             doc.commands = strips.getCommands();
         }
@@ -588,6 +594,11 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void close() {
                 doc.close();
+            }
+
+            @Override
+            public void scripts() {
+                ScriptConsole.show(f, file, editor, scripting, installFunctions);
             }
         });
         current.setCommands(doc.commands);
@@ -635,12 +646,6 @@ public class OfficeApp extends Lifecycle {
         if (doc.relay == null && file.getCollabLog() != null) {
             doc.session[0] = startSession(id, file, editor);
         }
-        final OfficeScripting scripting = new OfficeScripting(tools);
-        final Runnable installFunctions = () -> {
-            if (scripting.hasSheetFunctions()) {
-                EditorTools.installFunctions(editor, scripting.sheetFunctions());
-            }
-        };
         if (!file.getMacros().isEmpty()) {
             // a file's scripts run only when the person opening it says so: a file from
             // someone else is someone else's code

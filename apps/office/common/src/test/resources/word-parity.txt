@@ -26,7 +26,7 @@ edit.undoTo	todo
 edit.redo	yes
 edit.repeat	todo
 file.autosave	todo
-tools.search	todo
+tools.search	yes
 edit.paste	yes
 edit.pasteText	yes
 edit.pasteMerge	yes
@@ -307,7 +307,7 @@ view.zoomOut	yes
 view.darkMode	yes
 view.newWindow	todo
 view.split	todo
-tools.macros	todo
+tools.macros	yes
 tools.recordMacro	todo
 developer.richText	todo
 developer.plainText	todo
@@ -431,8 +431,8 @@ text.backspace	yes
 text.delete	yes
 text.deleteWordBack	yes
 text.deleteWordForward	yes
-para.moveUp	todo
-para.moveDown	todo
+para.moveUp	yes
+para.moveDown	yes
 para.promote	todo
 para.demote	todo
 text.toggleUnicode	todo

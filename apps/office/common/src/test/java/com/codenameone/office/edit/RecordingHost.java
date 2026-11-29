@@ -64,4 +64,9 @@ final class RecordingHost implements HostCommands.Host {
     public void close() {
         log.add("close");
     }
+
+    @Override
+    public void scripts() {
+        log.add("scripts");
+    }
 }

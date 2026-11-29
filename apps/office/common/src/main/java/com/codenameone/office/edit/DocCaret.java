@@ -73,12 +73,40 @@ final class DocCaret {
                 () -> deleteTo(word(false)));
         add(set, "text.deleteWordForward", "Delete next word", FontImage.MATERIAL_BACKSPACE,
                 () -> deleteTo(word(true)));
+        add(set, "para.moveUp", "Move paragraph up", FontImage.MATERIAL_ARROW_UPWARD, () -> moveParagraph(false));
+        add(set, "para.moveDown", "Move paragraph down", FontImage.MATERIAL_ARROW_DOWNWARD,
+                () -> moveParagraph(true));
         add(set, "select.word", "Select word", FontImage.MATERIAL_SELECT_ALL, () -> selectAround(WORD));
         add(set, "select.sentence", "Select sentence", FontImage.MATERIAL_SELECT_ALL, () -> selectAround(SENTENCE));
         add(set, "select.paragraph", "Select paragraph", FontImage.MATERIAL_SELECT_ALL, () -> {
             Paragraph p = caretParagraph();
             view.setSelection(new TextPosition(p.id, 0), new TextPosition(p.id, p.text.length()));
         });
+    }
+
+    // swaps the caret's paragraph with its neighbour, the way Alt+Shift+Up and Down do; a
+    // paragraph inside a table cell stays where it is
+    private void moveParagraph(boolean down) {
+        DocumentModel m = view.getModel();
+        TextPosition at = caret();
+        for (int i = 0; i < m.size(); i++) {
+            if (m.getBlock(i) instanceof Paragraph && ((Paragraph) m.getBlock(i)).id.equals(at.paragraphId)) {
+                int to = down ? i + 1 : i - 1;
+                if (to < 0 || to >= m.size()) {
+                    return;
+                }
+                com.codename1.wordprocessing.Block b = m.getBlock(i);
+                m.beginGroup();
+                try {
+                    m.removeBlock(i);
+                    m.insertBlock(to, b);
+                } finally {
+                    m.endGroup();
+                }
+                view.setCaret(at);
+                return;
+            }
+        }
     }
 
     private static void add(CommandSet set, String id, String label, char icon, final Runnable r) {

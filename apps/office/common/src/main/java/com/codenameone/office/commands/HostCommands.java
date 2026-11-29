@@ -58,6 +58,9 @@ public final class HostCommands {
 
         /// Closes the open file.
         void close();
+
+        /// Opens the file's scripts.
+        void scripts();
     }
 
     private HostCommands() {
@@ -111,6 +114,11 @@ public final class HostCommands {
                 a -> host.share()).hide());
         set.add(new OfficeCommand("file.close", "File", "File", "Close", FontImage.MATERIAL_CLOSE,
                 a -> host.close()).hide());
+        final CommandSet all = set;
+        set.add(new OfficeCommand("tools.search", "Tools", "Tools", "Search commands", FontImage.MATERIAL_SEARCH,
+                a -> TellMe.show(all)).hide().keywords("find command palette tell me"));
+        set.add(new OfficeCommand("tools.macros", "Tools", "Tools", "Scripts", FontImage.MATERIAL_CODE,
+                a -> host.scripts()).hide().keywords("macros automation javascript python"));
         set.add(new OfficeCommand("view.darkMode", "View", "Appearance", "Dark mode", FontImage.MATERIAL_DARK_MODE,
                 a -> {
                     Appearance.setMode(Appearance.isDark() ? Appearance.LIGHT : Appearance.DARK);

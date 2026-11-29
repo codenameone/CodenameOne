@@ -55,7 +55,9 @@ public class DocCommandSweepTest {
     /// the AWT thread, and a test has no business overwriting what the developer copied.
     private static final Set<String> FILE_PICKERS = new HashSet<String>(Arrays.asList(
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
-            "edit.pasteMerge", "edit.pasteFormat"));
+            "edit.pasteMerge", "edit.pasteFormat",
+            // the command palette is a modal window over the editor, which would wait here for a person
+            "tools.search"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
     private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat"));

@@ -85,3 +85,5 @@ view.notes	todo
 view.sorter	todo
 file.close	yes
 view.darkMode	yes
+tools.search	yes
+tools.macros	yes
