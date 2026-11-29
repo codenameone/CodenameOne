@@ -3616,6 +3616,23 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-11-28T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5139480,
+        "url": "https://dev.to/codenameone/a-million-rows-and-live-excel-formulas-inside-your-own-app-34bp",
+        "syndicated_at": "2026-11-28T14:17:51+00:00"
+      }
+    },
+    "multi-tenant-saas-backend-in-java": {
+      "hashnode": {
+        "url": "https://debugagent.com/build-a-multi-tenant-saas-backend-that-can-t-leak-one-customer-into-another",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b0b791c9122405f5c6840d7",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-11-29T01:01:07+00:00"
       }
     }
   }
