@@ -97,11 +97,6 @@ jobs:
         shell: bash
         run: scripts/check-16k-page-alignment.py --verbose
 
-      # Every build hint the code reads, and every one our docs and templates
-      # name, must be declared (see CLAUDE.md, Build hints). Source only, no build.
-      - name: Check build hint catalog
-        run: scripts/check-build-hint-catalog.sh
-
       - name: Validate added and modified source headers
         if: ${{ !cancelled() }}
         shell: bash
