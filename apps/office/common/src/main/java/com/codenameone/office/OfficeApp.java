@@ -579,7 +579,11 @@ public class OfficeApp extends Lifecycle {
         Appearance.decorate(editor.getComponent());
         DocumentView view = doc.documentView();
         if (view != null) {
-            view.setHint("Start writing, or press " + (isMac() ? "Cmd" : "Ctrl") + "+O to open a file");
+            // a phone has no keyboard shortcut to offer, and no room for a printed page: its
+            // text reflows to the screen, as a phone's word processor shows it
+            view.setHint(CN.isDesktop() ? "Start writing, or press " + (isMac() ? "Cmd" : "Ctrl")
+                    + "+O to open a file" : "Start writing");
+            view.setReflow(HomeScreen.isNarrow());
             final DocumentView page = view;
             view.setEmbedListener((at, embedded) -> editEmbed(doc, page, embedded.state));
         }

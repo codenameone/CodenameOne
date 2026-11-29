@@ -358,4 +358,44 @@ class DocumentLayoutTest extends UITestBase {
         assertEquals(com.codename1.pdf.PdfFont.COURIER, m.font(s.withFont("Calibri").withBold(true)));
         assertTrue(m.width("abc", s) > 0);
     }
+
+    /// A phone lays every section out on the one screen-sized sheet it is given: the text
+    /// rewraps to that width, a wide landscape section narrows with it, and the document
+    /// itself keeps its own page size.
+    @Test
+    void aReflowedLayoutWrapsEverySectionToTheGivenWidth() {
+        PageSpec wide = new PageSpec(400, 120, 10, 10, 10, 10);
+        String text = "aaaa bbbb cccc dddd eeee ffff gggg hhhh";
+        Document doc = new Document(list(para("p1", text), new SectionBreak("s1", wide, true),
+                para("p2", text)), SMALL, null, 1000);
+        PageSpec screen = new PageSpec(80, 300, 5, 5, 5, 5);
+        DocumentLayout l = new DocumentLayout(doc, FIXED, screen);
+        assertEquals(1, l.getPageCount(), "a tall screen sheet holds both sections, no new page");
+        for (LayoutItem it : texts(l.getPage(0))) {
+            assertTrue(it.x + it.width <= 75.01f, "text past the reflowed width: " + it.text);
+        }
+        assertEquals(80f, l.getPage(0).getWidth(), 0.01f);
+        assertEquals(SMALL, doc.page, "the document keeps its page");
+        DocumentLayout printed = new DocumentLayout(doc, FIXED);
+        assertTrue(printed.getPageCount() >= 2, "printing still breaks at the section");
+    }
+
+    /// The view's reflow mode fills its width with the sheet at the natural text size, and
+    /// turning it off brings the document's own page back.
+    @Test
+    void aReflowedViewIsExactlyAsWideAsItself() {
+        DocumentView view = new DocumentView();
+        com.codename1.ui.Form form = new com.codename1.ui.Form("doc", new com.codename1.ui.layouts.BorderLayout());
+        form.add(com.codename1.ui.layouts.BorderLayout.CENTER, view);
+        form.show();
+        flushSerialCalls();
+        view.setReflow(true);
+        LayoutPage page = view.getLayout().getPage(0);
+        assertEquals(view.getWidth(), Math.round(page.getWidth() * view.getScale()), 2,
+                "the sheet spans the view");
+        view.setReflow(false);
+        PageSpec own = view.getModel().getDocument().page == null ? PageSpec.A4
+                : view.getModel().getDocument().page;
+        assertEquals(own.width, view.getLayout().getPage(0).getWidth(), 0.01f);
+    }
 }

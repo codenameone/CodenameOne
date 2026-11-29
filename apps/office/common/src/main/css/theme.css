@@ -338,6 +338,12 @@ HomeMain {
     margin: 0;
 }
 
+HomeMainNarrow {
+    background-color: #f4f5f7;
+    padding: 3mm 4mm;
+    margin: 0;
+}
+
 HomeTop {
     background-color: transparent;
     padding: 0 0 4mm 0;
@@ -423,7 +429,7 @@ TemplateCard {
     border: 1px solid #e2e5ea;
     border-radius: 2.5mm;
     padding: 2mm;
-    margin: 0 2mm 0 0;
+    margin: 0 1mm 2mm 1mm;
 }
 
 TemplateCard.hover {
@@ -543,6 +549,12 @@ EmptyTitle {
 TopBar {
     background-color: #ffffff;
     padding: 1.5mm 3mm 0.5mm 2mm;
+    margin: 0;
+}
+
+TopBarNarrow {
+    background-color: transparent;
+    padding: 0;
     margin: 0;
 }
 
@@ -853,6 +865,35 @@ MenuHeaderFirst {
     margin: 0;
 }
 
+MenuSubheader {
+    color: #8a919e;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.4pt;
+    padding: 1.5mm 3mm 0.5mm 3mm;
+    margin: 0;
+}
+
+SideNavigationPanel {
+    background-color: #ffffff;
+    padding: 3mm 2mm;
+    border: none;
+    margin: 0;
+}
+
+SidebarInMenu {
+    background-color: transparent;
+    padding: 0 0 2mm 0;
+    border: none;
+    margin: 0;
+}
+
+SideMenuList {
+    background-color: transparent;
+    padding: 1mm 0;
+    margin: 0;
+}
+
 ToolLabelOn {
     color: #3a45b8;
     background-color: #eceefd;
@@ -949,6 +990,23 @@ SidePanel {
     background-color: #ffffff;
     border-left: 1px solid #e2e5ea;
     padding: 3mm;
+    margin: 0;
+}
+
+BottomSheet {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 3mm;
+    padding: 3mm;
+    margin: 0;
+    box-shadow: 0 -1mm 4mm rgba(0,0,0,0.25);
+    margin: 0;
+}
+
+SheetScrim {
+    background-color: rgba(0,0,0,0.22);
+    border: none;
+    padding: 0;
     margin: 0;
 }
 
@@ -1383,6 +1441,10 @@ MarkupSource {
         background-color: #0e1014;
     }
 
+    HomeMainNarrow {
+        background-color: #0e1014;
+    }
+
     SearchField {
         color: #e8eaef;
         background-color: #171a20;
@@ -1658,6 +1720,14 @@ MarkupSource {
         color: #a0a7b4;
     }
 
+    MenuSubheader {
+        color: #737b88;
+    }
+
+    SideNavigationPanel {
+        background-color: #171a20;
+    }
+
     ToolLabelOn {
         color: #b4b9ff;
         background-color: #262a4a;
@@ -1705,6 +1775,12 @@ MarkupSource {
     SidePanel {
         background-color: #171a20;
         border-left: 1px solid #2a2f38;
+    }
+
+    BottomSheet {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 3mm;
     }
 
     PanelTitle {

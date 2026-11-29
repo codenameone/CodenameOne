@@ -27,6 +27,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
+import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.office.ui.Shell;
@@ -102,8 +103,11 @@ public final class CommandBar extends Container {
         scroller.setScrollVisible(false);
         scroller.add(row);
 
-        Button search = Shell.button("Search commands", FontImage.MATERIAL_SEARCH, "CommandSearch",
-                e -> TellMe.show(commands));
+        // a phone keeps the row for tools: search is an icon there
+        Button search = com.codenameone.office.ui.HomeScreen.isNarrow()
+                ? Shell.tool(FontImage.MATERIAL_SEARCH, "Search commands", e -> TellMe.show(commands))
+                : Shell.button("Search commands", FontImage.MATERIAL_SEARCH, "CommandSearch",
+                        e -> TellMe.show(commands));
         search.setFocusable(false);
         search.setTooltip("Search commands (Cmd or Ctrl + /)");
         search.setName("commands.search");
@@ -119,8 +123,16 @@ public final class CommandBar extends Container {
         Container head = new Container(new BorderLayout());
         head.add(BorderLayout.CENTER, title);
         head.add(BorderLayout.EAST, close);
-        Container north = BoxLayout.encloseY(head, panelTabs);
+        // the sections scroll sideways when they do not fit, as on a phone
+        Container tabStrip = new Container(BoxLayout.x());
+        tabStrip.setScrollableX(true);
+        tabStrip.setScrollVisible(false);
+        tabStrip.add(panelTabs);
+        Container north = BoxLayout.encloseY(head, tabStrip);
         panelBody.setScrollableY(true);
+        if (com.codenameone.office.ui.HomeScreen.isNarrow()) {
+            panelBody.setScrollVisible(false);
+        }
         panel.add(BorderLayout.NORTH, north);
         panel.add(BorderLayout.CENTER, panelBody);
         // wide enough for a command's name written out, never more than most of a phone; set
@@ -147,6 +159,10 @@ public final class CommandBar extends Container {
         // the panel is in the slot only while it shows: a hidden component in a border layout
         // still took its preferred width
         boolean show = panel.getParent() == null;
+        if (com.codenameone.office.ui.HomeScreen.isNarrow() && getComponentForm() != null) {
+            toggleSheet(show);
+            return;
+        }
         if (show) {
             panel.setPreferredW(panelWidth());
             panelSlot.add(BorderLayout.CENTER, panel);
@@ -161,6 +177,30 @@ public final class CommandBar extends Container {
         if (p != null) {
             p.animateLayout(180);
         }
+    }
+
+    // a phone has no room beside the page, which beside the panel reflowed to a word a
+    // line: the panel rises from the bottom over the page instead, and a tap above it or
+    // the close button puts it away
+    private void toggleSheet(boolean show) {
+        Form f = getComponentForm();
+        Container layer = f.getLayeredPane(CommandBar.class, true);
+        if (show) {
+            layer.setLayout(new BorderLayout());
+            Button scrim = new Button("", "SheetScrim");
+            scrim.setFocusable(false);
+            scrim.setAccessibilityText("Close");
+            scrim.addActionListener(e -> togglePanel());
+            panel.setUIID("BottomSheet");
+            panel.setPreferredH(com.codename1.ui.CN.getDisplayHeight() * 3 / 5);
+            layer.add(BorderLayout.CENTER, scrim);
+            layer.add(BorderLayout.SOUTH, panel);
+            fillPanel();
+        } else {
+            layer.removeAll();
+        }
+        Shell.setOn(panelToggle, show);
+        f.revalidate();
     }
 
     private static int panelWidth() {

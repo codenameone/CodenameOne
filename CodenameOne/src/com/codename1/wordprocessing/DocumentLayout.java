@@ -59,6 +59,8 @@ public final class DocumentLayout {
 
     private final Measurer measurer;
     private final PageSpec spec;
+    /// Every section's page when the layout reflows to a screen, or null for the document's.
+    private final PageSpec override;
     private final Document doc;
     /// The page of the section being sliced or paged.
     private PageSpec cur;
@@ -76,12 +78,27 @@ public final class DocumentLayout {
     ///
     /// - `measurer`: measures text; use the same one for everything that must match
     public DocumentLayout(Document doc, Measurer measurer) {
+        this(doc, measurer, null);
+    }
+
+    /// Lays a document out on pages of one size, whatever its sections ask for: how a phone
+    /// shows a document, its text reflowed to the width of the screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    ///
+    /// - `measurer`: measures text; use the same one for everything that must match
+    ///
+    /// - `page`: the page every section is laid out on, or null for the document's own
+    public DocumentLayout(Document doc, Measurer measurer, PageSpec page) {
         if (doc == null || measurer == null) {
             throw new IllegalArgumentException("Document and measurer are required");
         }
         this.measurer = measurer;
         this.doc = doc;
-        this.spec = doc.page == null ? PageSpec.A4 : doc.page;
+        this.override = page;
+        this.spec = page != null ? page : doc.page == null ? PageSpec.A4 : doc.page;
         this.cur = spec;
         run(doc);
         if (hasFields && digits(pages.size()) > fieldDigits) {
@@ -111,10 +128,10 @@ public final class DocumentLayout {
                 section.clear();
                 SectionBreak br = (SectionBreak) b;
                 Slice mark = new Slice(0);
-                mark.section = br.page;
-                mark.sectionNewPage = br.newPage;
+                mark.section = override != null ? override : br.page;
+                mark.sectionNewPage = br.newPage && override == null;
                 slices.add(mark);
-                cur = br.page;
+                cur = mark.section;
             } else {
                 section.add(b);
             }
@@ -1387,10 +1404,11 @@ public final class DocumentLayout {
                 y += ns.height;
             }
         }
-        if (!page.head.isEmpty()) {
+        // a reflowed screen has no printed page to head or foot
+        if (override == null && !page.head.isEmpty()) {
             addFurniture(page, page.head, Math.min(36, page.page.top * 0.5f));
         }
-        if (!page.foot.isEmpty()) {
+        if (override == null && !page.foot.isEmpty()) {
             addFurniture(page, page.foot, page.page.height - Math.min(36, page.page.bottom * 0.5f)
                     - height(page.foot));
         }

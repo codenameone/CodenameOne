@@ -130,8 +130,10 @@ public final class EditorShell {
                 host.rename(t);
             }
         });
+        final boolean narrow = HomeScreen.isNarrow();
         Container titleBlock = BoxLayout.encloseY(title, saveStatus);
-        Container west = BoxLayout.encloseXCenter(tile, titleBlock);
+        // a phone reaches all files through the side menu, so the title gets the tile's room
+        Container west = narrow ? BoxLayout.encloseXCenter(titleBlock) : BoxLayout.encloseXCenter(tile, titleBlock);
         Container east;
         if (host instanceof EmbeddedHost) {
             // a part opened from inside a document: one way out, which keeps the changes
@@ -145,12 +147,14 @@ public final class EditorShell {
             Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
             ai.setTooltip("Assistant");
             ai.setFocusable(false);
-            Button share = Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
+            Button share = narrow
+                    ? Shell.tool(FontImage.MATERIAL_LOCK_OPEN, "Share", e -> host.share())
+                    : Shell.button("Share", FontImage.MATERIAL_LOCK_OPEN, "ShareButton", e -> host.share());
             share.setFocusable(false);
             east = BoxLayout.encloseXCenter(liveSlot, ai, share);
         }
-        Container top = new Container(new BorderLayout(), "TopBar");
-        top.add(BorderLayout.WEST, west);
+        Container top = new Container(new BorderLayout(), narrow ? "TopBarNarrow" : "TopBar");
+        top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
 
         // every editor but the drawing one (which carries its own tool bar) has a command bar
@@ -166,9 +170,18 @@ public final class EditorShell {
         Container status = new Container(new BorderLayout(), "StatusBar");
         status.add(BorderLayout.WEST, statusLeft);
         Label hint = new Label(kindHint(kind), "StatusText");
-        status.add(BorderLayout.EAST, hint);
+        if (!narrow) {
+            status.add(BorderLayout.EAST, hint);
+        }
 
-        form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
+        if (narrow && form.getToolbar() != null) {
+            // one bar on a phone: the menu button, then the file's name and actions, instead of
+            // the form's title repeating the name above them
+            form.getToolbar().setTitleComponent(top);
+            form.add(BorderLayout.NORTH, ribbon);
+        } else {
+            form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
+        }
         form.add(BorderLayout.CENTER, center);
         form.add(BorderLayout.SOUTH, status);
     }

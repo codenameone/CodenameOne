@@ -115,10 +115,25 @@ public final class HomeScreen {
             List<FileEntry> files, String error) {
         f.setUIID("Form");
         f.getContentPane().setUIID("ContentPane");
-        f.add(BorderLayout.WEST, sidebar(host, places, current));
+        boolean narrow = isNarrow();
+        Container side = sidebar(host, places, current);
+        if (narrow) {
+            // a phone has no room beside the files: the places are the side menu, behind the
+            // toolbar's menu button, the way a phone app keeps its navigation
+            side.setUIID("SidebarInMenu");
+            f.getToolbar().addComponentToSideMenu(side);
+        } else {
+            f.add(BorderLayout.WEST, side);
+        }
 
         Container main = new Container(BoxLayout.y(), "HomeMain");
         main.setScrollableY(true);
+        if (narrow) {
+            // a phone scrolls by touch and shows no bar, and has no width to spare on a
+            // desktop gutter
+            main.setScrollVisible(false);
+            main.setUIID("HomeMainNarrow");
+        }
         final TextField search = new TextField("", "Search files", 30, TextField.ANY);
         search.setUIID("SearchInput");
         Label glass = new Label("", "SearchIcon");
@@ -126,16 +141,20 @@ public final class HomeScreen {
         Container pill = new Container(new BorderLayout(), "SearchField");
         pill.add(BorderLayout.WEST, glass);
         pill.add(BorderLayout.CENTER, search);
-        pill.setPreferredW(Shell.mm(110));
+        if (!narrow) {
+            pill.setPreferredW(Shell.mm(110));
+        }
         Container top = new Container(new BorderLayout(), "HomeTop");
-        top.add(BorderLayout.WEST, pill);
+        top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, pill);
         main.add(top);
 
         main.add(Shell.label(placeName, "PageHeading"));
-        main.add(Shell.label("Start something new, or pick up where you left off.", "PageSubheading"));
+        main.add(wrapping("Start something new, or pick up where you left off.", "PageSubheading"));
 
         main.add(Shell.label("Start new", "SectionHeading"));
-        Container templates = new Container(new com.codename1.ui.layouts.GridLayout(1, PartKind.values().length));
+        Container templates = new Container(narrow
+                ? new com.codename1.ui.layouts.GridLayout((PartKind.values().length + 1) / 2, 2)
+                : new com.codename1.ui.layouts.GridLayout(1, PartKind.values().length));
         for (final PartKind k : PartKind.values()) {
             templates.add(templateCard(k, () -> host.create(k)));
         }
@@ -177,6 +196,23 @@ public final class HomeScreen {
             recent.revalidate();
         });
         f.add(BorderLayout.CENTER, main);
+    }
+
+    // text that wraps at a narrow width instead of being cut off at the card's edge
+    private static Component wrapping(String text, String uiid) {
+        com.codename1.components.SpanLabel l = new com.codename1.components.SpanLabel(text);
+        l.setUIID("Container");
+        l.setTextUIID(uiid);
+        return l;
+    }
+
+    /// Whether the screen is phone width: too narrow for a sidebar beside the content.
+    ///
+    /// #### Returns
+    ///
+    /// true below 120 millimetres
+    public static boolean isNarrow() {
+        return com.codename1.ui.CN.getDisplayWidth() < Shell.mm(120);
     }
 
     // equalsIgnoreCase at each offset: locale independent, unlike toLowerCase
@@ -260,7 +296,7 @@ public final class HomeScreen {
         Container card = new Container(BoxLayout.y(), "TemplateCard");
         card.add(new KindArt(k, 30, 19));
         card.add(Shell.label(k.getLabel(), "CardTitle"));
-        card.add(Shell.label(hint(k), "CardMeta"));
+        card.add(wrapping(hint(k), "CardMeta"));
         card.add(lead);
         card.setLeadComponent(lead);
         return card;

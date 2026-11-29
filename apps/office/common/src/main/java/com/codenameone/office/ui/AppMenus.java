@@ -246,13 +246,14 @@ public final class AppMenus {
     ///
     /// - `form`: the form
     public void install(Form form) {
-        boolean menuBar = CN.isDesktop();
+        if (!CN.isDesktop()) {
+            installSideMenu(form);
+            return;
+        }
         for (final Item i : items) {
             i.command = null;
             if (i.separator) {
-                if (menuBar) {
-                    form.getToolbar().addCommandToSideMenu(Command.createDesktopSeparator(i.path));
-                }
+                form.getToolbar().addCommandToSideMenu(Command.createDesktopSeparator(i.path));
                 continue;
             }
             Command c = new Command(i.title) {
@@ -263,24 +264,104 @@ public final class AppMenus {
                 }
             };
             i.command = c;
-            if (menuBar) {
-                c.setDesktopMenu(i.path);
-                if (i.role != null) {
-                    c.setDesktopRole(i.role);
-                    c.setDesktopPlatforms("win", "linux", "web");
-                }
-                if (i.key != 0) {
-                    c.setDesktopShortcut(i.key, toFramework(i.modifiers));
-                }
-                if (i.radio != null) {
-                    c.setDesktopRadioGroup(i.radio);
-                }
-                if (i.checked != null) {
-                    c.setDesktopChecked(i.checked.on());
-                }
+            c.setDesktopMenu(i.path);
+            if (i.role != null) {
+                c.setDesktopRole(i.role);
+                c.setDesktopPlatforms("win", "linux", "web");
+            }
+            if (i.key != 0) {
+                c.setDesktopShortcut(i.key, toFramework(i.modifiers));
+            }
+            if (i.radio != null) {
+                c.setDesktopRadioGroup(i.radio);
+            }
+            if (i.checked != null) {
+                c.setDesktopChecked(i.checked.on());
             }
             form.getToolbar().addCommandToSideMenu(c);
         }
+    }
+
+    // what a phone's side menu leaves out: the window and application chores a phone does
+    // itself, and the clipboard and undo, which the editor's own bar and selection handles offer
+    private static final String[] DESKTOP_ONLY = {
+        Command.DESKTOP_ROLE_QUIT, Command.DESKTOP_ROLE_HIDE_APP, Command.DESKTOP_ROLE_MINIMIZE,
+        Command.DESKTOP_ROLE_ZOOM, Command.DESKTOP_ROLE_FULL_SCREEN, Command.DESKTOP_ROLE_CUT,
+        Command.DESKTOP_ROLE_COPY, Command.DESKTOP_ROLE_PASTE, Command.DESKTOP_ROLE_SELECT_ALL,
+        Command.DESKTOP_ROLE_UNDO, Command.DESKTOP_ROLE_REDO
+    };
+
+    private static boolean desktopOnly(Item i) {
+        if (i.role == null) {
+            return "Undo".equals(i.title) || "Redo".equals(i.title);
+        }
+        for (String r : DESKTOP_ONLY) {
+            if (r.equals(i.role)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The same entries as a phone's side menu: each menu a heading and each submenu a
+    /// smaller one over its entries, so "Document" reads under "New" and a format under
+    /// "Export as" instead of standing alone in a list.
+    private void installSideMenu(final Form form) {
+        com.codename1.ui.Container list = new com.codename1.ui.Container(
+                com.codename1.ui.layouts.BoxLayout.y(), "SideMenuList");
+        String lastMenu = null;
+        String lastSub = null;
+        for (final Item i : items) {
+            i.command = null;
+            if (i.separator || desktopOnly(i)) {
+                continue;
+            }
+            String[] parts = splitPath(i.path);
+            String menu = parts[0];
+            String sub = parts.length > 1 ? parts[parts.length - 1] : null;
+            if (!menu.equals(lastMenu)) {
+                if (!Command.DESKTOP_MENU_APP.equals(menu)) {
+                    list.add(new com.codename1.ui.Label(menu, lastMenu == null ? "MenuHeaderFirst" : "MenuHeader"));
+                }
+                lastMenu = menu;
+                lastSub = null;
+            }
+            if (sub != null && !sub.equals(lastSub)) {
+                list.add(new com.codename1.ui.Label(sub, "MenuSubheader"));
+            }
+            lastSub = sub;
+            boolean on = i.checked != null && i.checked.on();
+            com.codename1.ui.Button b = new com.codename1.ui.Button(i.title, on ? "MenuItemSelected" : "MenuItem");
+            if (on) {
+                b.setMaterialIcon(com.codename1.ui.FontImage.MATERIAL_CHECK, 3.4f);
+            }
+            b.addActionListener(e -> {
+                form.getToolbar().closeSideMenu();
+                i.action.run();
+            });
+            list.add(b);
+        }
+        form.getToolbar().addComponentToSideMenu(list);
+    }
+
+    // a path is its parts joined by "/", with a "/" inside a part written "//"
+    private static String[] splitPath(String path) {
+        List<String> out = new ArrayList<String>();
+        StringBuilder cur = new StringBuilder();
+        for (int k = 0; k < path.length(); k++) {
+            char c = path.charAt(k);
+            if (c == '/' && k + 1 < path.length() && path.charAt(k + 1) == '/') {
+                cur.append('/');
+                k++;
+            } else if (c == '/') {
+                out.add(cur.toString());
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        out.add(cur.toString());
+        return out.toArray(new String[out.size()]);
     }
 
     private static int toFramework(int m) {

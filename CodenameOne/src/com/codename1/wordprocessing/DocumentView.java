@@ -148,6 +148,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean paintLastOnLine = true;
     private LayoutPainter painter;
     private boolean chromeless;
+    /// Text reflowed to the view's width, on one continuous sheet: a phone's view.
+    private boolean reflow;
+    /// The width in pixels the reflowed layout was made for.
+    private int reflowWidth;
     private float fixedScale;
     private final EventDispatcher caretListeners = new EventDispatcher();
     private int gapPx;
@@ -261,8 +265,16 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// the layout of the model's document
     public DocumentLayout getLayout() {
+        if (reflow && getWidth() > 0 && getWidth() != reflowWidth) {
+            layout = null;
+        }
         if (layout == null) {
-            layout = new DocumentLayout(model.getDocument(), measurer);
+            if (reflow && getWidth() > 0) {
+                reflowWidth = getWidth();
+                layout = new DocumentLayout(model.getDocument(), measurer, reflowPage());
+            } else {
+                layout = new DocumentLayout(model.getDocument(), measurer);
+            }
         }
         return layout;
     }
@@ -347,6 +359,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// - `value`: between 0.25 and 6
     public void setZoom(float value) {
         zoom = Math.max(0.25f, Math.min(6, value));
+        if (reflow) {
+            // a bigger text size reflows to fewer words a line
+            relayout();
+        }
         setShouldCalcPreferredSize(true);
         repaint();
         viewportMoved();
@@ -528,6 +544,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return fixedScale;
         }
         float natural = Display.getInstance().convertToPixels(254f) / 720f;
+        if (reflow) {
+            // the sheet is already the view's width at this size
+            return Math.max(0.05f, natural * zoom);
+        }
         float s = natural;
         int w = getWidth();
         if (fitWidth && w > 0) {
@@ -537,6 +557,39 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         }
         return Math.max(0.05f, s * zoom);
+    }
+
+    /// Reflows the text to the view's width on one continuous sheet, the way a phone shows
+    /// a document, or lays it out on the document's own pages. Reflowing changes only what
+    /// is shown: the document keeps its page size, and prints and saves with it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to reflow
+    public void setReflow(boolean value) {
+        if (reflow != value) {
+            reflow = value;
+            reflowWidth = 0;
+            relayout();
+        }
+    }
+
+    /// True when the text is reflowed to the view's width.
+    ///
+    /// #### Returns
+    ///
+    /// true while reflowed
+    public boolean isReflow() {
+        return reflow;
+    }
+
+    // as wide as the view at the natural size, and a screen tall; the sheets meet edge to
+    // edge, so their small top and bottom margins read as the spacing between lines
+    private PageSpec reflowPage() {
+        float natural = Display.getInstance().convertToPixels(254f) / 720f;
+        float w = Math.max(144, getWidth() / (natural * zoom));
+        float h = Math.max(w, getHeight() / (natural * zoom));
+        return new PageSpec(w, h, 6, 14, 6, 14);
     }
 
     /// Shows the pages with nothing around them: no desk, no page edge and no white page,
@@ -574,7 +627,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private int gap() {
-        if (chromeless) {
+        if (chromeless || reflow) {
             return 0;
         }
         if (gapPx == 0) {
@@ -642,7 +695,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private int pageLeft(int page) {
-        if (chromeless) {
+        if (chromeless || reflow) {
             return 0;
         }
         return Math.max(gap(), (getContentWidth() - pageWidthPx(page)) / 2);
@@ -773,7 +826,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             if (top > clipY + clipH || top + ph < clipY) {
                 continue;
             }
-            if (!chromeless) {
+            if (reflow) {
+                g.setColor(0xffffff);
+                g.fillRect(left, top, pw, ph);
+            } else if (!chromeless) {
                 g.setColor(PAGE_EDGE);
                 g.fillRect(left + 1, top + 1, pw + 1, ph + 1);
                 g.setColor(0xffffff);
