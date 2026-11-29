@@ -123,7 +123,11 @@ jobs:
     needs: [golden-plan, build-port]
     permissions:
       contents: read
-    runs-on: xcode-27
+    # Stays on macos-15 (Xcode 16) while every other iOS job runs on xcode-27: under the
+    # Xcode 27 StoreKitTest session the StoreKit 1 path submits no receipt
+    # (SKPaymentQueue logs StoreKitServiceErr). The StoreKit 2 work, PR #6350, owns
+    # moving this job, per StoreKit version, once each leg passes there.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
