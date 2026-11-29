@@ -257,8 +257,13 @@ final class LiveSink implements Sink {
         switch (n.layout) {
             case BOX_X:
                 return n.centerCross ? BoxLayout.xCenter() : new BoxLayout(BoxLayout.X_AXIS);
-            case BORDER:
-                return new BorderLayout();
+            case BORDER: {
+                BorderLayout b = new BorderLayout();
+                if (n.centerAbsolute) {
+                    b.setCenterBehavior(BorderLayout.CENTER_BEHAVIOR_CENTER_ABSOLUTE);
+                }
+                return b;
+            }
             case GRID:
                 return new GridLayout((n.children.size() + columns - 1) / columns, columns);
             case LAYERED:

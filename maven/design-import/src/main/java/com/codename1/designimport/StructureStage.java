@@ -241,6 +241,7 @@ final class StructureStage {
                     DNode rowNode = union(r, c.id + "-row" + (synthetic++));
                     rowNode.children.addAll(r);
                     row(rowNode);
+                    centredTitle(rowNode, c);
                     rebuilt.add(rowNode);
                 }
             }
@@ -264,6 +265,44 @@ final class StructureStage {
         }
         synthetic++;
         return g;
+    }
+
+    /// A back button beside a title centred on the screen: the row is the title bar, so it
+    /// spans its parent evenly and the title takes the middle, centred at any width. Drawn as a
+    /// row from the button to the title's end, the title would sit at the row's right edge and
+    /// be cut off as soon as the screen narrowed.
+    static void centredTitle(DNode row, DNode parent) {
+        List<DNode> ch = row.children;
+        if (ch.size() < 2 || ch.size() > 3) {
+            return;
+        }
+        double mid = parent.x + parent.w / 2;
+        int title = -1;
+        for (int i = 0; i < ch.size(); i++) {
+            DNode d = ch.get(i);
+            if (d.text != null && d.children.isEmpty() && Math.abs(d.x + d.w / 2 - mid) <= 3) {
+                title = i;
+            }
+        }
+        if (title <= 0 || title < ch.size() - 2) {
+            return;
+        }
+        double inset = row.x - parent.x;
+        if (inset < 0 || inset > parent.w * 0.25) {
+            return;
+        }
+        double right = parent.right() - inset;
+        if (right < row.right()) {
+            return;
+        }
+        row.w = right - row.x;
+        row.layout = DNode.Layout.BORDER;
+        row.centerAbsolute = true;
+        row.align = DNode.Align.FILL;
+        for (int i = 0; i < ch.size(); i++) {
+            ch.get(i).slot = i < title ? "WEST" : i == title ? "CENTER" : "EAST";
+        }
+        ch.get(title).textAlign = 0;
     }
 
     static DNode union(List<DNode> r, String id) {

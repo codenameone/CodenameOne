@@ -38,6 +38,7 @@ import java.util.zip.ZipOutputStream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -290,6 +291,34 @@ class ArtFormatsTest {
         assertEquals(0x0000ff, rgb(r, 5, 5));
         assertEquals(0x00ff00, rgb(r, 25, 15));
         assertNotNull(find(d.getRoot(), "Rect"));
+    }
+
+    private static String figmaGroupDoc(int childX, int childY) {
+        // A frame at (0,0) holding a group at (20,30) holding a 10x10 green square whose
+        // absolute box is (20,30). childX/childY is the square's relativeTransform offset.
+        return "{\"name\":\"F\",\"document\":{\"type\":\"DOCUMENT\",\"children\":[{\"type\":\"CANVAS\","
+                + "\"name\":\"Page\",\"children\":[{\"type\":\"FRAME\",\"name\":\"Frame\",\"absoluteBoundingBox\":"
+                + "{\"x\":0,\"y\":0,\"width\":60,\"height\":60},\"size\":{\"x\":60,\"y\":60},"
+                + "\"relativeTransform\":[[1,0,0],[0,1,0]],\"children\":[{\"type\":\"GROUP\",\"name\":\"G\","
+                + "\"absoluteBoundingBox\":{\"x\":20,\"y\":30,\"width\":10,\"height\":10},"
+                + "\"relativeTransform\":[[1,0,20],[0,1,30]],\"children\":[{\"type\":\"RECTANGLE\",\"name\":\"Sq\","
+                + "\"absoluteBoundingBox\":{\"x\":20,\"y\":30,\"width\":10,\"height\":10},"
+                + "\"size\":{\"x\":10,\"y\":10},\"relativeTransform\":[[1,0," + childX + "],[0,1," + childY + "]],"
+                + "\"fills\":[{\"type\":\"SOLID\",\"color\":{\"r\":0,\"g\":1,\"b\":0,\"a\":1}}],"
+                + "\"fillGeometry\":[{\"path\":\"M0 0L10 0L10 10L0 10Z\",\"windingRule\":\"NONZERO\"}]}]}]}]}]}}";
+    }
+
+    @Test
+    void figmaGroupChildrenLandWhereTheirBoxesSay() throws IOException {
+        // Files place a group's children in the group's space (0,0) or in its parent's (20,30);
+        // either way the square is drawn at its absolute box.
+        int[][] offsets = {{0, 0}, {20, 30}};
+        for (int[] o : offsets) {
+            ArtDocument d = FigmaReader.read(utf8(figmaGroupDoc(o[0], o[1])), new HashMap<String, byte[]>());
+            Raster r = ArtRenderer.render(d, 1);
+            assertEquals(0x00ff00, rgb(r, 25, 35), "offset " + o[0] + "," + o[1]);
+            assertNotEquals(0x00ff00, rgb(r, 5, 5), "offset " + o[0] + "," + o[1]);
+        }
     }
 
     @Test

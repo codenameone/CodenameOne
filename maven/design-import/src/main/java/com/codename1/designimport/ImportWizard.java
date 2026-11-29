@@ -404,8 +404,11 @@ public final class ImportWizard {
         figmaToken.remove();
         Container tok = BorderLayout.center(figmaToken);
         tok.add(BorderLayout.NORTH, new Label("Figma personal access token (for a Figma link)", "WorkbenchFieldLabel"));
-        tok.add(BorderLayout.SOUTH, new SpanLabel("Figma > Settings > Security > Personal access tokens."
-                + " Used only to read the file, never saved.", "WorkbenchHint"));
+        tok.add(BorderLayout.SOUTH, new SpanLabel("To get a token: in Figma, open the account menu (your name,"
+                + " top left) > Settings > Security. Under Personal access tokens choose Generate new token, give"
+                + " it read access to File content, and copy it here; Figma shows it only once. To get the link:"
+                + " open the file and choose Share > Copy link. The token is used only to read the file and is"
+                + " never saved.", "WorkbenchHint"));
         c.add(tok);
         status.setText(config.project == null ? "" : "The forms will be written into " + config.project);
         return c;

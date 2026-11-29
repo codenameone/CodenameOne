@@ -88,6 +88,9 @@ public final class DNode {
     public String slot;
     /// For a horizontal box: children centred vertically.
     public boolean centerCross;
+    /// For a BorderLayout: the CENTER child is centred on the whole container, as a title bar
+    /// centres its title whatever sits beside it.
+    public boolean centerAbsolute;
 
     public String text;
     public Integer background;

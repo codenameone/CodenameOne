@@ -94,7 +94,7 @@ final class JavaEmitter {
                     layout = n.centerCross ? "BoxLayout.xCenter()" : "new BoxLayout(BoxLayout.X_AXIS)";
                     break;
                 case BORDER:
-                    layout = "new BorderLayout()";
+                    layout = n.centerAbsolute ? "BorderLayout.absolute()" : "new BorderLayout()";
                     break;
                 case GRID: {
                     double cell = (n.w - n.padding[1] - n.padding[3]) / Math.max(1, n.columns);
