@@ -96,6 +96,20 @@ public final class Appearance {
         }
     }
 
+    /// Whether the app is showing dark now: dark mode, or the system's mode while it is dark.
+    ///
+    /// #### Returns
+    ///
+    /// true when dark
+    public static boolean isDark() {
+        int mode = getMode();
+        if (mode == SYSTEM) {
+            Boolean d = CN.isDarkMode();
+            return d != null && d.booleanValue();
+        }
+        return mode == DARK;
+    }
+
     /// Applies the stored mode to the display.
     public static void apply() {
         int mode = getMode();

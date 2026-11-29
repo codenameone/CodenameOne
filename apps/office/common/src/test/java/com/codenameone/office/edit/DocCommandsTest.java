@@ -62,6 +62,7 @@ public class DocCommandsTest {
             ToolStrips s = new ToolStrips(editor);
             built = s.build(() -> editor.undo(), () -> editor.redo(), k -> inserted.add(k.name()));
             set = s.getCommands();
+            com.codenameone.office.commands.HostCommands.register(set, PartKind.DOCUMENT, new RecordingHost(inserted));
             view = editor.getView();
             Paragraph first = (Paragraph) view.getModel().getBlock(0);
             view.setCaret(new TextPosition(first.id, 0));
@@ -117,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 336;
+    static final int TODO_CEILING = 329;
 
     @AfterEach
     public void reset() {

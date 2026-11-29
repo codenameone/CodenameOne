@@ -60,6 +60,28 @@ public class EditorToolsTest {
         assertTrue(tool(l, "office_open_file").invoke("{}").contains("\"kind\":\"sheet\""));
     }
 
+    /// The menus, the command search and an agent run the same registered commands: the
+    /// host's file commands are among them, reached by id.
+    @Test
+    public void anAgentRunsTheRegisteredCommandsByTheirIds() throws Exception {
+        EditorTools.Current c = new EditorTools.Current();
+        PartEditor e = PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        c.set(e, "Budget");
+        com.codenameone.office.commands.CommandSet set = new com.codenameone.office.commands.CommandSet();
+        java.util.List<String> log = new java.util.ArrayList<String>();
+        com.codenameone.office.commands.HostCommands.register(set, PartKind.SHEET, new RecordingHost(log));
+        List<Tool> l = EditorTools.create(c);
+        assertTrue(tool(l, "office_list_commands").invoke("{}").contains("No file"), "nothing registered yet");
+        c.setCommands(set);
+        String listed = tool(l, "office_list_commands").invoke("{}");
+        assertTrue(listed.contains("file.exportXlsx\tDownload as Excel workbook\tenabled"), listed);
+        assertEquals("Done.", tool(l, "office_run_command").invoke("{\"id\":\"file.save\"}"));
+        assertEquals("Done.", tool(l, "office_run_command").invoke("{\"id\":\"file.exportCsv\"}"));
+        assertEquals("Done.", tool(l, "office_run_command").invoke("{\"id\":\"file.new\",\"value\":\"presentation\"}"));
+        assertEquals("[save, export csv, new DECK]", log.toString());
+        assertTrue(tool(l, "office_run_command").invoke("{\"id\":\"file.nope\"}").startsWith("No command"));
+    }
+
     @Test
     public void documentAppendAddsParagraphs() throws Exception {
         EditorTools.Current c = new EditorTools.Current();

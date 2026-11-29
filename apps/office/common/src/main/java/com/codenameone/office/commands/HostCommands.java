@@ -1,0 +1,119 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.commands;
+
+import com.codename1.ui.FontImage;
+import com.codenameone.office.edit.Imports;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.ui.Appearance;
+
+/// Registers what the application, not the editor, does with an open file -- new, open, save,
+/// export, share, close, the dark page -- into the editor's [CommandSet], so the menus, the
+/// command search and the MCP tools all run the one command instead of each wiring its own.
+public final class HostCommands {
+    /// What the application does for the commands; the editor knows none of it.
+    public interface Host {
+        /// Creates a new file.
+        ///
+        /// #### Parameters
+        ///
+        /// - `kind`: what to create
+        void newFile(PartKind kind);
+
+        /// Asks for a file and opens it.
+        void open();
+
+        /// Saves the open file.
+        void save();
+
+        /// Writes the open file in another format.
+        ///
+        /// #### Parameters
+        ///
+        /// - `ext`: the extension, one of [Imports#exportFormats(PartKind)]
+        void export(String ext);
+
+        /// Shares the open file.
+        void share();
+
+        /// Closes the open file.
+        void close();
+    }
+
+    private HostCommands() {
+    }
+
+    /// The command id that exports in `ext`, such as `file.exportPdf`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ext`: the extension
+    ///
+    /// #### Returns
+    ///
+    /// the id
+    public static String exportId(String ext) {
+        return "file.export" + Character.toUpperCase(ext.charAt(0)) + ext.substring(1);
+    }
+
+    /// Adds the host commands to `set`, hidden from the command bar: they are in the menus,
+    /// the command search and the MCP tools.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    ///
+    /// - `kind`: the kind of the open file, which decides the export formats
+    ///
+    /// - `host`: what runs them
+    public static void register(CommandSet set, PartKind kind, final Host host) {
+        set.add(new OfficeCommand("file.new", "File", "File", "New " + kind.getLabel(),
+                FontImage.MATERIAL_NOTE_ADD, a -> host.newFile(kind)).hide()
+                .arg("document, spreadsheet, presentation or drawing", v -> {
+                    for (PartKind k : PartKind.values()) {
+                        if (k.getLabel().equalsIgnoreCase(v.trim()) || k.name().equalsIgnoreCase(v.trim())) {
+                            host.newFile(k);
+                            return null;
+                        }
+                    }
+                    return "Unknown kind: " + v;
+                }).keywords("create blank"));
+        set.add(new OfficeCommand("file.open", "File", "File", "Open", FontImage.MATERIAL_FOLDER_OPEN,
+                a -> host.open()).hide());
+        set.add(new OfficeCommand("file.save", "File", "File", "Save", FontImage.MATERIAL_SAVE,
+                a -> host.save()).hide());
+        for (String[] fmt : Imports.exportFormats(kind)) {
+            final String ext = fmt[1];
+            set.add(new OfficeCommand(exportId(ext), "File", "Export", "Download as " + fmt[0],
+                    FontImage.MATERIAL_DOWNLOAD, a -> host.export(ext)).hide().keywords("export save as " + ext));
+        }
+        set.add(new OfficeCommand("file.share", "File", "File", "Share", FontImage.MATERIAL_IOS_SHARE,
+                a -> host.share()).hide());
+        set.add(new OfficeCommand("file.close", "File", "File", "Close", FontImage.MATERIAL_CLOSE,
+                a -> host.close()).hide());
+        set.add(new OfficeCommand("view.darkMode", "View", "Appearance", "Dark mode", FontImage.MATERIAL_DARK_MODE,
+                a -> {
+                    Appearance.setMode(Appearance.isDark() ? Appearance.LIGHT : Appearance.DARK);
+                }).on(Appearance::isDark).hide().keywords("theme night light"));
+    }
+}

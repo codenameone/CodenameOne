@@ -211,6 +211,39 @@ public final class AppMenus {
     /// #### Returns
     ///
     /// this
+    /// Adds the registered command `id` from `set` as an entry under its own label; a
+    /// command that is not registered adds nothing, so a menu can name commands only some
+    /// editors have.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    ///
+    /// - `id`: the command's id
+    ///
+    /// - `key`: the shortcut key, 0 for none
+    ///
+    /// - `modifiers`: [#CMD], [#SHIFT] and [#ALT] combined
+    ///
+    /// #### Returns
+    ///
+    /// this, to add the next entry
+    public AppMenus command(final com.codenameone.office.commands.CommandSet set, final String id, char key,
+            int modifiers) {
+        final com.codenameone.office.commands.OfficeCommand c = set.get(id);
+        if (c == null) {
+            return this;
+        }
+        if (c.isToggle()) {
+            items.add(new Item(menuPath(), c.getLabel(), key, modifiers, () -> set.run(id, null), null,
+                    c::isOn, null, false));
+        } else {
+            items.add(new Item(menuPath(), c.getLabel(), key, modifiers, () -> set.run(id, null), null, null,
+                    null, false));
+        }
+        return this;
+    }
+
     public AppMenus separator() {
         items.add(new Item(menuPath(), "", (char) 0, 0, null, null, null, null, true));
         return this;

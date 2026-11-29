@@ -49,8 +49,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 @CodenameOneTest
 public class PartParityTest {
     /// The most `todo` rows each catalog may hold; lower them as rows are implemented.
-    static final int SHEET_TODO_CEILING = 87;
-    static final int DECK_TODO_CEILING = 69;
+    static final int SHEET_TODO_CEILING = 80;
+    static final int DECK_TODO_CEILING = 62;
 
     @Test
     public void theSheetCatalogIsAccountedFor() throws Throwable {
@@ -68,6 +68,7 @@ public class PartParityTest {
         s.build(() -> { }, () -> { }, k -> { });
         CommandSet set = s.getCommands();
         assertNotNull(set, kind + " has commands");
+        com.codenameone.office.commands.HostCommands.register(set, kind, new RecordingHost(new ArrayList<String>()));
         Map<String, String> table = read(catalog);
         List<String> wrong = new ArrayList<String>();
         int todo = 0;

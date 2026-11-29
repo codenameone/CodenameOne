@@ -24,6 +24,13 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- The tool holder runs the open file's live commands; a copy would run commands
+       of a set the editor no longer updates. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.EditorTools$Current"/>
+    <Method name="setCommands"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- Live editing drives the editor's own form and fills in the caller's session
        holder; the caller's objects, not copies, are what it is given them for. -->
   <Match>

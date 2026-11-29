@@ -34,6 +34,8 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.wordprocessing.DocumentView;
 import com.codenameone.office.edit.DocFormat;
 import com.codenameone.office.edit.Embeds;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.HostCommands;
 import com.codenameone.office.edit.Imports;
 import com.codenameone.office.edit.ToolStrips;
 import com.codenameone.office.edit.PartEditor;
@@ -332,16 +334,19 @@ public class OfficeApp extends Lifecycle {
                 .item("Open...", 'o', AppMenus.CMD, this::openFile)
                 .separator();
         if (doc != null) {
-            m.item("Save", 's', AppMenus.CMD, doc::save)
+            // the registered host commands, so the menu, the command search and the MCP
+            // tools run one and the same thing
+            CommandSet set = doc.commands;
+            m.command(set, "file.save", 's', AppMenus.CMD)
                     .submenu("Download as");
             for (final String[] fmt : Imports.exportFormats(doc.editor.getKind())) {
-                m.item(fmt[0] + " (." + fmt[1] + ")", () -> doc.export(fmt[1]));
+                m.command(set, HostCommands.exportId(fmt[1]), (char) 0, 0);
             }
             m.end()
                     .separator()
-                    .item("Share...", doc::share)
+                    .command(set, "file.share", (char) 0, 0)
                     .separator()
-                    .item("Close", 'w', AppMenus.CMD, doc::close);
+                    .command(set, "file.close", 'w', AppMenus.CMD);
         } else {
             m.item("Connect to Server...", this::connectToServer);
         }
@@ -392,6 +397,8 @@ public class OfficeApp extends Lifecycle {
         final CollabSession[] session = new CollabSession[1];
         final Form form;
         EditorShell shell;
+        // the editor's commands with the host's (file, appearance) registered among them
+        CommandSet commands = new CommandSet();
         LiveEditing live;
         RelayTransport relay;
         boolean saved;
@@ -549,6 +556,41 @@ public class OfficeApp extends Lifecycle {
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
+        if (strips.getCommands() != null) {
+            doc.commands = strips.getCommands();
+        }
+        HostCommands.register(doc.commands, editor.getKind(), new HostCommands.Host() {
+            @Override
+            public void newFile(PartKind kind) {
+                OfficeApp.this.newFile(kind);
+            }
+
+            @Override
+            public void open() {
+                openFile();
+            }
+
+            @Override
+            public void save() {
+                doc.save();
+            }
+
+            @Override
+            public void export(String ext) {
+                doc.export(ext);
+            }
+
+            @Override
+            public void share() {
+                doc.share();
+            }
+
+            @Override
+            public void close() {
+                doc.close();
+            }
+        });
+        current.setCommands(doc.commands);
         doc.shell = new EditorShell(f, editor.getKind(), file.getTitle(), editor.getComponent(), strip,
                 new EditorShell.Host() {
                     @Override
@@ -679,7 +721,7 @@ public class OfficeApp extends Lifecycle {
         }
         m.menu("Tools");
         if (strips.getCommands() != null) {
-            final com.codenameone.office.commands.CommandSet cmds = strips.getCommands();
+            final CommandSet cmds = strips.getCommands();
             m.item("Search Commands...", '/', AppMenus.CMD,
                     () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
         }

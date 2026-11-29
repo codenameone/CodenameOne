@@ -1,13 +1,13 @@
 # The sheet editor's command catalog: id, then yes, todo or n/a: why.
-file.new	todo
-file.open	todo
-file.save	todo
-file.exportXlsx	todo
-file.exportOds	todo
-file.exportCsv	todo
+file.new	yes
+file.open	yes
+file.save	yes
+file.exportXlsx	yes
+file.exportOds	yes
+file.exportCsv	yes
 file.exportPdf	todo
 file.print	todo
-file.share	todo
+file.share	yes
 edit.undo	yes
 edit.redo	yes
 edit.cut	todo
@@ -110,3 +110,5 @@ cell.format.2	yes
 cell.format.3	yes
 cell.format.4	yes
 cell.format.5	yes
+file.close	yes
+view.darkMode	yes

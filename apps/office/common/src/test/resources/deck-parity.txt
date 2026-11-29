@@ -1,13 +1,13 @@
 # The deck editor's command catalog: id, then yes, todo or n/a: why.
-file.new	todo
-file.open	todo
-file.save	todo
-file.exportPptx	todo
-file.exportOdp	todo
-file.exportPdf	todo
+file.new	yes
+file.open	yes
+file.save	yes
+file.exportPptx	yes
+file.exportOdp	yes
+file.exportPdf	yes
 file.exportImages	todo
 file.print	todo
-file.share	todo
+file.share	yes
 edit.undo	yes
 edit.redo	yes
 edit.cut	todo
@@ -83,3 +83,5 @@ view.zoomIn	todo
 view.zoomOut	todo
 view.notes	todo
 view.sorter	todo
+file.close	yes
+view.darkMode	yes

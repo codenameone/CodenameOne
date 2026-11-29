@@ -51,6 +51,16 @@ public final class EditorTools {
     public static final class Current {
         private PartEditor editor;
         private String title;
+        private com.codenameone.office.commands.CommandSet commands;
+
+        /// Sets the commands of the open file: the editor's and the host's.
+        ///
+        /// #### Parameters
+        ///
+        /// - `set`: the commands, or null when nothing is open
+        public void setCommands(com.codenameone.office.commands.CommandSet set) {
+            commands = set;
+        }
 
         /// Points the tools at an editor.
         ///
@@ -91,6 +101,46 @@ public final class EditorTools {
                             return "{\"open\":false}";
                         }
                         return "{\"open\":true,\"title\":\"" + esc(current.title) + "\",\"kind\":\"" + e.getKind().getId() + "\"}";
+                    }
+                })));
+        // every command of the open file, the host's included, so an agent can do anything a
+        // person can from the menus or the command search, by the same ids
+        t.add(new Tool("office_list_commands", "Lists the commands of the open file: id, label, whether it "
+                + "is enabled and, for a command that takes a value, what value.",
+                "{\"type\":\"object\",\"properties\":{}}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) {
+                        com.codenameone.office.commands.CommandSet set = current.commands;
+                        if (set == null) {
+                            return "No file is open.";
+                        }
+                        StringBuilder sb = new StringBuilder();
+                        for (com.codenameone.office.commands.OfficeCommand c : set.all()) {
+                            sb.append(c.getId()).append('\t').append(c.getLabel())
+                                    .append('\t').append(c.isEnabled() ? "enabled" : "disabled");
+                            if (c.getArgHint() != null) {
+                                sb.append('\t').append(c.getArgHint());
+                            }
+                            sb.append('\n');
+                        }
+                        return sb.toString();
+                    }
+                })));
+        t.add(new Tool("office_run_command", "Runs a command of the open file by its id, from "
+                + "office_list_commands, with an optional value.",
+                "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},"
+                + "\"value\":{\"type\":\"string\"}},\"required\":[\"id\"]}",
+                onEdt(new ToolHandler() {
+                    @Override
+                    public String invoke(String args) throws IOException {
+                        com.codenameone.office.commands.CommandSet set = current.commands;
+                        String id = arg(args, "id");
+                        if (set == null || id == null || id.length() == 0) {
+                            return "No file is open, or no id was given.";
+                        }
+                        String out = set.run(id, arg(args, "value"));
+                        return out == null ? "Done." : out;
                     }
                 })));
         t.add(new Tool("document_read", "Returns the open document as Markdown.", "{\"type\":\"object\",\"properties\":{}}",

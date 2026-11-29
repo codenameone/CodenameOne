@@ -1,18 +1,18 @@
 # The reference word processor's command catalog: id, then yes, todo or n/a: why.
-file.new	todo
-file.open	todo
-file.save	todo
+file.new	yes
+file.open	yes
+file.save	yes
 file.saveAs	todo
 file.print	todo
 file.printMarkup	todo
-file.close	todo
+file.close	yes
 file.info	todo
 file.properties	todo
-file.exportPdf	todo
+file.exportPdf	yes
 file.exportPng	todo
 file.options	todo
 view.numeral	todo
-file.share	todo
+file.share	yes
 file.protect	todo
 file.inspect	todo
 file.accessibility	todo
@@ -304,7 +304,7 @@ view.multiplePages	todo
 view.pageWidth	yes
 view.zoomIn	yes
 view.zoomOut	yes
-view.darkMode	todo
+view.darkMode	yes
 view.newWindow	todo
 view.split	todo
 tools.macros	todo
