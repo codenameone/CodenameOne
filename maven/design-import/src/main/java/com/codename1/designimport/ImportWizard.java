@@ -112,7 +112,7 @@ public final class ImportWizard {
     private final Label status = new Label("", "WorkbenchStatus");
     private final Button back = new Button("Back", "WorkbenchButton");
     private final Button next = new Button("Next", "WorkbenchPrimary");
-    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 50, TextField.ANY);
+    private final TextField path = new TextField("", "A design file (.sketch, .psd, .svg, .html) or a Figma link", 50, TextField.ANY);
     private final TextField className = new TextField("", "Class name", 24, TextField.ANY);
     private final TextField packageName = new TextField("", "Package", 24, TextField.ANY);
     /// Where the forms go: the module that holds src/main/java. The package names the folder

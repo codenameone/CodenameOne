@@ -60,7 +60,7 @@ public final class Workbench {
     private final Form form;
     private final Container root = new Container(new BorderLayout(), "Workbench");
     private Container top;
-    private final TextField path = new TextField("", "Design file (.fig, .sketch, .psd, .svg, .html)", 40, TextField.ANY);
+    private final TextField path = new TextField("", "A design file (.sketch, .psd, .svg, .html) or a Figma link", 40, TextField.ANY);
     private Label status = new Label("Open a design to start.", "WorkbenchStatus");
     private Container bottom;
     private final Map<String, Button> layerRows = new java.util.HashMap<String, Button>();
