@@ -1662,7 +1662,12 @@ public class ByteCodeTranslator {
                 // the same via LLVM_LTO=YES_THIN on its optimized configurations.
                 // -flto=thin is CLANG syntax; gcc (Alpine/musl default) rejects it.
                 // Plain gcc -flto is deliberately NOT substituted -- untested here.
-                writer.append("if(CMAKE_C_COMPILER_ID MATCHES \"Clang\")\n");
+                // CN1_THIN_LTO=OFF is for a build that tests behaviour, not speed:
+                // the link holds every object's bitcode, and a binary that carries a
+                // whole test suite (the Python conformance run) needed more than the
+                // 16 GB of a CI runner to link this way.
+                writer.append("option(CN1_THIN_LTO \"ThinLTO for the Release executable\" ON)\n");
+                writer.append("if(CMAKE_C_COMPILER_ID MATCHES \"Clang\" AND CN1_THIN_LTO)\n");
                 writer.append("    target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-flto=thin>)\n");
                 writer.append("    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-flto=thin>)\n");
                 // The ThinLTO backend is where cross-translation-unit inlining happens,

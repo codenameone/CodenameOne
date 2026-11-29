@@ -96,7 +96,11 @@ cp "$REPO"/Ports/LinuxPort/nativeSources/* "$W/natives/"
 # PY_OPT lowers the level for a build that tests behaviour, not speed: the
 # conformance binary holds every program and takes minutes at -O3.
 PY_OPT="${PY_OPT:--O3}"
-cmake -S "$W/out/dist" -B "$W/out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+# Such a build links without ThinLTO too: the conformance binary's link held
+# every program's bitcode and was killed at the 16 GB of a CI runner.
+LTO=ON
+[ "$PY_OPT" = "-O3" ] || LTO=OFF
+cmake -S "$W/out/dist" -B "$W/out/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCN1_THIN_LTO=$LTO \
     -DCMAKE_C_COMPILER="$CC" -DCMAKE_C_FLAGS_RELEASE="$PY_OPT -DNDEBUG" > "$W/cc.log" 2>&1 \
     && cmake --build "$W/out/build" >> "$W/cc.log" 2>&1 || { tail -40 "$W/cc.log"; exit 1; }
 cp "$W/out/build/PyBench" "$W/$K"
