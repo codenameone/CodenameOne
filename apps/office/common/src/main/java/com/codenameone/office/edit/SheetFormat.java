@@ -182,27 +182,47 @@ public final class SheetFormat {
         return rows;
     }
 
-    private boolean all(Has has) {
+    /// The columns a change reaches. The grid selects whole rows: with one row selected the
+    /// change is the lead cell's, with several (a drag, or select all) the person picked rows,
+    /// and every column in use is formatted, as a spreadsheet's select-all-then-bold does.
+    private int[] columns() {
         int c = grid.getSelectedColumn();
+        int n = sheet.getUsedColumnCount();
+        if (rows().length < 2 || n < 2) {
+            return new int[] {c};
+        }
+        int[] out = new int[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = i;
+        }
+        return out;
+    }
+
+    private boolean all(Has has) {
+        int[] cols = columns();
         for (int r : rows()) {
-            if (r >= 0 && !has.in(sheet.getCellStyle(r, c))) {
-                return false;
+            for (int c : cols) {
+                if (r >= 0 && c >= 0 && !has.in(sheet.getCellStyle(r, c))) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    /// Applies `change` to the selected cells of the lead's column, as one step to undo.
+    /// Applies `change` to the selected cells (see `columns`), as one step to undo.
     void change(Change change) {
-        int c = grid.getSelectedColumn();
-        if (c < 0 || grid.getSelectedRow() < 0) {
+        if (grid.getSelectedColumn() < 0 || grid.getSelectedRow() < 0) {
             return;
         }
+        int[] cols = columns();
         sheet.getWorkbook().getHistory().beginGroup();
         try {
             for (int r : rows()) {
-                if (r >= 0) {
-                    sheet.setCellStyle(r, c, change.apply(sheet.getCellStyle(r, c)));
+                for (int c : cols) {
+                    if (r >= 0 && c >= 0) {
+                        sheet.setCellStyle(r, c, change.apply(sheet.getCellStyle(r, c)));
+                    }
                 }
             }
         } finally {

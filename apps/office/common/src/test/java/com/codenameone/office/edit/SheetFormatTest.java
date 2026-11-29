@@ -87,6 +87,7 @@ public class SheetFormatTest {
         assertNull(set.run("cell.wrap", null));
         assertTrue(sheet.getCellStyle(1, 0).isWrap());
 
+        sheet.setCellValue(3, 2, "wide");
         grid.setSelectionMode(DataGrid.SelectionMode.MULTIPLE_ROWS);
         grid.selectRows(2, 4, false);
         assertEquals(3, grid.getSelectedRowCount());
@@ -94,10 +95,12 @@ public class SheetFormatTest {
         for (int r = 2; r <= 4; r++) {
             assertTrue(sheet.getCellStyle(r, 0).isItalic(), "row " + r);
         }
+        assertTrue(sheet.getCellStyle(2, 2).isItalic(), "selected rows are formatted across every column in use");
         assertFalse(sheet.getCellStyle(1, 0).isItalic(), "a row outside the selection is left alone");
         assertNull(set.run("edit.undo", null));
         for (int r = 2; r <= 4; r++) {
             assertFalse(sheet.getCellStyle(r, 0).isItalic(), "one undo takes back every cell, row " + r);
+            assertFalse(sheet.getCellStyle(r, 2).isItalic(), "row " + r + ", column C");
         }
         assertTrue(sheet.getCellStyle(1, 0).isWrap(), "and only that step");
     }

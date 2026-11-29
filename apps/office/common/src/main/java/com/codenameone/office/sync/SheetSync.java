@@ -102,25 +102,45 @@ public final class SheetSync implements PartSync {
         return doc.getReplica() + "." + nextId;
     }
 
-    /// Extends the list to `size` rows (or columns) as the sheet sees them. A padded row is
-    /// named by its place among the padded rows, `#0`, `#1`, ..., continuing from the highest
-    /// one still in the list, and not by this replica: two people who both type below the
-    /// last row while apart then add the same rows, which `view` counts once. With an id of
-    /// each replica's own, each added rows the other did not have, and a value typed on one
-    /// landed on a row missing from the other.
+    /// The highest padded number each replica has handed out, one key per replica and axis
+    /// (`rows.<replica>`), so no two replicas ever write one key.
+    private SharedMap padded(Sheet s) {
+        return doc.getMap(prefix + s.getName() + "/padded");
+    }
+
+    /// Extends the rows (or columns) to `size` as the sheet sees them. A padded row is named
+    /// by its place among the padded rows, `#0`, `#1`, ..., and not by this replica: two
+    /// people who both type below the last row while apart then add the same rows, which
+    /// `view` counts once. With an id of each replica's own, each added rows the other did
+    /// not have, and a value typed on one landed on a row missing from the other.
     ///
-    /// A deleted row's cells are forgotten with it (`forget`), so a number freed by deleting
-    /// the last padded row can be handed out again without bringing its old contents back.
-    private void pad(SharedList ids, int size) {
+    /// A number is never handed out twice, even after its row is deleted: an edit made on the
+    /// deleted row by a replica that had not heard of the delete can still arrive, keyed to
+    /// that id, and would come back on the new row on one replica only. So numbering continues
+    /// past the highest number any replica has recorded in `padded`, not merely past the ones
+    /// still in the list.
+    private void pad(Sheet s, boolean rowsAxis, int size) {
+        SharedList ids = rowsAxis ? rows(s) : cols(s);
         List<String> v = view(ids);
+        if (v.size() >= size) {
+            return;
+        }
+        String axis = rowsAxis ? "rows." : "cols.";
+        SharedMap marks = padded(s);
         int next = 0;
         for (String id : v) {
             next = Math.max(next, padNumber(id) + 1);
+        }
+        for (String key : marks.keys()) {
+            if (key.startsWith(axis)) {
+                next = Math.max(next, padNumber("#" + marks.get(key)) + 1);
+            }
         }
         for (int have = v.size(); have < size; have++) {
             ids.add("#" + next);
             next++;
         }
+        marks.put(axis + doc.getReplica(), String.valueOf(next - 1));
     }
 
     /// The number of a padded id, or -1 for any other id.
@@ -216,8 +236,8 @@ public final class SheetSync implements PartSync {
                 // the cells there are, not the empty page the grid shows
                 int rowCount = s.getUsedRowCount();
                 int colCount = s.getUsedColumnCount();
-                pad(rows(s), rowCount);
-                pad(cols(s), colCount);
+                pad(s, true, rowCount);
+                pad(s, false, colCount);
                 List<String> rs = view(rows(s));
                 List<String> cs = view(cols(s));
                 for (int r = 0; r < rowCount; r++) {
@@ -460,8 +480,8 @@ public final class SheetSync implements PartSync {
                 SharedList cs = cols(sheet);
                 doc.beginGroup();
                 try {
-                    pad(rs, row + 1);
-                    pad(cs, column + 1);
+                    pad(sheet, true, row + 1);
+                    pad(sheet, false, column + 1);
                     String key = view(rs).get(row) + ":" + view(cs).get(column);
                     putChanged(cells(sheet), key, encode(sheet, row, column));
                     putChanged(styles(sheet), key, encodeStyle(sheet.getCellStyle(row, column)));
@@ -482,7 +502,7 @@ public final class SheetSync implements PartSync {
             try {
                 SharedList ids = rowsChanged ? rows(sheet) : cols(sheet);
                 if (delta > 0) {
-                    pad(ids, at);
+                    pad(sheet, rowsChanged, at);
                     int raw = rawIndex(ids, at);
                     for (int i = 0; i < delta; i++) {
                         ids.insert(raw + i, newId());
@@ -598,7 +618,9 @@ public final class SheetSync implements PartSync {
             }
             applying = true;
             try {
-                if (map.getName().endsWith("/styles")) {
+                if (map.getName().endsWith("/padded")) {
+                    return;
+                } else if (map.getName().endsWith("/styles")) {
                     applyStyle(s, key, newValue);
                 } else {
                     applyCell(s, key, newValue);

@@ -236,7 +236,7 @@ public final class ToolStrips {
                         labels[i] = NUMBER_FORMATS[i][0];
                         actions[i] = () -> format(grid, code);
                     }
-                    Shell.popup(grid, labels, -1, actions);
+                    Ask.choose(grid, "Number format", labels, -1, actions);
                 }).enabledWhen(cell, noCell));
         for (int i = 0; i < NUMBER_FORMATS.length; i++) {
             final String code = NUMBER_FORMATS[i][1];

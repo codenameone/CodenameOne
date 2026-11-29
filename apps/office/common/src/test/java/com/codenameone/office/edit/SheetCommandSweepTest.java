@@ -1,0 +1,195 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.model.PartKind;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// Runs every spreadsheet command against a sheet with a selected, filled cell, and fails on
+/// one that throws, or that changes nothing and says nothing. Registration alone
+/// (PartParityTest) says a command exists, not that it works.
+@CodenameOneTest
+public class SheetCommandSweepTest {
+    /// The clipboard commands (on the JavaSE port the clipboard is the machine's own, which a
+    /// test must not overwrite), the file choosers, and the windows that wait for a person.
+    private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
+            "edit.cut", "edit.copy", "edit.paste", "edit.pasteText", "edit.pasteMerge", "edit.pasteFormat",
+            "tools.search"));
+
+    private final List<String> told = new ArrayList<String>();
+
+    /// The parts the insert commands handed to the shell, which embeds them.
+    private static final List<Object> INSERTED = new ArrayList<Object>();
+
+    @AfterEach
+    public void reset() {
+        Ask.setAnswers(null);
+    }
+
+    private static final class Fixture {
+        PartEditors.SheetEditor ed;
+        CommandSet set;
+        Sheet sheet;
+        DataGrid grid;
+    }
+
+    private static Fixture fixture(Form f) throws Exception {
+        Fixture x = new Fixture();
+        x.ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(x.ed);
+        s.build(x.ed::undo, x.ed::redo, INSERTED::add);
+        x.set = s.getCommands();
+        x.sheet = x.ed.getWorkbook().getSheet(0);
+        x.grid = x.ed.getGrid();
+        f.removeAll();
+        f.add(BorderLayout.CENTER, x.ed.getComponent());
+        f.revalidate();
+        x.sheet.setCellValue(0, 0, "Item");
+        x.sheet.setCellValue(0, 1, "Cost");
+        x.sheet.setCellValue(1, 0, "Pens");
+        x.sheet.setCellValue(1, 1, "4");
+        x.sheet.setCellValue(2, 0, "Ink");
+        x.sheet.setCellValue(2, 1, "12");
+        // the grid has no call that picks a column; a tap picks the cell
+        int[] b = new int[4];
+        x.grid.getCellBounds(2, 1, b);
+        int px = x.grid.getAbsoluteX() + b[0] + b[2] / 2;
+        int py = x.grid.getAbsoluteY() + b[1] + b[3] / 2;
+        x.grid.pointerPressed(px, py);
+        x.grid.pointerReleased(px, py);
+        if (x.grid.getSelectedRow() != 2 || x.grid.getSelectedColumn() != 1) {
+            throw new IllegalStateException("the tap selected " + x.grid.getSelectedRow() + ":"
+                    + x.grid.getSelectedColumn());
+        }
+        return x;
+    }
+
+    /// What a command needs first so that running it can show: something to redo, something
+    /// frozen, and a cell that is not already what a command sets it to (the first number
+    /// format and bottom alignment are a new cell's own).
+    private static void prepare(Fixture x, String id) {
+        if ("edit.redo".equals(id)) {
+            x.sheet.setCellValue(3, 0, "x");
+            x.ed.undo();
+        } else if ("view.unfreeze".equals(id)) {
+            x.set.run("view.freezeColumns", null);
+        } else if ("cell.format.0".equals(id)) {
+            x.set.run("cell.currency", null);
+        } else if ("cell.alignBottom".equals(id)) {
+            x.set.run("cell.alignTop", null);
+        }
+    }
+
+    private static String fingerprint(Fixture x) throws Exception {
+        return Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
+                + "|" + x.grid.getSelectedRowCount();
+    }
+
+    // A command that opens a modal window waits for a person, and inside a serial call nothing
+    // can close it; the bound turns that hang into a named failure. Skip such a command above.
+    @Test
+    @org.junit.jupiter.api.Timeout(value = 120, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
+    public void everyCommandDoesSomething() throws Throwable {
+        DocCommandsTest.onEdt(this::sweep);
+    }
+
+    private void sweep() throws Exception {
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return "2";
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                return labels.length - 1;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                told.add(title + ": " + text);
+            }
+        });
+        Form f = new Form("sheet", new BorderLayout());
+        f.show();
+        List<String> ids = new ArrayList<String>();
+        for (OfficeCommand c : fixture(f).set.all()) {
+            ids.add(c.getId());
+        }
+        List<String> dead = new ArrayList<String>();
+        for (String id : ids) {
+            if (SKIPPED.contains(id)) {
+                continue;
+            }
+            Fixture x = fixture(f);
+            prepare(x, id);
+            OfficeCommand cmd = x.set.get(id);
+            if (!cmd.isEnabled()) {
+                if (cmd.getDisabledReason() == null) {
+                    dead.add(id + " is disabled with no reason");
+                } else {
+                    dead.add(id + " is disabled on a selected, filled cell: " + cmd.getDisabledReason());
+                }
+                continue;
+            }
+            // the last one printed names a command that hung the sweep
+            System.out.println("sweep " + id);
+            String before = fingerprint(x);
+            told.clear();
+            INSERTED.clear();
+            String err;
+            try {
+                err = x.set.run(id, null);
+            } catch (RuntimeException e) {
+                dead.add(id + " threw " + e);
+                continue;
+            }
+            if (before.equals(fingerprint(x)) && told.isEmpty() && INSERTED.isEmpty()) {
+                dead.add(id + " did nothing" + (err == null ? "" : ": " + err));
+            }
+        }
+        assertTrue(ids.size() > 30, "swept " + ids.size());
+        System.out.println("swept " + ids.size() + " spreadsheet commands");
+        if (!dead.isEmpty()) {
+            fail(dead.size() + " commands:\n" + String.join("\n", dead));
+        }
+    }
+}

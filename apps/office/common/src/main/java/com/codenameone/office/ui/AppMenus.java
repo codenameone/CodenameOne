@@ -324,16 +324,17 @@ public final class AppMenus {
         Command.DESKTOP_ROLE_UNDO, Command.DESKTOP_ROLE_REDO
     };
 
-    /// Whether the menus live in a menu bar the platform draws itself, outside the window. Where
-    /// they do not (a phone, a tablet, a browser, whose desktop-menu commands fall back to the
-    /// form's side menu) the form's own bar shows, and a screen puts its header into it rather
-    /// than drawing a second bar under it.
+    /// Whether the menus live in a menu bar the platform draws itself rather than in the form's
+    /// toolbar. Where they do not (a phone, a tablet, a browser without the HTML menu bar, a
+    /// desktop built with `desktop.titleBar=toolbar`) the form's own bar shows, and a screen puts
+    /// its header into it rather than drawing a second bar under it. This asks the command
+    /// behaviour in effect, not the platform: a browser reports itself as a desktop.
     ///
     /// #### Returns
     ///
-    /// true on a desktop application with a native menu bar
+    /// true when the commands go to a native menu bar
     public static boolean hasNativeMenuBar() {
-        return CN.isDesktop() && !"HTML5".equals(CN.getPlatformName());
+        return com.codename1.ui.Display.getInstance().isNativeCommands();
     }
 
     private static boolean desktopOnly(Item i) {

@@ -56,7 +56,7 @@ public class DocCommandSweepTest {
     private static final Set<String> FILE_PICKERS = new HashSet<String>(Arrays.asList(
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
             "edit.pasteMerge", "edit.pasteFormat",
-            // the command palette is a modal window over the editor, which would wait here for a person
+            // the command palette is a window over the editor, which would wait here for a person
             "tools.search"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
@@ -184,7 +184,12 @@ public class DocCommandSweepTest {
                 + sel[1].offset) + "|" + on + "|" + d.inserted.size();
     }
 
+    // A command that opens a modal window waits for a person, and in a test it waits forever: one
+    // held a gate for six hours. The sweep runs inside a serial call, where a modal's event loop
+    // runs no further serial calls, so nothing on the EDT can close it; failing the test after a
+    // bound is what turns that hang into a named failure. Exempt such a command in FILE_PICKERS.
     @Test
+    @org.junit.jupiter.api.Timeout(value = 300, threadMode = org.junit.jupiter.api.Timeout.ThreadMode.SEPARATE_THREAD)
     public void everyCommandDoesSomething() throws Throwable {
         DocCommandsTest.onEdt(this::everyCommandDoesSomethingOnEdt);
     }
