@@ -209,10 +209,32 @@ final class StructureStage {
             return;
         }
         if (!allSingle) {
-            // Wrap every multi-item row in a row container of its own.
+            // Wrap every multi-item row in a row container of its own, and a run of rows that
+            // line up as a grid in a grid of its own: a 2x2 block of cards above a full width
+            // button is a grid followed by the button, never two unrelated rows.
             List<DNode> rebuilt = new ArrayList<DNode>();
             for (int i = 0; i < rows.size(); i++) {
                 List<DNode> r = rows.get(i);
+                int end = i;
+                while (end + 1 < rows.size() && rows.get(end + 1).size() > 1) {
+                    end++;
+                }
+                DNode g = null;
+                // Only a run that stands alone: rows of several items right before or after it
+                // belong with it (a row of titles over a row of panels), and a grid that took
+                // the panels would leave the titles over nothing.
+                boolean alone = (i == 0 || rows.get(i - 1).size() == 1)
+                        && (end == rows.size() - 1 || rows.get(end + 1).size() == 1);
+                for (int e = end; alone && e > i && r.size() > 1 && g == null; e--) {
+                    g = gridOf(c, rows.subList(i, e + 1));
+                    if (g != null) {
+                        rebuilt.add(g);
+                        i = e;
+                    }
+                }
+                if (g != null) {
+                    continue;
+                }
                 if (r.size() == 1) {
                     rebuilt.add(r.get(0));
                 } else {
@@ -226,6 +248,22 @@ final class StructureStage {
             ch.addAll(rebuilt);
         }
         column(c);
+    }
+
+    /// These rows as a grid container of their own, or null when they are not a grid.
+    private DNode gridOf(DNode c, List<List<DNode>> rows) {
+        List<DNode> all = new ArrayList<DNode>();
+        for (int i = 0; i < rows.size(); i++) {
+            all.addAll(rows.get(i));
+        }
+        DNode g = union(all, c.id + "-grid" + synthetic);
+        g.name = "Grid";
+        g.children.addAll(all);
+        if (!grid(g, rows)) {
+            return null;
+        }
+        synthetic++;
+        return g;
     }
 
     static DNode union(List<DNode> r, String id) {

@@ -55,6 +55,44 @@ final class StyleStage {
     void run(DNode root, String classStem) {
         prefix = classStem;
         visit(root, null);
+        contrast(root, null);
+    }
+
+    /// Text drawn in nearly the colour behind it is invisible on the device, and almost
+    /// always a design slip: a light theme's symbol reused on a dark screen keeps its black
+    /// text. The form reproduces the design, so it is reported rather than repainted.
+    private void contrast(DNode n, Integer behind) {
+        if (n.excluded) {
+            return;
+        }
+        Integer bg = n.background != null && n.backgroundAlpha > 0.5 && n.gradientTo == null ? n.background : behind;
+        if (n.text != null && n.text.trim().length() > 0 && n.foreground != null && bg != null && !n.rasterize
+                && ratio(n.foreground.intValue(), bg.intValue()) < 1.5) {
+            String shown = n.text.length() > 30 ? n.text.substring(0, 30) + "..." : n.text;
+            session.issue(STAGE, Issue.Severity.WARNING, n, "contrast",
+                    "\"" + shown + "\" is drawn in " + Text.hex(n.foreground.intValue()) + " on "
+                            + Text.hex(bg.intValue()) + "; it cannot be read",
+                    "Fix the text colour in the design, or give it one in the CSS.");
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            contrast(n.children.get(i), bg);
+        }
+    }
+
+    /// The WCAG contrast ratio of two colours, 1 to 21.
+    static double ratio(int a, int b) {
+        double la = luminance(a);
+        double lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(int rgb) {
+        return 0.2126 * channel((rgb >> 16) & 0xff) + 0.7152 * channel((rgb >> 8) & 0xff) + 0.0722 * channel(rgb & 0xff);
+    }
+
+    private static double channel(int c) {
+        double v = c / 255.0;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
     }
 
     String css() {

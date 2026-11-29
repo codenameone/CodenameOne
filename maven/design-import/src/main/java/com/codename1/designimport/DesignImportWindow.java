@@ -47,20 +47,43 @@ public final class DesignImportWindow implements Runnable {
     private DesignImportWindow() {
     }
 
-    /// The import wizard with no project yet, as `scripts/designimport` starts it: the design
-    /// and the folder to write into are chosen in its steps. `-Ddesignimport.workbench=true`
-    /// opens the bare workbench instead.
+    /// The import wizard as `scripts/designimport` starts it, for the Codename One project it
+    /// was started in (`-Ddesignimport.project`, the working folder by default).
+    /// `-Ddesignimport.workbench=true` opens the bare workbench instead.
     public static void main(String[] args) {
         if (Boolean.getBoolean("designimport.workbench")) {
             open(null);
             return;
         }
         ImportWizard.Config c = new ImportWizard.Config();
+        // The tool always works inside a Codename One project: the folder it was started from,
+        // or the nearest one above it that holds the project's settings.
+        File project = findProject(new File(System.getProperty("designimport.project", System.getProperty("user.dir"))));
+        if (project == null) {
+            System.err.println("Design Import runs inside a Codename One project; start it from the project's"
+                    + " folder (mvn cn1:import-design) or set DESIGNIMPORT_PROJECT.");
+            System.exit(2);
+            return;
+        }
+        c.project = project.getAbsolutePath();
+        c.packageName = ImportWizard.appPackage(project, new File(project, "common"));
         String file = System.getProperty("designimport.open");
         if (file != null && file.length() > 0) {
             c.design = file;
         }
         open(c);
+    }
+
+    /// The nearest folder at or above `from` that is a Codename One project: one holding
+    /// codenameone_settings.properties itself or in its `common` module. Null when none is.
+    static File findProject(File from) {
+        for (File d = from.getAbsoluteFile(); d != null; d = d.getParentFile()) {
+            if (new File(d, "codenameone_settings.properties").isFile()
+                    || new File(d, "common/codenameone_settings.properties").isFile()) {
+                return d;
+            }
+        }
+        return null;
     }
 
     /// Opens the import wizard for a project. The process exits when the wizard finishes
@@ -110,41 +133,8 @@ public final class DesignImportWindow implements Runnable {
             public String choose(String current) {
                 return pick(current);
             }
-
-            @Override
-            public String chooseFolder(String current) {
-                return pickFolder(current);
-            }
         };
         SwingUtilities.invokeLater(new DesignImportWindow());
-    }
-
-    /// A folder chooser on the Swing thread while the EDT waits.
-    static String pickFolder(final String current) {
-        final AtomicReference<String> chosen = new AtomicReference<String>();
-        Display.getInstance().invokeAndBlock(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    SwingUtilities.invokeAndWait(new Runnable() {
-                        @Override
-                        public void run() {
-                            javax.swing.JFileChooser c = new javax.swing.JFileChooser(current);
-                            c.setDialogTitle("Choose the application's folder");
-                            c.setFileSelectionMode(javax.swing.JFileChooser.DIRECTORIES_ONLY);
-                            if (c.showOpenDialog(frame) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                                chosen.set(c.getSelectedFile().getAbsolutePath());
-                            }
-                        }
-                    });
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                } catch (java.lang.reflect.InvocationTargetException ex) {
-                    throw new IllegalStateException(ex);
-                }
-            }
-        });
-        return chosen.get();
     }
 
     /// The platform's own file dialog, shown on the Swing thread while the EDT waits.

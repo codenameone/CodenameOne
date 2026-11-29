@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds the Design Import tool against this working tree and runs it.
 #
-#   ./design-import.sh                         the desktop app (set DESIGNIMPORT_MCP_PORT to
+#   ./design-import.sh                         the desktop app, run from inside a Codename One
+#                                              project or with DESIGNIMPORT_PROJECT set (set DESIGNIMPORT_MCP_PORT to
 #                                              also serve MCP on a loopback port)
 #   ./design-import.sh DESIGN OUT_DIR [Class]  headless: import, emit into OUT_DIR, write
 #                                              preview.png and design.png, print the score
@@ -18,6 +19,8 @@ export MAVEN_OPTS="${MAVEN_OPTS:-} -Dmaven.repo.local=$REPO"
 # shellcheck disable=SC1091
 source "$ROOT/tools/env.sh" >/dev/null 2>&1 || true
 
+# The project the forms go into: where the script was started, unless DESIGNIMPORT_PROJECT says.
+PROJECT="${DESIGNIMPORT_PROJECT:-$PWD}"
 cd "$HERE"
 if [ "${DESIGNIMPORT_SKIP_BUILD:-}" != "1" ]; then
   mvn -B -q ${DESIGNIMPORT_MVN_OFFLINE--o} install -DskipTests -Dmaven.repo.local="$REPO" >&2
@@ -70,4 +73,4 @@ fi
 if [ $# -gt 0 ]; then
   exec java -Djava.awt.headless=true -cp "$CP" com.codename1.designimport.DesignImportCli "$@"
 fi
-exec java ${DESIGNIMPORT_MCP_PORT:+-Ddesignimport.mcp.port=$DESIGNIMPORT_MCP_PORT} -cp "$CP" com.codename1.designimport.DesignImportLauncher
+exec java ${DESIGNIMPORT_MCP_PORT:+-Ddesignimport.mcp.port=$DESIGNIMPORT_MCP_PORT} -Ddesignimport.project="$PROJECT" -cp "$CP" com.codename1.designimport.DesignImportLauncher

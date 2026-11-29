@@ -78,11 +78,6 @@ public final class ImportWizard {
     /// Asks the person for a design file; answers the chosen path or null.
     public interface Chooser {
         String choose(String current);
-
-        /// Asks for a folder; null when the person cancelled or there is no dialog.
-        default String chooseFolder(String current) {
-            return null;
-        }
     }
 
     /// One screen of the design: its frames (a phone frame and its tablet twin when the
@@ -123,7 +118,6 @@ public final class ImportWizard {
     /// below it, so only the application is chosen, never a directory.
     private String projectDir;
     private final Label into = new Label("", "WorkbenchHint");
-    private final Button chooseApp = new Button("Choose the app's folder...", "WorkbenchButton");
     private final TextField filter = new TextField("", "Filter screens by name", 30, TextField.ANY);
     /// Made once: wrapping the field again on a second visit to the step would find it
     /// still inside the first wrapper.
@@ -172,18 +166,17 @@ public final class ImportWizard {
         className.setUIID("WorkbenchField");
         packageName.setUIID("WorkbenchField");
         packageName.addDataChangedListener((t, i) -> updateInto());
-        chooseApp.addActionListener(e -> {
-            String f = chooser == null ? null : chooser.chooseFolder(projectDir);
-            if (f != null) {
-                useProject(f);
-                form.revalidateLater();
-            }
-        });
         filter.setUIID("WorkbenchField");
         filterBox = ClearableTextField.wrap(filter);
         filter.addDataChangedListener((t, i) -> {
             if (step == 1) {
                 fillGrid();
+                // A new filter starts at the top of its results: the old scroll position could
+                // leave the matches above the view and read as "nothing found".
+                Container sc = grid.getParent();
+                if (sc != null) {
+                    sc.scrollRectToVisible(0, 0, 1, 1, sc);
+                }
                 form.revalidateLater();
             }
         });
@@ -544,7 +537,7 @@ public final class ImportWizard {
         });
         filterBox.remove();
         Container tools = BorderLayout.centerEastWest(filterBox,
-                FlowLayout.encloseRightMiddle(all, new Label("  ", "WorkbenchHint"), none), null);
+                FlowLayout.encloseRightMiddle(new Label(" ", "WorkbenchHint"), all, new Label("  ", "WorkbenchHint"), none), null);
         head.add(tools);
         c.add(BorderLayout.NORTH, head);
         // Cards keep their own height: the grid sits in a scrolling column rather than being
@@ -781,9 +774,6 @@ public final class ImportWizard {
         p.add(new Label("Into", "WorkbenchFieldLabel"));
         updateInto();
         p.add(detached(into));
-        if (config.project == null) {
-            p.add(FlowLayout.encloseIn(detached(chooseApp)));
-        }
         if (c.size() > 1) {
             p.add(new Label("Forms", "WorkbenchFieldLabel"));
             for (Screen sc : c) {
@@ -841,7 +831,7 @@ public final class ImportWizard {
 
     private void updateInto() {
         if (projectDir == null) {
-            into.setText("Choose the app's folder; the package names the folder inside it.");
+            into.setText("No Codename One project: the tool is started from one, by cn1:import-design.");
             return;
         }
         String pkg = packageName.getText().trim();
@@ -864,7 +854,7 @@ public final class ImportWizard {
     private void write() {
         final String dir = projectDir == null ? "" : projectDir;
         if (dir.length() == 0) {
-            status.setText("Choose the app's folder first.");
+            status.setText("There is no Codename One project to write into.");
             form.revalidateLater();
             return;
         }

@@ -486,6 +486,21 @@ class ArtFormatsTest {
     private static final String GREEN = "{\"red\":0,\"green\":1,\"blue\":0,\"alpha\":1}";
 
     @Test
+    void sketchCentredLabelStaysCentredWithALongerOverride() throws IOException {
+        // A button master with its label centred; an instance of the same size says more. The
+        // label grows both ways from the middle, not out of the button's right side.
+        String button = sketchMaster("BTN", 300, 50, sketchBox("BG", "Background", 0, 0, 300, 50, 63, RED) + ","
+                + sketchText("LBL", 100, 16, 100, "Button Text"));
+        ArtDocument d = sketchDoc(300, 50, button + "," + sketchInstance("Raise", "BTN", 0, 0, 300, 50,
+                sketchOverride("LBL_stringValue", "Raise your account to the top")));
+        List<ArtNode> path = pathTo(find(d.getRoot(), "Raise"), "LBL");
+        assertNotNull(path);
+        TextNode t = (TextNode) path.get(path.size() - 1);
+        assertEquals(TextNode.ALIGN_CENTER, t.getAlign());
+        assertEquals(300, t.getBoxWidth(), 0.001);
+    }
+
+    @Test
     void sketchInstanceIsLaidOutByConstraintsNotScaled() throws IOException {
         // A chat bubble: a 136 wide master whose background stretches (63), a text that fits its
         // string (pinned top left, 9) and a time beside it. The instance is 270 wide because the

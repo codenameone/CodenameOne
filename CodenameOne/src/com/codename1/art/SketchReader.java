@@ -824,6 +824,9 @@ public final class SketchReader {
         if (t.getRuns().isEmpty()) {
             t.getRuns().add(new TextRun(s, null, 12, new SolidPaint(0xff000000)));
         }
+        if (Json.bool(l, CENTRED, false)) {
+            align = TextNode.ALIGN_CENTER;
+        }
         t.setAlign(align);
         if (lineHeight > 0) {
             t.setLineHeight(lineHeight);
@@ -945,6 +948,7 @@ public final class SketchReader {
                 texts(Json.list(master, "layers"), texts);
                 if (texts.size() == 1) {
                     setText(texts.get(0), (String) v);
+                    keepCentred(master, texts.get(0));
                 }
             }
             return;
@@ -964,6 +968,7 @@ public final class SketchReader {
         }
         if ("stringValue".equals(prop) && v instanceof String && "text".equals(Json.str(target, "_class"))) {
             setText(target, (String) v);
+            keepCentred(master, target);
         } else if ("symbolID".equals(prop) && v instanceof String) {
             if (((String) v).length() == 0) {
                 target.put("isVisible", Boolean.FALSE);
@@ -975,6 +980,36 @@ public final class SketchReader {
         } else if ("image".equals(prop) && v instanceof Map && "bitmap".equals(Json.str(target, "_class"))) {
             target.put("image", v);
         }
+    }
+
+    private static final String CENTRED = "cn1.centred";
+
+    /// A text that fits its content and sits centred in its master is a label the designer
+    /// centred: a button's. Its string is replaced by the override, and the new string stays
+    /// centred, where growing it from the master's left edge put "Raise your account to the
+    /// top" off the side of its button. The layer takes the master's width and is centred in it.
+    private static void keepCentred(Map<String, Object> master, Map<String, Object> text) {
+        if ((int) Json.num(text, "textBehaviour", 0) != 0) {
+            return;
+        }
+        List<Object> top = Json.list(master, "layers");
+        if (top == null || !top.contains(text)) {
+            return;
+        }
+        Map<String, Object> mf = Json.obj(master, "frame");
+        Map<String, Object> fr = Json.obj(text, "frame");
+        if (mf == null || fr == null) {
+            return;
+        }
+        double w = Json.num(mf, "width", 0);
+        double x = Json.num(fr, "x", 0);
+        double tw = Json.num(fr, "width", 0);
+        if (w <= tw || Math.abs(x + tw / 2 - w / 2) > 1) {
+            return;
+        }
+        fr.put("x", Double.valueOf(0));
+        fr.put("width", Double.valueOf(w));
+        text.put(CENTRED, Boolean.TRUE);
     }
 
     private static void setText(Map<String, Object> text, String v) {
