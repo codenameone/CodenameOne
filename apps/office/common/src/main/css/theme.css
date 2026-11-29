@@ -199,6 +199,7 @@ Command, CommandFocus {
 
 Toolbar {
     background-color: #ffffff;
+    border: none;
     padding: 0;
     margin: 0;
 }
