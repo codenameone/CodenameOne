@@ -134,6 +134,8 @@ public final class Scheduler {
     /// the next run took after it expired.
     private long claims;
     private boolean started;
+    /// cn1.scheduler.enabled=false: no job ever comes due, however it ran.
+    private boolean held;
     private boolean stopped;
     /// Whether this scheduler's server records metrics. Per scheduler: the job
     /// histogram is the process's, and a second server that turned metrics off
@@ -289,6 +291,7 @@ public final class Scheduler {
         }
         started = true;
         boolean enabled = enabled();
+        held = !enabled;
         long now = System.currentTimeMillis();
         for (Object element : jobs) {
             Job job = (Job) element;
@@ -437,6 +440,10 @@ public final class Scheduler {
     }
 
     private long following(Job job, long now) {
+        if (held) {
+            // A manual run of a held-back job must not put it back on its timetable.
+            return Long.MAX_VALUE;
+        }
         if (job.kind == CRON) {
             long next = job.cron.next(now);
             return next < 0 ? Long.MAX_VALUE : next;
