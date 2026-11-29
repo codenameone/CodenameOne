@@ -310,9 +310,9 @@ jobs:
       # value domain, and it is what the @Ios/@Android annotations, the developer
       # guide table and the Settings tool are generated from. These two steps keep
       # the catalog complete and the generated files in step with it.
-      - name: Check build hint catalog
-        if: ${{ matrix.java-version == 8 }}
-        run: scripts/check-build-hint-catalog.sh
+      # The catalog completeness check itself (check-build-hint-catalog.sh) runs
+      # in source-gates.yml: it reads source only, so it fails a PR in minutes
+      # there instead of after this job's build.
       - name: Check the apt source prune keeps Ubuntu's own sources
         if: ${{ matrix.java-version == 8 }}
         # Cheap, and the rule it covers is only ever exercised on a runner whose

@@ -1014,7 +1014,6 @@ jobs:
             -DskipTests '-Dmaven.javadoc.skip=true' '-Plocal-dev-javase' install
           test -f core/target/classes/com/codename1/ui/Form.class
           test -f windows/target/classes/com/codename1/impl/windows/WindowsImplementation.class
-          test -f ../scripts/hellocodenameone/common/target/classes/com/codenameone/examples/hellocodenameone/tests/Cn1ssDeviceRunner.class
 
       # The suite classes, the libraries it ships and the test server, built
       # once by prepare-suite (they are architecture- and OS-independent).
