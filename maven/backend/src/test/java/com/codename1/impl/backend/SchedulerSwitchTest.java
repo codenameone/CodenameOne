@@ -23,6 +23,7 @@
 package com.codename1.impl.backend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.codename1.backend.Config;
 import java.util.Properties;
@@ -46,8 +47,14 @@ class SchedulerSwitchTest {
         });
         scheduler.start();
         Thread.sleep(300);
-        scheduler.stop(1000);
         assertEquals(0, runs.get());
+        // A deliberate manual trigger still runs a held-back job.
+        assertTrue(scheduler.trigger("tick"));
+        for (int i = 0; i < 100 && runs.get() == 0; i++) {
+            Thread.sleep(20);
+        }
+        scheduler.stop(1000);
+        assertEquals(1, runs.get());
         assertEquals(1, scheduler.getJobs().size());
     }
 }

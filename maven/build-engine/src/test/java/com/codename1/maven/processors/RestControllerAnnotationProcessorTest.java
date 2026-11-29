@@ -1818,6 +1818,10 @@ public class RestControllerAnnotationProcessorTest {
                 + "public class FirstTouch { public String source; public int visits;\n"
                 + "    public FirstTouch() {}\n"
                 + "    public FirstTouch(String s, int v) { source = s; visits = v; } }\n");
+        sources.put("com.example.Stamp", "package com.example;\n"
+                + "public class Stamp { private final String id;\n"
+                + "    public Stamp(String id) { this.id = id; }\n"
+                + "    public String getId() { return id; } }\n");
         sources.put("com.example.Opaque", "package com.example;\n"
                 + "public class Opaque { private final Thread t = null; }\n");
         sources.put("com.example.Track", "package com.example;\n"
@@ -1831,7 +1835,11 @@ public class RestControllerAnnotationProcessorTest {
                 + "        // Not JSON-able, and still not a build error: memory sessions\n"
                 + "        // hold any object.\n"
                 + "        s.setAttribute(\"opaque\", new Opaque());\n"
-                + "        return \"t\";\n"
+                + "        // Writable but not readable: the stores still need its writer.\n"
+                + "        s.setAttribute(\"stamp\", new Stamp(\"x\"));\n"
+                + "        // Double-brace: Json writes it as the Map it extends.\n"
+                + "        return com.codename1.backend.Json.write(\n"
+                + "            new java.util.HashMap<String, Object>() {{ put(\"a\", 1); }});\n"
                 + "    }\n"
                 + "}\n");
         File classes = tmp.newFolder();
@@ -1847,6 +1855,8 @@ public class RestControllerAnnotationProcessorTest {
                     .getConstructor(String.class, int.class).newInstance("ad", 2);
             String json = com.codename1.backend.Json.write(touch);
             assertEquals("{\"source\":\"ad\",\"visits\":2}", json);
+            assertEquals("{\"id\":\"x\"}", com.codename1.backend.Json.write(
+                    loader.loadClass("com.example.Stamp").getConstructor(String.class).newInstance("x")));
             Object back = com.codename1.backend.Json.convert(
                     com.codename1.backend.Json.parse(json), touch.getClass());
             assertEquals(json, com.codename1.backend.Json.write(back));

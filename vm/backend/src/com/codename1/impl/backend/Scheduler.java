@@ -288,24 +288,14 @@ public final class Scheduler {
             return;
         }
         started = true;
-        if (!enabled()) {
-            // cn1.scheduler.enabled=false: a server pointed at a copy of
-            // production data for a read-only preview must not run its crons
-            // against it (issue 6353). Spring's equivalent is a conditional on
-            // every scheduled bean; one switch is what that was used for. The
-            // jobs stay registered, so the management endpoints still list them
-            // and a deliberate manual trigger still runs one.
-            if (!jobs.isEmpty()) {
-                System.err.println("cn1.scheduler.enabled=false: " + jobs.size()
-                        + " scheduled job(s) will not run");
-            }
-            return;
-        }
+        boolean enabled = enabled();
         long now = System.currentTimeMillis();
         for (Object element : jobs) {
             Job job = (Job) element;
             job.executor = BackendAccess.get().executor(job.executorName, job.threadKind);
-            if (job.kind == CRON) {
+            if (!enabled) {
+                job.next = Long.MAX_VALUE;
+            } else if (job.kind == CRON) {
                 job.next = job.cron.next(now);
                 if (job.next < 0) {
                     job.next = Long.MAX_VALUE;
@@ -315,6 +305,20 @@ public final class Scheduler {
             } else {
                 job.next = AsyncTask.deadline(now, Math.max(0, job.initialDelay));
             }
+        }
+        if (!enabled) {
+            // cn1.scheduler.enabled=false: a server pointed at a copy of
+            // production data for a read-only preview must not run its crons
+            // against it (issue 6353). Spring's equivalent is a conditional on
+            // every scheduled bean; one switch is what that was used for. The
+            // jobs stay registered with their executors and never come due, so
+            // the management endpoints still list them and a deliberate manual
+            // trigger still runs one.
+            if (!jobs.isEmpty()) {
+                System.err.println("cn1.scheduler.enabled=false: " + jobs.size()
+                        + " scheduled job(s) will not run");
+            }
+            return;
         }
         if (jobs.isEmpty()) {
             return;

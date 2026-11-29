@@ -25,13 +25,14 @@ package com.codename1.backend.security;
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
 
-/// Answers with a status and Spring Boot's default error body:
+/// Answers with a status and a body in the shape of Spring Boot's default error body:
 /// `new HttpStatusEntryPoint(401)` for an API whose clients know how to
 /// authenticate without being told.
 ///
 /// The body is `{"timestamp":..,"status":401,"error":"Unauthorized","path":"/x"}`,
-/// the shape Boot's error handling wrote after this entry point set the status.
-/// It used to be empty, and that broke clients that read the error body -- a
+/// the shape of Boot's `/error` responses. This differs from Spring on purpose:
+/// Spring's entry point only sets the status, so Boot sends no body. An empty
+/// body broke clients that read the error body -- a
 /// Codename One client's `RequestBuilder` reports an error code while reading
 /// it, so with `Content-Length: 0` no error callback ever saw the 401
 /// (issue 6353).

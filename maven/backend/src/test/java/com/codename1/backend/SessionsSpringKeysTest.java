@@ -52,6 +52,10 @@ class SessionsSpringKeysTest {
         assertEquals(86400 + 3600 + 1, Sessions.durationSeconds("P1DT1H0.5S"));
         assertEquals(-1, Sessions.durationSeconds("thirty"));
         assertEquals(-1, Sessions.durationSeconds("30w"));
+        assertEquals(-1, Sessions.durationSeconds("P1DT"));
+        assertEquals(86400, Sessions.durationSeconds("P1D"));
+        // Would wrap a long in seconds.
+        assertEquals(-1, Sessions.durationSeconds("999999999999999d"));
         assertEquals(-1, Sessions.durationSeconds("PT"));
     }
 

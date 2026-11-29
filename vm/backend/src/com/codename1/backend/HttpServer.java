@@ -10515,15 +10515,15 @@ public final class HttpServer {
         return true;
     }
 
-    /// The reason phrase of a status, as RFC 9110 and the registry it points to
-    /// have it. Nothing reads the phrase, but a status line that says
-    /// `302 OK` is the first thing anybody debugging with curl sees.
     /// The reason phrase of a status (`401` -> `Unauthorized`), as written on
     /// the status line and in the `error` member of a default error body.
     public static String reasonPhrase(int status) {
         return reason(status);
     }
 
+    /// The reason phrase of a status, as RFC 9110 and the registry it points to
+    /// have it. Nothing reads the phrase, but a status line that says
+    /// `302 OK` is the first thing anybody debugging with curl sees.
     private static String reason(int status) {
         switch (status) {
             case 100: return "Continue";

@@ -106,7 +106,7 @@ final class Sessions {
             // control character makes a header the browser ignores or the writer
             // drops, and every request then starts another session nobody can
             // come back to.
-            throw new IOException("cn1.session.cookie is \"" + out.cookieName + "\"; a cookie "
+            throw new IOException("cn1.session.cookie (or server.servlet.session.cookie.name) is \"" + out.cookieName + "\"; a cookie "
                     + "name is one or more letters, digits and !#$%&'*+-.^_`|~");
         }
         out.timeoutSeconds = timeout(config);
@@ -122,7 +122,7 @@ final class Sessions {
                 "server.servlet.session.cookie.same-site", "Lax");
         if (!"Lax".equalsIgnoreCase(site) && !"Strict".equalsIgnoreCase(site)
                 && !"None".equalsIgnoreCase(site)) {
-            throw new IOException("cn1.session.same-site is \"" + site
+            throw new IOException("cn1.session.same-site (or server.servlet.session.cookie.same-site) is \"" + site
                     + "\"; it must be Lax, Strict or None");
         }
         out.sameSite = site;
@@ -223,7 +223,8 @@ final class Sessions {
         while (end < t.length() && Character.isDigit(t.charAt(end))) {
             end++;
         }
-        if (end == 0 || end > 15) {
+        if (end == 0 || end > 12) {
+            // Twelve digits of days still fit a long in seconds; more would wrap.
             return -1;
         }
         long n = Long.parseLong(t.substring(0, end));
@@ -257,6 +258,7 @@ final class Sessions {
         long total = 0;
         boolean time = false;
         boolean any = false;
+        boolean timeUnits = false;
         int i = 1;
         while (i < t.length()) {
             char c = t.charAt(i);
@@ -269,7 +271,7 @@ final class Sessions {
             while (i < t.length() && (Character.isDigit(t.charAt(i)) || t.charAt(i) == '.')) {
                 i++;
             }
-            if (start == i || i >= t.length() || i - start > 15) {
+            if (start == i || i >= t.length() || i - start > 12) {
                 return -1;
             }
             String number = t.substring(start, i);
@@ -293,8 +295,10 @@ final class Sessions {
                 return -1;
             }
             any = true;
+            timeUnits = timeUnits || time;
         }
-        return any ? total : -1;
+        // Duration.parse refuses a `T` with nothing after it ("P1DT").
+        return any && time == timeUnits ? total : -1;
     }
 
     /// `cn1.session.store`, else Boot 2's `spring.session.store-type`

@@ -252,9 +252,12 @@ token or an API key gets a 401 with the reason in `WWW-Authenticate`. A chain
 with no way of signing in answers 403. A signed-in caller that's denied gets a
 403. Change either one with `exceptionHandling`:
 
-`new HttpStatusEntryPoint(401)` answers with the status and Spring Boot's default
-error body, `{"timestamp":"...","status":401,"error":"Unauthorized","path":"/api/me"}`,
-so a client that reads the error body learns why it was refused.
+`new HttpStatusEntryPoint(401)` answers with the status and a body in the shape of
+Spring Boot's default error body,
+`{"timestamp":"...","status":401,"error":"Unauthorized","path":"/api/me"}`, so a
+client that reads the error body learns why it was refused. Spring's entry point
+sends no body at all; a Codename One client's `RequestBuilder` needs one to report
+the error.
 
 [source,java,role=cn1-no-try]
 ----
