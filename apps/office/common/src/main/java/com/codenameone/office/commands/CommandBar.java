@@ -114,7 +114,9 @@ public final class CommandBar extends Container {
         panelToggle = Shell.tool(FontImage.MATERIAL_TUNE, "More: layout, references, review, view",
                 e -> togglePanel());
         panelToggle.setName("commands.panel");
-        Container east = BoxLayout.encloseXCenter(search, panelToggle);
+        // a divider, as between the row's groups: the row scrolls under this edge on a phone,
+        // and without one its last tool read as crowded against search rather than cut off
+        Container east = BoxLayout.encloseXCenter(Shell.divider(), search, panelToggle);
         add(BorderLayout.CENTER, scroller);
         add(BorderLayout.EAST, east);
 

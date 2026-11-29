@@ -377,8 +377,10 @@ public final class SheetCharts {
         rr.setLegendTextSize(text);
         rr.setLabelsColor(ink);
         rr.setAxesColor(0x80000000 | (ink & 0xffffff));
+        // the grid fills the chart's own rectangle before painting it; the renderer's fill
+        // covered more than that rectangle and blanked the rows below the chart
         rr.setBackgroundColor(paper);
-        rr.setApplyBackgroundColor(true);
+        rr.setApplyBackgroundColor(false);
         rr.setPanEnabled(false);
         rr.setZoomEnabled(false);
         int top = chart.getTitle() == null ? (int) text : (int) (text * 2.6f);

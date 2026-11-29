@@ -157,7 +157,10 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
 
     /// Takes over the grid's taps and overlay and shows the popup, while the editor is shown.
     void attach() {
-        Style row = grid.getUnselectedStyle();
+        // light or dark from the field's own background when the theme gives it one, so the
+        // palette's text is always readable on the colour the field is painted; else the grid's
+        Style own = editor.getUnselectedStyle();
+        Style row = own.getBgTransparency() != 0 ? own : grid.getUnselectedStyle();
         int bg = row.getBgColor();
         dark = (((bg >> 16) & 0xff) * 3 + ((bg >> 8) & 0xff) * 6 + (bg & 0xff)) / 10 < 110 && row.getBgTransparency() != 0;
         editor.setTheme(dark ? "dark" : "light");
@@ -171,9 +174,9 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
                     inner.getAllStyles().setFont(cellFont);
                     // the code editor paints its own palette over the whole field; a field
                     // the theme gives a colour (a formula bar's) keeps that colour instead
-                    Style own = editor.getUnselectedStyle();
-                    if (inner instanceof com.codename1.ui.editor.EditorView && own.getBgTransparency() != 0) {
-                        ((com.codename1.ui.editor.EditorView) inner).setBackgroundColor(own.getBgColor());
+                    Style field = editor.getUnselectedStyle();
+                    if (inner instanceof com.codename1.ui.editor.EditorView && field.getBgTransparency() != 0) {
+                        ((com.codename1.ui.editor.EditorView) inner).setBackgroundColor(field.getBgColor());
                     }
                     if (editor instanceof CellEditor && !focusWatched) {
                         focusWatched = true;

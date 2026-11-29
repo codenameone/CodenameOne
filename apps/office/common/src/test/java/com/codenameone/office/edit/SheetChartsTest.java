@@ -123,6 +123,15 @@ public class SheetChartsTest {
         ed.undo();
         assertEquals("Spend", sheet.getCharts().get(0).getTitle(), "undo puts it back");
 
+        // as an agent runs it: one value picks the menu entry and then answers its question
+        com.codenameone.office.commands.ScriptedAnswers agent =
+                new com.codenameone.office.commands.ScriptedAnswers("title...=Q1 sales");
+        Ask.setAnswers(agent);
+        grid.selectChart(0);
+        set.run("chart.edit", "title...=Q1 sales");
+        assertEquals("Q1 sales", sheet.getCharts().get(0).getTitle());
+        assertEquals("", agent.getSaid(), "nothing was left unanswered");
+
         // a row inserted above moves the chart with its data
         sheet.insertRows(0, 1);
         assertEquals(1, sheet.getCharts().get(0).getFirstRow());

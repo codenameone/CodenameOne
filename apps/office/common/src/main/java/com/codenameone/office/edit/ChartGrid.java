@@ -148,9 +148,6 @@ public class ChartGrid extends DataGrid {
     protected void paintOverlay(Graphics g, int x, int y) {
         super.paintOverlay(g, x, y);
         rebuildPictures();
-        if (drawn.isEmpty()) {
-            return;
-        }
         int cx = g.getClipX();
         int cy = g.getClipY();
         int cw = g.getClipWidth();
@@ -175,7 +172,15 @@ public class ChartGrid extends DataGrid {
             p.setY(py);
             p.setWidth(b[2]);
             p.setHeight(b[3]);
+            // the picture is held to its cell rectangle: the chart component painted a band
+            // of its background below it, over the rows under the chart
+            int kx = g.getClipX();
+            int ky = g.getClipY();
+            int kw = g.getClipWidth();
+            int kh = g.getClipHeight();
+            g.clipRect(px, py, b[2], b[3]);
             p.paint(g);
+            g.setClip(kx, ky, kw, kh);
             g.setColor(i == selected ? accent() : look.getFgColor());
             if (i != selected) {
                 g.setAlpha(48);
@@ -188,7 +193,28 @@ public class ChartGrid extends DataGrid {
             g.setColor(color);
             g.setAlpha(alpha);
         }
+        paintLeadCell(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
+    }
+
+    // The cell the keyboard is on, ringed in the accent as a spreadsheet does: the grid
+    // selects whole rows, and the tint alone did not say which cell of the row a typed
+    // value lands in. Not while a chart is selected, which is then what an edit acts on.
+    private void paintLeadCell(Graphics g, int x, int y, int[] b) {
+        int row = getSelectedRow();
+        int column = getSelectedColumn();
+        if (selected >= 0 || row < 0 || column < 0) {
+            return;
+        }
+        getCellBounds(row, column, b);
+        if (b[2] <= 0 || b[3] <= 0) {
+            return;
+        }
+        int color = g.getColor();
+        g.setColor(accent());
+        g.drawRect(x + b[0], y + b[1], b[2] - 1, b[3] - 1);
+        g.drawRect(x + b[0] + 1, y + b[1] + 1, b[2] - 3, b[3] - 3);
+        g.setColor(color);
     }
 
     // the selection colour the grid's own selected header uses

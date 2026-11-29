@@ -128,7 +128,9 @@ public final class EditorTools {
                     }
                 })));
         t.add(new Tool("office_run_command", "Runs a command of the open file by its id, from "
-                + "office_list_commands, with an optional value.",
+                + "office_list_commands, with an optional value. No dialog opens: a choice the command "
+                + "asks is answered by the value's text up to the first '=', and the question after it by "
+                + "the rest, so chart.edit with \"Title...=Q1 sales\" names a chart.",
                 "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"},"
                 + "\"value\":{\"type\":\"string\"}},\"required\":[\"id\"]}",
                 onEdt(new ToolHandler() {
@@ -145,51 +147,19 @@ public final class EditorTools {
                         // behind it. Questions take the given value (or a choice by its
                         // label); what the command would have said comes back as the result.
                         final String value = arg(args, "value");
-                        final StringBuilder said = new StringBuilder();
-                        // a value that picked a menu entry is spent: the question the entry
-                        // asks next (a chart's title after "Title...") is not answered with it
-                        final boolean[] spent = new boolean[1];
+                        com.codenameone.office.commands.ScriptedAnswers said =
+                                new com.codenameone.office.commands.ScriptedAnswers(value);
                         com.codenameone.office.commands.Ask.Answers before = com.codenameone.office.commands.Ask.getAnswers();
-                        com.codenameone.office.commands.Ask.setAnswers(new com.codenameone.office.commands.Ask.Answers() {
-                            @Override
-                            public String value(String title) {
-                                if (spent[0]) {
-                                    said.append(said.length() == 0 ? "" : "\n").append(title)
-                                            .append(": not answered; run the command again with it as the value");
-                                    return null;
-                                }
-                                return value;
-                            }
-
-                            @Override
-                            public int choice(String title, String[] labels) {
-                                for (int i = 0; value != null && i < labels.length; i++) {
-                                    if (value.equalsIgnoreCase(labels[i])) {
-                                        spent[0] = true;
-                                        return i;
-                                    }
-                                }
-                                said.append(said.length() == 0 ? "" : "\n").append(title)
-                                        .append(": pass one of these as the value:");
-                                for (String l : labels) {
-                                    said.append(' ').append('"').append(l).append('"');
-                                }
-                                return -1;
-                            }
-
-                            @Override
-                            public void told(String title, String text) {
-                                said.append(said.length() == 0 ? "" : "\n").append(text);
-                            }
-                        });
+                        com.codenameone.office.commands.Ask.setAnswers(said);
                         String out;
                         try {
                             out = set.run(id, value);
                         } finally {
                             com.codenameone.office.commands.Ask.setAnswers(before);
                         }
-                        if (said.length() > 0) {
-                            return out == null ? said.toString() : out + "\n" + said;
+                        String shown = said.getSaid();
+                        if (shown.length() > 0) {
+                            return out == null ? shown : out + "\n" + shown;
                         }
                         return out == null ? "Done." : out;
                     }
