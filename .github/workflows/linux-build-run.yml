@@ -422,6 +422,20 @@ jobs:
           if [ "$core_found" -eq 0 ]; then
             echo "No core files found in /tmp/cn1-cores"
           fi
+          # Where the C build's time goes. It grew from ~25 minutes (September) to
+          # ~90 and loses the x64 runner mid-build; the slowest translation units
+          # and the size of what was generated are what says why.
+          for nl in /tmp/linuxhello-out*/dist/build/.ninja_log; do
+            [ -f "$nl" ] || continue
+            src="$(dirname "$(dirname "$nl")")"
+            echo "=== C build profile: $nl"
+            echo "generated .c files: $(find "$src" -name '*.c' | wc -l), $(du -sh --apparent-size "$src" 2>/dev/null | cut -f1) total"
+            echo "largest .c files:"
+            find "$src" -name '*.c' -printf '%s %p\n' | sort -rn | head -15
+            echo "slowest compile steps (seconds):"
+            awk -F'\t' '!/^#/ { printf "%.1f %s\n", ($2-$1)/1000, $4 }' "$nl" | sort -rn | head -25
+            awk -F'\t' '!/^#/ { s += ($2-$1)/1000; n++ } END { printf "total %.0f s of compile over %d steps\n", s, n }' "$nl"
+          done
           # Resolve the CN1 FAULT/ABORT backtrace addresses (LinuxHelloMain[0x...]) that the
           # SA_ONSTACK handler dumped to app-output.log into function names -- the faulting
           # frames (e.g. a stack overflow's recursion / the caller that ran CN1 on a small

@@ -224,8 +224,7 @@ public class SiteBackgroundWorker {
     }
 }
 //// FILE SiteUnlisted.java
-/// Calls Class.forName itself, a site the table cannot know: every concrete class with a
-/// no-argument constructor has to count as allocated.
+/// Calls Class.forName itself, a site the table cannot know: it keeps no class alive.
 public class SiteUnlisted {
     public static void main(String[] args) throws Exception {
         Seeds.keepAll();
