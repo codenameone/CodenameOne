@@ -507,7 +507,7 @@ async function productControls() {
     const shot = name => shop.screenshot({ path: path.join(out, name + '.png') });
 
     await shop.goto(origin + '/app/?store=littleclay&product=speckled-morning-mug', { waitUntil: 'load' });
-    const add = await wait('the product page', startSeconds, labelled('Add to cart'));
+    await wait('the product page', startSeconds, labelled('Add to cart'));
     await shop.waitForTimeout(1500);
     await tap(await wait('the second gallery dot', stepSeconds, labelled('Picture 2 of 2')));
     await wait('the second picture to show', stepSeconds, labelled('Picture 2 of 2, showing'));
@@ -520,7 +520,9 @@ async function productControls() {
         || c.label === 'Link copied'));
     say('a gallery dot, a variant chip and Share (copied over http) work on the product page');
     await shop.waitForTimeout(3500);
-    await tap(add);
+    // Find the button again: the gallery, chip and Share steps above can move
+    // the layout, and the position read before them can miss it.
+    await tap(await wait('the Add to cart button', stepSeconds, labelled('Add to cart')));
     await wait('the guest cart on the server', stepSeconds, () => tokens.length > 0);
     await tap(await wait('the rating row', stepSeconds, list => list.find(c => c.text === 'See reviews'
         || (typeof c.label === 'string' && c.label.indexOf('See reviews') >= 0))));
