@@ -163,6 +163,23 @@ public final class Scheduler {
 
     /// The server's configuration, for the key/value store locks fall back to.
     private com.codename1.backend.Config config;
+
+    /// The configuration alone, for a scheduler started without a server.
+    synchronized void configure(com.codename1.backend.Config config) {
+        this.config = config;
+    }
+
+    /// Whether `cn1.scheduler.enabled` lets the timetable run; true when unset.
+    private boolean enabled() {
+        if (config == null) {
+            return true;
+        }
+        try {
+            return config.getBoolean("cn1.scheduler.enabled", true);
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
     /// The store locks are claimed in when there is no database; opened on the
     /// first claim and closed when the scheduler stops.
     private com.codename1.backend.kv.KeyValueStore kvLocks;
@@ -271,6 +288,19 @@ public final class Scheduler {
             return;
         }
         started = true;
+        if (!enabled()) {
+            // cn1.scheduler.enabled=false: a server pointed at a copy of
+            // production data for a read-only preview must not run its crons
+            // against it (issue 6353). Spring's equivalent is a conditional on
+            // every scheduled bean; one switch is what that was used for. The
+            // jobs stay registered, so the management endpoints still list them
+            // and a deliberate manual trigger still runs one.
+            if (!jobs.isEmpty()) {
+                System.err.println("cn1.scheduler.enabled=false: " + jobs.size()
+                        + " scheduled job(s) will not run");
+            }
+            return;
+        }
         long now = System.currentTimeMillis();
         for (Object element : jobs) {
             Job job = (Job) element;

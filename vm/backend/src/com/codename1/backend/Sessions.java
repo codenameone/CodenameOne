@@ -44,6 +44,12 @@ import com.codename1.db.sql.Dialect;
 ///   cn1.session.secure=auto            # true, false, or auto (on under TLS)
 /// ```
 ///
+/// Spring Boot's keys work too when the `cn1.session.*` one is unset:
+/// `server.servlet.session.timeout` (a Duration such as `30m` or `PT12H`),
+/// `server.servlet.session.cookie.name`, `.same-site` and `.secure`, and
+/// `spring.session.store-type` (`jdbc`, `redis`, `none`). Any other
+/// `server.servlet.session.*` key is reported at start-up.
+///
 /// Nothing here runs for a request that does not ask for its session: the
 /// cookie is parsed on the first `getSession`, and a request that never
 /// calls it costs one field check when it ends.
@@ -92,7 +98,9 @@ final class Sessions {
     public static Sessions configure(Config config, boolean tls, DataSource pool,
                                      com.codename1.impl.backend.BackendApplication application) throws IOException {
         Sessions out = new Sessions(application);
-        out.cookieName = config.get("cn1.session.cookie", "CN1SESSION");
+        warnUnmappedSpringKeys(config);
+        out.cookieName = setting(config, "cn1.session.cookie",
+                "server.servlet.session.cookie.name", "CN1SESSION");
         if (!isToken(out.cookieName)) {
             // Emitted verbatim in Set-Cookie: an empty name, a space, a ';' or a
             // control character makes a header the browser ignores or the writer
@@ -101,7 +109,7 @@ final class Sessions {
             throw new IOException("cn1.session.cookie is \"" + out.cookieName + "\"; a cookie "
                     + "name is one or more letters, digits and !#$%&'*+-.^_`|~");
         }
-        out.timeoutSeconds = config.getInt("cn1.session.timeout", 1800);
+        out.timeoutSeconds = timeout(config);
         if (out.timeoutSeconds < 0) {
             // Zero is the documented "never"; a negative one is a typo that
             // isExpired() would also read as never, silently making every
@@ -110,14 +118,16 @@ final class Sessions {
                     + "; it must be a number of seconds, or 0 for sessions that never "
                     + "expire");
         }
-        String site = config.get("cn1.session.same-site", "Lax");
+        String site = setting(config, "cn1.session.same-site",
+                "server.servlet.session.cookie.same-site", "Lax");
         if (!"Lax".equalsIgnoreCase(site) && !"Strict".equalsIgnoreCase(site)
                 && !"None".equalsIgnoreCase(site)) {
             throw new IOException("cn1.session.same-site is \"" + site
                     + "\"; it must be Lax, Strict or None");
         }
         out.sameSite = site;
-        String secureSetting = config.get("cn1.session.secure", "auto").trim();
+        String secureSetting = setting(config, "cn1.session.secure",
+                "server.servlet.session.cookie.secure", "auto").trim();
         if ("auto".equalsIgnoreCase(secureSetting)) {
             out.secure = tls;
         } else if ("true".equalsIgnoreCase(secureSetting)) {
@@ -137,7 +147,7 @@ final class Sessions {
             throw new IOException("cn1.session.same-site=None needs a Secure cookie; "
                     + "set cn1.session.secure=true or serve TLS");
         }
-        String kind = config.get("cn1.session.store", "memory");
+        String kind = store(config);
         if ("db".equalsIgnoreCase(kind)) {
             if (pool == null) {
                 throw new IOException("cn1.session.store=db needs a database, and this "
@@ -153,6 +163,185 @@ final class Sessions {
                     + "\"; it must be memory, db or kv");
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------
+    // Spring Boot's keys (issue 6353). An application ported from Boot keeps
+    // its application.properties, and ignoring server.servlet.session.* there
+    // silently gave every user a 30 minute in-memory session that a restart
+    // ended. The cn1.session.* key wins when both are set.
+    // ------------------------------------------------------------------
+
+    /// The Boot keys read below; any other server.servlet.session.* key is
+    /// reported at start-up instead of being ignored in silence.
+    private static final String[] SPRING_KEYS = {
+        "server.servlet.session.timeout",
+        "server.servlet.session.cookie.name",
+        "server.servlet.session.cookie.same-site",
+        "server.servlet.session.cookie.secure",
+    };
+
+    static String setting(Config config, String key, String springKey, String fallback)
+            throws IOException {
+        // Only an UNSET key falls through: an empty cn1.session.cookie is
+        // still refused by the validation that follows, not defaulted.
+        String value = config.get(key, null);
+        if (value == null) {
+            value = config.get(springKey, null);
+        }
+        return value == null ? fallback : value;
+    }
+
+    /// `cn1.session.timeout` in seconds, else Boot's
+    /// `server.servlet.session.timeout`, which is a Duration: `1800` (seconds),
+    /// `30m`, `2h`, `7d`, `500ms` or ISO-8601 such as `PT30M`.
+    static int timeout(Config config) throws IOException {
+        String own = config.get("cn1.session.timeout");
+        if (own != null && own.trim().length() > 0) {
+            return config.getInt("cn1.session.timeout", 1800);
+        }
+        String spring = config.get("server.servlet.session.timeout");
+        if (spring == null || spring.trim().length() == 0) {
+            return 1800;
+        }
+        long seconds = durationSeconds(spring.trim());
+        if (seconds < 0) {
+            throw new IOException("server.servlet.session.timeout is \"" + spring
+                    + "\"; it must be a duration such as 1800, 30m, 12h, 7d or PT30M");
+        }
+        return seconds > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) seconds;
+    }
+
+    /// A Spring Boot Duration in seconds (sub-second values round up, so a
+    /// short timeout never becomes "never"), or -1 when it is not one.
+    static long durationSeconds(String text) {
+        String t = text.trim();
+        if (t.length() > 1 && (t.charAt(0) == 'P' || t.charAt(0) == 'p')) {
+            return isoSeconds(t);
+        }
+        int end = 0;
+        while (end < t.length() && Character.isDigit(t.charAt(end))) {
+            end++;
+        }
+        if (end == 0 || end > 15) {
+            return -1;
+        }
+        long n = Long.parseLong(t.substring(0, end));
+        String unit = t.substring(end).trim();
+        if (unit.length() == 0 || "s".equalsIgnoreCase(unit)) {
+            return n;
+        }
+        if ("ms".equalsIgnoreCase(unit)) {
+            return (n + 999) / 1000;
+        }
+        if ("us".equalsIgnoreCase(unit)) {
+            return (n + 999999) / 1000000;
+        }
+        if ("ns".equalsIgnoreCase(unit)) {
+            return (n + 999999999L) / 1000000000L;
+        }
+        if ("m".equalsIgnoreCase(unit)) {
+            return n * 60;
+        }
+        if ("h".equalsIgnoreCase(unit)) {
+            return n * 3600;
+        }
+        if ("d".equalsIgnoreCase(unit)) {
+            return n * 86400;
+        }
+        return -1;
+    }
+
+    /// `PnDTnHnMnS` with whole numbers (fractional seconds rounded up).
+    private static long isoSeconds(String t) {
+        long total = 0;
+        boolean time = false;
+        boolean any = false;
+        int i = 1;
+        while (i < t.length()) {
+            char c = t.charAt(i);
+            if (c == 'T' || c == 't') {
+                time = true;
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < t.length() && (Character.isDigit(t.charAt(i)) || t.charAt(i) == '.')) {
+                i++;
+            }
+            if (start == i || i >= t.length() || i - start > 15) {
+                return -1;
+            }
+            String number = t.substring(start, i);
+            char unit = Character.toUpperCase(t.charAt(i++));
+            int dot = number.indexOf('.');
+            if (dot >= 0 && unit != 'S') {
+                return -1;
+            }
+            long whole = dot < 0 ? Long.parseLong(number)
+                    : (dot == 0 ? 0 : Long.parseLong(number.substring(0, dot)));
+            boolean fraction = dot >= 0 && number.substring(dot + 1).replace('0', ' ').trim().length() > 0;
+            if (unit == 'D' && !time) {
+                total += whole * 86400;
+            } else if (unit == 'H' && time) {
+                total += whole * 3600;
+            } else if (unit == 'M' && time) {
+                total += whole * 60;
+            } else if (unit == 'S' && time) {
+                total += whole + (fraction ? 1 : 0);
+            } else {
+                return -1;
+            }
+            any = true;
+        }
+        return any ? total : -1;
+    }
+
+    /// `cn1.session.store`, else Boot 2's `spring.session.store-type`
+    /// (`jdbc` is the database store, `redis` the key/value one, `none` memory).
+    static String store(Config config) throws IOException {
+        String own = config.get("cn1.session.store");
+        if (own != null && own.trim().length() > 0) {
+            return own.trim();
+        }
+        String spring = config.get("spring.session.store-type");
+        if (spring == null || spring.trim().length() == 0) {
+            return "memory";
+        }
+        String t = spring.trim();
+        if ("jdbc".equalsIgnoreCase(t)) {
+            return "db";
+        }
+        if ("redis".equalsIgnoreCase(t)) {
+            return "kv";
+        }
+        if ("none".equalsIgnoreCase(t)) {
+            return "memory";
+        }
+        throw new IOException("spring.session.store-type is \"" + spring
+                + "\"; the backend supports jdbc, redis and none (or set cn1.session.store "
+                + "to memory, db or kv)");
+    }
+
+    /// One start-up line per server.servlet.session.* key nothing here reads,
+    /// such as `persistent` or `tracking-modes`: a key that does nothing should
+    /// say so rather than look like it worked.
+    private static void warnUnmappedSpringKeys(Config config) {
+        for (Object key : config.keys()) {
+            String name = String.valueOf(key);
+            if (!name.startsWith("server.servlet.session.")) {
+                continue;
+            }
+            boolean read = false;
+            for (String known : SPRING_KEYS) {
+                read |= known.equals(name);
+            }
+            if (!read) {
+                System.err.println(name + " is a Spring Boot setting the backend does not "
+                        + "read; see the cn1.session.* keys (timeout, store, cookie, "
+                        + "same-site, secure)");
+            }
+        }
     }
 
     /// Whether `name` is an RFC 6265 cookie-name: an HTTP token.

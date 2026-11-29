@@ -119,6 +119,25 @@ public final class HttpSession {
         return attributes.get(name);
     }
 
+    /// The attribute as a `type`, whichever store holds the session.
+    ///
+    /// The memory store hands back the object that was set; the database and
+    /// key/value stores keep attributes as JSON and hand back its tree (a
+    /// `Map` for a record or other class). This reads either into `type`, so
+    /// code that switches stores keeps working. The build writes the JSON codec
+    /// for a class passed here literally, and for the type of a value given to
+    /// [#setAttribute] (issue 6353).
+    ///
+    /// @return the attribute, or null when there is none
+    /// @throws IllegalArgumentException when it does not fit `type`
+    public synchronized <T> T getAttribute(String name, Class<T> type) {
+        Object value = getAttribute(name);
+        if (value == null || type.isInstance(value)) {
+            return type.cast(value);
+        }
+        return Json.convert(value, type);
+    }
+
     public synchronized void setAttribute(String name, Object value) {
         checkValid();
         if (value == null) {
