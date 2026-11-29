@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 329;
+    static final int TODO_CEILING = 313;
 
     @AfterEach
     public void reset() {
@@ -182,6 +182,37 @@ public class DocCommandsTest {
         }
         // a ratchet: lower it as rows are implemented; parity is reached when it is zero
         assertTrue(todo <= TODO_CEILING, todo + " rows are still todo; the ceiling is " + TODO_CEILING);
+    }
+
+    /// The keyboard's verbs as commands move, delete and select exactly as the keys do.
+    @Test
+    public void caretCommandsMoveDeleteAndSelectByWord() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            assertEquals(null, d.run("text.insert", "Hello big world. Next one"));
+            d.run("caret.docStart", null);
+            d.run("caret.wordRight", null);
+            assertEquals(6, d.view.getCaret().offset, "after Hello and its space");
+            d.run("select.word", null);
+            TextPosition[] sel = d.view.getSelection();
+            assertEquals(6, sel[0].offset);
+            assertEquals(9, sel[1].offset);
+            d.run("caret.docEnd", null);
+            d.run("text.deleteWordBack", null);
+            Paragraph p = (Paragraph) d.view.getModel().getBlock(0);
+            assertEquals("Hello big world. Next ", p.text.plainText());
+            d.run("caret.wordLeft", null);
+            d.run("select.sentence", null);
+            sel = d.view.getSelection();
+            assertEquals("Next ", p.text.plainText().substring(sel[0].offset, sel[1].offset));
+            d.run("caret.docStart", null);
+            d.run("text.newParagraph", null);
+            assertEquals(2, DocWalk.paragraphs(d.view.getModel().getDocument()).size());
+            d.run("caret.paraDown", null);
+            d.run("select.paragraph", null);
+            sel = d.view.getSelection();
+            assertEquals(0, sel[0].offset);
+        });
     }
 
     @Test

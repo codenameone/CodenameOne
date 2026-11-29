@@ -163,6 +163,7 @@ public final class ToolStrips {
                 FontImage.MATERIAL_REDO, a -> redo.run()).hide()
                 .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo")));
         new DocHome(view, doc.getProfile()).register(set);
+        new DocCaret(view).register(set);
         new DocTabs(view, doc.getProfile(), insert).register(set);
         final MarkupPane pane = doc.getPane();
         if (pane != null) {
