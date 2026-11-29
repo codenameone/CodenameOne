@@ -20,6 +20,7 @@ package com.codenameone.devruntime;
 
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.Container;
+import com.codename1.ui.Button;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Toolbar;
@@ -68,13 +69,23 @@ public final class AboutForm extends Form {
                 + "can send anything, and the source of a received program is shown and saved as a "
                 + "project you can edit.");
         section("Privacy",
-                "The app collects no data and contacts no server. The network is used only to talk "
-                + "to a computer you paired yourself, on your own local network. Your projects stay "
-                + "on this device.");
+                "No tracking: no analytics, crash reporting, advertising or accounts, and no "
+                + "server of ours. The network is used only to talk to a computer you paired "
+                + "yourself, on your own local network. Your projects stay on this device.\n"
+                + "The system may ask for camera, photos, microphone, location or contacts, but "
+                + "only when a program you wrote calls that API; what it returns stays on the "
+                + "device with your program. Purchases and sign-in are simulated: nothing is "
+                + "charged and no account is used.");
+        Button policy = new Button("Privacy policy");
+        policy.addActionListener(e -> Display.getInstance().execute(PRIVACY_URL));
+        add(policy);
         section("Licenses",
                 "Codename One is open source (GPL v2 with Classpath Exception). "
                 + "Material Design icons: Apache License 2.0.");
     }
+
+    /// The full policy; the store listings point at the same page.
+    static final String PRIVACY_URL = "https://www.codenameone.com/instant-privacy/";
 
     private void section(String title, String body) {
         Label t = new Label(title);

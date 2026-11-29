@@ -36,10 +36,31 @@ the build server, not here. A GitHub Actions cron cannot fire a cloud
 build without credentials the repo does not hold, and standing that up
 would recreate the "wrong shape" this note is here to prevent.
 
+## Listing text and privacy
+
+`listing/apple` and `listing/google` hold the store listing text as plain files,
+one per field, to paste into App Store Connect and Play Console. Nothing reads
+them automatically; keep them in step with the consoles.
+
+The privacy policy is `docs/website/content/instant-privacy.md`, published at
+<https://www.codenameone.com/instant-privacy/>. The listings, the About screen
+(`AboutForm.PRIVACY_URL`) and the reviewer notes all point there. Change it
+when the app starts using anything new.
+
+`review-findings.md` records every audit or reviewer finding that did not
+apply and how the reviewer notes answer it. Run the store audit before each
+submission and add to it:
+
+```bash
+java <skill>/tools/StoreAudit.java --network \
+    --url https://www.codenameone.com/instant-privacy/ \
+    --url https://www.codenameone.com/discussion-forum/
+```
+
 ## Promoting a beta build
 
-`fastlane supply --track production` for Android, or advance the TestFlight
-build in App Store Connect. Both stay a human decision -- neither store
+Promote the Play internal-testing release to production in Play Console, or
+advance the TestFlight build in App Store Connect. Both stay a human decision -- neither store
 should get an unreviewed release cadence.
 
 ## Guideline 2.5.2 / 4.7.2
