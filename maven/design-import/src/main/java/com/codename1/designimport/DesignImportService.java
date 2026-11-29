@@ -105,7 +105,21 @@ public final class DesignImportService {
         byte[] bytes = null;
         String name;
         ArtDocument doc = null;
-        if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
+        String figmaKey = data == null ? figmaKey(path) : null;
+        if (figmaKey != null) {
+            // A Figma link: the file is fetched from Figma's API with the user's token. The
+            // token comes with the call or from FIGMA_TOKEN, and is never stored or logged.
+            String token = str(a, "figmaToken");
+            if (token == null || token.length() == 0) {
+                token = System.getenv("FIGMA_TOKEN");
+            }
+            if (token == null || token.length() == 0) {
+                return error("A Figma link needs a personal access token: Figma > Settings > Security >"
+                        + " Personal access tokens, with file content read access.");
+            }
+            doc = new com.codename1.art.FigmaClient(token).fetch(figmaKey);
+            name = figmaName(path, figmaKey);
+        } else if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
             // A prototype is a program, not a file format: it is run in Chrome, not parsed.
             doc = HtmlPrototypeReader.read(path);
             int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
@@ -132,6 +146,54 @@ public final class DesignImportService {
         r.put("size", list(Double.valueOf(doc.getWidth()), Double.valueOf(doc.getHeight())));
         r.put("frames", frameList());
         return r;
+    }
+
+    /// The file key of a Figma link (`figma.com/design/KEY/Name`, also `file/` and `proto/`),
+    /// or null when `path` is not one.
+    static String figmaKey(String path) {
+        if (path == null) {
+            return null;
+        }
+        String p = path.trim();
+        int at = p.indexOf("figma.com/");
+        if (at < 0 || !(p.startsWith("https://") || p.startsWith("http://") || at == 0
+                || p.startsWith("www.figma.com/"))) {
+            return null;
+        }
+        String rest = p.substring(at + "figma.com/".length());
+        String[] kinds = {"design/", "file/", "proto/"};
+        for (int i = 0; i < kinds.length; i++) {
+            if (rest.startsWith(kinds[i])) {
+                String k = rest.substring(kinds[i].length());
+                int end = 0;
+                while (end < k.length() && (Character.isLetterOrDigit(k.charAt(end)) || k.charAt(end) == '-'
+                        || k.charAt(end) == '_')) {
+                    end++;
+                }
+                return end == 0 ? null : k.substring(0, end);
+            }
+        }
+        return null;
+    }
+
+    /// The file's name as its link spells it, `Mobile-Kit` in `.../design/KEY/Mobile-Kit?...`.
+    static String figmaName(String path, String key) {
+        int at = path.indexOf(key) + key.length();
+        if (at < path.length() && path.charAt(at) == '/') {
+            String n = path.substring(at + 1);
+            int q = n.indexOf('?');
+            if (q >= 0) {
+                n = n.substring(0, q);
+            }
+            int slash = n.indexOf('/');
+            if (slash >= 0) {
+                n = n.substring(0, slash);
+            }
+            if (n.length() > 0) {
+                return n.replace('-', ' ');
+            }
+        }
+        return "Figma " + key;
     }
 
     private Map<String, Object> frames() {

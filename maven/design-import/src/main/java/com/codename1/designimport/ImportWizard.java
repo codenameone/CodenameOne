@@ -102,6 +102,7 @@ public final class ImportWizard {
     private final DesignImportService service;
     private final Config config;
     private final Chooser chooser;
+    private final TextField figmaToken = figmaTokenField();
     private final Form form = new Form("Design Import", new BorderLayout());
     private final Container steps = new Container(BoxLayout.x(), "WizardSteps");
     /// The step's own controls, in the bar at the top: the screen under review and the size
@@ -143,13 +144,8 @@ public final class ImportWizard {
         smaller.addActionListener(e -> DesignImportApp.zoomText(1 / 1.15));
         Button bigger = icon(FontImage.MATERIAL_TEXT_INCREASE, "Bigger text");
         bigger.addActionListener(e -> DesignImportApp.zoomText(1.15));
-        Button help = icon(FontImage.MATERIAL_HELP_OUTLINE, "Show the tour again");
-        help.addActionListener(e -> {
-            com.codename1.components.CoachMarks.resetShowOnce(Workbench.TOUR);
-            if (step == 2 && workbench != null) {
-                workbench.tour();
-            }
-        });
+        Button help = icon(FontImage.MATERIAL_HELP_OUTLINE, "Show me around this step");
+        help.addActionListener(e -> tour());
         Container header = BorderLayout.centerEastWest(tools, FlowLayout.encloseRightMiddle(help, smaller, bigger), null);
         header.setUIID("WizardHeader");
         form.add(BorderLayout.NORTH, header);
@@ -194,6 +190,41 @@ public final class ImportWizard {
         }
     }
 
+    /// Walks the current step with coach marks: what each part of the page is for.
+    void tour() {
+        if (step == 2) {
+            com.codename1.components.CoachMarks.resetShowOnce(Workbench.TOUR);
+            if (workbench != null) {
+                workbench.tour();
+            }
+            return;
+        }
+        com.codename1.components.CoachMarks t = new com.codename1.components.CoachMarks(form);
+        switch (step) {
+            case 0:
+                t.add(path, "The design", "A Sketch, Photoshop or SVG file, an HTML prototype, or a Figma link:"
+                        + " in Figma, Share > Copy link.");
+                t.add(figmaToken, "Figma access", "A Figma link is read through Figma's API with your personal access"
+                        + " token. It is used only to read the file and is never saved.");
+                t.add(steps, "Four steps", "Choose the design, pick its screens, review what each became, and write"
+                        + " the forms into this project.");
+                break;
+            case 1:
+                t.add(filterBox, "Find a screen", "Filter the design's screens by name.");
+                t.add(grid, "Pick the screens", "Each chosen screen becomes a form. A phone and a tablet frame of"
+                        + " the same screen become one form that adapts.");
+                break;
+            default:
+                t.add(packageName, "Where it goes", "The package of the generated forms, taken from the project.");
+                t.add(into, "Into the project", "The base classes and CSS are rewritten on every import; the"
+                        + " subclasses are yours to edit.");
+                break;
+        }
+        t.add(next, "On to the next step", step == STEPS.length - 1 ? "Write the forms, their CSS, images and"
+                + " tests." : "Move on when this step is done.");
+        t.show();
+    }
+
     private static Button icon(char material, String tip) {
         Button b = new Button("", "WorkbenchIcon");
         FontImage.setMaterialIcon(b, material);
@@ -233,7 +264,7 @@ public final class ImportWizard {
 
     static boolean isDesign(String name) {
         String n = Text.lower(name);
-        return n.endsWith(".fig") || n.endsWith(".sketch") || n.endsWith(".psd") || n.endsWith(".svg")
+        return DesignImportService.figmaKey(name) != null || n.endsWith(".json") || n.endsWith(".sketch") || n.endsWith(".psd") || n.endsWith(".svg")
                 || HtmlPrototypeReader.handles(name);
     }
 
@@ -350,7 +381,7 @@ public final class ImportWizard {
 
     private Component designPage() {
         EmptyState empty = new EmptyState(FontImage.MATERIAL_UPLOAD_FILE, "Choose a design",
-                "A Figma (.fig), Sketch (.sketch), Photoshop (.psd) or SVG file, or a React/HTML prototype (.html)."
+                "A Figma link, a Sketch (.sketch), Photoshop (.psd) or SVG file, or a React/HTML prototype (.html)."
                         + " It is read here; nothing is uploaded anywhere.");
         if (chooser != null) {
             empty.setAction("Browse...", e -> {
@@ -366,8 +397,16 @@ public final class ImportWizard {
         // The field outlives the page: Back rebuilds the page around the same one.
         path.remove();
         Container row = BorderLayout.center(path);
-        row.add(BorderLayout.NORTH, new Label("Or type its path", "WorkbenchFieldLabel"));
+        row.add(BorderLayout.NORTH, new Label("Or paste its path, or a Figma link", "WorkbenchFieldLabel"));
         c.add(row);
+        // Figma's API needs the user's token. It lives in this field for the session and goes
+        // only to api.figma.com; FIGMA_TOKEN in the environment fills it in.
+        figmaToken.remove();
+        Container tok = BorderLayout.center(figmaToken);
+        tok.add(BorderLayout.NORTH, new Label("Figma personal access token (for a Figma link)", "WorkbenchFieldLabel"));
+        tok.add(BorderLayout.SOUTH, new SpanLabel("Figma > Settings > Security > Personal access tokens."
+                + " Used only to read the file, never saved.", "WorkbenchHint"));
+        c.add(tok);
         status.setText(config.project == null ? "" : "The forms will be written into " + config.project);
         return c;
     }
@@ -381,7 +420,7 @@ public final class ImportWizard {
             return false;
         }
         if (!isDesign(file)) {
-            status.setText("That is not a .fig, .sketch, .psd, .svg or .html file.");
+            status.setText("That is not a Figma link, or a .sketch, .psd, .svg or .html file.");
             return false;
         }
         if (file.equals(openedPath) && service.getSession() != null) {
@@ -389,6 +428,9 @@ public final class ImportWizard {
         }
         Map<String, Object> a = new LinkedHashMap<String, Object>();
         a.put("path", file);
+        if (figmaToken.getText().trim().length() > 0) {
+            a.put("figmaToken", figmaToken.getText().trim());
+        }
         a.put("options", new LinkedHashMap<String, Object>());
         if (!ok(service.call("open", a))) {
             return false;
@@ -821,6 +863,15 @@ public final class ImportWizard {
             }
         }
         return null;
+    }
+
+    private static TextField figmaTokenField() {
+        TextField t = new TextField("", "figd_...", 30, TextField.PASSWORD);
+        String env = System.getenv("FIGMA_TOKEN");
+        if (env != null) {
+            t.setText(env);
+        }
+        return t;
     }
 
     TextField filterField() {
