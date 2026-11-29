@@ -24,6 +24,13 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- The chart grid draws the live sheet it is given and listens to it; a copy would
+       draw charts nobody edits. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.ChartGrid"/>
+    <Method name="&lt;init&gt;"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- The tool holder runs the open file's live commands; a copy would run commands
        of a set the editor no longer updates. -->
   <Match>

@@ -1,0 +1,220 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.charts.ChartComponent;
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetChart;
+import com.codename1.spreadsheet.SheetChartListener;
+import com.codename1.spreadsheet.WorkbookListener;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.table.DataGrid;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// A sheet's grid with its charts drawn over the cells they are anchored to, scrolling with
+/// them. A tap on a chart selects it (outlined); a tap anywhere else is the grid's.
+public class ChartGrid extends DataGrid {
+    private final Sheet sheet;
+    private final List<ChartComponent> pictures = new ArrayList<ChartComponent>();
+    private List<SheetChart> drawn = new ArrayList<SheetChart>();
+    private boolean stale = true;
+    private int selected = -1;
+    private final int[] cell = new int[4];
+    private final int[] corner = new int[4];
+
+    /// A grid over `sheet` that draws its charts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sheet`: the sheet
+    public ChartGrid(Sheet sheet) {
+        super(sheet);
+        this.sheet = sheet;
+        final SheetChartListener charts = s -> changed(s);
+        final WorkbookListener cells = new WorkbookListener() {
+            @Override
+            public void cellEdited(Sheet s, int row, int column) {
+                changed(s);
+            }
+
+            @Override
+            public void structureChanged(Sheet s, boolean rows, int at, int delta) {
+                changed(s);
+            }
+        };
+        sheet.getWorkbook().addChartListener(charts);
+        sheet.getWorkbook().addWorkbookListener(cells);
+    }
+
+    private void changed(Sheet s) {
+        if (s == sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+            stale = true;
+            if (selected >= sheet.getCharts().size()) {
+                selected = -1;
+            }
+            repaint();
+        }
+    }
+
+    /// The index of the selected chart in `Sheet.getCharts`.
+    ///
+    /// #### Returns
+    ///
+    /// the index, or -1 when no chart is selected
+    public int getSelectedChart() {
+        return selected;
+    }
+
+    /// Selects a chart, or none with -1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the chart's index in `Sheet.getCharts`
+    public void selectChart(int index) {
+        selected = index;
+        repaint();
+    }
+
+    /// Where a chart is drawn now, in this component's coordinates: x, y, width, height into
+    /// `out`. Answers false when it is not on screen (its anchor row is filtered out).
+    ///
+    /// #### Parameters
+    ///
+    /// - `chart`: the chart
+    ///
+    /// - `out`: four ints
+    ///
+    /// #### Returns
+    ///
+    /// whether it is placed
+    public boolean getChartBounds(SheetChart chart, int[] out) {
+        int top = SheetData.viewRow(this, chart.getRow());
+        int columns = getVisibleColumns().length;
+        if (top < 0 || chart.getColumn() >= columns) {
+            return false;
+        }
+        getCellBounds(top, chart.getColumn(), cell);
+        int lastColumn = Math.min(columns - 1, chart.getColumn() + chart.getColumns() - 1);
+        getCellBounds(top, lastColumn, corner);
+        out[0] = cell[0];
+        out[1] = cell[1];
+        out[2] = Math.max(cell[2], corner[0] + corner[2] - cell[0]);
+        out[3] = Math.max(cell[3], cell[3] * chart.getRows());
+        return true;
+    }
+
+    private void rebuildPictures() {
+        if (!stale) {
+            return;
+        }
+        stale = false;
+        drawn = sheet.getCharts();
+        pictures.clear();
+        int ink = getUnselectedStyle().getFgColor();
+        for (SheetChart c : drawn) {
+            pictures.add(SheetCharts.picture(sheet, c, ink));
+        }
+    }
+
+    @Override
+    protected void paintOverlay(Graphics g, int x, int y) {
+        super.paintOverlay(g, x, y);
+        rebuildPictures();
+        if (drawn.isEmpty()) {
+            return;
+        }
+        int cx = g.getClipX();
+        int cy = g.getClipY();
+        int cw = g.getClipWidth();
+        int ch = g.getClipHeight();
+        // the charts sit under the headers, as the cells do
+        g.clipRect(x + getBodyX(), y + getHeaderHeight(), getBodyWidth(), getBodyHeight());
+        int[] b = new int[4];
+        for (int i = 0; i < drawn.size(); i++) {
+            if (!getChartBounds(drawn.get(i), b)) {
+                continue;
+            }
+            int px = x + b[0];
+            int py = y + b[1];
+            int color = g.getColor();
+            int alpha = g.getAlpha();
+            g.setColor(getUnselectedStyle().getBgColor());
+            g.setAlpha(255);
+            g.fillRect(px, py, b[2], b[3]);
+            ChartComponent p = pictures.get(i);
+            p.setX(px);
+            p.setY(py);
+            p.setWidth(b[2]);
+            p.setHeight(b[3]);
+            p.paint(g);
+            g.setColor(i == selected ? 0x3b82f6 : 0x80808080 & 0xffffff);
+            g.drawRect(px, py, b[2] - 1, b[3] - 1);
+            if (i == selected) {
+                g.drawRect(px + 1, py + 1, b[2] - 3, b[3] - 3);
+            }
+            g.setColor(color);
+            g.setAlpha(alpha);
+        }
+        g.setClip(cx, cy, cw, ch);
+    }
+
+    /// The topmost chart under a point in this component's coordinates, or -1.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x
+    ///
+    /// - `y`: the y
+    ///
+    /// #### Returns
+    ///
+    /// the chart's index, or -1
+    public int chartAt(int x, int y) {
+        if (y < getHeaderHeight()) {
+            return -1;
+        }
+        List<SheetChart> all = sheet.getCharts();
+        int[] b = new int[4];
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (getChartBounds(all.get(i), b) && x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    @Override
+    protected void tapped(int x, int y, boolean doubleTap) {
+        int hit = chartAt(x, y);
+        if (hit >= 0) {
+            selectChart(hit);
+            return;
+        }
+        if (selected >= 0) {
+            selectChart(-1);
+        }
+        super.tapped(x, y, doubleTap);
+    }
+}

@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Replicas of one sheet editing at random while apart all end with the same cells. The
 /// hand-picked cases in SheetStyleCollaborationTest cannot reach the orderings where a padded
@@ -199,5 +200,28 @@ public class SheetSyncFuzzTest {
         a.setCellValue(2, 0, "again");
         round(rs);
         assertEquals(dump(a), dump(b));
+    }
+
+    @Test
+    public void aChartStaysOnItsDataWhenAnotherReplicaInsertsRowsAbove() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        Sheet a = sheet(rs[0]);
+        Sheet b = sheet(rs[1]);
+        for (int r = 0; r < 4; r++) {
+            a.setCellValue(r, 0, Double.valueOf(r));
+        }
+        round(rs);
+        a.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.LINE, 1, 0, 3, 0)
+                .withTitle("Trend line"));
+        b.insertRows(0, 2);
+        round(rs);
+        assertEquals(dump(a), dump(b));
+        assertEquals(1, b.getCharts().size());
+        assertEquals(a.getCharts(), b.getCharts());
+        assertEquals(3, b.getCharts().get(0).getFirstRow(), "moved down with the rows b inserted");
+        assertEquals("Trend line", b.getCharts().get(0).getTitle());
+        b.setCharts(new java.util.ArrayList<com.codename1.spreadsheet.SheetChart>());
+        round(rs);
+        assertTrue(a.getCharts().isEmpty(), "a removal reaches the other replica");
     }
 }

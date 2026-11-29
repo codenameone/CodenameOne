@@ -30,6 +30,8 @@ import com.codename1.collab.SharedObject;
 import com.codename1.spreadsheet.CellError;
 import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetChart;
+import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookListener;
 
@@ -60,6 +62,7 @@ public final class SheetSync implements PartSync {
     private final String prefix;
     private final Mirror mirror = new Mirror();
     private final Listener listener = new Listener();
+    private final SheetChartListener chartMirror = this::publishCharts;
     private boolean applying;
     private boolean issuing;
     private int nextId;
@@ -78,7 +81,120 @@ public final class SheetSync implements PartSync {
         this.doc = doc;
         this.prefix = prefix;
         workbook.addWorkbookListener(mirror);
+        workbook.addChartListener(chartMirror);
         doc.addListener(listener);
+    }
+
+    /// The sheet's charts, one key `list`: a chart is an object, not cells, so the whole list
+    /// is one last-writer-wins value. Its rows and columns are ids, as cell keys are, so a
+    /// chart published here lands on the same data on a replica that inserted rows above it.
+    private SharedMap charts(Sheet s) {
+        return doc.getMap(prefix + s.getName() + "/charts");
+    }
+
+    private void publishCharts(Sheet s) {
+        if (applying) {
+            return;
+        }
+        issuing = true;
+        doc.beginGroup();
+        try {
+            putChanged(charts(s), "list", encodeCharts(s));
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    // one line a chart: type, then the ids of first row, last row, anchor row, first column,
+    // last column, anchor column, then the size, then the title (the rest of the line)
+    private String encodeCharts(Sheet s) {
+        List<SheetChart> list = s.getCharts();
+        if (list.isEmpty()) {
+            return null;
+        }
+        int rowsNeeded = 0;
+        int colsNeeded = 0;
+        for (SheetChart c : list) {
+            rowsNeeded = Math.max(rowsNeeded, Math.max(c.getLastRow(), c.getRow()) + 1);
+            colsNeeded = Math.max(colsNeeded, Math.max(c.getLastColumn(), c.getColumn()) + 1);
+        }
+        pad(s, true, rowsNeeded);
+        pad(s, false, colsNeeded);
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
+        StringBuilder b = new StringBuilder();
+        for (SheetChart c : list) {
+            b.append(c.getType()).append(' ').append(rs.get(c.getFirstRow())).append(' ')
+                    .append(rs.get(c.getLastRow())).append(' ').append(rs.get(c.getRow())).append(' ')
+                    .append(cs.get(c.getFirstColumn())).append(' ').append(cs.get(c.getLastColumn())).append(' ')
+                    .append(cs.get(c.getColumn())).append(' ').append(c.getRows()).append(' ')
+                    .append(c.getColumns()).append(' ');
+            String t = c.getTitle();
+            if (t != null) {
+                b.append(t.replace('\n', ' ').replace('\r', ' '));
+            }
+            b.append('\n');
+        }
+        return b.toString();
+    }
+
+    // the charts a value names; a chart whose row or column was deleted on another replica,
+    // or a line this version cannot read, is left out
+    private void applyCharts(Sheet s, String value) {
+        List<SheetChart> out = new ArrayList<SheetChart>();
+        if (value != null) {
+            List<String> rs = view(rows(s));
+            List<String> cs = view(cols(s));
+            int start = 0;
+            while (start < value.length()) {
+                int end = value.indexOf('\n', start);
+                if (end < 0) {
+                    end = value.length();
+                }
+                SheetChart c = decodeChart(value.substring(start, end), rs, cs);
+                if (c != null) {
+                    out.add(c);
+                }
+                start = end + 1;
+            }
+        }
+        s.setCharts(out);
+    }
+
+    private static SheetChart decodeChart(String line, List<String> rs, List<String> cs) {
+        String[] f = new String[9];
+        int at = 0;
+        for (int i = 0; i < 9; i++) {
+            int sp = line.indexOf(' ', at);
+            if (sp < 0) {
+                return null;
+            }
+            f[i] = line.substring(at, sp);
+            at = sp + 1;
+        }
+        int fr = rs.indexOf(f[1]);
+        int lr = rs.indexOf(f[2]);
+        int ar = rs.indexOf(f[3]);
+        int fc = cs.indexOf(f[4]);
+        int lc = cs.indexOf(f[5]);
+        int ac = cs.indexOf(f[6]);
+        if (fr < 0 || lr < fr || ar < 0 || fc < 0 || lc < fc || ac < 0) {
+            return null;
+        }
+        try {
+            int type = Integer.parseInt(f[0]);
+            int rows = Integer.parseInt(f[7]);
+            int cols = Integer.parseInt(f[8]);
+            if (type < SheetChart.COLUMN || type > SheetChart.SCATTER || rows < 1 || cols < 1) {
+                return null;
+            }
+            String title = line.substring(at);
+            return new SheetChart(type, fr, fc, lr, lc).withPlace(ar, ac, rows, cols)
+                    .withTitle(title.length() == 0 ? null : title);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     private SharedList rows(Sheet s) {
@@ -254,6 +370,10 @@ public final class SheetSync implements PartSync {
                     }
                 }
             }
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet s = workbook.getSheet(i);
+                putChanged(charts(s), "list", encodeCharts(s));
+            }
         } finally {
             doc.endGroup();
             issuing = false;
@@ -285,6 +405,7 @@ public final class SheetSync implements PartSync {
                 for (String key : looks.keys()) {
                     applyStyle(s, rs, cs, key, looks.get(key));
                 }
+                applyCharts(s, charts(s).get("list"));
             }
         } finally {
             applying = false;
@@ -294,6 +415,7 @@ public final class SheetSync implements PartSync {
     @Override
     public void detach() {
         workbook.removeWorkbookListener(mirror);
+        workbook.removeChartListener(chartMirror);
         doc.removeListener(listener);
     }
 
@@ -449,6 +571,10 @@ public final class SheetSync implements PartSync {
             if (part.equals(id)) {
                 applyStyle(s, rs, cs, key, looks.get(key));
             }
+        }        // a chart can name the row before the row arrives, and was left out then
+        String list = charts(s).get("list");
+        if (list != null && !list.equals(encodeCharts(s))) {
+            applyCharts(s, list);
         }
     }
 
@@ -620,6 +746,8 @@ public final class SheetSync implements PartSync {
             try {
                 if (map.getName().endsWith("/padded")) {
                     return;
+                } else if (map.getName().endsWith("/charts")) {
+                    applyCharts(s, newValue);
                 } else if (map.getName().endsWith("/styles")) {
                     applyStyle(s, key, newValue);
                 } else {

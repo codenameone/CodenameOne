@@ -117,6 +117,12 @@ public class SheetCommandSweepTest {
             x.set.run("data.sortAsc", null);
         } else if ("data.clearFilter".equals(id)) {
             x.set.run("data.filter", null);
+        } else if ("chart.edit".equals(id)) {
+            x.set.run("chart.column", null);
+        } else if ("chart.column".equals(id)) {
+            // a column chart of the selected cell is new; turning one into a column chart is not
+            x.set.run("chart.line", null);
+            ((ChartGrid) x.grid).selectChart(0);
         } else if ("cell.alignBottom".equals(id)) {
             x.set.run("cell.alignTop", null);
         }
@@ -124,7 +130,8 @@ public class SheetCommandSweepTest {
 
     private static String fingerprint(Fixture x) throws Exception {
         return Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
-                + "|" + x.grid.getSelectedRowCount();
+                + "|" + x.grid.getSelectedRowCount() + "|" + x.sheet.getCharts()
+                + "|" + ((ChartGrid) x.grid).getSelectedChart();
     }
 
     // A command that opens a modal window waits for a person, and inside a serial call nothing

@@ -429,7 +429,7 @@ public final class PartEditors {
             Sheet sheet = workbook.getSheet(0);
             // a new sheet holds no cells; show a page of empty ones to start typing in
             sheet.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
-            grid = new DataGrid(sheet);
+            grid = new ChartGrid(sheet);
             // a spreadsheet's frame: numbered rows, column letters centred over the cells
             grid.setRowNumbersVisible(true);
             for (GridColumn c : grid.getColumns()) {

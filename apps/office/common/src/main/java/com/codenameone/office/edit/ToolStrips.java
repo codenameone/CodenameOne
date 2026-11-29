@@ -110,7 +110,7 @@ public final class ToolStrips {
             return out;
         } else if (editor instanceof PartEditors.SheetEditor) {
             out.clear();
-            out.add(sheetBar((PartEditors.SheetEditor) editor, undo, redo, insert));
+            out.add(sheetBar((PartEditors.SheetEditor) editor, undo, redo));
             return out;
         } else if (editor instanceof PartEditors.DeckEditor) {
             out.clear();
@@ -213,7 +213,7 @@ public final class ToolStrips {
         "cell.autoSum", null,
         "row.insertAbove", "column.insertLeft"};
 
-    private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo, InsertHandler insert) {
+    private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo) {
         final DataGrid grid = se.getGrid();
         final Sheet sheet = se.getWorkbook().getSheet(0);
         final CommandSet set = new CommandSet();
@@ -247,6 +247,7 @@ public final class ToolStrips {
                 FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, sheet)).enabledWhen(cell, noCell));
         SheetFormat.register(set, grid, sheet);
         SheetData.register(set, grid, sheet);
+        SheetCharts.register(set, grid, sheet);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
                 FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",
@@ -269,7 +270,9 @@ public final class ToolStrips {
                 FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, sheet, 0))
                 .enabledWhen(() -> sheet.getFrozenColumns() > 0, "Nothing is frozen"));
         grid.setFrozenColumns(sheet.getFrozenColumns());
-        embedCommands(set, insert, PartKind.SHEET);
+        // no "Live part" commands: a sheet has no floating layer for a part yet (charts float,
+        // through ChartGrid, but a part is not one), and SheetEditor.embed answers false, so
+        // offering the button would only lead to "cannot be placed inside this kind of file"
         commands = set;
         CommandBar bar = new CommandBar(set, lead, SHEET_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Format", "Rows", "View"));
