@@ -22,6 +22,9 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
 import com.codename1.art.ArtEditor;
 import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.SlideShow;
@@ -49,7 +52,7 @@ public final class ToolStrips {
     private final PartEditor editor;
     private Runnable statusChanged;
 
-    private com.codenameone.office.commands.CommandSet commands;
+    private CommandSet commands;
     private DocQuickBars quickBars;
 
     /// The tools of an editor.
@@ -106,10 +109,13 @@ public final class ToolStrips {
             out.add(documentRibbon((PartEditors.DocEditor) editor, undo, redo, insert));
             return out;
         } else if (editor instanceof PartEditors.SheetEditor) {
-            PartEditors.SheetEditor se = (PartEditors.SheetEditor) editor;
-            sheet(out, se.getGrid(), se.getWorkbook().getSheet(0));
+            out.clear();
+            out.add(sheetBar((PartEditors.SheetEditor) editor, undo, redo, insert));
+            return out;
         } else if (editor instanceof PartEditors.DeckEditor) {
-            deck(out, (PartEditors.DeckEditor) editor, insert);
+            out.clear();
+            out.add(deckBar((PartEditors.DeckEditor) editor, undo, redo, insert));
+            return out;
         } else if (editor instanceof PartEditors.DrawingEditor) {
             drawing(out, ((PartEditors.DrawingEditor) editor).getEditor());
         }
@@ -132,7 +138,7 @@ public final class ToolStrips {
     /// #### Returns
     ///
     /// the commands
-    public com.codenameone.office.commands.CommandSet getCommands() {
+    public CommandSet getCommands() {
         return commands;
     }
 
@@ -147,13 +153,13 @@ public final class ToolStrips {
     private Component documentRibbon(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
             InsertHandler insert) {
         final DocumentView view = doc.getView();
-        final com.codenameone.office.commands.CommandSet set = new com.codenameone.office.commands.CommandSet();
-        List<com.codenameone.office.commands.OfficeCommand> lead =
-                new ArrayList<com.codenameone.office.commands.OfficeCommand>();
-        lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.undo", "Home", "Undo", "Undo",
+        final CommandSet set = new CommandSet();
+        List<OfficeCommand> lead =
+                new ArrayList<OfficeCommand>();
+        lead.add(set.add(new OfficeCommand("edit.undo", "Home", "Undo", "Undo",
                 FontImage.MATERIAL_UNDO, a -> undo.run()).hide()
                 .enabledWhen(() -> view.getModel().canUndo(), "There is nothing to undo")));
-        lead.add(set.add(new com.codenameone.office.commands.OfficeCommand("edit.redo", "Home", "Undo", "Redo",
+        lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
                 FontImage.MATERIAL_REDO, a -> redo.run()).hide()
                 .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo")));
         new DocHome(view, doc.getProfile()).register(set);
@@ -166,12 +172,12 @@ public final class ToolStrips {
             final MarkupPane.Mode[] modes = MarkupPane.Mode.values();
             for (int i = 0; i < modes.length; i++) {
                 final MarkupPane.Mode m = modes[i];
-                set.add(new com.codenameone.office.commands.OfficeCommand(ids[i], "View", "Markup", labels[i],
+                set.add(new OfficeCommand(ids[i], "View", "Markup", labels[i],
                         icons[i], a -> pane.setMode(m)).on(() -> pane.getMode() == m));
             }
         }
         commands = set;
-        com.codenameone.office.commands.CommandBar ribbon = new com.codenameone.office.commands.CommandBar(set, lead,
+        CommandBar ribbon = new CommandBar(set, lead,
                 DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Layout", "References", "Review", "View", "Home"));
         refreshers.add(ribbon::refresh);
@@ -179,6 +185,171 @@ public final class ToolStrips {
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());
         return ribbon;
+    }
+
+    private static List<OfficeCommand> undoRedo(CommandSet set, final Runnable undo, final Runnable redo,
+            OfficeCommand.Check canUndo, OfficeCommand.Check canRedo) {
+        List<OfficeCommand> lead = new ArrayList<OfficeCommand>();
+        lead.add(set.add(new OfficeCommand("edit.undo", "Home", "Undo", "Undo", FontImage.MATERIAL_UNDO,
+                a -> undo.run()).hide().enabledWhen(canUndo, "There is nothing to undo")));
+        lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo", FontImage.MATERIAL_REDO,
+                a -> redo.run()).hide().enabledWhen(canRedo, "There is nothing to redo")));
+        return lead;
+    }
+
+    private static void embedCommands(CommandSet set, final InsertHandler insert, PartKind self) {
+        for (final PartKind k : PartKind.values()) {
+            if (k == self) {
+                continue;
+            }
+            set.add(new OfficeCommand("insert.part." + k.name(), "Insert", "Live part",
+                    "Live " + k.getLabel(), FontImage.MATERIAL_ADD_BOX, a -> insert.insert(k)));
+        }
+    }
+
+    private static final String[] SHEET_ESSENTIALS = {
+        "cell.currency", "cell.percent", "cell.number", "cell.format", null, "cell.autoSum", null,
+        "row.insertAbove", "column.insertLeft"};
+
+    private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo, InsertHandler insert) {
+        final DataGrid grid = se.getGrid();
+        final Sheet sheet = se.getWorkbook().getSheet(0);
+        final CommandSet set = new CommandSet();
+        final com.codename1.spreadsheet.WorkbookHistory h = se.getWorkbook().getHistory();
+        List<OfficeCommand> lead = undoRedo(set, undo, redo, h::canUndo, h::canRedo);
+        OfficeCommand.Check cell = () -> grid.getSelectedRow() >= 0 && grid.getSelectedColumn() >= 0;
+        String noCell = "Select a cell first";
+        set.add(new OfficeCommand("cell.currency", "Format", "Number", "Currency", FontImage.MATERIAL_ATTACH_MONEY,
+                a -> format(grid, "$#,##0.00")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.percent", "Format", "Number", "Percent", FontImage.MATERIAL_PERCENT,
+                a -> format(grid, "0.00%")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.number", "Format", "Number", "Number", FontImage.MATERIAL_TAG,
+                a -> format(grid, "#,##0.00")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.format", "Format", "Number", "Number format",
+                FontImage.MATERIAL_ARROW_DROP_DOWN, a -> {
+                    String[] labels = new String[NUMBER_FORMATS.length];
+                    Runnable[] actions = new Runnable[labels.length];
+                    for (int i = 0; i < labels.length; i++) {
+                        final String code = NUMBER_FORMATS[i][1];
+                        labels[i] = NUMBER_FORMATS[i][0];
+                        actions[i] = () -> format(grid, code);
+                    }
+                    Shell.popup(grid, labels, -1, actions);
+                }).enabledWhen(cell, noCell));
+        for (int i = 0; i < NUMBER_FORMATS.length; i++) {
+            final String code = NUMBER_FORMATS[i][1];
+            set.add(new OfficeCommand("cell.format." + i, "Format", "Number format", NUMBER_FORMATS[i][0],
+                    FontImage.MATERIAL_TAG, a -> format(grid, code)).hide().enabledWhen(cell, noCell));
+        }
+        set.add(new OfficeCommand("cell.autoSum", "Format", "Formulas", "Sum the numbers above",
+                FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, sheet)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
+                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",
+                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 1, true)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("row.delete", "Rows", "Rows", "Delete row",
+                FontImage.MATERIAL_DELETE_OUTLINE, a -> rows(grid, sheet, 0, false)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("column.insertLeft", "Rows", "Columns", "Insert column left",
+                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, sheet, 0, true)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("column.insertRight", "Rows", "Columns", "Insert column right",
+                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, sheet, 1, true)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("column.delete", "Rows", "Columns", "Delete column",
+                FontImage.MATERIAL_DELETE_OUTLINE, a -> columns(grid, sheet, 0, false)).enabledWhen(cell, noCell));
+        // Columns only: the grid keeps frozen columns in view but has no frozen rows, so a
+        // "freeze top row" would be saved and never shown. Like Excel, freezing is a view
+        // setting and is not undone.
+        set.add(new OfficeCommand("view.freezeColumns", "View", "Freeze", "Freeze columns left of the cell",
+                FontImage.MATERIAL_BORDER_LEFT, a -> freeze(grid, sheet, Math.max(1, grid.getSelectedColumn())))
+                .on(() -> sheet.getFrozenColumns() > 0));
+        set.add(new OfficeCommand("view.unfreeze", "View", "Freeze", "Unfreeze columns",
+                FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, sheet, 0))
+                .enabledWhen(() -> sheet.getFrozenColumns() > 0, "Nothing is frozen"));
+        grid.setFrozenColumns(sheet.getFrozenColumns());
+        embedCommands(set, insert, PartKind.SHEET);
+        commands = set;
+        CommandBar bar = new CommandBar(set, lead, SHEET_ESSENTIALS, java.util.Arrays.asList("Insert"),
+                java.util.Arrays.asList("Format", "Rows", "View"));
+        refreshers.add(bar::refresh);
+        grid.addSelectionListener((was, now) -> refresh());
+        return bar;
+    }
+
+    /// Inserts or deletes the selected cell's row; `offset` 1 inserts below it.
+    static void rows(DataGrid grid, Sheet sheet, int offset, boolean insert) {
+        int r = grid.getSelectedRow();
+        if (r < 0) {
+            return;
+        }
+        if (insert) {
+            sheet.insertRows(r + offset, 1);
+        } else {
+            sheet.removeRows(r, 1);
+        }
+        grid.repaint();
+    }
+
+    /// Inserts or deletes the selected cell's column; `offset` 1 inserts right of it.
+    static void columns(DataGrid grid, Sheet sheet, int offset, boolean insert) {
+        int c = grid.getSelectedColumn();
+        if (c < 0) {
+            return;
+        }
+        if (insert) {
+            sheet.insertColumns(c + offset, 1);
+        } else {
+            sheet.removeColumns(c, 1);
+        }
+        grid.repaint();
+    }
+
+    private void freeze(DataGrid grid, Sheet sheet, int cols) {
+        sheet.setFrozenPanes(sheet.getFrozenRows(), cols);
+        grid.setFrozenColumns(cols);
+        refresh();
+    }
+
+    private static final String[] DECK_ESSENTIALS = {
+        "slide.new", "slide.duplicate", "slide.delete", null,
+        "insert.textBox", "insert.rect", "insert.ellipse", "insert.triangle", null,
+        "arrange.front", "arrange.back", null, "slide.present"};
+
+    private Component deckBar(final PartEditors.DeckEditor deck, Runnable undo, Runnable redo, InsertHandler insert) {
+        final SlideView view = deck.getView();
+        final PresentationModel model = deck.getModel();
+        final CommandSet set = new CommandSet();
+        List<OfficeCommand> lead = undoRedo(set, undo, redo, model::canUndo, model::canRedo);
+        set.add(new OfficeCommand("slide.new", "Slides", "Slides", "New slide", FontImage.MATERIAL_ADD_TO_PHOTOS,
+                a -> addSlide(view, model)));
+        set.add(new OfficeCommand("slide.duplicate", "Slides", "Slides", "Duplicate slide",
+                FontImage.MATERIAL_CONTENT_COPY, a -> {
+                    model.duplicateSlide(view.getSlideIndex());
+                    view.setSlideIndex(view.getSlideIndex() + 1);
+                }));
+        set.add(new OfficeCommand("slide.delete", "Slides", "Slides", "Delete slide",
+                FontImage.MATERIAL_DELETE_OUTLINE, a -> deleteSlide(view, model))
+                .enabledWhen(() -> model.getSlideCount() > 1, "A presentation keeps at least one slide"));
+        set.add(new OfficeCommand("insert.textBox", "Insert", "Text", "Text box", FontImage.MATERIAL_TEXT_FIELDS,
+                a -> view.addTextBox()));
+        set.add(new OfficeCommand("insert.rect", "Insert", "Shapes", "Rectangle", FontImage.MATERIAL_CROP_SQUARE,
+                a -> view.addShape("rect")));
+        set.add(new OfficeCommand("insert.ellipse", "Insert", "Shapes", "Ellipse",
+                FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, a -> view.addShape("ellipse")));
+        set.add(new OfficeCommand("insert.triangle", "Insert", "Shapes", "Triangle",
+                FontImage.MATERIAL_CHANGE_HISTORY, a -> view.addShape("triangle")));
+        set.add(new OfficeCommand("arrange.front", "Arrange", "Order", "Bring to front",
+                FontImage.MATERIAL_FLIP_TO_FRONT, a -> view.bringToFront()));
+        set.add(new OfficeCommand("arrange.back", "Arrange", "Order", "Send to back",
+                FontImage.MATERIAL_FLIP_TO_BACK, a -> view.sendToBack()));
+        set.add(new OfficeCommand("slide.present", "Slides", "Show", "Present", FontImage.MATERIAL_PLAY_ARROW,
+                a -> present(model)));
+        embedCommands(set, insert, PartKind.DECK);
+        commands = set;
+        CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),
+                java.util.Arrays.asList("Slides", "Arrange"));
+        refreshers.add(bar::refresh);
+        view.addSelectionListener(e -> refresh());
+        model.addPresentationListener((m, before, after) -> refresh());
+        return bar;
     }
 
     /// Inserts an embedded part.
@@ -208,25 +379,6 @@ public final class ToolStrips {
     }
 
 
-    private static void embeds(List<Component> out, final InsertHandler insert) {
-        final Button add = new Button("Insert", "ToolLabel");
-        add.setMaterialIcon(FontImage.MATERIAL_ADD_BOX, 3.4f);
-        add.setFocusable(false);
-        add.setTooltip("Insert a live spreadsheet, slide or drawing");
-        add.addActionListener(e -> {
-            final PartKind[] kinds = PartKind.values();
-            String[] labels = new String[kinds.length];
-            Runnable[] actions = new Runnable[kinds.length];
-            for (int i = 0; i < kinds.length; i++) {
-                final PartKind k = kinds[i];
-                labels[i] = k.getLabel();
-                actions[i] = () -> insert.insert(k);
-            }
-            Shell.popup(add, labels, -1, actions);
-        });
-        out.add(add);
-    }
-
     /// Number formats offered for cells: label, format code.
     private static final String[][] NUMBER_FORMATS = {{"Automatic", null}, {"Number", "#,##0.00"},
         {"Percent", "0.00%"}, {"Currency", "$#,##0.00"}, {"Date", "d mmm yyyy"}, {"Plain text", "@"}};
@@ -242,30 +394,6 @@ public final class ToolStrips {
             out[i] = new String[] {NUMBER_FORMATS[i][0], NUMBER_FORMATS[i][1]};
         }
         return out;
-    }
-
-    private void sheet(List<Component> out, final DataGrid grid, final Sheet sheet) {
-        out.add(Shell.tool(FontImage.MATERIAL_ATTACH_MONEY, "Currency", e -> format(grid, "$#,##0.00")));
-        out.add(Shell.tool(FontImage.MATERIAL_PERCENT, "Percent", e -> format(grid, "0.00%")));
-        out.add(Shell.tool(FontImage.MATERIAL_TAG, "Number", e -> format(grid, "#,##0.00")));
-        final Button more = new Button("Format", "ToolLabel");
-        more.setMaterialIcon(FontImage.MATERIAL_ARROW_DROP_DOWN, 3.4f);
-        more.setTextPosition(Component.LEFT);
-        more.setFocusable(false);
-        more.addActionListener(e -> {
-            String[] labels = new String[NUMBER_FORMATS.length];
-            Runnable[] actions = new Runnable[labels.length];
-            for (int i = 0; i < labels.length; i++) {
-                final String code = NUMBER_FORMATS[i][1];
-                labels[i] = NUMBER_FORMATS[i][0];
-                actions[i] = () -> format(grid, code);
-            }
-            Shell.popup(more, labels, -1, actions);
-        });
-        out.add(more);
-        out.add(Shell.divider());
-        out.add(Shell.tool(FontImage.MATERIAL_FUNCTIONS, "Sum the numbers above", e -> autoSum(grid, sheet)));
-        grid.addSelectionListener((was, now) -> refresh());
     }
 
     /// Gives the selected cell a number format.
@@ -318,33 +446,6 @@ public final class ToolStrips {
             n = (n - 1) / 26;
         }
         return sb.toString();
-    }
-
-    private void deck(List<Component> out, final PartEditors.DeckEditor deck, InsertHandler insert) {
-        final SlideView view = deck.getView();
-        final PresentationModel model = deck.getModel();
-        out.add(Shell.tool(FontImage.MATERIAL_ADD_TO_PHOTOS, "New slide", e -> addSlide(view, model)));
-        out.add(Shell.tool(FontImage.MATERIAL_CONTENT_COPY, "Duplicate slide", e -> {
-            model.duplicateSlide(view.getSlideIndex());
-            view.setSlideIndex(view.getSlideIndex() + 1);
-        }));
-        out.add(Shell.tool(FontImage.MATERIAL_DELETE_OUTLINE, "Delete slide", e -> deleteSlide(view, model)));
-        out.add(Shell.divider());
-        out.add(Shell.tool(FontImage.MATERIAL_TEXT_FIELDS, "Text box", e -> view.addTextBox()));
-        out.add(Shell.tool(FontImage.MATERIAL_CROP_SQUARE, "Rectangle", e -> view.addShape("rect")));
-        out.add(Shell.tool(FontImage.MATERIAL_RADIO_BUTTON_UNCHECKED, "Ellipse", e -> view.addShape("ellipse")));
-        out.add(Shell.tool(FontImage.MATERIAL_CHANGE_HISTORY, "Triangle", e -> view.addShape("triangle")));
-        out.add(Shell.divider());
-        out.add(Shell.tool(FontImage.MATERIAL_FLIP_TO_FRONT, "Bring to front", e -> view.bringToFront()));
-        out.add(Shell.tool(FontImage.MATERIAL_FLIP_TO_BACK, "Send to back", e -> view.sendToBack()));
-        embeds(out, insert);
-        out.add(Shell.divider());
-        Button play = new Button("Present", "ToolLabel");
-        play.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW, 3.4f);
-        play.setFocusable(false);
-        play.addActionListener(e -> present(model));
-        out.add(play);
-        view.addSelectionListener(e -> refresh());
     }
 
     /// Adds a slide after the current one and shows it.

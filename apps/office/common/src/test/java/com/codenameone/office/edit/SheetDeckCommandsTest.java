@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.model.PartKind;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Spreadsheets and decks get the same command bar as documents, and every tool on it acts.
+@CodenameOneTest
+public class SheetDeckCommandsTest {
+    @Test
+    public void sheetCommandsEditTheSelectedRowAndColumn() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        List<com.codename1.ui.Component> built = s.build(ed::undo, ed::redo, k -> { });
+        assertEquals(1, built.size());
+        assertTrue(built.get(0) instanceof CommandBar, "a sheet gets the command bar, not a strip");
+        CommandSet set = s.getCommands();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        DataGrid grid = ed.getGrid();
+        sheet.setValueAt(1, 0, "keep");
+
+        assertTrue(set.run("row.insertAbove", null) != null, "with no cell selected the command says why");
+
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+        int[] b = new int[4];
+        grid.getCellBounds(1, 0, b);
+        int x = grid.getAbsoluteX() + b[0] + b[2] / 2;
+        int y = grid.getAbsoluteY() + b[1] + b[3] / 2;
+        grid.pointerPressed(x, y);
+        grid.pointerReleased(x, y);
+        assertEquals(1, grid.getSelectedRow());
+        assertEquals(0, grid.getSelectedColumn());
+
+        assertNull(set.run("row.insertAbove", null));
+        assertEquals("keep", sheet.getValueAt(2, 0), "a row went in above the selection");
+        assertNull(set.run("column.insertLeft", null));
+        assertEquals("keep", sheet.getValueAt(2, 1), "a column went in left of it");
+        assertNull(set.run("view.freezeColumns", null));
+        assertEquals(1, sheet.getFrozenColumns());
+        assertEquals(1, grid.getFrozenColumns(), "the grid keeps the frozen column in view");
+        assertTrue(set.get("view.freezeColumns").isOn());
+        assertNull(set.run("view.unfreeze", null));
+        assertEquals(0, grid.getFrozenColumns());
+        assertNull(set.run("edit.undo", null));
+        assertEquals("keep", sheet.getValueAt(2, 0), "undo takes back the column, the last edit");
+        assertNull(set.run("edit.undo", null));
+        assertEquals("keep", sheet.getValueAt(1, 0), "and then the row");
+    }
+
+    @Test
+    public void deckCommandsAddAndRemoveSlides() throws Exception {
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+        ToolStrips s = new ToolStrips(ed);
+        List<com.codename1.ui.Component> built = s.build(ed::undo, ed::redo, k -> { });
+        assertTrue(built.get(0) instanceof CommandBar, "a deck gets the command bar, not a strip");
+        CommandSet set = s.getCommands();
+        int n = ed.getModel().getSlideCount();
+        assertNull(set.run("slide.new", null));
+        assertEquals(n + 1, ed.getModel().getSlideCount());
+        assertNull(set.run("slide.duplicate", null));
+        assertEquals(n + 2, ed.getModel().getSlideCount());
+        assertNull(set.run("slide.delete", null));
+        assertEquals(n + 1, ed.getModel().getSlideCount());
+        int before = ed.getModel().getSlide(ed.getView().getSlideIndex()).elements.size();
+        assertNull(set.run("insert.textBox", null));
+        assertEquals(before + 1, ed.getModel().getSlide(ed.getView().getSlideIndex()).elements.size());
+        assertTrue(set.get("insert.part.DECK") == null, "a deck does not offer itself as a live part");
+        assertTrue(set.get("insert.part.SHEET") != null);
+    }
+}

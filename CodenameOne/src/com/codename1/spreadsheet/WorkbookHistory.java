@@ -192,17 +192,19 @@ public final class WorkbookHistory {
     /// Opens a step for one public call; nested calls join it. Answers whether
     /// this call opened it and must close it with `leave`.
     boolean enter() {
-        auto++;
-        if (auto == 1) {
-            beginGroup();
-            return true;
+        // only the outermost call counts: a nested call that bumped the count without
+        // the matching leave left it above zero for good, and no later call was recorded
+        if (auto > 0) {
+            return false;
         }
-        return false;
+        auto = 1;
+        beginGroup();
+        return true;
     }
 
     void leave(boolean opened) {
         if (opened) {
-            auto--;
+            auto = 0;
             endGroup();
         }
     }

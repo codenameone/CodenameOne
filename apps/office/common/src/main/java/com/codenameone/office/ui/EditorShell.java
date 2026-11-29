@@ -153,8 +153,8 @@ public final class EditorShell {
         top.add(BorderLayout.WEST, west);
         top.add(BorderLayout.EAST, east);
 
-        Component ribbon = tools.size() == 1 && tools.get(0) instanceof com.codenameone.office.commands.CommandBar
-                ? tools.get(0) : classicRibbon(tools);
+        // every editor but the drawing one (which carries its own tool bar) has a command bar
+        Component ribbon = tools.size() == 1 ? tools.get(0) : new Container();
         Component center = editor;
         if (ribbon instanceof com.codenameone.office.commands.CommandBar) {
             Container withPanel = new Container(new BorderLayout());
@@ -171,21 +171,6 @@ public final class EditorShell {
         form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
         form.add(BorderLayout.CENTER, center);
         form.add(BorderLayout.SOUTH, status);
-    }
-
-    private static Container classicRibbon(List<Component> tools) {
-        Container strip = new Container(BoxLayout.xCenter(), "ToolStrip");
-        for (Component t : tools) {
-            strip.add(t);
-        }
-        Container ribbon = new Container(new BorderLayout(), "Ribbon");
-        Container scroller = new Container(BoxLayout.x());
-        scroller.setScrollableX(true);
-        scroller.add(strip);
-        ribbon.add(BorderLayout.CENTER, scroller);
-        // an editor with a tool bar of its own gets no empty ribbon over it
-        ribbon.setHidden(tools.isEmpty());
-        return ribbon;
     }
 
     private static String tileUiid(PartKind kind) {

@@ -688,20 +688,6 @@ BarIconSelected {
     text-align: center;
 }
 
-Ribbon {
-    background-color: #ffffff;
-    border-bottom: 1px solid #e2e5ea;
-    padding: 0.8mm 2mm 1.4mm 2mm;
-    margin: 0;
-}
-
-ToolStrip {
-    background-color: #eceef2;
-    border-radius: 2.5mm;
-    padding: 0.6mm 1mm;
-    margin: 0;
-}
-
 Tool {
     color: #1a1d23;
     background-color: transparent;
@@ -1561,15 +1547,6 @@ MarkupSource {
     BarIconSelected {
         color: #b4b9ff;
         background-color: #262a4a;
-    }
-
-    Ribbon {
-        background-color: #171a20;
-        border-bottom: 1px solid #2a2f38;
-    }
-
-    ToolStrip {
-        background-color: #12151a;
     }
 
     Tool {

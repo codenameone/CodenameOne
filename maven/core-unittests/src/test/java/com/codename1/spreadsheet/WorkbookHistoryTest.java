@@ -111,4 +111,24 @@ class WorkbookHistoryTest {
         assertNull(s.getCellValue("D1"));
         assertFalse(h.canUndo());
     }
+
+    /// setValueAt calls setCellValue inside it. That nesting once left the history's call
+    /// count above zero, so nothing after the first such call was ever recorded.
+    @Test
+    void editsAfterANestedCallAreStillRecorded() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        s.setValueAt(1, 0, "keep");
+        s.insertRows(1, 1);
+        s.insertColumns(0, 1);
+        assertEquals("keep", s.getValueAt(2, 1));
+        h.undo();
+        assertEquals("keep", s.getValueAt(2, 0), "the column insert is undone");
+        h.undo();
+        assertEquals("keep", s.getValueAt(1, 0), "the row insert is undone");
+        h.undo();
+        assertNull(s.getValueAt(1, 0), "the value is undone");
+        assertFalse(h.canUndo());
+    }
 }
