@@ -109,6 +109,26 @@ class ParserTest {
         assertTrue(readPrivateBoolean(cls, "isEnum"));
     }
 
+    @Test
+    void theCoroutineDebugAgentIsNotTranslated() throws Exception {
+        // Started by a JVM from a jar manifest, never called, and built on
+        // java.lang.instrument and sun.misc.Signal, which no device has.
+        for (String name : new String[] {
+                "kotlinx/coroutines/debug/internal/AgentPremain",
+                "kotlinx/coroutines/debug/internal/AgentPremain$DebugProbesTransformer"}) {
+            Path classFile = writeClass(name, cw -> cw.visit(Opcodes.V1_8,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null));
+            Parser.parse(classFile.toFile());
+            assertNull(Parser.getClassObject(name.replace('/', '_').replace('$', '_')), name);
+        }
+        // The debugger itself is ordinary library code and stays.
+        String kept = "kotlinx/coroutines/debug/internal/DebugProbesImpl";
+        Path classFile = writeClass(kept, cw -> cw.visit(Opcodes.V1_8,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, kept, null, "java/lang/Object", null));
+        Parser.parse(classFile.toFile());
+        assertNotNull(Parser.getClassObject(kept.replace('/', '_')));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {Opcodes.V1_5, Opcodes.V1_8})
     void aConstantBodySubclassIsNotAnEnum(int opcodeVersion) throws Exception {
