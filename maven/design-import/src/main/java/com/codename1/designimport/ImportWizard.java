@@ -161,7 +161,9 @@ public final class ImportWizard {
         form.add(BorderLayout.NORTH, header);
         form.add(BorderLayout.CENTER, body);
         // One line at the bottom: where the import is, what it says, and the way on.
-        Container nav = BorderLayout.centerEastWest(status, FlowLayout.encloseRightMiddle(back, next), steps);
+        // A box, not a FlowLayout: Next turns into "Write 132 forms" on the last step, and a flow
+        // measured at the width it had for "Next" wrapped the two buttons and doubled the bar.
+        Container nav = BorderLayout.centerEastWest(status, BoxLayout.encloseXNoGrow(back, next), steps);
         nav.setUIID("WorkbenchBottom");
         form.add(BorderLayout.SOUTH, nav);
         back.addActionListener(e -> go(step == 2 && screens.size() < 2 ? 0 : step - 1));
