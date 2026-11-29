@@ -84,6 +84,52 @@ public class SheetStyleCollaborationTest {
         }
     }
 
+    /// Two people who each type below the last row while apart grow the sheet by the same
+    /// rows: both values land, on the rows they were typed on, and neither sheet gains rows
+    /// the other does not have. Each used to append rows of its own, and a value landed on a
+    /// row missing from the other replica.
+    @Test
+    public void bothGrowingTheSheetWhileApartKeepBothValues() throws Exception {
+        CollaborationTest.Replica[] p = pair();
+        Sheet a = sheet(p[0]);
+        Sheet b = sheet(p[1]);
+        a.setCellValue(2, 0, "x");
+        b.setCellValue(3, 1, "y");
+        b.setCellStyle(3, 1, CellStyle.DEFAULT.withBold(true));
+        exchange(p[0], p[1]);
+        for (Sheet s : new Sheet[] {a, b}) {
+            assertEquals("x", s.getCellValue(2, 0));
+            assertEquals("y", s.getCellValue(3, 1));
+            assertTrue(s.getCellStyle(3, 1).isBold());
+            assertEquals(4, s.getUsedRowCount());
+            assertEquals(2, s.getUsedColumnCount());
+        }
+    }
+
+    /// A row inserted on one replica while the other types below the last row: both
+    /// replicas end with the same cells in the same places.
+    @Test
+    public void aRowInsertAndGrowingTheSheetConverge() throws Exception {
+        CollaborationTest.Replica[] p = pair();
+        Sheet a = sheet(p[0]);
+        Sheet b = sheet(p[1]);
+        a.setCellValue(0, 0, "top");
+        a.setCellValue(1, 0, "second");
+        exchange(p[0], p[1]);
+        a.insertRows(0, 1);
+        a.setCellValue(0, 0, "inserted");
+        b.setCellValue(4, 0, "far");
+        b.setCellValue(1, 0, "edited");
+        exchange(p[0], p[1]);
+        for (int r = 0; r < 7; r++) {
+            assertEquals(a.getCellValue(r, 0), b.getCellValue(r, 0), "row " + r);
+        }
+        assertEquals("inserted", a.getCellValue(0, 0));
+        assertEquals("top", a.getCellValue(1, 0));
+        assertEquals("edited", a.getCellValue(2, 0));
+        assertEquals("far", a.getCellValue(5, 0));
+    }
+
     @Test
     public void conflictingStylesOnOneCellConverge() throws Exception {
         CollaborationTest.Replica[] p = pair();

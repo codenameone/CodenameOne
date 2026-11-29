@@ -33,7 +33,11 @@ import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookListener;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /// A workbook as shared objects. Each sheet has a list of row ids and a list of column
 /// ids, and a map from `rowId:columnId` to the cell's content. Ids never change, so a row
@@ -98,9 +102,107 @@ public final class SheetSync implements PartSync {
         return doc.getReplica() + "." + nextId;
     }
 
+    /// Extends the list to `size` rows (or columns) as the sheet sees them. A padded row is
+    /// named by its place among the padded rows, `#0`, `#1`, ..., continuing from the highest
+    /// one still in the list, and not by this replica: two people who both type below the
+    /// last row while apart then add the same rows, which `view` counts once. With an id of
+    /// each replica's own, each added rows the other did not have, and a value typed on one
+    /// landed on a row missing from the other.
+    ///
+    /// A deleted row's cells are forgotten with it (`forget`), so a number freed by deleting
+    /// the last padded row can be handed out again without bringing its old contents back.
     private void pad(SharedList ids, int size) {
-        while (ids.size() < size) {
-            ids.add(newId());
+        List<String> v = view(ids);
+        int next = 0;
+        for (String id : v) {
+            next = Math.max(next, padNumber(id) + 1);
+        }
+        for (int have = v.size(); have < size; have++) {
+            ids.add("#" + next);
+            next++;
+        }
+    }
+
+    /// The number of a padded id, or -1 for any other id.
+    private static int padNumber(String id) {
+        if (id.length() < 2 || id.charAt(0) != '#') {
+            return -1;
+        }
+        int n = 0;
+        for (int i = 1; i < id.length(); i++) {
+            char ch = id.charAt(i);
+            if (ch < '0' || ch > '9' || n > 100000000) {
+                return -1;
+            }
+            n = n * 10 + (ch - '0');
+        }
+        return n;
+    }
+
+    /// The ids as the sheet sees them: each one once, where it first occurs. Rows two
+    /// replicas padded while apart are in the merged list twice, and the second copy is the
+    /// same row, not another.
+    private static List<String> view(SharedList ids) {
+        List<String> raw = ids.toList();
+        List<String> out = new ArrayList<String>(raw.size());
+        Set<String> seen = new HashSet<String>();
+        for (String id : raw) {
+            if (seen.add(id)) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    /// How many rows of the sheet come before raw position `end` of the list, not counting
+    /// `skip`.
+    private static int rowsBefore(List<String> raw, int end, String skip) {
+        Set<String> seen = new HashSet<String>();
+        int n = 0;
+        for (int i = 0; i < end; i++) {
+            String id = raw.get(i);
+            if (!id.equals(skip) && seen.add(id)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /// The raw position of the sheet's row `row`, or the end of the list past the last row.
+    private static int rawIndex(SharedList ids, int row) {
+        List<String> raw = ids.toList();
+        Set<String> seen = new HashSet<String>();
+        int n = 0;
+        for (int i = 0; i < raw.size(); i++) {
+            if (seen.add(raw.get(i))) {
+                if (n == row) {
+                    return i;
+                }
+                n++;
+            }
+        }
+        return raw.size();
+    }
+
+    /// Removes every copy of `id` from the list.
+    private static void removeAll(SharedList ids, String id) {
+        for (int i = ids.size() - 1; i >= 0; i--) {
+            if (id.equals(ids.get(i))) {
+                ids.remove(i, 1);
+            }
+        }
+    }
+
+    /// Drops the cells and styles of a deleted row or column.
+    private void forget(Sheet s, String id, boolean row) {
+        SharedMap[] maps = {cells(s), styles(s)};
+        for (SharedMap map : maps) {
+            for (String key : new ArrayList<String>(map.keys())) {
+                int colon = key.indexOf(':');
+                if (colon >= 0 && id.equals(row ? key.substring(0, colon) : key.substring(colon + 1))) {
+                    map.remove(key);
+                }
+            }
         }
     }
 
@@ -116,9 +218,11 @@ public final class SheetSync implements PartSync {
                 int colCount = s.getUsedColumnCount();
                 pad(rows(s), rowCount);
                 pad(cols(s), colCount);
+                List<String> rs = view(rows(s));
+                List<String> cs = view(cols(s));
                 for (int r = 0; r < rowCount; r++) {
                     for (int c = 0; c < colCount; c++) {
-                        String key = rows(s).get(r) + ":" + cols(s).get(c);
+                        String key = rs.get(r) + ":" + cs.get(c);
                         String v = encode(s, r, c);
                         if (v != null) {
                             cells(s).put(key, v);
@@ -151,13 +255,15 @@ public final class SheetSync implements PartSync {
                         s.setCellStyle(r, c, null);
                     }
                 }
+                List<String> rs = view(rows(s));
+                List<String> cs = view(cols(s));
                 SharedMap map = cells(s);
                 for (String key : map.keys()) {
-                    applyCell(s, key, map.get(key));
+                    applyCell(s, rs, cs, key, map.get(key));
                 }
                 SharedMap looks = styles(s);
                 for (String key : looks.keys()) {
-                    applyStyle(s, key, looks.get(key));
+                    applyStyle(s, rs, cs, key, looks.get(key));
                 }
             }
         } finally {
@@ -215,7 +321,7 @@ public final class SheetSync implements PartSync {
         if (v == null) {
             return CellStyle.DEFAULT;
         }
-        java.util.List<String> parts = com.codename1.util.StringUtil.tokenize(v, ',');
+        List<String> parts = com.codename1.util.StringUtil.tokenize(v, ',');
         if (parts.size() != 5) {
             return CellStyle.DEFAULT;
         }
@@ -260,24 +366,32 @@ public final class SheetSync implements PartSync {
     }
 
     private void applyCell(Sheet s, String key, String value) {
+        applyCell(s, view(rows(s)), view(cols(s)), key, value);
+    }
+
+    private void applyCell(Sheet s, List<String> rs, List<String> cs, String key, String value) {
         int colon = key.indexOf(':');
         if (colon < 0) {
             return;
         }
-        int r = rows(s).toList().indexOf(key.substring(0, colon));
-        int c = cols(s).toList().indexOf(key.substring(colon + 1));
+        int r = rs.indexOf(key.substring(0, colon));
+        int c = cs.indexOf(key.substring(colon + 1));
         if (r >= 0 && c >= 0) {
             decode(s, r, c, value);
         }
     }
 
     private void applyStyle(Sheet s, String key, String value) {
+        applyStyle(s, view(rows(s)), view(cols(s)), key, value);
+    }
+
+    private void applyStyle(Sheet s, List<String> rs, List<String> cs, String key, String value) {
         int colon = key.indexOf(':');
         if (colon < 0) {
             return;
         }
-        int r = rows(s).toList().indexOf(key.substring(0, colon));
-        int c = cols(s).toList().indexOf(key.substring(colon + 1));
+        int r = rs.indexOf(key.substring(0, colon));
+        int c = cs.indexOf(key.substring(colon + 1));
         if (r >= 0 && c >= 0) {
             s.setCellStyle(r, c, decodeStyle(value));
         }
@@ -298,12 +412,14 @@ public final class SheetSync implements PartSync {
     /// Re-applies every cell of a row or column that just arrived; a cell's entry can
     /// arrive before the row it names.
     private void applyLine(Sheet s, String id, boolean row) {
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
         SharedMap map = cells(s);
         for (String key : map.keys()) {
             int colon = key.indexOf(':');
             String part = row ? key.substring(0, colon) : key.substring(colon + 1);
             if (part.equals(id)) {
-                applyCell(s, key, map.get(key));
+                applyCell(s, rs, cs, key, map.get(key));
             }
         }
         SharedMap looks = styles(s);
@@ -311,7 +427,7 @@ public final class SheetSync implements PartSync {
             int colon = key.indexOf(':');
             String part = row ? key.substring(0, colon) : key.substring(colon + 1);
             if (part.equals(id)) {
-                applyStyle(s, key, looks.get(key));
+                applyStyle(s, rs, cs, key, looks.get(key));
             }
         }
     }
@@ -346,7 +462,7 @@ public final class SheetSync implements PartSync {
                 try {
                     pad(rs, row + 1);
                     pad(cs, column + 1);
-                    String key = rs.get(row) + ":" + cs.get(column);
+                    String key = view(rs).get(row) + ":" + view(cs).get(column);
                     putChanged(cells(sheet), key, encode(sheet, row, column));
                     putChanged(styles(sheet), key, encodeStyle(sheet.getCellStyle(row, column)));
                 } finally {
@@ -367,11 +483,16 @@ public final class SheetSync implements PartSync {
                 SharedList ids = rowsChanged ? rows(sheet) : cols(sheet);
                 if (delta > 0) {
                     pad(ids, at);
+                    int raw = rawIndex(ids, at);
                     for (int i = 0; i < delta; i++) {
-                        ids.insert(at + i, newId());
+                        ids.insert(raw + i, newId());
                     }
-                } else if (at < ids.size()) {
-                    ids.remove(at, Math.min(-delta, ids.size() - at));
+                } else {
+                    List<String> v = view(ids);
+                    for (int i = Math.min(at - delta, v.size()) - 1; i >= at; i--) {
+                        removeAll(ids, v.get(i));
+                        forget(sheet, v.get(i), rowsChanged);
+                    }
                 }
             } finally {
                 issuing = false;
@@ -387,15 +508,37 @@ public final class SheetSync implements PartSync {
             if (s == null) {
                 return;
             }
+            if (!(object instanceof SharedList)) {
+                return;
+            }
             boolean row = object.getName().endsWith("/rows");
+            List<String> raw = ((SharedList) object).toList();
+            int first = raw.indexOf(value);
+            if (first < index) {
+                // a second copy of a row this replica already has (both padded it)
+                return;
+            }
+            int at = rowsBefore(raw, index, null);
+            int other = -1;
+            for (int i = index + 1; i < raw.size() && other < 0; i++) {
+                if (value.equals(raw.get(i))) {
+                    other = i;
+                }
+            }
             applying = true;
             try {
-                if (row) {
-                    s.insertRows(index, 1);
+                if (other >= 0) {
+                    // the row was already here, further down: it moves up to its first copy
+                    int was = rowsBefore(raw, other, value);
+                    if (was != at) {
+                        removeLine(s, row, was);
+                        insertLine(s, row, at);
+                        applyLine(s, value, row);
+                    }
                 } else {
-                    s.insertColumns(index, 1);
+                    insertLine(s, row, at);
+                    applyLine(s, value, row);
                 }
-                applyLine(s, value, row);
             } finally {
                 applying = false;
             }
@@ -407,15 +550,43 @@ public final class SheetSync implements PartSync {
             if (s == null) {
                 return;
             }
+            if (!(object instanceof SharedList)) {
+                return;
+            }
+            boolean row = object.getName().endsWith("/rows");
+            List<String> raw = ((SharedList) object).toList();
+            int first = raw.indexOf(value);
+            if (first >= 0 && first < index) {
+                // a second copy went; the row is still where its first copy is
+                return;
+            }
+            int was = rowsBefore(raw, index, null);
             applying = true;
             try {
-                if (object.getName().endsWith("/rows")) {
-                    s.removeRows(index, 1);
-                } else {
-                    s.removeColumns(index, 1);
+                removeLine(s, row, was);
+                if (first >= 0) {
+                    // a later copy remains: the row now stands there
+                    insertLine(s, row, rowsBefore(raw, first, null));
+                    applyLine(s, value, row);
                 }
             } finally {
                 applying = false;
+            }
+        }
+
+        private void insertLine(Sheet s, boolean row, int at) {
+            if (row) {
+                s.insertRows(at, 1);
+            } else {
+                s.insertColumns(at, 1);
+            }
+        }
+
+        private void removeLine(Sheet s, boolean row, int at) {
+            if (row) {
+                s.removeRows(at, 1);
+            } else {
+                s.removeColumns(at, 1);
             }
         }
 

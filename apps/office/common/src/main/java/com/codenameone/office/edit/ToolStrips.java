@@ -209,7 +209,8 @@ public final class ToolStrips {
     }
 
     private static final String[] SHEET_ESSENTIALS = {
-        "cell.currency", "cell.percent", "cell.number", "cell.format", null, "cell.autoSum", null,
+        "cell.bold", "cell.fill", null, "cell.currency", "cell.percent", "cell.number", "cell.format", null,
+        "cell.autoSum", null,
         "row.insertAbove", "column.insertLeft"};
 
     private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo, InsertHandler insert) {
@@ -244,6 +245,7 @@ public final class ToolStrips {
         }
         set.add(new OfficeCommand("cell.autoSum", "Format", "Formulas", "Sum the numbers above",
                 FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, sheet)).enabledWhen(cell, noCell));
+        SheetFormat.register(set, grid, sheet);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
                 FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",
