@@ -45,8 +45,10 @@ public class TypeAwareCullApp {
         System.out.println("CASE|square|" + areaOf(new SquareShape()));
         System.out.println("CASE|notUnit|" + callIfUnit("x"));
 
-        // Keep the class itself; a static call does not allocate it.
+        // A static call does not allocate the class, and a name built at run time keeps
+        // nothing alive by itself; the class literal is what keeps it for forName.
         ReflectedShape.touch();
+        Class<?> keep = ReflectedShape.class;
         String name = new StringBuilder("epahSdetcelfeR").reverse().toString();
         Object r = Class.forName(name).newInstance();
         System.out.println("CASE|reflected|" + areaOf((CullShape) r));
@@ -68,9 +70,7 @@ class SquareShape implements CullShape {
 }
 
 /// Never allocated anywhere. areaOf reaches its area() by signature and callIfUnit
-/// names side() directly, so both must still compile -- as culled stubs. No no-arg
-/// constructor, because once Class.newInstance is reachable every class that has one
-/// counts as allocated.
+/// names side() directly, so both must still compile -- as culled stubs.
 class UnitShape implements CullShape {
     private final int scale;
 
@@ -87,8 +87,8 @@ class UnitShape implements CullShape {
     }
 }
 
-/// Created only through Class.forName with a name built at run time, so no NEW and
-/// no class literal names it. The Class.newInstance seed must keep its area().
+/// Created only through Class.forName with a name built at run time, never with NEW.
+/// The class literal in main is what keeps it: an unnarrowed forName keeps no class.
 class ReflectedShape implements CullShape {
     static int touched;
 

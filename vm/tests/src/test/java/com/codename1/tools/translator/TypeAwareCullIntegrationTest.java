@@ -47,8 +47,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 ///
 /// An instance method is live only once something allocates its class. That is only
 /// safe if every way of creating an object is seen, and the ways that are easy to miss
-/// are the ones this app uses: a class created solely by Class.forName on a name built
-/// at run time, and a method that runs on a subclass instance. Both must behave as on
+/// are the ones this app uses: a class created by Class.forName on a name built at run
+/// time (kept by a class literal; an unnarrowed forName keeps nothing by itself), and a method that runs on a subclass instance. Both must behave as on
 /// the JVM. A class nothing allocates must still COMPILE when live code names its
 /// methods -- the dispatch function is emitted, its body is the culled stub -- which is
 /// what broke the first translation of the Flutter gallery.
@@ -112,7 +112,7 @@ class TypeAwareCullIntegrationTest {
         assertTrue(unit.contains(stub("UnitShape.side()I")),
                 "callIfUnit names UnitShape.side() but can never reach it with a UnitShape");
         assertFalse(read(srcDir.resolve("ReflectedShape.c")).contains(stub("ReflectedShape.area()I")),
-                "ReflectedShape is created only by Class.forName(...).newInstance(), and must be kept");
+                "ReflectedShape is created by Class.forName(...).newInstance() and named by a class literal, so it must be kept");
         assertFalse(read(srcDir.resolve("SquareShape.c")).contains(stub("SquareShape.area()I")),
                 "SquareShape is allocated with NEW");
         assertFalse(read(srcDir.resolve("BaseShape.c")).contains(stub("BaseShape.inherited()I")),
