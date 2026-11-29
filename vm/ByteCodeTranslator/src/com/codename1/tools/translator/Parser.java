@@ -2302,7 +2302,11 @@ public class Parser extends ClassVisitor {
         if ("com/codename1/testing/UnitTest".equals(superName) || "com/codename1/testing/AbstractTest".equals(superName)) {
             cls.setIsUnitTest(true);
         }
-        if ((access & Opcodes.ACC_ENUM) == Opcodes.ACC_ENUM) {
+        // A constant with a body (JXCollapsiblePane.Direction.LEFT { ... }) compiles
+        // to a subclass that also carries ACC_ENUM but has no $VALUES of its own;
+        // Class.isEnum() is false for it on the JVM. Treating it as an enum gave it
+        // a valueOf that could only answer null, and a warning per such constant.
+        if ((access & Opcodes.ACC_ENUM) == Opcodes.ACC_ENUM && "java/lang/Enum".equals(superName)) {
             cls.setIsEnum(true);
         }
         super.visit(version, access, name, signature, superName, interfaces); 

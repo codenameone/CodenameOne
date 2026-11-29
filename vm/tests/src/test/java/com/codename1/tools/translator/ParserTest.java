@@ -111,6 +111,24 @@ class ParserTest {
 
     @ParameterizedTest
     @ValueSource(ints = {Opcodes.V1_5, Opcodes.V1_8})
+    void aConstantBodySubclassIsNotAnEnum(int opcodeVersion) throws Exception {
+        // HIGH { ... } compiles to Priority$1 extends Priority, flagged ACC_ENUM but
+        // with no $VALUES. Class.isEnum() is false for it on the JVM; marked as an
+        // enum here it got a valueOf that always answered null, and a warning.
+        Path classFile = writeClass("com/example/Priority$1", cw -> {
+            cw.visit(opcodeVersion, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER | Opcodes.ACC_ENUM,
+                    "com/example/Priority$1", null, "com/example/Priority", null);
+        });
+
+        Parser.parse(classFile.toFile());
+
+        ByteCodeClass cls = Parser.getClassObject("com_example_Priority_1");
+        assertNotNull(cls);
+        assertFalse(readPrivateBoolean(cls, "isEnum"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Opcodes.V1_5, Opcodes.V1_8})
     void parsesAnnotationsWithCorrectFlags(int opcodeVersion) throws Exception {
         Path classFile = createAnnotation(opcodeVersion);
 
