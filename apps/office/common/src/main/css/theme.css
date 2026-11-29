@@ -28,6 +28,7 @@
 
 #Constants {
     includeNativeBool: true;
+    tintColor: "38000000";
 }
 
 Form {
@@ -175,6 +176,15 @@ PopupDialog {
     border: 1px solid #e2e5ea;
     border-radius: 2.5mm;
     padding: 1mm;
+    margin: 0;
+}
+
+CommandPalette {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 3mm;
+    padding: 1.4mm;
+    box-shadow: 0 1mm 4mm rgba(0,0,0,0.3);
     margin: 0;
 }
 
@@ -873,6 +883,16 @@ MenuItem {
     text-align: left;
 }
 
+MenuHint {
+    color: #5f6673;
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 6.8pt;
+    padding: 1.6mm 3mm;
+    margin: 0;
+    border: none;
+}
+
 MenuItem.hover {
     background-color: #eef0f4;
 }
@@ -1280,6 +1300,12 @@ MarkupSource {
         border-radius: 2.5mm;
     }
 
+    CommandPalette {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 3mm;
+    }
+
     Command, CommandFocus {
         color: #e8eaef;
     }
@@ -1643,6 +1669,10 @@ MarkupSource {
 
     MenuItem {
         color: #e8eaef;
+    }
+
+    MenuHint {
+        color: #a0a7b4;
     }
 
     MenuItem.hover {

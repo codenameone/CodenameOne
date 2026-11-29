@@ -46,12 +46,16 @@ public final class TellMe {
     ///
     /// - `commands`: what to search
     public static void show(final CommandSet commands) {
-        final Dialog d = new Dialog("Tell me", new BorderLayout());
+        // a palette, not a titled dialog: one field near the top, results under it
+        final Dialog d = new Dialog(new BorderLayout());
+        d.setDialogUIID("CommandPalette");
         d.setDisposeWhenPointerOutOfBounds(true);
-        final TextField q = new TextField("", "What do you want to do?", 24, TextField.ANY);
+        final TextField q = new TextField("", "Search commands", 24, TextField.ANY);
         q.setUIID("SearchField");
+        q.setName("commands.query");
         final Container results = new Container(BoxLayout.y());
         results.setScrollableY(true);
+        results.setScrollVisible(false);
         q.addDataChangedListener((type, index) -> fill(d, commands, results, q.getText()));
         q.addActionListener(e -> {
             List<OfficeCommand> found = commands.search(q.getText());
@@ -63,22 +67,39 @@ public final class TellMe {
         d.add(BorderLayout.NORTH, q);
         d.add(BorderLayout.CENTER, results);
         fill(d, commands, results, "");
-        CN.callSerially(q::startEditingAsync);
-        d.showPacked(BorderLayout.CENTER, true);
+        // typing goes straight into the field, as in any command palette
+        d.setEditOnShow(q);
+        int w = CN.getDisplayWidth();
+        int h = CN.getDisplayHeight();
+        int width = Math.min(w - CN.convertToPixels(8), CN.convertToPixels(130));
+        int side = (w - width) / 2;
+        int top = Math.max(CN.convertToPixels(4), h / 8);
+        int height = Math.min(h - top - CN.convertToPixels(4), CN.convertToPixels(95));
+        d.show(top, h - top - height, side, side);
     }
 
     private static void fill(final Dialog d, final CommandSet commands, Container results, String query) {
         results.removeAll();
+        List<OfficeCommand> found;
         if (query.trim().length() == 0) {
-            results.add(new Label("Type a command, such as \"word count\" or \"page break\".", "DialogBody"));
+            // an empty palette suggests what it can do instead of standing blank
+            results.add(new Label("Suggested", "MenuHeaderFirst"));
+            found = new java.util.ArrayList<OfficeCommand>();
+            for (OfficeCommand c : commands.all()) {
+                if (c.isEnabled() && c.getIcon() != 0 && found.size() < MAX) {
+                    found.add(c);
+                }
+            }
         } else {
-            List<OfficeCommand> found = commands.search(query);
+            found = commands.search(query);
             if (found.isEmpty()) {
                 results.add(new Label("No command matches.", "DialogBody"));
             }
+        }
+        {
             for (int i = 0; i < found.size() && i < MAX; i++) {
                 final OfficeCommand c = found.get(i);
-                Button b = new Button(c.getLabel() + "   " + c.getTab() + " \u203a " + c.getGroup(), "MenuItem");
+                Button b = new Button(c.getLabel(), "MenuItem");
                 if (c.getIcon() != 0) {
                     b.setMaterialIcon(c.getIcon(), 3.4f);
                 }
@@ -87,7 +108,12 @@ public final class TellMe {
                     d.dispose();
                     runFound(commands, c);
                 });
-                results.add(b);
+                // where the command lives, quiet and to the right, so the name reads first
+                Container row = new Container(new BorderLayout());
+                row.add(BorderLayout.CENTER, b);
+                row.add(BorderLayout.EAST, new Label(Text.section(c.getTab()) + " \u203a " + c.getGroup(), "MenuHint"));
+                row.setLeadComponent(b);
+                results.add(row);
             }
         }
         results.revalidateLater();

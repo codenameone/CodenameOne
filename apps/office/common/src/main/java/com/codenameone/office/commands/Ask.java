@@ -25,6 +25,7 @@ package com.codenameone.office.commands;
 import com.codename1.ui.Button;
 import com.codename1.ui.Command;
 import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.TextField;
@@ -98,14 +99,65 @@ public final class Ask {
             return answers.value(title);
         }
         TextField f = new TextField(initial == null ? "" : initial, hint, 20, TextField.ANY);
-        Command ok = new Command("OK");
-        Command cancel = new Command("Cancel");
-        Command r = Dialog.show(title, f, ok, cancel);
-        if (r != ok) { //NOPMD CompareObjectsWithEquals - the dialog answers with the command instance
+        if (!prompt(title, f, verb(title), "Cancel", f)) {
             return null;
         }
         String t = f.getText().trim();
         return t.length() == 0 ? null : t;
+    }
+
+    /// The primary button of a value prompt says what it does: "Insert" for "Insert link".
+    static String verb(String title) {
+        String first = title.indexOf(' ') < 0 ? title : title.substring(0, title.indexOf(' '));
+        String[] verbs = {"Insert", "Find", "Replace", "Go", "Set", "Comment", "Rename"};
+        for (String v : verbs) {
+            if (v.equals(first)) {
+                return v;
+            }
+        }
+        return "Apply";
+    }
+
+    /// Shows a prompt over the window and waits for it: the body, then a secondary button
+    /// and a filled primary one at the right. Enter in `field` answers the primary,
+    /// Escape or a press outside answers the secondary.
+    private static boolean prompt(String title, Component body, String primary, String secondary,
+            TextField field) {
+        final Dialog d = new Dialog(title, new com.codename1.ui.layouts.BorderLayout());
+        final boolean[] yes = new boolean[1];
+        d.add(com.codename1.ui.layouts.BorderLayout.CENTER, body);
+        Button go = new Button(primary, "RaisedButton");
+        go.addActionListener(e -> {
+            yes[0] = true;
+            d.dispose();
+        });
+        Container row = new Container(new com.codename1.ui.layouts.FlowLayout(Component.RIGHT));
+        if (secondary != null) {
+            Button no = new Button(secondary, "Button");
+            no.addActionListener(e -> d.dispose());
+            row.add(no);
+            d.setBackCommand(new Command(secondary) {
+                @Override
+                public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                    d.dispose();
+                }
+            });
+        }
+        row.add(go);
+        d.add(com.codename1.ui.layouts.BorderLayout.SOUTH, row);
+        if (field != null) {
+            field.addActionListener(e -> {
+                yes[0] = true;
+                d.dispose();
+            });
+            d.setEditOnShow(field);
+        }
+        d.setDisposeWhenPointerOutOfBounds(secondary != null);
+        int w = com.codename1.ui.CN.getDisplayWidth();
+        int width = Math.min(w - com.codename1.ui.CN.convertToPixels(8), com.codename1.ui.CN.convertToPixels(110));
+        body.setPreferredW(width);
+        d.showPacked(com.codename1.ui.layouts.BorderLayout.CENTER, true);
+        return yes[0];
     }
 
     /// Offers choices.
@@ -155,7 +207,7 @@ public final class Ask {
             answers.told(title, text);
             return;
         }
-        Dialog.show(title, text, "OK", null);
+        prompt(title, message(text), "OK", null, null);
     }
 
     /// Asks a yes or no question.
@@ -173,7 +225,16 @@ public final class Ask {
         if (answers != null) {
             return answers.choice(title, new String[] {yes, "Cancel"}) == 0;
         }
-        return Dialog.show(title, text, yes, "Cancel");
+        return prompt(title, message(text), yes, "Cancel", null);
+    }
+
+    private static Component message(String text) {
+        com.codename1.ui.TextArea t = new com.codename1.ui.TextArea(text);
+        t.setUIID("DialogBody");
+        t.setEditable(false);
+        t.setFocusable(false);
+        t.setGrowByContent(true);
+        return t;
     }
 
     /// Parses a number a person typed, with an optional unit after it.

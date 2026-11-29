@@ -196,7 +196,7 @@ public final class CommandBar extends Container {
             if (!commands.isShown(s) || commands.groups(s).isEmpty()) {
                 continue;
             }
-            Button b = new Button("Home".equals(s) ? "Text" : s, s.equals(panelSection) ? "SegmentSelected" : "Segment");
+            Button b = new Button(Text.section(s), s.equals(panelSection) ? "SegmentSelected" : "Segment");
             b.setFocusable(false);
             b.setName("panel:" + s);
             b.addActionListener(e -> showSection(s));

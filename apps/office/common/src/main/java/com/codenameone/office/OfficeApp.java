@@ -80,6 +80,9 @@ public class OfficeApp extends Lifecycle {
         fitWindow();
         storage = new LocalStorageProvider();
         Appearance.apply();
+        // prompts open over the editor like the menus do, in the app's own look, rather
+        // than as separate desktop windows styled apart from everything else
+        Dialog.setDefaultNativeWindowMode(false);
         // the same tools the assistant uses, offered to an agent on the desktop through
         // the app's MCP server; mobile and web reach them through the backend instead
         for (com.codename1.ai.Tool t : tools) {
