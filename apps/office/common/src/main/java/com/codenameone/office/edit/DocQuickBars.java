@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.Container;
+import com.codename1.ui.Form;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Paragraph;
+import com.codename1.wordprocessing.TextPosition;
+import com.codenameone.office.commands.CommandBar;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.ui.Shell;
+
+/// The two bars that come to the text instead of the text going to the toolbar: a small
+/// format bar floating over a selection, and the insert menu that a `/` typed on an empty
+/// line opens at the caret.
+public final class DocQuickBars {
+    /// The commands the floating bar offers, in order.
+    static final String[] SELECTION_TOOLS = {
+        "format.bold", "format.italic", "format.underline", "format.strikethrough",
+        "format.highlight", "insert.link", "review.newComment"};
+
+    private final DocumentView view;
+    private final CommandBar bar;
+    private final Container floating = new Container(BoxLayout.x(), "SelectionBar");
+    private Container layer;
+    private boolean slashPending;
+
+    private DocQuickBars(DocumentView view, CommandSet commands, CommandBar bar) {
+        this.view = view;
+        this.bar = bar;
+        floating.setName("selection.bar");
+        for (String id : SELECTION_TOOLS) {
+            final OfficeCommand c = commands.get(id);
+            if (c == null || c.isHidden()) {
+                continue;
+            }
+            final Button[] holder = new Button[1];
+            Button b = Shell.tool(c.getIcon(), c.getLabel(), e -> {
+                if (c.run(holder[0])) {
+                    commands.fireChanged();
+                }
+                place();
+            });
+            b.setName("selection:" + id);
+            holder[0] = b;
+            floating.add(b);
+        }
+    }
+
+    /// Attaches both bars to a document.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document
+    /// - `commands`: its commands
+    /// - `bar`: its command bar, which holds the insert menu
+    ///
+    /// #### Returns
+    ///
+    /// the bars
+    public static DocQuickBars install(DocumentView view, CommandSet commands, CommandBar bar) {
+        final DocQuickBars q = new DocQuickBars(view, commands, bar);
+        view.addCaretListener(e -> q.caretMoved());
+        commands.addChangeListener(q::place);
+        return q;
+    }
+
+    /// The floating format bar, for tests and the app's own probes.
+    ///
+    /// #### Returns
+    ///
+    /// the bar
+    public Container getSelectionBar() {
+        return floating;
+    }
+
+    /// Whether the floating bar is on screen.
+    ///
+    /// #### Returns
+    ///
+    /// true while a selection shows it
+    public boolean isSelectionBarShowing() {
+        return floating.getParent() != null;
+    }
+
+    private void caretMoved() {
+        place();
+        if (slashTyped()) {
+            if (!slashPending) {
+                // the listener fires inside the edit; open once the edit is done
+                slashPending = true;
+                CN.callSerially(this::openSlashMenu);
+            }
+        }
+    }
+
+    /// True when the caret's paragraph is exactly `/` with the caret after it.
+    boolean slashTyped() {
+        TextPosition c = view.getCaret();
+        if (c == null || view.getSelection() != null || c.offset != 1) {
+            return false;
+        }
+        Paragraph p = paragraph(c.paragraphId);
+        return p != null && "/".equals(p.text.plainText());
+    }
+
+    private void openSlashMenu() {
+        slashPending = false;
+        if (!slashTyped() || view.getComponentForm() == null) {
+            return;
+        }
+        TextPosition c = view.getCaret();
+        int[] r = view.getCaretRect();
+        // the slash only asked for the menu; it is not text
+        view.setCaret(view.getModel().delete(new TextPosition(c.paragraphId, 0), c));
+        bar.showMenu(new Rectangle(r[0], r[1], Math.max(1, r[2]), r[3]), "Insert");
+    }
+
+    private Paragraph paragraph(String id) {
+        for (int i = 0; i < view.getModel().size(); i++) {
+            if (view.getModel().getBlock(i) instanceof Paragraph) {
+                Paragraph p = (Paragraph) view.getModel().getBlock(i);
+                if (p.id.equals(id)) {
+                    return p;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Shows the floating bar over the selection, or takes it away when nothing is selected.
+    void place() {
+        Form f = view.getComponentForm();
+        TextPosition[] sel = view.getSelection();
+        boolean show = f != null && sel != null && !sel[0].equals(sel[1]) && floating.getComponentCount() > 0;
+        if (!show) {
+            if (floating.getParent() != null) {
+                Container p = floating.getParent();
+                floating.remove();
+                p.repaint();
+            }
+            return;
+        }
+        if (layer == null || layer.getComponentForm() != f) { //NOPMD CompareObjectsWithEquals - the same form, not an equal one
+            layer = f.getLayeredPane(DocQuickBars.class, true);
+            layer.setLayout(new LayeredLayout());
+        }
+        if (floating.getParent() != layer) { //NOPMD CompareObjectsWithEquals - the same container
+            if (floating.getParent() != null) {
+                floating.remove();
+            }
+            layer.add(floating);
+        }
+        int[] r = view.getCaretRect();
+        int w = floating.getPreferredW();
+        int h = floating.getPreferredH();
+        int gap = CN.convertToPixels(1.5f);
+        int x = r[0] - layer.getAbsoluteX() - w / 2;
+        int y = r[1] - layer.getAbsoluteY() - h - gap;
+        if (y < view.getAbsoluteY() - layer.getAbsoluteY()) {
+            // no room above the line: under it
+            y = r[1] - layer.getAbsoluteY() + r[3] + gap;
+        }
+        x = Math.max(gap, Math.min(x, layer.getWidth() - w - gap));
+        LayeredLayout ll = (LayeredLayout) layer.getLayout();
+        ll.setInsets(floating, y + "px auto auto " + x + "px");
+        layer.revalidate();
+    }
+}

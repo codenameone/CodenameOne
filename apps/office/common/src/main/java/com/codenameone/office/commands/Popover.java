@@ -1,0 +1,141 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.commands;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.Form;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.LayeredLayout;
+
+/// A menu that floats over the form without dimming it: under what opened it (above when
+/// there is no room below), scrolling when long, gone on a press outside it or on Escape.
+/// A modal dialog tinted the whole page and picked its own side, which for a menu opened
+/// from the caret was beside the text, the height of the window.
+public final class Popover {
+    private static final int ESCAPE = 27;
+    private final Container box = new Container(BoxLayout.y(), "PopupDialog");
+    private Form form;
+    private Container layer;
+    private ActionListener<ActionEvent> outside;
+    private ActionListener<ActionEvent> escape;
+
+    /// Creates an empty popover.
+    public Popover() {
+        box.setScrollableY(true);
+        // a bar inside a narrow menu took its width from the labels and cut them off
+        box.setScrollVisible(false);
+        box.setName("popover");
+    }
+
+    /// The box the items go in.
+    ///
+    /// #### Returns
+    ///
+    /// the content
+    public Container getContent() {
+        return box;
+    }
+
+    /// Whether it is on screen.
+    ///
+    /// #### Returns
+    ///
+    /// true while shown
+    public boolean isShowing() {
+        return box.getParent() != null;
+    }
+
+    /// Shows it by a rectangle of the screen.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the rectangle, in screen coordinates
+    public void show(Rectangle at) {
+        form = CN.getCurrentForm();
+        if (form == null) {
+            return;
+        }
+        layer = form.getLayeredPane(Popover.class, true);
+        if (!(layer.getLayout() instanceof LayeredLayout)) {
+            layer.setLayout(new LayeredLayout());
+        }
+        layer.add(box);
+        if (layer.getWidth() == 0 || layer.getHeight() == 0) {
+            // a layer made just now has no size until the form lays it out
+            form.revalidate();
+        }
+        int gap = CN.convertToPixels(1);
+        int w = Math.min(box.getPreferredW(), layer.getWidth() - 2 * gap);
+        int below = layer.getAbsoluteY() + layer.getHeight() - (at.getY() + at.getHeight()) - 2 * gap;
+        int above = at.getY() - layer.getAbsoluteY() - 2 * gap;
+        int h = Math.min(box.getPreferredH(), CN.getDisplayHeight() * 11 / 20);
+        int y;
+        if (h <= below || below >= above) {
+            h = Math.min(h, below);
+            y = at.getY() + at.getHeight() + gap - layer.getAbsoluteY();
+        } else {
+            h = Math.min(h, above);
+            y = at.getY() - gap - h - layer.getAbsoluteY();
+        }
+        int x = Math.max(gap, Math.min(at.getX() - layer.getAbsoluteX(), layer.getWidth() - w - gap));
+        LayeredLayout ll = (LayeredLayout) layer.getLayout();
+        ll.setInsets(box, y + "px auto auto " + x + "px");
+        box.setPreferredW(w);
+        box.setPreferredH(h);
+        outside = e -> {
+            if (!box.contains(e.getX(), e.getY())) {
+                close();
+            }
+        };
+        form.addPointerPressedListener(outside);
+        escape = e -> close();
+        form.addKeyListener(ESCAPE, escape);
+        layer.revalidate();
+    }
+
+    /// Shows it under a component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: what opened it
+    public void show(Component anchor) {
+        show(new Rectangle(anchor.getAbsoluteX(), anchor.getAbsoluteY(), anchor.getWidth(), anchor.getHeight()));
+    }
+
+    /// Takes it away.
+    public void close() {
+        if (form != null) {
+            form.removePointerPressedListener(outside);
+            form.removeKeyListener(ESCAPE, escape);
+        }
+        if (box.getParent() != null) {
+            box.remove();
+            layer.repaint();
+        }
+    }
+}

@@ -288,6 +288,18 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return editable;
     }
 
+    /// Arrow keys move the caret inside an editable document, never focus out of it. Without
+    /// this, Down on the last line moved focus to the next control and the following Enter
+    /// pressed that control instead of starting a paragraph.
+    ///
+    /// #### Returns
+    ///
+    /// true while the document is editable
+    @Override
+    public boolean handlesInput() {
+        return editable || super.handlesInput();
+    }
+
     /// Lets the user edit the document, or only read and select it.
     ///
     /// #### Parameters
@@ -1050,8 +1062,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 x0 = it.x + l.getMeasurer().width(it.text.substring(0, from), it.style);
                 x1 = it.x + l.getMeasurer().width(it.text.substring(0, to), it.style);
             }
-            g.fillRect(left + Math.round(x0 * scale), top + Math.round(it.y * scale),
-                    Math.max(2, Math.round((x1 - x0) * scale)), Math.round(it.height * scale));
+            // both edges rounded, never an edge and a width: adjacent words then share an edge
+            // exactly, where a rounded width overlapped by a pixel and doubled the tint there
+            int xa = Math.round(x0 * scale);
+            int xb = Math.round(x1 * scale);
+            g.fillRect(left + xa, top + Math.round(it.y * scale), Math.max(2, xb - xa),
+                    Math.round(it.height * scale));
         }
         g.setAlpha(alpha);
     }

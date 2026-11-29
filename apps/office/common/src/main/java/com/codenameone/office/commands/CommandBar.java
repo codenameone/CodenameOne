@@ -25,7 +25,6 @@ package com.codenameone.office.commands;
 import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
-import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
@@ -106,6 +105,7 @@ public final class CommandBar extends Container {
         Button search = Shell.button("Search commands", FontImage.MATERIAL_SEARCH, "CommandSearch",
                 e -> TellMe.show(commands));
         search.setFocusable(false);
+        search.setTooltip("Search commands (Cmd or Ctrl + /)");
         search.setName("commands.search");
         panelToggle = Shell.tool(FontImage.MATERIAL_TUNE, "More: layout, references, review, view",
                 e -> togglePanel());
@@ -196,7 +196,7 @@ public final class CommandBar extends Container {
             if (!commands.isShown(s) || commands.groups(s).isEmpty()) {
                 continue;
             }
-            Button b = new Button(s, s.equals(panelSection) ? "SegmentSelected" : "Segment");
+            Button b = new Button("Home".equals(s) ? "Text" : s, s.equals(panelSection) ? "SegmentSelected" : "Segment");
             b.setFocusable(false);
             b.setName("panel:" + s);
             b.addActionListener(e -> showSection(s));
@@ -214,7 +214,7 @@ public final class CommandBar extends Container {
         panel.revalidateLater();
     }
 
-    private Button row(final OfficeCommand c, final Dialog owner) {
+    private Button row(final OfficeCommand c, final Popover owner) {
         String uiid = c.isToggle() && c.isOn() ? "MenuItemSelected" : "MenuItem";
         final Button b = Shell.button(c.getLabel(), c.getIcon(), uiid, null);
         b.setFocusable(false);
@@ -225,7 +225,7 @@ public final class CommandBar extends Container {
         }
         b.addActionListener(e -> {
             if (owner != null) {
-                owner.dispose();
+                owner.close();
             }
             if (c.run(owner == null ? b : null)) {
                 commands.fireChanged();
@@ -250,22 +250,30 @@ public final class CommandBar extends Container {
     /// - `anchor`: what the menu opens from
     /// - `section`: the section
     public void showMenu(Component anchor, String section) {
-        final Dialog d = new Dialog();
-        d.setDialogUIID("PopupDialog");
-        d.getContentPane().setUIID("Container");
-        d.setLayout(BoxLayout.y());
-        d.setScrollableY(true);
-        d.setDisposeWhenPointerOutOfBounds(true);
+        menu(section).show(anchor);
+    }
+
+    /// Opens a section's commands as a menu by a rectangle of the screen, such as the caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `at`: the rectangle, in screen coordinates
+    /// - `section`: the section
+    public void showMenu(com.codename1.ui.geom.Rectangle at, String section) {
+        menu(section).show(at);
+    }
+
+    private Popover menu(String section) {
+        final Popover d = new Popover();
         boolean first = true;
         for (List<OfficeCommand> group : commands.groups(section)) {
-            Label h = new Label(group.get(0).getGroup(), first ? "MenuHeaderFirst" : "MenuHeader");
-            d.add(h);
+            d.getContent().add(new Label(group.get(0).getGroup(), first ? "MenuHeaderFirst" : "MenuHeader"));
             first = false;
             for (OfficeCommand c : group) {
-                d.add(row(c, d));
+                d.getContent().add(row(c, d));
             }
         }
-        d.showPopupDialog(anchor);
+        return d;
     }
 
     private Button tool(final OfficeCommand c) {

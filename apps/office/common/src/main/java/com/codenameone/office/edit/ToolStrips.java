@@ -50,6 +50,7 @@ public final class ToolStrips {
     private Runnable statusChanged;
 
     private com.codenameone.office.commands.CommandSet commands;
+    private DocQuickBars quickBars;
 
     /// The tools of an editor.
     ///
@@ -115,8 +116,18 @@ public final class ToolStrips {
         return out;
     }
 
+    /// The floating format bar and the slash menu of a document, or null for the other editors.
+    ///
+    /// #### Returns
+    ///
+    /// the bars
+    public DocQuickBars getQuickBars() {
+        return quickBars;
+    }
+
     /// The commands of the editor, once [#build(Runnable, Runnable, InsertHandler)] made them:
-    /// what the ribbon, the menus, Tell me and the MCP tools run. Null for an editor that has none.
+    /// what the command bar, the menus, the command search and the MCP tools run. Null for an
+    /// editor that has none.
     ///
     /// #### Returns
     ///
@@ -164,6 +175,7 @@ public final class ToolStrips {
                 DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Layout", "References", "Review", "View", "Home"));
         refreshers.add(ribbon::refresh);
+        quickBars = DocQuickBars.install(view, set, ribbon);
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());
         return ribbon;

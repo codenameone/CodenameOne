@@ -773,6 +773,15 @@ CommandSearch {
     text-align: left;
 }
 
+SelectionBar {
+    background-color: #ffffff;
+    border: 1px solid #e2e5ea;
+    border-radius: 2.4mm;
+    padding: 0.6mm;
+    box-shadow: 0 0.6mm 2mm rgba(0,0,0,0.28);
+    margin: 0;
+}
+
 CommandSearch.hover {
     color: #1a1d23;
     background-color: #eef0f4;
@@ -1600,6 +1609,12 @@ MarkupSource {
     CommandSearch {
         color: #a0a7b4;
         background-color: #12151a;
+    }
+
+    SelectionBar {
+        background-color: #171a20;
+        border: 1px solid #2a2f38;
+        border-radius: 2.4mm;
     }
 
     CommandSearch.hover {

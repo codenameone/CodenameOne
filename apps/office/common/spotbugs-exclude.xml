@@ -85,6 +85,8 @@
       <Class name="com.codenameone.office.ui.EditorShell"/>
       <Class name="com.codenameone.office.commands.CommandBar"/>
       <Class name="com.codenameone.office.edit.ToolStrips"/>
+      <Class name="com.codenameone.office.edit.DocQuickBars"/>
+      <Class name="com.codenameone.office.commands.Popover"/>
     </Or>
     <Or>
       <Bug pattern="EI_EXPOSE_REP"/>

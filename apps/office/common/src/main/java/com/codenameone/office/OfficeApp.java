@@ -670,8 +670,13 @@ public class OfficeApp extends Lifecycle {
             }
             m.end();
         }
-        m.menu("Tools")
-                .item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
+        m.menu("Tools");
+        if (strips.getCommands() != null) {
+            final com.codenameone.office.commands.CommandSet cmds = strips.getCommands();
+            m.item("Search Commands...", '/', AppMenus.CMD,
+                    () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
+        }
+        m.item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))
                 .separator()
                 .item("Assistant Settings...", () -> AiSetup.show(f));

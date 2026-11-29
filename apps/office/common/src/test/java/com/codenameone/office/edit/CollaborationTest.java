@@ -84,6 +84,33 @@ public class CollaborationTest {
         b.session.receive(fromA);
     }
 
+    private interface Body {
+        void run() throws Exception;
+    }
+
+    /// The source pane parses on the EDT a moment after it changes; a test that edits the
+    /// model from its own thread raced that parse and failed now and then in the full suite.
+    /// The app only ever touches a document on the EDT, so these tests do too.
+    private static void onEdt(final Body b) throws Exception {
+        final Exception[] failed = new Exception[1];
+        final Error[] broke = new Error[1];
+        com.codename1.ui.Display.getInstance().callSeriallyAndWait(() -> {
+            try {
+                b.run();
+            } catch (Exception e) {
+                failed[0] = e;
+            } catch (Error e) {
+                broke[0] = e;
+            }
+        });
+        if (broke[0] != null) {
+            throw broke[0];
+        }
+        if (failed[0] != null) {
+            throw failed[0];
+        }
+    }
+
     private static Sheet sheet(Replica r) {
         return ((PartEditors.SheetEditor) r.editor).getWorkbook().getSheet(0);
     }
@@ -92,6 +119,10 @@ public class CollaborationTest {
     /// keeps the document: an untouched source pane never overwrites the page.
     @Test
     public void savingBeforeTheSourcePaneLoadsKeepsTheDocument() throws Exception {
+        onEdt(this::savingBeforeTheSourcePaneLoadsKeepsTheDocumentOnEdt);
+    }
+
+    private void savingBeforeTheSourcePaneLoadsKeepsTheDocumentOnEdt() throws Exception {
         String src = "# Guide\n\nIntro text.\n";
         for (int i = 0; i < 20; i++) {
             OfficeFile f = Imports.read("guide.md", src.getBytes("UTF-8"));
@@ -102,6 +133,10 @@ public class CollaborationTest {
 
     @Test
     public void markdownSourceAndPageEditorsConverge() throws Exception {
+        onEdt(this::markdownSourceAndPageEditorsConvergeOnEdt);
+    }
+
+    private void markdownSourceAndPageEditorsConvergeOnEdt() throws Exception {
         String src = "# Guide\n\nIntro text.\n\nSecond paragraph.\n\nLast one.\n";
         OfficeFile f = Imports.read("guide.md", src.getBytes("UTF-8"));
         assertEquals("md", f.getMarkup());
@@ -132,6 +167,10 @@ public class CollaborationTest {
 
     @Test
     public void markdownDocumentsRefuseFormattingTheFormatLacks() throws Exception {
+        onEdt(this::markdownDocumentsRefuseFormattingTheFormatLacksOnEdt);
+    }
+
+    private void markdownDocumentsRefuseFormattingTheFormatLacksOnEdt() throws Exception {
         OfficeFile f = Imports.read("notes.md", "Plain words here.\n".getBytes("UTF-8"));
         PartEditors.DocEditor ed = (PartEditors.DocEditor) PartEditors.open(f.getRoot().getKind(),
                 f.getRoot().getData(), f.getMarkup());
