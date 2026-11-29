@@ -4455,6 +4455,10 @@ void com_codename1_impl_ios_IOSNative_restoreMinimizedApplication__(CN1_THREAD_S
 }
 
 extern int orientationLock;
+#if !TARGET_OS_OSX && !TARGET_OS_WATCH && !TARGET_OS_TV
+static void cn1RefreshSupportedOrientations(void);
+#endif
+
 void com_codename1_impl_ios_IOSNative_lockOrientation___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN n1)
 {
 // Not implemented on the native macOS port: the body below is UIKit -- a
@@ -4478,6 +4482,10 @@ void com_codename1_impl_ios_IOSNative_lockOrientation___boolean(CN1_THREAD_STATE
                  [[UIDevice currentDevice] setValue:value forKey:@"orientation"];
                  [UIViewController attemptRotationToDeviceOrientation];
              }
+             // iOS 16 and later ignore the orientation key above and cache the
+             // mask: without this a portrait lock issued in landscape changed
+             // nothing UIKit could see, and the interface stayed sideways.
+             cn1RefreshSupportedOrientations();
         });
     } else {
         orientationLock = 2;
@@ -4488,6 +4496,10 @@ void com_codename1_impl_ios_IOSNative_lockOrientation___boolean(CN1_THREAD_STATE
                  [[UIDevice currentDevice] setValue:value forKey:@"orientation"];
                  [UIViewController attemptRotationToDeviceOrientation];
              }
+             // iOS 16 and later ignore the orientation key above and cache the
+             // mask: without this a portrait lock issued in landscape changed
+             // nothing UIKit could see, and the interface stayed sideways.
+             cn1RefreshSupportedOrientations();
         });
     }
 #else
@@ -4551,7 +4563,23 @@ static void cn1RefreshSupportedOrientations(void) {
         UIInterfaceOrientationMask allowed = [root supportedInterfaceOrientations]
                 & [[UIApplication sharedApplication] supportedInterfaceOrientationsForWindow:root.view.window];
         if ((wanted & allowed) == 0) {
-            return;
+            if (orientationLock == 0) {
+                // Unlocked and the device's attitude is unknown: nothing to
+                // rotate to, leave the interface where it is.
+                return;
+            }
+            // The way the device is held is not allowed (a portrait lock while
+            // it lies landscape): rotate the interface to an allowed one, or a
+            // lock never takes effect until the user turns the device.
+            if ((allowed & UIInterfaceOrientationMaskPortrait) != 0) {
+                wanted = UIInterfaceOrientationMaskPortrait;
+            } else if ((allowed & UIInterfaceOrientationMaskLandscapeRight) != 0) {
+                wanted = UIInterfaceOrientationMaskLandscapeRight;
+            } else if ((allowed & UIInterfaceOrientationMaskLandscapeLeft) != 0) {
+                wanted = UIInterfaceOrientationMaskLandscapeLeft;
+            } else {
+                return;
+            }
         }
         UIWindowSceneGeometryPreferencesIOS *prefs =
                 [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:wanted];

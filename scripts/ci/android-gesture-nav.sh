@@ -50,6 +50,23 @@ navbar_shrank() {
   return 1
 }
 buttons_height="$(navbar_height)"
+# The suite re-applies this setup right before it starts (run-android-
+# instrumentation-tests.sh), when the first run has already switched the bar.
+# Measured then, the "before" height is the gestural one, nothing can shrink
+# below it, and the check restarted SystemUI until it gave up on a correct
+# emulator. So the first run records the 3-button height, and a later run that
+# finds the bar already below it is done.
+state="${RUNNER_TEMP:-/tmp}/cn1-navbar-buttons-height"
+if [ -n "$buttons_height" ] && [ -s "$state" ]; then
+  recorded="$(cat "$state")"
+  if [ "$buttons_height" -lt "$recorded" ] && [ "$(adb shell settings get secure navigation_mode 2>/dev/null | tr -d '\r')" = 2 ]; then
+    echo "Gesture navigation already active: inset ${recorded}px -> ${buttons_height}px."
+    exit 0
+  fi
+  buttons_height="$recorded"
+elif [ -n "$buttons_height" ]; then
+  echo "$buttons_height" > "$state"
+fi
 if [ -z "$buttons_height" ]; then
   # Cannot measure on this image: fall back to the setting alone, and leave the
   # lines that failed to parse in the log for whoever reads the next failure.
