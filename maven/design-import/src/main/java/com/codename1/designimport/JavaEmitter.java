@@ -217,6 +217,7 @@ final class JavaEmitter {
         } else if (n.role == DNode.Role.TEXT_FIELD) {
             type = "TextField";
             init = "new TextField(\"\", " + Text.javaString(text) + ", 20, TextField.ANY)";
+
         } else if (n.role == DNode.Role.SWITCH) {
             type = "Switch";
             init = "new Switch()";
@@ -270,6 +271,11 @@ final class JavaEmitter {
             int[] ink = LiveSink.switchInk(n);
             create.append("        switchInk(").append(f).append(", 0x").append(Integer.toHexString(ink[0])).append(", 0x")
                     .append(Integer.toHexString(ink[1])).append(");\n");
+        }
+        if ("TextField".equals(type) && n.multiline) {
+            create.append("        ").append(f).append(".setSingleLineTextArea(false);\n");
+            create.append("        ").append(f).append(".setRows(").append(LiveSink.rows(n)).append(");\n");
+            create.append("        ").append(f).append(".setGrowByContent(false);\n");
         }
         if ("RadioButton".equals(type)) {
             picture = null;

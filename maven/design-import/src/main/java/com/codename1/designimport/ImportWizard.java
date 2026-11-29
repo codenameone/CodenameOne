@@ -435,8 +435,17 @@ public final class ImportWizard {
             a.put("figmaToken", figmaToken.getText().trim());
         }
         a.put("options", new LinkedHashMap<String, Object>());
-        if (!ok(service.call("open", a))) {
+        // Figma is read over the network and a large file takes a while: say so, so the
+        // wizard does not look stuck. The read waits in invokeAndBlock, so this paints.
+        status.setText(DesignImportService.figmaKey(file) != null ? "Reading the design from Figma..."
+                : "Reading the design...");
+        form.revalidate();
+        Map<String, Object> opened = service.call("open", a);
+        if (!ok(opened)) {
             return false;
+        }
+        if (opened.get("note") instanceof String) {
+            com.codename1.components.ToastBar.showInfoMessage((String) opened.get("note"));
         }
         openedPath = file;
         thumbs.clear();

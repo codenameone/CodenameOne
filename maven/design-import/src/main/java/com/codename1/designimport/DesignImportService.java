@@ -36,6 +36,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
 
 /// Everything the tool can do, as named operations over JSON-ready maps.
@@ -117,7 +118,7 @@ public final class DesignImportService {
                 return error("A Figma link needs a personal access token: Figma > Settings > Security >"
                         + " Personal access tokens, with file content read access.");
             }
-            doc = new com.codename1.art.FigmaClient(token).fetch(figmaKey);
+            doc = fetchFigma(token, figmaKey);
             name = figmaName(path, figmaKey);
         } else if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
             // A prototype is a program, not a file format: it is run in Chrome, not parsed.
@@ -142,10 +143,87 @@ public final class DesignImportService {
             session.applyOptions(cast(a.get("options")));
         }
         Map<String, Object> r = ok();
+        if (figmaNote != null) {
+            r.put("note", figmaNote);
+            figmaNote = null;
+        }
         r.put("source", name);
         r.put("size", list(Double.valueOf(doc.getWidth()), Double.valueOf(doc.getHeight())));
         r.put("frames", frameList());
         return r;
+    }
+
+    /// Set by `fetchFigma` when the design came from the local copy, for `open` to report.
+    private String figmaNote;
+
+    /// Reads a Figma file, keeping a copy of what Figma sent. Figma's quota on whole-file
+    /// reads is small (on the Starter plan a few reads can lock a token out for days), so when
+    /// Figma refuses, the copy from the last successful read is opened instead and the reply
+    /// says so. The copy holds the design only, never the token.
+    private ArtDocument fetchFigma(String token, String key) throws IOException {
+        String dir = figmaCacheDir(key);
+        Map<String, byte[]> images = new HashMap<String, byte[]>();
+        byte[] json;
+        try {
+            json = new com.codename1.art.FigmaClient(token).fetchJson(key, images);
+        } catch (IOException e) {
+            if (dir == null || !exists(join(dir, "file.json"))) {
+                throw new IOException(e.getMessage() + (dir == null ? "" : "; no copy of this file is kept at " + dir), e);
+            }
+            json = read(join(dir, "file.json"));
+            images.clear();
+            String[] names = FileSystemStorage.getInstance().listFiles(fsPath(join(dir, "images")));
+            for (int i = 0; names != null && i < names.length; i++) {
+                String n = names[i].endsWith("/") ? null : names[i];
+                if (n != null) {
+                    images.put(n, read(join(join(dir, "images"), n)));
+                }
+            }
+            figmaNote = e.getMessage() + ". Opened the copy kept from the last time this file was read.";
+            return com.codename1.art.FigmaReader.read(json, images);
+        }
+        if (dir != null) {
+            try {
+                write(join(dir, "file.json"), json);
+                for (Map.Entry<String, byte[]> en : images.entrySet()) {
+                    if (safeName(en.getKey())) {
+                        write(join(join(dir, "images"), en.getKey()), en.getValue());
+                    }
+                }
+            } catch (IOException e) {
+                // The copy is a convenience; the design was read either way.
+                com.codename1.io.Log.e(e);
+            }
+        }
+        return com.codename1.art.FigmaReader.read(json, images);
+    }
+
+    /// Where the copy of a Figma file is kept, under the app's home directory, or null when
+    /// there is none.
+    private static String figmaCacheDir(String key) {
+        String home = FileSystemStorage.getInstance().getAppHomePath();
+        if (home == null || !safeName(key)) {
+            return null;
+        }
+        // A port may answer a virtual root ("file://home/"), kept as it is, or a file URL of a
+        // real path ("file:/Users/me/.cn1/"), which the helpers here take as a plain path.
+        if (home.startsWith("file:/") && !home.startsWith("file://")) {
+            home = home.substring("file:".length());
+        }
+        return join(join(home, "design-import/figma"), key);
+    }
+
+    private static boolean safeName(String s) {
+        if (s == null || s.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_')) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// The file key of a Figma link (`figma.com/design/KEY/Name`, also `file/` and `proto/`),

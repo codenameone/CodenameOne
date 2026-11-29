@@ -241,6 +241,16 @@ final class ClassifyStage {
                 return;
             }
         }
+        // A tall box with one grey line at its top left: a multi-line field ("Describe your
+        // experience?"), which keeps the height the design gives it.
+        if (texts == 1 && n.children.size() == 1 && onlyText != null && n.h > 72 && n.w >= 140
+                && (n.background != null || n.borderColor != null) && onlyText.foreground != null
+                && isGrey(onlyText.foreground.intValue()) && onlyText.y - n.y <= 32 && onlyText.x - n.x <= 32
+                && !(n.background != null && saturation(n.background.intValue()) > 0.25 && n.backgroundAlpha > 0.5)) {
+            set(n, DNode.Role.TEXT_FIELD, 0.7, "a tall box holding one grey line at its top left");
+            n.multiline = true;
+            return;
+        }
         if (texts == 1 && n.children.size() == 1 && n.h > 72 && n.background != null && n.backgroundAlpha > 0.5
                 && saturation(n.background.intValue()) > 0.25 && onlyText != null
                 && Math.abs((onlyText.x + onlyText.w / 2) - (n.x + n.w / 2)) <= Math.max(3, n.w * 0.06)

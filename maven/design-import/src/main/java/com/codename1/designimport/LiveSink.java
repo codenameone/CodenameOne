@@ -100,6 +100,11 @@ final class LiveSink implements Sink {
                 }
                 case TEXT_FIELD: {
                     TextField f = new TextField("", text, 20, TextField.ANY);
+                    if (n.multiline) {
+                        f.setSingleLineTextArea(false);
+                        f.setRows(rows(n));
+                        f.setGrowByContent(false);
+                    }
                     if (n.uiid != null && f.getHintLabel() != null) {
                         f.getHintLabel().setUIID(n.uiid + "Hint");
                     }
@@ -251,6 +256,18 @@ final class LiveSink implements Sink {
             }
         }
         return null;
+    }
+
+    /// The lines a multi-line field shows: as many of its text's lines as its box holds.
+    static int rows(DNode n) {
+        double size = 14;
+        for (int i = 0; i < n.children.size(); i++) {
+            if (n.children.get(i).fontSize > 0) {
+                size = n.children.get(i).fontSize;
+            }
+        }
+        double inner = n.h - n.padding[0] - n.padding[2];
+        return Math.max(2, (int) Math.floor(inner / (size * 1.4)));
     }
 
     static Layout layout(DNode n, int columns) {
