@@ -6,7 +6,10 @@ app that turned out wrong, why, and what the reviewer notes
 a check or a rejection gets this app wrong, so the next submission answers it
 up front instead of after a rejection.
 
-A finding that was right belongs in the fix, not here.
+A finding that was right belongs in the fix, not here. Each StoreAudit finding
+listed here is also a line in `../store-audit-accepted.txt`, which the audit
+reads: it stops failing the run and its reason goes into the draft review notes
+the audit writes with `--checklist`.
 
 Audit tool: `StoreAudit.java` from the Codename One agent skill
 (`scripts/initializr/common/src/main/resources/skill/tools`).
@@ -18,7 +21,8 @@ Audit tool: `StoreAudit.java` from the Codename One agent skill
 | 2026-11-29 | StoreAudit | BLOCKER SIWA-MISSING (`DeviceRuntimeSocialMocks.java`) | Facebook and Google login are mocks with fabricated tokens; the app contacts no identity provider and has no sign-in of its own, so Apple 4.8 does not apply. | Yes: same paragraph |
 | 2026-11-29 | StoreAudit | BLOCKER NO-ACCOUNT-DELETION (`DeviceRuntimeSocialMocks.java`) | The app has no accounts. Local data (projects, paired computers) is deletable in the app and by uninstalling. | Yes: same paragraph |
 | 2026-11-29 | StoreAudit | NOTE PURPOSE-UNUSED x4 (camera, microphone, location, contacts) | The calls are in the programs users write, which a scan of the app's sources cannot see. Removing the descriptions would crash those programs on iOS. Photo library is declared for the same reason. | Yes: permissions paragraph, with a one-line way to trigger a prompt |
-| 2026-11-29 | StoreAudit | (missing check) Guideline 2.5.2 / 4.7.2 | Not a false positive but a gap: the audit has no rule for apps that run code they did not ship with, which is this app's main review risk. Covered by hand in `README.md` and the notes. | Yes: first paragraph |
+| 2026-11-29 | StoreAudit | (missing check) Guideline 2.5.2 / 4.7.2 | A gap, not a false positive: the audit had no rule for apps that run code they did not ship with. It now reports DYNAMIC-CODE (HIGH), which is accepted here with the 2.5.2 argument. | Yes: first paragraph |
+| 2026-11-29 | StoreAudit | (missing feature) no way to record a false positive | Every run failed on the same five checked findings. The audit now reads `store-audit-accepted.txt`. | n/a |
 
 ## Findings that were right, and were fixed
 

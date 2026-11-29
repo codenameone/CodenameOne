@@ -48,8 +48,9 @@ The privacy policy is `docs/website/content/instant-privacy.md`, published at
 when the app starts using anything new.
 
 `review-findings.md` records every audit or reviewer finding that did not
-apply and how the reviewer notes answer it. Run the store audit before each
-submission and add to it:
+apply and how the reviewer notes answer it; `../store-audit-accepted.txt` is
+the same list in the form the audit reads. Run the audit before each
+submission; it should pass, and its `--checklist` output drafts the notes:
 
 ```bash
 java <skill>/tools/StoreAudit.java --network \

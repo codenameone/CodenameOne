@@ -65,6 +65,15 @@ import java.util.stream.Stream;
 /// A scan is a heuristic: re-check each BLOCKER against the code before
 /// reporting it, as the reference says. `--strict` also fails on HIGH.
 ///
+/// A finding that was checked and does not apply is recorded in
+/// `store-audit-accepted.txt` at the project root (or `--accepted <file>`),
+/// one per line: `<ID> [<path prefix>] -- <reason>`. The reason is required,
+/// because it is what the reviewer will want to hear: accepted findings stop
+/// failing the run, are listed apart with their reasons, and the checklist
+/// gathers those reasons into a draft of the App Review notes. An entry that
+/// matches no finding is reported as STALE-ACCEPT, so the file cannot quietly
+/// outlive the code it excused.
+///
 /// Exit status: 0 no BLOCKER (no HIGH with `--strict`), 1 findings that fail,
 /// 2 usage error or no project found.
 public class StoreAudit {
@@ -74,6 +83,13 @@ public class StoreAudit {
     record Finding(Sev sev, String id, String where, String msg, String fix) { }
 
     record Hit(Path file, int line, String text) { }
+
+    /// One line of the accepted-findings file.
+    record Accept(String id, String path, String reason, int line) { }
+
+    static final List<Accept> accepts = new ArrayList<>();
+    static final Map<Finding, Accept> accepted = new LinkedHashMap<>();
+    static String acceptedFile;
 
     static final List<Finding> findings = new ArrayList<>();
     static final Set<String> features = new LinkedHashSet<>();
@@ -94,6 +110,7 @@ public class StoreAudit {
                 case "--network" -> network = true;
                 case "--strict" -> strict = true;
                 case "--url" -> urls.add(need(args, ++i));
+                case "--accepted" -> acceptedFile = need(args, ++i);
                 case "-h", "--help" -> { usage(); System.exit(0); }
                 default -> {
                     if (args[i].startsWith("-")) { usage(); System.exit(2); }
@@ -138,12 +155,14 @@ public class StoreAudit {
         checkAndroid();
         checkIos();
         checkMetadataWords();
+        checkDynamicCode();
         if (network) {
             checkNetwork(urls);
         } else if (!urls.isEmpty()) {
             System.err.println("--url given without --network; the URLs were not fetched.");
         }
 
+        applyAccepted();
         List<String> manual = manualItems();
         report(manual);
         if (checklist != null) {
@@ -379,6 +398,31 @@ public class StoreAudit {
         }
     }
 
+    /// Code the app runs but did not ship with: an interpreter, a scripting
+    /// engine, a class loader. Apple allows it only in an app that teaches or
+    /// lets people test code whose source they can see and edit (2.5.2), and it
+    /// must not hand native APIs to that code without permission (4.7.2). Play
+    /// bans downloading dex/JAR/.so but exempts code run by an interpreter with
+    /// indirect API access (Device and Network Abuse). Whether the app falls
+    /// inside those lines is a judgement, so it is HIGH, not BLOCKER.
+    static void checkDynamicCode() {
+        List<Hit> hits = new ArrayList<>(grepCode(
+                "\\bcom\\.codename1\\.impl\\.interp\\b|\\bInterpRuntime\\b|\\bScriptEngine(Manager)?\\b"
+                + "|\\bDexClassLoader\\b|\\bURLClassLoader\\b|\\bdefineClass\\(|\\borg\\.mozilla\\.javascript\\b"
+                + "|\\borg\\.luaj\\b|\\bbsh\\.Interpreter\\b|\\bGroovyShell\\b"));
+        boolean host = "true".equals(hints.getProperty("codename1.arg.ios.interpHost"));
+        if (hits.isEmpty() && !host) {
+            return;
+        }
+        features.add("dynamic-code");
+        add(Sev.HIGH, "DYNAMIC-CODE", host && hits.isEmpty() ? "codenameone_settings.properties" : at(hits.get(0)),
+                "The app runs code it did not ship with" + (host ? " (ios.interpHost=true)" : "")
+                + ". Apple allows that only to teach or test code whose full source the user can view and edit (2.5.2),"
+                + " and not as a way to expose native APIs (4.7.2); Play allows it only through an interpreter, never downloaded dex/JAR/.so.",
+                "Keep every program's source viewable and editable in the app, download no code from a server, and say so"
+                + " in the App Review notes; otherwise remove the interpreter.");
+    }
+
     static void checkSecurity() {
         for (Hit h : grep("(?i)(Preferences\\.set|Storage\\.getInstance\\(\\)\\.writeObject)\\(\\s*\"[^\"]*(token|password|secret|session|jwt|apikey|api_key|credential)")) {
             add(Sev.HIGH, "INSECURE-TOKEN", at(h),
@@ -611,6 +655,9 @@ public class StoreAudit {
         if (features.contains("lootbox")) {
             m.add("Loot box odds shown before purchase.");
         }
+        if (features.contains("dynamic-code")) {
+            m.add("Code the app runs: source always viewable and editable on the device, no code fetched from a server, no catalogue of other people's programs; App Review notes explain this up front (2.5.2, 4.7.2).");
+        }
         if (features.contains("push")) {
             m.add("Push is never required to use the app and carries no ads without explicit opt-in.");
         }
@@ -627,15 +674,25 @@ public class StoreAudit {
         long b = count(Sev.BLOCKER), h = count(Sev.HIGH), n = count(Sev.NOTE);
         System.out.println("Store audit of " + root);
         System.out.println("Uses: " + (features.isEmpty() ? "nothing review-sensitive detected" : String.join(", ", features)));
-        System.out.println(b + " BLOCKER, " + h + " HIGH, " + n + " NOTE");
+        System.out.println(b + " BLOCKER, " + h + " HIGH, " + n + " NOTE"
+                + (accepted.isEmpty() ? "" : ", " + accepted.size() + " accepted (" + acceptedFile + ")"));
         for (Sev s : Sev.values()) {
             for (Finding f : findings) {
-                if (f.sev == s) {
+                if (f.sev == s && !accepted.containsKey(f)) {
                     System.out.println();
                     System.out.println("[" + f.sev + "] " + f.id + "  " + f.where);
                     System.out.println("  " + f.msg);
                     System.out.println("  fix: " + f.fix);
                 }
+            }
+        }
+        if (!accepted.isEmpty()) {
+            System.out.println();
+            System.out.println("ACCEPTED -- checked and does not apply (put these in the review notes):");
+            for (Map.Entry<Finding, Accept> e : accepted.entrySet()) {
+                Finding f = e.getKey();
+                System.out.println("  [" + f.sev + "] " + f.id + "  " + f.where);
+                System.out.println("    " + e.getValue().reason);
             }
         }
         System.out.println();
@@ -656,9 +713,25 @@ public class StoreAudit {
         }
         for (Sev s : Sev.values()) {
             for (Finding f : findings) {
-                if (f.sev == s) {
+                if (f.sev == s && !accepted.containsKey(f)) {
                     sb.append("- [ ] **").append(f.sev).append(" ").append(f.id).append("** `").append(f.where)
                       .append("` -- ").append(f.msg).append(" Fix: ").append(f.fix).append('\n');
+                }
+            }
+        }
+        if (!accepted.isEmpty()) {
+            sb.append("\n## Accepted findings\n\n");
+            for (Map.Entry<Finding, Accept> e : accepted.entrySet()) {
+                Finding f = e.getKey();
+                sb.append("- [x] ").append(f.sev).append(' ').append(f.id).append(" `").append(f.where)
+                  .append("` -- ").append(e.getValue().reason).append('\n');
+            }
+            sb.append("\n## Draft App Review notes\n\n");
+            sb.append("Each accepted finding is something a reviewer may raise too; answer it before they ask.\n\n");
+            Set<String> seen = new LinkedHashSet<>();
+            for (Accept a : accepted.values()) {
+                if (seen.add(a.reason)) {
+                    sb.append("- ").append(a.reason).append('\n');
                 }
             }
         }
@@ -771,7 +844,54 @@ public class StoreAudit {
     }
 
     static long count(Sev s) {
-        return findings.stream().filter(f -> f.sev == s).count();
+        return findings.stream().filter(f -> f.sev == s && !accepted.containsKey(f)).count();
+    }
+
+    /// Reads the accepted-findings file and matches it against the findings.
+    /// `ID -- reason` accepts every finding with that ID; `ID path -- reason`
+    /// only those whose location starts with `path`.
+    static void applyAccepted() throws IOException {
+        Path file = acceptedFile != null ? Paths.get(acceptedFile) : root.resolve("store-audit-accepted.txt");
+        if (!Files.exists(file)) {
+            if (acceptedFile != null) {
+                System.err.println("No accepted-findings file at " + file);
+                System.exit(2);
+            }
+            return;
+        }
+        acceptedFile = root.relativize(file.toAbsolutePath().normalize()).toString();
+        List<String> ls = Files.readAllLines(file, StandardCharsets.UTF_8);
+        for (int i = 0; i < ls.size(); i++) {
+            String l = ls.get(i).trim();
+            if (l.isEmpty() || l.startsWith("#")) {
+                continue;
+            }
+            int dash = l.indexOf(" -- ");
+            String reason = dash < 0 ? "" : l.substring(dash + 4).trim();
+            String[] head = (dash < 0 ? l : l.substring(0, dash)).trim().split("\\s+", 2);
+            if (reason.isEmpty()) {
+                add(Sev.HIGH, "ACCEPT-NO-REASON", acceptedFile + ":" + (i + 1),
+                        "Accepted finding " + head[0] + " gives no reason, so it is not accepted.",
+                        "Write it as `" + head[0] + " [path] -- <why it does not apply, as you would tell the reviewer>`.");
+                continue;
+            }
+            accepts.add(new Accept(head[0], head.length > 1 ? head[1] : null, reason, i + 1));
+        }
+        List<Finding> all = new ArrayList<>(findings);
+        for (Accept a : accepts) {
+            boolean used = false;
+            for (Finding f : all) {
+                if (f.id.equals(a.id) && (a.path == null || f.where.startsWith(a.path)) && !accepted.containsKey(f)) {
+                    accepted.put(f, a);
+                    used = true;
+                }
+            }
+            if (!used) {
+                add(Sev.NOTE, "STALE-ACCEPT", acceptedFile + ":" + a.line,
+                        "Accepted finding " + a.id + (a.path == null ? "" : " " + a.path) + " no longer matches anything.",
+                        "Delete the line, so the file only excuses what the code still does.");
+            }
+        }
     }
 
     static int fetch(String u) {
@@ -807,7 +927,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict]"
+        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file]"
                 + " [--network [--url <listing-url>]...]");
     }
 }
