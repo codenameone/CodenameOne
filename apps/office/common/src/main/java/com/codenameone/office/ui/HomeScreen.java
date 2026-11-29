@@ -146,7 +146,16 @@ public final class HomeScreen {
         }
         Container top = new Container(new BorderLayout(), "HomeTop");
         top.add(narrow ? BorderLayout.CENTER : BorderLayout.WEST, pill);
-        main.add(top);
+        if (!narrow && !AppMenus.hasNativeMenuBar() && f.getToolbar() != null) {
+            // where the form's bar shows (a browser, a tablet) the search is that bar, beside
+            // its menu button, instead of a bar that only repeats the sidebar's name
+            top.setUIID("HomeTopBar");
+            // the header stretches across, not centred
+            f.getToolbar().setTitleCentered(false);
+            f.getToolbar().setTitleComponent(top);
+        } else {
+            main.add(top);
+        }
 
         main.add(Shell.label(placeName, "PageHeading"));
         main.add(wrapping("Start something new, or pick up where you left off.", "PageSubheading"));

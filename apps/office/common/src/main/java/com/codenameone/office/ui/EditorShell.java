@@ -145,6 +145,9 @@ public final class EditorShell {
             east = BoxLayout.encloseXCenter(done);
         } else {
             Button ai = Shell.button("", FontImage.MATERIAL_AUTO_AWESOME, "BarIcon", e -> host.assistant());
+            // an icon alone says nothing to a screen reader
+            ai.setAccessibilityText("Assistant");
+            ai.setTooltip("Assistant");
             ai.setTooltip("Assistant");
             ai.setFocusable(false);
             Button share = narrow
@@ -174,9 +177,12 @@ public final class EditorShell {
             status.add(BorderLayout.EAST, hint);
         }
 
-        if (narrow && form.getToolbar() != null) {
-            // one bar on a phone: the menu button, then the file's name and actions, instead of
-            // the form's title repeating the name above them
+        if ((narrow || !AppMenus.hasNativeMenuBar()) && form.getToolbar() != null) {
+            // one bar wherever the form's bar shows (a phone, a tablet, a browser): the menu
+            // button, then the file's name and actions, instead of the form's title repeating
+            // the name above them
+            // the header stretches across, not centred
+            form.getToolbar().setTitleCentered(false);
             form.getToolbar().setTitleComponent(top);
             form.add(BorderLayout.NORTH, ribbon);
         } else {

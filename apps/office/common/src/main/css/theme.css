@@ -217,6 +217,7 @@ TitleCommand, BackCommand {
     background-color: transparent;
     font-family: "native:MainRegular";
     font-size: 8.0pt;
+    border: none;
     padding: 1mm;
     margin: 0;
 }
@@ -555,6 +556,12 @@ TopBar {
 TopBarNarrow {
     background-color: transparent;
     padding: 0;
+    margin: 0;
+}
+
+HomeTopBar {
+    background-color: transparent;
+    padding: 1.2mm 2mm 1.2mm 1mm;
     margin: 0;
 }
 

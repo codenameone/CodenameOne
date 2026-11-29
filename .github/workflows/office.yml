@@ -194,3 +194,92 @@ jobs:
           path: |
             apps/office/*/target/surefire-reports
             apps/office/common/target/screens
+
+  web:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    name: Web app hosted by the server (headless browser)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 8
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '8'
+          cache: 'maven'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 8 Path
+        run: echo "JDK_8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Save JDK 17 Path
+        run: echo "JDK_17_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v6
+        with:
+          node-version: '20'
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-chromium-${{ hashFiles('scripts/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-chromium-
+
+      - name: Install Playwright Chromium
+        run: |
+          cd scripts
+          npm ci
+          # Playwright shells out to apt for the OS-level packages, so the
+          # runner image's third-party sources are pruned first.
+          bash "$GITHUB_WORKSPACE/scripts/ci/apt-get-update.sh"
+          npx playwright install-deps chromium
+          npx playwright install chromium
+
+      # The JavaScript build is the plugin's own: the port and the translator
+      # travel inside it, so installing the plugin with what it is built from
+      # is all the browser build needs.
+      - name: Install the framework, the backend runtime and the plugin
+        working-directory: maven
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/ci/retry.sh" mvn -B \
+            -pl core,javase,css-compiler,codenameone-maven-plugin,backend,backend-test,cn1-app-kit/backend,cn1-app-kit/common,cn1-app-kit/lib \
+            -am install -DskipTests -Plocal-dev-javase \
+            -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true \
+            -Dmaven.javadoc.skip=true
+        env:
+          JAVA_HOME: ${{ env.JDK_8_HOME }}
+          RETRY_ONLY_MATCHING: transient
+
+      # Builds the server and the browser build of the app, starts the server
+      # with the app staged where it serves it from, and drives the file list,
+      # a document and a spreadsheet in a headless browser.
+      - name: Run the hosted web app in a headless browser
+        run: apps/office/run-web-e2e.sh
+        env:
+          JAVA_HOME: ${{ env.JDK_17_HOME }}
+          JDK_8_HOME: ${{ env.JDK_8_HOME }}
+          # the driver lives beside the app, outside scripts/, where Playwright is installed
+          NODE_PATH: ${{ github.workspace }}/scripts/node_modules
+
+      - name: Upload the screenshots and the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: office-web-e2e
+          path: apps/office/target/web-e2e/**
+          if-no-files-found: warn
+          retention-days: 14
+
