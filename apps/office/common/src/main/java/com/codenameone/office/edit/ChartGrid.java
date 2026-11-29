@@ -28,6 +28,7 @@ import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
 
 import java.util.ArrayList;
@@ -132,10 +133,15 @@ public class ChartGrid extends DataGrid {
         stale = false;
         drawn = sheet.getCharts();
         pictures.clear();
-        int ink = getUnselectedStyle().getFgColor();
+        Style look = chartStyle();
         for (SheetChart c : drawn) {
-            pictures.add(SheetCharts.picture(sheet, c, ink));
+            pictures.add(SheetCharts.picture(sheet, c, look.getFgColor(), look.getBgColor()));
         }
+    }
+
+    // the theme's chart surface; asked for at each use, so a theme switch shows at once
+    private Style chartStyle() {
+        return getUIManager().getComponentStyle("SheetChart");
     }
 
     @Override
@@ -160,7 +166,8 @@ public class ChartGrid extends DataGrid {
             int py = y + b[1];
             int color = g.getColor();
             int alpha = g.getAlpha();
-            g.setColor(getUnselectedStyle().getBgColor());
+            Style look = chartStyle();
+            g.setColor(look.getBgColor());
             g.setAlpha(255);
             g.fillRect(px, py, b[2], b[3]);
             ChartComponent p = pictures.get(i);
@@ -169,8 +176,12 @@ public class ChartGrid extends DataGrid {
             p.setWidth(b[2]);
             p.setHeight(b[3]);
             p.paint(g);
-            g.setColor(i == selected ? 0x3b82f6 : 0x80808080 & 0xffffff);
+            g.setColor(i == selected ? accent() : look.getFgColor());
+            if (i != selected) {
+                g.setAlpha(48);
+            }
             g.drawRect(px, py, b[2] - 1, b[3] - 1);
+            g.setAlpha(255);
             if (i == selected) {
                 g.drawRect(px + 1, py + 1, b[2] - 3, b[3] - 3);
             }
@@ -178,6 +189,35 @@ public class ChartGrid extends DataGrid {
             g.setAlpha(alpha);
         }
         g.setClip(cx, cy, cw, ch);
+    }
+
+    // the selection colour the grid's own selected header uses
+    private int accent() {
+        return getUIManager().getComponentSelectedStyle("DataGridHeader").getFgColor();
+    }
+
+    /// How many columns from the first fit across the grid's body as it is laid out now,
+    /// at least 1.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getFittingColumns() {
+        int columns = getVisibleColumns().length;
+        int[] b = new int[4];
+        int n = 0;
+        int left = -1;
+        for (int c = 0; c < columns; c++) {
+            getCellBounds(0, c, b);
+            if (left < 0) {
+                left = b[0];
+            }
+            if (b[0] - left + b[2] > getBodyWidth()) {
+                break;
+            }
+            n++;
+        }
+        return Math.max(1, n);
     }
 
     /// The topmost chart under a point in this component's coordinates, or -1.

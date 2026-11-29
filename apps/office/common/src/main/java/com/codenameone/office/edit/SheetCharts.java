@@ -84,8 +84,7 @@ public final class SheetCharts {
         OfficeCommand.Check cell = () -> SheetData.selectedRow(grid) >= 0 && grid.getSelectedColumn() >= 0;
         String noCell = "Select a cell in the data to chart";
         set.add(new OfficeCommand("chart.insert", "Insert", "Chart", "Chart...", FontImage.MATERIAL_INSERT_CHART,
-                a -> Ask.choose(grid, "Chart", TYPES, -1, new Runnable[] {() -> insert(0), () -> insert(1),
-                    () -> insert(2), () -> insert(3), () -> insert(4)})).enabledWhen(cell, noCell));
+                a -> chooseType()).enabledWhen(cell, noCell));
         for (int i = 0; i < IDS.length; i++) {
             final int type = i;
             set.add(new OfficeCommand(IDS[i], "Insert", "Chart", TYPES[i] + " chart", ICONS[i], a -> insert(type))
@@ -93,6 +92,15 @@ public final class SheetCharts {
         }
         set.add(new OfficeCommand("chart.edit", "Insert", "Chart", "Edit chart", FontImage.MATERIAL_EDIT,
                 a -> edit()).enabledWhen(() -> grid.getSelectedChart() >= 0, "Tap a chart first"));
+    }
+
+    private void chooseType() {
+        Runnable[] picks = new Runnable[TYPES.length];
+        for (int i = 0; i < picks.length; i++) {
+            final int type = i;
+            picks[i] = () -> insert(type);
+        }
+        Ask.choose(grid, "Chart", TYPES, -1, picks);
     }
 
     /// A chart of `type`: the selected chart turned into one, or a new chart of the data
@@ -131,7 +139,14 @@ public final class SheetCharts {
                 block[2] = last;
             }
         }
-        sheet.addChart(new SheetChart(type, block[0], block[1], block[2], block[3]));
+        SheetChart chart = new SheetChart(type, block[0], block[1], block[2], block[3]);
+        // beside the data when it fits on the screen, as on a desktop; under it on a phone,
+        // where beside it would start off the right edge
+        int fit = grid.getFittingColumns();
+        if (chart.getColumn() + chart.getColumns() > fit) {
+            chart = chart.withPlace(block[2] + 2, block[1], 10, Math.max(2, fit - block[1]));
+        }
+        sheet.addChart(chart);
         grid.selectChart(sheet.getCharts().size() - 1);
     }
 
@@ -142,28 +157,29 @@ public final class SheetCharts {
             return;
         }
         final SheetChart chart = all.get(index);
-        Ask.choose(grid, "Chart", new String[] {"Title...", "Bigger", "Smaller", "Move right", "Move down",
-            "Remove chart"}, -1, new Runnable[] {
-                () -> {
-                    String t = Ask.value("Chart title", "Title", chart.getTitle() == null ? "" : chart.getTitle());
-                    if (t != null) {
-                        replace(index, chart.withTitle(t));
-                    }
-                },
-                () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn(), chart.getRows() + 3,
-                        chart.getColumns() + 1)),
-                () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn(),
-                        Math.max(4, chart.getRows() - 3), Math.max(2, chart.getColumns() - 1))),
-                () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn() + 1, chart.getRows(),
-                        chart.getColumns())),
-                () -> replace(index, chart.withPlace(chart.getRow() + 1, chart.getColumn(), chart.getRows(),
-                        chart.getColumns())),
-                () -> {
-                    List<SheetChart> next = sheet.getCharts();
-                    next.remove(index);
-                    grid.selectChart(-1);
-                    sheet.setCharts(next);
-                }});
+        String[] labels = {"Title...", "Bigger", "Smaller", "Move right", "Move down", "Remove chart"};
+        Runnable[] actions = new Runnable[labels.length];
+        actions[0] = () -> {
+            String t = Ask.value("Chart title", "Title", chart.getTitle() == null ? "" : chart.getTitle());
+            if (t != null) {
+                replace(index, chart.withTitle(t));
+            }
+        };
+        actions[1] = () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn(),
+                chart.getRows() + 3, chart.getColumns() + 1));
+        actions[2] = () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn(),
+                Math.max(4, chart.getRows() - 3), Math.max(2, chart.getColumns() - 1)));
+        actions[3] = () -> replace(index, chart.withPlace(chart.getRow(), chart.getColumn() + 1,
+                chart.getRows(), chart.getColumns()));
+        actions[4] = () -> replace(index, chart.withPlace(chart.getRow() + 1, chart.getColumn(),
+                chart.getRows(), chart.getColumns()));
+        actions[5] = () -> {
+            List<SheetChart> next = sheet.getCharts();
+            next.remove(index);
+            grid.selectChart(-1);
+            sheet.setCharts(next);
+        };
+        Ask.choose(grid, "Chart", labels, -1, actions);
     }
 
     private void replace(int index, SheetChart chart) {
@@ -257,10 +273,12 @@ public final class SheetCharts {
     ///
     /// - `ink`: the colour of titles, labels and axes
     ///
+    /// - `paper`: the colour behind the chart
+    ///
     /// #### Returns
     ///
     /// a component that draws it
-    static ChartComponent picture(Sheet sheet, SheetChart chart, int ink) {
+    static ChartComponent picture(Sheet sheet, SheetChart chart, int ink, int paper) {
         int r0 = chart.getFirstRow();
         int c0 = chart.getFirstColumn();
         int r1 = chart.getLastRow();
@@ -285,7 +303,7 @@ public final class SheetCharts {
                     rr.addSeriesRenderer(one);
                 }
             }
-            style(rr, chart, ink, text);
+            style(rr, chart, ink, paper, text);
             rr.setShowLegend(true);
             view = new PieChart(s, rr);
         } else {
@@ -326,10 +344,12 @@ public final class SheetCharts {
             }
             rr.setYAxisMin(min);
             rr.setYAxisMax(max == min ? min + 1 : max + (max - min) * 0.08);
-            style(rr, chart, ink, text);
+            style(rr, chart, ink, paper, text);
             rr.setXLabelsColor(ink);
             rr.setYLabelsColor(0, ink);
-            rr.setMarginsColor(0);
+            rr.setYLabelsAlign(com.codename1.ui.Component.RIGHT);
+            rr.setYLabelsPadding(text * 0.6f);
+            rr.setMarginsColor(paper);
             rr.setShowGridY(true);
             rr.setGridColor(0x40000000 | (ink & 0xffffff));
             rr.setShowLegend(c1 > dataLeft);
@@ -350,14 +370,15 @@ public final class SheetCharts {
         return cc;
     }
 
-    private static void style(DefaultRenderer rr, SheetChart chart, int ink, float text) {
+    private static void style(DefaultRenderer rr, SheetChart chart, int ink, int paper, float text) {
         rr.setChartTitle(chart.getTitle() == null ? "" : chart.getTitle());
         rr.setChartTitleTextSize(text * 1.3f);
         rr.setLabelsTextSize(text);
         rr.setLegendTextSize(text);
         rr.setLabelsColor(ink);
         rr.setAxesColor(0x80000000 | (ink & 0xffffff));
-        rr.setApplyBackgroundColor(false);
+        rr.setBackgroundColor(paper);
+        rr.setApplyBackgroundColor(true);
         rr.setPanEnabled(false);
         rr.setZoomEnabled(false);
         int top = chart.getTitle() == null ? (int) text : (int) (text * 2.6f);

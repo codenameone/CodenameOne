@@ -169,6 +169,12 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
                 for (int i = 0; i < editor.getComponentCount(); i++) {
                     Component inner = editor.getComponentAt(i);
                     inner.getAllStyles().setFont(cellFont);
+                    // the code editor paints its own palette over the whole field; a field
+                    // the theme gives a colour (a formula bar's) keeps that colour instead
+                    Style own = editor.getUnselectedStyle();
+                    if (inner instanceof com.codename1.ui.editor.EditorView && own.getBgTransparency() != 0) {
+                        ((com.codename1.ui.editor.EditorView) inner).setBackgroundColor(own.getBgColor());
+                    }
                     if (editor instanceof CellEditor && !focusWatched) {
                         focusWatched = true;
                         inner.addFocusListener(new LeaveListener());

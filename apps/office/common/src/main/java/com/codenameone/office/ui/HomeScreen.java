@@ -164,6 +164,10 @@ public final class HomeScreen {
         Container templates = new Container(narrow
                 ? new com.codename1.ui.layouts.GridLayout((PartKind.values().length + 1) / 2, 2)
                 : new com.codename1.ui.layouts.GridLayout(1, PartKind.values().length));
+        if (!narrow && templateColumns(side) < PartKind.values().length) {
+            // a portrait tablet: four cards across would clip "Presentation"; two rows of two
+            templates.setLayout(new com.codename1.ui.layouts.GridLayout((PartKind.values().length + 1) / 2, 2));
+        }
         for (final PartKind k : PartKind.values()) {
             templates.add(templateCard(k, () -> host.create(k)));
         }
@@ -311,6 +315,20 @@ public final class HomeScreen {
         return card;
     }
 
+    // how many template cards fit across beside the sidebar, each as wide as its longest title
+    private static int templateColumns(Container side) {
+        com.codename1.ui.Font f = com.codename1.ui.plaf.UIManager.getInstance()
+                .getComponentStyle("CardTitle").getFont();
+        int widest = 0;
+        for (PartKind k : PartKind.values()) {
+            widest = Math.max(widest, f.stringWidth(k.getLabel()));
+        }
+        // card padding and border, the gap between cards and the page's own margins
+        int card = widest + Shell.mm(12);
+        int room = com.codename1.ui.CN.getDisplayWidth() - side.getPreferredW() - Shell.mm(20);
+        return Math.max(1, room / card);
+    }
+
     private static String hint(PartKind k) {
         switch (k) {
             case SHEET:
@@ -363,17 +381,26 @@ public final class HomeScreen {
     }
 
     private static Container empty(String title, String body, Component action) {
+        // never wider than the page: measured wider, the text reads as one line and the
+        // lines it really wraps to push the action out of the box
+        int width = Math.min(Shell.mm(150), com.codename1.ui.CN.getDisplayWidth() - Shell.mm(70));
         Container c = new Container(BoxLayout.y(), "EmptyState");
         c.add(Shell.label(title, "EmptyTitle"));
-        Label b = Shell.label(body, "CardMeta");
-        b.getAllStyles().setAlignment(Component.CENTER);
+        // wraps: a tablet's empty state is narrower than the sentence
+        com.codename1.components.SpanLabel b = new com.codename1.components.SpanLabel(body);
+        b.setUIID("Container");
+        b.setTextUIID("CardMeta");
+        b.setTextBlockAlign(Component.CENTER);
+        b.getTextAllStyles().setAlignment(Component.CENTER);
+        // measured at the box's own width, so its height is the lines it really shows
+        b.setPreferredW(width - c.getStyle().getHorizontalPadding());
         c.add(b);
         if (action != null) {
             c.add(action);
         }
         Container wrap = new Container(new LayeredLayout());
         wrap.add(c);
-        wrap.setPreferredW(Shell.mm(150));
+        wrap.setPreferredW(width);
         return wrap;
     }
 }

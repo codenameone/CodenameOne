@@ -139,7 +139,58 @@ public final class EditorTools {
                         if (set == null || id == null || id.length() == 0) {
                             return "No file is open, or no id was given.";
                         }
-                        String out = set.run(id, arg(args, "value"));
+                        // A command run for an agent must not open a dialog: this runs inside
+                        // a serial call the MCP request waits on, a modal dialog there waits
+                        // for a person who is not looking, and every later request queues
+                        // behind it. Questions take the given value (or a choice by its
+                        // label); what the command would have said comes back as the result.
+                        final String value = arg(args, "value");
+                        final StringBuilder said = new StringBuilder();
+                        // a value that picked a menu entry is spent: the question the entry
+                        // asks next (a chart's title after "Title...") is not answered with it
+                        final boolean[] spent = new boolean[1];
+                        com.codenameone.office.commands.Ask.Answers before = com.codenameone.office.commands.Ask.getAnswers();
+                        com.codenameone.office.commands.Ask.setAnswers(new com.codenameone.office.commands.Ask.Answers() {
+                            @Override
+                            public String value(String title) {
+                                if (spent[0]) {
+                                    said.append(said.length() == 0 ? "" : "\n").append(title)
+                                            .append(": not answered; run the command again with it as the value");
+                                    return null;
+                                }
+                                return value;
+                            }
+
+                            @Override
+                            public int choice(String title, String[] labels) {
+                                for (int i = 0; value != null && i < labels.length; i++) {
+                                    if (value.equalsIgnoreCase(labels[i])) {
+                                        spent[0] = true;
+                                        return i;
+                                    }
+                                }
+                                said.append(said.length() == 0 ? "" : "\n").append(title)
+                                        .append(": pass one of these as the value:");
+                                for (String l : labels) {
+                                    said.append(' ').append('"').append(l).append('"');
+                                }
+                                return -1;
+                            }
+
+                            @Override
+                            public void told(String title, String text) {
+                                said.append(said.length() == 0 ? "" : "\n").append(text);
+                            }
+                        });
+                        String out;
+                        try {
+                            out = set.run(id, value);
+                        } finally {
+                            com.codenameone.office.commands.Ask.setAnswers(before);
+                        }
+                        if (said.length() > 0) {
+                            return out == null ? said.toString() : out + "\n" + said;
+                        }
                         return out == null ? "Done." : out;
                     }
                 })));

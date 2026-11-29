@@ -83,6 +83,15 @@ public final class Ask {
         answers = a;
     }
 
+    /// The answerer questions go to now.
+    ///
+    /// #### Returns
+    ///
+    /// the answerer, or null when dialogs are shown
+    public static Answers getAnswers() {
+        return answers;
+    }
+
     /// Asks for a value.
     ///
     /// #### Parameters
