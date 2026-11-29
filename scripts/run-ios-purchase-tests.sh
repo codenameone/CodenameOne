@@ -132,6 +132,27 @@ case "$CN1_IAP_STOREKIT" in
 esac
 export TEST_RUNNER_CN1_IAP_STOREKIT="$CN1_IAP_STOREKIT"
 
+# On a simulator that has never run StoreKit 2, the app's first launch
+# settles on the sandbox although the scheme names the local configuration
+# ("environment: Sandbox" in the log): every product comes back empty and no
+# transaction arrives. The second launch on the same simulator reads the
+# configuration. CI always starts from a fresh simulator, so one warm-up run
+# is thrown away first; its outcome and log are discarded on purpose, and the
+# run after it is the one that counts. StoreKit 1 does not touch the store
+# until the app calls it and needs none.
+if [ "$CN1_IAP_STOREKIT" = 2 ]; then
+  ri_log "Warm-up run so StoreKit 2 settles on the local configuration (result ignored)"
+  set +e
+  xcodebuild \
+    "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
+    -scheme "$TEST_SCHEME" \
+    -destination "$DESTINATION" \
+    -only-testing:"${TEST_SCHEME}/PurchaseStoreKit2Tests" \
+    test > "$ARTIFACTS_DIR/xcode-purchase-tests-warmup.log" 2>&1
+  ri_log "Warm-up exit code: $? (ignored)"
+  set -e
+fi
+
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION, StoreKit $CN1_IAP_STOREKIT)"
 set +e
 xcodebuild \

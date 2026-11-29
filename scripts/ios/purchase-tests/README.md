@@ -47,6 +47,12 @@ expects; `purchase-e2e.yml` runs both, the `2` leg with the hint set:
   a refund, restore, exactly-once delivery, and a transaction whose signature
   does not verify. Every transaction must also end up finished.
 
+CI runs mode 1 on `macos-15` (Xcode 16.4, iOS 18.5) and mode 2 on the
+`xcode-27` image (Xcode 27.1). On the iOS 18.5 simulator a purchase the app
+starts with `Product.purchase` never returns under `SKTestSession` on a
+headless runner, even with `disableDialogs`; purchases the session drives
+(`buyProduct`) are unaffected.
+
 Two things the hosted test cannot cover, so they are not in it: a relaunch with
 an unfinished transaction (the app process is the test's), and promotional
 offers (they need a signature from a server key).

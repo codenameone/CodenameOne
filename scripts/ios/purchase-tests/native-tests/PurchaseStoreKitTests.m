@@ -147,13 +147,19 @@ static NSString * const kEventsKey = @"CN1IAPTestEvents";
             XCTAssertEqual(bridged, [mode isEqualToString:@"2"],
                 @"CN1_IAP_STOREKIT=%@ but the StoreKit 2 bridge is %@ the app", mode,
                 bridged ? @"in" : @"missing from");
-            NSString *receiptEvent = nil;
-            for (NSString *e in [[NSUserDefaults standardUserDefaults] arrayForKey:kEventsKey]) {
-                if ([e hasPrefix:@"receipt "]) {
-                    receiptEvent = e;
-                    break;
+            // The app records the submission and then, in a second call from
+            // the Codename One thread, the receipt event: seeing the first
+            // does not mean the second is written yet, so wait for it too.
+            __block NSString *receiptEvent = nil;
+            [self waitUntil:^BOOL{
+                for (NSString *e in [[NSUserDefaults standardUserDefaults] arrayForKey:kEventsKey]) {
+                    if ([e hasPrefix:@"receipt "]) {
+                        receiptEvent = e;
+                        return YES;
+                    }
                 }
-            }
+                return NO;
+            } timeout:10.0];
             XCTAssertNotNil(receiptEvent, @"the receipt store recorded no receipt event");
             NSString *expected = [mode isEqualToString:@"2"]
                 ? [NSString stringWithFormat:@" jws:%@:", kProductId] : @" other";

@@ -161,7 +161,7 @@ To turn StoreKit 2 on:
 
 [source,properties]
 ----
-codename1.arg.ios.storeKit2=true
+include::../demos/common/src/main/snippets/developer-guide/monetization.properties[tag=monetization-properties-001,indent=0]
 ----
 
 `macos.storeKit2` does the same for a native Mac build; without it a Mac build follows `ios.storeKit2`. StoreKit 2 is opt-in because it changes the order data your server receives, as described below. Apple adds new purchase features to StoreKit 2 only, so plan to turn it on.
