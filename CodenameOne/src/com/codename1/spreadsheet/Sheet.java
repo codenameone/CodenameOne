@@ -30,6 +30,7 @@ import com.codename1.ui.util.EventDispatcher;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 
 /// One sheet of a [Workbook]: a grid of cells with no fixed size, each empty or holding a
 /// number, text, a logical value, an error or a formula.
@@ -65,6 +66,8 @@ public final class Sheet extends AbstractTableModel {
     private final HashMap<Integer, Double> columnWidths = new HashMap<Integer, Double>();
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
+    private List<SheetChart> charts = new ArrayList<SheetChart>();
+    private boolean chartsTouched;
     private boolean headerRow;
     private boolean editable = true;
     private int frozenRows;
@@ -996,6 +999,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
+                history.charts(this);
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), true);
             }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
@@ -1043,6 +1047,237 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
+    /// The charts on this sheet, in the order they are drawn, the last on top.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<SheetChart> getCharts() {
+        return new ArrayList<SheetChart>(charts);
+    }
+
+    /// Replaces the charts on this sheet, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `list`: the charts, none of them null
+    public void setCharts(List<SheetChart> list) {
+        ArrayList<SheetChart> next = new ArrayList<SheetChart>(list);
+        for (SheetChart c : next) {
+            if (c == null) {
+                throw new IllegalArgumentException("A null chart");
+            }
+        }
+        if (next.equals(charts)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.charts(this, true);
+            }
+            charts = next;
+            chartsTouched = true;
+            workbook.chartsChanged(this);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// Adds a chart on top of the others, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `chart`: the chart
+    public void addChart(SheetChart chart) {
+        List<SheetChart> next = getCharts();
+        next.add(chart);
+        setCharts(next);
+    }
+
+    // whether this sheet ever had a chart: one with none now may need its last one back
+    boolean chartsEverSet() {
+        return chartsTouched;
+    }
+
+    // undo putting a list back; the history's own record is a list of charts
+    void restoreCharts(List<?> list) {
+        ArrayList<SheetChart> next = new ArrayList<SheetChart>(list.size());
+        for (Object o : list) {
+            if (o instanceof SheetChart) {
+                next.add((SheetChart) o);
+            }
+        }
+        setCharts(next);
+    }
+
+    // a reader's charts: no step to undo and nobody told, as for the cells it reads
+    void loadCharts(List<SheetChart> list) {
+        charts = new ArrayList<SheetChart>(list);
+        chartsTouched = !charts.isEmpty();
+    }
+
+    // rows or columns moved under the charts; the history recorded the list before
+    void shiftCharts(boolean rows, int at, int delta) {
+        if (charts.isEmpty() || delta == 0) {
+            return;
+        }
+        ArrayList<SheetChart> next = new ArrayList<SheetChart>(charts.size());
+        for (SheetChart c : charts) {
+            SheetChart moved = c.shifted(rows, at, delta);
+            if (moved != null) {
+                next.add(moved);
+            }
+        }
+        if (!next.equals(charts)) {
+            charts = next;
+            workbook.chartsChanged(this);
+        }
+    }
+
+    /// Sorts rows by the values of one column, as a spreadsheet's sort does. Each row moves
+    /// whole, its values, formats and styles with it, and a formula in a moved row is moved
+    /// the way a pasted one is: its relative references follow the row, so `=B2*C2` sorted
+    /// to the fifth row reads `=B5*C5`, and absolute ones stay. References from other cells
+    /// into the sorted rows are left as they are, as in Excel and Sheets.
+    ///
+    /// Numbers come before text, text is compared without regard to case, and empty cells
+    /// go last in either direction. Rows whose keys are equal keep their order. The sort is
+    /// one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `firstRow`: the first row of the sheet to sort
+    ///
+    /// - `lastRow`: the last one; rows past the last in use are ignored
+    ///
+    /// - `column`: the column whose values order the rows
+    ///
+    /// - `ascending`: true for smallest first
+    public void sortRows(int firstRow, int lastRow, int column, boolean ascending) {
+        if (firstRow < 0 || lastRow < firstRow || column < 0 || column > Node.MAX_COL) {
+            throw new IllegalArgumentException("Not a range of rows and a column: " + firstRow + "-" + lastRow
+                    + ", " + column);
+        }
+        int last = Math.min(lastRow, rows.size() - 1);
+        int n = last - firstRow + 1;
+        if (n < 2) {
+            return;
+        }
+        Object[] keys = new Object[n];
+        int[] order = new int[n];
+        for (int i = 0; i < n; i++) {
+            keys[i] = getCellValue(firstRow + i, column);
+            order[i] = i;
+        }
+        sortOrder(order, keys, ascending);
+        int cols = usedColumns;
+        Object[][] values = new Object[n][cols];
+        Node[][] formulas = new Node[n][cols];
+        String[][] formats = new String[n][cols];
+        CellStyle[][] styles = new CellStyle[n][cols];
+        for (int i = 0; i < n; i++) {
+            for (int c = 0; c < cols; c++) {
+                Cell cl = cell(firstRow + i, c);
+                formulas[i][c] = cl == null ? null : cl.formula;
+                values[i][c] = getCellValue(firstRow + i, c);
+                formats[i][c] = getCellFormat(firstRow + i, c);
+                styles[i][c] = getCellStyle(firstRow + i, c);
+            }
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            for (int i = 0; i < n; i++) {
+                int src = order[i];
+                if (src == i) {
+                    continue;
+                }
+                int row = firstRow + i;
+                for (int c = 0; c < cols; c++) {
+                    Node f = formulas[src][c];
+                    if (f != null) {
+                        Node moved = FormulaParser.shift(f, i - src, 0);
+                        putFormula(row, c, FormulaParser.print(moved, false), moved);
+                    } else {
+                        setCellValue(row, c, values[src][c]);
+                    }
+                    // only where it differs: setting one makes a cell, and fixes an
+                    // automatic format in place
+                    if (!formats[src][c].equals(getCellFormat(row, c))) {
+                        setCellFormat(row, c, formats[src][c]);
+                    }
+                    if (!styles[src][c].equals(getCellStyle(row, c))) {
+                        setCellStyle(row, c, styles[src][c]);
+                    }
+                }
+            }
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    // A merge sort of row indices by their keys: stable, which the device library's sorts
+    // of objects do not promise, and with no boxing of the indices.
+    private static void sortOrder(int[] order, Object[] keys, boolean ascending) {
+        int[] tmp = new int[order.length];
+        for (int width = 1; width < order.length; width *= 2) {
+            for (int lo = 0; lo < order.length - width; lo += 2 * width) {
+                int mid = lo + width;
+                int hi = Math.min(lo + 2 * width, order.length);
+                int a = lo;
+                int b = mid;
+                int k = lo;
+                while (a < mid && b < hi) {
+                    if (compareKeys(keys[order[b]], keys[order[a]], ascending) < 0) {
+                        tmp[k++] = order[b++];
+                    } else {
+                        tmp[k++] = order[a++];
+                    }
+                }
+                while (a < mid) {
+                    tmp[k++] = order[a++];
+                }
+                while (b < hi) {
+                    tmp[k++] = order[b++];
+                }
+                System.arraycopy(tmp, lo, order, lo, hi - lo);
+            }
+        }
+    }
+
+    private static int compareKeys(Object x, Object y, boolean ascending) {
+        boolean xe = x == null || "".equals(x);
+        boolean ye = y == null || "".equals(y);
+        if (xe || ye) {
+            // empty cells go last whichever way the rows are sorted
+            return xe == ye ? 0 : (xe ? 1 : -1);
+        }
+        int r;
+        if (x instanceof Number && y instanceof Number) {
+            double a = ((Number) x).doubleValue();
+            double b = ((Number) y).doubleValue();
+            r = a < b ? -1 : (a > b ? 1 : 0);
+        } else if (x instanceof Number) {
+            r = -1;
+        } else if (y instanceof Number) {
+            r = 1;
+        } else {
+            String a = x.toString();
+            String b = y.toString();
+            r = a.compareToIgnoreCase(b);
+            if (r == 0) {
+                r = a.compareTo(b);
+            }
+        }
+        return ascending ? r : -r;
+    }
+
     /// Removes rows. A formula that referred to a removed cell evaluates to `#REF!`; a range
     /// that included removed rows shrinks.
     ///
@@ -1060,6 +1295,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
+                history.charts(this);
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), false);
             }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
@@ -1110,6 +1346,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
+                history.charts(this);
                 history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), true);
             }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {
@@ -1177,6 +1414,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
+                history.charts(this);
                 history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), false);
             }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {

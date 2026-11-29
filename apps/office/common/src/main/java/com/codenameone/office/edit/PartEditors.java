@@ -626,7 +626,8 @@ public final class PartEditors {
 
         @Override
         public String local() {
-            int r = grid.getSelectedRow();
+            // sheet coordinates: another person may filter the grid differently
+            int r = SheetData.selectedRow(grid);
             int c = grid.getSelectedColumn();
             return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\"";
         }
@@ -644,6 +645,10 @@ public final class PartEditors {
                 r = Integer.parseInt(cell.substring(0, sep));
                 c = Integer.parseInt(cell.substring(sep + 1));
             } catch (NumberFormatException bad) {
+                return Presence.NOWHERE;
+            }
+            r = SheetData.viewRow(grid, r);
+            if (r < 0) {
                 return Presence.NOWHERE;
             }
             int[] out = new int[4];

@@ -113,6 +113,10 @@ public class SheetCommandSweepTest {
             x.set.run("view.freezeColumns", null);
         } else if ("cell.format.0".equals(id)) {
             x.set.run("cell.currency", null);
+        } else if ("data.sortDesc".equals(id)) {
+            x.set.run("data.sortAsc", null);
+        } else if ("data.clearFilter".equals(id)) {
+            x.set.run("data.filter", null);
         } else if ("cell.alignBottom".equals(id)) {
             x.set.run("cell.alignTop", null);
         }

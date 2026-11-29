@@ -292,6 +292,7 @@ public final class Workbook {
     /// Set while a file is read: cells change and nobody is told.
     boolean silent;
     private java.util.List<WorkbookListener> listeners;
+    private java.util.List<SheetChartListener> chartListeners;
 
     // Which formulas read which cells. Entries are only ever added: one left behind by a
     // formula that changed marks a cell stale that need not be, which costs a calculation
@@ -552,6 +553,37 @@ public final class Workbook {
     /// the functions, or null
     public CustomFunctions getCustomFunctions() {
         return customFunctions;
+    }
+
+    /// Starts telling `l` when the charts of a sheet change.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addChartListener(SheetChartListener l) {
+        if (chartListeners == null) {
+            chartListeners = new ArrayList<SheetChartListener>();
+        }
+        chartListeners.add(l);
+    }
+
+    /// Stops telling `l` about chart changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeChartListener(SheetChartListener l) {
+        if (chartListeners != null) {
+            chartListeners.remove(l);
+        }
+    }
+
+    void chartsChanged(Sheet sheet) {
+        if (chartListeners != null && !silent) {
+            for (SheetChartListener l : new ArrayList<SheetChartListener>(chartListeners)) {
+                l.chartsChanged(sheet);
+            }
+        }
     }
 
     /// Tells a listener about every edit from now on. See `WorkbookListener`.
@@ -1026,6 +1058,7 @@ public final class Workbook {
     /// refers to the cells that moved is rewritten to follow them.
     void restructured(Sheet edited, boolean rows, int at, int delta) {
         restructureFormulas(edited, rows, at, delta);
+        edited.shiftCharts(rows, at, delta);
         if (listeners != null && !silent) {
             for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
                 l.structureChanged(edited, rows, at, delta);

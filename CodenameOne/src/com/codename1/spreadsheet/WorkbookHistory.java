@@ -47,6 +47,7 @@ public final class WorkbookHistory {
     private static final int REMOVE_ROWS = 2;
     private static final int INSERT_COLUMNS = 3;
     private static final int REMOVE_COLUMNS = 4;
+    private static final int CHARTS = 5;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -257,6 +258,22 @@ public final class WorkbookHistory {
         touched.clear();
     }
 
+    // The charts of a sheet before a change to them, or before rows or columns move under
+    // them. Recorded ahead of the structural change in the same step, so undo restores the
+    // list last, after re-inserting the rows has moved the charts once more.
+    void charts(Sheet s) {
+        charts(s, false);
+    }
+
+    // `always` for a change to the charts themselves; a structural change records them only
+    // on a sheet that has had a chart, so a sheet with none pays nothing for the feature
+    void charts(Sheet s, boolean always) {
+        if (step == null || !always && !s.chartsEverSet()) {
+            return;
+        }
+        step.add(new Change(CHARTS, s, 0, 0, 0, s.getCharts(), null, null, null, null));
+    }
+
     private void replay(List<Change> s) {
         beginGroup();
         try {
@@ -283,6 +300,11 @@ public final class WorkbookHistory {
             case REMOVE_COLUMNS:
                 ch.sheet.insertColumns(ch.col, ch.count);
                 restoreAll(ch.cells);
+                break;
+            case CHARTS:
+                if (ch.value instanceof List) {
+                    ch.sheet.restoreCharts((List<?>) ch.value);
+                }
                 break;
             default:
                 restore(ch);

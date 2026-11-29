@@ -170,16 +170,20 @@ public final class SheetFormat {
     }
 
     private CellStyle lead() {
-        return sheet.getCellStyle(grid.getSelectedRow(), grid.getSelectedColumn());
+        return sheet.getCellStyle(SheetData.selectedRow(grid), grid.getSelectedColumn());
     }
 
     /// The rows a change reaches: every selected row, or the lead's alone.
     private int[] rows() {
         int[] rows = grid.getSelectedRows();
         if (rows == null || rows.length == 0) {
-            return new int[] {grid.getSelectedRow()};
+            return new int[] {SheetData.selectedRow(grid)};
         }
-        return rows;
+        int[] out = new int[rows.length];
+        for (int i = 0; i < rows.length; i++) {
+            out[i] = SheetData.sheetRow(grid, rows[i]);
+        }
+        return out;
     }
 
     /// The columns a change reaches. The grid selects whole rows: with one row selected the

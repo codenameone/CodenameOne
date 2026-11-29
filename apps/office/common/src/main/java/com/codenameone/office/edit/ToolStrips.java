@@ -246,6 +246,7 @@ public final class ToolStrips {
         set.add(new OfficeCommand("cell.autoSum", "Format", "Formulas", "Sum the numbers above",
                 FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, sheet)).enabledWhen(cell, noCell));
         SheetFormat.register(set, grid, sheet);
+        SheetData.register(set, grid, sheet);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
                 FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",
@@ -279,7 +280,7 @@ public final class ToolStrips {
 
     /// Inserts or deletes the selected cell's row; `offset` 1 inserts below it.
     static void rows(DataGrid grid, Sheet sheet, int offset, boolean insert) {
-        int r = grid.getSelectedRow();
+        int r = SheetData.selectedRow(grid);
         if (r < 0) {
             return;
         }
@@ -406,7 +407,7 @@ public final class ToolStrips {
     /// - `grid`: the grid
     /// - `code`: the format code, null for none
     public static void format(DataGrid grid, String code) {
-        int r = grid.getSelectedRow();
+        int r = SheetData.selectedRow(grid);
         int c = grid.getSelectedColumn();
         if (r < 0 || c < 0 || !(grid.getTableModel() instanceof Sheet)) {
             return;
@@ -422,13 +423,13 @@ public final class ToolStrips {
     /// - `grid`: the grid
     /// - `sheet`: its sheet
     public static void autoSum(DataGrid grid, Sheet sheet) {
-        int r = grid.getSelectedRow();
+        int r = SheetData.selectedRow(grid);
         int c = grid.getSelectedColumn();
         if (r < 1 || c < 0) {
             return;
         }
         int top = r;
-        while (top > 0 && sheet.getValueAt(top - 1, c) instanceof Number) {
+        while (top > 0 && sheet.getCellValue(top - 1, c) instanceof Number) {
             top--;
         }
         if (top == r) {
@@ -436,7 +437,7 @@ public final class ToolStrips {
             return;
         }
         String col = column(c);
-        sheet.setValueAt(r, c, "=SUM(" + col + (top + 1) + ":" + col + r + ")");
+        sheet.setCellFormula(r, c, "=SUM(" + col + (top + 1) + ":" + col + r + ")");
         grid.repaint();
     }
 
@@ -533,7 +534,7 @@ public final class ToolStrips {
         }
         if (editor instanceof PartEditors.SheetEditor) {
             DataGrid g = ((PartEditors.SheetEditor) editor).getGrid();
-            int r = g.getSelectedRow();
+            int r = SheetData.selectedRow(g);
             int c = g.getSelectedColumn();
             return r < 0 || c < 0 ? "Sheet1" : column(c) + (r + 1);
         }
