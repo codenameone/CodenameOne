@@ -300,6 +300,25 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return editable || super.handlesInput();
     }
 
+    /// A held arrow, Backspace or Delete repeats. The form re-sends a held arrow as a fresh
+    /// press only to components that leave arrows to focus traversal, which a document no
+    /// longer does, so the document repeats them itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key held down
+    @Override
+    public void keyRepeated(int keyCode) {
+        int game = Display.getInstance().getGameAction(keyCode);
+        if (editable && inputHandle == null && (keyCode == 8 || keyCode == -8 || keyCode == 127
+                || game == Display.GAME_LEFT || game == Display.GAME_RIGHT
+                || game == Display.GAME_UP || game == Display.GAME_DOWN)) {
+            keyPressed(keyCode);
+            return;
+        }
+        super.keyRepeated(keyCode);
+    }
+
     /// Lets the user edit the document, or only read and select it.
     ///
     /// #### Parameters

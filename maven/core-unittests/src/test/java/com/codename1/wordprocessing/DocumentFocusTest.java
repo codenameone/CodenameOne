@@ -64,4 +64,31 @@ class DocumentFocusTest extends UITestBase {
         assertFalse(pressed[0], "Enter must not press the next control");
         assertEquals(2, view.getModel().size(), "Enter starts a paragraph");
     }
+
+    @Test
+    void aHeldArrowKeepsMovingTheCaret() {
+        DocumentView view = new DocumentView();
+        Form form = new Form("doc", new BorderLayout());
+        form.add(BorderLayout.CENTER, view);
+        form.show();
+        flushSerialCalls();
+        form.setFocused(view);
+        Paragraph first = (Paragraph) view.getModel().getBlock(0);
+        view.setCaret(view.getModel().insertText(new TextPosition(first.id, 0), "abcdef", null));
+
+        int left = Display.getInstance().getKeyCode(Display.GAME_LEFT);
+        form.keyPressed(left);
+        form.keyRepeated(left);
+        form.keyRepeated(left);
+        form.keyReleased(left);
+        flushSerialCalls();
+        assertEquals(3, view.getCaret().offset, "a press and two repeats move three characters");
+
+        form.keyPressed(8);
+        form.keyRepeated(8);
+        form.keyReleased(8);
+        flushSerialCalls();
+        assertEquals("adef", ((Paragraph) view.getModel().getBlock(0)).text.plainText(),
+                "a held Backspace keeps deleting");
+    }
 }
