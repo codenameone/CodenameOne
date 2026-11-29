@@ -316,10 +316,10 @@ public final class FigmaReader {
             double ty = d(r1.get(2));
             double inGroup = Math.abs(kb[0] - abs[0] - tx) + Math.abs(kb[1] - abs[1] - ty);
             double inParent = Math.abs(kb[0] - parentBox[0] - tx) + Math.abs(kb[1] - parentBox[1] - ty);
-            if (inGroup < 0.5 && inParent < 0.5) {
-                continue;
+            // A child at the group's own corner fits both readings and decides nothing.
+            if (inGroup >= 0.5 || inParent >= 0.5) {
+                return inParent < inGroup;
             }
-            return inParent < inGroup;
         }
         return false;
     }
