@@ -104,13 +104,17 @@ public class TextEditUtil {
             next.startEditingAsync();
             return;
         }
+        // startEditingAsync does nothing on a plain component, and opens one that edits in a
+        // popup, such as a Picker, as Tab always has.
         if (current == null) {
             next.requestFocus();
+            next.startEditingAsync();
             return;
         }
         Display.getInstance().stopEditing(current, new Runnable() {
             public void run() {
                 next.requestFocus();
+                next.startEditingAsync();
             }
         });
     }

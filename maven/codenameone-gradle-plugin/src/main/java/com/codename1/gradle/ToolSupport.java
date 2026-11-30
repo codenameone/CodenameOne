@@ -92,7 +92,7 @@ final class ToolSupport {
                 "Opens the iOS Certificate Wizard for this project");
         register(project, layout, ext, userProperties, roots, javaRoot, encoding, "visualize",
                 DesktopTool.CODE_VISUALIZER,
-                "Opens the Code Visualizer on this project; -Pbase=<rev> also shows the branch's changes");
+                "Opens the Code Visualizer on this project; -Pcodevisualizer.base=<rev> also shows the branch's changes");
     }
 
     /// The main source set's Java and Kotlin directories as the build resolved
@@ -165,7 +165,7 @@ final class ToolSupport {
             t.getDetached().set(project.getProviders().gradleProperty("spawn").map(Boolean::parseBoolean)
                     .orElse(Boolean.TRUE));
             t.getInitialForm().set(project.getProviders().gradleProperty("className"));
-            t.getBase().set(project.getProviders().gradleProperty("base"));
+            t.getBase().set(project.getProviders().gradleProperty("codevisualizer.base"));
             t.getToken().set(project.getProviders().gradleProperty("token"));
             t.getUser().set(project.getProviders().gradleProperty("user"));
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl")

@@ -12,7 +12,7 @@ It is meant for reviewing code you did not write line by line, such as a large c
 include::../demos/common/src/main/snippets/developer-guide/appendix-goal-visualize.sh[tag=appendix-goal-visualize-bash-001,indent=0]
 ----
 
-This indexes the project and opens on the changes between `master` and the working tree, uncommitted and untracked files included. Without `base` it opens on the overview.
+This indexes the project and opens on the changes between `master` and the working tree, uncommitted and untracked files included. Without `codevisualizer.base` it opens on the overview.
 
 ==== Reviewing a branch
 
@@ -65,11 +65,11 @@ An assistant can also listen for questions. Right-click (or Control-click, or lo
 
 ==== Parameters
 
-base::
+`codevisualizer.base`::
 
-The branch, tag or commit to compare against. Optional.
+The branch, tag or commit to compare against. Optional. With Gradle, pass it as `-Pcodevisualizer.base=master`.
 
-root::
+`codevisualizer.root`::
 
 The directory to index. Defaults to the top of the project.
 

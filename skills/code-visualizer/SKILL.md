@@ -10,7 +10,7 @@ A Codename One desktop app over the `code-model` analyzer. Launch it, then drive
 ## Launch
 
 - In this repository: `scripts/code-visualizer.sh --base master --mcp-port 4917` (builds into `.m2-repo` on first use); `--pr NUMBER` reviews a GitHub pull request in a worktree of its own. Run it in the background; it opens one window. Launch it once per session -- never in a loop.
-- In a Codename One project: `mvn cn1:visualize -Dbase=master -Dcodevisualizer.mcp.port=4917` (Gradle: `./gradlew visualize -Pbase=master`).
+- In a Codename One project: `mvn cn1:visualize -Dcodevisualizer.base=master -Dcodevisualizer.mcp.port=4917` (Gradle: `./gradlew visualize -Pcodevisualizer.base=master`).
 - Connect to the MCP server on `127.0.0.1:<port>`.
 
 ## Tools
