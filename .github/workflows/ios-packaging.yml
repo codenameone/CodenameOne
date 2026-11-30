@@ -55,10 +55,12 @@ jobs:
     # signature drift between hand-written iOS port .m files and the
     # ParparVM-generated `set_field_*` headers, which is otherwise invisible
     # until a customer enables Google sign-in.
+    # The pod is MBProgressHUD, not AFNetworking: AFNetworking is archived and
+    # includes netinet6/in6.h directly, which the iOS 27 SDK rejects with modules on.
     env:
       IOS_DEPENDENCY_ARGS: >-
         -Dcodename1.arg.ios.dependencyManager=both
-        -Dcodename1.arg.ios.pods=AFNetworking
+        -Dcodename1.arg.ios.pods=MBProgressHUD
         -Dcodename1.arg.ios.spm.packages=swift-collections|https://github.com/apple/swift-collections.git|from:1.1.0
         -Dcodename1.arg.ios.spm.products.swift-collections=Collections
         -Dcodename1.arg.ios.gplus.clientId=000000000000-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.apps.googleusercontent.com
