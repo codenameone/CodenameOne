@@ -105,7 +105,11 @@ public class DataGrid extends ScrollSurface {
         /// Command adds and removes one, and a mouse drag selects a range.
         MULTIPLE_ROWS,
         /// One cell, outlined, in a row that is shown selected.
-        SINGLE_CELL
+        SINGLE_CELL,
+        /// A rectangle of cells, as a spreadsheet selects: a tap chooses a cell, and Shift with
+        /// a tap or an arrow, or a drag, stretches the rectangle from it. Only the rectangle is
+        /// shown selected, and the cell the keyboard is on is outlined.
+        CELL_RANGE
     }
 
     private static final int GESTURE_NONE = 0;
@@ -134,6 +138,8 @@ public class DataGrid extends ScrollSurface {
     private final GridSelection selection = new GridSelection();
     private int lead = -1;
     private int leadColumn;
+    // the column the cell range was started from, in CELL_RANGE
+    private int anchorColumn;
     private int anchor = -1;
 
     private float rowHeightMM;
@@ -155,6 +161,8 @@ public class DataGrid extends ScrollSurface {
     private int laidH = -1;
     private int laidGen = -1;
     private GridColumn[] vis = new GridColumn[0];
+    // merged cells, each {top row, left column, bottom row, right column}
+    private int[][] merged = new int[0][];
     private int[] colX = new int[0];
     private int[] colW = new int[0];
     private int frozenCount;
@@ -1006,6 +1014,23 @@ public class DataGrid extends ScrollSurface {
         return leadColumn;
     }
 
+    /// Puts the keyboard on one cell, selecting its row and scrolling it into view, as a tap
+    /// on it does; a row or column outside the grid is ignored.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the view row
+    /// - `column`: the visible column index
+    public void setSelectedCell(int row, int column) {
+        if (row < 0 || row >= rows.size() || column < 0 || column >= vis.length) {
+            return;
+        }
+        leadColumn = column;
+        anchorColumn = column;
+        setSelectedRow(row);
+        scrollToCell(row, column);
+    }
+
     /// The selected view rows, in order.
     public int[] getSelectedRows() {
         return selection.toArray();
@@ -1044,7 +1069,7 @@ public class DataGrid extends ScrollSurface {
 
     /// Selects a range of view rows, adding to the selection when `add`.
     public void selectRows(int from, int to, boolean add) {
-        if (selectionMode != SelectionMode.MULTIPLE_ROWS) {
+        if (!multiRow()) {
             setSelectedRow(to);
             return;
         }
@@ -1550,6 +1575,11 @@ public class DataGrid extends ScrollSurface {
             int ry = (int) (y + (long) r * rowH);
             boolean sel = selectionMode != SelectionMode.NONE && selection.contains(r);
             boolean group = rows.isGroup(r);
+            // a cell range shows only its own columns selected: the row keeps its look
+            boolean rangeSel = sel && selectionMode == SelectionMode.CELL_RANGE;
+            if (rangeSel) {
+                sel = false;
+            }
             Style st;
             if (sel) {
                 st = rowSel;
@@ -1561,6 +1591,15 @@ public class DataGrid extends ScrollSurface {
                 st = rowSt;
             }
             GridLook.fill(g, st, Math.max(cx, left), ry, Math.min(cx + cw, right) - Math.max(cx, left), rowH);
+            int rc1 = -1;
+            int rc2 = -1;
+            if (rangeSel) {
+                rc1 = Math.max(from, Math.min(anchorColumn, leadColumn));
+                rc2 = Math.min(to - 1, Math.max(anchorColumn, leadColumn));
+                if (rc1 <= rc2) {
+                    GridLook.fill(g, rowSel, x + colX[rc1], ry, colX[rc2] + colW[rc2] - colX[rc1], rowH);
+                }
+            }
             // a cell whose text runs over its empty neighbours is painted
             // once, over all of them, and the lines between them are left out
             int spanEnd = -1;
@@ -1573,7 +1612,13 @@ public class DataGrid extends ScrollSurface {
                     // past the right of the view: nothing more of the row shows
                     break;
                 }
-                int extra = overflowSpan(r, i, to, st);
+                boolean inRange = i >= rc1 && i <= rc2;
+                Style cst = inRange ? rowSel : st;
+                int extra = inRange ? 0 : overflowSpan(r, i, to, st);
+                if (rangeSel && extra > 0 && i + extra >= rc1 && i < rc1) {
+                    // text does not run into the selected cells
+                    extra = rc1 - i - 1;
+                }
                 int w = colW[i];
                 for (int k = 1; k <= extra; k++) {
                     w += colW[i + k];
@@ -1586,7 +1631,7 @@ public class DataGrid extends ScrollSurface {
                 for (int k = 1; k <= extra; k++) {
                     paintFill(g, r, i + k, x + colX[i + k], ry, st, sel);
                 }
-                paintCell(g, r, i, x0, ry, w, st, sel);
+                paintCell(g, r, i, x0, ry, w, rowH, cst, sel || inRange);
                 if (verticalLines && !group) {
                     g.setColor(hline);
                     g.drawLine(x0 + w - 1, ry, x0 + w - 1, ry + rowH - 1);
@@ -1597,9 +1642,8 @@ public class DataGrid extends ScrollSurface {
                 g.drawLine(Math.max(cx, left), ry + rowH - 1, Math.min(cx + cw, right), ry + rowH - 1);
             }
             if (r == lead && focused && leadColumn >= from && leadColumn < to
-                    && (selectionMode == SelectionMode.SINGLE_CELL || selectionMode == SelectionMode.NONE
-                    || editRow < 0)) {
-                if (selectionMode == SelectionMode.SINGLE_CELL || selectionMode == SelectionMode.NONE) {
+                    && (outlinesLead() || editRow < 0)) {
+                if (outlinesLead()) {
                     g.setColor(GridLook.style("DataGridCheck").getBgColor());
                     int lx = x + colX[leadColumn];
                     g.drawRect(lx, ry, colW[leadColumn] - 1, rowH - 1);
@@ -1607,6 +1651,91 @@ public class DataGrid extends ScrollSurface {
                 }
             }
         }
+        paintMerged(g, x, y, from, to, first, last, rowSt, rowSel, focused);
+    }
+
+    /// Paints each merge in view over the cells it covers, as one cell the size of all of
+    /// them: the top left cell's background, fill and content, and the lines inside gone.
+    private void paintMerged(Graphics g, int x, int y, int from, int to, int first, int last,
+            Style rowSt, Style rowSel, boolean focused) {
+        for (int[] m : merged) {
+            if (m[2] < first || m[0] > last || m[3] < from || m[1] >= to || m[0] >= rows.size()) {
+                continue;
+            }
+            int c1 = Math.max(from, m[1]);
+            int c2 = Math.min(to - 1, m[3]);
+            int r2 = Math.min(rows.size() - 1, m[2]);
+            int mx = x + colX[c1];
+            int my = (int) (y + (long) m[0] * rowH);
+            int mw = colX[c2] + colW[c2] - colX[c1];
+            int mh = (r2 - m[0] + 1) * rowH;
+            boolean sel = selectionMode != SelectionMode.NONE && selection.contains(m[0]);
+            if (sel && selectionMode == SelectionMode.CELL_RANGE) {
+                int a = Math.min(anchorColumn, leadColumn);
+                int b = Math.max(anchorColumn, leadColumn);
+                sel = m[1] <= b && m[3] >= a;
+            }
+            Style st = sel ? rowSel : rowSt;
+            // the right and bottom lines stay: they are the merge's own border
+            int iw = verticalLines ? mw - 1 : mw;
+            int ih = horizontalLines ? mh - 1 : mh;
+            GridLook.fill(g, st, mx, my, iw, ih);
+            if (m[1] >= from) {
+                paintCell(g, m[0], m[1], mx, my, iw, ih, st, sel);
+            }
+            if (m[0] == lead && m[1] == leadColumn && focused && outlinesLead()) {
+                g.setColor(GridLook.style("DataGridCheck").getBgColor());
+                g.drawRect(mx, my, mw - 1, mh - 1);
+                g.drawRect(mx + 1, my + 1, mw - 3, mh - 3);
+            }
+        }
+    }
+
+    private boolean outlinesLead() {
+        return selectionMode == SelectionMode.SINGLE_CELL || selectionMode == SelectionMode.NONE
+                || selectionMode == SelectionMode.CELL_RANGE;
+    }
+
+    /// The merge a cell is in, or null.
+    private int[] mergeAt(int row, int column) {
+        for (int[] m : merged) {
+            if (row >= m[0] && row <= m[2] && column >= m[1] && column <= m[3]) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    /// Shows rectangles of cells as one cell each, as a spreadsheet shows merged cells: the
+    /// top left cell's content over the whole rectangle, the lines inside it left out, and a
+    /// tap anywhere on it choosing the top left cell. Rows are view rows and columns visible
+    /// column indexes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `regions`: each the top row, left column, bottom row and right column; null for none
+    public void setMergedCells(int[][] regions) {
+        int n = regions == null ? 0 : regions.length;
+        int[][] next = new int[n][];
+        for (int i = 0; i < n; i++) {
+            int[] m = regions[i];
+            next[i] = new int[] {Math.min(m[0], m[2]), Math.min(m[1], m[3]), Math.max(m[0], m[2]), Math.max(m[1], m[3])};
+        }
+        merged = next;
+        repaint();
+    }
+
+    /// The merged rectangles `setMergedCells` was given.
+    ///
+    /// #### Returns
+    ///
+    /// a copy, each the top row, left column, bottom row and right column
+    public int[][] getMergedCells() {
+        int[][] out = new int[merged.length][];
+        for (int i = 0; i < merged.length; i++) {
+            out[i] = new int[] {merged[i][0], merged[i][1], merged[i][2], merged[i][3]};
+        }
+        return out;
     }
 
     private void fillCell(int r, GridColumn c, Style st) {
@@ -1626,13 +1755,17 @@ public class DataGrid extends ScrollSurface {
     /// the fill still shows, under a tint of the selection's colour, as a
     /// spreadsheet keeps a selected cell's fill in sight.
     private void paintFill(Graphics g, int r, int i, int x0, int ry, Style st, boolean sel) {
+        paintFill(g, r, i, x0, ry, colW[i], rowH, st, sel);
+    }
+
+    private void paintFill(Graphics g, int r, int i, int x0, int ry, int w, int h, Style st, boolean sel) {
         GridColumn c = vis[i];
         GridCellStyler styler = c.getStyler();
         if (styler != null && !rows.isGroup(r)) {
             int fill = styler.getFillColor(this, r, c);
             if (fill >= 0) {
                 g.setColor(sel ? GridLook.mix(fill, st.getBgColor(), SELECTED_FILL_TINT) : fill);
-                g.fillRect(x0, ry, colW[i], rowH);
+                g.fillRect(x0, ry, w, h);
             }
         }
     }
@@ -1640,17 +1773,17 @@ public class DataGrid extends ScrollSurface {
     /// How much of the selection's colour tints a filled cell in a selected row, of 255.
     private static final int SELECTED_FILL_TINT = 72;
 
-    private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, Style st, boolean sel) {
+    private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, int h, Style st, boolean sel) {
         GridColumn c = vis[i];
         int ox = g.getClipX();
         int oy = g.getClipY();
         int ow = g.getClipWidth();
         int oh = g.getClipHeight();
-        g.clipRect(x0, ry, w, rowH);
+        g.clipRect(x0, ry, w, h);
         fillCell(r, c, st);
         // the fill is the cell's own; text that runs over its neighbours
         // leaves their fills to them
-        paintFill(g, r, i, x0, ry, st, sel);
+        paintFill(g, r, i, x0, ry, w, h, st, sel);
         // The cell's contents run from cx for cw: right to left the indent
         // and the arrow of a tree take the right end, and the rest is left.
         boolean rtl = isRTL();
@@ -1661,7 +1794,7 @@ public class DataGrid extends ScrollSurface {
             int ax = rtl ? x0 + w - lead - arrowW : x0 + lead;
             if (rows.isExpandable(r)) {
                 g.setColor(GridLook.mix(GridLook.under(st), st.getFgColor(), sel ? 230 : 170));
-                GridLook.arrow(g, ax, ry + (rowH - arrowW) / 2, arrowW, rows.isExpanded(r), rtl);
+                GridLook.arrow(g, ax, ry + (h - arrowW) / 2, arrowW, rows.isExpanded(r), rtl);
             }
             cw = w - lead - arrowW;
             if (!rtl) {
@@ -1690,7 +1823,7 @@ public class DataGrid extends ScrollSurface {
         } else if (!cell.group || c.getAggregate() != null) {
             GridCellRenderer rend = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;
             if (!(editRow == r && editColumn == c && editor != null)) { //NOPMD CompareObjectsWithEquals - a column is an identity
-                rend.paint(g, cell, cx, ry, cw, rowH);
+                rend.paint(g, cell, cx, ry, cw, h);
             }
         }
         g.setClip(ox, oy, ow, oh);
@@ -1993,6 +2126,12 @@ public class DataGrid extends ScrollSurface {
             setExpanded(row, !rows.isExpanded(row));
             return;
         }
+        // a tap anywhere on merged cells is a tap on the one that shows
+        int[] merged = mergeAt(row, col);
+        if (merged != null) {
+            row = merged[0];
+            col = merged[1];
+        }
         Display d = Display.getInstance();
         boolean toggle = d.isControlKeyDown() || d.isMetaKeyDown();
         boolean extend = d.isShiftKeyDown();
@@ -2000,6 +2139,9 @@ public class DataGrid extends ScrollSurface {
         choose(row, toggle, extend);
         if (col >= 0) {
             leadColumn = col;
+            if (!extend || anchor < 0 || selectionMode != SelectionMode.CELL_RANGE) {
+                anchorColumn = col;
+            }
         }
         selectionListeners.fireSelectionEvent(old, lead);
         if (col >= 0 && isCellEditable(row, col)) {
@@ -2046,7 +2188,7 @@ public class DataGrid extends ScrollSurface {
     }
 
     private void choose(int row, boolean toggle, boolean extend) {
-        if (selectionMode == SelectionMode.MULTIPLE_ROWS) {
+        if (multiRow()) {
             if (extend && anchor >= 0) {
                 if (toggle) {
                     selectedAll = false;
@@ -2112,13 +2254,20 @@ public class DataGrid extends ScrollSurface {
             }
             return false;
         }
-        if (trigger == EditTrigger.DRAG && selectionMode == SelectionMode.MULTIPLE_ROWS) {
+        if (trigger == EditTrigger.DRAG && multiRow()) {
             int row = rowAt(y);
             if (row >= 0) {
                 gesture = GESTURE_SELECT;
                 int old = lead;
+                int col = columnAt(x);
                 if (!Display.getInstance().isShiftKeyDown() || anchor < 0) {
                     anchor = row;
+                    if (col >= 0) {
+                        anchorColumn = col;
+                    }
+                }
+                if (col >= 0 && selectionMode == SelectionMode.CELL_RANGE) {
+                    leadColumn = col;
                 }
                 selectedAll = false;
                 selection.set(anchor, row);
@@ -2153,11 +2302,16 @@ public class DataGrid extends ScrollSurface {
             if (row < 0 && y >= headerH) {
                 row = rows.size() - 1;
             }
-            if (row >= 0 && row != lead) {
+            int col = selectionMode == SelectionMode.CELL_RANGE
+                    ? columnAt(Math.max(0, Math.min(getWidth() - 1, x))) : leadColumn;
+            if (row >= 0 && (row != lead || col >= 0 && col != leadColumn)) {
                 int old = lead;
                 selectedAll = false;
                 selection.set(anchor, row);
                 lead = row;
+                if (col >= 0) {
+                    leadColumn = col;
+                }
                 selectionListeners.fireSelectionEvent(old, lead);
             }
         }
@@ -2237,7 +2391,9 @@ public class DataGrid extends ScrollSurface {
         }
         refreshLayout();
         int ga = Display.getInstance().getGameAction(keyCode);
-        boolean extend = Display.getInstance().isShiftKeyDown() && selectionMode == SelectionMode.MULTIPLE_ROWS;
+        boolean extend = Display.getInstance().isShiftKeyDown() && multiRow();
+        // a cell range also stretches sideways
+        boolean extendColumns = extend && selectionMode == SelectionMode.CELL_RANGE;
         int row = lead < 0 ? 0 : lead;
         int col = leadColumn;
         // The arrows go back and forward in the reading direction: right to
@@ -2263,14 +2419,14 @@ public class DataGrid extends ScrollSurface {
                     }
                     moveLead(p, col, false);
                 } else {
-                    moveLead(row, Math.max(0, col - 1), false);
+                    moveLead(row, Math.max(0, col - 1), extendColumns);
                 }
                 return;
             case Display.GAME_RIGHT:
                 if (lead >= 0 && rows.isExpandable(lead) && !rows.isExpanded(lead) && arrowW > 0) {
                     setExpanded(lead, true);
                 } else {
-                    moveLead(row, Math.min(vis.length - 1, col + 1), false);
+                    moveLead(row, Math.min(vis.length - 1, col + 1), extendColumns);
                 }
                 return;
             case Display.GAME_FIRE:
@@ -2305,7 +2461,65 @@ public class DataGrid extends ScrollSurface {
             choose(row, false, false);
         }
         leadColumn = Math.max(0, col);
+        if (!extend) {
+            anchorColumn = leadColumn;
+        }
         scrollToCell(row, leadColumn);
+        repaint();
+        selectionListeners.fireSelectionEvent(old, lead);
+    }
+
+    private boolean multiRow() {
+        return selectionMode == SelectionMode.MULTIPLE_ROWS || selectionMode == SelectionMode.CELL_RANGE;
+    }
+
+    /// The visible columns of the selected rectangle in `SelectionMode.CELL_RANGE`; in any
+    /// other mode, the column of the cell the keyboard is on.
+    ///
+    /// #### Returns
+    ///
+    /// the first and last visible column index, or null when no cell is selected
+    public int[] getSelectedColumnRange() {
+        if (lead < 0 || leadColumn < 0) {
+            return null;
+        }
+        if (selectionMode != SelectionMode.CELL_RANGE) {
+            return new int[] {leadColumn, leadColumn};
+        }
+        return new int[] {Math.min(anchorColumn, leadColumn), Math.max(anchorColumn, leadColumn)};
+    }
+
+    /// Selects a rectangle of cells, the keyboard on the `row2`, `column2` corner. Outside
+    /// `SelectionMode.CELL_RANGE` only the rows are selected, and the corner's column is the
+    /// keyboard's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row1`: the view row the selection starts from
+    /// - `column1`: the visible column it starts from
+    /// - `row2`: the view row it stretches to
+    /// - `column2`: the visible column it stretches to
+    public void selectCells(int row1, int column1, int row2, int column2) {
+        int n = rows.size();
+        if (n == 0 || vis.length == 0) {
+            return;
+        }
+        row1 = Math.max(0, Math.min(n - 1, row1));
+        row2 = Math.max(0, Math.min(n - 1, row2));
+        column1 = Math.max(0, Math.min(vis.length - 1, column1));
+        column2 = Math.max(0, Math.min(vis.length - 1, column2));
+        int old = lead;
+        selectedAll = false;
+        if (multiRow()) {
+            selection.set(row1, row2);
+        } else if (selectionMode != SelectionMode.NONE) {
+            selection.set(row2, row2);
+        }
+        anchor = row1;
+        anchorColumn = column1;
+        lead = row2;
+        leadColumn = column2;
+        scrollToCell(row2, column2);
         repaint();
         selectionListeners.fireSelectionEvent(old, lead);
     }

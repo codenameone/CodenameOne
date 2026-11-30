@@ -24,6 +24,7 @@ package com.codename1.spreadsheet;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -138,9 +139,16 @@ class WorkbookHistoryTest {
         Sheet s = book.addSheet("S");
         WorkbookHistory h = book.getHistory();
         final int[] told = new int[2];
-        book.addLayoutListener((sheet, column) -> {
-            told[0]++;
-            told[1] = column;
+        book.addLayoutListener(new SheetLayoutListener() {
+            @Override
+            public void columnWidthChanged(Sheet sheet, int column) {
+                told[0]++;
+                told[1] = column;
+            }
+
+            @Override
+            public void mergesChanged(Sheet sheet) {
+            }
         });
         s.setColumnWidth(2, 20);
         assertEquals(1, told[0]);
@@ -172,5 +180,50 @@ class WorkbookHistoryTest {
         assertEquals("x", s.getCellValue(0, 1));
         h.redo();
         assertEquals(12, s.getColumnWidth(2), 0);
+    }
+
+    @Test
+    void mergesUndoRedoAndAreTold() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        final int[] told = new int[1];
+        book.addLayoutListener(new SheetLayoutListener() {
+            @Override
+            public void columnWidthChanged(Sheet sheet, int column) {
+            }
+
+            @Override
+            public void mergesChanged(Sheet sheet) {
+                told[0]++;
+            }
+        });
+        s.addMergedRegion(0, 0, 1, 2);
+        assertEquals(1, s.getMergedRegionCount());
+        assertEquals(0, s.findMergedRegion(1, 2));
+        assertEquals(-1, s.findMergedRegion(2, 0));
+        assertEquals(1, told[0]);
+        h.undo();
+        assertEquals(0, s.getMergedRegionCount());
+        assertEquals(2, told[0], "undo is told too");
+        h.redo();
+        assertEquals(1, s.getMergedRegionCount());
+        s.removeMergedRegion(0);
+        assertEquals(0, s.getMergedRegionCount());
+        h.undo();
+        assertArrayEquals(new int[] {0, 0, 1, 2}, s.getMergedRegion(0));
+    }
+
+    @Test
+    void aMergeARemovalDroppedComesBackOnUndo() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.addMergedRegion(2, 0, 2, 3);
+        WorkbookHistory h = book.getHistory();
+        s.removeRows(2, 1);
+        assertEquals(0, s.getMergedRegionCount());
+        h.undo();
+        assertEquals(1, s.getMergedRegionCount());
+        assertArrayEquals(new int[] {2, 0, 2, 3}, s.getMergedRegion(0));
     }
 }

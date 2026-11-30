@@ -186,18 +186,15 @@ public final class SheetFormat {
         return out;
     }
 
-    /// The columns a change reaches. The grid selects whole rows: with one row selected the
-    /// change is the lead cell's, with several (a drag, or select all) the person picked rows,
-    /// and every column in use is formatted, as a spreadsheet's select-all-then-bold does.
+    /// The columns a change reaches: those of the selected range.
     private int[] columns() {
-        int c = grid.getSelectedColumn();
-        int n = sheet.getUsedColumnCount();
-        if (rows().length < 2 || n < 2) {
-            return new int[] {c};
+        int[] sel = SheetData.selection(grid);
+        if (sel.length < 4) {
+            return new int[] {grid.getSelectedColumn()};
         }
-        int[] out = new int[n];
-        for (int i = 0; i < n; i++) {
-            out[i] = i;
+        int[] out = new int[sel[3] - sel[1] + 1];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = sel[1] + i;
         }
         return out;
     }

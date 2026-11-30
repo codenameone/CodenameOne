@@ -40,8 +40,8 @@ import java.util.Set;
 /// Each public `Sheet` call is one step unless calls are grouped with
 /// `beginGroup` and `endGroup`. Removing rows or columns is undone exactly,
 /// including the formulas elsewhere that the removal turned into `#REF!`.
-/// Column widths are part of a step, as is the width of a removed column; outline levels
-/// and merged regions are not.
+/// Column widths and merged regions are part of a step, as is the width of a removed column
+/// and a merge a structural change dropped; outline levels are not.
 public final class WorkbookHistory {
     private static final int CELL = 0;
     private static final int INSERT_ROWS = 1;
@@ -50,6 +50,7 @@ public final class WorkbookHistory {
     private static final int REMOVE_COLUMNS = 4;
     private static final int CHARTS = 5;
     private static final int WIDTH = 6;
+    private static final int MERGES = 7;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -235,6 +236,10 @@ public final class WorkbookHistory {
         if (step == null || count <= 0 || at < 0) {
             return;
         }
+        // the merges first: undo then takes the structure back before it puts them back
+        if (s.getMergedRegionCount() > 0) {
+            merges(s);
+        }
         List<Change> saved = null;
         if (!insert) {
             // the removed cells, then every formula elsewhere: a removal can turn a
@@ -278,6 +283,14 @@ public final class WorkbookHistory {
 
     // a column's width before a change to it, or before the column is removed: recorded
     // ahead of the removal, so undo puts the column back first and then its width
+    // the merged regions before a change to them
+    void merges(Sheet s) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(MERGES, s, 0, 0, 0, s.mergesCopy(), null, null, null, null));
+    }
+
     void width(Sheet s, int column) {
         if (step == null) {
             return;
@@ -315,6 +328,11 @@ public final class WorkbookHistory {
             case WIDTH:
                 if (ch.value instanceof Double) {
                     ch.sheet.setColumnWidth(ch.col, ((Double) ch.value).doubleValue());
+                }
+                break;
+            case MERGES:
+                if (ch.value instanceof List) {
+                    ch.sheet.restoreMerges((List<?>) ch.value);
                 }
                 break;
             case CHARTS:

@@ -91,6 +91,69 @@ public final class SheetData {
         return model < 0 ? -1 : grid.getViewRow(model);
     }
 
+    /// The sheet column a visible column of the grid shows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the grid
+    /// - `visible`: the column's place among the shown columns
+    ///
+    /// #### Returns
+    ///
+    /// the sheet column, or -1
+    public static int sheetColumn(DataGrid grid, int visible) {
+        if (visible < 0) {
+            return -1;
+        }
+        int shown = 0;
+        for (com.codename1.ui.table.GridColumn c : grid.getColumns()) {
+            if (c.isVisible()) {
+                if (shown == visible) {
+                    return c.getModelColumn();
+                }
+                shown++;
+            }
+        }
+        return -1;
+    }
+
+    /// The selected cells as sheet rows and columns: the rectangle of a cell range, or the
+    /// cell the keyboard is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the grid
+    ///
+    /// #### Returns
+    ///
+    /// the top row, left column, bottom row and right column, or an empty array when nothing is
+    /// selected
+    public static int[] selection(DataGrid grid) {
+        int[] cols = grid.getSelectedColumnRange();
+        int lead = selectedRow(grid);
+        if (cols == null || lead < 0) {
+            return new int[0];
+        }
+        int top = lead;
+        int bottom = lead;
+        int[] rows = grid.getSelectedRows();
+        if (rows != null) {
+            for (int v : rows) {
+                int r = sheetRow(grid, v);
+                if (r >= 0) {
+                    top = Math.min(top, r);
+                    bottom = Math.max(bottom, r);
+                }
+            }
+        }
+        int left = sheetColumn(grid, cols[0]);
+        int right = sheetColumn(grid, cols[1]);
+        if (left < 0 || right < 0) {
+            return new int[0];
+        }
+        return new int[] {top, Math.min(left, right), bottom, Math.max(left, right)};
+    }
+
     /// The sheet row of the selected cell, or -1.
     ///
     /// #### Parameters
@@ -133,6 +196,49 @@ public final class SheetData {
                 .enabledWhen(() -> grid.getFilter() != null, "No filter is on"));
         set.add(new OfficeCommand("data.removeDuplicates", "Data", "Clean up", "Remove duplicate rows",
                 FontImage.MATERIAL_DELETE_SWEEP, a -> removeDuplicates()));
+        set.add(new OfficeCommand("cell.merge", "Cell", "Merge", "Merge cells",
+                FontImage.MATERIAL_CALL_MERGE, a -> merge())
+                .enabledWhen(() -> {
+                    int[] r = selection(grid);
+                    return r.length == 4 && (r[0] != r[2] || r[1] != r[3]);
+                }, "Select two or more cells to merge"));
+        set.add(new OfficeCommand("cell.unmerge", "Cell", "Merge", "Unmerge cells",
+                FontImage.MATERIAL_CALL_SPLIT, a -> unmerge())
+                .enabledWhen(() -> mergeAtLead() >= 0, "The selected cell is not merged"));
+    }
+
+    // merges the selected rectangle; merges it overlaps are taken apart first, as one step
+    private void merge() {
+        int[] r = selection(grid);
+        if (r.length < 4 || r[0] == r[2] && r[1] == r[3]) {
+            return;
+        }
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int i = sheet.getMergedRegionCount() - 1; i >= 0; i--) {
+                int[] m = sheet.getMergedRegion(i);
+                if (m[0] <= r[2] && m[2] >= r[0] && m[1] <= r[3] && m[3] >= r[1]) {
+                    sheet.removeMergedRegion(i);
+                }
+            }
+            sheet.addMergedRegion(r[0], r[1], r[2], r[3]);
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
+        grid.setSelectedCell(viewRow(grid, r[0]), grid.getSelectedColumnRange()[0]);
+    }
+
+    private int mergeAtLead() {
+        int row = selectedRow(grid);
+        int col = sheetColumn(grid, grid.getSelectedColumn());
+        return row < 0 || col < 0 ? -1 : sheet.findMergedRegion(row, col);
+    }
+
+    private void unmerge() {
+        int i = mergeAtLead();
+        if (i >= 0) {
+            sheet.removeMergedRegion(i);
+        }
     }
 
     /// The first row that sorts: the frozen rows are the column names and stay put.

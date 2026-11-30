@@ -114,4 +114,11 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- ChartGrid shows the sheet's merges once it is built; the grid's columns it reads are
+       the DataGrid's own, set up by the super constructor, and nothing overrides them -->
+  <Match>
+    <Class name="com.codenameone.office.edit.ChartGrid"/>
+    <Method name="&lt;init&gt;"/>
+    <Bug pattern="MC_OVERRIDABLE_METHOD_CALL_IN_CONSTRUCTOR"/>
+  </Match>
 </FindBugsFilter>

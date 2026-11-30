@@ -48,8 +48,8 @@ cell.alignTop	yes
 cell.alignMiddle	yes
 cell.alignBottom	yes
 cell.wrap	yes
-cell.merge	todo
-cell.unmerge	todo
+cell.merge	yes
+cell.unmerge	yes
 cell.rotate	todo
 cell.autoSum	yes
 cell.insertFunction	todo

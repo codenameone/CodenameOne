@@ -34,6 +34,7 @@ import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.SlideView;
 import com.codename1.spreadsheet.FormulaBar;
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetLayoutListener;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookHistory;
 import com.codename1.spreadsheet.WorkbookListener;
@@ -418,6 +419,25 @@ public final class PartEditors {
     }
 
     /// Any edit of a workbook's cells or rows, as one call.
+    // a width or a merge changed: either is an edit of the file
+    private static final class LayoutEdits implements SheetLayoutListener {
+        private final Runnable r;
+
+        LayoutEdits(Runnable r) {
+            this.r = r;
+        }
+
+        @Override
+        public void columnWidthChanged(Sheet sheet, int column) {
+            r.run();
+        }
+
+        @Override
+        public void mergesChanged(Sheet sheet) {
+            r.run();
+        }
+    }
+
     private static final class EditsOf implements WorkbookListener {
         private final Runnable r;
 
@@ -487,7 +507,7 @@ public final class PartEditors {
         public void addEditListener(final Runnable r) {
             workbook.addWorkbookListener(new EditsOf(r));
             workbook.addChartListener(sheet -> r.run());
-            workbook.addLayoutListener((sheet, column) -> r.run());
+            workbook.addLayoutListener(new LayoutEdits(r));
         }
 
         @Override

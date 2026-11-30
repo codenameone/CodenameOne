@@ -23,7 +23,7 @@
 package com.codename1.spreadsheet;
 
 /// Told when the layout of a sheet changes: a column given a width, set back to the default
-/// width, or restored by undo. Loading a workbook tells nothing. Columns that move because
+/// width, or restored by undo, and cells merged or split. Loading a workbook tells nothing. Columns that move because
 /// columns were inserted or removed keep their widths and are not reported one by one: a
 /// `WorkbookListener` hears of the insert or removal.
 public interface SheetLayoutListener {
@@ -35,4 +35,12 @@ public interface SheetLayoutListener {
     ///
     /// - `column`: the column
     void columnWidthChanged(Sheet sheet, int column);
+
+    /// The merged regions of `sheet` changed: cells were merged or split, by an edit or by
+    /// undo. A merge that moves because rows or columns were inserted is not reported.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sheet`: the sheet
+    void mergesChanged(Sheet sheet);
 }

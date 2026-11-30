@@ -38,6 +38,7 @@ import com.codename1.ui.layouts.BorderLayout;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -788,5 +789,44 @@ class DataGridTest extends UITestBase {
         }
         assertNotNull(found, "the row keeps its key through a sort");
         assertTrue(found.getLabel().startsWith("dana"));
+    }
+
+    @FormTest
+    void aCellRangeStretchesFromItsFirstCellAndPaints() {
+        DataGrid g = show(new DataGrid(people()));
+        g.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        tap(g, at(g, 0, 0));
+        implementation.setShiftKeyDown(true);
+        try {
+            tap(g, at(g, 2, 1));
+        } finally {
+            implementation.setShiftKeyDown(false);
+        }
+        assertEquals(3, g.getSelectedRowCount());
+        assertArrayEquals(new int[] {0, 1}, g.getSelectedColumnRange());
+        tap(g, at(g, 1, 1));
+        assertEquals(1, g.getSelectedRowCount());
+        assertArrayEquals(new int[] {1, 1}, g.getSelectedColumnRange());
+        g.selectCells(2, 1, 0, 0);
+        assertEquals(3, g.getSelectedRowCount());
+        assertEquals(0, g.getSelectedRow());
+        assertArrayEquals(new int[] {0, 1}, g.getSelectedColumnRange());
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(g.getWidth(), g.getHeight());
+        g.paintComponent(img.getGraphics(), true);
+    }
+
+    @FormTest
+    void aTapOnMergedCellsChoosesTheOneThatShows() {
+        DataGrid g = show(new DataGrid(people()));
+        g.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        g.setMergedCells(new int[][] {{2, 1, 1, 0}});
+        assertArrayEquals(new int[] {1, 0, 2, 1}, g.getMergedCells()[0], "corners are put in order");
+        tap(g, at(g, 2, 1));
+        assertEquals(1, g.getSelectedRow());
+        assertEquals(0, g.getSelectedColumn());
+        com.codename1.ui.Image img = com.codename1.ui.Image.createImage(g.getWidth(), g.getHeight());
+        g.paintComponent(img.getGraphics(), true);
+        g.setMergedCells(null);
+        assertEquals(0, g.getMergedCells().length);
     }
 }

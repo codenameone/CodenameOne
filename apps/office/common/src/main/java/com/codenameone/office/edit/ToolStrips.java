@@ -410,12 +410,22 @@ public final class ToolStrips {
     /// - `grid`: the grid
     /// - `code`: the format code, null for none
     public static void format(DataGrid grid, String code) {
-        int r = SheetData.selectedRow(grid);
-        int c = grid.getSelectedColumn();
-        if (r < 0 || c < 0 || !(grid.getTableModel() instanceof Sheet)) {
+        int[] sel = SheetData.selection(grid);
+        if (sel.length < 4 || !(grid.getTableModel() instanceof Sheet)) {
             return;
         }
-        ((Sheet) grid.getTableModel()).setCellFormat(r, c, code);
+        Sheet sheet = (Sheet) grid.getTableModel();
+        // every cell of the range, as one step to undo
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int r = sel[0]; r <= sel[2]; r++) {
+                for (int c = sel[1]; c <= sel[3]; c++) {
+                    sheet.setCellFormat(r, c, code);
+                }
+            }
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
         grid.repaint();
     }
 

@@ -123,6 +123,11 @@ public class SheetCommandSweepTest {
             // a column chart of the selected cell is new; turning one into a column chart is not
             x.set.run("chart.line", null);
             ((ChartGrid) x.grid).selectChart(0);
+        } else if ("cell.merge".equals(id)) {
+            x.grid.selectCells(0, 0, 1, 1);
+        } else if ("cell.unmerge".equals(id)) {
+            x.grid.selectCells(0, 0, 1, 1);
+            x.set.run("cell.merge", null);
         } else if ("cell.alignBottom".equals(id)) {
             x.set.run("cell.alignTop", null);
         }

@@ -88,14 +88,13 @@ public class SheetFormatTest {
         assertTrue(sheet.getCellStyle(1, 0).isWrap());
 
         sheet.setCellValue(3, 2, "wide");
-        grid.setSelectionMode(DataGrid.SelectionMode.MULTIPLE_ROWS);
-        grid.selectRows(2, 4, false);
+        grid.selectCells(2, 0, 4, 2);
         assertEquals(3, grid.getSelectedRowCount());
         assertNull(set.run("cell.italic", null));
         for (int r = 2; r <= 4; r++) {
             assertTrue(sheet.getCellStyle(r, 0).isItalic(), "row " + r);
         }
-        assertTrue(sheet.getCellStyle(2, 2).isItalic(), "selected rows are formatted across every column in use");
+        assertTrue(sheet.getCellStyle(2, 2).isItalic(), "every cell of the selected range is formatted");
         assertFalse(sheet.getCellStyle(1, 0).isItalic(), "a row outside the selection is left alone");
         assertNull(set.run("edit.undo", null));
         for (int r = 2; r <= 4; r++) {

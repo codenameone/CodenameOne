@@ -64,7 +64,17 @@ public final class SheetSync implements PartSync {
     private final Mirror mirror = new Mirror();
     private final Listener listener = new Listener();
     private final SheetChartListener chartMirror = this::publishCharts;
-    private final SheetLayoutListener widthMirror = this::publishWidth;
+    private final SheetLayoutListener widthMirror = new SheetLayoutListener() {
+        @Override
+        public void columnWidthChanged(Sheet sheet, int column) {
+            publishWidth(sheet, column);
+        }
+
+        @Override
+        public void mergesChanged(Sheet sheet) {
+            publishMerges(sheet);
+        }
+    };
     private boolean applying;
     private boolean issuing;
     private int nextId;
@@ -139,6 +149,100 @@ public final class SheetSync implements PartSync {
             w = 0;
         }
         s.setColumnWidth(c, w);
+    }
+
+    private void publishMerges(Sheet s) {
+        if (applying) {
+            return;
+        }
+        issuing = true;
+        doc.beginGroup();
+        try {
+            putChanged(charts(s), MERGES, encodeMerges(s));
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    // merged cells share the charts map under their own key: one line a merge, the ids of its
+    // top row, bottom row, left column and right column, so it follows its cells through
+    // inserts on any replica; the list is one last-writer-wins value, as the charts are
+    private static final String MERGES = "merges";
+
+    private String encodeMerges(Sheet s) {
+        int n = s.getMergedRegionCount();
+        if (n == 0) {
+            return null;
+        }
+        int rowsNeeded = 0;
+        int colsNeeded = 0;
+        for (int i = 0; i < n; i++) {
+            int[] m = s.getMergedRegion(i);
+            rowsNeeded = Math.max(rowsNeeded, m[2] + 1);
+            colsNeeded = Math.max(colsNeeded, m[3] + 1);
+        }
+        pad(s, true, rowsNeeded);
+        pad(s, false, colsNeeded);
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            int[] m = s.getMergedRegion(i);
+            b.append(rs.get(m[0])).append(' ').append(rs.get(m[2])).append(' ')
+                    .append(cs.get(m[1])).append(' ').append(cs.get(m[3])).append('\n');
+        }
+        return b.toString();
+    }
+
+    // the merges a value names; one whose rows or columns another replica deleted, or turned
+    // around, or a line this version cannot read, is left out
+    private void applyMerges(Sheet s, String value) {
+        List<int[]> out = new ArrayList<int[]>();
+        if (value != null) {
+            List<String> rs = view(rows(s));
+            List<String> cs = view(cols(s));
+            int start = 0;
+            while (start < value.length()) {
+                int end = value.indexOf('\n', start);
+                if (end < 0) {
+                    end = value.length();
+                }
+                String[] f = words(value.substring(start, end), 4);
+                start = end + 1;
+                if (f.length == 0) {
+                    continue;
+                }
+                int r1 = rs.indexOf(f[0]);
+                int r2 = rs.indexOf(f[1]);
+                int c1 = cs.indexOf(f[2]);
+                int c2 = cs.indexOf(f[3]);
+                if (r1 >= 0 && r2 >= r1 && c1 >= 0 && c2 >= c1) {
+                    out.add(new int[] {r1, c1, r2, c2});
+                }
+            }
+        }
+        s.setMergedRegions(out);
+    }
+
+    // exactly `n` words separated by single spaces, or none
+    private static String[] words(String line, int n) {
+        String[] out = new String[n];
+        int at = 0;
+        for (int i = 0; i < n; i++) {
+            int sp = line.indexOf(' ', at);
+            if (i == n - 1) {
+                if (sp >= 0) {
+                    return new String[0];
+                }
+                sp = line.length();
+            } else if (sp < 0) {
+                return new String[0];
+            }
+            out[i] = line.substring(at, sp);
+            at = sp + 1;
+        }
+        return out;
     }
 
     private void publishCharts(Sheet s) {
@@ -425,6 +529,7 @@ public final class SheetSync implements PartSync {
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
                 putChanged(charts(s), "list", encodeCharts(s));
+                putChanged(charts(s), MERGES, encodeMerges(s));
                 int extent = s.getWidthExtent();
                 if (extent > 0) {
                     pad(s, false, extent);
@@ -466,6 +571,7 @@ public final class SheetSync implements PartSync {
                     applyStyle(s, rs, cs, key, looks.get(key));
                 }
                 applyCharts(s, charts(s).get("list"));
+                applyMerges(s, charts(s).get(MERGES));
                 for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
                     s.setColumnWidth(c, 0);
                 }
@@ -650,6 +756,10 @@ public final class SheetSync implements PartSync {
         if (list != null && !list.equals(encodeCharts(s))) {
             applyCharts(s, list);
         }
+        String merged = charts(s).get(MERGES);
+        if (merged != null && !merged.equals(encodeMerges(s))) {
+            applyMerges(s, merged);
+        }
     }
 
     /// Puts `value` under `key`, or removes the entry for null, when the map holds something
@@ -821,7 +931,11 @@ public final class SheetSync implements PartSync {
                 if (map.getName().endsWith("/padded")) {
                     return;
                 } else if (map.getName().endsWith("/charts")) {
-                    applyCharts(s, newValue);
+                    if (MERGES.equals(key)) {
+                        applyMerges(s, newValue);
+                    } else {
+                        applyCharts(s, newValue);
+                    }
                 } else if (map.getName().endsWith("/widths")) {
                     applyWidth(s, view(cols(s)), key, newValue);
                 } else if (map.getName().endsWith("/styles")) {

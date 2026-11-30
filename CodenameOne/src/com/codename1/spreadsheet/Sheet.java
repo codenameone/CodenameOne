@@ -1867,10 +1867,121 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `IllegalArgumentException`: for a rectangle outside the sheet or over a merge the sheet has
     public void addMergedRegion(int firstRow, int firstColumn, int lastRow, int lastColumn) {
+        ArrayList<int[]> before = mergesCopy();
         if (!mergeRegion(firstRow, firstColumn, lastRow, lastColumn, Integer.MAX_VALUE)) {
             throw new IllegalArgumentException("Not a rectangle of the sheet, or over a merge it has: rows " + firstRow + " to " + lastRow
                     + ", columns " + firstColumn + " to " + lastColumn);
         }
+        mergesEdited(before);
+    }
+
+    /// Splits a merged region back into its cells. The cells keep what they hold: a merge shows
+    /// its top left cell, and the others were only hidden.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: which region, from 0
+    public void removeMergedRegion(int index) {
+        ArrayList<int[]> before = mergesCopy();
+        merges.remove(index);
+        mergesEdited(before);
+    }
+
+    /// The merged region a cell is in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the region's index for `getMergedRegion`, or -1 when the cell is not merged
+    public int findMergedRegion(int row, int column) {
+        for (int i = 0; i < merges.size(); i++) {
+            int[] m = merges.get(i);
+            if (row >= m[0] && row <= m[2] && column >= m[1] && column <= m[3]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // a merge or split is one step of the history, and the layout listeners hear of it
+    private void mergesEdited(ArrayList<int[]> before) {
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                ArrayList<int[]> after = mergesCopy();
+                setMergesTo(before);
+                history.merges(this);
+                setMergesTo(after);
+            }
+            workbook.mergesChanged(this);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    ArrayList<int[]> mergesCopy() {
+        ArrayList<int[]> out = new ArrayList<int[]>(merges.size());
+        for (int[] m : merges) {
+            out.add(new int[] {m[0], m[1], m[2], m[3]});
+        }
+        return out;
+    }
+
+    private void setMergesTo(List<int[]> list) {
+        merges.clear();
+        for (int[] m : list) {
+            merges.add(new int[] {m[0], m[1], m[2], m[3]});
+        }
+    }
+
+    /// Replaces the merged regions, as one step: what another replica or an undo says they
+    /// are. A rectangle that leaves the sheet or overlaps an earlier one is left out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `regions`: each the top row, left column, bottom row and right column
+    public void setMergedRegions(List<int[]> regions) {
+        ArrayList<int[]> before = mergesCopy();
+        merges.clear();
+        for (int[] m : regions) {
+            if (m != null && m.length == 4) {
+                mergeRegion(m[0], m[1], m[2], m[3], Integer.MAX_VALUE);
+            }
+        }
+        if (sameMerges(before, merges)) {
+            return;
+        }
+        mergesEdited(before);
+    }
+
+    private static boolean sameMerges(List<int[]> a, List<int[]> b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!java.util.Arrays.equals(a.get(i), b.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void restoreMerges(List<?> list) {
+        ArrayList<int[]> next = new ArrayList<int[]>(list.size());
+        for (Object o : list) {
+            if (o instanceof int[]) {
+                next.add((int[]) o);
+            }
+        }
+        setMergedRegions(next);
     }
 
     /// Records a merge a file names. Corners given the wrong way around are put right; a

@@ -220,6 +220,27 @@ public class SheetSyncFuzzTest {
         assertEquals(dump(a), dump(b));
     }
 
+    /// A merge reaches the other replicas on the same cells, even after another replica inserted
+    /// a row above it, and an unmerge takes it apart everywhere.
+    @Test
+    public void aMergeFollowsItsCellsAcrossReplicas() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        Sheet a = sheet(rs[0]);
+        Sheet b = sheet(rs[1]);
+        a.setCellValue(2, 1, "title");
+        round(rs);
+        a.addMergedRegion(2, 1, 3, 2);
+        b.insertRows(0, 1);
+        round(rs);
+        assertEquals(1, a.getMergedRegionCount());
+        assertEquals(1, b.getMergedRegionCount());
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[] {3, 1, 4, 2}, a.getMergedRegion(0));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(new int[] {3, 1, 4, 2}, b.getMergedRegion(0));
+        b.removeMergedRegion(0);
+        round(rs);
+        assertEquals(0, a.getMergedRegionCount());
+    }
+
     /// A width one person drags reaches the others on the same column, even when another
     /// replica inserted a column before it meanwhile, and undo takes it back everywhere.
     @Test

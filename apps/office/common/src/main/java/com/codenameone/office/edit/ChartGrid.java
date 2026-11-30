@@ -55,6 +55,8 @@ public class ChartGrid extends DataGrid {
     /// - `sheet`: the sheet
     public ChartGrid(Sheet sheet) {
         super(sheet);
+        // a spreadsheet selects rectangles of cells, not rows
+        setSelectionMode(SelectionMode.CELL_RANGE);
         this.sheet = sheet;
         useSheetColumns();
         final SheetChartListener charts = s -> changed(s);
@@ -69,17 +71,66 @@ public class ChartGrid extends DataGrid {
                 if (!rows && s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
                     useSheetColumns();
                 }
+                if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    // merges move with the rows and columns
+                    showMerges();
+                }
                 changed(s);
             }
         };
-        final SheetLayoutListener widths = (s, column) -> {
-            if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
-                widthChanged(column);
+        final SheetLayoutListener widths = new SheetLayoutListener() {
+            @Override
+            public void columnWidthChanged(Sheet s, int column) {
+                if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    widthChanged(column);
+                }
+            }
+
+            @Override
+            public void mergesChanged(Sheet s) {
+                if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    showMerges();
+                }
             }
         };
         sheet.getWorkbook().addChartListener(charts);
         sheet.getWorkbook().addWorkbookListener(cells);
         sheet.getWorkbook().addLayoutListener(widths);
+        showMerges();
+    }
+
+    /// Hands the sheet's merges to the grid in its own rows and columns. A merge whose rows a
+    /// filter or a sort split up is shown as its separate cells, as a spreadsheet does.
+    final void showMerges() {
+        List<int[]> out = new ArrayList<int[]>();
+        List<GridColumn> cols = getColumns();
+        for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
+            int[] m = sheet.getMergedRegion(i);
+            int top = SheetData.viewRow(this, m[0]);
+            int bottom = SheetData.viewRow(this, m[2]);
+            int left = visibleIndex(cols, m[1]);
+            int right = visibleIndex(cols, m[3]);
+            if (top < 0 || bottom - top != m[2] - m[0] || left < 0 || right - left != m[3] - m[1]) {
+                continue;
+            }
+            out.add(new int[] {top, left, bottom, right});
+        }
+        setMergedCells(out.toArray(new int[out.size()][]));
+    }
+
+    // the column's place among the shown ones, which is how the grid counts
+    private static int visibleIndex(List<GridColumn> cols, int modelColumn) {
+        int shown = 0;
+        for (GridColumn c : cols) {
+            if (!c.isVisible()) {
+                continue;
+            }
+            if (c.getModelColumn() == modelColumn) {
+                return shown;
+            }
+            shown++;
+        }
+        return -1;
     }
 
     /// A width that changed under the grid -- undo, a co-editor, a script --
