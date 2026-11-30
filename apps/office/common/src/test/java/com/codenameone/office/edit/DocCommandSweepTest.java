@@ -124,6 +124,10 @@ public class DocCommandSweepTest {
         // a picture, for the picture and arrange commands
         m.insertObject(new TextPosition(after.id, after.text.length()),
                 com.codename1.wordprocessing.Picture.linked(m.newId('i'), "https://example.com/a.png", 40, 30, null));
+        // a shape with text, after the picture, for the shape and WordArt commands
+        m.insertObject(new TextPosition(after.id, after.text.length() + 1),
+                com.codename1.wordprocessing.Picture.shape(m.newId('i'),
+                        com.codename1.wordprocessing.DrawingShape.of("rect").withText("Shape"), 60, 40));
         List<Block> note = new ArrayList<Block>();
         note.add(new Paragraph(m.newId('p'), RichText.of("A note.", TextStyle.DEFAULT)));
         m.insertObject(new TextPosition(body.id, body.text.length()), new Note(m.newId('n'), Note.FOOTNOTE, null, note));

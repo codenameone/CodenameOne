@@ -321,6 +321,10 @@ final class NativeFormat {
         if (!p.format.isNone()) {
             x.attr("format", PictureFormatXml.nativeValue(p.format));
         }
+        if (p.shape != null) {
+            x.attr("shape", p.shape.nativeValue()).raw("/>");
+            return;
+        }
         if (p.isLinked()) {
             x.attr("source", p.source).raw("/>");
             return;
@@ -810,6 +814,7 @@ final class NativeFormat {
         float distance = (float) x.doubleAttr("distance", 9);
         String source = x.attr("source");
         PictureFormat look = PictureFormatXml.nativeRead(x.attr("format"));
+        DrawingShape drawing = DrawingShape.fromNative(x.attr("shape"));
         StringBuilder data = new StringBuilder();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -821,6 +826,10 @@ final class NativeFormat {
                 // A text box's story; not part of this model.
                 x.skipElement();
             }
+        }
+        if (drawing != null) {
+            return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null
+                    : Picture.shape(id, drawing, w, h).withWrap(wrap, align, offsetY, distance);
         }
         if (source != null && source.length() > 0) {
             return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null

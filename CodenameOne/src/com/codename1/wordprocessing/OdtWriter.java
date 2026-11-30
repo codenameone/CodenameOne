@@ -1062,7 +1062,91 @@ final class OdtWriter {
         return name;
     }
 
+    // a preset name and the ODF draw:type that draws it
+    static final String[] ODF_TYPES = {"rect", "rectangle", "roundRect", "round-rectangle",
+        "triangle", "isosceles-triangle", "rtTriangle", "right-triangle", "rightArrow",
+        "right-arrow", "leftArrow", "left-arrow", "upArrow", "up-arrow", "downArrow", "down-arrow",
+        "leftRightArrow", "left-right-arrow", "homePlate", "pentagon-right", "plus", "cross",
+        "wedgeRectCallout", "rectangular-callout", "wedgeRoundRectCallout",
+        "round-rectangular-callout", "donut", "ring"};
+
+    static String odfType(String preset, boolean toOdf) {
+        for (int i = 0; i < ODF_TYPES.length; i += 2) {
+            if ((toOdf ? ODF_TYPES[i] : ODF_TYPES[i + 1]).equals(preset)) {
+                return toOdf ? ODF_TYPES[i + 1] : ODF_TYPES[i];
+            }
+        }
+        return preset;
+    }
+
+    // a drawing: a draw:frame holding a text box, or a draw:custom-shape
+    private void shapeFrame(StringBuilder b, Picture p) {
+        DrawingShape s = p.shape;
+        StringBuilder k = new StringBuilder(" style:family=\"graphic\"><style:graphic-properties");
+        if (p.isFloating()) {
+            k.append(" style:wrap=\"").append(Picture.SQUARE.equals(p.wrap) ? "parallel"
+                    : Picture.TOP_BOTTOM.equals(p.wrap) ? "none" : "run-through").append('"');
+            if (Picture.BEHIND.equals(p.wrap) || Picture.IN_FRONT.equals(p.wrap)) {
+                k.append(" style:run-through=\"").append(Picture.BEHIND.equals(p.wrap)
+                        ? "background" : "foreground").append('"');
+            }
+            k.append(" style:horizontal-pos=\"").append(p.align)
+                    .append("\" style:horizontal-rel=\"paragraph\" style:vertical-pos=\"from-top\"")
+                    .append(" style:vertical-rel=\"paragraph\" fo:margin-left=\"").append(pt(p.distance))
+                    .append("\" fo:margin-right=\"").append(pt(p.distance)).append('"');
+        }
+        boolean filled = s.fill >= 0 && !s.isLine();
+        k.append(" draw:fill=\"").append(filled ? "solid" : "none").append('"');
+        if (filled) {
+            k.append(" draw:fill-color=\"#").append(DrawingShape.hex(s.fill)).append('"');
+        }
+        k.append(" draw:stroke=\"").append(s.line >= 0 ? "solid" : "none").append('"');
+        if (s.line >= 0) {
+            k.append(" svg:stroke-color=\"#").append(DrawingShape.hex(s.line))
+                    .append("\" svg:stroke-width=\"").append(pt(s.lineWidth)).append('"');
+        }
+        k.append(" draw:textarea-vertical-align=\"").append(s.anchor).append("\" draw:shadow=\"")
+                .append(s.shadow ? "visible" : "hidden").append("\"/><style:text-properties fo:color=\"#")
+                .append(DrawingShape.hex(s.textColor)).append("\" fo:font-size=\"").append(pt(s.textSize))
+                .append("\" fo:font-weight=\"").append(s.bold ? "bold" : "normal")
+                .append("\"/></style:style>");
+        int n = ++frameCount;
+        b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
+                .append(n).append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
+        if (p.isFloating()) {
+            b.append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
+        } else {
+            b.append("\" text:anchor-type=\"as-char");
+        }
+        b.append("\" svg:width=\"").append(pt(p.width)).append("\" svg:height=\"").append(pt(p.height))
+                .append("\" draw:z-index=\"0\">");
+        if (s.textBox) {
+            b.append("<draw:text-box>");
+        }
+        int start = 0;
+        while (s.text.length() > 0) {
+            int nl = s.text.indexOf('\n', start);
+            b.append("<text:p>");
+            DocxWriter.esc(b, nl < 0 ? s.text.substring(start) : s.text.substring(start, nl));
+            b.append("</text:p>");
+            if (nl < 0) {
+                break;
+            }
+            start = nl + 1;
+        }
+        if (s.textBox) {
+            b.append("</draw:text-box></draw:frame>");
+        } else {
+            b.append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"")
+                    .append(odfType(s.geometry, true)).append("\"/></draw:custom-shape>");
+        }
+    }
+
     private void frame(StringBuilder b, Picture p) {
+        if (p.shape != null) {
+            shapeFrame(b, p);
+            return;
+        }
         if (p.isLinked()) {
             // a linked picture has no bytes to embed; its alternative text stands in for it
             DocxWriter.esc(b, p.description);

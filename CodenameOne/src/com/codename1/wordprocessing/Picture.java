@@ -49,6 +49,9 @@ public final class Picture implements Block, Inline {
     /// Laid out in the line like a large character; the default.
     public static final String INLINE = "inline";
 
+    /// The type a drawing carries in place of an image type.
+    public static final String SHAPE_TYPE = "application/x-cn1-shape";
+
     /// Floats at a side of the column; text wraps around its box.
     public static final String SQUARE = "square";
 
@@ -86,6 +89,9 @@ public final class Picture implements Block, Inline {
     /// Cropping, border, transparency, corrections and effects; never null.
     public final PictureFormat format;
 
+    /// The drawing this picture shows instead of image bytes, or null for an image.
+    public final DrawingShape shape;
+
     private final byte[] data;
 
     // the markup the picture was read from; see Paragraph.markup
@@ -109,7 +115,7 @@ public final class Picture implements Block, Inline {
     public Picture(String id, byte[] data, String mimeType, float width, float height,
             String description) {
         this(id, data, null, mimeType, width, height, description, INLINE, LEFT, 0, 9,
-                PictureFormat.NONE);
+                PictureFormat.NONE, null);
     }
 
     /// A picture that names its image by URL instead of holding it.
@@ -135,17 +141,17 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("Picture source is required");
         }
         return new Picture(id, new byte[0], source, "", width, height, description, INLINE, LEFT,
-                0, 9, PictureFormat.NONE);
+                0, 9, PictureFormat.NONE, null);
     }
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private Picture(String id, byte[] data, String source, String mimeType, float width,
             float height, String description, String wrap, String align, float offsetY,
-            float distance, PictureFormat format) {
+            float distance, PictureFormat format, DrawingShape shape) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Picture id is required");
         }
-        if (source == null && (data == null || data.length == 0)) {
+        if (shape == null && source == null && (data == null || data.length == 0)) {
             throw new IllegalArgumentException("Picture data is required");
         }
         if (Float.isNaN(width) || Float.isNaN(height) || width <= 0 || height <= 0) {
@@ -167,6 +173,48 @@ public final class Picture implements Block, Inline {
         this.offsetY = Float.isNaN(offsetY) ? 0 : Math.max(-2000, Math.min(2000, offsetY));
         this.distance = Float.isNaN(distance) ? 0 : Math.max(0, Math.min(72, distance));
         this.format = format == null ? PictureFormat.NONE : format;
+        this.shape = shape;
+    }
+
+    /// A floating drawing: a shape or text box, in front of the text and anchored at the
+    /// character it is inserted at.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id
+    ///
+    /// - `drawing`: what it draws
+    ///
+    /// - `width`: the width in points
+    ///
+    /// - `height`: the height in points
+    ///
+    /// #### Returns
+    ///
+    /// the picture
+    public static Picture shape(String id, DrawingShape drawing, float width, float height) {
+        if (drawing == null) {
+            throw new IllegalArgumentException("The drawing is required");
+        }
+        return new Picture(id, new byte[0], null, SHAPE_TYPE, width, height, "", IN_FRONT, LEFT,
+                0, 9, PictureFormat.NONE, drawing);
+    }
+
+    /// A copy drawing something else.
+    ///
+    /// #### Parameters
+    ///
+    /// - `drawing`: the new drawing
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Picture withShape(DrawingShape drawing) {
+        if (drawing == null || shape == null) {
+            throw new IllegalArgumentException("Only a drawing changes its drawing");
+        }
+        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, format, drawing);
     }
 
     /// Whether the picture names its image by URL and holds no bytes.
@@ -204,7 +252,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withWrap(String wrapMode, String alignment, float offset, float gap) {
         return new Picture(id, data, source, mimeType, width, height, description, wrapMode, alignment,
-                offset, gap, format);
+                offset, gap, format, shape);
     }
 
     /// A copy shown with another format.
@@ -218,7 +266,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withFormat(PictureFormat value) {
         return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, value);
+                offsetY, distance, value, shape);
     }
 
     private static boolean isToken(String s) {
@@ -304,7 +352,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withSize(float w, float h) {
         return new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
-                distance, format);
+                distance, format, shape);
     }
 
     /// A copy with a different id.
@@ -319,7 +367,7 @@ public final class Picture implements Block, Inline {
     @Override
     public Picture withId(String value) {
         Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
-                align, offsetY, distance, format);
+                align, offsetY, distance, format, shape);
         p.markup = markup;
         return p;
     }
@@ -350,7 +398,8 @@ public final class Picture implements Block, Inline {
                 || !wrap.equals(p.wrap) || !align.equals(p.align)
                 || Float.floatToIntBits(offsetY) != Float.floatToIntBits(p.offsetY)
                 || Float.floatToIntBits(distance) != Float.floatToIntBits(p.distance)
-                || !format.equals(p.format)) {
+                || !format.equals(p.format)
+                || !(shape == null ? p.shape == null : shape.equals(p.shape))) {
             return false;
         }
         for (int i = 0; i < data.length; i++) {

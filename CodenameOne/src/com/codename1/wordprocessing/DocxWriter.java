@@ -49,6 +49,7 @@ final class DocxWriter {
     private static final String REL = R + "/";
     private static final String NS = " xmlns:w=\"" + W + "\" xmlns:r=\"" + R + "\""
             + " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
+            + " xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\""
             + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
             + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -1066,6 +1067,10 @@ final class DocxWriter {
     }
 
     private void drawing(StringBuilder b, Picture p) {
+        if (p.shape != null) {
+            shapeDrawing(b, p);
+            return;
+        }
         if (p.isLinked()) {
             // a linked picture has no bytes to embed; its alternative text stands in for it
             b.append("<w:t xml:space=\"preserve\">");
@@ -1123,6 +1128,97 @@ final class DocxWriter {
                 .append("<a:avLst/></a:prstGeom>");
         PictureFormatXml.docxShapeProperties(b, p.format);
         b.append("</pic:spPr></pic:pic></a:graphicData></a:graphic>")
+                .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+    }
+
+    // the wp:anchor or wp:inline opening of a drawing, up to and including the docPr
+    private void drawingStart(StringBuilder b, Picture p, int n, long cx, long cy, String kind) {
+        if (p.isFloating()) {
+            long d = Math.round(p.distance * 12700.0);
+            b.append("<w:drawing><wp:anchor distT=\"0\" distB=\"").append(d).append("\" distL=\"")
+                    .append(d).append("\" distR=\"").append(d).append("\" simplePos=\"0\" ")
+                    .append("relativeHeight=\"").append(n).append("\" behindDoc=\"")
+                    .append(Picture.BEHIND.equals(p.wrap) ? 1 : 0).append("\" locked=\"0\" ")
+                    .append("layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>")
+                    .append("<wp:positionH relativeFrom=\"column\"><wp:align>").append(p.align)
+                    .append("</wp:align></wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
+                    .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
+                    .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
+                    .append("\" cy=\"").append(cy).append("\"/>");
+            if (Picture.SQUARE.equals(p.wrap)) {
+                b.append("<wp:wrapSquare wrapText=\"bothSides\"/>");
+            } else if (Picture.TOP_BOTTOM.equals(p.wrap)) {
+                b.append("<wp:wrapTopAndBottom/>");
+            } else {
+                b.append("<wp:wrapNone/>");
+            }
+        } else {
+            b.append("<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
+                    .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy).append("\"/>");
+        }
+        b.append("<wp:docPr id=\"").append(n).append("\" name=\"").append(kind).append(' ').append(n)
+                .append("\" descr=\"");
+        esc(b, p.description);
+        b.append("\"/>");
+    }
+
+    private static void solid(StringBuilder b, int color) {
+        if (color < 0) {
+            b.append("<a:noFill/>");
+        } else {
+            b.append("<a:solidFill><a:srgbClr val=\"").append(DrawingShape.hex(color))
+                    .append("\"/></a:solidFill>");
+        }
+    }
+
+    // a shape or text box: a wps:wsp, its text in a w:txbxContent
+    private void shapeDrawing(StringBuilder b, Picture p) {
+        DrawingShape s = p.shape;
+        long cx = Math.round(p.width * 12700.0);
+        long cy = Math.round(p.height * 12700.0);
+        int n = ++drawingCount;
+        drawingStart(b, p, n, cx, cy, s.textBox ? "Text Box" : "Shape");
+        b.append("<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/")
+                .append("wordprocessingShape\"><wps:wsp>");
+        b.append(s.textBox ? "<wps:cNvSpPr txBox=\"1\"/>" : "<wps:cNvSpPr/>");
+        b.append("<wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
+                .append("\" cy=\"").append(cy).append("\"/></a:xfrm><a:prstGeom prst=\"")
+                .append(s.geometry).append("\"><a:avLst/></a:prstGeom>");
+        solid(b, s.isLine() ? -1 : s.fill);
+        b.append("<a:ln w=\"").append(Math.round(s.lineWidth * 12700.0)).append("\">");
+        solid(b, s.line);
+        b.append("</a:ln>");
+        if (s.shadow) {
+            b.append("<a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"38100\" dir=\"2700000\">")
+                    .append("<a:srgbClr val=\"7F7F7F\"/></a:outerShdw></a:effectLst>");
+        }
+        b.append("</wps:spPr>");
+        if (s.text.length() > 0) {
+            b.append("<wps:txbx><w:txbxContent>");
+            int start = 0;
+            while (true) {
+                int nl = s.text.indexOf('\n', start);
+                String para = nl < 0 ? s.text.substring(start) : s.text.substring(start, nl);
+                b.append("<w:p><w:pPr><w:jc w:val=\"").append(s.textBox ? "left" : "center")
+                        .append("\"/></w:pPr><w:r><w:rPr>");
+                if (s.bold) {
+                    b.append("<w:b/>");
+                }
+                b.append("<w:color w:val=\"").append(DrawingShape.hex(s.textColor))
+                        .append("\"/><w:sz w:val=\"").append(Math.round(s.textSize * 2))
+                        .append("\"/></w:rPr><w:t xml:space=\"preserve\">");
+                esc(b, para);
+                b.append("</w:t></w:r></w:p>");
+                if (nl < 0) {
+                    break;
+                }
+                start = nl + 1;
+            }
+            b.append("</w:txbxContent></wps:txbx>");
+        }
+        b.append("<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
+                : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append("\"/>");
+        b.append("</wps:wsp></a:graphicData></a:graphic>")
                 .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
     }
 

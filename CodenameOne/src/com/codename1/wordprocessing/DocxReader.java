@@ -1664,6 +1664,14 @@ final class DocxReader {
                     st.append(pic, style);
                 }
                 continue;
+            } else if ("AlternateContent".equals(n)) {
+                // Word wraps a shape in a choice of a drawing and a VML fallback: read the
+                // drawing, never both
+                Picture pic = alternate(x);
+                if (pic != null) {
+                    st.append(pic, style);
+                }
+                continue;
             } else if ("pict".equals(n) || "object".equals(n)) {
                 Picture pic = vml(x);
                 if (pic != null) {
@@ -1860,7 +1868,124 @@ final class DocxReader {
         return out;
     }
 
+    private Picture alternate(XmlScanner x) throws IOException {
+        Picture pic = null;
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e == XmlScanner.END) {
+                depth--;
+            } else if (e == XmlScanner.START) {
+                if ("Fallback".equals(x.name) || pic != null && "drawing".equals(x.name)) {
+                    x.skipElement();
+                } else if ("drawing".equals(x.name)) {
+                    pic = drawing(x);
+                } else {
+                    depth++;
+                }
+            }
+        }
+        return pic;
+    }
+
+    /// What a wps:wsp in a drawing says, read as the drawing streams by.
+    static final class ShapeState {
+        boolean found;
+        boolean textBox;
+        String geometry = "rect";
+        int fill = -2;
+        int line = -2;
+        float lineWidth = 0.75f;
+        int lineDepth;
+        int effectDepth;
+        boolean inText;
+        int paragraphs;
+        final StringBuilder text = new StringBuilder(); // NOPMD AvoidStringBufferField - lives for one drawing
+        int textColor = -2;
+        float textSize = 12;
+        boolean bold;
+        String anchor = DrawingShape.TOP;
+        boolean shadow;
+
+        void end(int depth) {
+            if (depth < lineDepth) {
+                lineDepth = 0;
+            }
+            if (depth < effectDepth) {
+                effectDepth = 0;
+            }
+        }
+
+        // true when the element's text was consumed
+        boolean start(XmlScanner x, int depth) throws IOException {
+            String n = x.name;
+            if ("wsp".equals(n)) {
+                found = true;
+            } else if (!found) {
+                return false;
+            } else if ("cNvSpPr".equals(n)) {
+                textBox = onOffAttr(x.attr("txBox"));
+            } else if ("prstGeom".equals(n) && x.attr("prst") != null) {
+                geometry = x.attr("prst");
+            } else if ("ln".equals(n) && !inText) {
+                lineDepth = depth;
+                lineWidth = (float) (x.doubleAttr("w", 9525) / 12700);
+            } else if ("effectLst".equals(n)) {
+                effectDepth = depth;
+            } else if ("outerShdw".equals(n)) {
+                shadow = true;
+            } else if ("noFill".equals(n) && !inText) {
+                if (lineDepth > 0) {
+                    line = -1;
+                } else if (effectDepth == 0 && fill == -2) {
+                    fill = -1;
+                }
+            } else if ("srgbClr".equals(n) && !inText && effectDepth == 0) {
+                int c = DrawingShape.parseHex(x.attr("val"), -2);
+                if (lineDepth > 0) {
+                    line = c;
+                } else if (fill == -2) {
+                    fill = c;
+                }
+            } else if ("txbxContent".equals(n)) {
+                inText = true;
+            } else if (inText && "p".equals(n)) {
+                if (paragraphs > 0) {
+                    text.append('\n');
+                }
+                paragraphs++;
+            } else if (inText && "t".equals(n)) {
+                text.append(x.elementText());
+                return true;
+            } else if (inText && "color".equals(n) && textColor == -2) {
+                textColor = DrawingShape.parseHex(x.attr("val"), -2);
+            } else if (inText && "sz".equals(n)) {
+                textSize = (float) (x.doubleAttr("val", 24) / 2);
+            } else if (inText && "b".equals(n)) {
+                String v = x.attr("val");
+                bold = v == null || onOffAttr(v);
+            } else if ("bodyPr".equals(n)) {
+                String a = x.attr("anchor");
+                anchor = "ctr".equals(a) ? DrawingShape.MIDDLE : "b".equals(a)
+                        ? DrawingShape.BOTTOM : DrawingShape.TOP;
+            }
+            return false;
+        }
+
+        DrawingShape shape() {
+            DrawingShape base = textBox ? DrawingShape.textBox("") : DrawingShape.of(geometry);
+            return new DrawingShape(geometry, fill == -2 ? base.fill : fill,
+                    line == -2 ? base.line : line, lineWidth, text.toString(),
+                    textColor == -2 ? base.textColor : textColor, -1, textSize, bold, anchor,
+                    shadow, textBox);
+        }
+    }
+
     private Picture drawing(XmlScanner x) throws IOException {
+        ShapeState shape = new ShapeState();
         float w = 0;
         float h = 0;
         String alt = null;
@@ -1880,6 +2005,7 @@ final class DocxReader {
             }
             if (e == XmlScanner.END) {
                 depth--;
+                shape.end(depth);
                 continue;
             }
             if (e != XmlScanner.START) {
@@ -1887,6 +2013,10 @@ final class DocxReader {
             }
             depth++;
             String n = x.name;
+            if (shape.start(x, depth)) {
+                depth--;
+                continue;
+            }
             look.start(x);
             if ("anchor".equals(n) && wrap == null) {
                 wrap = Picture.IN_FRONT;
@@ -1928,7 +2058,10 @@ final class DocxReader {
                 embed = x.attr("embed");
             }
         }
-        Picture pic = picture(embed, w, h, alt);
+        Picture pic = shape.found && w > 0 && h > 0
+                ? Picture.shape(ids.next('i'), shape.shape(), w, h).withWrap(Picture.INLINE,
+                        Picture.LEFT, 0, 0)
+                : picture(embed, w, h, alt);
         if (pic != null && wrap != null) {
             if (Picture.IN_FRONT.equals(wrap) && behind) {
                 wrap = Picture.BEHIND;

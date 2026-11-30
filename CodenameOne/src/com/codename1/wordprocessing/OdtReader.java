@@ -93,6 +93,14 @@ final class OdtReader {
         String horizontal;
         float distance = -1;
         PictureFormat pictureFormat;
+        int shapeFill = -2;
+        int shapeLine = -2;
+        float shapeLineWidth = 0.75f;
+        String shapeAnchor;
+        boolean shapeShadow;
+        int shapeTextColor = -2;
+        float shapeTextSize = 12;
+        boolean shapeBold;
         String clip;
         int columns;
         float columnGap = 36;
@@ -304,6 +312,9 @@ final class OdtReader {
                     }
                     String c = x.name;
                     if ("text-properties".equals(c)) {
+                        s.shapeTextColor = DrawingShape.parseHex(x.attr("color"), -2);
+                        s.shapeTextSize = length(x.attr("font-size"), 12);
+                        s.shapeBold = "bold".equals(x.attr("font-weight"));
                         textProps(x, s.run);
                     } else if ("paragraph-properties".equals(c)) {
                         paraProps(x, s.para);
@@ -324,6 +335,15 @@ final class OdtReader {
                                 length(x.attr("margin-right"), 0));
                         s.pictureFormat = PictureFormatXml.odtRead(x);
                         s.clip = x.attr("clip");
+                        String fill = x.attr("fill");
+                        s.shapeFill = "none".equals(fill) ? -1 : "solid".equals(fill)
+                                ? DrawingShape.parseHex(x.attr("fill-color"), -2) : -2;
+                        String stroke = x.attr("stroke");
+                        s.shapeLine = "none".equals(stroke) ? -1
+                                : DrawingShape.parseHex(x.attr("stroke-color"), -2);
+                        s.shapeLineWidth = length(x.attr("stroke-width"), 0.75f);
+                        s.shapeAnchor = x.attr("textarea-vertical-align");
+                        s.shapeShadow = "visible".equals(x.attr("shadow"));
                     } else if ("section-properties".equals(c)) {
                         s.columns = columnsOf(x, s);
                         continue;
@@ -1052,8 +1072,8 @@ final class OdtReader {
                 x.skipElement();
             } else if ("note".equals(n)) {
                 note(x, p, props);
-            } else if ("frame".equals(n)) {
-                Picture pic = frame(x);
+            } else if ("frame".equals(n) || "custom-shape".equals(n)) {
+                Picture pic = frame(x, "custom-shape".equals(n));
                 if (pic != null) {
                     p.text.append(pic, style(props, p.link, p.revision));
                     p.space = false;
@@ -1273,7 +1293,33 @@ final class OdtReader {
         }
     }
 
-    private Picture frame(XmlScanner x) throws IOException {
+    private Picture shapeOf(StringBuilder text, String geometry, boolean custom, Style gs,
+            float w, float h, float y, String anchorType) {
+        if (Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 || w > 20000 || h > 20000) {
+            return null;
+        }
+        DrawingShape base = custom ? DrawingShape.of(geometry) : DrawingShape.textBox("");
+        DrawingShape s = base.withText(text == null ? "" : text.toString());
+        if (gs != null) {
+            s = new DrawingShape(geometry, gs.shapeFill == -2 ? base.fill : gs.shapeFill,
+                    gs.shapeLine == -2 ? base.line : gs.shapeLine, gs.shapeLineWidth, s.text,
+                    gs.shapeTextColor == -2 ? base.textColor : gs.shapeTextColor, -1,
+                    gs.shapeTextSize, gs.shapeBold, gs.shapeAnchor == null ? base.anchor
+                    : gs.shapeAnchor, gs.shapeShadow, !custom);
+        }
+        Picture pic = Picture.shape(ids.next('i'), s, w, h);
+        boolean floats = "paragraph".equals(anchorType) || "char".equals(anchorType);
+        if (floats && gs != null && gs.wrap != null) {
+            return pic.withWrap(gs.wrap, gs.horizontal, y, gs.distance < 0 ? 9 : gs.distance);
+        }
+        return floats ? pic.withWrap(Picture.IN_FRONT, Picture.LEFT, y, 9)
+                : pic.withWrap(Picture.INLINE, Picture.LEFT, 0, 0);
+    }
+
+    private Picture frame(XmlScanner x, boolean custom) throws IOException {
+        StringBuilder text = null;
+        int paragraphs = 0;
+        String geometry = "rect";
         float w = length(x.attr("width"), 0);
         float h = length(x.attr("height"), 0);
         String alt = x.attr("name");
@@ -1298,6 +1344,22 @@ final class OdtReader {
             if ("image".equals(x.name) && href == null) {
                 href = x.attr("href");
                 depth++;
+            } else if ("text-box".equals(x.name)) {
+                text = new StringBuilder();
+                depth++;
+            } else if ("p".equals(x.name) && (custom || text != null)) {
+                if (text == null) {
+                    text = new StringBuilder();
+                }
+                if (paragraphs > 0) {
+                    text.append('\n');
+                }
+                paragraphs++;
+                text.append(x.elementText());
+            } else if ("enhanced-geometry".equals(x.name)) {
+                String t = x.attr("type");
+                geometry = t == null ? "rect" : OdtWriter.odfType(t, false);
+                depth++;
             } else if ("desc".equals(x.name) || "title".equals(x.name)) {
                 String t = x.elementText().trim();
                 if (t.length() > 0 && desc == null) {
@@ -1306,6 +1368,9 @@ final class OdtReader {
             } else {
                 depth++;
             }
+        }
+        if (href == null && (custom || text != null)) {
+            return shapeOf(text, geometry, custom, gs, w, h, y, anchor);
         }
         if (href == null) {
             return null;

@@ -22,10 +22,13 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ShapeGeometry;
 import com.codename1.ui.EncodedImage;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.ui.Stroke;
+import com.codename1.ui.geom.GeneralPath;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -364,6 +367,10 @@ public class LayoutPainter {
     ///
     /// - `h`: its height
     public void paintPicture(Graphics g, Picture p, int x, int y, int w, int h) {
+        if (p.shape != null) {
+            paintShape(g, p, x, y, w, h);
+            return;
+        }
         Image img = image(p);
         PictureFormat f = p.format;
         if (img != null && !f.isNone()) {
@@ -373,6 +380,92 @@ public class LayoutPainter {
         } else {
             g.setColor(FRAME);
             g.drawRect(x, y, w - 1, h - 1);
+        }
+    }
+
+    private void paintShape(Graphics g, Picture p, int x, int y, int w, int h) {
+        DrawingShape s = p.shape;
+        float scale = h / p.height;
+        boolean aa = g.isAntiAliased();
+        int alpha = g.getAlpha();
+        g.setAntiAliased(true);
+        boolean filled = s.fill >= 0 && !s.isLine();
+        if (g.isShapeSupported()) {
+            GeneralPath path = ShapeGeometry.path(s.geometry, w, h);
+            if (s.shadow && !s.isLine()) {
+                int off = Math.max(1, Math.round(3 * scale));
+                g.translate(x + off, y + off);
+                g.setColor(0x7f7f7f);
+                g.setAlpha(alpha * 110 / 255);
+                g.fillShape(path);
+                g.setAlpha(alpha);
+                g.translate(-x - off, -y - off);
+            }
+            g.translate(x, y);
+            if (filled) {
+                g.setColor(s.fill);
+                g.fillShape(path);
+            }
+            if (s.line >= 0 && s.lineWidth > 0) {
+                g.setColor(s.line);
+                g.drawShape(path, new Stroke(Math.max(1, s.lineWidth * scale), Stroke.CAP_BUTT,
+                        Stroke.JOIN_MITER, 4));
+            }
+            g.translate(-x, -y);
+        } else {
+            if (filled) {
+                g.setColor(s.fill);
+                g.fillRect(x, y, w, h);
+            }
+            if (s.line >= 0) {
+                g.setColor(s.line);
+                g.drawRect(x, y, w - 1, h - 1);
+            }
+        }
+        if (s.text.length() > 0) {
+            paintShapeText(g, s, x, y, w, h, scale);
+        }
+        g.setAntiAliased(aa);
+    }
+
+    private static final class FontWidths implements DrawingShape.Widths {
+        private final Font font;
+
+        FontWidths(Font font) {
+            this.font = font;
+        }
+
+        @Override
+        public float width(String t) {
+            return font.stringWidth(t);
+        }
+    }
+
+    private void paintShapeText(Graphics g, DrawingShape s, int x, int y, int w, int h,
+            float scale) {
+        TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor)
+                .withBold(s.bold);
+        Font f = font(st, Math.max(4, Math.round(s.textSize * scale)));
+        int inset = Math.round(7.2f * scale);
+        List<String> lines = DrawingShape.lines(s.text, w - 2 * inset, new FontWidths(f));
+        int lh = f.getHeight();
+        int total = lh * lines.size();
+        int pad = Math.round(3.6f * scale);
+        int ty = DrawingShape.TOP.equals(s.anchor) ? y + pad
+                : DrawingShape.BOTTOM.equals(s.anchor) ? y + h - total - pad : y + (h - total) / 2;
+        g.setFont(f);
+        for (String line : lines) {
+            int tx = s.textBox ? x + inset : x + (w - f.stringWidth(line)) / 2;
+            if (s.textOutline >= 0) {
+                g.setColor(s.textOutline);
+                g.drawString(line, tx - 1, ty);
+                g.drawString(line, tx + 1, ty);
+                g.drawString(line, tx, ty - 1);
+                g.drawString(line, tx, ty + 1);
+            }
+            g.setColor(s.textColor);
+            g.drawString(line, tx, ty);
+            ty += lh;
         }
     }
 

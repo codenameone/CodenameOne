@@ -150,6 +150,10 @@ final class DocPictures {
 
     /// A copy of `p` with a new size and description, keeping its image and wrapping.
     static Picture rebuilt(Picture p, float w, float h, String description) {
+        if (p.shape != null) {
+            // a drawing has no image to rebuild from: it keeps its drawing and only resizes
+            return p.withSize(w, h);
+        }
         Picture q = p.isLinked() ? Picture.linked(p.id, p.source, w, h, description)
                 : new Picture(p.id, p.data(), p.mimeType, w, h, description);
         return q.withWrap(p.wrap, p.align, p.offsetY, p.distance).withFormat(p.format);

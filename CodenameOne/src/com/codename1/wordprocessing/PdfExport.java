@@ -26,6 +26,9 @@ import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfDocument;
 import com.codename1.pdf.PdfImage;
 import com.codename1.pdf.PdfPage;
+import com.codename1.presentation.ShapeGeometry;
+import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -164,7 +167,11 @@ public final class PdfExport {
                 text(page, c, it, fonts);
                 break;
             case LayoutItem.PICTURE:
-                image(c, it, it.picture, images);
+                if (it.picture.shape != null) {
+                    shape(c, it, it.picture.shape, fonts);
+                } else {
+                    image(c, it, it.picture, images);
+                }
                 break;
             case LayoutItem.COMPONENT:
                 Picture snap = it.component.toPicture("snapshot");
@@ -222,6 +229,78 @@ public final class PdfExport {
         }
         if (st.link != null && st.link.length() > 0 && !st.link.startsWith("#") && w > 0) {
             page.addLink(it.x, it.y, w, it.height, st.link);
+        }
+    }
+
+    private static void shape(PdfCanvas c, LayoutItem it, DrawingShape s, final PdfMeasurer fonts) {
+        GeneralPath path = ShapeGeometry.path(s.geometry, it.width, it.height);
+        boolean filled = s.fill >= 0 && !s.isLine();
+        boolean stroked = s.line >= 0 && s.lineWidth > 0;
+        if (s.shadow && !s.isLine()) {
+            c.save().translate(it.x + 3, it.y + 3).setFillColor(0x7f7f7f).setFillAlpha(0.45f);
+            walk(c, path);
+            c.fill().restore();
+        }
+        if (filled || stroked) {
+            c.save().translate(it.x, it.y);
+            walk(c, path);
+            if (stroked) {
+                c.setStrokeColor(s.line).setLineWidth(s.lineWidth);
+            }
+            if (filled) {
+                c.setFillColor(s.fill);
+            }
+            if (filled && stroked) {
+                c.fillAndStroke();
+            } else if (filled) {
+                c.fill();
+            } else {
+                c.stroke();
+            }
+            c.restore();
+        }
+        if (s.text.length() == 0) {
+            return;
+        }
+        final TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor)
+                .withBold(s.bold);
+        List<String> lines = DrawingShape.lines(s.text, it.width - 14.4f, new DrawingShape.Widths() {
+            @Override
+            public float width(String t) {
+                return fonts.width(t, st);
+            }
+        });
+        float lh = s.textSize * 1.2f;
+        float total = lh * lines.size();
+        float ty = DrawingShape.TOP.equals(s.anchor) ? it.y + 3.6f
+                : DrawingShape.BOTTOM.equals(s.anchor) ? it.y + it.height - total - 3.6f
+                : it.y + (it.height - total) / 2;
+        float ascent = fonts.ascent(st);
+        c.setFillColor(s.textColor).setFont(fonts.font(st), s.textSize);
+        for (String line : lines) {
+            float tx = s.textBox ? it.x + 7.2f : it.x + (it.width - fonts.width(line, st)) / 2;
+            c.drawText(line, tx, ty + ascent);
+            ty += lh;
+        }
+    }
+
+    private static void walk(PdfCanvas c, GeneralPath path) {
+        PathIterator pi = path.getPathIterator();
+        float[] p = new float[6];
+        while (!pi.isDone()) {
+            int kind = pi.currentSegment(p);
+            if (kind == PathIterator.SEG_MOVETO) {
+                c.moveTo(p[0], p[1]);
+            } else if (kind == PathIterator.SEG_LINETO) {
+                c.lineTo(p[0], p[1]);
+            } else if (kind == PathIterator.SEG_QUADTO) {
+                c.quadTo(p[0], p[1], p[2], p[3]);
+            } else if (kind == PathIterator.SEG_CUBICTO) {
+                c.curveTo(p[0], p[1], p[2], p[3], p[4], p[5]);
+            } else {
+                c.closePath();
+            }
+            pi.next();
         }
     }
 
