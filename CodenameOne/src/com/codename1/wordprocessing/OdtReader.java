@@ -52,7 +52,7 @@ final class OdtReader {
     /// bytes into a row or column of copies, so the totals are what bound memory.
     private static final int MAX_CELLS = 200000;
     private int cells;
-    private final Map<String, Style> styles = new HashMap<String, Style>();
+    private final Map<String, Style> styles = new java.util.LinkedHashMap<String, Style>();
     private final Map<String, String[]> listStyles = new HashMap<String, String[]>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
@@ -149,6 +149,17 @@ final class OdtReader {
             page = layouts.get(layout);
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
+        List<StyleDef> defs = new ArrayList<StyleDef>();
+        for (Style st : styles.values()) {
+            StyleDef def = st.display != null && "Standard".equals(st.parent)
+                    ? DocxReader.styleDef(st.display, st.run) : null;
+            if (def != null) {
+                defs.add(def);
+            }
+        }
+        if (!defs.isEmpty()) {
+            d = d.withStyles(defs);
+        }
         if (!sources.isEmpty()) {
             d = d.withSources(sources);
         }

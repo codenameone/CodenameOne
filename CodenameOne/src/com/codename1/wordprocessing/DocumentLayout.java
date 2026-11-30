@@ -485,12 +485,16 @@ public final class DocumentLayout {
         return out.bold ? out : out.withBold(true);
     }
 
+    private static TextStyle defined(StyleDef def, TextStyle s) {
+        return def == null ? s : def.apply(s);
+    }
+
     private List<Piece> pieces(RichText text, float avail, float scale, int heading,
-            List<Anchored> floats) {
+            StyleDef def, List<Anchored> floats) {
         List<Piece> out = new ArrayList<Piece>();
         for (int r = 0, at = 0; r < text.runCount(); r++) {
             String s = text.runText(r);
-            TextStyle st = scaled(styled(heading, text.runStyle(r)), scale);
+            TextStyle st = scaled(defined(def, styled(heading, text.runStyle(r))), scale);
             Inline obj = text.runObject(r);
             if (obj instanceof Picture && ((Picture) obj).isFloating()) {
                 floats.add(new Anchored((Picture) obj, at));
@@ -620,11 +624,12 @@ public final class DocumentLayout {
             right = Math.max(0, width - 10 - left);
         }
         List<Anchored> floats = new ArrayList<Anchored>();
+        StyleDef def = doc == null ? null : doc.styleDef(p.style);
         List<Piece> pieces = pieces(p.text, Math.max(10, width - left - right), scale,
-                p.headingLevel(), floats);
+                p.headingLevel(), def, floats);
         List<Slice> out = new ArrayList<Slice>();
-        TextStyle base = scaled(styled(p.headingLevel(), p.text.runCount() > 0
-                ? p.text.runStyle(0) : TextStyle.DEFAULT), scale);
+        TextStyle base = scaled(defined(def, styled(p.headingLevel(), p.text.runCount() > 0
+                ? p.text.runStyle(0) : TextStyle.DEFAULT)), scale);
         float paraTop = flow.y;
         // spacing never exceeds a page: Word caps it there too, and more would only add pages
         // of nothing

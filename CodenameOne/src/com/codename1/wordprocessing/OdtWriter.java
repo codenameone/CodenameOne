@@ -305,12 +305,44 @@ final class OdtWriter {
                 .append("<style:style style:name=\"Preformatted_20_Text\" style:display-name=")
                 .append("\"Preformatted Text\" style:family=\"paragraph\" ")
                 .append("style:parent-style-name=\"Standard\"/>");
+        for (StyleDef d : doc.styles) {
+            parentName(d.name);
+        }
         for (Map.Entry<String, String> e : namedStyles.entrySet()) {
             b.append("<style:style style:name=\"");
             DocxWriter.esc(b, e.getValue());
             b.append("\" style:display-name=\"");
             DocxWriter.esc(b, e.getKey());
-            b.append("\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/>");
+            b.append("\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"");
+            StyleDef d = doc.styleDef(e.getKey());
+            if (d == null) {
+                b.append("/>");
+                continue;
+            }
+            b.append("><style:text-properties");
+            if (d.font != null) {
+                b.append(" fo:font-family=\"");
+                DocxWriter.esc(b, d.font.indexOf(' ') >= 0 ? "'" + d.font + "'" : d.font);
+                b.append('"');
+            }
+            if (d.size > 0) {
+                b.append(" fo:font-size=\"").append(d.size).append("pt\"");
+            }
+            if (d.color != StyleDef.NO_COLOR) {
+                String h = Integer.toHexString(d.color | 0x1000000);
+                b.append(" fo:color=\"#").append(h.substring(1)).append('"');
+            }
+            if (d.bold) {
+                b.append(" fo:font-weight=\"bold\"");
+            }
+            if (d.italic) {
+                b.append(" fo:font-style=\"italic\"");
+            }
+            if (d.underline) {
+                b.append(" style:text-underline-style=\"solid\"")
+                        .append(" style:text-underline-width=\"auto\"");
+            }
+            b.append("/></style:style>");
         }
         b.append("</office:styles><office:automatic-styles>");
         // the header's paragraphs name automatic styles, and styles.xml cannot see those of

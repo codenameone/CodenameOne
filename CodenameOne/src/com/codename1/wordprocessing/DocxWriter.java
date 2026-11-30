@@ -363,12 +363,37 @@ final class DocxWriter {
                 .append("<w:style w:type=\"character\" w:styleId=\"FootnoteReference\"><w:name ")
                 .append("w:val=\"footnote reference\"/><w:rPr><w:vertAlign w:val=\"superscript\"/>")
                 .append("</w:rPr></w:style>");
-        for (String name : styleNames) {
+        Set<String> names = new LinkedHashSet<String>(styleNames);
+        for (StyleDef d : doc.styles) {
+            names.add(d.name);
+        }
+        for (String name : names) {
             b.append("<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"");
             esc(b, styleId(name));
             b.append("\"><w:name w:val=\"");
             esc(b, name);
-            b.append("\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/></w:style>");
+            b.append("\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>");
+            StyleDef d = doc.styleDef(name);
+            if (d != null) {
+                b.append("<w:rPr>");
+                if (d.font != null) {
+                    b.append("<w:rFonts w:ascii=\"");
+                    esc(b, d.font);
+                    b.append("\" w:hAnsi=\"");
+                    esc(b, d.font);
+                    b.append("\"/>");
+                }
+                b.append(d.bold ? "<w:b/>" : "").append(d.italic ? "<w:i/>" : "")
+                        .append(d.underline ? "<w:u w:val=\"single\"/>" : "");
+                if (d.color != StyleDef.NO_COLOR) {
+                    b.append("<w:color w:val=\"").append(hex6(d.color)).append("\"/>");
+                }
+                if (d.size > 0) {
+                    b.append("<w:sz w:val=\"").append(Math.round(d.size * 2)).append("\"/>");
+                }
+                b.append("</w:rPr>");
+            }
+            b.append("</w:style>");
         }
         return b.append("</w:styles>").toString();
     }

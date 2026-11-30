@@ -71,6 +71,15 @@ final class NativeFormat {
                     .attr("title", src.title).attr("year", src.year).attr("publisher", src.publisher)
                     .attr("url", src.url).raw("/>");
         }
+        for (StyleDef st : d.styles) {
+            x.raw("<styleDef").attr("name", st.name);
+            if (st.font != null) {
+                x.attr("font", st.font);
+            }
+            x.attr("size", String.valueOf(st.size)).attr("color", String.valueOf(st.color))
+                    .attr("bold", String.valueOf(st.bold)).attr("italic", String.valueOf(st.italic))
+                    .attr("underline", String.valueOf(st.underline)).raw("/>");
+        }
         x.raw("</document>");
         x.flush();
         zip.closeEntry();
@@ -330,6 +339,7 @@ final class NativeFormat {
         boolean track = x.boolAttr("trackChanges");
         String protection = x.attr("protection");
         List<Source> sources = new ArrayList<Source>();
+        List<StyleDef> defs = new ArrayList<StyleDef>();
         List<Comment> comments = new ArrayList<Comment>();
         long next = (long) x.doubleAttr("next", 1);
         PageSpec page = null;
@@ -366,6 +376,14 @@ final class NativeFormat {
                             x.attr("year"), x.attr("publisher"), x.attr("url")));
                 }
                 x.skipElement();
+            } else if ("styleDef".equals(x.name)) {
+                String name = x.attr("name");
+                if (name != null && name.length() > 0) {
+                    defs.add(new StyleDef(name, x.attr("font"), (float) x.doubleAttr("size", 0),
+                            (int) x.doubleAttr("color", -1), x.boolAttr("bold"),
+                            x.boolAttr("italic"), x.boolAttr("underline")));
+                }
+                x.skipElement();
             } else if ("comment".equals(x.name)) {
                 Comment c = readComment(x);
                 if (c != null) {
@@ -378,6 +396,9 @@ final class NativeFormat {
         Document d = new Document(blocks, page, title, next, comments, track);
         if (!sources.isEmpty()) {
             d = d.withSources(sources);
+        }
+        if (!defs.isEmpty()) {
+            d = d.withStyles(defs);
         }
         if (protection != null && protection.length() > 0) {
             d = d.withProtection(protection);

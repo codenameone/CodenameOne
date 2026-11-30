@@ -214,6 +214,9 @@ public final class Document {
     /// Word writes it as `w:documentProtection`; an editor honours it.
     public final String protection;
 
+    /// The named style definitions paragraphs refer to by name.
+    public final List<StyleDef> styles;
+
     /// A document with one empty paragraph, on A4.
     public Document() {
         this(single(new Paragraph("p1", RichText.EMPTY)), PageSpec.A4, "Untitled", 2);
@@ -253,12 +256,13 @@ public final class Document {
     /// - `trackChanges`: whether edits are recorded as revisions
     public Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges) {
-        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null);
+        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null);
     }
 
     private Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges, List<Block> header, List<Block> footer,
-            List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection) {
+            List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection,
+            List<StyleDef> styles) {
         List<Block> b = new ArrayList<Block>(blocks == null ? Collections.<Block>emptyList()
                 : blocks);
         long next = Math.max(1, nextId);
@@ -301,6 +305,15 @@ public final class Document {
         }
         this.sources = Collections.unmodifiableList(src);
         this.protection = protection == null ? NO_PROTECTION : protection;
+        List<StyleDef> st = new ArrayList<StyleDef>();
+        if (styles != null) {
+            for (StyleDef x : styles) {
+                if (x != null && !StyleDef.isBuiltIn(x.name)) {
+                    st.add(x);
+                }
+            }
+        }
+        this.styles = Collections.unmodifiableList(st);
     }
 
     private static List<Block> furniture(List<Block> value, boolean nullable) {
@@ -336,7 +349,7 @@ public final class Document {
     public Document withHeaders(List<Block> pageHeader, List<Block> pageFooter,
             List<Block> firstPageHeader, List<Block> firstPageFooter) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
-                pageFooter, firstPageHeader, firstPageFooter, sources, protection);
+                pageFooter, firstPageHeader, firstPageFooter, sources, protection, styles);
     }
 
     private static List<Block> single(Block b) {
@@ -429,7 +442,7 @@ public final class Document {
     ///
     /// the copy
     public Document withBlocks(List<Block> value) {
-        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with one block replaced.
@@ -491,7 +504,7 @@ public final class Document {
     ///
     /// the copy
     public Document withPage(PageSpec value) {
-        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with a different title.
@@ -504,7 +517,7 @@ public final class Document {
     ///
     /// the copy
     public Document withTitle(String value) {
-        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with a different next id.
@@ -517,7 +530,7 @@ public final class Document {
     ///
     /// the copy
     public Document withNextId(long value) {
-        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with different review comments.
@@ -530,7 +543,7 @@ public final class Document {
     ///
     /// the new document
     public Document withComments(List<Comment> value) {
-        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with change tracking turned on or off.
@@ -543,7 +556,7 @@ public final class Document {
     ///
     /// the new document
     public Document withTrackChanges(boolean value) {
-        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection);
+        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles);
     }
 
     /// A copy with different bibliography sources.
@@ -557,7 +570,7 @@ public final class Document {
     /// the new document
     public Document withSources(List<Source> value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, value, protection);
+                firstHeader, firstFooter, value, protection, styles);
     }
 
     /// A copy with a different editing restriction.
@@ -571,7 +584,39 @@ public final class Document {
     /// the new document
     public Document withProtection(String value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, value);
+                firstHeader, firstFooter, sources, value, styles);
+    }
+
+    /// A copy with different named style definitions.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the definitions, or null for none; copied
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withStyles(List<StyleDef> value) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, value);
+    }
+
+    /// The style definition with a name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the style name
+    ///
+    /// #### Returns
+    ///
+    /// the definition, or null when the document defines none
+    public StyleDef styleDef(String name) {
+        for (StyleDef x : styles) {
+            if (x.name.equals(name)) {
+                return x;
+            }
+        }
+        return null;
     }
 
     /// The source with a tag.
@@ -850,7 +895,8 @@ public final class Document {
                 && comments.equals(d.comments) && trackChanges == d.trackChanges
                 && header.equals(d.header) && footer.equals(d.footer)
                 && same(firstHeader, d.firstHeader) && same(firstFooter, d.firstFooter)
-                && sources.equals(d.sources) && protection.equals(d.protection);
+                && sources.equals(d.sources) && protection.equals(d.protection)
+                && styles.equals(d.styles);
     }
 
     private static boolean same(List<Block> a, List<Block> b) {

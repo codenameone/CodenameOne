@@ -56,7 +56,7 @@ final class DocxReader {
     private final Ids ids = new Ids();
     private String main = "word/document.xml";
     private final Map<String, String[]> rels = new HashMap<String, String[]>();
-    private final Map<String, Style> styles = new HashMap<String, Style>();
+    private final Map<String, Style> styles = new java.util.LinkedHashMap<String, Style>();
     private final Props defaults = new Props();
     private String defaultParagraphStyle;
     private final Map<String, String[]> abstractFormats = new HashMap<String, String[]>();
@@ -210,6 +210,7 @@ final class DocxReader {
         String name;
         String basedOn;
         String type;
+        boolean custom;
         final Props run = new Props();
         final Para para = new Para();
     }
@@ -277,6 +278,17 @@ final class DocxReader {
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
         if (protection != null) {
             d = d.withProtection(protection);
+        }
+        List<StyleDef> defs = new ArrayList<StyleDef>();
+        for (Style s : styles.values()) {
+            StyleDef def = s.custom && "paragraph".equals(s.type) && s.name != null
+                    ? styleDef(s.name, s.run) : null;
+            if (def != null) {
+                defs.add(def);
+            }
+        }
+        if (!defs.isEmpty()) {
+            d = d.withStyles(defs);
         }
         List<Source> sources = readSources();
         if (!sources.isEmpty()) {
@@ -547,6 +559,7 @@ final class DocxReader {
                 Style s = new Style();
                 s.id = x.attr("styleId");
                 s.type = x.attr("type");
+                s.custom = onOffAttr(x.attr("customStyle"));
                 boolean isDefault = onOffAttr(x.attr("default"));
                 for (int f = x.next(); f != XmlScanner.END && f != XmlScanner.EOF; f = x.next()) {
                     if (f != XmlScanner.START) {
@@ -576,6 +589,19 @@ final class DocxReader {
                 x.skipElement();
             }
         }
+    }
+
+    /// The definition a custom style's own run formatting makes, or null when it sets none.
+    static StyleDef styleDef(String name, Props p) {
+        boolean bold = Boolean.TRUE.equals(p.bold);
+        boolean italic = Boolean.TRUE.equals(p.italic);
+        boolean underline = Boolean.TRUE.equals(p.underline);
+        if (p.font == null && p.size == null && p.color == null && !bold && !italic
+                && !underline || StyleDef.isBuiltIn(name)) {
+            return null;
+        }
+        return new StyleDef(name, p.font, p.size == null ? 0 : p.size.floatValue(),
+                p.color == null ? StyleDef.NO_COLOR : p.color.intValue(), bold, italic, underline);
     }
 
     /// The run formatting a style gives, with everything it is based on.

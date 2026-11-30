@@ -109,13 +109,13 @@ para.normal	yes
 para.heading1	yes
 para.heading2	yes
 para.heading3	yes
-styles.create	todo
-styles.modify	todo
-styles.updateToMatch	todo
+styles.create	yes
+styles.modify	yes
+styles.updateToMatch	yes
 styles.delete	yes
 styles.pane	yes
 styles.inspector	yes
-styles.manage	todo
+styles.manage	yes
 styles.apply	yes
 format.charStyle	todo
 edit.find	yes
