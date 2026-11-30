@@ -330,9 +330,11 @@ the generated class carries none of them:
 * `init(Object)` sets the network thread count, installs the theme, turns on the
   global `Toolbar`, binds crash protection through `Log.bindCrashProtection` and
   registers a network error listener, in that order.
-* `start()` calls `runApp()` on a cold start. On a warm start it re-shows the
-  `Form` the user was looking at when the app was suspended, so returning to an app
-  lands the user back where they were.
+* `start()` calls `runApp()` on a cold start. On a warm start it calls
+  `onResume(Form)`, which by default re-shows the `Form` the user was looking at
+  when the app was suspended, so returning to an app lands the user back where they
+  were. Either way it then schedules `onReady(boolean)`, which runs after `start()`
+  has returned.
 * `stop()` remembers that `Form`, disposing a `Dialog` first so the app doesn't
   come back to a modal.
 * `destroy()` does nothing by default.
@@ -395,6 +397,47 @@ user would hate to lose.
 
 <3> The other half of that: `runApp` puts the saved draft back, so the pair
 survives the app being killed while suspended.
+
+[[LifecycleNoBlocking]]
+===== Never block inside a lifecycle callback
+
+`start()` is not only the app launching. On a phone the OS calls it whenever the
+app comes back to the foreground, and that includes the user tapping a
+notification, a provisioning flow handing control back, or another app returning
+from a share or a payment. A push can arrive while `start()` is still running. A
+modal `Dialog.show()`, an `invokeAndBlock()` or a
+`NetworkManager.addToQueueAndWait()` inside `start()` leaves the OS waiting while
+the push lands in the middle of your startup code, usually before the login form
+exists. The symptom is a crash that comes and goes, and which a delay seems to
+fix, sometimes.
+
+So the simulator refuses it. A blocking call inside `init`, `start`, `stop` or
+`destroy` (and so inside `runApp()` and `onResume(Form)`, which `start()` calls)
+throws a `BlockingDisallowedException` that names the callback and fails the run
+at the line that blocked.
+
+Startup work that waits belongs in `onReady(boolean)`. `Lifecycle` calls it as a
+task of its own once `start()` has returned, on the first launch (`true`) and on
+every resume (`false`). Blocking there is fine:
+
+[source,java]
+----
+@Override
+protected void onReady(boolean firstLaunch) {
+    if (!firstLaunch && sessionExpired()) {
+        // a modal dialog is allowed here, start() has already returned
+        Dialog.show("Session expired", "Please sign in again", "OK", null);
+        new LoginForm().show();
+    }
+}
+----
+
+Pushes wait for blocking calls too. A push that arrives while any blocking call is
+in progress on the EDT, in `onReady` or anywhere else, is held, and `push()` is
+called once the outermost blocking call returns. Pushes arrive in order, none is
+dropped, and none is held longer than 20 seconds, which keeps a background push
+inside the time iOS allows it. To get the old behaviour back, call
+`Push.setDeliveryDeferred(false)` from `init(Object)`.
 
 That's it. You should now have a general sense of the code. It's time to run on the device.
 

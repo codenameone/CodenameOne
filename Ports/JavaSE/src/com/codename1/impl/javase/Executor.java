@@ -369,13 +369,13 @@ public class Executor {
                                         // com.codename1.generated.svg.SVGRegistry reflectively
                                         // when it's on the classpath, so no per-Executor
                                         // install is needed here.
-                                        m.invoke(app, new Object[]{null});
+                                        invokeLifecycle(m, "init(Object)", new Object[]{null});
                                         Method start = c.getMethod("start", new Class[0]);
                                         if(start.getExceptionTypes() != null && start.getExceptionTypes().length > 0) {
                                             System.err.println("ERROR: the start method can't declare a throws clause");
                                             System.exit(1);
                                         }
-                                        start.invoke(app, new Object[0]);
+                                        invokeLifecycle(start, "start()", new Object[0]);
                                     } catch (NoSuchMethodException err) {
                                         System.out.println("Couldn't find a main or a startup in " + argv[0]);
                                     } catch (InvocationTargetException err) {
@@ -445,7 +445,7 @@ public class Executor {
                     System.err.println("ERROR: the stop method can't declare a throws clause");
                     System.exit(1);
                 }
-                stop.invoke(app, new Object[0]);
+                invokeLifecycle(stop, "stop()", new Object[0]);
             } catch (Exception ex) {
                 ex.printStackTrace();
             } 
@@ -493,11 +493,52 @@ public class Executor {
         }
     }
 
+    /// The simulator runs every lifecycle callback with blocking disabled, so a modal Dialog,
+    /// invokeAndBlock() or addToQueueAndWait() inside one fails here, at the line that does it,
+    /// instead of racing the platform on a device.
+    ///
+    /// On a phone the OS calls these methods itself and expects them to return: start() is also
+    /// how a notification tap or a provisioning intent brings the app forward, and a push can
+    /// arrive while start() is still blocked. Code that blocks there works in the simulator and
+    /// crashes intermittently on devices, which is the hardest kind of bug to diagnose -- so the
+    /// simulator refuses it outright rather than warning.
+    ///
+    /// Off the EDT invokeWithoutBlocking cannot guard anything (invokeAndBlock does not block
+    /// there), so the call simply runs.
+    static Object invokeLifecycle(final Method m, final String name, final Object[] args) throws Exception {
+        final Object[] result = new Object[1];
+        final Exception[] err = new Exception[1];
+        Display.getInstance().invokeWithoutBlocking(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    result[0] = m.invoke(app, args);
+                } catch (Exception ex) {
+                    err[0] = ex;
+                }
+            }
+        }, lifecycleBlockingMessage(name));
+        if (err[0] != null) {
+            throw err[0];
+        }
+        return result[0];
+    }
+
+    static String lifecycleBlockingMessage(String name) {
+        return "A blocking call was made inside " + name + ". Modal Dialog.show(), "
+                + "invokeAndBlock(), NetworkManager.addToQueueAndWait() and other blocking calls "
+                + "are not allowed in the lifecycle methods (init, start, stop, destroy): the OS "
+                + "calls them on every launch and resume, including when a notification or another "
+                + "app brings yours forward, and a push can arrive while they are blocked. Such code "
+                + "fails intermittently on devices. Move it to Lifecycle.onReady(boolean), which runs "
+                + "after start() returns, or schedule it with CN.callSerially().";
+    }
+
     public static void destroyApp(){
         if(c != null && app != null){
             try {
                 Method stop = c.getMethod("destroy", new Class[0]);
-                stop.invoke(app, new Object[0]);
+                invokeLifecycle(stop, "destroy()", new Object[0]);
             } catch (Exception ex) {
                 ex.printStackTrace();
             } 
@@ -515,7 +556,7 @@ public class Executor {
                             System.err.println("ERROR: the start method can't declare a throws clause");
                             System.exit(1);
                         }
-                        start.invoke(app, new Object[0]);
+                        invokeLifecycle(start, "start()", new Object[0]);
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     } 
@@ -564,7 +605,9 @@ public class Executor {
 
     public static void push(final String message, final int type){
         if(c != null && app != null){
-            Display.getInstance().callSerially(new Runnable() {
+            // Through PushDispatcher, as on the devices, so the simulator holds a push while a
+            // blocking call is in progress exactly as a phone does.
+            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
                 @Override
                 public void run() {
                     try {

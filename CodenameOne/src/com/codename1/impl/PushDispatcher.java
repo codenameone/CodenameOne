@@ -1,0 +1,208 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.impl;
+
+import com.codename1.ui.Display;
+
+import com.codename1.io.Log;
+
+import java.util.ArrayList;
+import java.util.Timer;
+
+/// Delivers incoming push messages to the application at a point where it is safe to act on them.
+///
+/// A push can arrive while the application is still inside a blocking call on the EDT: a modal
+/// `Dialog` shown from `start()`, an `invokeAndBlock()`, a `NetworkManager.addToQueueAndWait()`.
+/// The EDT keeps serving events inside such a call, so a push delivered there runs in the middle
+/// of the code that blocked -- typically before the login or main form exists. That is the
+/// "crashes before login, works with a delay sometimes" race.
+///
+/// The ports therefore hand every push to `#dispatch(java.lang.Runnable)` instead of calling the
+/// callback themselves. While no blocking call is in progress the push runs at once, exactly as
+/// before. While one is, the push is held and runs, in arrival order, as soon as the outermost
+/// blocking call returns. No push is held longer than 20 seconds, so a dialog left open while
+/// the application is in the background cannot make a push miss the completion deadline the OS
+/// imposes on it.
+///
+/// The deferral can be switched off with `com.codename1.push.Push#setDeliveryDeferred(boolean)`.
+///
+/// Everything here is touched on the EDT only: `#dispatch(java.lang.Runnable)` marshals a call
+/// from another thread onto it, and `Display` calls the blocking hooks from the EDT.
+///
+/// This is an implementation class used by the ports; applications use `Push`.
+public final class PushDispatcher {
+    private static final ArrayList<Runnable> HELD = new ArrayList<Runnable>();
+    private static int blockingDepth;
+    private static boolean deferred = true;
+    private static boolean drainScheduled;
+
+    /// The longest a push is held, in milliseconds. Below the time the OS allows a background
+    /// push before it must report completion (about 30 seconds on iOS), so that a dialog left
+    /// open when the user switched away cannot get the application killed or a wake lock leaked.
+    static final int MAX_HOLD_MS = 20000;
+
+    /// The limit in force; `#MAX_HOLD_MS` except in tests, which cannot wait 20 seconds.
+    static int holdLimitMs = MAX_HOLD_MS;
+
+    private static Timer holdLimit;
+
+    private PushDispatcher() {
+    }
+
+    /// Switches the deferral on (the default) or off. Off, a push is delivered as soon as it
+    /// reaches the EDT, even inside a blocking call. Pushes already held are still delivered.
+    ///
+    /// #### Parameters
+    ///
+    /// - `defer`: true to hold pushes while a blocking call is in progress
+    public static void setDeferred(boolean defer) {
+        deferred = defer;
+        if (!defer && !HELD.isEmpty() && Display.isInitialized()) {
+            scheduleDrain();
+        }
+    }
+
+    /// #### Returns
+    ///
+    /// true if pushes are held while a blocking call is in progress
+    public static boolean isDeferred() {
+        return deferred;
+    }
+
+    /// Runs `delivery` -- the port's whole delivery of one push, callback call included -- on the
+    /// EDT, now if that is safe and otherwise once the blocking call in progress returns.
+    ///
+    /// #### Parameters
+    ///
+    /// - `delivery`: the code that delivers the push to the application
+    public static void dispatch(final Runnable delivery) {
+        Display d = Display.getInstance();
+        if (!d.isEdt()) {
+            d.callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    dispatch(delivery);
+                }
+            });
+            return;
+        }
+        if (!deferred || (blockingDepth == 0 && HELD.isEmpty())) {
+            delivery.run();
+            return;
+        }
+        HELD.add(delivery);
+        if (holdLimit == null) {
+            holdLimit = d.setTimeout(holdLimitMs, new Runnable() {
+                @Override
+                public void run() {
+                    holdLimit = null;
+                    deliverHeldNow();
+                }
+            });
+        }
+        if (blockingDepth == 0) {
+            scheduleDrain();
+        }
+    }
+
+    /// Called by `Display` on the EDT when a blocking call starts.
+    public static void blockingStarted() {
+        blockingDepth++;
+    }
+
+    /// Called by `Display` on the EDT when a blocking call returns, normally or not.
+    public static void blockingEnded() {
+        if (blockingDepth > 0) {
+            blockingDepth--;
+        }
+        if (blockingDepth == 0 && !HELD.isEmpty()) {
+            scheduleDrain();
+        }
+    }
+
+    private static void scheduleDrain() {
+        if (drainScheduled) {
+            return;
+        }
+        drainScheduled = true;
+        // A fresh EDT task rather than delivering from blockingEnded(): the code that blocked
+        // gets to finish (show its form, store its state) before the push sees the app.
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                drainScheduled = false;
+                drain();
+            }
+        });
+    }
+
+    private static void drain() {
+        // Re-checked per push: a delivery that itself blocks (a push handler showing a modal
+        // Dialog) holds the ones behind it until it returns, as any other blocking call does.
+        while (!HELD.isEmpty() && (blockingDepth == 0 || !deferred)) {
+            Runnable next = HELD.remove(0);
+            boolean ok = false;
+            try {
+                next.run();
+                ok = true;
+            } finally {
+                if (!ok && !HELD.isEmpty()) {
+                    // The exception goes on to the EDT's handler as it always did; the pushes
+                    // behind the failed one are still delivered.
+                    scheduleDrain();
+                }
+            }
+        }
+        cancelHoldLimitIfEmpty();
+    }
+
+    /// The hold limit expired with a blocking call still in progress: deliver what is held
+    /// regardless, as releases without the deferral would have.
+    private static void deliverHeldNow() {
+        if (HELD.isEmpty()) {
+            return;
+        }
+        Log.p("PushDispatcher: a push waited " + holdLimitMs + "ms for a blocking call "
+                + "to return and is delivered inside it. Keep blocking calls out of start() and "
+                + "push(); see Lifecycle.onReady(boolean).", Log.WARNING);
+        while (!HELD.isEmpty()) {
+            Runnable next = HELD.remove(0);
+            boolean ok = false;
+            try {
+                next.run();
+                ok = true;
+            } finally {
+                if (!ok && !HELD.isEmpty()) {
+                    scheduleDrain();
+                }
+            }
+        }
+    }
+
+    private static void cancelHoldLimitIfEmpty() {
+        if (HELD.isEmpty() && holdLimit != null) {
+            holdLimit.cancel();
+            holdLimit = null;
+        }
+    }
+}

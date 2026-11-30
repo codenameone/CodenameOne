@@ -209,6 +209,35 @@ public class Push {
         throw new RuntimeException("The old push servers no longer work! Please migrate to the new Push servers!");
     }
 
+    /// Chooses whether an incoming push may interrupt a blocking call.
+    ///
+    /// By default (`true`) a push that arrives while the application is inside a blocking call on
+    /// the EDT -- a modal `Dialog` shown from `start()`, `invokeAndBlock()`,
+    /// `NetworkManager.addToQueueAndWait()` -- is held, and `PushCallback.push(String)` is called
+    /// as soon as the outermost blocking call returns. Pushes are delivered in arrival order and
+    /// none is dropped. A push is never held longer than 20 seconds -- below the time iOS allows a
+    /// background push -- after which it is delivered inside the blocking call after all. This keeps a push from running before the form it needs exists, which is
+    /// what happens when an application is launched by tapping a notification while `start()` is
+    /// still showing a dialog or waiting on the network.
+    ///
+    /// Pass `false` to deliver every push as soon as it reaches the EDT, even in the middle of a
+    /// blocking call, as releases before this setting did. Call it from `init(Object)` so it is in
+    /// force before the first push.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deferred`: true to hold pushes while a blocking call is in progress
+    public static void setDeliveryDeferred(boolean deferred) {
+        com.codename1.impl.PushDispatcher.setDeferred(deferred);
+    }
+
+    /// #### Returns
+    ///
+    /// true if pushes are held while a blocking call is in progress, see `#setDeliveryDeferred(boolean)`
+    public static boolean isDeliveryDeferred() {
+        return com.codename1.impl.PushDispatcher.isDeferred();
+    }
+
     /// Returns the push device key if the device was previously successfully registered for push
     /// otherwise returns null
     ///
