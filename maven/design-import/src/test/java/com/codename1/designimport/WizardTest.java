@@ -67,8 +67,14 @@ class WizardTest {
         if (dir == null) {
             return;
         }
+        File out = new File(dir);
+        // The gallery directory may not exist yet (the job builds the app after these
+        // tests); a throw here runs on the EDT and leaves callSeriallyAndWait waiting.
+        if (!out.isDirectory() && !out.mkdirs()) {
+            return;
+        }
         try {
-            OutputStream o = new FileOutputStream(new File(dir, name));
+            OutputStream o = new FileOutputStream(new File(out, name));
             try {
                 com.codename1.ui.util.ImageIO.getImageIO().save(img, o, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
             } finally {
