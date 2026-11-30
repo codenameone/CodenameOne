@@ -1,0 +1,683 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The whole platformer simulation: a `TileGrid`, its `MovingPlatform`s, the
+/// `Actor`s and `Entity`s in it, advanced one fixed tick (1/60 s) at a time.
+///
+/// The world is deterministic. Given the same level and the same `Input` bits per
+/// tick it reaches the same `hash()` on every device and on the server, which is
+/// what `Replay` relies on to verify a run. Rendering never feeds back into it: a
+/// view reads positions after each step, interpolates between them, and plays
+/// the tick's `getEvents()`.
+///
+/// It also keeps the level's bookkeeping, the part of Corgi Engine's level and
+/// game managers that affects play: score, coins, secrets, keys, lives, the
+/// respawn point and the switch channels.
+@com.codename1.impl.SharedWithBackend
+public class PlatformWorld {
+    /// The rate the world is designed for.
+    public static final int TICKS_PER_SECOND = 60;
+
+    private final TileGrid grid;
+    private final List<MovingPlatform> platforms = new ArrayList<MovingPlatform>();
+    private final List<Actor> characters = new ArrayList<Actor>();
+    private final List<Entity> entities = new ArrayList<Entity>();
+    private final List<Entity> pending = new ArrayList<Entity>();
+    private final List<WorldEvent> events = new ArrayList<WorldEvent>();
+    private final List<String> keys = new ArrayList<String>();
+    private final Rng rng;
+    private int tick;
+    private int spawnX;
+    private int spawnY;
+    private int goalX;
+    private int goalY;
+    private int goalW;
+    private int goalH;
+    private boolean complete;
+    private boolean gameOver;
+    private int deaths;
+    private int score;
+    private int coins;
+    private int secrets;
+    private int lives = -1;
+    private int channels;
+    private int stompBounce = Fx.ratio(7, 2);
+    private int tileSizeForAbilities;
+
+    /// Creates a world over a grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the level's collision map
+    /// - `seed`: the random seed
+    public PlatformWorld(TileGrid grid, long seed) {
+        this.grid = grid;
+        this.rng = new Rng(seed);
+        this.tileSizeForAbilities = grid.getTileSize();
+    }
+
+    /// Adds a moving platform.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the platform
+    public void addPlatform(MovingPlatform p) {
+        platforms.add(p);
+    }
+
+    /// Adds a character. The first one added is the player, which `step` drives
+    /// with its first input; characters with a brain ignore their input slot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    public void addCharacter(Actor c) {
+        characters.add(c);
+    }
+
+    /// Adds an entity. Added during a step, it takes part from the next tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the entity
+    public void addEntity(Entity e) {
+        pending.add(e);
+    }
+
+    private void flushPending() {
+        for (int i = 0; i < pending.size(); i++) {
+            Entity e = pending.get(i);
+            entities.add(e);
+            e.onAdded(this);
+        }
+        pending.clear();
+    }
+
+    /// Sets where the player starts and comes back after dying.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    public void setSpawn(int x, int y) {
+        spawnX = x;
+        spawnY = y;
+    }
+
+    /// Sets the goal: the level is complete when the player overlaps it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: left, fixed point
+    /// - `y`: top, fixed point
+    /// - `w`: width, fixed point
+    /// - `h`: height, fixed point
+    public void setGoal(int x, int y, int w, int h) {
+        goalX = x;
+        goalY = y;
+        goalW = w;
+        goalH = h;
+    }
+
+    /// Advances one tick with one input per character, in the order they were
+    /// added. Characters with no input entry get no buttons.
+    ///
+    /// #### Parameters
+    ///
+    /// - `inputs`: `Input` bits per character
+    public void step(int[] inputs) {
+        if (tick == 0) {
+            flushPending();
+        }
+        tick++;
+        events.clear();
+        if (gameOver) {
+            return;
+        }
+        for (int i = 0; i < platforms.size(); i++) {
+            platforms.get(i).step();
+        }
+        int n = entities.size();
+        for (int i = 0; i < n; i++) {
+            Entity e = entities.get(i);
+            if (e.isActive()) {
+                e.step(this);
+            }
+        }
+        for (int i = 0; i < characters.size(); i++) {
+            Actor c = characters.get(i);
+            if (!c.isAlive()) {
+                continue;
+            }
+            int bits;
+            if (c.getBrain() != null) {
+                bits = c.getBrain().think(c, this) & Input.ALL;
+            } else {
+                bits = inputs != null && i < inputs.length ? inputs[i] & Input.ALL : 0;
+            }
+            Body b = c.getBody();
+            boolean wasGrounded = b.isGrounded();
+            MovementState before = c.getState();
+            c.tick(this, bits);
+            if (wasGrounded && b.vy < 0) {
+                emit(WorldEvent.JUMP, b.x + b.w / 2, b.y + b.h, c.getId(), null);
+            } else if (!wasGrounded && b.isGrounded()) {
+                emit(WorldEvent.LAND, b.x + b.w / 2, b.y + b.h, c.getId(), null);
+            }
+            if (c.getState() == MovementState.DASHING && before != MovementState.DASHING) {
+                emit(WorldEvent.DASH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), null);
+            }
+            if (c.isAlive()) {
+                checkHazards(c);
+            }
+        }
+        interactCharacters();
+        for (int i = 0; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            if (!e.isActive()) {
+                continue;
+            }
+            int m = e.getTouchMargin();
+            for (int k = 0; k < characters.size() && e.isActive(); k++) {
+                Actor c = characters.get(k);
+                if (c.isAlive() && c.getBody().overlaps(e.x - m, e.y - m, e.w + 2 * m, e.h + 2 * m)) {
+                    e.onTouch(this, c);
+                }
+            }
+        }
+        for (int i = entities.size() - 1; i >= 0; i--) {
+            if (!entities.get(i).isActive()) {
+                entities.remove(i);
+            }
+        }
+        flushPending();
+        if (!complete && !characters.isEmpty() && goalW > 0) {
+            Actor p = characters.get(0);
+            if (p.isAlive() && p.getBody().overlaps(goalX, goalY, goalW, goalH)) {
+                complete = true;
+                emit(WorldEvent.COMPLETE, goalX + goalW / 2, goalY + goalH / 2, p.getId(), null);
+            }
+        }
+    }
+
+    /// Advances one tick for a single player.
+    ///
+    /// #### Parameters
+    ///
+    /// - `input`: the player's `Input` bits
+    public void step(int input) {
+        step(new int[] {input});
+    }
+
+    private void interactCharacters() {
+        for (int i = 0; i < characters.size(); i++) {
+            Actor a = characters.get(i);
+            if (!a.isAlive()) {
+                continue;
+            }
+            for (int k = 0; k < characters.size(); k++) {
+                Actor e = characters.get(k);
+                if (k == i || !e.isAlive() || !a.isAlive() || e.getTeam() == a.getTeam()) {
+                    continue;
+                }
+                Body ab = a.getBody();
+                Body eb = e.getBody();
+                if (!ab.overlaps(eb.x, eb.y, eb.w, eb.h)) {
+                    continue;
+                }
+                boolean fromAbove = ab.vy >= 0 && ab.getPreviousY() + ab.h <= eb.y + eb.h / 3;
+                if (e.isStompable() && fromAbove && a.getTeam() == 0) {
+                    ab.vy = -stompBounce;
+                    ab.y = eb.y - ab.h;
+                    JumpAbility j = a.getAbility(JumpAbility.class);
+                    if (j != null) {
+                        j.resetJumps(1);
+                    }
+                    emit(WorldEvent.STOMP, eb.x + eb.w / 2, eb.y, a.getId(), e.getId());
+                    damage(e, 1, ab.x + ab.w / 2);
+                } else if (e.getContactDamage() > 0) {
+                    damage(a, e.getContactDamage(), eb.x + eb.w / 2);
+                }
+            }
+        }
+    }
+
+    private void checkHazards(Actor c) {
+        Body b = c.getBody();
+        boolean fell = b.y > grid.getHeight() + grid.getTileSize() * 2;
+        if (fell) {
+            if (c.getHealth() != null) {
+                c.getHealth().hit(c.getHealth().getCurrent());
+            }
+            onDeath(c);
+            return;
+        }
+        if (grid.overlaps(b.x + Fx.of(1), b.y + Fx.of(1), b.w - Fx.of(2), b.h - Fx.of(1), Tile.HAZARD)) {
+            damage(c, 1, b.x + b.w / 2 - c.getFacing());
+        }
+    }
+
+    /// Hurts a character: removes hit points (respecting invulnerability), knocks it
+    /// away from `fromX`, and kills it at zero. A character without `Health` dies
+    /// at once.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    /// - `amount`: hit points
+    /// - `fromX`: where the hit came from, fixed point x
+    ///
+    /// #### Returns
+    ///
+    /// true if the hit landed
+    public boolean damage(Actor c, int amount, int fromX) {
+        if (!c.isAlive()) {
+            return false;
+        }
+        Health h = c.getHealth();
+        if (h == null) {
+            emit(WorldEvent.HURT, c.getBody().x + c.getBody().w / 2, c.getBody().y, c.getId(), null);
+            onDeath(c);
+            return true;
+        }
+        if (!h.hit(amount)) {
+            return false;
+        }
+        Body b = c.getBody();
+        emit(WorldEvent.HURT, b.x + b.w / 2, b.y, c.getId(), null);
+        if (h.getCurrent() <= 0) {
+            onDeath(c);
+            return true;
+        }
+        int away = b.x + b.w / 2 >= fromX ? 1 : -1;
+        b.vx = away * h.knockbackX;
+        b.vy = -h.knockbackY;
+        c.lockControl(h.stunTicks);
+        c.forceState(MovementState.HURT);
+        return true;
+    }
+
+    /// Called when a character runs out of health or falls out of the level. The
+    /// player loses a life and respawns at the last checkpoint, or the game is
+    /// over; any other character dies. Override to change the rules.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    protected void onDeath(Actor c) {
+        Body b = c.getBody();
+        emit(WorldEvent.DEATH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), c.getKind());
+        if (!characters.isEmpty() && c == characters.get(0)) {
+            deaths++;
+            if (lives > 0) {
+                lives--;
+            }
+            if (lives == 0) {
+                c.kill();
+                gameOver = true;
+                emit(WorldEvent.GAME_OVER, b.x, b.y, c.getId(), null);
+                return;
+            }
+            c.respawn(spawnX, spawnY);
+            if (c.getHealth() != null) {
+                c.getHealth().grantInvulnerability(60);
+            }
+        } else {
+            c.kill();
+        }
+    }
+
+    /// Records an event for the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: a `WorldEvent` constant
+    /// - `x`: where, fixed point
+    /// - `y`: where, fixed point
+    /// - `subject`: the id involved, may be null
+    /// - `detail`: extra detail, may be null
+    public void emit(int type, int x, int y, String subject, String detail) {
+        events.add(new WorldEvent(type, x, y, subject, detail));
+    }
+
+    /// The events of the last tick.
+    ///
+    /// #### Returns
+    ///
+    /// the live list, cleared at the start of each step
+    public List<WorldEvent> getEvents() {
+        return events;
+    }
+
+    /// Switches an ability on for a character, creating it if the character lacks
+    /// it, as a power-up does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the character
+    /// - `name`: a stock ability name (see `Abilities`)
+    public void enableAbility(Actor c, String name) {
+        Class<? extends Ability> type = Abilities.typeOf(name);
+        if (type == null) {
+            return;
+        }
+        Ability a = c.getAbility(type);
+        if (a == null) {
+            a = Abilities.create(name, tileSizeForAbilities);
+            c.addAbility(a);
+        }
+        a.setEnabled(true);
+    }
+
+    /// Whether a switch channel is on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: 0 to 31
+    ///
+    /// #### Returns
+    ///
+    /// true while on
+    public boolean isChannelOn(int channel) {
+        return (channels & (1 << (channel & 31))) != 0;
+    }
+
+    /// Turns a switch channel on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: 0 to 31
+    /// - `on`: the new state
+    public void setChannel(int channel, boolean on) {
+        int bit = 1 << (channel & 31);
+        channels = on ? channels | bit : channels & ~bit;
+    }
+
+    /// Adds to the score.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the points
+    public void addScore(int points) {
+        score += points;
+    }
+
+    /// Adds coins.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the coins
+    public void addCoins(int n) {
+        coins += n;
+    }
+
+    /// Counts a secret found.
+    public void addSecret() {
+        secrets++;
+    }
+
+    /// Adds a life, when lives are limited.
+    public void addLife() {
+        if (lives >= 0) {
+            lives++;
+        }
+    }
+
+    /// Adds a key to the inventory.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the key name
+    public void addKey(String name) {
+        keys.add(name == null ? "" : name);
+    }
+
+    /// Uses up a key.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the key name
+    ///
+    /// #### Returns
+    ///
+    /// true if the key was held
+    public boolean useKey(String name) {
+        return keys.remove(name == null ? "" : name);
+    }
+
+    /// The keys held.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List<String> getKeys() {
+        return keys;
+    }
+
+    /// Lives left; negative means unlimited.
+    ///
+    /// #### Returns
+    ///
+    /// the lives
+    public int getLives() {
+        return lives;
+    }
+
+    /// Sets the lives; negative means unlimited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lives`: the lives
+    public void setLives(int lives) {
+        this.lives = lives;
+    }
+
+    /// The upward speed of a stomp bounce.
+    ///
+    /// #### Parameters
+    ///
+    /// - `speed`: fixed point per tick
+    public void setStompBounce(int speed) {
+        this.stompBounce = speed;
+    }
+
+    /// The score.
+    ///
+    /// #### Returns
+    ///
+    /// the score
+    public int getScore() {
+        return score;
+    }
+
+    /// The coins collected.
+    ///
+    /// #### Returns
+    ///
+    /// the coins
+    public int getCoins() {
+        return coins;
+    }
+
+    /// The secrets found.
+    ///
+    /// #### Returns
+    ///
+    /// the secrets
+    public int getSecrets() {
+        return secrets;
+    }
+
+    /// The collision map.
+    ///
+    /// #### Returns
+    ///
+    /// the grid
+    public TileGrid getGrid() {
+        return grid;
+    }
+
+    /// The moving platforms.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List<MovingPlatform> getPlatforms() {
+        return platforms;
+    }
+
+    /// The characters, the player first.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List<Actor> getCharacters() {
+        return characters;
+    }
+
+    /// The active entities.
+    ///
+    /// #### Returns
+    ///
+    /// the live list
+    public List<Entity> getEntities() {
+        return entities;
+    }
+
+    /// The player, the first character added.
+    ///
+    /// #### Returns
+    ///
+    /// the player, or null in an empty world
+    public Actor getPlayer() {
+        return characters.isEmpty() ? null : characters.get(0);
+    }
+
+    /// The world's random generator. Only the simulation may draw from it.
+    ///
+    /// #### Returns
+    ///
+    /// the generator
+    public Rng getRng() {
+        return rng;
+    }
+
+    /// Ticks stepped so far.
+    ///
+    /// #### Returns
+    ///
+    /// the tick count
+    public int getTick() {
+        return tick;
+    }
+
+    /// Whether the player reached the goal.
+    ///
+    /// #### Returns
+    ///
+    /// true once complete
+    public boolean isComplete() {
+        return complete;
+    }
+
+    /// Whether the player ran out of lives.
+    ///
+    /// #### Returns
+    ///
+    /// true once the game is over
+    public boolean isGameOver() {
+        return gameOver;
+    }
+
+    /// How many times the player died.
+    ///
+    /// #### Returns
+    ///
+    /// the death count
+    public int getDeaths() {
+        return deaths;
+    }
+
+    /// Spawn x, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the spawn's left edge
+    public int getSpawnX() {
+        return spawnX;
+    }
+
+    /// Spawn y, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// the spawn's top edge
+    public int getSpawnY() {
+        return spawnY;
+    }
+
+    /// The goal rectangle as `{x, y, w, h}`, fixed point.
+    ///
+    /// #### Returns
+    ///
+    /// a new array
+    public int[] getGoal() {
+        return new int[] {goalX, goalY, goalW, goalH};
+    }
+
+    /// A 64-bit digest of the whole simulation state. Two worlds that stepped the
+    /// same level with the same inputs have the same hash; a replay compares it.
+    ///
+    /// #### Returns
+    ///
+    /// the hash
+    public long hash() {
+        long h = 0xcbf29ce484222325L;
+        h = Ability.mix(h, tick);
+        h = Ability.mix(h, rng.state());
+        h = Ability.mix(h, complete ? 1 : 0);
+        h = Ability.mix(h, deaths);
+        h = Ability.mix(h, score);
+        h = Ability.mix(h, coins);
+        h = Ability.mix(h, lives);
+        h = Ability.mix(h, channels);
+        h = Ability.mix(h, keys.size());
+        for (int i = 0; i < platforms.size(); i++) {
+            MovingPlatform p = platforms.get(i);
+            h = Ability.mix(h, p.getX());
+            h = Ability.mix(h, p.getY());
+        }
+        for (int i = 0; i < characters.size(); i++) {
+            h = characters.get(i).hash(h);
+        }
+        for (int i = 0; i < entities.size(); i++) {
+            h = entities.get(i).hashState(h);
+        }
+        return h;
+    }
+}

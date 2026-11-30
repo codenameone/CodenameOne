@@ -411,6 +411,7 @@
         "CodenameOne/src/com/codename1/db/sql/**",
         "CodenameOne/src/com/codename1/hardware/**",
         "CodenameOne/src/com/codename1/realtime/**",
+        "CodenameOne/src/com/codename1/gaming/platformer/*.java",
         "CodenameOne/src/com/codename1/qrcode/QrCode.java",
         "CodenameOne/src/com/codename1/impl/office/Snappy.java",
         "CodenameOne/src/com/codename1/impl/MdnsEngine.java",
