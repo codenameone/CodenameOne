@@ -668,6 +668,8 @@ final class OdsReader {
         text.setLength(0);
         int paragraphs = 0;
         boolean inParagraph = false;
+        String note = null;
+        String href = null;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END) {
                 if (end.equals(x.name)) {
@@ -681,7 +683,7 @@ final class OdsReader {
                     text.append(x.text);
                 }
             } else if ("annotation".equals(x.name)) {
-                x.skipElement();
+                note = annotation(x);
             } else if ("p".equals(x.name)) {
                 if (paragraphs > 0) {
                     text.append('\n');
@@ -699,6 +701,8 @@ final class OdsReader {
                     for (int i = 0; i < n && text.length() < XmlScanner.MAX_TEXT; i++) {
                         text.append(' ');
                     }
+                } else if ("a".equals(x.name) && href == null) {
+                    href = x.attr("xlink:href");
                 } else if ("tab".equals(x.name)) {
                     text.append('\t');
                 } else if ("line-break".equals(x.name)) {
@@ -776,6 +780,15 @@ final class OdsReader {
         if (array && ((long) row + matrixRows - 1 > Node.MAX_ROW || (long) col + matrixColumns - 1 > Node.MAX_COL)) {
             throw new IllegalArgumentException("an array formula runs past the edge of the sheet");
         }
+        if ((note != null || href != null) && repeat == 1 && col <= Node.MAX_COL) {
+            if (note != null) {
+                sheet.setCellComment(row, col, note);
+            }
+            if (href != null) {
+                sheet.setCellLink(row, col, href);
+            }
+            rowHasContent = true;
+        }
         if (value == null && formulaText == null) {
             CellStyle look = style == null ? null : cellLooks.get(style);
             if (look != null && !look.isDefault() && repeat == 1 && col <= Node.MAX_COL) {
@@ -821,6 +834,32 @@ final class OdsReader {
             }
         }
         col = advance(col, repeat);
+    }
+
+    // the text of a comment, its paragraphs on lines of their own; its author and date are left
+    private static String annotation(XmlScanner x) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        boolean in = false;
+        int depth = 1;
+        for (int e = x.next(); e != XmlScanner.EOF && depth > 0; e = x.next()) {
+            if (e == XmlScanner.START) {
+                depth++;
+                if ("p".equals(x.name)) {
+                    if (sb.length() > 0) {
+                        sb.append('\n');
+                    }
+                    in = true;
+                }
+            } else if (e == XmlScanner.END) {
+                depth--;
+                if ("p".equals(x.name)) {
+                    in = false;
+                }
+            } else if (e == XmlScanner.TEXT && in) {
+                sb.append(x.text);
+            }
+        }
+        return sb.length() == 0 ? null : sb.toString();
     }
 
     private static Object parseDouble(String s) {

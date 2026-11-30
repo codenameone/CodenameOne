@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.zip.ZipEntry;
 
 /// Writes a workbook as an Excel file.
@@ -148,6 +149,17 @@ final class XlsxWriter {
         for (int i = 1; i <= sheets; i++) {
             x.raw("<Override PartName=\"/xl/worksheets/sheet").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>");
         }
+        boolean anyNotes = false;
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (!notes(book.getSheet(i)).isEmpty()) {
+                anyNotes = true;
+                x.raw("<Override PartName=\"/xl/comments").raw(i + 1)
+                        .raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>");
+            }
+        }
+        if (anyNotes) {
+            x.raw("<Default Extension=\"vml\" ContentType=\"application/vnd.openxmlformats-officedocument.vmlDrawing\"/>");
+        }
         for (int i = 1; i <= drawings; i++) {
             x.raw("<Override PartName=\"/xl/drawings/drawing").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
         }
@@ -182,8 +194,12 @@ final class XlsxWriter {
 
         for (int i = 0; i < sheets; i++) {
             x = part(zip, "xl/worksheets/sheet" + (i + 1) + ".xml");
-            writeSheet(x, i < book.getSheetCount() ? book.getSheet(i) : null, drawingOf[i] > 0);
+            Sheet sh = i < book.getSheetCount() ? book.getSheet(i) : null;
+            writeSheet(x, sh, drawingOf[i] > 0);
             end(zip, x);
+            if (sh != null) {
+                writeAnnotations(zip, sh, i + 1, drawingOf[i]);
+            }
         }
 
         int chart = 0;
@@ -192,13 +208,8 @@ final class XlsxWriter {
                 continue;
             }
             Sheet sheet = book.getSheet(i);
-            java.util.List<SheetChart> charts = sheet.getCharts();
+            List<SheetChart> charts = sheet.getCharts();
             int d = drawingOf[i];
-            x = part(zip, "xl/worksheets/_rels/sheet" + (i + 1) + ".xml.rels");
-            x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">")
-                    .raw("<Relationship Id=\"rId1\" Type=\"").raw(REL).raw("/drawing\" Target=\"../drawings/drawing")
-                    .raw(d).raw(".xml\"/></Relationships>");
-            end(zip, x);
             x = part(zip, "xl/drawings/_rels/drawing" + d + ".xml.rels");
             x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">");
             for (int k = 0; k < charts.size(); k++) {
@@ -210,10 +221,10 @@ final class XlsxWriter {
             x = part(zip, "xl/drawings/drawing" + d + ".xml");
             writeDrawing(x, charts);
             end(zip, x);
-            for (int k = 0; k < charts.size(); k++) {
+            for (SheetChart sc : charts) {
                 chart++;
                 x = part(zip, "xl/charts/chart" + chart + ".xml");
-                writeChart(x, sheet, charts.get(k));
+                writeChart(x, sheet, sc);
                 end(zip, x);
             }
         }
@@ -506,6 +517,87 @@ final class XlsxWriter {
                 .raw("</styleSheet>");
     }
 
+    // the cells with a comment or a link, in order
+    static List<Cell> notes(Sheet sheet) {
+        List<Cell> out = new ArrayList<Cell>();
+        for (int r = 0; r < sheet.usedRows(); r++) {
+            Cell[] cells = sheet.rowCells(r);
+            if (cells == null) {
+                continue;
+            }
+            for (Cell c : cells) {
+                if (c != null && (c.comment != null || c.link != null)) {
+                    out.add(c);
+                }
+            }
+        }
+        return out;
+    }
+
+    // a sheet's relationships, its comments and the VML shapes Excel shows them with
+    private void writeAnnotations(ZipArchiveOutputStream zip, Sheet sheet, int n, int drawing) throws IOException {
+        List<Cell> notes = notes(sheet);
+        if (drawing == 0 && notes.isEmpty()) {
+            return;
+        }
+        boolean comments = false;
+        XmlOut x = part(zip, "xl/worksheets/_rels/sheet" + n + ".xml.rels");
+        x.raw(HEAD).raw("<Relationships xmlns=\"").raw(PACKAGE_REL).raw("\">");
+        if (drawing > 0) {
+            x.raw("<Relationship Id=\"rId1\" Type=\"").raw(REL).raw("/drawing\" Target=\"../drawings/drawing")
+                    .raw(drawing).raw(".xml\"/>");
+        }
+        for (Cell c : notes) {
+            comments |= c.comment != null;
+            if (c.link != null && !c.link.startsWith("#")) {
+                x.raw("<Relationship").attr("Id", "rIdh" + c.row + "_" + c.col).raw(" Type=\"").raw(REL)
+                        .raw("/hyperlink\"").attr("Target", c.link).raw(" TargetMode=\"External\"/>");
+            }
+        }
+        if (comments) {
+            x.raw("<Relationship Id=\"rIdc\" Type=\"").raw(REL).raw("/comments\" Target=\"../comments").raw(n)
+                    .raw(".xml\"/><Relationship Id=\"rIdv\" Type=\"").raw(REL)
+                    .raw("/vmlDrawing\" Target=\"../drawings/vmlDrawing").raw(n).raw(".vml\"/>");
+        }
+        x.raw("</Relationships>");
+        end(zip, x);
+        if (!comments) {
+            return;
+        }
+        x = part(zip, "xl/comments" + n + ".xml");
+        x.raw(HEAD).raw("<comments xmlns=\"").raw(MAIN).raw("\"><authors><author></author></authors><commentList>");
+        for (Cell c : notes) {
+            if (c.comment != null) {
+                x.raw("<comment").attr("ref", ref(c.row, c.col)).raw(" authorId=\"0\"><text><t xml:space=\"preserve\">")
+                        .text(c.comment, true).raw("</t></text></comment>");
+            }
+        }
+        x.raw("</commentList></comments>");
+        end(zip, x);
+        // Excel shows a comment only through a VML note anchored beside its cell
+        x = part(zip, "xl/drawings/vmlDrawing" + n + ".vml");
+        x.raw("<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"")
+                .raw(" xmlns:x=\"urn:schemas-microsoft-com:office:excel\">")
+                .raw("<v:shapetype id=\"_x0000_t202\" coordsize=\"21600,21600\" o:spt=\"202\" path=\"m,l,21600r21600,l21600,xe\">")
+                .raw("<v:stroke joinstyle=\"miter\"/><v:path gradientshapeok=\"t\" o:connecttype=\"rect\"/></v:shapetype>");
+        int id = 1025;
+        for (Cell c : notes) {
+            if (c.comment == null) {
+                continue;
+            }
+            x.raw("<v:shape id=\"_x0000_s").raw(id++).raw("\" type=\"#_x0000_t202\"")
+                    .raw(" style=\"position:absolute;width:108pt;height:59pt;z-index:1;visibility:hidden\"")
+                    .raw(" fillcolor=\"#ffffe1\" o:insetmode=\"auto\"><v:fill color2=\"#ffffe1\"/>")
+                    .raw("<v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/>")
+                    .raw("<x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/>")
+                    .raw("<x:Anchor>").raw(c.col + 1).raw(", 15, ").raw(c.row).raw(", 10, ").raw(c.col + 3).raw(", 15, ")
+                    .raw(c.row + 4).raw(", 4</x:Anchor><x:AutoFill>False</x:AutoFill>")
+                    .raw("<x:Row>").raw(c.row).raw("</x:Row><x:Column>").raw(c.col).raw("</x:Column></x:ClientData></v:shape>");
+        }
+        x.raw("</xml>");
+        end(zip, x);
+    }
+
     private static String ref(int row, int col) {
         StringBuilder sb = new StringBuilder(8);
         FormulaParser.appendColumn(sb, col);
@@ -515,7 +607,8 @@ final class XlsxWriter {
 
     private void writeSheet(XmlOut x, Sheet sheet, boolean drawing) throws IOException {
         x.raw(HEAD).raw("<worksheet xmlns=\"").raw(MAIN).raw("\"");
-        if (drawing) {
+        List<Cell> notes = sheet == null ? new ArrayList<Cell>() : notes(sheet);
+        if (drawing || !notes.isEmpty()) {
             x.raw(" xmlns:r=\"").raw(REL).raw("\"");
         }
         x.raw(">");
@@ -642,9 +735,33 @@ final class XlsxWriter {
             }
             x.raw("</mergeCells>");
         }
+        boolean links = false;
+        boolean comments = false;
+        for (Cell c : notes) {
+            comments |= c.comment != null;
+            if (c.link != null) {
+                if (!links) {
+                    x.raw("<hyperlinks>");
+                    links = true;
+                }
+                x.raw("<hyperlink").attr("ref", ref(c.row, c.col));
+                if (c.link.startsWith("#")) {
+                    x.attr("location", c.link.substring(1));
+                } else {
+                    x.attr("r:id", "rIdh" + c.row + "_" + c.col);
+                }
+                x.raw("/>");
+            }
+        }
+        if (links) {
+            x.raw("</hyperlinks>");
+        }
         if (drawing) {
             // after everything else this writer puts in a worksheet, as the schema orders it
             x.raw("<drawing r:id=\"rId1\"/>");
+        }
+        if (comments) {
+            x.raw("<legacyDrawing r:id=\"rIdv\"/>");
         }
         x.raw("</worksheet>");
     }
@@ -709,7 +826,7 @@ final class XlsxWriter {
     private static final String C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
     /// The drawing of a sheet: each chart anchored to the cells it covers.
-    private static void writeDrawing(XmlOut x, java.util.List<SheetChart> charts) throws IOException {
+    private static void writeDrawing(XmlOut x, List<SheetChart> charts) throws IOException {
         x.raw(HEAD).raw("<xdr:wsDr xmlns:xdr=\"").raw(DRAWING_NS).raw("\" xmlns:a=\"").raw(A_NS).raw("\">");
         for (int k = 0; k < charts.size(); k++) {
             SheetChart c = charts.get(k);

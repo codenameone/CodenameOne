@@ -245,6 +245,7 @@ public final class WorkbookHistory {
             merges(s);
         }
         List<Change> saved = null;
+        List<Change> notes = new ArrayList<Change>();
         if (!insert) {
             // the removed cells, then every formula elsewhere: a removal can turn a
             // reference anywhere in the workbook into #REF!. Positions are the ones
@@ -260,10 +261,19 @@ public final class WorkbookHistory {
                         if (inside ? other.cell(r, c) != null : other.getCellFormula(r, c) != null) {
                             saved.add(snapshot(other, r, c));
                         }
+                        Cell gone = inside ? other.cell(r, c) : null;
+                        if (gone != null && gone.comment != null) {
+                            // put back after the structure: recorded ahead of it, undone after it
+                            notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_COMMENT, gone.comment, null, null, null, null));
+                        }
+                        if (gone != null && gone.link != null) {
+                            notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_LINK, gone.link, null, null, null, null));
+                        }
                     }
                 }
             }
         }
+        step.addAll(notes);
         int kind = rows ? (insert ? INSERT_ROWS : REMOVE_ROWS) : (insert ? INSERT_COLUMNS : REMOVE_COLUMNS);
         step.add(new Change(kind, s, rows ? at : 0, rows ? 0 : at, count, null, null, null, null, saved));
         touched.clear();
@@ -319,12 +329,13 @@ public final class WorkbookHistory {
         step.add(new Change(HIDDEN, s, row, column, 0, Boolean.valueOf(was), null, null, null, null));
     }
 
-    // a sheet property before a change: `index` is the row for a row height, `count` holds the kind
-    void property(Sheet s, int kind, int index, Object was) {
+    // a sheet property before a change: `index` and `column` are the row and cell it is on, if any;
+    // `count` holds the kind
+    void property(Sheet s, int kind, int index, int column, Object was) {
         if (step == null) {
             return;
         }
-        step.add(new Change(PROPERTY, s, index, 0, kind, was, null, null, null, null));
+        step.add(new Change(PROPERTY, s, index, column, kind, was, null, null, null, null));
     }
 
     void width(Sheet s, int column) {
@@ -372,7 +383,7 @@ public final class WorkbookHistory {
                 }
                 break;
             case PROPERTY:
-                ch.sheet.restoreProperty(ch.count, ch.row, ch.value);
+                ch.sheet.restoreProperty(ch.count, ch.row, ch.col, ch.value);
                 break;
             case WIDTH:
                 if (ch.value instanceof Double) {

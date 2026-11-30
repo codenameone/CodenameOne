@@ -48,6 +48,11 @@ class SheetPropertiesTest {
         s.setTabColor(0x2e7d32);
         s.setProtected(true);
         s.setRowHeight(3, 30);
+        s.setCellComment(0, 0, "check & fix\nsecond line");
+        s.setCellValue(1, 0, "site");
+        s.setCellLink(1, 0, "https://www.codenameone.com/?a=1&b=2");
+        s.setCellLink(2, 1, "#B!A1");
+        s.setCellComment(5, 3, "on an empty cell");
         book.addSheet("B").setCellValue(0, 0, "y");
         return book;
     }
@@ -68,6 +73,12 @@ class SheetPropertiesTest {
         assertTrue(a.isProtected());
         assertEquals(30, a.getRowHeight(3), 0.05);
         assertEquals(0, a.getRowHeight(2), 0);
+        assertEquals("check & fix\nsecond line", a.getCellComment(0, 0));
+        assertEquals("https://www.codenameone.com/?a=1&b=2", a.getCellLink(1, 0));
+        assertEquals("site", a.getCellValue(1, 0));
+        assertEquals("#B!A1", a.getCellLink(2, 1));
+        assertEquals("on an empty cell", a.getCellComment(5, 3));
+        assertEquals(null, a.getCellComment(1, 0));
         Sheet b = back.getSheet(1);
         assertEquals(-1, b.getTabColor());
         assertFalse(b.isProtected());
@@ -105,5 +116,17 @@ class SheetPropertiesTest {
         h.undo();
         assertEquals(0x2e7d32, s.getTabColor());
         assertThrows(IllegalArgumentException.class, () -> s.setRowHeight(0, 500));
+        // a comment moves with its row, and comes back with a removed row on undo
+        h.clear();
+        s.insertRows(0, 1);
+        assertEquals("check & fix\nsecond line", s.getCellComment(1, 0));
+        s.removeRows(1, 2);
+        assertEquals(null, s.getCellComment(1, 0));
+        h.undo();
+        assertEquals("check & fix\nsecond line", s.getCellComment(1, 0));
+        assertEquals("https://www.codenameone.com/?a=1&b=2", s.getCellLink(2, 0));
+        s.setCellComment(1, 0, null);
+        h.undo();
+        assertEquals("check & fix\nsecond line", s.getCellComment(1, 0));
     }
 }

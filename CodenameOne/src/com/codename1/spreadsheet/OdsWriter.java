@@ -41,6 +41,7 @@ final class OdsWriter {
             + " xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\""
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\""
             + " xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\""
+            + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
             + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\""
             + " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\""
             + " xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
@@ -318,7 +319,8 @@ final class OdsWriter {
             int last = -1;
             if (cells != null) {
                 for (int c = cells.length - 1; c >= 0 && last < 0; c--) {
-                    if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0)) {
+                    if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0
+                            || cells[c].comment != null || cells[c].link != null)) {
                         last = c;
                     }
                 }
@@ -361,7 +363,8 @@ final class OdsWriter {
             for (int c = 0; c <= last; c++) {
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
-                boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0;
+                boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0
+                        && cell.comment == null && cell.link == null;
                 if (empty && region == null) {
                     emptyCells++;
                     continue;
@@ -622,12 +625,28 @@ final class OdsWriter {
             x.raw(" office:value-type=\"string\"");
             shown = (String) v;
         }
-        if (shown == null || shown.length() == 0) {
+        boolean empty = shown == null || shown.length() == 0;
+        if (empty && cell.comment == null && cell.link == null) {
             x.raw("/>");
             return;
         }
-        x.raw("><text:p>");
-        paragraphs(x, shown);
+        x.raw(">");
+        if (cell.comment != null) {
+            x.raw("<office:annotation><text:p>");
+            paragraphs(x, cell.comment);
+            x.raw("</text:p></office:annotation>");
+        }
+        x.raw("<text:p>");
+        if (cell.link != null) {
+            x.raw("<text:a").attr("xlink:href", cell.link).raw(" xlink:type=\"simple\">");
+        }
+        if (!empty) {
+            // a link runs inside one paragraph, so its text keeps to one line
+            paragraphs(x, cell.link != null ? shown.replace('\n', ' ') : shown);
+        }
+        if (cell.link != null) {
+            x.raw("</text:a>");
+        }
         x.raw("</text:p></table:table-cell>");
     }
 

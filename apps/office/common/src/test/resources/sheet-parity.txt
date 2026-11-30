@@ -53,8 +53,8 @@ cell.unmerge	yes
 cell.rotate	todo
 cell.autoSum	yes
 cell.insertFunction	yes
-cell.comment	todo
-cell.link	todo
+cell.comment	yes
+cell.link	yes
 cell.validation	todo
 cell.conditional	todo
 row.insertAbove	yes

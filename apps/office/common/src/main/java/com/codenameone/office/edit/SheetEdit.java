@@ -100,6 +100,15 @@ public final class SheetEdit {
                 FontImage.MATERIAL_SWAP_HORIZ, a -> told("Column width", width(Ask.value("Column width", "Width in characters",
                 widthText()))))
                 .arg("Width in characters", this::width).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.comment", "Insert", "Notes", "Comment",
+                FontImage.MATERIAL_COMMENT, a -> told("Comment", comment(Ask.value("Comment",
+                "The comment; empty removes it", here(true)))))
+                .arg("The comment; empty removes it", this::comment).enabledWhen(cell, noCell).keywords("note annotate"));
+        set.add(new OfficeCommand("cell.link", "Insert", "Links", "Link",
+                FontImage.MATERIAL_LINK, a -> told("Link", link(Ask.value("Link",
+                "A web address, or #Sheet2!A1 for a place in the workbook; empty removes it", here(false)))))
+                .arg("A web address or #Sheet!A1; empty removes it", this::link).enabledWhen(cell, noCell)
+                .keywords("hyperlink url"));
         set.add(new OfficeCommand("row.height", "Rows", "Size", "Row height",
                 FontImage.MATERIAL_SWAP_VERT, a -> told("Row height", height(Ask.value("Row height", "Height in points",
                 heightText()))))
@@ -258,6 +267,47 @@ public final class SheetEdit {
         }
         double w = sheet().getColumnWidth(r[1]);
         return w <= 0 ? null : String.valueOf((int) Math.round(w));
+    }
+
+    // the selected cell's comment or link, to edit
+    private String here(boolean comment) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return null;
+        }
+        return comment ? sheet().getCellComment(r[0], r[1]) : sheet().getCellLink(r[0], r[1]);
+    }
+
+    private String comment(String text) {
+        int[] r = SheetData.selection(grid);
+        if (text == null || r.length < 4) {
+            return null;
+        }
+        sheet().setCellComment(r[0], r[1], text.trim());
+        return null;
+    }
+
+    // a web address gets its scheme; a place must name a sheet the workbook has
+    private String link(String text) {
+        int[] r = SheetData.selection(grid);
+        if (text == null || r.length < 4) {
+            return null;
+        }
+        String t = text.trim();
+        if (t.startsWith("#")) {
+            int bang = t.indexOf('!');
+            String name = bang < 0 ? t.substring(1) : t.substring(1, bang);
+            if (name.startsWith("'") && name.endsWith("'") && name.length() > 1) {
+                name = name.substring(1, name.length() - 1);
+            }
+            if (sheet().getWorkbook().getSheet(name) == null) {
+                return "No sheet is called " + name;
+            }
+        } else if (t.length() > 0 && t.indexOf(':') < 0) {
+            t = "https://" + t;
+        }
+        sheet().setCellLink(r[0], r[1], t);
+        return null;
     }
 
     private String heightText() {

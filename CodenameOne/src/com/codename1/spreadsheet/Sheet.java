@@ -1422,7 +1422,7 @@ public final class Sheet extends AbstractTableModel {
                     for (Map.Entry<Integer, Double> e : rowHeights.entrySet()) {
                         int h = e.getKey().intValue();
                         if (h >= row && h - row < count) {
-                            history.property(this, PROP_ROW_HEIGHT, h, e.getValue());
+                            history.property(this, PROP_ROW_HEIGHT, h, -1, e.getValue());
                         }
                     }
                 }
@@ -2119,7 +2119,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
-                history.property(this, PROP_TAB_COLOR, -1, Integer.valueOf(tabColor));
+                history.property(this, PROP_TAB_COLOR, -1, -1, Integer.valueOf(tabColor));
             }
             tabColor = c;
             workbook.sheetsChanged();
@@ -2155,7 +2155,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
-                history.property(this, PROP_PROTECTED, -1, Boolean.valueOf(protectedSheet));
+                history.property(this, PROP_PROTECTED, -1, -1, Boolean.valueOf(protectedSheet));
             }
             protectedSheet = p;
             workbook.sheetsChanged();
@@ -2206,7 +2206,7 @@ public final class Sheet extends AbstractTableModel {
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
-                history.property(this, PROP_ROW_HEIGHT, row, Double.valueOf(getRowHeight(row)));
+                history.property(this, PROP_ROW_HEIGHT, row, -1, Double.valueOf(getRowHeight(row)));
             }
             if (points > 0) {
                 rowHeights.put(Integer.valueOf(row), Double.valueOf(points));
@@ -2214,6 +2214,87 @@ public final class Sheet extends AbstractTableModel {
                 rowHeights.remove(Integer.valueOf(row));
             }
             workbook.visibilityChanged(this);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// The comment on a cell, as a spreadsheet shows in a note beside it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the comment's text, or null when the cell has none
+    public String getCellComment(int row, int column) {
+        Cell c = cell(row, column);
+        return c == null ? null : c.comment;
+    }
+
+    /// Puts a comment on a cell, replaces it, or with null removes it. The comment moves with
+    /// the cell when rows or columns are inserted or removed, is saved with the file, and undo
+    /// takes it back.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    /// - `text`: the comment, or null or empty for none
+    public void setCellComment(int row, int column, String text) {
+        annotate(row, column, PROP_COMMENT, text == null || text.length() == 0 ? null : text);
+    }
+
+    /// Where a cell links to.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the link, a URL or a place in the workbook such as `#Sheet2!A1`; null when none
+    public String getCellLink(int row, int column) {
+        Cell c = cell(row, column);
+        return c == null ? null : c.link;
+    }
+
+    /// Links a cell to a URL, or to a place in the workbook written `#Sheet2!A1`, or with null
+    /// removes its link. The cell keeps its value, which is the text the link shows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    /// - `target`: the link, or null or empty for none
+    public void setCellLink(int row, int column, String target) {
+        annotate(row, column, PROP_LINK, target == null || target.length() == 0 ? null : target);
+    }
+
+    private void annotate(int row, int column, int kind, String text) {
+        String was = kind == PROP_COMMENT ? getCellComment(row, column) : getCellLink(row, column);
+        if (was == null ? text == null : was.equals(text)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, kind, row, column, was);
+            }
+            Cell c = ensure(row, column);
+            if (kind == PROP_COMMENT) {
+                c.comment = text;
+            } else {
+                c.link = text;
+            }
+            fire(row, column);
+            workbook.styleChanged(this, row, column);
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -2233,10 +2314,16 @@ public final class Sheet extends AbstractTableModel {
     static final int PROP_TAB_COLOR = 0;
     static final int PROP_PROTECTED = 1;
     static final int PROP_ROW_HEIGHT = 2;
+    static final int PROP_COMMENT = 3;
+    static final int PROP_LINK = 4;
     private static final double MAX_ROW_POINTS = 409;
 
     // undo putting a property back as it was
-    void restoreProperty(int kind, int index, Object value) {
+    void restoreProperty(int kind, int index, int column, Object value) {
+        if (kind == PROP_COMMENT || kind == PROP_LINK) {
+            annotate(index, column, kind, value instanceof String ? (String) value : null);
+            return;
+        }
         if (kind == PROP_TAB_COLOR && value instanceof Integer) {
             setTabColor(((Integer) value).intValue());
         } else if (kind == PROP_PROTECTED && value instanceof Boolean) {

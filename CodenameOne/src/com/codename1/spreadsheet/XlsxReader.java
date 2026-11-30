@@ -64,6 +64,13 @@ final class XlsxReader {
     private final HashMap<String, ArrayList<int[]>> drawingAnchors = new HashMap<String, ArrayList<int[]>>();
     private final HashMap<String, ArrayList<String>> drawingCharts = new HashMap<String, ArrayList<String>>();
     private final HashMap<String, ChartPart> chartParts = new HashMap<String, ChartPart>();
+    // links a sheet's cells have: {row, column} and the relation id, or "#" and a place
+    private final HashMap<String, ArrayList<Object[]>> sheetLinks = new HashMap<String, ArrayList<Object[]>>();
+    private ArrayList<Object[]> links;
+    // external targets, by relations part and id
+    private final HashMap<String, HashMap<String, String>> externals = new HashMap<String, HashMap<String, String>>();
+    // the comments of each comments part: {row, column} and the text
+    private final HashMap<String, ArrayList<Object[]>> commentParts = new HashMap<String, ArrayList<Object[]>>();
     /// The drawing relation of the worksheet being read.
     private String drawingId;
 
@@ -112,10 +119,14 @@ final class XlsxReader {
             Sheet sheet = book.detachedSheet();
             parts.put(path, sheet);
             drawingId = null;
+            links = new ArrayList<Object[]>();
             readSheet(sheet, x);
+            sheetLinks.put(path, links);
             if (drawingId != null) {
                 sheetDrawings.put(path, drawingId);
             }
+        } else if ("comments".equals(x.name)) {
+            commentParts.put(path, readComments(x));
         } else if ("wsDr".equals(x.name)) {
             try {
                 readDrawing(path, x);
@@ -145,16 +156,18 @@ final class XlsxReader {
 
     private void readRelations(String path, XmlScanner x) throws IOException {
         HashMap<String, String> map = new HashMap<String, String>();
+        HashMap<String, String> outside = new HashMap<String, String>();
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "Relationship".equals(x.name)) {
                 String id = x.attr("Id");
                 String target = x.attr("Target");
-                if (id != null && target != null && !"External".equals(x.attr("TargetMode"))) {
-                    map.put(id, target);
+                if (id != null && target != null) {
+                    ("External".equals(x.attr("TargetMode")) ? outside : map).put(id, target);
                 }
             }
         }
         relations.put(path, map);
+        externals.put(path, outside);
     }
 
     private void readWorkbook(XmlScanner x) throws IOException {
@@ -485,6 +498,13 @@ final class XlsxReader {
                     } catch (NumberFormatException err) {
                         // not a height; the row keeps the default
                     }
+                }
+            } else if ("hyperlink".equals(tag)) {
+                int[] at = range(x.attr("ref"));
+                String id = x.attr("r:id");
+                String place = x.attr("location");
+                if (at != null && (id != null || place != null)) {
+                    links.add(new Object[]{at, id != null ? id : "#" + place});
                 }
             } else if ("tabColor".equals(tag)) {
                 int c = rgb(x);
@@ -847,6 +867,7 @@ final class XlsxReader {
             }
             resolve(sheet, formats);
             attachCharts(sheet, path);
+            attachNotes(sheet, path);
             book.attach(sheet, sheetNames.get(i));
         }
         for (String[] d : localNames) {
@@ -1031,6 +1052,54 @@ final class XlsxReader {
 
     /// The charts of a sheet, through its drawing. A chart that cannot be found or read is
     /// left out; the rest of the workbook does not depend on it.
+    private static ArrayList<Object[]> readComments(XmlScanner x) throws IOException {
+        ArrayList<Object[]> out = new ArrayList<Object[]>();
+        StringBuilder sb = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && "comment".equals(x.name)) {
+                int[] at = range(x.attr("ref"));
+                String text = readRichText(x, sb, "comment");
+                if (at != null && text.length() > 0) {
+                    out.add(new Object[]{at, text});
+                }
+            }
+        }
+        return out;
+    }
+
+    // a sheet's links and the comments of its comments part
+    private void attachNotes(Sheet sheet, String sheetPath) {
+        int slash = sheetPath.lastIndexOf('/');
+        String relsPath = dirOf(sheetPath) + "_rels/" + sheetPath.substring(slash + 1) + ".rels";
+        HashMap<String, String> outside = externals.get(relsPath);
+        ArrayList<Object[]> list = sheetLinks.get(sheetPath);
+        if (list != null) {
+            for (Object[] l : list) {
+                String t = (String) l[1];
+                if (!t.startsWith("#")) {
+                    t = outside == null ? null : outside.get(t);
+                }
+                int[] at = (int[]) l[0];
+                if (t != null) {
+                    sheet.setCellLink(at[0], at[1], t);
+                }
+            }
+        }
+        HashMap<String, String> rels = relationsOf(sheetPath);
+        if (rels == null) {
+            return;
+        }
+        for (String t : rels.values()) {
+            ArrayList<Object[]> notes = commentParts.get(target(sheetPath, t));
+            if (notes != null) {
+                for (Object[] n : notes) {
+                    int[] at = (int[]) n[0];
+                    sheet.setCellComment(at[0], at[1], (String) n[1]);
+                }
+            }
+        }
+    }
+
     private void attachCharts(Sheet sheet, String sheetPath) {
         String drawingId = sheetDrawings.get(sheetPath);
         HashMap<String, String> rels = relationsOf(sheetPath);

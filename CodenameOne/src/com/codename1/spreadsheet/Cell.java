@@ -60,6 +60,9 @@ final class Cell {
     boolean spreadsKnown;
     /// The rows and columns an array formula fills, on the cell that holds it; 1 by 1 for a
     /// formula of one cell.
+    // a note on the cell and where the cell links to; both move with the cell
+    String comment;
+    String link;
     int arrayRows = 1;
     int arrayCols = 1;
     /// On the other cells an array formula fills: the cell that holds it. Their values are
