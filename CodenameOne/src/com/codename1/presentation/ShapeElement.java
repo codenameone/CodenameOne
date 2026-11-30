@@ -212,6 +212,43 @@ public final class ShapeElement extends SlideElement {
     ///
     /// #### Returns
     ///
+    // set only on a fresh copy, by withShadow and keep, before anyone else holds it
+    private boolean shadow;
+
+    /// True when the shape casts a soft drop shadow below and to the right, as an outer
+    /// shadow does in a presentation program. Saved with the deck.
+    ///
+    /// #### Returns
+    ///
+    /// true when shadowed
+    public boolean isShadow() {
+        return shadow;
+    }
+
+    /// This shape with or without its drop shadow.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for a shadow
+    ///
+    /// #### Returns
+    ///
+    /// the shape, this one when it already is so
+    public ShapeElement withShadow(boolean value) {
+        if (value == shadow) {
+            return this;
+        }
+        ShapeElement c = (ShapeElement) withId(id);
+        c.shadow = value;
+        return c;
+    }
+
+    // a copy made from this shape keeps its shadow
+    private ShapeElement keep(ShapeElement c) {
+        c.shadow = shadow;
+        return c;
+    }
+
     /// true for a line
     public boolean isLine() {
         return ShapeGeometry.isLine(geometry);
@@ -220,14 +257,14 @@ public final class ShapeElement extends SlideElement {
     @Override
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
-        return new ShapeElement(id, name, geometry, nx, ny, nw, nh, rot, fh, fv, fill, line,
-                text, placeholder, adjust);
+        return keep(new ShapeElement(id, name, geometry, nx, ny, nw, nh, rot, fh, fv, fill, line,
+                text, placeholder, adjust));
     }
 
     @Override
     public SlideElement withId(String value) {
-        return new ShapeElement(value, name, geometry, x, y, width, height, rotation, flipH,
-                flipV, fill, line, text, placeholder, adjust);
+        return keep(new ShapeElement(value, name, geometry, x, y, width, height, rotation, flipH,
+                flipV, fill, line, text, placeholder, adjust));
     }
 
     /// This shape with other text.
@@ -240,8 +277,8 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withText(TextFrame value) {
-        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
-                fill, line, value, placeholder, adjust);
+        return keep(new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
+                fill, line, value, placeholder, adjust));
     }
 
     /// This shape with another fill.
@@ -254,8 +291,8 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withFill(Fill value) {
-        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
-                value, line, text, placeholder, adjust);
+        return keep(new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
+                value, line, text, placeholder, adjust));
     }
 
     /// This shape with another outline.
@@ -268,8 +305,8 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withLine(LineStyle value) {
-        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
-                fill, value, text, placeholder, adjust);
+        return keep(new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
+                fill, value, text, placeholder, adjust));
     }
 
     /// This shape with another geometry.
@@ -282,8 +319,8 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withGeometry(String value) {
-        return new ShapeElement(id, name, value, x, y, width, height, rotation, flipH, flipV,
-                fill, line, text, placeholder, null);
+        return keep(new ShapeElement(id, name, value, x, y, width, height, rotation, flipH, flipV,
+                fill, line, text, placeholder, null));
     }
 
     /// This shape with a placeholder role.
@@ -296,8 +333,8 @@ public final class ShapeElement extends SlideElement {
     ///
     /// the shape
     public ShapeElement withPlaceholder(String value) {
-        return new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
-                fill, line, text, value, adjust);
+        return keep(new ShapeElement(id, name, geometry, x, y, width, height, rotation, flipH, flipV,
+                fill, line, text, value, adjust));
     }
 
     @Override
@@ -311,7 +348,7 @@ public final class ShapeElement extends SlideElement {
             return false;
         }
         ShapeElement s = (ShapeElement) o;
-        if (!sameFrame(s) || !geometry.equals(s.geometry) || !fill.equals(s.fill)
+        if (!sameFrame(s) || shadow != s.shadow || !geometry.equals(s.geometry) || !fill.equals(s.fill)
                 || !line.equals(s.line) || adjust.length != s.adjust.length) {
             return false;
         }

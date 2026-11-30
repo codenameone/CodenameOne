@@ -53,7 +53,7 @@ final class OdpReader {
     private static final float MAX_COORD = 100000;
 
     /// Every property attribute the reader understands, from any `style:*-properties`.
-    private static final String[] PROPS = {"draw:fill", "draw:fill-color",
+    private static final String[] PROPS = {"draw:fill", "draw:fill-color", "draw:shadow",
         "draw:fill-gradient-name", "draw:fill-image-name", "draw:opacity", "draw:stroke",
         "draw:stroke-dash", "svg:stroke-width", "svg:stroke-color", "svg:stroke-opacity",
         "draw:marker-start", "draw:marker-end", "draw:textarea-vertical-align",
@@ -1196,7 +1196,7 @@ final class OdpReader {
         }
         TextFrame t = blocks.isEmpty() ? null : frame(blocks, p);
         return new ShapeElement(id, name, geometry, b[0], b[1], b[2], b[3], b[4], flipH, flipV,
-                fill(p), stroke(p), t, placeholder(cls), adjust);
+                fill(p), stroke(p), t, placeholder(cls), adjust).withShadow("visible".equals(p.get("draw:shadow")));
     }
 
     private static float[] modifiers(String m) {

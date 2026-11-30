@@ -109,6 +109,36 @@ class PresentationRoundTripTest extends UITestBase {
     }
 
     @Test
+    void shapeShadowSurvivesEveryFormat() throws IOException {
+        java.util.List<SlideElement> els = new java.util.ArrayList<SlideElement>();
+        els.add(new ShapeElement("sh1", "roundRect", 100, 100, 200, 120, Fill.solid(0x3366cc),
+                new LineStyle(0x000000, 1), null).withShadow(true));
+        els.add(new ShapeElement("sh2", "rect", 400, 100, 100, 100, Fill.solid(0xcc3333),
+                new LineStyle(0x000000, 1), null));
+        Slide s = new Slide("s1").withElements(els);
+        Presentation p = new Presentation().withSlides(java.util.Collections.singletonList(s));
+        for (Presentation.Format f : new Presentation.Format[]{Presentation.Format.PPTX,
+                Presentation.Format.ODP, Presentation.Format.NATIVE}) {
+            Presentation back = Presentation.read(p.toBytes(f));
+            int shadowed = 0;
+            int plain = 0;
+            for (SlideElement e : back.slides.get(0).elements) {
+                if (e instanceof ShapeElement) {
+                    if (((ShapeElement) e).isShadow()) {
+                        shadowed++;
+                    } else {
+                        plain++;
+                    }
+                }
+            }
+            assertEquals(1, shadowed, f + " shadowed shapes");
+            assertTrue(plain >= 1, f + " plain shapes");
+        }
+        ShapeElement moved = (ShapeElement) ((ShapeElement) s.elements.get(0)).withBounds(10, 10, 50, 50);
+        assertTrue(moved.isShadow(), "a moved shape keeps its shadow");
+    }
+
+    @Test
     void pptx() throws IOException {
         assertSurvives(Decks.everything(), Presentation.Format.PPTX);
     }

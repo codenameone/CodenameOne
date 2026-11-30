@@ -147,6 +147,15 @@ final class DeckCommands {
                 .arg("degrees, such as 45", this::rotateArg).enabledWhen(shape, NO_SHAPE));
         set.add(new OfficeCommand("shape.flip", ARRANGE, "Rotate", "Flip horizontally", FontImage.MATERIAL_FLIP,
                 a -> flip()).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.shadow", ARRANGE, "Picture", "Shadow", FontImage.MATERIAL_LAYERS,
+                a -> {
+                    SlideElement e = selected();
+                    if (e instanceof ShapeElement) {
+                        replace(((ShapeElement) e).withShadow(!((ShapeElement) e).isShadow()));
+                    }
+                }).on(() -> selected() instanceof ShapeElement && ((ShapeElement) selected()).isShadow())
+                .enabledWhen(() -> selected() instanceof ShapeElement, "Select a shape first")
+                .keywords("drop shadow effect depth"));
         set.add(new OfficeCommand("shape.crop", ARRANGE, "Picture", "Crop picture", FontImage.MATERIAL_CROP,
                 a -> chooseCrop(a)).arg("percent cut from each side: left top right bottom, or one for all",
                 this::cropArg).enabledWhen(() -> selected() instanceof PictureElement, "Select a picture first")

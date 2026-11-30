@@ -690,6 +690,10 @@ final class OdpWriter {
         }
         StringBuilder g = new StringBuilder();
         fill(g, s.fill);
+        if (s.isShadow()) {
+            g.append(" draw:shadow=\"visible\" draw:shadow-offset-x=\"0.1cm\" draw:shadow-offset-y=\"0.1cm\""
+                    + " draw:shadow-color=\"#000000\" draw:shadow-opacity=\"40%\"");
+        }
         stroke(g, s.line);
         if (s.text != null) {
             textFrame(g, s.text);

@@ -60,7 +60,7 @@ format.numbering	yes
 format.lineSpacing	yes
 shape.fill	yes
 shape.outline	yes
-shape.shadow	todo
+shape.shadow	yes
 shape.opacity	yes
 shape.rotate	yes
 shape.flip	yes

@@ -333,6 +333,20 @@ public class SlideRenderer {
 
     private static void shape(SlidePainter p, ShapeElement s, Map<Object, Object> cache) {
         GeneralPath path = outline(s);
+        if (s.isShadow()) {
+            // a soft shadow: three widening offset copies, darkest nearest the shape
+            float d = Math.max(2f, Math.min(s.width, s.height) * 0.04f);
+            for (int i = 3; i >= 1; i--) {
+                float o = d * i / 2f;
+                Shape moved = path.createTransformedShape(Transform.makeTranslation(o, o));
+                GeneralPath sh = moved instanceof GeneralPath ? (GeneralPath) moved : new GeneralPath(moved);
+                if (s.isLine()) {
+                    p.stroke(sh, new LineStyle(0x000000, Math.max(1f, s.line.width)));
+                } else {
+                    p.fill(sh, 0x000000, 0.12f);
+                }
+            }
+        }
         if (!s.isLine() && s.fill.isVisible()) {
             if (s.fill.kind == Fill.GRADIENT) {
                 p.gradient(path, s.fill.color, s.fill.color2, s.fill.angle, s.fill.alpha, s.x,

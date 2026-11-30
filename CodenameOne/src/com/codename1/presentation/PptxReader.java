@@ -430,7 +430,11 @@ final class PptxReader {
 
     private SlideElement shape(PptxNode s, Context c, double[] xf, int depth) {
         SlideElement e = shapeUnlocked(s, c, xf, depth);
-        return e != null && isLocked(s) ? e.withLocked(true) : e;
+        SlideElement out = e != null && isLocked(s) ? e.withLocked(true) : e;
+        if (out instanceof ShapeElement && s.path("spPr", "effectLst", "outerShdw") != null) {
+            out = ((ShapeElement) out).withShadow(true);
+        }
+        return out;
     }
 
     // spLocks, picLocks, grpSpLocks or cxnSpLocks with noMove under the non-visual properties

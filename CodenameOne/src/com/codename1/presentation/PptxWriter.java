@@ -618,6 +618,11 @@ final class PptxWriter {
             fill(x, s.fill);
         }
         line(x, s.line);
+        if (s.isShadow()) {
+            x.raw("<a:effectLst><a:outerShdw blurRad=\"50800\" dist=\"38100\" dir=\"2700000\" algn=\"tl\""
+                    + " rotWithShape=\"0\"><a:prstClr val=\"black\"><a:alpha val=\"40000\"/></a:prstClr>"
+                    + "</a:outerShdw></a:effectLst>");
+        }
         x.raw("</p:spPr>");
         if (s.text != null) {
             PptxText.body(x, "p:txBody", s.text, rels);

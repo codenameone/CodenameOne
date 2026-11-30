@@ -178,6 +178,9 @@ final class NativeSlidesFormat {
         if (e.isLocked()) {
             x.attr("locked", "true");
         }
+        if (e instanceof ShapeElement && ((ShapeElement) e).isShadow()) {
+            x.attr("shadow", "true");
+        }
     }
 
     private static void element(XmlOut x, SlideElement e) throws IOException {
@@ -476,7 +479,11 @@ final class NativeSlidesFormat {
     private static SlideElement readElement(XmlScanner x, Set<String> ids, Set<String> blockIds,
             int depth) throws IOException {
         boolean locked = x.boolAttr("locked");
+        boolean shadow = x.boolAttr("shadow");
         SlideElement e = readUnlocked(x, ids, blockIds, depth);
+        if (shadow && e instanceof ShapeElement) {
+            e = ((ShapeElement) e).withShadow(true);
+        }
         return e != null && locked ? e.withLocked(true) : e;
     }
 

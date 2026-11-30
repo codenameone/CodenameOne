@@ -50,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 public class PartParityTest {
     /// The most `todo` rows each catalog may hold; lower them as rows are implemented.
     static final int SHEET_TODO_CEILING = 6;
-    static final int DECK_TODO_CEILING = 5;
+    static final int DECK_TODO_CEILING = 4;
 
     @Test
     public void theSheetCatalogIsAccountedFor() throws Throwable {
