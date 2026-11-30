@@ -25,6 +25,7 @@ package com.codename1.impl;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.push.Push;
+import com.codename1.push.PushContent;
 import com.codename1.ui.BlockingDisallowedException;
 import com.codename1.ui.Display;
 
@@ -217,5 +218,50 @@ class PushDispatcherTest extends UITestBase {
             }
         });
         assertTrue(ran[0]);
+    }
+
+    @FormTest
+    void aHeldPushKeepsItsOwnContent() {
+        final List<String> log = new ArrayList<String>();
+        Runnable reader = new Runnable() {
+            @Override
+            public void run() {
+                PushContent c = PushContent.get();
+                log.add((c == null ? "none" : c.getBody()) + "/" + Display.getInstance().getProperty("pushType", null));
+            }
+        };
+        PushDispatcher.blockingStarted();
+        try {
+            PushContent.setBody("first");
+            Display.getInstance().setProperty("pushType", "1");
+            PushDispatcher.dispatch(reader);
+            // the port writes the globals for the next push before the first is delivered
+            PushContent.setBody("second");
+            Display.getInstance().setProperty("pushType", "2");
+            PushDispatcher.dispatch(reader);
+        } finally {
+            PushDispatcher.blockingEnded();
+        }
+        flushSerialCalls();
+        assertEquals("[first/1, second/2]", log.toString());
+        Display.getInstance().setProperty("pushType", null);
+        PushContent.reset();
+    }
+
+    @FormTest
+    void aDeliveryThatDispatchesAgainRunsInPlace() {
+        final List<String> log = new ArrayList<String>();
+        PushDispatcher.blockingStarted();
+        PushDispatcher.dispatch(new Runnable() {
+            @Override
+            public void run() {
+                PushDispatcher.dispatch(record(log, "a-inner"));
+                log.add("a");
+            }
+        });
+        PushDispatcher.dispatch(record(log, "b"));
+        PushDispatcher.blockingEnded();
+        flushSerialCalls();
+        assertEquals("[a-inner, a, b]", log.toString());
     }
 }

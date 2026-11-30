@@ -504,7 +504,9 @@ public class Executor {
     /// simulator refuses it outright rather than warning.
     ///
     /// Off the EDT invokeWithoutBlocking cannot guard anything (invokeAndBlock does not block
-    /// there), so the call simply runs.
+    /// there), so the call simply runs. That is the case for stop() and destroy(), which the
+    /// simulator calls from the Swing thread; they go through here so they are covered the day
+    /// they move onto the EDT, and the message names only the callbacks actually guarded.
     static Object invokeLifecycle(final Method m, final String name, final Object[] args) throws Exception {
         final Object[] result = new Object[1];
         final Exception[] err = new Exception[1];
@@ -527,7 +529,7 @@ public class Executor {
     static String lifecycleBlockingMessage(String name) {
         return "A blocking call was made inside " + name + ". Modal Dialog.show(), "
                 + "invokeAndBlock(), NetworkManager.addToQueueAndWait() and other blocking calls "
-                + "are not allowed in the lifecycle methods (init, start, stop, destroy): the OS "
+                + "are not allowed in the lifecycle methods init and start: the OS "
                 + "calls them on every launch and resume, including when a notification or another "
                 + "app brings yours forward, and a push can arrive while they are blocked. Such code "
                 + "fails intermittently on devices. Move it to Lifecycle.onReady(boolean), which runs "

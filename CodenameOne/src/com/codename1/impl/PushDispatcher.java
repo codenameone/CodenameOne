@@ -22,9 +22,9 @@
  */
 package com.codename1.impl;
 
-import com.codename1.ui.Display;
-
 import com.codename1.io.Log;
+import com.codename1.push.PushContent;
+import com.codename1.ui.Display;
 
 import java.util.ArrayList;
 import java.util.Timer;
@@ -40,9 +40,13 @@ import java.util.Timer;
 /// The ports therefore hand every push to `#dispatch(java.lang.Runnable)` instead of calling the
 /// callback themselves. While no blocking call is in progress the push runs at once, exactly as
 /// before. While one is, the push is held and runs, in arrival order, as soon as the outermost
-/// blocking call returns. No push is held longer than 20 seconds, so a dialog left open while
+/// blocking call returns. No push is held longer than 15 seconds, so a dialog left open while
 /// the application is in the background cannot make a push miss the completion deadline the OS
 /// imposes on it.
+///
+/// A held push keeps its own copy of `PushContent` (and the `pushType` property): the ports write
+/// those globals when a push arrives, so a second push arriving during the hold would otherwise
+/// be what the first one reads when it is finally delivered.
 ///
 /// The deferral can be switched off with `com.codename1.push.Push#setDeliveryDeferred(boolean)`.
 ///
@@ -53,24 +57,30 @@ import java.util.Timer;
 public final class PushDispatcher {
     private static final ArrayList<Runnable> HELD = new ArrayList<Runnable>();
     private static int blockingDepth;
+    private static int delivering;
     private static boolean deferred = true;
     private static boolean drainScheduled;
 
-    /// The longest a push is held, in milliseconds. Below the time the OS allows a background
-    /// push before it must report completion (about 30 seconds on iOS), so that a dialog left
-    /// open when the user switched away cannot get the application killed or a wake lock leaked.
-    static final int MAX_HOLD_MS = 20000;
+    /// The longest a push is held, in milliseconds. Counted from when the push reaches the EDT
+    /// and enforced through the EDT, so it is not a hard bound on the time since the OS handed the
+    /// push over. It is kept well below the roughly 30 seconds iOS allows a background push before
+    /// completion must be reported, leaving room for the queueing on either side.
+    static final int MAX_HOLD_MS = 15000;
 
-    /// The limit in force; `#MAX_HOLD_MS` except in tests, which cannot wait 20 seconds.
+    /// The limit in force; `#MAX_HOLD_MS` except in tests, which cannot wait that long.
     static int holdLimitMs = MAX_HOLD_MS;
 
-    private static Timer holdLimit;
+    /// Identifies the current hold-limit timer. A timeout whose runnable was already queued when
+    /// the hold ended must not act on a later hold, so each timer carries the token it was armed
+    /// with and does nothing unless it is still the current one.
+    private static Object holdToken;
+    private static Timer holdTimer;
 
     private PushDispatcher() {
     }
 
     /// Switches the deferral on (the default) or off. Off, a push is delivered as soon as it
-    /// reaches the EDT, even inside a blocking call. Pushes already held are still delivered.
+    /// reaches the EDT, even inside a blocking call. Pushes already held are then delivered too.
     ///
     /// #### Parameters
     ///
@@ -106,20 +116,14 @@ public final class PushDispatcher {
             });
             return;
         }
-        if (!deferred || (blockingDepth == 0 && HELD.isEmpty())) {
-            delivery.run();
+        // A delivery that dispatches again (a port path that ends in the generic pushReceived)
+        // is the same push: run it in place rather than queue it behind later ones.
+        if (delivering > 0 || !deferred || (blockingDepth == 0 && HELD.isEmpty())) {
+            run(delivery);
             return;
         }
-        HELD.add(delivery);
-        if (holdLimit == null) {
-            holdLimit = d.setTimeout(holdLimitMs, new Runnable() {
-                @Override
-                public void run() {
-                    holdLimit = null;
-                    deliverHeldNow();
-                }
-            });
-        }
+        HELD.add(withContent(delivery));
+        armHoldLimit(d);
         if (blockingDepth == 0) {
             scheduleDrain();
         }
@@ -140,6 +144,75 @@ public final class PushDispatcher {
         }
     }
 
+    private static void run(Runnable delivery) {
+        delivering++;
+        try {
+            delivery.run();
+        } finally {
+            delivering--;
+        }
+    }
+
+    /// Wraps `delivery` so it runs with the PushContent and pushType that were current when it
+    /// was held. Paths that set those inside the delivery simply overwrite the restored values.
+    private static Runnable withContent(final Runnable delivery) {
+        final PushContent content = PushContent.get();
+        final String pushType = Display.getInstance().getProperty("pushType", null);
+        restore(content, pushType);
+        return new Runnable() {
+            @Override
+            public void run() {
+                restore(content, pushType);
+                delivery.run();
+            }
+        };
+    }
+
+    private static void restore(PushContent c, String pushType) {
+        Display.getInstance().setProperty("pushType", pushType);
+        PushContent.reset();
+        if (c == null) {
+            return;
+        }
+        PushContent.setTitle(c.getTitle());
+        PushContent.setBody(c.getBody());
+        PushContent.setImageUrl(c.getImageUrl());
+        PushContent.setCategory(c.getCategory());
+        PushContent.setMetaData(c.getMetaData());
+        PushContent.setActionId(c.getActionId());
+        PushContent.setActionTitle(c.getActionTitle());
+        PushContent.setTextResponse(c.getTextResponse());
+        PushContent.setType(c.getType());
+    }
+
+    private static void armHoldLimit(Display d) {
+        if (holdToken != null) {
+            return;
+        }
+        final Object token = new Object();
+        holdToken = token;
+        holdTimer = d.setTimeout(holdLimitMs, new Runnable() {
+            @Override
+            public void run() {
+                if (holdToken != token) {
+                    return;
+                }
+                endHoldLimit();
+                deliverHeldNow();
+            }
+        });
+    }
+
+    /// Stops the current hold-limit timer, which also ends its thread: `Display.setTimeout` gives
+    /// every timer a thread of its own, and one never cancelled keeps it.
+    private static void endHoldLimit() {
+        holdToken = null;
+        if (holdTimer != null) {
+            holdTimer.cancel();
+            holdTimer = null;
+        }
+    }
+
     private static void scheduleDrain() {
         if (drainScheduled) {
             return;
@@ -151,29 +224,9 @@ public final class PushDispatcher {
             @Override
             public void run() {
                 drainScheduled = false;
-                drain();
+                drain(false);
             }
         });
-    }
-
-    private static void drain() {
-        // Re-checked per push: a delivery that itself blocks (a push handler showing a modal
-        // Dialog) holds the ones behind it until it returns, as any other blocking call does.
-        while (!HELD.isEmpty() && (blockingDepth == 0 || !deferred)) {
-            Runnable next = HELD.remove(0);
-            boolean ok = false;
-            try {
-                next.run();
-                ok = true;
-            } finally {
-                if (!ok && !HELD.isEmpty()) {
-                    // The exception goes on to the EDT's handler as it always did; the pushes
-                    // behind the failed one are still delivered.
-                    scheduleDrain();
-                }
-            }
-        }
-        cancelHoldLimitIfEmpty();
     }
 
     /// The hold limit expired with a blocking call still in progress: deliver what is held
@@ -185,24 +238,29 @@ public final class PushDispatcher {
         Log.p("PushDispatcher: a push waited " + holdLimitMs + "ms for a blocking call "
                 + "to return and is delivered inside it. Keep blocking calls out of start() and "
                 + "push(); see Lifecycle.onReady(boolean).", Log.WARNING);
-        while (!HELD.isEmpty()) {
+        drain(true);
+    }
+
+    private static void drain(boolean force) {
+        // Re-checked per push: a delivery that itself blocks (a push handler showing a modal
+        // Dialog) holds the ones behind it until it returns, as any other blocking call does.
+        while (!HELD.isEmpty() && (force || blockingDepth == 0 || !deferred)) {
             Runnable next = HELD.remove(0);
             boolean ok = false;
             try {
-                next.run();
+                run(next);
                 ok = true;
             } finally {
                 if (!ok && !HELD.isEmpty()) {
+                    // The exception goes on to the EDT's handler as it always did; the pushes
+                    // behind the failed one are still delivered, and still bounded.
                     scheduleDrain();
+                    armHoldLimit(Display.getInstance());
                 }
             }
         }
-    }
-
-    private static void cancelHoldLimitIfEmpty() {
-        if (HELD.isEmpty() && holdLimit != null) {
-            holdLimit.cancel();
-            holdLimit = null;
+        if (HELD.isEmpty()) {
+            endHoldLimit();
         }
     }
 }

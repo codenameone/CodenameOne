@@ -11081,9 +11081,17 @@ public abstract class CodenameOneImplementation {
         }
     }
 
-    protected final void pushReceived(String data) {
+    protected final void pushReceived(final String data) {
         if (callback != null) {
-            callback.push(data);
+            // Through PushDispatcher like every port path, so a push is held while a
+            // blocking call is in progress. Inline when already inside a delivery.
+            final PushCallback c = callback;
+            PushDispatcher.dispatch(new Runnable() {
+                @Override
+                public void run() {
+                    c.push(data);
+                }
+            });
         }
     }
 

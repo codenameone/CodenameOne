@@ -215,7 +215,7 @@ public class Push {
     /// the EDT -- a modal `Dialog` shown from `start()`, `invokeAndBlock()`,
     /// `NetworkManager.addToQueueAndWait()` -- is held, and `PushCallback.push(String)` is called
     /// as soon as the outermost blocking call returns. Pushes are delivered in arrival order and
-    /// none is dropped. A push is never held longer than 20 seconds -- below the time iOS allows a
+    /// none is dropped. A push is never held longer than about 15 seconds -- below the time iOS allows a
     /// background push -- after which it is delivered inside the blocking call after all. This keeps a push from running before the form it needs exists, which is
     /// what happens when an application is launched by tapping a notification while `start()` is
     /// still showing a dialog or waiting on the network.

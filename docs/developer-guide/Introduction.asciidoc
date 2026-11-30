@@ -411,9 +411,8 @@ the push lands in the middle of your startup code, usually before the login form
 exists. The symptom is a crash that comes and goes, and which a delay seems to
 fix, sometimes.
 
-So the simulator refuses it. A blocking call inside `init`, `start`, `stop` or
-`destroy` (and so inside `runApp()` and `onResume(Form)`, which `start()` calls)
-throws a `BlockingDisallowedException` that names the callback and fails the run
+So the simulator refuses it. A blocking call inside `init` or `start` (and so
+inside `runApp()` and `onResume(Form)`, which `start()` calls) throws a `BlockingDisallowedException` that names the callback and fails the run
 at the line that blocked.
 
 Startup work that waits belongs in `onReady(boolean)`. `Lifecycle` calls it as a
@@ -435,8 +434,8 @@ protected void onReady(boolean firstLaunch) {
 Pushes wait for blocking calls too. A push that arrives while any blocking call is
 in progress on the EDT, in `onReady` or anywhere else, is held, and `push()` is
 called once the outermost blocking call returns. Pushes arrive in order, none is
-dropped, and none is held longer than 20 seconds, which keeps a background push
-inside the time iOS allows it. To get the old behaviour back, call
+dropped, and none is held longer than about 15 seconds, which keeps a background
+push inside the time iOS allows it. To get the old behaviour back, call
 `Push.setDeliveryDeferred(false)` from `init(Object)`.
 
 That's it. You should now have a general sense of the code. It's time to run on the device.
