@@ -4055,6 +4055,22 @@ public final class HttpServer {
     private static final class VtHost {
         final Reactor poller;
 
+        /// The connection whose request currently lives in this host's zero-copy
+        /// read buffer, or null.
+        ///
+        /// That buffer is per HOST, not per connection, so the next read by ANY
+        /// virtual thread on the host overwrites it. advance() privatises the
+        /// buffer of a connection that stops mid-request, but that depends on
+        /// finding the connection again by descriptor after the switch, and a
+        /// pipelined pair still came back "400 duplicate Host header" on CI: the
+        /// second request parsed out of bytes another connection's read had
+        /// written. Rather than close one more switch path, the READER evicts:
+        /// before a zero-copy read, a different connection still borrowing the
+        /// buffer is given its own copy first (Conn.evictOtherBorrower). That
+        /// holds however the switch happened, and copies only on a real overlap.
+        /// Only the host's own virtual threads touch it, so it needs no lock.
+        Conn borrower;
+
         /// Virtual threads ready to run, as a preallocated ring of raw handles.
         ///
         /// NOT a LinkedList of boxed Longs, and this is the single most important
@@ -4332,6 +4348,9 @@ public final class HttpServer {
             }
             ensureCapacity(fd);
             connByFd[fd] = conn;
+            if (conn != null) {
+                conn.host = this;
+            }
         }
 
         Conn connOf(int fd) {
@@ -5907,6 +5926,9 @@ public final class HttpServer {
         int pos;
         /// True while `buffer` is the thread's shared buffer rather than ours.
         boolean borrowed;
+        /// The virtual-thread host this connection reads on; null in pool mode,
+        /// where each pthread's buffer only ever serves the connection it blocks on.
+        VtHost host;
         /// True once this request's header slices name positions in `buffer`.
         ///
         /// "Is anything still pointing at this buffer" is the question fill() has to
@@ -6358,6 +6380,7 @@ public final class HttpServer {
                 //
                 // Plaintext only (session == 0): a TLS read decrypts through its
                 // own path and does not hand back a buffer we own.
+                evictOtherBorrower();
                 byte[] direct = ServerSocket.readIntoThreadBuffer(fd, READ_CHUNK);
                 if (direct == null) {
                     return false;
@@ -6403,6 +6426,8 @@ public final class HttpServer {
                         if (!ServerSocket.parkUntilReadable(fd)) {
                             return false;
                         }
+                        // The park ran other connections, and one may borrow now.
+                        evictOtherBorrower();
                         direct = ServerSocket.readIntoThreadBuffer(fd, READ_CHUNK);
                         if (direct == null) {
                             return false;
@@ -6424,6 +6449,9 @@ public final class HttpServer {
                 buffer = direct;
                 pos = 0;
                 borrowed = true;
+                if (host != null) {
+                    host.borrower = this;
+                }
                 return true;
             }
             return fillCopying();
@@ -6710,6 +6738,22 @@ public final class HttpServer {
             if (pooledResponse != null) {
                 pooledResponse.releaseRetained();
             }
+        }
+
+        /// Before this connection reads into the host's shared buffer, give the
+        /// connection that still borrows it a copy of its own. See VtHost.borrower.
+        /// That connection is suspended on this same host, so nothing reads its
+        /// buffer while it is replaced -- the same thing advance() does.
+        private void evictOtherBorrower() {
+            VtHost h = host;
+            if (h == null) {
+                return;
+            }
+            Conn other = h.borrower;
+            if (other != null && other != this && other.borrowed) { //NOPMD CompareObjectsWithEquals - connections are compared by identity
+                other.detachPreservingOffsets();
+            }
+            h.borrower = null;
         }
 
         void releaseBorrowed() {
