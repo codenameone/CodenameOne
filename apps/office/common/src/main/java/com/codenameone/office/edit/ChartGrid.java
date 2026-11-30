@@ -269,7 +269,31 @@ public class ChartGrid extends DataGrid {
             refreshColumns();
         }
         applyFilter();
+        showRowHeights();
         repaint();
+    }
+
+    // the sheet's row heights on the rows shown, which a filter or hidden rows renumber
+    private void showRowHeights() {
+        clearRowHeights();
+        int header = (sheet.isHeaderRow() ? 1 : 0);
+        for (int r = 0; r < getRowCount(); r++) {
+            int model = getModelRow(r) - header;
+            double pt = model < 0 ? 0 : sheet.getRowHeight(model);
+            if (pt > 0) {
+                setRowHeightMM(r, (float) (pt * 25.4 / 72));
+            }
+        }
+    }
+
+    /// A height the user drags is the sheet's, in points, saved with the file.
+    @Override
+    protected void rowResized(int row) {
+        int model = getModelRow(row) - (sheet.isHeaderRow() ? 1 : 0);
+        if (model >= 0) {
+            float mm = getRowHeightMM(row);
+            sheet.setRowHeight(model, Math.min(409, Math.round(mm * 72 / 25.4 * 4) / 4.0));
+        }
     }
 
     private void useSheetColumns() {
