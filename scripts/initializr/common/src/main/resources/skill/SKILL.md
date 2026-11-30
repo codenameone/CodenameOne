@@ -47,6 +47,9 @@ This skill teaches you how to write code for a Codename One (CN1) cross-platform
 - `references/ai-and-speech.md` — LLM client (`com.codename1.ai`), built-in vision/LiteRT/language APIs, `ChatView`, `SpeechRecognizer`, `TextToSpeech`, non-prompting `SecureStorage` overloads, and the simulator's offline Ollama redirect. Read this when the user asks for chat, voice, embeddings, image generation, barcode/document/face detection, or wants to store an LLM API key.
 - `references/printing.md` — Cross-platform printing (`com.codename1.printing`): `Printer.printPDF` / `printImage` / `print`, the `PrintResult` outcome, and per-platform caveats (iOS AirPrint, Android, desktop, native Windows, web). Read this when the user wants to print a document, report, image, or the current screen.
 - `references/games.md` — Game development (`com.codename1.gaming`): the `GameView` update loop, `Sprite` / `AnimatedSprite` / `SpriteSheet`, pollable `GameInput`, `TouchControls`, `SoundPool`, and 2D `com.codename1.gaming.physics` (Box2D). Read this for arcade/casual/scroller/board games or any real-time animated canvas.
+- `references/platformer.md` — The deterministic platformer engine (`com.codename1.gaming.platformer`): actors and abilities, `PlatformView`, input recording and server-verified replay, ghosts. Read this for any platformer or side-scroller.
+- `references/platformer-levels.md` — Platformer level JSON and the Ledge sketch format, level design rules, and proving a level can be finished with the solver. Read before writing or generating a level.
+- `references/platformer-art.md` — The Ledge art pipeline (`tools/make-art.py`): sheet and atlas conventions, re-skinning, new enemies and worlds.
 - `references/3d-graphics.md` — Portable GPU 3D (`com.codename1.gpu`): the `RenderView` + `Renderer` loop, declarative `Material` / `VertexFormat` (engine-generated shaders — no GLSL), `Primitives`, `GltfLoader` for glTF models, `Camera` / `Light` / `Matrix4`, and platform backends. Read this for product viewers, 3D scenes, or custom GPU rendering.
 - `references/snapshot-builds.md` — Edge case: compiling against a Codename One SNAPSHOT from git.
 - `references/debugging.md` — `jdb`-attach workflow for an agent: start the simulator paused, set breakpoints, dump locals, drive the session non-interactively from a script.
@@ -406,6 +409,7 @@ Report "could not verify" only after one of these steps actually failed, and quo
 | "Read voice input" / "Speak text aloud" / "Add a voice button to my chat" | `references/ai-and-speech.md` |
 | "Print a document / report / image" / "print the current screen" / AirPrint | `references/printing.md` |
 | "Build a game" / sprites, game loop, joystick, collisions / `GameView` | `references/games.md` |
+| Platformer, side-scroller, level editor, replays/ghosts | `references/platformer.md`, `references/platformer-levels.md`, `references/platformer-art.md` |
 | "Render 3D" / "show a 3D model" / glTF / `RenderView` / custom GPU drawing | `references/3d-graphics.md` |
 | "Scan a barcode" / "Detect a face" / "Crop a document photo" via ML Kit | `references/ai-and-speech.md` |
 | "Store an LLM API key" / non-prompting SecureStorage | `references/ai-and-speech.md` |

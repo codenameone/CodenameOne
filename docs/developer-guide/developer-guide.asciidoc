@@ -198,6 +198,8 @@ include::Splat-Implementors-Guide.asciidoc[]
 
 include::Papercut-Implementors-Guide.asciidoc[]
 
+include::Ledge-Implementors-Guide.asciidoc[]
+
 include::Brickyard-Implementors-Guide.asciidoc[]
 
 include::Parley-Users-Guide.asciidoc[]

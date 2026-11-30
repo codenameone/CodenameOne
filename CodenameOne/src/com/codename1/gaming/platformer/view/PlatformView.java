@@ -727,7 +727,7 @@ public class PlatformView extends GameView {
     /// a new list
     public List<PlatformWorld> getGhostWorlds() {
         List<PlatformWorld> out = new ArrayList<PlatformWorld>();
-        for (int i = 0; i < ghosts.size(); i++) {
+        for (int i = 0; i < ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator
             out.add(ghosts.get(i).world);
         }
         return out;

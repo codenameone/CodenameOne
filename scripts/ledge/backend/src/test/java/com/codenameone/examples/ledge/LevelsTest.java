@@ -73,4 +73,32 @@ class LevelsTest {
             assertEquals(shipped.getHash(), mine.getHash(), LevelPack.IDS[i]);
         }
     }
+
+    /// Records the demo of a new or changed level: `-Dledge.record=2-4` (or a
+    /// comma separated list) has the solver find a route through
+    /// `levels/2-4.json` and writes it to `levels/demo/2-4.log`, after checking
+    /// it finishes on every seed. `tools/pack-levels.py` then packs it. Does
+    /// nothing unless asked.
+    @Test
+    void recordsADemoWhenAsked() throws Exception {
+        String ids = System.getProperty("ledge.record", "");
+        for (String id : ids.split(",")) {
+            id = id.trim();
+            if (id.isEmpty()) {
+                continue;
+            }
+            if (!id.matches("[0-9A-Za-z_-]{1,16}")) {
+                throw new IllegalArgumentException("A level id is letters, digits, - and _: " + id);
+            }
+            Path levels = Paths.get("..", "levels");
+            LevelData level = LevelData.parse(new String(Files.readAllBytes(levels.resolve(id + ".json")),
+                    StandardCharsets.UTF_8));
+            InputLog log = new Solver(level, 7, 1).solve(200_000_000L);
+            assertNotNull(log, id + ": the solver found no route; make the level easier or check its exit");
+            for (long seed : SEEDS) {
+                assertTrue(Replay.run(level, seed, log).isComplete(), id + " finishes on seed " + seed);
+            }
+            Files.write(levels.resolve("demo").resolve(id + ".log"), log.encode().getBytes(StandardCharsets.UTF_8));
+        }
+    }
 }

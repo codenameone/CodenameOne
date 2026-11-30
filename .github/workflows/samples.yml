@@ -31,6 +31,7 @@ on:
     - scripts/ci/start-test-database.sh
     - scripts/dash/**
     - scripts/fieldline/**
+    - scripts/ledge/**
     - scripts/papercut/**
     - scripts/parley/**
     - scripts/pulse/**
@@ -85,8 +86,8 @@ jobs:
       env:
         EVENT: ${{ github.event_name }}
         BASE: ${{ github.event.pull_request.base.sha || '' }}
-        PATHS: '{"bastion": ["scripts/bastion/**", "maven/cn1-app-kit/**"], "bazaar": ["scripts/bazaar/**", "maven/cn1-app-kit/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["scripts/dash/**", "maven/cn1-app-kit/**"], "fieldline": ["scripts/fieldline/**", "maven/cn1-app-kit/**"], "papercut": ["scripts/papercut/**"], "parley": ["scripts/parley/**", "maven/cn1-app-kit/**"], "pulse": ["scripts/pulse/**", "maven/cn1-app-kit/**"], "reel": ["scripts/reel/**", "maven/cn1-app-kit/**"], "savor": ["scripts/savor/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "skirmish": ["scripts/skirmish/**", "maven/cn1-app-kit/**"], "slate": ["scripts/slate/**", "maven/cn1-app-kit/**"], "splat": ["scripts/splat/**"], "wayline": ["scripts/wayline/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"]}'
-        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "app": ["brickyard"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"],
+        PATHS: '{"bastion": ["scripts/bastion/**", "maven/cn1-app-kit/**"], "bazaar": ["scripts/bazaar/**", "maven/cn1-app-kit/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["scripts/dash/**", "maven/cn1-app-kit/**"], "fieldline": ["scripts/fieldline/**", "maven/cn1-app-kit/**"], "ledge": ["scripts/ledge/**"], "papercut": ["scripts/papercut/**"], "parley": ["scripts/parley/**", "maven/cn1-app-kit/**"], "pulse": ["scripts/pulse/**", "maven/cn1-app-kit/**"], "reel": ["scripts/reel/**", "maven/cn1-app-kit/**"], "savor": ["scripts/savor/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "skirmish": ["scripts/skirmish/**", "maven/cn1-app-kit/**"], "slate": ["scripts/slate/**", "maven/cn1-app-kit/**"], "splat": ["scripts/splat/**"], "wayline": ["scripts/wayline/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"]}'
+        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "app": ["brickyard"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "ledge", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"],
           "web": ["bastion", "bazaar", "fieldline", "parley", "pulse", "reel", "savor", "slate", "wayline"]}'
       run: |
         python3 - <<'EOF'
@@ -143,6 +144,10 @@ jobs:
       run: |
         python3 scripts/sync-initializr-template.py papercut
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
+    - name: 'ledge: Compare the template with scripts/ledge'
+      run: |
+        python3 scripts/sync-initializr-template.py ledge
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
     - name: 'parley: Compare the template with scripts/parley'
       run: python3 scripts/sync-initializr-template.py parley
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' parley ') }}
@@ -393,6 +398,35 @@ jobs:
       with:
         name: papercut-backend-tests
         path: scripts/papercut/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'ledge: Run the server tests on the JVM and compiled'
+      working-directory: scripts/ledge
+      run: |
+        mvn -B -Dcodename1.platform=backend -pl shared,backend test \
+          -Dcn1.backend.compiledTests=true \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+        JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+    - name: 'ledge: Check that both runners reported'
+      working-directory: scripts/ledge/backend/target/surefire-reports
+      run: |
+        jvm=$(find . -maxdepth 1 -name 'TEST-*.xml' ! -name '*-compiled.xml' | wc -l)
+        compiled=$(find . -maxdepth 1 -name 'TEST-*-compiled.xml' | wc -l)
+        echo "JVM reports: $jvm, compiled reports: $compiled"
+        if [ "$jvm" -eq 0 ] || [ "$compiled" -eq 0 ]; then
+          echo "::error::a runner produced no test reports"
+          exit 1
+        fi
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+    - name: 'ledge: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ledge-backend-tests
+        path: scripts/ledge/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
     - name: 'parley: Run the server tests on the JVM and compiled'
@@ -875,6 +909,26 @@ jobs:
         path: scripts/papercut/backend/target/surefire-reports/**
         if-no-files-found: warn
         retention-days: 14
+    - name: 'ledge: Run the server tests on ${{ matrix.database }}'
+      run: |
+        if [ "${{ matrix.database }}" = mysql ]; then
+          export CN1_TEST_DATABASE_URL="mysql://cn1:secret@127.0.0.1:3306/cn1?sslmode=disable"
+        else
+          export CN1_TEST_DATABASE_URL="postgres://cn1:secret@localhost:5432/cn1?sslmode=disable"
+        fi
+        scripts/ci/sample-server-tests-on-database.sh scripts/ledge \
+          -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') }}
+    - name: 'ledge: Upload the test reports'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (matrix.database == 'postgresql' || matrix.database == 'mysql') && (always()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ledge-backend-${{ matrix.database }}-tests
+        path: scripts/ledge/backend/target/surefire-reports/**
+        if-no-files-found: warn
+        retention-days: 14
     - name: 'parley: Run the server tests on ${{ matrix.database }}'
       run: |
         if [ "${{ matrix.database }}" = mysql ]; then
@@ -1226,6 +1280,30 @@ jobs:
         path: |
           scripts/papercut/target/e2e-shots/**
           scripts/papercut/target/e2e-server.log
+        if-no-files-found: warn
+        retention-days: 14
+    - name: 'ledge: Build a project generated from the Initializr template'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/ledge/check-template.sh "$RUNNER_TEMP/ledge-template"
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+    - name: 'ledge: Run the application against the server'
+      run: |
+        export JDK_8_HOME="${JAVA_HOME_8}"
+        export JAVA_HOME="${JAVA_HOME_17}"
+        export PATH="${JAVA_HOME_17}/bin:$PATH"
+        scripts/ledge/run-e2e.sh
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+    - name: 'ledge: Upload the captures and the server log'
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') && (!cancelled()) }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: ledge-e2e
+        path: |
+          scripts/ledge/target/e2e-shots/**
+          scripts/ledge/target/e2e-server.log
         if-no-files-found: warn
         retention-days: 14
     - name: 'parley: Build a project generated from the Initializr template'
@@ -1697,6 +1775,14 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
       env:
         CN1_APP_DIR: scripts/papercut
+    - name: 'ledge: Build the Android application'
+      run: |
+        mkdir -p ~/.codenameone
+        cp maven/UpdateCodenameOne.jar ~/.codenameone/
+        ./scripts/build-android-app.sh -q -DskipTests
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      env:
+        CN1_APP_DIR: scripts/ledge
     - name: 'parley: Build the Android application'
       run: |
         mkdir -p ~/.codenameone
@@ -1971,6 +2057,51 @@ jobs:
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' papercut ') }}
       env:
         CN1_APP_DIR: scripts/papercut
+    - name: 'ledge: Generate the Xcode project'
+      id: build-ios-app-ledge
+      run: ./scripts/build-ios-app.sh -q -DskipTests
+      timeout-minutes: 25
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      env:
+        CN1_APP_DIR: scripts/ledge
+    - name: 'ledge: Build the application for the simulator'
+      run: |
+        set -euo pipefail
+        WORKSPACE='${{ steps.build-ios-app-ledge.outputs.workspace }}'
+        SCHEME='${{ steps.build-ios-app-ledge.outputs.scheme }}'
+        DERIVED_DATA="${{ runner.temp }}/ledge-dd"
+        rm -rf "$DERIVED_DATA"
+        # One architecture, the host's: the port's SIMD natives are NEON
+        # under __aarch64__, and a universal simulator build compiles an
+        # x86_64 slice that has no use here.
+        HOST_ARCH="$(uname -m)"
+        case "$HOST_ARCH" in
+          arm64|x86_64) BUILD_ARCH="$HOST_ARCH" ;;
+          *) BUILD_ARCH=arm64 ;;
+        esac
+        XCB_CONTAINER_FLAG="-workspace"
+        if [[ "$WORKSPACE" != *.xcworkspace ]]; then
+          XCB_CONTAINER_FLAG="-project"
+        fi
+        # No -sdk: it forces every target of the scheme onto the iPhone SDK, the
+        # embedded watch app included, whose watch-only icon then has nothing to
+        # compile for. The destination picks each target's own SDK.
+        xcodebuild "$XCB_CONTAINER_FLAG" "$WORKSPACE" -scheme "$SCHEME" \
+          -configuration Debug \
+          -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath "$DERIVED_DATA" \
+          ARCHS="$BUILD_ARCH" ONLY_ACTIVE_ARCH=YES \
+          EXCLUDED_ARCHS="armv7 armv7s" \
+          CODE_SIGNING_ALLOWED=NO build
+        APP_BUNDLE="$(find "$DERIVED_DATA/Build/Products" -maxdepth 3 -type d -name "${SCHEME}.app" | head -n 1)"
+        if [ -z "$APP_BUNDLE" ]; then
+          echo "::error::no .app bundle under $DERIVED_DATA"
+          exit 1
+        fi
+      timeout-minutes: 20
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' ledge ') }}
+      env:
+        CN1_APP_DIR: scripts/ledge
     - name: 'pulse: Generate the Xcode project'
       id: build-ios-app-pulse
       run: ./scripts/build-ios-app.sh -q -DskipTests
