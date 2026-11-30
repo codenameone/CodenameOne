@@ -119,8 +119,9 @@ public class Sim {
             dispatch(args);
         } catch (java.net.SocketException ex) {
             System.err.println(visualizer
-                    ? "The Code Visualizer is not running on 127.0.0.1:" + port + ". Start `./mvnw cn1:visualize &`"
-                    + " (Gradle: ./gradlew visualize &) from the project root first."
+                    ? "The Code Visualizer is not answering on 127.0.0.1:" + port + ". If it is still opening, try"
+                    + " again in a few seconds; otherwise a window that was killed left target/cn1-visualizer.port"
+                    + " behind: delete it and start `./mvnw cn1:visualize &` (Gradle: ./gradlew visualize &)."
                     : "Nothing is listening on 127.0.0.1:" + port + ". Start `./mvnw cn1:agent &` first"
                     + " (a cn1-agent.port file left by a run that was killed can point at a dead port; delete it).");
             System.exit(1);

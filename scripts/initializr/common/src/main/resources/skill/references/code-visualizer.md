@@ -9,12 +9,12 @@ The Code Visualizer is a desktop window over this project's code: charts of what
 ```bash
 ./mvnw cn1:visualize -Dcodevisualizer.base=master &      # Gradle: ./gradlew visualize -Pcodevisualizer.base=master &
 S=.agent-skills/codename-one/tools/Sim.java
-java $S --visualizer tools                                # answers once the window is up
+java $S --visualizer tools                                # retry for a few seconds while the window opens
 ```
 
 - `codevisualizer.base` is the branch or commit the work is compared with; leave it out to see the code alone.
 - Launch it once per session. If the user already started it, do not start a second one: `target/cn1-visualizer.port` (Gradle: `build/cn1-visualizer.port`) exists while it runs, and `Sim.java --visualizer` reads it.
-- The port is 8766, or a free one when 8766 is taken; `-Dcodevisualizer.mcp.port=N` (Gradle `-Pcodevisualizer.mcp.port=N`) insists on one.
+- The port is 8766, or a free one when 8766 is taken; `-Dcodevisualizer.mcp.port=N` (Gradle `-Pcodevisualizer.mcp.port=N`) insists on one. With `-Dcodevisualizer.root=DIR` the file is under `DIR` instead: pass `--port N` (or set `CN1_VISUALIZER_PORT`) when you run `Sim.java` elsewhere.
 
 Every tool is called the same way:
 

@@ -101,7 +101,17 @@ public final class CodeVisualizerStub implements Runnable {
         Display.init(frame.getContentPane());
         Display.getInstance().setProperty("AppName", APP_DISPLAY_NAME);
         String asked = System.getProperty("codevisualizer.mcp.port");
-        int port = asked != null && asked.trim().length() > 0 ? Integer.parseInt(asked.trim()) : choosePort();
+        int port = -1;
+        if (asked != null && asked.trim().length() > 0) {
+            try {
+                port = Integer.parseInt(asked.trim());
+            } catch (NumberFormatException e) {
+                System.err.println("codevisualizer.mcp.port is not a number: " + asked + "; choosing one");
+            }
+        }
+        if (port <= 0) {
+            port = choosePort();
+        }
         Display.getInstance().setProperty("codevisualizer.mcp.port", String.valueOf(port));
         publishPort(new File(root), port);
         SwingUtilities.invokeLater(new CodeVisualizerStub());
@@ -129,10 +139,11 @@ public final class CodeVisualizerStub implements Runnable {
     private static void publishPort(File root, int port) {
         boolean gradle = !new File(root, "pom.xml").isFile()
                 && (new File(root, "build.gradle").isFile() || new File(root, "build.gradle.kts").isFile());
+        final String written = port + "\n";
         final File file = new File(new File(root, gradle ? "build" : "target"), "cn1-visualizer.port");
         try {
             Files.createDirectories(file.getParentFile().toPath());
-            Files.write(file.toPath(), (port + "\n").getBytes(StandardCharsets.US_ASCII));
+            Files.write(file.toPath(), written.getBytes(StandardCharsets.US_ASCII));
         } catch (IOException e) {
             System.err.println("Could not write " + file + ": " + e);
             return;
@@ -140,8 +151,13 @@ public final class CodeVisualizerStub implements Runnable {
         Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
             @Override
             public void run() {
-                if (!file.delete()) {
-                    file.deleteOnExit();
+                // A second window on the same root may have written its own port since.
+                try {
+                    if (written.equals(new String(Files.readAllBytes(file.toPath()), StandardCharsets.US_ASCII))) {
+                        Files.delete(file.toPath());
+                    }
+                } catch (IOException gone) {
+                    // Already removed.
                 }
             }
         }, "cn1-visualizer-port-file"));
