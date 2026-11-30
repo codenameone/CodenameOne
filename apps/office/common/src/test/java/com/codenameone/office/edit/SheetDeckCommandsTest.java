@@ -77,8 +77,15 @@ public class SheetDeckCommandsTest {
         assertEquals(1, sheet.getFrozenColumns());
         assertEquals(1, grid.getFrozenColumns(), "the grid keeps the frozen column in view");
         assertTrue(set.get("view.freezeColumns").isOn());
+        assertNull(set.run("view.freezeRows", null));
+        assertTrue(sheet.getFrozenRows() >= 1, "rows above the cell are frozen");
+        assertEquals(1, sheet.getFrozenColumns(), "and the columns stay frozen");
+        assertTrue(grid.getFrozenRows() >= 1 || sheet.isHeaderRow(), "the grid pins them");
+        assertTrue(set.get("view.freezeRows").isOn());
         assertNull(set.run("view.unfreeze", null));
         assertEquals(0, grid.getFrozenColumns());
+        assertEquals(0, grid.getFrozenRows());
+        assertEquals(0, sheet.getFrozenRows());
         assertNull(set.run("edit.undo", null));
         assertEquals("keep", sheet.getValueAt(2, 0), "undo takes back the column, the last edit");
         assertNull(set.run("edit.undo", null));

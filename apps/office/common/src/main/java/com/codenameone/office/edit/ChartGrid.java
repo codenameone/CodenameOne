@@ -139,7 +139,7 @@ public class ChartGrid extends DataGrid {
         stale = true;
         setModel(s);
         useSheetColumns();
-        setFrozenColumns(s.getFrozenColumns());
+        showFrozen(this, s);
         showView();
         showMerges();
         if (getRowCount() > 0) {
@@ -445,5 +445,17 @@ public class ChartGrid extends DataGrid {
             selectChart(-1);
         }
         super.tapped(x, y, doubleTap);
+    }
+
+    /// Shows a sheet's frozen panes in a grid. The sheet counts its rows from the first, and
+    /// a header row the grid draws as its header is one of them, so the grid pins one fewer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the grid showing the sheet
+    /// - `s`: the sheet
+    static void showFrozen(DataGrid grid, Sheet s) {
+        grid.setFrozenColumns(s.getFrozenColumns());
+        grid.setFrozenRows(Math.max(0, s.getFrozenRows() - (s.isHeaderRow() ? 1 : 0)));
     }
 }

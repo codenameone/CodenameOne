@@ -71,7 +71,7 @@ column.unhide	todo
 column.width	yes
 column.autoFit	yes
 view.freezeColumns	yes
-view.freezeRows	todo
+view.freezeRows	yes
 view.unfreeze	yes
 view.gridlines	yes
 view.formulas	yes

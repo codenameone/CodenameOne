@@ -263,16 +263,20 @@ public final class ToolStrips {
                 FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, SheetData.sheetOf(grid), 1, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("column.delete", "Rows", "Columns", "Delete column",
                 FontImage.MATERIAL_DELETE_OUTLINE, a -> columns(grid, SheetData.sheetOf(grid), 0, false)).enabledWhen(cell, noCell));
-        // Columns only: the grid keeps frozen columns in view but has no frozen rows, so a
-        // "freeze top row" would be saved and never shown. Like Excel, freezing is a view
-        // setting and is not undone.
+        // Like Excel, freezing is a view setting and is not undone.
         set.add(new OfficeCommand("view.freezeColumns", "View", "Freeze", "Freeze columns left of the cell",
-                FontImage.MATERIAL_BORDER_LEFT, a -> freeze(grid, SheetData.sheetOf(grid), Math.max(1, grid.getSelectedColumn())))
+                FontImage.MATERIAL_BORDER_LEFT, a -> freeze(grid, SheetData.sheetOf(grid),
+                        SheetData.sheetOf(grid).getFrozenRows(), Math.max(1, grid.getSelectedColumn())))
                 .on(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0));
-        set.add(new OfficeCommand("view.unfreeze", "View", "Freeze", "Unfreeze columns",
-                FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, SheetData.sheetOf(grid), 0))
-                .enabledWhen(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0, "Nothing is frozen"));
-        grid.setFrozenColumns(sheet.getFrozenColumns());
+        set.add(new OfficeCommand("view.freezeRows", "View", "Freeze", "Freeze rows above the cell",
+                FontImage.MATERIAL_BORDER_TOP, a -> freeze(grid, SheetData.sheetOf(grid),
+                        Math.max(1, SheetData.selectedRow(grid)), SheetData.sheetOf(grid).getFrozenColumns()))
+                .on(() -> SheetData.sheetOf(grid).getFrozenRows() > 0));
+        set.add(new OfficeCommand("view.unfreeze", "View", "Freeze", "Unfreeze panes",
+                FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, SheetData.sheetOf(grid), 0, 0))
+                .enabledWhen(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0
+                        || SheetData.sheetOf(grid).getFrozenRows() > 0, "Nothing is frozen"));
+        ChartGrid.showFrozen(grid, sheet);
         // no "Live part" commands: a sheet has no floating layer for a part yet (charts float,
         // through ChartGrid, but a part is not one), and SheetEditor.embed answers false, so
         // offering the button would only lead to "cannot be placed inside this kind of file"
@@ -312,9 +316,9 @@ public final class ToolStrips {
         grid.repaint();
     }
 
-    private void freeze(DataGrid grid, Sheet sheet, int cols) {
-        sheet.setFrozenPanes(sheet.getFrozenRows(), cols);
-        grid.setFrozenColumns(cols);
+    private void freeze(DataGrid grid, Sheet sheet, int rows, int cols) {
+        sheet.setFrozenPanes(rows, cols);
+        ChartGrid.showFrozen(grid, sheet);
         refresh();
     }
 
