@@ -52,7 +52,7 @@ Nothing in `com.codename1.pdf` touches the UI, so a Codename One backend generat
 
 === Signing a PDF
 
-A certificate of completion, a contract or a statement often has to prove where it came from and that nobody changed it afterwards. `PdfDocument.sign` embeds a digital signature when the document is saved. It's a PAdES baseline signature: a detached CMS signature over the whole file, using SHA-256 and carrying the signer's certificate. Acrobat, Preview and Poppler's `pdfsig` show it as signed:
+A certificate of completion, a contract or a statement often has to prove where it came from and that nobody changed it afterward. `PdfDocument.sign` embeds a digital signature when the document is saved. It's a PAdES baseline signature: a detached CMS signature over the whole file, using SHA-256 and carrying the signer's certificate. Acrobat, Preview and Poppler's `pdfsig` show it as signed:
 
 [source,java]
 ----

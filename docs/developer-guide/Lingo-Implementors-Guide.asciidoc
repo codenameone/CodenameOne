@@ -58,7 +58,7 @@ each database.
 . the operating system's own model, Apple Intelligence or Gemini Nano, when the
   device has one ready;
 . a model the app downloads, Qwen2.5 0.5B Instruct, run on the device with
-  llama.cpp;
+  `llama.cpp`;
 . the cloud tutor through the server, only when the learner turned it on;
 . a scripted partner, which always works.
 
@@ -107,7 +107,7 @@ browser is the public page the QR code opens.
 
 To make PDF readers trust the signature, give the server a key and a
 certificate from a CA they trust, in `lingo.certificates.key` and
-`lingo.certificates.chain`. Without them it signs with a self-signed key it keeps
+`lingo.certificates.chain`. Without them, it signs with a self-signed key it keeps
 in the database.
 
 === Payments and the creator's share

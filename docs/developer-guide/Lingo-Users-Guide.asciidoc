@@ -2,7 +2,7 @@
 == Lingo: A language learning app from every side
 
 Lingo is a sample app with a server behind it, for anyone who teaches a language.
-Learners practise speaking with an AI tutor that runs on the phone, and every
+Learners practice speaking with an AI tutor that runs on the phone, and every
 word they say is scored. Teachers publish courses, hold live classes and earn
 from them. A finished course ends with a signed PDF certificate that anyone can
 check. The app and the server are one Maven project, written in Java on both
@@ -20,7 +20,7 @@ app opens on the screens for the role the account holds.
 | Role | What it adds
 
 | Learner
-| Practise every day: phrase drills scored word by word, role-play
+| Practice every day: phrase drills scored word by word, role-play
   conversations with the tutor, and video lessons. Earn XP, keep a streak, unlock
   badges, buy courses, ask the teacher questions, join live classes and collect
   certificates.
@@ -102,8 +102,8 @@ image::img/lingo-conversation.png["A conversation lesson: the scene, the tutor p
 
 A conversation lesson is a role-play: the tutor plays the waiter, the station
 clerk or the new colleague, at the course's level. The learner answers by voice
-or by typing, and the tutor corrects mistakes as it goes. The screen says who is
-answering: the phone's own model, the model the learner downloaded, the cloud
+or by typing, and the tutor corrects mistakes as it goes. The screen shows which tutor
+answers: the phone's own model, the model the learner downloaded, the cloud
 tutor or the scripted partner. A video lesson plays the teacher's recording.
 
 image::img/lingo-video-lesson.png["A video lesson: the teacher's recorded slides playing above the lesson title and summary",scaledwidth=40%]
@@ -117,7 +117,7 @@ any badge it unlocked. The last lesson of a course issues its certificate.
 
 ==== The learner's page
 
-image::img/lingo-me-dark.png["The learner's page in dark mode: their name and level, tiles for streak, XP, lessons and minutes practised, and links to achievements, the leaderboard and certificates",scaledwidth=40%]
+image::img/lingo-me-dark.png["The learner's page in dark mode: their name and level, tiles for streak, XP, lessons and minutes practiced, and links to achievements, the leaderboard and certificates",scaledwidth=40%]
 
 The learner's page holds their numbers and everything else: badges, the
 leaderboard, certificates, the tutor, Pro, purchases, the profile and the
