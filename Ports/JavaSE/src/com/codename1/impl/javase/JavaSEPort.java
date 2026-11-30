@@ -5646,6 +5646,9 @@ public class JavaSEPort extends CodenameOneImplementation {
             } else {
                 if(getComponentCount() > 0) {
                     Graphics2D bg = buffer.createGraphics();
+                    // zoomLevel only differs from 1 with a skin (set from the skin's size and
+                    // restored after a screenshot), so without a skin the native editor is
+                    // always painted by paintChildrenScaledEditor below.
                     if(zoomLevel != 1) {
                         AffineTransform af = bg.getTransform();
                         bg.setTransform(AffineTransform.getScaleInstance(1, 1));
@@ -13629,7 +13632,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             tf.setBounds((int) (cmp.getAbsoluteX() / legacyScale), (int) (cmp.getAbsoluteY() / legacyScale),
                     (int) (cmp.getWidth() / legacyScale), (int) (cmp.getHeight() / legacyScale));
             // In points like the bounds; paintChildrenScaledEditor paints it scaled.
-            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), legacyScale));
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), editorFontScale(legacyScale)));
         }
         setCaretPosition(tf, getText(tf).length());
         tf.requestFocus();
@@ -13808,6 +13811,13 @@ public class JavaSEPort extends CodenameOneImplementation {
                                   int padBottom, int padRight, double scale) {
         return new Rectangle((int) ((x + padLeft) / scale), (int) ((y + padTop) / scale),
                 (int) ((width - padLeft - padRight) / scale), (int) ((height - padTop - padBottom) / scale));
+    }
+
+    /// The scale the native editor's font is divided by: the canvas scale where the editor is
+    /// painted scaled back up into the canvas (no skin), and 1 with a skin, whose paint path
+    /// draws the editor unscaled.
+    private double editorFontScale(double canvasScale) {
+        return getSkin() != null ? 1 : canvasScale;
     }
 
     /**
@@ -15310,7 +15320,8 @@ public class JavaSEPort extends CodenameOneImplementation {
         } else {
             applyEditorBounds(cmp);
             // In points, like the bounds: the editor is painted scaled by the canvas.
-            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), editorCanvasFor(cmp).canvasScale()));
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()),
+                    editorFontScale(editorCanvasFor(cmp).canvasScale())));
         }
         if (tf instanceof JPasswordField && tf.getFont() != null && tf.getFont().getFontName().contains("Roboto")) {
             java.awt.Font fallback = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, tf.getFont().getSize());

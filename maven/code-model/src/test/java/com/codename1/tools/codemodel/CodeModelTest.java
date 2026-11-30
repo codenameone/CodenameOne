@@ -119,6 +119,14 @@ class CodeModelTest {
     }
 
     @Test
+    void approvalFingerprintIgnoresReformattingButNotLiterals() {
+        String base = "int f() { return g(\"a b\", ' '); }";
+        assertEquals(Approvals.hash(base), Approvals.hash("int f()\n{\n    return g(\"a b\",' ');\n}"));
+        assertFalse(Approvals.hash(base).equals(Approvals.hash("int f() { return g(\"ab\", ' '); }")));
+        assertFalse(Approvals.hash(base).equals(Approvals.hash("int f() { return g(\"a b\", '\\t'); }")));
+    }
+
+    @Test
     void resolvesReceiversOverloadsAndStaticImports() throws IOException {
         CodeModel model = new ProjectScanner(fixture()).scan();
         CodeModel.Method paint = method(model, "b.Widget", "paint", 0);

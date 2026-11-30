@@ -55,6 +55,7 @@ final class Git {
                 throw new IOException("git " + String.join(" ", args) + " exited with " + code);
             }
         } catch (InterruptedException e) {
+            p.destroy();
             Thread.currentThread().interrupt();
             throw new IOException("interrupted", e);
         }

@@ -187,11 +187,24 @@ final class Approvals {
         return t;
     }
 
-    private static String hash(String text) {
+    static String hash(String text) {
+        // Whitespace is dropped so reformatting keeps an approval, except inside a string or
+        // char literal, where a changed space changes what the code does.
         StringBuilder stripped = new StringBuilder(text.length());
+        char quote = 0;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (!Character.isWhitespace(c)) {
+            if (quote != 0) {
+                stripped.append(c);
+                if (c == '\\' && i + 1 < text.length()) {
+                    stripped.append(text.charAt(++i));
+                } else if (c == quote || c == '\n') {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+                stripped.append(c);
+            } else if (!Character.isWhitespace(c)) {
                 stripped.append(c);
             }
         }
