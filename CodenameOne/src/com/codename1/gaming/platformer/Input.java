@@ -23,7 +23,7 @@
 
 package com.codename1.gaming.platformer;
 
-/// The buttons a character reads, as bits of one `int` per tick.
+/// The buttons an actor reads, as bits of one `int` per tick.
 ///
 /// A tick's input is a single `int`, which is what makes a run cheap to record
 /// (`InputLog`) and exact to replay. Touch controls, a keyboard and a gamepad all
@@ -46,7 +46,7 @@ public final class Input {
     public static final int DASH = 1 << 6;
     /// Use the weapon.
     public static final int FIRE = 1 << 7;
-    /// Activate what the character stands at: a lever, a door, a sign.
+    /// Activate what the actor stands at: a lever, a door, a sign.
     public static final int ACTIVATE = 1 << 8;
     /// Use the jetpack or glide while held (an ability decides which).
     public static final int ALT = 1 << 9;

@@ -63,8 +63,10 @@ public final class Rng {
     ///
     /// a random whole number
     public int nextInt(int bound) {
-        long r = (nextLong() >>> 1) % bound;
-        return (int) r;
+        if (bound <= 0) {
+            throw new IllegalArgumentException("bound must be positive");
+        }
+        return (int) ((nextLong() >>> 1) % bound);
     }
 
     /// The generator's state, folded into the world hash.

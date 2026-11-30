@@ -24,7 +24,7 @@
 package com.codename1.gaming.platformer;
 
 /// A bullet, arrow or fireball: flies at a fixed velocity, optionally falls, and
-/// damages the first character of another team it touches. It disappears on a
+/// damages the first actor of another team it touches. It disappears on a
 /// solid tile, on a hit, or when its range runs out.
 @com.codename1.impl.SharedWithBackend
 public class Projectile extends Entity {
@@ -72,7 +72,8 @@ public class Projectile extends Entity {
 
     @Override
     public void step(PlatformWorld world) {
-        if (--life <= 0) {
+        life--;
+        if (life <= 0) {
             deactivate();
             return;
         }

@@ -26,13 +26,13 @@ package com.codename1.gaming.platformer;
 /// One thing a `Actor` can do -- walk, jump, dash, climb -- as a small,
 /// separately tunable unit, in the manner of Corgi Engine's character abilities.
 ///
-/// A character runs its abilities in the order they were added, three times a tick:
+/// An actor runs its abilities in the order they were added, three times a tick:
 /// `earlyProcess` before anything moves, `process` to set velocity and state, and
 /// `lateProcess` after the body has moved and its contacts are known. Order matters
 /// where two abilities read the same button: an ability that consumes the jump
 /// press (a wall jump, a ladder jump) belongs before `JumpAbility`.
 ///
-/// Abilities must be deterministic: they read only the character, the world and
+/// Abilities must be deterministic: they read only the actor, the world and
 /// the tick's input, use `Fx` arithmetic and the world's `Rng`, and keep their
 /// state in fields so `Actor#hash` can fold it in through `hashState`.
 @com.codename1.impl.SharedWithBackend
@@ -62,7 +62,7 @@ public abstract class Ability {
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `world`: the world
     public void earlyProcess(Actor c, PlatformWorld world) {
     }
@@ -71,7 +71,7 @@ public abstract class Ability {
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `world`: the world
     public abstract void process(Actor c, PlatformWorld world);
 
@@ -79,7 +79,7 @@ public abstract class Ability {
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `world`: the world
     public void lateProcess(Actor c, PlatformWorld world) {
     }

@@ -124,7 +124,7 @@ public final class LevelJson {
         try {
             return Integer.valueOf(Fx.parse(src.substring(start, pos)));
         } catch (IllegalArgumentException e) {
-            throw error(e.getMessage());
+            throw error(e.getMessage()); // NOPMD PreserveStackTrace - the message and position are the whole story
         }
     }
 

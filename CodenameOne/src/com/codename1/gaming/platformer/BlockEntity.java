@@ -57,7 +57,7 @@ public abstract class BlockEntity extends Entity {
         return solid;
     }
 
-    /// Makes the cells solid or empty. Becoming solid waits while a character is
+    /// Makes the cells solid or empty. Becoming solid waits while an actor is
     /// inside, so nobody is ever trapped in a wall.
     ///
     /// #### Parameters
@@ -73,8 +73,8 @@ public abstract class BlockEntity extends Entity {
             return true;
         }
         if (s) {
-            for (int i = 0; i < world.getCharacters().size(); i++) {
-                Actor c = world.getCharacters().get(i);
+            for (int i = 0; i < world.getActors().size(); i++) {
+                Actor c = world.getActors().get(i);
                 if (c.isAlive() && c.getBody().overlaps(x, y, w, h)) {
                     return false;
                 }

@@ -58,7 +58,7 @@ public class SwimAbility extends Ability {
         c.claimState(MovementState.SWIMMING);
     }
 
-    /// Whether the character is in water.
+    /// Whether the actor is in water.
     ///
     /// #### Returns
     ///

@@ -27,7 +27,7 @@ package com.codename1.gaming.platformer;
 ///
 /// Cells outside the grid read as `Tile#SOLID` to the left and right, so nothing
 /// walks off the side of a level, and as `Tile#EMPTY` above and below, so a
-/// character can jump above the top row and falls out of the bottom one (which a
+/// actor can jump above the top row and falls out of the bottom one (which a
 /// `PlatformWorld` treats as a death).
 @com.codename1.impl.SharedWithBackend
 public final class TileGrid {
@@ -67,10 +67,10 @@ public final class TileGrid {
     ///
     /// #### Throws
     ///
-    /// - `IllegalArgumentException`: on a character that is not a tile
+    /// - `IllegalArgumentException`: on an actor that is not a tile
     public static TileGrid parse(String[] lines, int tileSizePx) {
         int w = 1;
-        for (int i = 0; i < lines.length; i++) {
+        for (int i = 0; i < lines.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             if (lines[i].length() > w) {
                 w = lines[i].length();
             }
@@ -221,7 +221,7 @@ public final class TileGrid {
         return false;
     }
 
-    /// Whether a rectangle overlaps any solid cell, as a crouching character asks
+    /// Whether a rectangle overlaps any solid cell, as a crouching actor asks
     /// before it stands up.
     ///
     /// #### Parameters

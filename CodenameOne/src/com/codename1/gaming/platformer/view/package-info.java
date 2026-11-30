@@ -1,0 +1,37 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+/// Draws and plays a `com.codename1.gaming.platformer.PlatformWorld`: the client
+/// half of the platformer engine.
+///
+/// `PlatformView` is a `com.codename1.gaming.GameView` that steps the world at a
+/// fixed 60 Hz from an `InputMapper` (keyboard, gamepad, on-screen controls),
+/// interpolates drawing between ticks, follows the player with a
+/// `PlatformCamera` (dead zone, look-ahead, level bounds, shake) and plays each
+/// tick's events through `Feedback`. What it draws comes from a `PlatformArt`;
+/// `ProceduralArt` draws everything from code so a level is playable before any
+/// art exists, and `ActorAnimator` maps movement states to sprite-sheet frames.
+///
+/// Nothing here feeds back into the simulation, which is why the simulation
+/// package is shared with the server and this one is not.
+package com.codename1.gaming.platformer.view;

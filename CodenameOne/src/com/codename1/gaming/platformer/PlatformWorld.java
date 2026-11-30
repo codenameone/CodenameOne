@@ -45,7 +45,7 @@ public class PlatformWorld {
 
     private final TileGrid grid;
     private final List<MovingPlatform> platforms = new ArrayList<MovingPlatform>();
-    private final List<Actor> characters = new ArrayList<Actor>();
+    private final List<Actor> actors = new ArrayList<Actor>();
     private final List<Entity> entities = new ArrayList<Entity>();
     private final List<Entity> pending = new ArrayList<Entity>();
     private final List<WorldEvent> events = new ArrayList<WorldEvent>();
@@ -90,14 +90,14 @@ public class PlatformWorld {
         platforms.add(p);
     }
 
-    /// Adds a character. The first one added is the player, which `step` drives
-    /// with its first input; characters with a brain ignore their input slot.
+    /// Adds an actor. The first one added is the player, which `step` drives
+    /// with its first input; actors with a brain ignore their input slot.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
-    public void addCharacter(Actor c) {
-        characters.add(c);
+    /// - `c`: the actor
+    public void addActor(Actor c) {
+        actors.add(c);
     }
 
     /// Adds an entity. Added during a step, it takes part from the next tick.
@@ -110,7 +110,7 @@ public class PlatformWorld {
     }
 
     private void flushPending() {
-        for (int i = 0; i < pending.size(); i++) {
+        for (int i = 0; i < pending.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Entity e = pending.get(i);
             entities.add(e);
             e.onAdded(this);
@@ -144,12 +144,12 @@ public class PlatformWorld {
         goalH = h;
     }
 
-    /// Advances one tick with one input per character, in the order they were
-    /// added. Characters with no input entry get no buttons.
+    /// Advances one tick with one input per actor, in the order they were
+    /// added. Actors with no input entry get no buttons.
     ///
     /// #### Parameters
     ///
-    /// - `inputs`: `Input` bits per character
+    /// - `inputs`: `Input` bits per actor
     public void step(int[] inputs) {
         if (tick == 0) {
             flushPending();
@@ -159,7 +159,7 @@ public class PlatformWorld {
         if (gameOver) {
             return;
         }
-        for (int i = 0; i < platforms.size(); i++) {
+        for (int i = 0; i < platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             platforms.get(i).step();
         }
         int n = entities.size();
@@ -169,8 +169,8 @@ public class PlatformWorld {
                 e.step(this);
             }
         }
-        for (int i = 0; i < characters.size(); i++) {
-            Actor c = characters.get(i);
+        for (int i = 0; i < actors.size(); i++) {
+            Actor c = actors.get(i);
             if (!c.isAlive()) {
                 continue;
             }
@@ -196,15 +196,15 @@ public class PlatformWorld {
                 checkHazards(c);
             }
         }
-        interactCharacters();
-        for (int i = 0; i < entities.size(); i++) {
+        interactActors();
+        for (int i = 0; i < entities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Entity e = entities.get(i);
             if (!e.isActive()) {
                 continue;
             }
             int m = e.getTouchMargin();
-            for (int k = 0; k < characters.size() && e.isActive(); k++) {
-                Actor c = characters.get(k);
+            for (int k = 0; k < actors.size() && e.isActive(); k++) {
+                Actor c = actors.get(k);
                 if (c.isAlive() && c.getBody().overlaps(e.x - m, e.y - m, e.w + 2 * m, e.h + 2 * m)) {
                     e.onTouch(this, c);
                 }
@@ -216,8 +216,8 @@ public class PlatformWorld {
             }
         }
         flushPending();
-        if (!complete && !characters.isEmpty() && goalW > 0) {
-            Actor p = characters.get(0);
+        if (!complete && !actors.isEmpty() && goalW > 0) {
+            Actor p = actors.get(0);
             if (p.isAlive() && p.getBody().overlaps(goalX, goalY, goalW, goalH)) {
                 complete = true;
                 emit(WorldEvent.COMPLETE, goalX + goalW / 2, goalY + goalH / 2, p.getId(), null);
@@ -234,14 +234,14 @@ public class PlatformWorld {
         step(new int[] {input});
     }
 
-    private void interactCharacters() {
-        for (int i = 0; i < characters.size(); i++) {
-            Actor a = characters.get(i);
+    private void interactActors() {
+        for (int i = 0; i < actors.size(); i++) {
+            Actor a = actors.get(i);
             if (!a.isAlive()) {
                 continue;
             }
-            for (int k = 0; k < characters.size(); k++) {
-                Actor e = characters.get(k);
+            for (int k = 0; k < actors.size(); k++) {
+                Actor e = actors.get(k);
                 if (k == i || !e.isAlive() || !a.isAlive() || e.getTeam() == a.getTeam()) {
                     continue;
                 }
@@ -282,13 +282,13 @@ public class PlatformWorld {
         }
     }
 
-    /// Hurts a character: removes hit points (respecting invulnerability), knocks it
-    /// away from `fromX`, and kills it at zero. A character without `Health` dies
+    /// Hurts an actor: removes hit points (respecting invulnerability), knocks it
+    /// away from `fromX`, and kills it at zero. An actor without `Health` dies
     /// at once.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `amount`: hit points
     /// - `fromX`: where the hit came from, fixed point x
     ///
@@ -322,17 +322,17 @@ public class PlatformWorld {
         return true;
     }
 
-    /// Called when a character runs out of health or falls out of the level. The
+    /// Called when an actor runs out of health or falls out of the level. The
     /// player loses a life and respawns at the last checkpoint, or the game is
-    /// over; any other character dies. Override to change the rules.
+    /// over; any other actor dies. Override to change the rules.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     protected void onDeath(Actor c) {
         Body b = c.getBody();
         emit(WorldEvent.DEATH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), c.getKind());
-        if (!characters.isEmpty() && c == characters.get(0)) {
+        if (!actors.isEmpty() && c == actors.get(0)) { // NOPMD CompareObjectsWithEquals - identity is intended
             deaths++;
             if (lives > 0) {
                 lives--;
@@ -374,12 +374,12 @@ public class PlatformWorld {
         return events;
     }
 
-    /// Switches an ability on for a character, creating it if the character lacks
+    /// Switches an ability on for an actor, creating it if the actor lacks
     /// it, as a power-up does.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `name`: a stock ability name (see `Abilities`)
     public void enableAbility(Actor c, String name) {
         Class<? extends Ability> type = Abilities.typeOf(name);
@@ -551,13 +551,13 @@ public class PlatformWorld {
         return platforms;
     }
 
-    /// The characters, the player first.
+    /// The actors, the player first.
     ///
     /// #### Returns
     ///
     /// the live list
-    public List<Actor> getCharacters() {
-        return characters;
+    public List<Actor> getActors() {
+        return actors;
     }
 
     /// The active entities.
@@ -569,13 +569,13 @@ public class PlatformWorld {
         return entities;
     }
 
-    /// The player, the first character added.
+    /// The player, the first actor added.
     ///
     /// #### Returns
     ///
     /// the player, or null in an empty world
     public Actor getPlayer() {
-        return characters.isEmpty() ? null : characters.get(0);
+        return actors.isEmpty() ? null : actors.get(0);
     }
 
     /// The world's random generator. Only the simulation may draw from it.
@@ -667,15 +667,15 @@ public class PlatformWorld {
         h = Ability.mix(h, lives);
         h = Ability.mix(h, channels);
         h = Ability.mix(h, keys.size());
-        for (int i = 0; i < platforms.size(); i++) {
+        for (int i = 0; i < platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             MovingPlatform p = platforms.get(i);
             h = Ability.mix(h, p.getX());
             h = Ability.mix(h, p.getY());
         }
-        for (int i = 0; i < characters.size(); i++) {
-            h = characters.get(i).hash(h);
+        for (int i = 0; i < actors.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            h = actors.get(i).hash(h);
         }
-        for (int i = 0; i < entities.size(); i++) {
+        for (int i = 0; i < entities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             h = entities.get(i).hashState(h);
         }
         return h;

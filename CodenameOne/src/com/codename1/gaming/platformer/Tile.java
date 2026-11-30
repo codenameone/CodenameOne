@@ -23,7 +23,7 @@
 
 package com.codename1.gaming.platformer;
 
-/// The collision kinds a `TileGrid` cell can hold, and the characters a level file
+/// The collision kinds a `TileGrid` cell can hold, and the actors a level file
 /// writes them with.
 ///
 /// A level's tiles are rows of text, one character per cell, which a person or a
@@ -66,7 +66,7 @@ public final class Tile {
     public static final byte LADDER = 9;
     /// A damaging cell such as spikes.
     public static final byte HAZARD = 10;
-    /// Water a character swims in.
+    /// Water an actor swims in.
     public static final byte WATER = 11;
 
     private Tile() {
@@ -80,7 +80,7 @@ public final class Tile {
     ///
     /// #### Returns
     ///
-    /// the kind, or `-1` for a character that is not a tile
+    /// the kind, or `-1` for an actor that is not a tile
     public static int fromChar(char c) {
         switch (c) {
             case '.':

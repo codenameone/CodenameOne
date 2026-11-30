@@ -290,7 +290,7 @@ class PlatformWorldTest {
         assertTrue(w.getDeaths() >= 1, "walking into a slime kills a hero with no health");
 
         w = flat(",\"entities\":[{\"type\":\"enemy\",\"kind\":\"slime\",\"at\":[6,3],\"brain\":\"walker\"}]");
-        Actor slime = w.getCharacters().get(1);
+        Actor slime = w.getActors().get(1);
         boolean stomped = false;
         for (int i = 0; i < 200 && slime.isAlive(); i++) {
             Body s = slime.getBody();
@@ -362,7 +362,7 @@ class PlatformWorldTest {
     void shotsKillAnEnemyWithHitPoints() {
         PlatformWorld w = flat(",\"abilities\":[\"move\",\"jump\",\"weapon\"],"
                 + "\"entities\":[{\"type\":\"enemy\",\"at\":[10,3],\"brain\":\"turret\",\"hp\":2,\"range\":3}]");
-        Actor turret = w.getCharacters().get(1);
+        Actor turret = w.getActors().get(1);
         for (int i = 0; i < 120 && turret.isAlive(); i++) {
             w.step(i % 16 == 0 ? Input.FIRE : 0);
         }
@@ -425,7 +425,49 @@ class PlatformWorldTest {
             b.step(in);
         }
         assertEquals(a.hash(), b.hash());
-        assertFalse(a.getCharacters().get(1).isAlive(), "the boss went down");
+        assertFalse(a.getActors().get(1).isAlive(), "the boss went down");
+    }
+
+    @Test
+    void levelsOutsideTheLimitsAreRejected() {
+        String[] bad = {
+            "{\"tileSize\":0,\"tiles\":[\"..\"]}",
+            "{\"tileSize\":1000,\"tiles\":[\"..\"]}",
+            "{\"tiles\":[]}",
+            "{\"tiles\":[\"..\", 3]}",
+            "{\"tiles\":[\"" + repeat('.', 5000) + "\"]}",
+            "{\"tiles\":[\"..\"],\"entities\":[{\"type\":\"coin\",\"at\":[99,0]}]}",
+            "{\"tiles\":[\"..\"],\"entities\":[{\"type\":\"coin\",\"at\":[-1,0]}]}",
+            "{\"tiles\":[\"..\"],\"entities\":[{\"type\":\"crumble\",\"at\":[0,0],\"delay\":-5}]}",
+            "{\"tiles\":[\"..\"],\"platforms\":[{\"path\":[[0,0],[1,0]],\"speed\":0}]}",
+            "{\"tiles\":[\"..\"],\"platforms\":[{\"path\":[[0,0],[1,0]],\"speed\":-1}]}",
+            "{\"tiles\":[\"..\"],\"platforms\":[{\"path\":[[0,0],[50,0]]}]}",
+            "[1,2]",
+        };
+        for (int i = 0; i < bad.length; i++) {
+            try {
+                LevelData.parse(bad[i]).createWorld(1);
+                fail("accepted " + bad[i]);
+            } catch (IllegalArgumentException expected) {
+                // rejected as it should be
+            }
+        }
+    }
+
+    @Test
+    void zeroDivisorsThrowInsteadOfCrashing() {
+        assertThrows(ArithmeticException.class, () -> Fx.div(Fx.ONE, 0));
+        assertThrows(ArithmeticException.class, () -> Fx.ratio(1, 0));
+        assertThrows(ArithmeticException.class, () -> Fx.floorDiv(1, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Rng(1).nextInt(0));
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            sb.append(c);
+        }
+        return sb.toString();
     }
 
     @Test

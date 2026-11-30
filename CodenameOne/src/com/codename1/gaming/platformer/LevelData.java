@@ -51,7 +51,7 @@ import java.util.Map;
 /// }
 /// ```
 ///
-/// `tiles` uses the characters listed on `Tile`. `abilities` lists the hero's
+/// `tiles` uses the actors listed on `Tile`. `abilities` lists the hero's
 /// abilities in processing order (names on `Abilities`); omitted, the hero gets
 /// move, ladder, walljump, jump, crouch and dash. `tuning` keys are listed on
 /// `applyTuning`. `health` gives the hero hit points (otherwise one hit kills) and
@@ -70,6 +70,18 @@ public final class LevelData {
     private final int tileSize;
     private final String[] tiles;
 
+    /// Limits on a level, so that a published level's replay on the server has a
+    /// bounded cost and every size reaching the simulation is sane.
+    static final int MAX_TILE_SIZE = 256;
+    static final int MAX_ROWS = 512;
+    static final int MAX_COLUMNS = 4096;
+    static final int MAX_CELLS = 1 << 20;
+    static final int MAX_PIXELS = 30000;
+    static final int MAX_ENTITIES = 2048;
+    static final int MAX_PLATFORMS = 256;
+    static final int MAX_PATH_POINTS = 64;
+    static final int MAX_TICKS_FIELD = 60 * 600;
+
     private LevelData(Map<String, Object> json) {
         this.json = json;
         this.name = LevelJson.str(json, "name", "Untitled");
@@ -85,6 +97,89 @@ public final class LevelData {
                 throw new IllegalArgumentException("tiles[" + i + "] is not a string");
             }
             tiles[i] = (String) r;
+        }
+        validate();
+    }
+
+    private void validate() {
+        if (tileSize < 4 || tileSize > MAX_TILE_SIZE) {
+            throw new IllegalArgumentException("tileSize must be 4 to " + MAX_TILE_SIZE);
+        }
+        if (tiles.length > MAX_ROWS) {
+            throw new IllegalArgumentException("At most " + MAX_ROWS + " rows");
+        }
+        int cols = 1;
+        for (int i = 0; i < tiles.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            cols = Math.max(cols, tiles[i].length());
+        }
+        // 16.16 fixed point reaches 32767 px; keep the level, plus the fall-out
+        // margin below it, well inside that.
+        if (cols > MAX_COLUMNS || (long) cols * tiles.length > MAX_CELLS
+                || (long) cols * tileSize > MAX_PIXELS || (long) (tiles.length + 4) * tileSize > MAX_PIXELS) {
+            throw new IllegalArgumentException("The level is too large");
+        }
+        List<Object> ents = LevelJson.list(json, "entities");
+        if (ents.size() > MAX_ENTITIES) {
+            throw new IllegalArgumentException("At most " + MAX_ENTITIES + " entities");
+        }
+        for (int i = 0; i < ents.size(); i++) {
+            Object o = ents.get(i);
+            if (o instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) o;
+                checkCell(LevelJson.list(m, "at"), cols, "entities[" + i + "]");
+                checkTicks(m, "delay");
+                checkTicks(m, "respawn");
+                checkTicks(m, "interval");
+                checkTicks(m, "pause");
+            }
+        }
+        List<Object> plats = LevelJson.list(json, "platforms");
+        if (plats.size() > MAX_PLATFORMS) {
+            throw new IllegalArgumentException("At most " + MAX_PLATFORMS + " platforms");
+        }
+        for (int i = 0; i < plats.size(); i++) {
+            Object o = plats.get(i);
+            if (o instanceof Map) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> m = (Map<String, Object>) o;
+                List<Object> path = LevelJson.list(m, "path");
+                if (path.size() > MAX_PATH_POINTS) {
+                    throw new IllegalArgumentException("platforms[" + i + "] has too many points");
+                }
+                for (int k = 0; k < path.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+                    Object pt = path.get(k);
+                    if (pt instanceof List) {
+                        @SuppressWarnings("unchecked")
+                        List<Object> cell = (List<Object>) pt;
+                        checkCell(cell, cols, "platforms[" + i + "]");
+                    }
+                }
+                int speed = LevelJson.fx(m, "speed", Fx.ONE);
+                if (speed <= 0 || speed > Fx.of(tileSize)) {
+                    throw new IllegalArgumentException("platforms[" + i + "] speed must be above 0 and at most "
+                            + "a tile per tick");
+                }
+                checkTicks(m, "pause");
+            }
+        }
+    }
+
+    private void checkCell(List<Object> at, int cols, String where) {
+        if (at.size() < 2) {
+            return;
+        }
+        int c = num(at.get(0));
+        int r = num(at.get(1));
+        if (c < 0 || r < 0 || c > Fx.of(cols) || r > Fx.of(tiles.length)) {
+            throw new IllegalArgumentException(where + " is outside the level");
+        }
+    }
+
+    private static void checkTicks(Map<String, Object> m, String key) {
+        int v = LevelJson.integer(m, key, 0);
+        if (v < 0 || v > MAX_TICKS_FIELD) {
+            throw new IllegalArgumentException("\"" + key + "\" must be 0 to " + MAX_TICKS_FIELD);
         }
     }
 
@@ -190,7 +285,7 @@ public final class LevelData {
             world.setGoal(Fx.mul(num(goal.get(0)), ts), Fx.mul(num(goal.get(1)), ts), gw, gh);
         }
         List<Object> plats = LevelJson.list(json, "platforms");
-        for (int i = 0; i < plats.size(); i++) {
+        for (int i = 0; i < plats.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             world.addPlatform(platform(plats.get(i), ts));
         }
         Actor hero = new Actor("hero", sx, sy, heroW, heroH);
@@ -198,11 +293,11 @@ public final class LevelData {
         List<Object> names = LevelJson.list(json, "abilities");
         if (names.isEmpty()) {
             String[] all = {"move", "ladder", "walljump", "jump", "crouch", "dash"};
-            for (int i = 0; i < all.length; i++) {
+            for (int i = 0; i < all.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
                 addAbility(hero, all[i], ts);
             }
         } else {
-            for (int i = 0; i < names.size(); i++) {
+            for (int i = 0; i < names.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
                 Object n = names.get(i);
                 if (n instanceof String) {
                     addAbility(hero, (String) n, ts);
@@ -215,7 +310,7 @@ public final class LevelData {
             hero.setHealth(new Health(hp));
         }
         world.setLives(LevelJson.integer(json, "lives", -1));
-        world.addCharacter(hero);
+        world.addActor(hero);
         List<Object> ents = LevelJson.list(json, "entities");
         for (int i = 0; i < ents.size(); i++) {
             addEntity(world, ents.get(i), i, ts, factory);
@@ -240,7 +335,7 @@ public final class LevelData {
         int w = Fx.mul(LevelJson.fx(m, "w", Fx.ONE), ts);
         int h = Fx.mul(LevelJson.fx(m, "h", Fx.ONE), ts);
         if ("enemy".equals(type)) {
-            world.addCharacter(enemy(id, m, x, y, ts));
+            world.addActor(enemy(id, m, x, y, ts));
             return;
         }
         Entity e = null;
@@ -410,15 +505,16 @@ public final class LevelData {
         c.addAbility(a);
     }
 
-    /// Applies tuning to a character's abilities. Keys, all optional, in pixels and
+    /// Applies tuning to an actor's abilities. Keys, all optional, in pixels and
     /// ticks: `gravity`, `maxFall`, `walkSpeed`, `runSpeed`, `jumpSpeed`,
     /// `maxJumps`, `coyoteTicks`, `bufferTicks`, `climbSpeed`, `dashSpeed`,
-    /// `dashTicks`, `wallSlide`. Unknown keys are ignored so a game can keep its own
+    /// `dashTicks`, `wallSlide`, `automaticFire`, `shotGravity`, `fireCooldown`.
+    /// Unknown keys are ignored so a game can keep its own
     /// keys in the same object.
     ///
     /// #### Parameters
     ///
-    /// - `c`: the character
+    /// - `c`: the actor
     /// - `t`: the tuning object, may be null
     public static void applyTuning(Actor c, Map<String, Object> t) {
         if (t == null) {
@@ -450,6 +546,12 @@ public final class LevelData {
         WallJumpAbility w = c.getAbility(WallJumpAbility.class);
         if (w != null) {
             w.slideSpeed = LevelJson.fx(t, "wallSlide", w.slideSpeed);
+        }
+        WeaponAbility weapon = c.getAbility(WeaponAbility.class);
+        if (weapon != null) {
+            weapon.automatic = Boolean.TRUE.equals(t.get("automaticFire"));
+            weapon.gravity = LevelJson.fx(t, "shotGravity", weapon.gravity);
+            weapon.cooldownTicks = LevelJson.integer(t, "fireCooldown", weapon.cooldownTicks);
         }
     }
 }

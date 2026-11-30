@@ -27,10 +27,20 @@ package com.codename1.gaming.platformer;
 /// refer to them.
 @com.codename1.impl.SharedWithBackend
 public final class Abilities {
-    /// Every stock ability name, in a sensible processing order for a hero.
-    public static final String[] HERO_ORDER = {
+    private static final String[] HERO_ORDER = {
         "move", "ladder", "swim", "walljump", "jump", "glide", "jetpack", "crouch", "dash", "look", "weapon"
     };
+
+    /// Every stock ability name, in a sensible processing order for a hero.
+    ///
+    /// #### Returns
+    ///
+    /// a new array
+    public static String[] heroOrder() {
+        String[] copy = new String[HERO_ORDER.length];
+        System.arraycopy(HERO_ORDER, 0, copy, 0, copy.length);
+        return copy;
+    }
 
     private Abilities() {
     }

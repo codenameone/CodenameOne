@@ -80,7 +80,7 @@ public class Pickup extends Entity {
 
     @Override
     public void onTouch(PlatformWorld world, Actor c) {
-        if (c != world.getPlayer() || !isActive()) {
+        if (c != world.getPlayer() || !isActive()) { // NOPMD CompareObjectsWithEquals - identity is intended
             return;
         }
         String t = getType();

@@ -25,7 +25,7 @@ package com.codename1.gaming.platformer;
 
 /// Wall clinging and wall jumping. Falling while pushing into a wall slows the fall
 /// to `slideSpeed`; jumping from the wall (or within `graceTicks` of leaving it)
-/// kicks the character up and away, locking control for `lockTicks` so the kick
+/// kicks the actor up and away, locking control for `lockTicks` so the kick
 /// carries before input steers again.
 ///
 /// Add it before `JumpAbility`, which it pre-empts on the wall.

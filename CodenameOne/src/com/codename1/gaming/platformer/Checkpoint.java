@@ -48,7 +48,7 @@ public class Checkpoint extends Entity {
 
     @Override
     public void onTouch(PlatformWorld world, Actor c) {
-        if (reached || c != world.getPlayer()) {
+        if (reached || c != world.getPlayer()) { // NOPMD CompareObjectsWithEquals - identity is intended
             return;
         }
         reached = true;

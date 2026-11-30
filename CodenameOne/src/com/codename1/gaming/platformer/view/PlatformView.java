@@ -1,0 +1,789 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.gaming.platformer.view;
+
+import com.codename1.gaming.GameView;
+import com.codename1.gaming.Model;
+import com.codename1.gaming.Sprite;
+import com.codename1.gaming.SpriteSheet;
+import com.codename1.gaming.platformer.Actor;
+import com.codename1.gaming.platformer.Body;
+import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.MovingPlatform;
+import com.codename1.gaming.platformer.PlatformWorld;
+import com.codename1.gaming.platformer.Tile;
+import com.codename1.gaming.platformer.TileGrid;
+import com.codename1.gaming.platformer.WorldEvent;
+import com.codename1.gpu.GraphicsDevice;
+import com.codename1.gpu.Material;
+import com.codename1.gpu.Mesh;
+import com.codename1.gpu.Primitives;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/// Plays a `PlatformWorld` on screen: steps it at a fixed 60 Hz from the player's
+/// input, draws it through a `PlatformArt`, follows the player with a
+/// `PlatformCamera` and plays each tick's events through `Feedback`.
+///
+/// ```java
+/// LevelData level = LevelData.parse(json);
+/// PlatformWorld world = level.createWorld(seed);
+/// PlatformView view = new PlatformView(world, new ProceduralArt(level.getTileSize()));
+/// form.add(BorderLayout.CENTER, view);
+/// form.show();
+/// view.start();
+/// ```
+///
+/// Drawing is interpolated between the last two ticks, so motion is smooth at
+/// any display rate while the simulation stays exactly 60 Hz. Tiles are baked
+/// into chunk images once and re-baked only where the grid changes. Positions
+/// are in world pixels multiplied by a scale chosen so `#setVisibleRows` rows of
+/// tiles fill the height of the view.
+///
+/// `#setDepth(boolean)` turns on 2.5D: the same world, the same rules and the
+/// same replay, drawn with a perspective camera. Solid ground becomes extruded
+/// blocks and actors, entities and backdrops become billboards at depth, so
+/// backdrops get real parallax. The simulation cannot tell the difference.
+///
+/// Override `#onEvent` for game rules the view should react to (a HUD, a
+/// win screen), or set an `InputSource` to drive the world from a replay or a
+/// network peer instead of the local player.
+public class PlatformView extends GameView {
+    private static final int CHUNK = 16;
+    private static final int Z_BACK = -100;
+    private static final int Z_TILES = 0;
+    private static final int Z_PLATFORMS = 5;
+    private static final int Z_ENTITIES = 10;
+    private static final int Z_ACTORS = 20;
+    private static final int Z_FLASH = 1000;
+
+    private PlatformWorld world;
+    private PlatformArt art;
+    private final PlatformCamera camera = new PlatformCamera();
+    private Feedback feedback = new Feedback();
+    private InputMapper mapper = new InputMapper();
+    private InputSource source;
+    private Feedback.Sink sink;
+    private double visibleRows = 12;
+    private double scale = 1;
+    private final Map<Object, Shown> shown = new HashMap<Object, Shown>();
+    private final List<Object> gone = new ArrayList<Object>();
+    private Sprite[] chunks = new Sprite[0];
+    private boolean[] dirty = new boolean[0];
+    private byte[] cells = new byte[0];
+    private int chunkCols;
+    private Sprite flash;
+    private final List<Sprite> backgrounds = new ArrayList<Sprite>();
+    private int lastBits;
+    private boolean depth;
+    private GraphicsDevice device;
+    private final Model[] blocks = new Model[4];
+    private final int[] blockColors = {0xff5b4b8a, 0xff8a6a4a, 0xffd8dde8, 0xffb08850};
+    private boolean blocksDirty = true;
+    private float fov = 40f;
+    private float depthTilt = 0.18f;
+    private float blockDepth = 1.6f;
+
+    /// Supplies the player's input instead of the device, for a replay or a
+    /// remote player.
+    public interface InputSource {
+        /// The input for the next tick.
+        ///
+        /// #### Parameters
+        ///
+        /// - `world`: the world about to step
+        /// - `local`: what the local devices read this tick
+        ///
+        /// #### Returns
+        ///
+        /// `com.codename1.gaming.platformer.Input` bits per actor, in the
+        /// order they were added; actors with a brain ignore theirs
+        int[] next(PlatformWorld world, int local);
+    }
+
+    private static final class Shown {
+        final Sprite sprite;
+        final ActorAnimator.Track track;
+        double prevX;
+        double prevY;
+        double x;
+        double y;
+        boolean seen;
+
+        Shown(Sprite sprite, boolean actor) {
+            this.sprite = sprite;
+            this.track = actor ? new ActorAnimator.Track() : null;
+        }
+    }
+
+    /// Creates a view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the world to play
+    /// - `art`: draws it
+    public PlatformView(PlatformWorld world, PlatformArt art) {
+        setFixedTimestep(1.0 / PlatformWorld.TICKS_PER_SECOND);
+        Image white = Image.createImage(1, 1, 0xffffffff);
+        flash = new Sprite(white);
+        flash.setAnchor(0, 0);
+        flash.setParallax(0, 0);
+        flash.setZOrder(Z_FLASH);
+        flash.setVisible(false);
+        getScene().add(flash);
+        setWorld(world, art);
+    }
+
+    /// Replaces the world, as when the next level starts or a level restarts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `world`: the new world
+    /// - `art`: draws it
+    public final void setWorld(PlatformWorld world, PlatformArt art) {
+        for (Shown s : shown.values()) {
+            getScene().remove(s.sprite);
+        }
+        shown.clear();
+        for (int i = 0; i < chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            if (chunks[i] != null) {
+                getScene().remove(chunks[i]);
+                releaseTexture(chunks[i].getImage());
+            }
+        }
+        this.world = world;
+        this.art = art;
+        TileGrid g = world.getGrid();
+        chunkCols = (g.getWidth() + CHUNK - 1) / CHUNK;
+        int chunkRows = (g.getHeight() + CHUNK - 1) / CHUNK;
+        chunks = new Sprite[chunkCols * chunkRows];
+        dirty = new boolean[chunks.length];
+        for (int i = 0; i < dirty.length; i++) {
+            dirty[i] = true;
+        }
+        cells = new byte[g.getWidth() * g.getHeight()];
+        snapshotCells(false);
+        camera.setBounds(0, 0, g.getWidth() * g.getTileSize(), g.getHeight() * g.getTileSize());
+        blocksDirty = true;
+        syncSprites(true);
+        snapCamera();
+    }
+
+    /// Draws in 2.5D: a perspective camera over extruded blocks and billboard
+    /// sprites. Call before `#start()` or at any time after.
+    ///
+    /// #### Parameters
+    ///
+    /// - `depth`: true for 2.5D, false for flat 2D
+    public void setDepth(boolean depth) {
+        this.depth = depth;
+        if (depth) {
+            getCamera().setPerspective(fov, 0.1f, 600f);
+        } else {
+            getCamera().setOrthographic2D();
+        }
+        blocksDirty = true;
+        for (int i = 0; i < chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            if (chunks[i] != null) {
+                chunks[i].setVisible(!depth);
+            }
+        }
+    }
+
+    /// Whether the view draws in 2.5D.
+    ///
+    /// #### Returns
+    ///
+    /// true in 2.5D
+    public boolean isDepth() {
+        return depth;
+    }
+
+    /// Tunes the 2.5D look.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fovDegrees`: the vertical field of view, 40 by default
+    /// - `tilt`: how far above the action the camera sits, as a fraction of its
+    ///   distance; 0.18 by default
+    /// - `blockDepth`: how deep solid ground extrudes, in tiles; 1.6 by default
+    public void setDepthLook(float fovDegrees, float tilt, float blockDepth) {
+        this.fov = fovDegrees;
+        this.depthTilt = tilt;
+        this.blockDepth = blockDepth;
+        blocksDirty = true;
+        if (depth) {
+            getCamera().setPerspective(fov, 0.1f, 600f);
+        }
+    }
+
+    /// The 2.5D block colors.
+    ///
+    /// #### Parameters
+    ///
+    /// - `solid`: ground and slopes
+    /// - `ledge`: one-way ledges
+    /// - `hazard`: spikes
+    /// - `ladder`: ladders
+    public void setDepthColors(int solid, int ledge, int hazard, int ladder) {
+        blockColors[0] = solid;
+        blockColors[1] = ledge;
+        blockColors[2] = hazard;
+        blockColors[3] = ladder;
+        for (int i = 0; i < blocks.length; i++) {
+            if (blocks[i] != null) {
+                blocks[i].getMaterial().setColor(blockColors[i]);
+            }
+        }
+    }
+
+    @Override
+    protected void onSetup(GraphicsDevice device) {
+        super.onSetup(device);
+        this.device = device;
+        Mesh cube = Primitives.cube(device, 1f);
+        for (int i = 0; i < blocks.length; i++) {
+            blocks[i] = new Model(cube, new Material(Material.Type.LAMBERT).setColor(blockColors[i]));
+            blocks[i].setVisible(false);
+            addModel(blocks[i]);
+        }
+        blocksDirty = true;
+    }
+
+    private void rebuildBlocks() {
+        blocksDirty = false;
+        if (device == null) {
+            return;
+        }
+        TileGrid g = world.getGrid();
+        float[][] m = new float[4][];
+        int[] n = new int[4];
+        int cap = g.getWidth() * g.getHeight() * 4;
+        for (int i = 0; i < 4; i++) {
+            m[i] = new float[16 * Math.min(cap, 64)];
+        }
+        for (int r = 0; r < g.getHeight(); r++) {
+            for (int c = 0; c < g.getWidth(); c++) {
+                int k = g.get(c, r);
+                if (k == Tile.SOLID) {
+                    m[0] = box(m[0], n[0]++, c, r, 0, 0, 1, 1, blockDepth);
+                } else if (Tile.isSlope(k)) {
+                    // A slope is a staircase of four columns sampled at their
+                    // centers, close enough at play distance.
+                    for (int s = 0; s < 4; s++) {
+                        int fs = 4 << 16;
+                        int top = Tile.slopeDepth(k, (s << 16) + (1 << 15), fs);
+                        float t = top / 65536f / 4f;
+                        m[0] = box(m[0], n[0]++, c, r, s / 4f, t, 0.25f, 1 - t, blockDepth);
+                    }
+                } else if (k == Tile.ONE_WAY) {
+                    m[1] = box(m[1], n[1]++, c, r, 0, 0, 1, 0.22f, blockDepth * 0.8f);
+                } else if (k == Tile.HAZARD) {
+                    for (int s = 0; s < 3; s++) {
+                        m[2] = box(m[2], n[2]++, c, r, s / 3f + 0.08f, 0.55f, 0.18f, 0.45f, blockDepth * 0.6f);
+                    }
+                } else if (k == Tile.LADDER) {
+                    m[3] = box(m[3], n[3]++, c, r, 0.18f, 0, 0.1f, 1, 0.1f);
+                    m[3] = box(m[3], n[3]++, c, r, 0.72f, 0, 0.1f, 1, 0.1f);
+                    m[3] = box(m[3], n[3]++, c, r, 0.18f, 0.45f, 0.64f, 0.08f, 0.1f);
+                }
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            blocks[i].setInstances(m[i], null, n[i]);
+            blocks[i].setVisible(depth && n[i] > 0);
+        }
+    }
+
+    /// Writes the transform of a box in tile units: cell (c, r), offset (ox, oy)
+    /// from its top-left, size w x h, extruded `d` into the screen. World y is up.
+    private static float[] box(float[] m, int index, int c, int r, float ox, float oy, float w, float h, float d) {
+        float[] out = m;
+        if ((index + 1) * 16 > out.length) {
+            out = new float[out.length * 2];
+            System.arraycopy(m, 0, out, 0, m.length);
+        }
+        int o = index * 16;
+        for (int i = 0; i < 16; i++) {
+            out[o + i] = 0;
+        }
+        out[o] = w;
+        out[o + 5] = h;
+        out[o + 10] = d;
+        out[o + 12] = c + ox + w / 2;
+        out[o + 13] = -(r + oy + h / 2);
+        out[o + 14] = -d / 2 + 0.5f;
+        out[o + 15] = 1;
+        return out;
+    }
+
+    /// Adds a parallax backdrop behind the level, repeated across the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `image`: the layer
+    /// - `factor`: how much it scrolls with the world; 0 pinned, 1 with the level
+    /// - `y`: its top in world pixels
+    public void addBackground(Image image, float factor, double y) {
+        TileGrid g = world.getGrid();
+        double worldW = g.getWidth() * g.getTileSize();
+        int copies = (int) Math.ceil(worldW * Math.max(0.1, factor) / image.getWidth()) + 2;
+        for (int i = 0; i < copies; i++) {
+            Sprite s = new Sprite(image);
+            s.setAnchor(0, 0);
+            s.setParallax(factor, factor);
+            s.setZOrder(Z_BACK + backgrounds.size());
+            s.setUserData(new double[] {i * image.getWidth(), y});
+            backgrounds.add(s);
+            getScene().add(s);
+        }
+    }
+
+    /// How many rows of tiles fill the view's height; sets the scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rows`: rows, 12 by default
+    public void setVisibleRows(double rows) {
+        visibleRows = Math.max(2, rows);
+    }
+
+    /// The camera, to tune its dead zone, look-ahead and smoothing.
+    ///
+    /// #### Returns
+    ///
+    /// the camera
+    public PlatformCamera getPlatformCamera() {
+        return camera;
+    }
+
+    /// The feedback, to change what events look and sound like.
+    ///
+    /// #### Returns
+    ///
+    /// the feedback
+    public Feedback getFeedback() {
+        return feedback;
+    }
+
+    /// Replaces the feedback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `feedback`: the feedback
+    public void setFeedback(Feedback feedback) {
+        this.feedback = feedback;
+    }
+
+    /// Receives the sounds and particle bursts of the feedback.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sink`: the sink, may be null
+    public void setFeedbackSink(Feedback.Sink sink) {
+        this.sink = sink;
+    }
+
+    /// The input mapper, to remap keys.
+    ///
+    /// #### Returns
+    ///
+    /// the mapper
+    public InputMapper getInputMapper() {
+        return mapper;
+    }
+
+    /// Replaces the input mapper.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mapper`: the mapper
+    public void setInputMapper(InputMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    /// Drives the world from somewhere other than the local devices.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the source, or null for the local player
+    public void setInputSource(InputSource source) {
+        this.source = source;
+    }
+
+    /// The world being played.
+    ///
+    /// #### Returns
+    ///
+    /// the world
+    public PlatformWorld getWorld() {
+        return world;
+    }
+
+    /// The `Input` bits the local devices produced on the last tick, for a
+    /// recorder.
+    ///
+    /// #### Returns
+    ///
+    /// the bits
+    public int getLastInput() {
+        return lastBits;
+    }
+
+    @Override
+    protected void update(double deltaSeconds) {
+        if (world.isComplete() || world.isGameOver()) {
+            return;
+        }
+        int local = mapper.read(getInput());
+        lastBits = local;
+        for (Shown s : shown.values()) {
+            s.prevX = s.x;
+            s.prevY = s.y;
+        }
+        if (source != null) {
+            world.step(source.next(world, local));
+        } else {
+            world.step(local);
+        }
+        onTick(local);
+        Actor player = world.getPlayer();
+        List<WorldEvent> events = world.getEvents();
+        for (int i = 0; i < events.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            WorldEvent e = events.get(i);
+            boolean aboutPlayer = player != null && player.getId().equals(e.getSubject());
+            feedback.react(e, aboutPlayer, camera, sink);
+            if (e.getType() == WorldEvent.DEATH && aboutPlayer && player.isAlive()) {
+                // Respawned: jump the camera rather than pan across the level.
+                snapCamera();
+            }
+            onEvent(e);
+        }
+        snapshotCells(true);
+        syncSprites(false);
+    }
+
+    /// Called after every tick, before the events are played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `localInput`: what the local devices read
+    protected void onTick(int localInput) {
+    }
+
+    /// Called for every event of every tick, after its feedback played.
+    ///
+    /// #### Parameters
+    ///
+    /// - `e`: the event
+    protected void onEvent(WorldEvent e) {
+    }
+
+    private void snapshotCells(boolean markChanges) {
+        TileGrid g = world.getGrid();
+        int w = g.getWidth();
+        for (int r = 0; r < g.getHeight(); r++) {
+            for (int c = 0; c < w; c++) {
+                byte k = (byte) g.get(c, r);
+                int i = r * w + c;
+                if (cells[i] != k) {
+                    cells[i] = k;
+                    if (markChanges) {
+                        blocksDirty = true;
+                        markDirty(c, r);
+                        markDirty(c, r + 1);
+                    }
+                }
+            }
+        }
+    }
+
+    private void markDirty(int c, int r) {
+        TileGrid g = world.getGrid();
+        if (c < 0 || r < 0 || c >= g.getWidth() || r >= g.getHeight()) {
+            return;
+        }
+        dirty[(r / CHUNK) * chunkCols + c / CHUNK] = true;
+    }
+
+    private void bakeChunks() {
+        TileGrid g = world.getGrid();
+        int ts = g.getTileSize();
+        for (int i = 0; i < chunks.length; i++) {
+            if (!dirty[i]) {
+                continue;
+            }
+            dirty[i] = false;
+            int chunkRow = i / chunkCols;
+            int c0 = (i - chunkRow * chunkCols) * CHUNK;
+            int r0 = chunkRow * CHUNK;
+            Image img = null;
+            Graphics gr = null;
+            for (int r = r0; r < Math.min(r0 + CHUNK, g.getHeight()); r++) {
+                for (int c = c0; c < Math.min(c0 + CHUNK, g.getWidth()); c++) {
+                    Image t = art.tile(g, c, r);
+                    if (t == null) {
+                        continue;
+                    }
+                    if (img == null) {
+                        img = Image.createImage(CHUNK * ts, CHUNK * ts, 0);
+                        gr = img.getGraphics();
+                    }
+                    gr.drawImage(t, (c - c0) * ts, (r - r0) * ts);
+                }
+            }
+            Sprite s = chunks[i];
+            if (s != null) {
+                releaseTexture(s.getImage());
+                if (img == null) {
+                    getScene().remove(s);
+                    chunks[i] = null;
+                } else {
+                    s.setImage(img);
+                }
+            } else if (img != null) {
+                s = new Sprite(img);
+                s.setAnchor(0, 0);
+                s.setZOrder(Z_TILES);
+                s.setUserData(new double[] {c0 * ts, r0 * ts});
+                s.setVisible(!depth);
+                chunks[i] = s;
+                getScene().add(s);
+            }
+        }
+    }
+
+    private void syncSprites(boolean reset) {
+        for (Shown s : shown.values()) {
+            s.seen = false;
+        }
+        List<MovingPlatform> plats = world.getPlatforms();
+        for (int i = 0; i < plats.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            MovingPlatform p = plats.get(i);
+            Shown s = show(p, Z_PLATFORMS, false);
+            s.sprite.setImage(art.platform(p));
+            place(s, p.getX(), p.getY(), reset);
+        }
+        List<Entity> ents = world.getEntities();
+        for (int i = 0; i < ents.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            Entity e = ents.get(i);
+            Image img = art.entity(e, world.getTick());
+            Shown s = show(e, Z_ENTITIES, false);
+            s.sprite.setVisible(img != null);
+            if (img != null) {
+                s.sprite.setImage(img);
+            }
+            place(s, e.x + e.w / 2, e.y + e.h / 2, reset);
+        }
+        List<Actor> actors = world.getActors();
+        for (int i = 0; i < actors.size(); i++) {
+            Actor a = actors.get(i);
+            if (!a.isAlive()) {
+                continue;
+            }
+            Shown s = show(a, Z_ACTORS + (i == 0 ? 1 : 0), true);
+            s.track.tick(a.getState());
+            SpriteSheet sheet = art.sheet(a);
+            int frame = art.animator(a).frameFor(s.track);
+            s.sprite.setImage(sheet.getFrame(Math.max(0, Math.min(frame, sheet.getFrameCount() - 1))));
+            Body b = a.getBody();
+            place(s, b.x + b.w / 2, b.y + b.h, reset);
+            boolean blink = a.getHealth() != null && a.getHealth().isInvulnerable() && (world.getTick() / 4) % 2 == 0;
+            s.sprite.setAlpha(blink ? 90 : 255);
+            s.sprite.setUserData(a.getFacing() < 0 ? Boolean.TRUE : Boolean.FALSE);
+        }
+        gone.clear();
+        for (Map.Entry<Object, Shown> en : shown.entrySet()) {
+            if (!en.getValue().seen) {
+                gone.add(en.getKey());
+            }
+        }
+        for (int i = 0; i < gone.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            getScene().remove(shown.remove(gone.get(i)).sprite);
+        }
+    }
+
+    private Shown show(Object key, int z, boolean actor) {
+        Shown s = shown.get(key);
+        if (s == null) {
+            Sprite sp = new Sprite();
+            sp.setAnchor(0.5, actor ? 1 : 0.5);
+            if (key instanceof MovingPlatform) {
+                sp.setAnchor(0, 0);
+            }
+            sp.setZOrder(z);
+            getScene().add(sp);
+            s = new Shown(sp, actor);
+            shown.put(key, s);
+            s.seen = true;
+            s.prevX = Double.NaN;
+            return s;
+        }
+        s.seen = true;
+        return s;
+    }
+
+    private static void place(Shown s, int fx, int fy, boolean reset) {
+        s.x = fx / 65536.0;
+        s.y = fy / 65536.0;
+        if (reset || Double.isNaN(s.prevX)) {
+            s.prevX = s.x;
+            s.prevY = s.y;
+        }
+    }
+
+    private void snapCamera() {
+        Actor p = world.getPlayer();
+        if (p != null) {
+            Body b = p.getBody();
+            camera.snapTo((b.x + b.w / 2) / 65536.0, (b.y + b.h / 2) / 65536.0);
+        }
+    }
+
+    /// Positions everything for this frame, between the last two ticks.
+    @Override
+    public void frame(double deltaSeconds) {
+        super.frame(deltaSeconds);
+        int vw = Math.max(1, getWidth());
+        int vh = Math.max(1, getHeight());
+        TileGrid g = world.getGrid();
+        scale = vh / (visibleRows * g.getTileSize());
+        camera.setViewSize(vw / scale, vh / scale);
+        double alpha = getInterpolationAlpha();
+        Actor p = world.getPlayer();
+        if (p != null && p.isAlive()) {
+            Shown ps = shown.get(p);
+            Body b = p.getBody();
+            double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;
+            double cy = ps == null ? (b.y + b.h / 2) / 65536.0
+                    : ps.prevY + (ps.y - ps.prevY) * alpha - (b.h / 65536.0) / 2;
+            camera.update(cx, cy, p.getFacing(), deltaSeconds);
+        }
+        feedback.update(deltaSeconds);
+        bakeChunks();
+        if (blocksDirty) {
+            rebuildBlocks();
+        }
+        if (depth) {
+            positionDepth(alpha);
+        } else {
+            positionFlat(alpha);
+        }
+        int f = feedback.getFlash();
+        flash.setVisible(f != 0);
+        if (f != 0) {
+            flash.setColor(f);
+            if (depth) {
+                double ts = g.getTileSize();
+                double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
+                double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
+                double dist = cameraDistance();
+                double hh = 2 * (dist / 2) * Math.tan(Math.toRadians(fov / 2)) * 1.2;
+                flash.setAnchor(0.5, 0.5);
+                flash.setPosition(cx, cy, dist / 2);
+                flash.setSize((float) (hh * vw / vh), (float) hh);
+            } else {
+                flash.setAnchor(0, 0);
+                flash.setPosition(0, 0);
+                flash.setSize(vw, vh);
+            }
+        }
+    }
+
+    private double cameraDistance() {
+        return (visibleRows / 2) / Math.tan(Math.toRadians(fov / 2));
+    }
+
+    private void positionFlat(double alpha) {
+        double camX = camera.getX();
+        double camY = camera.getY();
+        getScene().setCamera((int) Math.round(camX * scale), (int) Math.round(camY * scale));
+        float sc = (float) scale;
+        for (int i = 0; i < chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            Sprite s = chunks[i];
+            if (s != null) {
+                double[] at = (double[]) s.getUserData();
+                s.setPosition(Math.floor(at[0] * scale), Math.floor(at[1] * scale), 0);
+                // Overlap by a pixel so a fractional scale never opens a seam.
+                s.setSize((float) Math.ceil(s.getImage().getWidth() * scale) + 1,
+                        (float) Math.ceil(s.getImage().getHeight() * scale) + 1);
+            }
+        }
+        for (Map.Entry<Object, Shown> en : shown.entrySet()) {
+            Shown s = en.getValue();
+            double x = s.prevX + (s.x - s.prevX) * alpha;
+            double y = s.prevY + (s.y - s.prevY) * alpha;
+            s.sprite.setPosition(x * scale, y * scale, 0);
+            s.sprite.setSize(0, 0);
+            boolean flip = en.getKey() instanceof Actor && Boolean.TRUE.equals(s.sprite.getUserData());
+            s.sprite.setScale(flip ? -sc : sc, sc);
+        }
+        for (int i = 0; i < backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            Sprite s = backgrounds.get(i);
+            double[] at = (double[]) s.getUserData();
+            s.setPosition(at[0] * scale, at[1] * scale, 0);
+            s.setScale(sc);
+        }
+    }
+
+    private void positionDepth(double alpha) {
+        double ts = world.getGrid().getTileSize();
+        double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
+        double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
+        double dist = cameraDistance();
+        getCamera().setPosition((float) cx, (float) (cy + dist * depthTilt), (float) dist);
+        getCamera().setTarget((float) cx, (float) cy, 0f);
+        float unit = (float) (1 / ts);
+        for (Map.Entry<Object, Shown> en : shown.entrySet()) {
+            Shown s = en.getValue();
+            double x = s.prevX + (s.x - s.prevX) * alpha;
+            double y = s.prevY + (s.y - s.prevY) * alpha;
+            boolean isActor = en.getKey() instanceof Actor;
+            s.sprite.setPosition(x / ts, -y / ts, isActor ? 0.6 : 0.55);
+            Image img = s.sprite.getImage();
+            if (img != null) {
+                s.sprite.setSize(img.getWidth() * unit, img.getHeight() * unit);
+            }
+            boolean flip = isActor && Boolean.TRUE.equals(s.sprite.getUserData());
+            s.sprite.setScale(flip ? -1f : 1f, 1f);
+        }
+        for (int i = 0; i < backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
+            Sprite s = backgrounds.get(i);
+            double[] at = (double[]) s.getUserData();
+            float factor = s.getParallaxX();
+            // Depth gives parallax for free: a layer that scrolls at `factor`
+            // sits where perspective makes it move that fast.
+            double z = -dist * (1 / Math.max(0.05, factor) - 1);
+            double grow = (dist - z) / dist;
+            s.setPosition(at[0] / ts * grow, -at[1] / ts * grow + cy * (1 - grow), z);
+            s.setSize((float) (s.getImage().getWidth() * unit * grow), (float) (s.getImage().getHeight() * unit * grow));
+            s.setScale(1f);
+        }
+    }
+}

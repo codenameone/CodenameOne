@@ -24,7 +24,7 @@
 package com.codename1.gaming.platformer;
 
 /// What a `Actor` is doing this tick, which a renderer maps to an animation
-/// clip (see `CharacterAnimator`) and abilities read to stay out of each other's
+/// clip (see `ActorAnimator`) and abilities read to stay out of each other's
 /// way.
 @com.codename1.impl.SharedWithBackend
 public enum MovementState {

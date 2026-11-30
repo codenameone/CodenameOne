@@ -24,7 +24,7 @@
 package com.codename1.gaming.platformer;
 
 /// Crouching and crawling: holding down on the ground shrinks the body to
-/// `crouchHeight`, keeping its feet in place. The character stands again only when
+/// `crouchHeight`, keeping its feet in place. The actor stands again only when
 /// there is room above, so it can crawl through a one-tile gap and stays crouched
 /// under it.
 @com.codename1.impl.SharedWithBackend

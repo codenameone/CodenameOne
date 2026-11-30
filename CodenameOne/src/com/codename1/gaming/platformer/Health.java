@@ -26,7 +26,7 @@ package com.codename1.gaming.platformer;
 /// Hit points, invulnerability frames and knock-back for a `Actor`.
 ///
 /// `PlatformWorld#damage` is the one way to hurt something: it checks the
-/// invulnerability window, knocks the character away from the source, locks its
+/// invulnerability window, knocks the actor away from the source, locks its
 /// control briefly and, at zero, hands it to `PlatformWorld#onDeath`.
 @com.codename1.impl.SharedWithBackend
 public final class Health {

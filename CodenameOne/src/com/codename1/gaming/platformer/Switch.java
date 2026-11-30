@@ -26,7 +26,7 @@ package com.codename1.gaming.platformer;
 /// A lever or a pressure plate on a channel.
 ///
 /// A lever toggles its channel when the player presses `Input#ACTIVATE` at it; a
-/// plate (`plate = true`) holds the channel on while any character stands on it.
+/// plate (`plate = true`) holds the channel on while any actor stands on it.
 @com.codename1.impl.SharedWithBackend
 public class Switch extends Entity {
     private final int channel;
@@ -72,7 +72,7 @@ public class Switch extends Entity {
     public void onTouch(PlatformWorld world, Actor c) {
         if (plate) {
             pressed = true;
-        } else if (c == world.getPlayer() && c.pressed(Input.ACTIVATE)) {
+        } else if (c == world.getPlayer() && c.pressed(Input.ACTIVATE)) { // NOPMD CompareObjectsWithEquals - identity is intended
             on = !on;
             world.setChannel(channel, on);
             world.emit(WorldEvent.SWITCH, x + w / 2, y, getId(), on ? "on" : "off");

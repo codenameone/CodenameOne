@@ -26,9 +26,9 @@ package com.codename1.gaming.platformer;
 /// A platform that travels back and forth along a path of waypoints and carries
 /// whatever stands on it.
 ///
-/// It is solid from above only, like `Tile#ONE_WAY`, so a character can jump up
+/// It is solid from above only, like `Tile#ONE_WAY`, so an actor can jump up
 /// through it. A `PlatformWorld` moves every platform before it moves the
-/// characters, and a `Body` standing on one is shifted by the platform's step
+/// actors, and a `Body` standing on one is shifted by the platform's step
 /// before its own move, so a rider never slides or sinks.
 @com.codename1.impl.SharedWithBackend
 public final class MovingPlatform {

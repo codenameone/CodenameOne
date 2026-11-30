@@ -65,6 +65,11 @@ public final class Fx {
     ///
     /// the fraction in fixed point
     public static int ratio(int num, int den) {
+        if (den == 0) {
+            // Thrown explicitly: a raw zero divide answers 0 on arm64 and kills
+            // the process on x86-64 under ParparVM, never ArithmeticException.
+            throw new ArithmeticException("division by zero");
+        }
         return (int) (((long) num << 16) / den);
     }
 
@@ -93,6 +98,11 @@ public final class Fx {
     ///
     /// `a / b` in fixed point
     public static int div(int a, int b) {
+        if (b == 0) {
+            // Thrown explicitly: a raw zero divide answers 0 on arm64 and kills
+            // the process on x86-64 under ParparVM, never ArithmeticException.
+            throw new ArithmeticException("division by zero");
+        }
         return (int) (((long) a << 16) / b);
     }
 
@@ -121,8 +131,11 @@ public final class Fx {
     ///
     /// the floor of `a / b`
     public static int floorDiv(int a, int b) {
+        if (b <= 0) {
+            throw new ArithmeticException("divisor must be positive");
+        }
         int q = a / b;
-        if (q * b != a && ((a < 0) != (b < 0))) {
+        if (q * b != a && a < 0) {
             q--;
         }
         return q;

@@ -29,15 +29,15 @@ package com.codename1.gaming.platformer;
 /// particles and screen shake.
 @com.codename1.impl.SharedWithBackend
 public final class WorldEvent {
-    /// A character jumped.
+    /// An actor jumped.
     public static final int JUMP = 1;
-    /// A character landed.
+    /// An actor landed.
     public static final int LAND = 2;
     /// A pickup was collected; `detail` is its kind name.
     public static final int PICKUP = 3;
-    /// A character was hurt.
+    /// An actor was hurt.
     public static final int HURT = 4;
-    /// A character died.
+    /// An actor died.
     public static final int DEATH = 5;
     /// The player stomped an enemy.
     public static final int STOMP = 6;
@@ -47,13 +47,13 @@ public final class WorldEvent {
     public static final int IMPACT = 8;
     /// A checkpoint was reached.
     public static final int CHECKPOINT = 9;
-    /// A spring launched a character.
+    /// A spring launched an actor.
     public static final int BOUNCE = 10;
     /// A door opened or a gate changed.
     public static final int OPEN = 11;
     /// A block crumbled.
     public static final int CRUMBLE = 12;
-    /// A character dashed.
+    /// An actor dashed.
     public static final int DASH = 13;
     /// The level was completed.
     public static final int COMPLETE = 14;
@@ -75,7 +75,7 @@ public final class WorldEvent {
     /// - `type`: one of the constants
     /// - `x`: where, fixed point
     /// - `y`: where, fixed point
-    /// - `subject`: the id of the character or entity involved, may be null
+    /// - `subject`: the id of the actor or entity involved, may be null
     /// - `detail`: extra information such as a pickup kind, may be null
     public WorldEvent(int type, int x, int y, String subject, String detail) {
         this.type = type;
@@ -112,7 +112,7 @@ public final class WorldEvent {
         return y;
     }
 
-    /// The id of the character or entity involved.
+    /// The id of the actor or entity involved.
     ///
     /// #### Returns
     ///

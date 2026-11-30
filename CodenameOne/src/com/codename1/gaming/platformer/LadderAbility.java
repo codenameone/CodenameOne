@@ -24,7 +24,7 @@
 package com.codename1.gaming.platformer;
 
 /// Climbing `Tile#LADDER` cells. Up or down while overlapping a ladder grabs it:
-/// gravity stops, the character centres on the ladder and moves at `climbSpeed`.
+/// gravity stops, the actor centres on the ladder and moves at `climbSpeed`.
 /// Jumping lets go (`JumpAbility` treats a ladder as ground), as does climbing off
 /// either end. Standing on top of a ladder and holding down climbs down through it.
 ///
@@ -88,7 +88,7 @@ public class LadderAbility extends Ability {
         return false;
     }
 
-    /// Whether the character is on a ladder.
+    /// Whether the actor is on a ladder.
     ///
     /// #### Returns
     ///

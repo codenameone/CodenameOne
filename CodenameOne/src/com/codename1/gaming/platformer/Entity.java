@@ -23,12 +23,12 @@
 
 package com.codename1.gaming.platformer;
 
-/// Something in a level that is not a character: a coin, a spring, a door, a
+/// Something in a level that is not an actor: a coin, a spring, a door, a
 /// projectile, a crumbling block.
 ///
 /// An entity is a rectangle with a `getType()` name that the view maps to art.
 /// Each tick the world calls `step`, and calls `onTouch` for every living
-/// character that overlaps it. An entity that must block movement (a door, a
+/// actor that overlaps it. An entity that must block movement (a door, a
 /// gate, a crumbling block) writes `Tile#SOLID` cells into the grid rather than
 /// colliding itself, so the controller stays one fast tile scan.
 ///
@@ -111,7 +111,7 @@ public abstract class Entity {
     }
 
     /// How far outside its rectangle the entity still counts as touched. An entity
-    /// that writes solid cells (a door) needs a margin, since a character can never
+    /// that writes solid cells (a door) needs a margin, since an actor can never
     /// overlap a solid cell. The default is 0.
     ///
     /// #### Returns
@@ -138,12 +138,12 @@ public abstract class Entity {
     public void step(PlatformWorld world) {
     }
 
-    /// Called each tick a living character overlaps the entity.
+    /// Called each tick a living actor overlaps the entity.
     ///
     /// #### Parameters
     ///
     /// - `world`: the world
-    /// - `c`: the character
+    /// - `c`: the actor
     public void onTouch(PlatformWorld world, Actor c) {
     }
 

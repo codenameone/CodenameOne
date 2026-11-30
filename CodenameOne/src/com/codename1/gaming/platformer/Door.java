@@ -65,7 +65,7 @@ public class Door extends BlockEntity {
 
     @Override
     public void onTouch(PlatformWorld world, Actor c) {
-        if (isSolid() && c == world.getPlayer() && world.useKey(key)) {
+        if (isSolid() && c == world.getPlayer() && world.useKey(key)) { // NOPMD CompareObjectsWithEquals - identity is intended
             setSolid(world, false);
             world.emit(WorldEvent.OPEN, x + w / 2, y + h / 2, getId(), key);
         }

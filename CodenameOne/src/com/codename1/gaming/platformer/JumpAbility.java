@@ -106,7 +106,7 @@ public class JumpAbility extends Ability {
         }
     }
 
-    /// Lets the character jump again in the air, as a wall jump or a bounce does.
+    /// Lets the actor jump again in the air, as a wall jump or a bounce does.
     ///
     /// #### Parameters
     ///

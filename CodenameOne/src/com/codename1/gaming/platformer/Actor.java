@@ -28,7 +28,7 @@ import java.util.List;
 
 /// A player or an enemy: a `Body` driven by an ordered list of `Ability`s.
 ///
-/// Each `PlatformWorld#step` the character takes its tick of `Input` bits (from a
+/// Each `PlatformWorld#step` the actor takes its tick of `Input` bits (from a
 /// player, a replay or an `AIBrain`), runs its abilities, applies gravity unless an
 /// ability turned it off, moves the body, and settles a `MovementState` that the
 /// renderer animates. All tuning is in fixed point (`Fx`), in pixels and ticks at
@@ -42,7 +42,7 @@ import java.util.List;
 /// hero.addAbility(new JumpAbility());
 /// hero.addAbility(new CrouchAbility());
 /// hero.addAbility(new DashAbility());
-/// world.addCharacter(hero);
+/// world.addActor(hero);
 /// ```
 @com.codename1.impl.SharedWithBackend
 public class Actor {
@@ -69,7 +69,7 @@ public class Actor {
     private AIBrain brain;
     private String kind = "hero";
 
-    /// Creates a character.
+    /// Creates an actor.
     ///
     /// #### Parameters
     ///
@@ -92,7 +92,7 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character, for chaining
+    /// this actor, for chaining
     public Actor addAbility(Ability a) {
         abilities.add(a);
         return this;
@@ -109,7 +109,7 @@ public class Actor {
     /// the first ability of that class, or null
     @SuppressWarnings("unchecked")
     public <T extends Ability> T getAbility(Class<T> type) {
-        for (int i = 0; i < abilities.size(); i++) {
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Ability a = abilities.get(i);
             if (a.getClass() == type) {
                 return (T) a;
@@ -139,13 +139,13 @@ public class Actor {
         if (controlLock > 0) {
             controlLock--;
         }
-        for (int i = 0; i < abilities.size(); i++) {
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Ability a = abilities.get(i);
             if (a.isEnabled()) {
                 a.earlyProcess(this, world);
             }
         }
-        for (int i = 0; i < abilities.size(); i++) {
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Ability a = abilities.get(i);
             if (a.isEnabled()) {
                 a.process(this, world);
@@ -160,7 +160,7 @@ public class Actor {
         } else {
             airTicks++;
         }
-        for (int i = 0; i < abilities.size(); i++) {
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Ability a = abilities.get(i);
             if (a.isEnabled()) {
                 a.lateProcess(this, world);
@@ -199,7 +199,7 @@ public class Actor {
         stateClaimed = true;
     }
 
-    /// The art kind the view draws this character with (`"hero"`, `"slime"`).
+    /// The art kind the view draws this actor with (`"hero"`, `"slime"`).
     ///
     /// #### Returns
     ///
@@ -216,7 +216,7 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setKind(String kind) {
         this.kind = kind;
         return this;
@@ -240,13 +240,13 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setTeam(int team) {
         this.team = team;
         return this;
     }
 
-    /// Hit points, or null for a character that dies at the first hit.
+    /// Hit points, or null for an actor that dies at the first hit.
     ///
     /// #### Returns
     ///
@@ -255,7 +255,7 @@ public class Actor {
         return health;
     }
 
-    /// Gives the character hit points.
+    /// Gives the actor hit points.
     ///
     /// #### Parameters
     ///
@@ -263,13 +263,13 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setHealth(Health health) {
         this.health = health;
         return this;
     }
 
-    /// Damage dealt to characters of another team on contact.
+    /// Damage dealt to actors of another team on contact.
     ///
     /// #### Returns
     ///
@@ -286,13 +286,13 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setContactDamage(int damage) {
         this.contactDamage = damage;
         return this;
     }
 
-    /// Whether landing on this character's head hurts it and bounces the player.
+    /// Whether landing on this actor's head hurts it and bounces the player.
     ///
     /// #### Returns
     ///
@@ -301,7 +301,7 @@ public class Actor {
         return stompable;
     }
 
-    /// Sets whether the character can be stomped.
+    /// Sets whether the actor can be stomped.
     ///
     /// #### Parameters
     ///
@@ -309,13 +309,13 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setStompable(boolean stompable) {
         this.stompable = stompable;
         return this;
     }
 
-    /// The brain that drives a non-player character, or null.
+    /// The brain that drives a non-player actor, or null.
     ///
     /// #### Returns
     ///
@@ -324,7 +324,7 @@ public class Actor {
         return brain;
     }
 
-    /// Gives the character a brain; the world then ignores its input slot.
+    /// Gives the actor a brain; the world then ignores its input slot.
     ///
     /// #### Parameters
     ///
@@ -332,13 +332,13 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// this character
+    /// this actor
     public Actor setBrain(AIBrain brain) {
         this.brain = brain;
         return this;
     }
 
-    /// The character's id.
+    /// The actor's id.
     ///
     /// #### Returns
     ///
@@ -356,7 +356,7 @@ public class Actor {
         return body;
     }
 
-    /// The height the character stands at, which crouching shrinks from.
+    /// The height the actor stands at, which crouching shrinks from.
     ///
     /// #### Returns
     ///
@@ -491,7 +491,7 @@ public class Actor {
     }
 
     /// Locks horizontal control for a number of ticks, so a wall jump or a
-    /// knock-back carries the character away before input steers again.
+    /// knock-back carries the actor away before input steers again.
     ///
     /// #### Parameters
     ///
@@ -509,7 +509,7 @@ public class Actor {
         return controlLock > 0;
     }
 
-    /// Ticks since the character last stood on something.
+    /// Ticks since the actor last stood on something.
     ///
     /// #### Returns
     ///
@@ -532,7 +532,7 @@ public class Actor {
         return jumpConsumed;
     }
 
-    /// Whether the character is alive.
+    /// Whether the actor is alive.
     ///
     /// #### Returns
     ///
@@ -541,7 +541,7 @@ public class Actor {
         return alive;
     }
 
-    /// Kills the character; it stops processing until `respawn`.
+    /// Kills the actor; it stops processing until `respawn`.
     public void kill() {
         alive = false;
         state = MovementState.DEAD;
@@ -549,7 +549,7 @@ public class Actor {
         body.vy = 0;
     }
 
-    /// Brings the character back at a point, standing and still.
+    /// Brings the actor back at a point, standing and still.
     ///
     /// #### Parameters
     ///
@@ -571,7 +571,7 @@ public class Actor {
         }
     }
 
-    /// The character's state as a hash, for replay verification.
+    /// The actor's state as a hash, for replay verification.
     ///
     /// #### Parameters
     ///
@@ -589,7 +589,7 @@ public class Actor {
         r = Ability.mix(r, state.ordinal());
         r = Ability.mix(r, facing);
         r = Ability.mix(r, alive ? 1 : 0);
-        for (int i = 0; i < abilities.size(); i++) {
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             r = abilities.get(i).hashState(r);
         }
         if (health != null) {

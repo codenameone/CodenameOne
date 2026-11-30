@@ -313,7 +313,7 @@ public final class Body {
         }
         int oldB = y + h;
         int newB = ny + h;
-        boolean snapping = wasGrounded && vy >= 0;
+        boolean snapping = wasGrounded;
         int probeB = snapping ? newB + stepHeight : newB;
         int tol = wasGrounded ? stepHeight : 0;
         boolean oneWayOk = dropTicks == 0 && !ignoreOneWay;
@@ -367,7 +367,7 @@ public final class Body {
         }
 
         if (platforms != null && oneWayOk) {
-            for (int i = 0; i < platforms.size(); i++) {
+            for (int i = 0; i < platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
                 MovingPlatform p = platforms.get(i);
                 int top = p.getY();
                 if (x + w <= p.getX() || x >= p.getX() + p.getWidth()) {

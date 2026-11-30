@@ -27,7 +27,7 @@ package com.codename1.gaming.platformer;
 /// cooldown, optional ammunition and eight-way aiming from the held directions.
 ///
 /// A melee weapon (`speed` 0) is a short-lived projectile that does not move,
-/// placed in front of the character, so one mechanism covers both.
+/// placed in front of the actor, so one mechanism covers both.
 @com.codename1.impl.SharedWithBackend
 public class WeaponAbility extends Ability {
     /// The projectile's art type.

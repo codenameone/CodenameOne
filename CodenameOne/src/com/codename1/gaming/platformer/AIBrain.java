@@ -30,7 +30,7 @@ import java.util.List;
 /// Engine's AI Brain.
 ///
 /// A brain does not move anything itself. Each tick it produces the `Input` bits
-/// its character would get from a player, so an enemy runs on exactly the same
+/// its actor would get from a player, so an enemy runs on exactly the same
 /// abilities and collision as the hero, and is as deterministic. The current
 /// `State` runs its `Action`, then its transitions are tried in order and the first
 /// `Decision` that holds switches state.
@@ -52,7 +52,7 @@ public final class AIBrain {
         /// #### Parameters
         ///
         /// - `brain`: the brain, for its timers and target
-        /// - `self`: the character
+        /// - `self`: the actor
         /// - `world`: the world
         ///
         /// #### Returns
@@ -68,7 +68,7 @@ public final class AIBrain {
         /// #### Parameters
         ///
         /// - `brain`: the brain
-        /// - `self`: the character
+        /// - `self`: the actor
         /// - `world`: the world
         ///
         /// #### Returns
@@ -119,7 +119,6 @@ public final class AIBrain {
     private State current;
     private int ticksInState;
     private int direction = -1;
-    private int lastInput;
 
     /// Adds a state. The first one added is where the brain starts.
     ///
@@ -140,11 +139,11 @@ public final class AIBrain {
         return s;
     }
 
-    /// Computes the character's input for this tick. Called by `PlatformWorld`.
+    /// Computes the actor's input for this tick. Called by `PlatformWorld`.
     ///
     /// #### Parameters
     ///
-    /// - `self`: the character
+    /// - `self`: the actor
     /// - `world`: the world
     ///
     /// #### Returns
@@ -162,8 +161,7 @@ public final class AIBrain {
             }
         }
         ticksInState++;
-        lastInput = current.action.act(this, self, world);
-        return lastInput;
+        return current.action.act(this, self, world);
     }
 
     /// The current state.
@@ -211,11 +209,11 @@ public final class AIBrain {
         return d < 0 ? Input.LEFT : d > 0 ? Input.RIGHT : 0;
     }
 
-    /// Whether the cell ahead of a character's feet has no floor.
+    /// Whether the cell ahead of an actor's feet has no floor.
     ///
     /// #### Parameters
     ///
-    /// - `self`: the character
+    /// - `self`: the actor
     /// - `world`: the world
     /// - `dir`: -1 or 1
     ///
@@ -277,7 +275,7 @@ public final class AIBrain {
         @Override
         public int act(AIBrain brain, Actor self, PlatformWorld world) {
             Actor t = world.getPlayer();
-            if (t == null || t == self) {
+            if (t == null || t == self) { // NOPMD CompareObjectsWithEquals - identity is intended
                 return 0;
             }
             Body b = self.getBody();
@@ -396,7 +394,7 @@ public final class AIBrain {
         @Override
         public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
             Actor t = world.getPlayer();
-            if (t == null || t == self || !t.isAlive()) {
+            if (t == null || t == self || !t.isAlive()) { // NOPMD CompareObjectsWithEquals - identity is intended
                 return false;
             }
             int dx = t.getBody().x - self.getBody().x;
@@ -446,7 +444,7 @@ public final class AIBrain {
         }
     }
 
-    /// Holds while the character's health is at or below a value.
+    /// Holds while the actor's health is at or below a value.
     public static final class HealthAtMost implements Decision {
         private final int hp;
 
