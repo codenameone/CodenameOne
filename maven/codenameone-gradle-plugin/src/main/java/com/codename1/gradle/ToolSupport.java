@@ -166,6 +166,7 @@ final class ToolSupport {
                     .orElse(Boolean.TRUE));
             t.getInitialForm().set(project.getProviders().gradleProperty("className"));
             t.getBase().set(project.getProviders().gradleProperty("codevisualizer.base"));
+            t.getMcpPort().set(project.getProviders().gradleProperty("codevisualizer.mcp.port"));
             t.getToken().set(project.getProviders().gradleProperty("token"));
             t.getUser().set(project.getProviders().gradleProperty("user"));
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl")
@@ -210,6 +211,12 @@ final class ToolSupport {
         @Input
         @Optional
         public abstract Property<String> getBase();
+
+        /// `-Pcodevisualizer.mcp.port`: the port the visualizer's assistant tools are served
+        /// on; 8766, or a free one, when unset.
+        @Input
+        @Optional
+        public abstract Property<String> getMcpPort();
 
         /// A Codename One signing API token for the Certificate Wizard.
         @Input
@@ -272,6 +279,9 @@ final class ToolSupport {
                 } else if (tool == DesktopTool.CODE_VISUALIZER) {
                     binding.set("root", layout.rootDir().getAbsolutePath());
                     binding.set("base", getBase().getOrNull());
+                    if (getMcpPort().isPresent()) {
+                        extra.add("-Dcodevisualizer.mcp.port=" + getMcpPort().get());
+                    }
                 } else if (tool == DesktopTool.CERTIFICATE_WIZARD) {
                     File certs = new File(layout.projectDir(), "iosCerts");
                     ensureDir(certs);

@@ -3,49 +3,25 @@ name: Code Visualizer
 # The Code Visualizer lives outside the Maven reactor (scripts/code-visualizer) and PR
 # CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive the app
 # through its MCP tools over a small git repository, under xvfb.
+#
+# A pull request runs it only when the visualizer's own files change. It is an ordinary
+# application over core and the JavaSE port, whose API stays compatible, so a change
+# there does not run it; the nightly run catches one that breaks it anyway.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '11 0 * * *'
   pull_request:
     branches:
       - master
     paths:
-      - 'scripts/ci/retry.sh'
       - '.github/workflows/code-visualizer.yml'
       - 'scripts/code-visualizer/**'
       - 'scripts/code-visualizer.sh'
       - '!scripts/code-visualizer/**/*.md'
-      # An ordinary Codename One app over the analyzer: charts, NodeGraph and CodeEditor
-      # from core, the JavaSE port, and the cn1:visualize launch in both build tools.
-      - 'CodenameOne/src/**'
-      - 'Ports/JavaSE/src/**'
       - 'maven/code-model/**'
-      - 'maven/javac/**'
-      - 'vm/JavaCompiler/**'
-      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/**'
-      - 'maven/build-engine/src/main/java/com/codename1/maven/**'
-      - 'maven/codenameone-gradle-plugin/src/main/java/**'
-      - 'maven/pom.xml'
-  push:
-    branches:
-      - master
-    paths:
-      - 'scripts/ci/retry.sh'
-      - '.github/workflows/code-visualizer.yml'
-      - 'scripts/code-visualizer/**'
-      - 'scripts/code-visualizer.sh'
-      - '!scripts/code-visualizer/**/*.md'
-      # An ordinary Codename One app over the analyzer: charts, NodeGraph and CodeEditor
-      # from core, the JavaSE port, and the cn1:visualize launch in both build tools.
-      - 'CodenameOne/src/**'
-      - 'Ports/JavaSE/src/**'
-      - 'maven/code-model/**'
-      - 'maven/javac/**'
-      - 'vm/JavaCompiler/**'
-      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/**'
-      - 'maven/build-engine/src/main/java/com/codename1/maven/**'
-      - 'maven/codenameone-gradle-plugin/src/main/java/**'
-      - 'maven/pom.xml'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/OpenCodeVisualizerMojo.java'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}

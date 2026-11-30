@@ -52,7 +52,7 @@ Double click a node to open it, or select it to see its details in the side pane
 
 ==== Driving it from an assistant
 
-The visualizer serves Codename One's built-in MCP tools when it's given a port, so an assistant such as Claude can show you a view while it explains the code:
+The visualizer always serves Codename One's built-in MCP tools, so an assistant such as Claude can show you a view while it explains the code, and answer what you ask about in the window. It listens on port 8766, or on a free port when that one is taken, and writes the port to `target/cn1-visualizer.port` (`build/cn1-visualizer.port` in a Gradle project) while it runs; `-Dcodevisualizer.mcp.port` chooses one. A project created from the Initializr or the Maven and Gradle templates ships the agent skill that explains all this to the assistant, including `Sim.java`, the command line client it connects with:
 
 [source,bash]
 ----

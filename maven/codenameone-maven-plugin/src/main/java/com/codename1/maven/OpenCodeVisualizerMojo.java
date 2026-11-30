@@ -45,8 +45,10 @@ import java.util.Map;
 /// revision, and how far the change reaches through callers.
 ///
 /// The root defaults to the top level project of the invocation, so running it from a
-/// generated application's root covers every module. The visualizer runs an MCP server
-/// when `codevisualizer.mcp.port` is set, which is how an assistant drives it.
+/// generated application's root covers every module. The visualizer always serves its
+/// assistant tools over MCP, on `codevisualizer.mcp.port` or else 8766 (a free port when
+/// that is taken), and writes the port to `target/cn1-visualizer.port` under the root for
+/// the project skill's `Sim.java --visualizer`.
 @Mojo(name = "visualize", aggregator = true, requiresProject = false)
 public class OpenCodeVisualizerMojo extends AbstractCN1Mojo {
     private static final String LAUNCHED_KEY = "com.codename1.maven.OpenCodeVisualizerMojo.launched";
@@ -67,6 +69,10 @@ public class OpenCodeVisualizerMojo extends AbstractCN1Mojo {
     /// The directory to index, when not the top level project.
     @Parameter(property = "codevisualizer.root", required = false)
     private File root;
+
+    /// The loopback port the assistant tools are served on; 8766, or a free one, by default.
+    @Parameter(property = "codevisualizer.mcp.port", required = false)
+    private Integer mcpPort;
 
     @Parameter(property = "codevisualizer.spawn", required = false, defaultValue = "true")
     private boolean spawn;
@@ -99,7 +105,8 @@ public class OpenCodeVisualizerMojo extends AbstractCN1Mojo {
                 + "    scripts/code-visualizer.sh --root DIR [--base REF]");
         getLog().info("Launching Codename One Code Visualizer on " + dir
                 + (base == null ? "" : " against " + base));
-        launchDesktopTool(TOOL, classpath, input, dir, spawn, null);
+        launchDesktopTool(TOOL, classpath, input, dir, spawn,
+                mcpPort == null ? null : java.util.Collections.singletonList("-Dcodevisualizer.mcp.port=" + mcpPort));
     }
 
     private File topLevelDir() {

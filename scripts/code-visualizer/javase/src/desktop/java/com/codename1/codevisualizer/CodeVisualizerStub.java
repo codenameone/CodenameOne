@@ -39,10 +39,18 @@ import javax.swing.SwingUtilities;
 /// `codevisualizer.input` property: raw `key=value` lines, `root` (required) and `base`.
 /// Without one, `codevisualizer.root` and `codevisualizer.base` are read, then the
 /// current directory.
+///
+/// The assistant tools are always served: on `codevisualizer.mcp.port` when it is set,
+/// else on 8766, or on a free port when 8766 is taken. The port is written to
+/// `target/cn1-visualizer.port` under the indexed root (`build/` in a Gradle project),
+/// where the skill's `Sim.java --visualizer` reads it, and removed when the window closes.
 public final class CodeVisualizerStub implements Runnable {
     static final String APP_DISPLAY_NAME = "Codename One Code Visualizer";
     private static final String APP_STORAGE_NAME = "CodenameOneCodeVisualizer";
     private static JFrame frame;
+
+    /// The port an assistant reaches the visualizer on when none is asked for.
+    static final int DEFAULT_MCP_PORT = 8766;
 
     public static void main(String[] args) throws IOException {
         String root = System.getProperty("codevisualizer.root");
@@ -92,11 +100,51 @@ public final class CodeVisualizerStub implements Runnable {
                 * JavaSEPort.getRetinaScale());
         Display.init(frame.getContentPane());
         Display.getInstance().setProperty("AppName", APP_DISPLAY_NAME);
-        String port = System.getProperty("codevisualizer.mcp.port");
-        if (port != null) {
-            Display.getInstance().setProperty("codevisualizer.mcp.port", port);
-        }
+        String asked = System.getProperty("codevisualizer.mcp.port");
+        int port = asked != null && asked.trim().length() > 0 ? Integer.parseInt(asked.trim()) : choosePort();
+        Display.getInstance().setProperty("codevisualizer.mcp.port", String.valueOf(port));
+        publishPort(new File(root), port);
         SwingUtilities.invokeLater(new CodeVisualizerStub());
+    }
+
+    private static int choosePort() throws IOException {
+        if (isFree(DEFAULT_MCP_PORT)) {
+            return DEFAULT_MCP_PORT;
+        }
+        try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            return s.getLocalPort();
+        }
+    }
+
+    private static boolean isFree(int port) {
+        try (java.net.ServerSocket s = new java.net.ServerSocket(port, 1, java.net.InetAddress.getLoopbackAddress())) {
+            return true;
+        } catch (IOException taken) {
+            return false;
+        }
+    }
+
+    /// Writes the port where an assistant in the project finds it. A project with a
+    /// Gradle build and no Maven one keeps its output in `build/`.
+    private static void publishPort(File root, int port) {
+        boolean gradle = !new File(root, "pom.xml").isFile()
+                && (new File(root, "build.gradle").isFile() || new File(root, "build.gradle.kts").isFile());
+        final File file = new File(new File(root, gradle ? "build" : "target"), "cn1-visualizer.port");
+        try {
+            Files.createDirectories(file.getParentFile().toPath());
+            Files.write(file.toPath(), (port + "\n").getBytes(StandardCharsets.US_ASCII));
+        } catch (IOException e) {
+            System.err.println("Could not write " + file + ": " + e);
+            return;
+        }
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable() {
+            @Override
+            public void run() {
+                if (!file.delete()) {
+                    file.deleteOnExit();
+                }
+            }
+        }, "cn1-visualizer-port-file"));
     }
 
     @Override

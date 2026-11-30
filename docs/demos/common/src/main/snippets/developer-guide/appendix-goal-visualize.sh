@@ -5,5 +5,6 @@ mvn cn1:visualize -Dcodevisualizer.base=master
 // end::appendix-goal-visualize-bash-001[]
 
 // tag::appendix-goal-visualize-bash-002[]
-mvn cn1:visualize -Dcodevisualizer.base=master -Dcodevisualizer.mcp.port=4917
+mvn cn1:visualize -Dcodevisualizer.base=master &
+java .agent-skills/codename-one/tools/Sim.java --visualizer call visualizer_model '{"request":"summary"}'
 // end::appendix-goal-visualize-bash-002[]

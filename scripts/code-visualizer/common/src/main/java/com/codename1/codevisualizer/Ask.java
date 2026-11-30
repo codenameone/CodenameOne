@@ -252,8 +252,8 @@ final class Ask {
         q.setName("Question");
         Container body = BoxLayout.encloseY(new SpanLabel("About: " + name.trim(), "VizMeta"), q);
         if (!isListening()) {
-            body.add(new SpanLabel("No assistant is listening yet. Connect one to this window's MCP port and "
-                    + "have it call visualizer_listen; the question waits for it.", "VizMeta"));
+            body.add(new SpanLabel("No assistant is listening yet. Ask your coding assistant in this project to "
+                    + "\"listen to the Code Visualizer\"; the question waits for it.", "VizMeta"));
         }
         Theme.applyScale(body);
         // A span label asks for its whole text on one line; held to the question's
@@ -312,8 +312,8 @@ final class Ask {
             // Nobody is connected: after a while say how to connect one rather than spin.
             UITimer.timer(20000, false, app.form(), () -> {
                 if (working && !isListening()) {
-                    app.setWorking("No assistant connected: point one at this window's MCP port and have it "
-                            + "call visualizer_listen. Your question is waiting.  (click to hide)", false,
+                    app.setWorking("No assistant connected: ask your coding assistant in this project to "
+                            + "\"listen to the Code Visualizer\". Your question is waiting.  (click to hide)", false,
                             this::doneWorking);
                 }
             });
