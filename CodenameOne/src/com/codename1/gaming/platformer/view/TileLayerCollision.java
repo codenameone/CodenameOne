@@ -74,9 +74,9 @@ public final class TileLayerCollision {
     ///
     /// the layer
     public static TileLayer toLayer(TileGrid grid, SpriteSheet sheet, int[] kindFrames) {
-        TileLayer layer = new TileLayer(sheet, grid.getWidth(), grid.getHeight(), grid.getTileSize());
-        for (int r = 0; r < grid.getHeight(); r++) {
-            for (int c = 0; c < grid.getWidth(); c++) {
+        TileLayer layer = new TileLayer(sheet, grid.getCols(), grid.getRows(), grid.getTileSize() >> 16);
+        for (int r = 0; r < grid.getRows(); r++) {
+            for (int c = 0; c < grid.getCols(); c++) {
                 int k = grid.get(c, r);
                 layer.setTile(c, r, k >= 0 && k < kindFrames.length ? kindFrames[k] : -1);
             }

@@ -62,7 +62,8 @@ import java.util.Map;
 /// ability), `spring` (`power`), `checkpoint`, `door` (`key`, `h`), `gate`
 /// (`channel`, `w`, `h`, `inverted`), `lever` and `plate` (`channel`), `crumble`
 /// (`w`, `delay`, `respawn`) and `enemy` (`kind`, `brain`, `hp`, `damage`,
-/// `speed`, `range`, `stompable`). Other types go to an `EntityFactory`.
+/// `speed`, `range`, `stompable`, and `opens`: a channel its defeat turns on).
+/// Other types go to an `EntityFactory`.
 @com.codename1.impl.SharedWithBackend
 public final class LevelData {
     private final Map<String, Object> json;
@@ -432,6 +433,7 @@ public final class LevelData {
             c.setHealth(health);
         }
         c.setContactDamage(LevelJson.integer(m, "damage", 1));
+        c.setDefeatChannel(LevelJson.integer(m, "opens", 0) & 31);
         Object st = m.get("stompable");
         c.setStompable(st instanceof Boolean ? ((Boolean) st).booleanValue() : !"turret".equals(brainName));
         AIBrain brain = new AIBrain();

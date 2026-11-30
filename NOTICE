@@ -165,6 +165,12 @@ Papercut sample fonts (GochiHand-Regular.ttf, PatrickHand-Regular.ttf)
   by Patrick Wagesreiter, licensed under the SIL Open Font License 1.1; the
   licence text is in scripts/papercut/common/src/main/css/fonts/OFL.txt.
 
+Ledge sample font (LilitaOne-Regular.ttf)
+  Lilita One, Copyright (c) 2011 Juan Montoreano, with Reserved Font Name
+  Lilita, licensed under the SIL Open Font License 1.1; the licence text is in
+  scripts/ledge/common/src/main/css/fonts/OFL.txt. Every image and sound in
+  the Ledge sample is drawn or synthesised by scripts/ledge/tools/make-art.py.
+
 ================================================================================
 .NET Standard reference assembly
 ================================================================================

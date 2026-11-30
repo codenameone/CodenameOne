@@ -406,4 +406,24 @@ public class ProceduralArt implements PlatformArt {
         }
         return img;
     }
+
+    @Override
+    public Image goal(int width, int height, int tick) {
+        int w = Math.max(2, width);
+        int h = Math.max(2, height);
+        String key = "g" + w + "x" + h + "_" + ((tick / 8) % 4);
+        Image img = cache.get(key);
+        if (img == null) {
+            img = Image.createImage(w, h, 0);
+            Graphics g = img.getGraphics();
+            g.setAntiAliased(true);
+            g.setColor(0x4527a0);
+            g.fillRoundRect(0, 0, w, h, w, w);
+            g.setColor(accent & 0xffffff);
+            int inset = 2 + (tick / 8) % 4;
+            g.drawRoundRect(inset, inset, w - inset * 2 - 1, h - inset * 2 - 1, w / 2, w / 2);
+            cache.put(key, img);
+        }
+        return img;
+    }
 }

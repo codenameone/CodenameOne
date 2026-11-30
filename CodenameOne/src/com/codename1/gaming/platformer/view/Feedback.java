@@ -203,6 +203,15 @@ public class Feedback {
         this.intensity = Math.max(0, intensity);
     }
 
+    /// How strong shakes, flashes and particle bursts are.
+    ///
+    /// #### Returns
+    ///
+    /// 0 for none, 1 for full
+    public double getIntensity() {
+        return intensity;
+    }
+
     /// Plays an event.
     ///
     /// #### Parameters

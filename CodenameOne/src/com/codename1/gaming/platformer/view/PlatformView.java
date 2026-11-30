@@ -81,7 +81,9 @@ public class PlatformView extends GameView {
     private static final int Z_PLATFORMS = 5;
     private static final int Z_ENTITIES = 10;
     private static final int Z_ACTORS = 20;
+    private static final int Z_PARTICLES = 30;
     private static final int Z_FLASH = 1000;
+    private static final int MAX_PARTICLES = 160;
 
     private PlatformWorld world;
     private PlatformArt art;
@@ -90,7 +92,39 @@ public class PlatformView extends GameView {
     private InputMapper mapper = new InputMapper();
     private InputSource source;
     private Feedback.Sink sink;
+    private final Feedback.Sink ownSink = new Feedback.Sink() {
+        @Override
+        public void sound(String name, double x, double y) {
+            if (sink != null) {
+                sink.sound(name, x, y);
+            }
+        }
+
+        @Override
+        public void burst(double x, double y, int count, int color) {
+            spawnParticles(x, y, count, color);
+            if (sink != null) {
+                sink.burst(x, y, count, color);
+            }
+        }
+    };
+    private final List<Particle> particles = new ArrayList<Particle>();
+    private final java.util.Random particleRandom = new java.util.Random(7);
+    private Image particleImage;
+
+    /// A spark of a feedback burst: view state only, never part of the world.
+    private static final class Particle {
+        Sprite sprite;
+        double x;
+        double y;
+        double vx;
+        double vy;
+        double life;
+        double max;
+        double size;
+    }
     private double visibleRows = 12;
+    private double artScale = 1;
     private double scale = 1;
     private final Map<Object, Shown> shown = new HashMap<Object, Shown>();
     private final List<Object> gone = new ArrayList<Object>();
@@ -180,16 +214,16 @@ public class PlatformView extends GameView {
         this.world = world;
         this.art = art;
         TileGrid g = world.getGrid();
-        chunkCols = (g.getWidth() + CHUNK - 1) / CHUNK;
-        int chunkRows = (g.getHeight() + CHUNK - 1) / CHUNK;
+        chunkCols = (g.getCols() + CHUNK - 1) / CHUNK;
+        int chunkRows = (g.getRows() + CHUNK - 1) / CHUNK;
         chunks = new Sprite[chunkCols * chunkRows];
         dirty = new boolean[chunks.length];
         for (int i = 0; i < dirty.length; i++) {
             dirty[i] = true;
         }
-        cells = new byte[g.getWidth() * g.getHeight()];
+        cells = new byte[g.getCols() * g.getRows()];
         snapshotCells(false);
-        camera.setBounds(0, 0, g.getWidth() * g.getTileSize(), g.getHeight() * g.getTileSize());
+        camera.setBounds(0, 0, g.getCols() * (g.getTileSize() >> 16), g.getRows() * (g.getTileSize() >> 16));
         blocksDirty = true;
         syncSprites(true);
         snapCamera();
@@ -284,12 +318,12 @@ public class PlatformView extends GameView {
         TileGrid g = world.getGrid();
         float[][] m = new float[4][];
         int[] n = new int[4];
-        int cap = g.getWidth() * g.getHeight() * 4;
+        int cap = g.getCols() * g.getRows() * 4;
         for (int i = 0; i < 4; i++) {
             m[i] = new float[16 * Math.min(cap, 64)];
         }
-        for (int r = 0; r < g.getHeight(); r++) {
-            for (int c = 0; c < g.getWidth(); c++) {
+        for (int r = 0; r < g.getRows(); r++) {
+            for (int c = 0; c < g.getCols(); c++) {
                 int k = g.get(c, r);
                 if (k == Tile.SOLID) {
                     m[0] = box(m[0], n[0]++, c, r, 0, 0, 1, 1, blockDepth);
@@ -352,17 +386,41 @@ public class PlatformView extends GameView {
     /// - `y`: its top in world pixels
     public void addBackground(Image image, float factor, double y) {
         TileGrid g = world.getGrid();
-        double worldW = g.getWidth() * g.getTileSize();
+        double worldW = g.getCols() * (g.getTileSize() >> 16);
         int copies = (int) Math.ceil(worldW * Math.max(0.1, factor) / image.getWidth()) + 2;
         for (int i = 0; i < copies; i++) {
             Sprite s = new Sprite(image);
             s.setAnchor(0, 0);
             s.setParallax(factor, factor);
             s.setZOrder(Z_BACK + backgrounds.size());
-            s.setUserData(new double[] {i * image.getWidth(), y});
+            s.setUserData(new double[] {i * image.getWidth() / artScale, y});
             backgrounds.add(s);
             getScene().add(s);
         }
+    }
+
+    /// How many art pixels the `PlatformArt` draws per world pixel. A level with
+    /// 16 pixel tiles and art drawn at 64 pixels a tile uses 4: tiles, sprites
+    /// and backdrops are then drawn at their full resolution instead of being
+    /// scaled up from the level's own pixel size. Call before `#start()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scale`: art pixels per world pixel, 1 by default
+    public void setArtScale(double scale) {
+        this.artScale = Math.max(0.25, scale);
+        for (int i = 0; i < dirty.length; i++) {
+            dirty[i] = true;
+        }
+    }
+
+    /// Art pixels per world pixel.
+    ///
+    /// #### Returns
+    ///
+    /// the art scale
+    public double getArtScale() {
+        return artScale;
     }
 
     /// How many rows of tiles fill the view's height; sets the scale.
@@ -478,7 +536,7 @@ public class PlatformView extends GameView {
         for (int i = 0; i < events.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             WorldEvent e = events.get(i);
             boolean aboutPlayer = player != null && player.getId().equals(e.getSubject());
-            feedback.react(e, aboutPlayer, camera, sink);
+            feedback.react(e, aboutPlayer, camera, ownSink);
             if (e.getType() == WorldEvent.DEATH && aboutPlayer && player.isAlive()) {
                 // Respawned: jump the camera rather than pan across the level.
                 snapCamera();
@@ -507,8 +565,8 @@ public class PlatformView extends GameView {
 
     private void snapshotCells(boolean markChanges) {
         TileGrid g = world.getGrid();
-        int w = g.getWidth();
-        for (int r = 0; r < g.getHeight(); r++) {
+        int w = g.getCols();
+        for (int r = 0; r < g.getRows(); r++) {
             for (int c = 0; c < w; c++) {
                 byte k = (byte) g.get(c, r);
                 int i = r * w + c;
@@ -526,7 +584,7 @@ public class PlatformView extends GameView {
 
     private void markDirty(int c, int r) {
         TileGrid g = world.getGrid();
-        if (c < 0 || r < 0 || c >= g.getWidth() || r >= g.getHeight()) {
+        if (c < 0 || r < 0 || c >= g.getCols() || r >= g.getRows()) {
             return;
         }
         dirty[(r / CHUNK) * chunkCols + c / CHUNK] = true;
@@ -534,7 +592,8 @@ public class PlatformView extends GameView {
 
     private void bakeChunks() {
         TileGrid g = world.getGrid();
-        int ts = g.getTileSize();
+        int ts = (g.getTileSize() >> 16);
+        int px = (int) Math.round(ts * artScale);
         for (int i = 0; i < chunks.length; i++) {
             if (!dirty[i]) {
                 continue;
@@ -545,17 +604,17 @@ public class PlatformView extends GameView {
             int r0 = chunkRow * CHUNK;
             Image img = null;
             Graphics gr = null;
-            for (int r = r0; r < Math.min(r0 + CHUNK, g.getHeight()); r++) {
-                for (int c = c0; c < Math.min(c0 + CHUNK, g.getWidth()); c++) {
+            for (int r = r0; r < Math.min(r0 + CHUNK, g.getRows()); r++) {
+                for (int c = c0; c < Math.min(c0 + CHUNK, g.getCols()); c++) {
                     Image t = art.tile(g, c, r);
                     if (t == null) {
                         continue;
                     }
                     if (img == null) {
-                        img = Image.createImage(CHUNK * ts, CHUNK * ts, 0);
+                        img = Image.createImage(CHUNK * px, CHUNK * px, 0);
                         gr = img.getGraphics();
                     }
-                    gr.drawImage(t, (c - c0) * ts, (r - r0) * ts);
+                    gr.drawImage(t, (c - c0) * px, (r - r0) * px, px, px);
                 }
             }
             Sprite s = chunks[i];
@@ -579,6 +638,8 @@ public class PlatformView extends GameView {
         }
     }
 
+    private final Object goalKey = new Object();
+
     private void syncSprites(boolean reset) {
         for (Shown s : shown.values()) {
             s.seen = false;
@@ -600,6 +661,16 @@ public class PlatformView extends GameView {
                 s.sprite.setImage(img);
             }
             place(s, e.x + e.w / 2, e.y + e.h / 2, reset);
+        }
+        int[] goal = world.getGoal();
+        if (goal[2] > 0 && goal[3] > 0) {
+            Image img = art.goal(goal[2] >> 16, goal[3] >> 16, world.getTick());
+            Shown s = show(goalKey, Z_ENTITIES - 1, false);
+            s.sprite.setVisible(img != null);
+            if (img != null) {
+                s.sprite.setImage(img);
+            }
+            place(s, goal[0] + goal[2] / 2, goal[1] + goal[3] / 2, reset);
         }
         List<Actor> actors = world.getActors();
         for (int i = 0; i < actors.size(); i++) {
@@ -673,7 +744,7 @@ public class PlatformView extends GameView {
         int vw = Math.max(1, getWidth());
         int vh = Math.max(1, getHeight());
         TileGrid g = world.getGrid();
-        scale = vh / (visibleRows * g.getTileSize());
+        scale = vh / (visibleRows * (g.getTileSize() >> 16));
         camera.setViewSize(vw / scale, vh / scale);
         double alpha = getInterpolationAlpha();
         Actor p = world.getPlayer();
@@ -686,6 +757,7 @@ public class PlatformView extends GameView {
             camera.update(cx, cy, p.getFacing(), deltaSeconds);
         }
         feedback.update(deltaSeconds);
+        updateParticles(deltaSeconds);
         bakeChunks();
         if (blocksDirty) {
             rebuildBlocks();
@@ -700,7 +772,7 @@ public class PlatformView extends GameView {
         if (f != 0) {
             flash.setColor(f);
             if (depth) {
-                double ts = g.getTileSize();
+                double ts = (g.getTileSize() >> 16);
                 double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
                 double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
                 double dist = cameraDistance();
@@ -716,6 +788,78 @@ public class PlatformView extends GameView {
         }
     }
 
+    /// The image a particle is drawn with: a soft white dot, tinted per burst.
+    /// Override for sparks, leaves or embers.
+    ///
+    /// #### Returns
+    ///
+    /// the particle image
+    protected Image createParticleImage() {
+        int d = 16;
+        Image img = Image.createImage(d, d, 0);
+        Graphics g = img.getGraphics();
+        g.setAntiAliased(true);
+        for (int r = d / 2; r > 0; r--) {
+            int a = 255 * (d / 2 - r + 1) / (d / 2);
+            g.setColor(0xffffff);
+            g.setAlpha(Math.min(255, a));
+            g.fillArc(d / 2 - r, d / 2 - r, r * 2, r * 2, 0, 360);
+        }
+        return img;
+    }
+
+    private void spawnParticles(double x, double y, int count, int color) {
+        if (particleImage == null) {
+            particleImage = createParticleImage();
+        }
+        int n = (int) Math.round(count * feedback.getIntensity());
+        for (int i = 0; i < n && particles.size() < MAX_PARTICLES; i++) {
+            Particle p = new Particle();
+            double a = particleRandom.nextDouble() * Math.PI * 2;
+            double v = 30 + particleRandom.nextDouble() * 110;
+            p.x = x;
+            p.y = y;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v - 60;
+            p.max = 0.35 + particleRandom.nextDouble() * 0.4;
+            p.life = p.max;
+            p.size = 2 + particleRandom.nextDouble() * 3;
+            p.sprite = new Sprite(particleImage);
+            p.sprite.setAnchor(0.5, 0.5);
+            p.sprite.setZOrder(Z_PARTICLES);
+            p.sprite.setColor(color | 0xff000000);
+            particles.add(p);
+            getScene().add(p.sprite);
+        }
+    }
+
+    private void updateParticles(double dt) {
+        double ts = world.getGrid().getTileSize() >> 16;
+        for (int i = particles.size() - 1; i >= 0; i--) {
+            Particle p = particles.get(i);
+            p.life -= dt;
+            if (p.life <= 0) {
+                getScene().remove(p.sprite);
+                particles.remove(i);
+                continue;
+            }
+            p.vy += 260 * dt;
+            p.vx *= 1 - 2.5 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            double k = p.life / p.max;
+            p.sprite.setAlpha((int) (255 * Math.min(1, k * 1.6)));
+            double size = p.size * (0.4 + 0.6 * k);
+            if (depth) {
+                p.sprite.setPosition(p.x / ts, -p.y / ts, 0.7);
+                p.sprite.setSize((float) (size / ts), (float) (size / ts));
+            } else {
+                p.sprite.setPosition(p.x * scale, p.y * scale, 0);
+                p.sprite.setSize((float) (size * scale), (float) (size * scale));
+            }
+        }
+    }
+
     private double cameraDistance() {
         return (visibleRows / 2) / Math.tan(Math.toRadians(fov / 2));
     }
@@ -724,15 +868,14 @@ public class PlatformView extends GameView {
         double camX = camera.getX();
         double camY = camera.getY();
         getScene().setCamera((int) Math.round(camX * scale), (int) Math.round(camY * scale));
-        float sc = (float) scale;
         for (int i = 0; i < chunks.length; i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Sprite s = chunks[i];
             if (s != null) {
                 double[] at = (double[]) s.getUserData();
                 s.setPosition(Math.floor(at[0] * scale), Math.floor(at[1] * scale), 0);
                 // Overlap by a pixel so a fractional scale never opens a seam.
-                s.setSize((float) Math.ceil(s.getImage().getWidth() * scale) + 1,
-                        (float) Math.ceil(s.getImage().getHeight() * scale) + 1);
+                s.setSize((float) Math.ceil(s.getImage().getWidth() * scale / artScale) + 1,
+                        (float) Math.ceil(s.getImage().getHeight() * scale / artScale) + 1);
             }
         }
         for (Map.Entry<Object, Shown> en : shown.entrySet()) {
@@ -742,24 +885,25 @@ public class PlatformView extends GameView {
             s.sprite.setPosition(x * scale, y * scale, 0);
             s.sprite.setSize(0, 0);
             boolean flip = en.getKey() instanceof Actor && Boolean.TRUE.equals(s.sprite.getUserData());
-            s.sprite.setScale(flip ? -sc : sc, sc);
+            float k = (float) (scale / artScale);
+            s.sprite.setScale(flip ? -k : k, k);
         }
         for (int i = 0; i < backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Sprite s = backgrounds.get(i);
             double[] at = (double[]) s.getUserData();
             s.setPosition(at[0] * scale, at[1] * scale, 0);
-            s.setScale(sc);
+            s.setScale((float) (scale / artScale));
         }
     }
 
     private void positionDepth(double alpha) {
-        double ts = world.getGrid().getTileSize();
+        double ts = (world.getGrid().getTileSize() >> 16);
         double cx = (camera.getX() + camera.getViewWidth() / 2) / ts;
         double cy = -(camera.getY() + camera.getViewHeight() / 2) / ts;
         double dist = cameraDistance();
         getCamera().setPosition((float) cx, (float) (cy + dist * depthTilt), (float) dist);
         getCamera().setTarget((float) cx, (float) cy, 0f);
-        float unit = (float) (1 / ts);
+        float unit = (float) (1 / (ts * artScale));
         for (Map.Entry<Object, Shown> en : shown.entrySet()) {
             Shown s = en.getValue();
             double x = s.prevX + (s.x - s.prevX) * alpha;

@@ -43,12 +43,45 @@ public final class Replay {
         private final int ticks;
         private final int deaths;
         private final long hash;
+        private final int score;
+        private final int coins;
+        private final int secrets;
 
-        Result(boolean complete, int ticks, int deaths, long hash) {
-            this.complete = complete;
-            this.ticks = ticks;
-            this.deaths = deaths;
-            this.hash = hash;
+        Result(PlatformWorld w) {
+            this.complete = w.isComplete();
+            this.ticks = w.getTick();
+            this.deaths = w.getDeaths();
+            this.hash = w.hash();
+            this.score = w.getScore();
+            this.coins = w.getCoins();
+            this.secrets = w.getSecrets();
+        }
+
+        /// The points the run scored in the world (pickups, stomps).
+        ///
+        /// #### Returns
+        ///
+        /// the world score
+        public int getScore() {
+            return score;
+        }
+
+        /// The coins the run collected.
+        ///
+        /// #### Returns
+        ///
+        /// the coin count
+        public int getCoins() {
+            return coins;
+        }
+
+        /// The secrets the run found.
+        ///
+        /// #### Returns
+        ///
+        /// the secret count
+        public int getSecrets() {
+            return secrets;
         }
 
         /// Whether the run reached the goal.
@@ -102,9 +135,9 @@ public final class Replay {
     public static Result run(LevelData level, long seed, InputLog log) {
         PlatformWorld w = level.createWorld(seed);
         int[] in = log.toArray();
-        for (int i = 0; i < in.length && !w.isComplete(); i++) {
+        for (int i = 0; i < in.length && !w.isComplete() && !w.isGameOver(); i++) {
             w.step(in[i]);
         }
-        return new Result(w.isComplete(), w.getTick(), w.getDeaths(), w.hash());
+        return new Result(w);
     }
 }

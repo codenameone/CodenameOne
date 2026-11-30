@@ -99,4 +99,18 @@ public interface PlatformArt {
     ///
     /// an image the platform's size in pixels
     Image platform(MovingPlatform platform);
+
+    /// The image for the level's goal this tick, drawn centered on the goal
+    /// rectangle (`PlatformWorld#getGoal()`).
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the goal's width in pixels
+    /// - `height`: the goal's height in pixels
+    /// - `tick`: the world tick, for animating
+    ///
+    /// #### Returns
+    ///
+    /// the image, or null to draw nothing
+    Image goal(int width, int height, int tick);
 }

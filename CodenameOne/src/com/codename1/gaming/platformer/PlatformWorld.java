@@ -349,6 +349,9 @@ public class PlatformWorld {
             }
         } else {
             c.kill();
+            if (c.getDefeatChannel() > 0) {
+                setChannel(c.getDefeatChannel(), true);
+            }
         }
     }
 

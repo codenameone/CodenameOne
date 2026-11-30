@@ -61,6 +61,7 @@ public class Actor {
     private int airTicks;
     private boolean jumpConsumed;
     private boolean alive = true;
+    private int defeatChannel;
     private final int standHeight;
     private int team;
     private Health health;
@@ -313,6 +314,30 @@ public class Actor {
     public Actor setStompable(boolean stompable) {
         this.stompable = stompable;
         return this;
+    }
+
+    /// Sets a switch channel the actor's defeat turns on, so beating a boss can
+    /// open the way out. 0, the default, turns nothing on.
+    ///
+    /// #### Parameters
+    ///
+    /// - `channel`: the channel
+    ///
+    /// #### Returns
+    ///
+    /// this actor
+    public Actor setDefeatChannel(int channel) {
+        this.defeatChannel = channel;
+        return this;
+    }
+
+    /// The switch channel the actor's defeat turns on.
+    ///
+    /// #### Returns
+    ///
+    /// the channel, 0 for none
+    public int getDefeatChannel() {
+        return defeatChannel;
     }
 
     /// The brain that drives a non-player actor, or null.
