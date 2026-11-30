@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 124;
+    static final int TODO_CEILING = 117;
 
     @AfterEach
     public void reset() {
@@ -530,6 +530,51 @@ public class DocCommandsTest {
             assertEquals(null, d.run("layout.lineNumbers", "none"));
             assertEquals(0, doc(d).page.lineNumbers);
             assertTrue(d.run("layout.lineNumbers", "-3") != null);
+        });
+    }
+
+    @Test
+    public void tableDrawingToolsAndCustomStyles() throws Throwable {
+        onEdt(() -> {
+            Doc d = new Doc();
+            assertEquals(null, d.run("insert.table", "2x3"));
+            int at = -1;
+            for (int i = 0; i < doc(d).blocks.size(); i++) {
+                if (doc(d).blocks.get(i) instanceof com.codename1.wordprocessing.Table) {
+                    at = i;
+                }
+            }
+            final int block = at;
+            java.util.function.Supplier<com.codename1.wordprocessing.Table> t =
+                    () -> (com.codename1.wordprocessing.Table) doc(d).blocks.get(block);
+            Paragraph cell = (Paragraph) t.get().cell(0, 0).get(0);
+            d.view.setCaret(new TextPosition(cell.id, 0));
+            assertEquals(null, d.run("table.rtl", "on"));
+            assertTrue(t.get().rtl());
+            assertEquals(null, d.run("table.borderPainter", "1.5 ff0000"));
+            assertEquals(0xff0000, t.get().cellFormat(0, 0).borderColor);
+            assertTrue(d.run("table.borderPainter", "wide") != null);
+            assertEquals(null, d.run("table.newStyle", "Ledger 112233 aabbcc -"));
+            assertEquals("Ledger", t.get().style());
+            assertEquals(0x112233, t.get().styleFill(0, 1));
+            assertEquals(null, d.run("table.modifyStyle", "445566"));
+            assertEquals(0x445566, t.get().customStyleColors()[0]);
+            assertEquals(0xaabbcc, t.get().customStyleColors()[1]);
+            assertEquals(null, d.run("table.deleteStyle", ""));
+            assertEquals("", t.get().style());
+            assertTrue(d.run("table.modifyStyle", "445566") != null);
+            int cols = t.get().columns();
+            assertEquals(null, d.run("table.eraser", "right"));
+            assertEquals(2, t.get().span(0, 0).columns);
+            assertEquals(null, d.run("table.draw", "vertical"));
+            assertEquals(cols, t.get().columns(), "drawing through a merged cell splits it");
+            assertEquals(null, d.run("table.draw", "vertical"));
+            assertEquals(cols + 1, t.get().columns(), "drawing through a single cell adds a column");
+            assertEquals(2, t.get().span(1, 0).columns);
+            assertTrue(d.run("table.eraser", "down") != null, "cells of different widths stay apart");
+            d.view.setCaret(new TextPosition(((Paragraph) t.get().cell(0, cols).get(0)).id, 0));
+            assertEquals(null, d.run("table.eraser", "down"));
+            assertEquals(2, t.get().span(0, cols).rows);
         });
     }
 

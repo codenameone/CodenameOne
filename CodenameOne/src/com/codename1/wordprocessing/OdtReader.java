@@ -1643,6 +1643,8 @@ final class OdtReader {
     private Table readTable(XmlScanner x) throws IOException {
         String id = ids.next('t');
         String template = x.attr("template-name");
+        String styleColors = x.attr("cn1-style-colors");
+        boolean rtl = "true".equals(x.attr("cn1-rtl"));
         int look = odfLook(x);
         String caption = null;
         String description = null;
@@ -1727,7 +1729,7 @@ final class OdtReader {
         }
         return DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size()))
                 .withFormatting(formats, heights).withStyle(template).withLook(look)
-                .withAltText(caption, description), grid);
+                .withAltText(caption, description).withStored(styleColors, rtl), grid);
     }
 
     private void rows(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors,

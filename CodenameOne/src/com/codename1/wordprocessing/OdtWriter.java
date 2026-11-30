@@ -1334,6 +1334,15 @@ final class OdtWriter {
             flag(b, "use-banding-rows-styles", (look & Table.LOOK_NO_ROW_BANDS) == 0);
             flag(b, "use-banding-columns-styles", (look & Table.LOOK_NO_COLUMN_BANDS) == 0);
         }
+        // ODF keeps a template's fills in a table:table-template of cell styles; a custom style
+        // and the column direction ride on the table itself so they come back exactly
+        String colors = t.customStyleSpec();
+        if (colors != null) {
+            b.append(" loext:cn1-style-colors=\"").append(colors).append('"');
+        }
+        if (t.rtl()) {
+            b.append(" loext:cn1-rtl=\"true\"");
+        }
         b.append('>');
         if (t.caption().length() > 0) {
             b.append("<table:title>");

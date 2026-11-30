@@ -133,7 +133,7 @@ insert.coverPage	todo
 insert.blankPage	yes
 insert.pageBreak	yes
 insert.table	yes
-table.draw	todo
+table.draw	yes
 table.fromText	yes
 insert.spreadsheet	yes
 table.quick	yes
@@ -322,12 +322,12 @@ developer.designMode	todo
 developer.properties	todo
 table.look	yes
 table.style	yes
-table.newStyle	todo
-table.modifyStyle	todo
-table.deleteStyle	todo
+table.newStyle	yes
+table.modifyStyle	yes
+table.deleteStyle	yes
 table.shading	yes
 table.borders	yes
-table.borderPainter	todo
+table.borderPainter	yes
 table.selectTable	yes
 table.selectRow	yes
 table.selectColumn	yes
@@ -335,8 +335,8 @@ table.selectCell	yes
 table.viewGridlines	yes
 table.properties	yes
 table.altText	yes
-table.rtl	todo
-table.eraser	todo
+table.rtl	yes
+table.eraser	yes
 table.deleteCells	yes
 table.deleteRow	yes
 table.deleteColumn	yes

@@ -218,6 +218,8 @@ final class DocxReader {
         String basedOn;
         String type;
         boolean custom;
+        /// A table style's header, band and first column fills, -1 for none.
+        final int[] tableFills = {-1, -1, -1};
         final Props run = new Props();
         final Para para = new Para();
     }
@@ -673,6 +675,27 @@ final class DocxReader {
 
     // ------------------------------------------------------------------ styles
 
+    /// Reads one conditional part of a table style, keeping the fill of the parts a custom
+    /// style paints: the header row, the row bands and the first column.
+    private static void tableStyleFill(XmlScanner x, int[] fills) throws IOException {
+        String type = x.attr("type");
+        int slot = "firstRow".equals(type) ? 0 : "band1Horz".equals(type) ? 1 : "firstCol".equals(type) ? 2 : -1;
+        int depth = 1;
+        for (int g = x.next(); g != XmlScanner.EOF; g = x.next()) {
+            if (g == XmlScanner.END) {
+                depth--;
+                if (depth == 0) {
+                    return;
+                }
+            } else if (g == XmlScanner.START) {
+                if ("shd".equals(x.name) && slot >= 0) {
+                    fills[slot] = Table.hex(x.attr("fill"));
+                }
+                depth++;
+            }
+        }
+    }
+
     private void readStyles() throws IOException {
         String part = relPart("styles");
         XmlScanner x = part == null ? null : scanner(part);
@@ -708,6 +731,8 @@ final class DocxReader {
                         runProps(x, s.run);
                     } else if ("pPr".equals(x.name)) {
                         paraProps(x, s.para, null);
+                    } else if ("tblStylePr".equals(x.name)) {
+                        tableStyleFill(x, s.tableFills);
                     } else {
                         x.skipElement();
                     }
@@ -2319,7 +2344,7 @@ final class DocxReader {
         List<Float> grid = new ArrayList<Float>();
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
-        String[] props = {"", "", ""};
+        String[] props = {"", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -2520,7 +2545,11 @@ final class DocxReader {
         }
         Table t = new Table(id, rows, merges, Math.min(headerRows, rows.size()))
                 .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
-                .withAltText(props[1], props[2]);
+                .withAltText(props[1], props[2]).withRtl(props[3].length() > 0);
+        Style named = styles.get(props[0]);
+        if (named != null && named.custom && "table".equals(named.type)) {
+            t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);
+        }
         return withGrid(t, grid);
     }
 
@@ -2538,6 +2567,8 @@ final class DocxReader {
                 props[1] = v;
             } else if ("tblDescription".equals(x.name) && v != null) {
                 props[2] = v;
+            } else if ("bidiVisual".equals(x.name) && !"0".equals(v) && !"false".equals(v)) {
+                props[3] = "1";
             } else if ("tblLook".equals(x.name)) {
                 int hexLook = hex4(v);
                 if (hexLook >= 0) {

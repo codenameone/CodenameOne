@@ -1116,6 +1116,10 @@ public final class DocumentLayout {
             }
             float x = colX[a[1]];
             float w = colX[Math.min(cols, a[1] + a[3])] - x;
+            if (t.rtl()) {
+                // the first column sits at the right edge
+                x = colX[cols] - x - w;
+            }
             Table.CellFormat f = t.cellFormat(a[0], a[1]);
             int fill = f.shading >= 0 ? f.shading : t.styleFill(a[0], a[1]);
             if (fill < 0 && s.header && t.style().length() == 0) {

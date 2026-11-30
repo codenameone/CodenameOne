@@ -325,7 +325,8 @@ final class NativeFormat {
             x.attr("look", t.look());
         }
         x.attr("style", nonEmpty(t.style())).attr("caption", nonEmpty(t.caption()))
-                .attr("description", nonEmpty(t.description()));
+                .attr("description", nonEmpty(t.description())).attr("styleColors", t.customStyleSpec())
+                .attr("rtl", t.rtl() ? "true" : null);
         x.raw(">");
         for (Float w : t.columnWidths()) {
             x.raw("<col").attr("width", Ids.fmt(w.floatValue())).raw("/>");
@@ -781,6 +782,8 @@ final class NativeFormat {
         String style = x.attr("style");
         String caption = x.attr("caption");
         String description = x.attr("description");
+        String styleColors = x.attr("styleColors");
+        boolean rtl = "true".equals(x.attr("rtl"));
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
         List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
@@ -818,7 +821,8 @@ final class NativeFormat {
         }
         try {
             return DocxReader.withGrid(new Table(id, rows, merges, headerRows).withFormatting(formats, heights)
-                    .withStyle(style).withLook(look).withAltText(caption, description), widths);
+                    .withStyle(style).withLook(look).withAltText(caption, description)
+                    .withStored(styleColors, rtl), widths);
         } catch (IllegalArgumentException e) {
             throw damaged("Table " + id, e);
         }

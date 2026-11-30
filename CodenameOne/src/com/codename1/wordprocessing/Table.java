@@ -639,6 +639,9 @@ public final class Table implements Block {
     }
 
     private int[] styleColors() {
+        if (ex.custom != null) {
+            return ex.custom;
+        }
         for (int i = 0; i < STYLE_NAMES.length; i++) {
             if (STYLE_NAMES[i].equals(ex.style)) {
                 return STYLE_COLORS[i];
@@ -801,6 +804,8 @@ public final class Table implements Block {
         int look = LOOK_DEFAULT;
         String caption = "";
         String description = "";
+        boolean rtl;
+        int[] custom;
 
         Extras copy() {
             Extras x = new Extras();
@@ -813,6 +818,8 @@ public final class Table implements Block {
             x.look = look;
             x.caption = caption;
             x.description = description;
+            x.rtl = rtl;
+            x.custom = custom;
             return x;
         }
 
@@ -823,6 +830,8 @@ public final class Table implements Block {
                 x.look = in.look & 0x7e0;
                 x.caption = in.caption == null ? "" : in.caption;
                 x.description = in.description == null ? "" : in.description;
+                x.rtl = in.rtl;
+                x.custom = in.custom;
             }
             List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
             List<Float> h = new ArrayList<Float>(rows);
@@ -890,7 +899,8 @@ public final class Table implements Block {
                 return false;
             }
             Extras e = (Extras) o;
-            return look == e.look && style.equals(e.style) && caption.equals(e.caption)
+            return look == e.look && rtl == e.rtl && java.util.Arrays.equals(custom, e.custom)
+                    && style.equals(e.style) && caption.equals(e.caption)
                     && description.equals(e.description) && heights.equals(e.heights)
                     && formats.equals(e.formats);
         }
@@ -995,6 +1005,136 @@ public final class Table implements Block {
     public Table withStyle(String value) {
         Extras x = ex.copy();
         x.style = value == null ? "" : value;
+        x.custom = null;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy that names a custom table style, painted with its own colors instead of a
+    /// built-in style's. Pass -1 for a part the style leaves unfilled.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the style name; null or empty removes the style altogether
+    ///
+    /// - `header`: the header row fill, 0xRRGGBB or -1
+    ///
+    /// - `band`: the banded rows and columns fill, or -1
+    ///
+    /// - `firstColumn`: the first column fill, or -1
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withCustomStyle(String name, int header, int band, int firstColumn) {
+        Extras x = ex.copy();
+        if (name == null || name.length() == 0) {
+            x.style = "";
+            x.custom = null;
+        } else {
+            x.style = name;
+            x.custom = new int[] {color(header), color(band), color(firstColumn)};
+        }
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    private static int color(int v) {
+        return v < 0 ? -1 : v & 0xffffff;
+    }
+
+    /// The custom style colors as the formats store them, `rrggbb,rrggbb,rrggbb` with `-` for
+    /// an unfilled part, or null when the table has no custom style.
+    String customStyleSpec() {
+        if (ex.custom == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 3; i++) {
+            if (i > 0) {
+                b.append(',');
+            }
+            int c = ex.custom[i];
+            if (c < 0) {
+                b.append('-');
+            } else {
+                String h = Integer.toHexString(c | 0x1000000);
+                b.append(h.substring(1));
+            }
+        }
+        return b.toString();
+    }
+
+    /// A copy with the custom style colors read back from `customStyleSpec()` and the
+    /// direction applied; a missing or damaged spec leaves the style as it is.
+    Table withStored(String spec, boolean rightToLeft) {
+        Table t = rightToLeft ? withRtl(true) : this;
+        if (spec == null || ex.style.length() == 0) {
+            return t;
+        }
+        int[] c = new int[3];
+        int part = 0;
+        int start = 0;
+        for (int i = 0; i <= spec.length() && part < 3; i++) {
+            if (i == spec.length() || spec.charAt(i) == ',') {
+                c[part++] = hex(spec.substring(start, i));
+                start = i + 1;
+            }
+        }
+        if (part != 3) {
+            return t;
+        }
+        return t.withCustomStyle(ex.style, c[0], c[1], c[2]);
+    }
+
+    /// An 0xRRGGBB value from six hex digits, or -1.
+    static int hex(String s) {
+        if (s == null || s.length() != 6) {
+            return -1;
+        }
+        int v = 0;
+        for (int i = 0; i < 6; i++) {
+            int d = Character.digit(s.charAt(i), 16);
+            if (d < 0) {
+                return -1;
+            }
+            v = v * 16 + d;
+        }
+        return v;
+    }
+
+    /// The colors of the table's custom style, `{header, band, firstColumn}` with -1 for an
+    /// unfilled part, or null when the table names no custom style.
+    ///
+    /// #### Returns
+    ///
+    /// a fresh array or null
+    public int[] customStyleColors() {
+        if (ex.custom == null) {
+            return null;
+        }
+        return new int[] {ex.custom[0], ex.custom[1], ex.custom[2]};
+    }
+
+    /// True when the columns run right to left, the first column at the right edge.
+    ///
+    /// #### Returns
+    ///
+    /// the direction flag
+    public boolean rtl() {
+        return ex.rtl;
+    }
+
+    /// A copy whose columns run the other way.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for right to left
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withRtl(boolean value) {
+        Extras x = ex.copy();
+        x.rtl = value;
         return make(cells, merges, headerRows, widths, x);
     }
 

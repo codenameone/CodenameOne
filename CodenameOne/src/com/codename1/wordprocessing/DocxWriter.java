@@ -480,7 +480,41 @@ final class DocxWriter {
             }
             b.append("</w:style>");
         }
+        tableStyles(b, doc.blocks, new ArrayList<String>());
         return b.append("</w:styles>").toString();
+    }
+
+    /// Writes each custom table style once, as a table style whose conditional parts carry
+    /// its fills.
+    private static void tableStyles(StringBuilder b, List<Block> blocks, List<String> done) {
+        for (Block block : blocks) {
+            if (!(block instanceof Table)) {
+                continue;
+            }
+            Table t = (Table) block;
+            int[] fills = t.customStyleColors();
+            if (fills != null && !done.contains(t.style())) {
+                done.add(t.style());
+                b.append("<w:style w:type=\"table\" w:customStyle=\"1\" w:styleId=\"");
+                esc(b, t.style());
+                b.append("\"><w:name w:val=\"");
+                esc(b, t.style());
+                b.append("\"/><w:basedOn w:val=\"TableGrid\"/>");
+                String[] parts = {"firstRow", "band1Horz", "firstCol"};
+                for (int i = 0; i < 3; i++) {
+                    if (fills[i] >= 0) {
+                        b.append("<w:tblStylePr w:type=\"").append(parts[i]).append("\"><w:tcPr><w:shd w:val=\"clear\" ")
+                                .append("w:color=\"auto\" w:fill=\"").append(hex6(fills[i])).append("\"/></w:tcPr></w:tblStylePr>");
+                    }
+                }
+                b.append("</w:style>");
+            }
+            for (int r = 0; r < t.rows(); r++) {
+                for (int c = 0; c < t.columns(); c++) {
+                    tableStyles(b, t.cell(r, c), done);
+                }
+            }
+        }
     }
 
     private static boolean builtIn(String style) {
@@ -1308,6 +1342,9 @@ final class DocxWriter {
             b.append("<w:tblStyle w:val=\"");
             esc(b, t.style());
             b.append("\"/>");
+        }
+        if (t.rtl()) {
+            b.append("<w:bidiVisual/>");
         }
         b.append("<w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>");
         String[] sides = {"top", "left", "bottom", "right", "insideH", "insideV"};
