@@ -278,7 +278,8 @@ bare major -- a query for `removed="37"` matches nothing, while `37.0` and
 `scripts/cn1-device-runtime/` is Codename One Instant, the device runtime: an
 app with a Java editor that also runs Codename One programs pushed from a
 desktop, interpreted rather than compiled. See
-`docs/developer-guide/Device-Runtime.asciidoc`. Verify on both platforms --
+`docs/developer-guide/Device-Runtime.asciidoc` (for users) and
+`scripts/cn1-device-runtime/INTERNALS.asciidoc` (how it works). Verify on both platforms --
 `scripts/run-device-runtime-android.sh <Program.java>` (minutes) and
 `scripts/run-device-runtime-ios.sh <Program.java>` (~30 min).
 

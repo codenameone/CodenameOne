@@ -578,7 +578,7 @@ public final class InterpRuntime {
                     // with the interpreted source is lost, so a host mutation
                     // through the returned array and a subsequent interpreted
                     // mutation through the source do not converge. Documented
-                    // as a known deviation in Device-Runtime.asciidoc ("A
+                    // as a known deviation in scripts/cn1-device-runtime/INTERNALS.asciidoc ("A
                     // known deviation, returned typed arrays are one-time
                     // copies"); the alternative -- an alias registry that
                     // syncs both sides on every crossing -- adds a wrapper to
@@ -1224,7 +1224,7 @@ public final class InterpRuntime {
                         // component descriptor here -- ArrayStoreException
                         // and instanceof-against-empty for pushed-only leaf
                         // types are documented deviations in
-                        // Device-Runtime.asciidoc ("A known deviation, no
+                        // scripts/cn1-device-runtime/INTERNALS.asciidoc ("A known deviation, no
                         // ArrayStoreException for pushed types"), asserted
                         // by an assertion in InterpRuntimeContractTest so
                         // the deviation stays a known one; closing it means
