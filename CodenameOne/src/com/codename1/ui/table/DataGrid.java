@@ -116,6 +116,7 @@ public class DataGrid extends ScrollSurface {
     private static final int GESTURE_RESIZE = 1;
     private static final int GESTURE_MOVE = 2;
     private static final int GESTURE_SELECT = 3;
+    private static final int GESTURE_ROW_RESIZE = 4;
 
     private GridRows rows;
     private FlatRows flat;
@@ -176,6 +177,20 @@ public class DataGrid extends ScrollSurface {
     private int rowHi = Integer.MAX_VALUE;
     private int scrollW;
     private int rowH = 1;
+    // Per-row heights: view row -> millimetres, empty on the uniform path.
+    private final java.util.HashMap<Integer, Float> rowHeightsMM = new java.util.HashMap<Integer, Float>();
+    // Derived from rowHeightsMM for rowH = ovFor: the overridden rows sorted,
+    // their pixel heights, and ovDelta[i] the sum of (height - rowH) of the
+    // first i of them. Rebuilt lazily; ovFor < 0 means stale.
+    private int[] ovRows = new int[0];
+    private int[] ovH = new int[0];
+    private long[] ovDelta = new long[1];
+    private int ovFor = -1;
+    private final EventDispatcher rowResizeListeners = new EventDispatcher();
+    private int resizedRow = -1;
+    private int dragRow = -1;
+    private int dragStartY;
+    private int dragStartH;
     private int headerH;
     // the row-number gutter at the start of the frozen region, 0 when hidden
     private boolean rowNumbers;
@@ -270,8 +285,8 @@ public class DataGrid extends ScrollSurface {
         if (n == 0 || rowH <= 0) {
             return out;
         }
-        int first = frozenRowCount + Math.max(0, getOffsetY() / rowH);
-        int last = Math.min(n - 1, frozenRowCount + (getOffsetY() + getBodyHeight()) / rowH);
+        int first = Math.max(frozenRowCount, rowAtOffset(frozenRowsH + getOffsetY()));
+        int last = Math.min(n - 1, rowAtOffset(frozenRowsH + getOffsetY() + getBodyHeight()));
         // the frozen rows, then the body rows in view
         for (int r = frozenRowCount > 0 ? 0 : first; r <= last;
                 r = r + 1 == frozenRowCount && first > frozenRowCount ? first : r + 1) {
@@ -1180,6 +1195,190 @@ public class DataGrid extends ScrollSurface {
         return rowH;
     }
 
+    /// Sets the height of one view row, in millimetres, over the default of
+    /// `setRowHeightMM(float)`. The height belongs to the row's place in the
+    /// view, as a spreadsheet's row height does, so it stays with the position
+    /// when the view is sorted or filtered.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the view row
+    /// - `mm`: the height, or 0 to restore the default
+    public void setRowHeightMM(int row, float mm) {
+        if (row < 0) {
+            return;
+        }
+        if (mm > 0) {
+            rowHeightsMM.put(Integer.valueOf(row), Float.valueOf(mm));
+        } else {
+            rowHeightsMM.remove(Integer.valueOf(row));
+        }
+        ovFor = -1;
+        dirty = true;
+        repaint();
+    }
+
+    /// The height set for one view row with `setRowHeightMM(int, float)`, or 0
+    /// when the row has the default height.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the view row
+    public float getRowHeightMM(int row) {
+        Float f = rowHeightsMM.get(Integer.valueOf(row));
+        return f == null ? 0 : f.floatValue();
+    }
+
+    /// Restores the default height of every row.
+    public void clearRowHeights() {
+        if (!rowHeightsMM.isEmpty()) {
+            rowHeightsMM.clear();
+            ovFor = -1;
+            dirty = true;
+            repaint();
+        }
+    }
+
+    /// Adds a listener told when the user has dragged a row to a new height,
+    /// by the bottom edge of its cell in the row-number gutter. The row is
+    /// `getResizedRow()` and its height `getRowHeightMM(int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addRowResizeListener(ActionListener l) {
+        rowResizeListeners.addListener(l);
+    }
+
+    /// Removes a listener added with `addRowResizeListener`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeRowResizeListener(ActionListener l) {
+        rowResizeListeners.removeListener(l);
+    }
+
+    /// The view row the user last resized, or -1.
+    public int getResizedRow() {
+        return resizedRow;
+    }
+
+    /// Called when the user has dragged a row to a new height, already kept
+    /// in `getRowHeightMM(int)`, before the row resize listeners are told.
+    /// Does nothing by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the view row that was resized
+    protected void rowResized(int row) {
+    }
+
+    // Rebuilds the sorted override arrays when the overrides or rowH changed.
+    private void syncRowHeights() {
+        if (ovFor == rowH) {
+            return;
+        }
+        int k = rowHeightsMM.size();
+        int[] r = new int[k];
+        int i = 0;
+        for (Integer key : rowHeightsMM.keySet()) {
+            r[i++] = key.intValue();
+        }
+        java.util.Arrays.sort(r);
+        int[] h = new int[k];
+        long[] d = new long[k + 1];
+        for (i = 0; i < k; i++) {
+            h[i] = Math.max(1, GridLook.mm(rowHeightsMM.get(Integer.valueOf(r[i])).floatValue()));
+            d[i + 1] = d[i] + h[i] - rowH;
+        }
+        ovRows = r;
+        ovH = h;
+        ovDelta = d;
+        ovFor = rowH;
+    }
+
+    // How many overridden rows are before a view row.
+    private int overridesBefore(int row) {
+        int lo = 0;
+        int hi = ovRows.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (ovRows[mid] < row) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        return lo;
+    }
+
+    // The height of a view row, in pixels.
+    private int rowHeight(int row) {
+        if (rowHeightsMM.isEmpty()) {
+            return rowH;
+        }
+        syncRowHeights();
+        int i = overridesBefore(row);
+        return i < ovRows.length && ovRows[i] == row ? ovH[i] : rowH;
+    }
+
+    // The offset of a view row's top from the first row's, in pixels.
+    private long rowTop(int row) {
+        if (rowHeightsMM.isEmpty()) {
+            return (long) row * rowH;
+        }
+        syncRowHeights();
+        return (long) row * rowH + ovDelta[overridesBefore(row)];
+    }
+
+    // The view row at an offset from the first row's top; past the last row
+    // it counts on at the default height, and before the first it is -1.
+    private int rowAtOffset(long px) {
+        if (px < 0) {
+            return -1;
+        }
+        if (rowHeightsMM.isEmpty()) {
+            return (int) Math.min(Integer.MAX_VALUE, px / Math.max(1, rowH));
+        }
+        syncRowHeights();
+        int lo = 0;
+        int hi = Integer.MAX_VALUE - 1;
+        while (lo < hi) {
+            int mid = (int) (((long) lo + hi + 1) >>> 1);
+            if (rowTop(mid) <= px) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return lo;
+    }
+
+    // The view row whose bottom edge in the row-number gutter is near a point, or -1.
+    private int rowEdgeAt(int x, int y) {
+        if (gutterW == 0 || y < headerH) {
+            return -1;
+        }
+        int gx = gutterX(getHeaderX());
+        if (x < gx || x >= gx + gutterW) {
+            return -1;
+        }
+        int slop = GridLook.mm(1.2f);
+        int r = rowAt(y);
+        if (r < 0) {
+            return -1;
+        }
+        int top = rowScreenTop(r);
+        if (top + rowHeight(r) - y <= slop) {
+            return r;
+        }
+        if (y - top <= slop && r > 0) {
+            return r - 1;
+        }
+        return -1;
+    }
+
     /// Whether the header row is shown.
     public boolean isHeaderVisible() {
         return headerVisible;
@@ -1407,7 +1606,7 @@ public class DataGrid extends ScrollSurface {
             }
         }
         frozenRowCount = Math.min(frozenRows, rows.size());
-        frozenRowsH = (int) Math.min(Integer.MAX_VALUE / 2, (long) frozenRowCount * rowH);
+        frozenRowsH = (int) Math.min(Integer.MAX_VALUE / 2, rowTop(frozenRowCount));
         setHeaderSize(frozenW, headerH + frozenRowsH);
     }
 
@@ -1481,7 +1680,7 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected int getContentHeight() {
         // Clamped: 17 million rows of a tall row would pass an int.
-        return (int) Math.min(Integer.MAX_VALUE, (long) (rows.size() - frozenRowCount) * rowH);
+        return (int) Math.min(Integer.MAX_VALUE, rowTop(rows.size()) - frozenRowsH);
     }
 
     @Override
@@ -1489,7 +1688,7 @@ public class DataGrid extends ScrollSurface {
         layoutSurface(Math.max(1, getWidth()), Math.max(1, getHeight()));
         Style s = getStyle();
         int w = frozenW + scrollW + s.getHorizontalPadding();
-        int h = headerH + Math.min(Math.max(rows.size(), 3), 12) * rowH + s.getVerticalPadding();
+        int h = (int) Math.min(Integer.MAX_VALUE / 2, headerH + rowTop(Math.min(Math.max(rows.size(), 3), 12))) + s.getVerticalPadding();
         return new Dimension(Math.min(w, Display.getInstance().getDisplayWidth()), h);
     }
 
@@ -1546,21 +1745,22 @@ public class DataGrid extends ScrollSurface {
         int gx = gutterX(x);
         int cy = g.getClipY();
         int ch = g.getClipHeight();
-        int first = Math.max(rowLo, Math.max(0, (cy - y) / rowH));
-        int last = Math.min(rowHi - 1, Math.min(rows.size() - 1, (cy + ch - 1 - y) / rowH));
+        int first = Math.max(rowLo, Math.max(0, rowAtOffset(cy - y)));
+        int last = Math.min(rowHi - 1, Math.min(rows.size() - 1, rowAtOffset(cy + ch - 1 - y)));
         Font f = head.getFont();
         g.setFont(f);
         int line = lineColor(60);
         for (int r = first; r <= last; r++) {
-            int ry = (int) (y + (long) r * rowH);
+            int ry = (int) (y + rowTop(r));
+            int rh = rowHeight(r);
             boolean sel = selectionMode != SelectionMode.NONE && selection.contains(r);
             Style st = sel ? headSel : head;
-            GridLook.fill(g, st, gx, ry, gutterW, rowH);
+            GridLook.fill(g, st, gx, ry, gutterW, rh);
             String t = String.valueOf(r + 1);
             g.setColor(st.getFgColor());
-            g.drawString(t, gx + (gutterW - f.stringWidth(t)) / 2, ry + (rowH - f.getHeight()) / 2);
+            g.drawString(t, gx + (gutterW - f.stringWidth(t)) / 2, ry + (rh - f.getHeight()) / 2);
             g.setColor(line);
-            g.drawLine(gx, ry + rowH - 1, gx + gutterW - 1, ry + rowH - 1);
+            g.drawLine(gx, ry + rh - 1, gx + gutterW - 1, ry + rh - 1);
         }
     }
 
@@ -1590,11 +1790,11 @@ public class DataGrid extends ScrollSurface {
 
     // Where a view row's top is in the component's coordinates: a frozen row
     // under the header, any other scrolled with the body below the frozen ones.
-    private int rowTop(int row) {
+    private int rowScreenTop(int row) {
         if (row < frozenRowCount) {
-            return headerH + row * rowH;
+            return (int) (headerH + rowTop(row));
         }
-        return (int) (headerH + frozenRowsH + (long) (row - frozenRowCount) * rowH - getOffsetY());
+        return (int) (headerH + rowTop(row) - getOffsetY());
     }
 
     @Override
@@ -1633,8 +1833,8 @@ public class DataGrid extends ScrollSurface {
         int cy = g.getClipY();
         int cw = g.getClipWidth();
         int ch = g.getClipHeight();
-        int first = Math.max(rowLo, Math.max(0, (cy - y) / rowH));
-        int last = Math.min(rowHi - 1, Math.min(n - 1, (cy + ch - 1 - y) / rowH));
+        int first = Math.max(rowLo, Math.max(0, rowAtOffset(cy - y)));
+        int last = Math.min(rowHi - 1, Math.min(n - 1, rowAtOffset(cy + ch - 1 - y)));
         if (first > last) {
             return;
         }
@@ -1647,7 +1847,8 @@ public class DataGrid extends ScrollSurface {
         int right = x + colX[to - 1] + colW[to - 1];
         boolean focused = hasFocus();
         for (int r = first; r <= last; r++) {
-            int ry = (int) (y + (long) r * rowH);
+            int ry = (int) (y + rowTop(r));
+            int rh = rowHeight(r);
             boolean sel = selectionMode != SelectionMode.NONE && selection.contains(r);
             boolean group = rows.isGroup(r);
             // a cell range shows only its own columns selected: the row keeps its look
@@ -1665,14 +1866,14 @@ public class DataGrid extends ScrollSurface {
             } else {
                 st = rowSt;
             }
-            GridLook.fill(g, st, Math.max(cx, left), ry, Math.min(cx + cw, right) - Math.max(cx, left), rowH);
+            GridLook.fill(g, st, Math.max(cx, left), ry, Math.min(cx + cw, right) - Math.max(cx, left), rh);
             int rc1 = -1;
             int rc2 = -1;
             if (rangeSel) {
                 rc1 = Math.max(from, Math.min(anchorColumn, leadColumn));
                 rc2 = Math.min(to - 1, Math.max(anchorColumn, leadColumn));
                 if (rc1 <= rc2) {
-                    GridLook.fill(g, rowSel, x + colX[rc1], ry, colX[rc2] + colW[rc2] - colX[rc1], rowH);
+                    GridLook.fill(g, rowSel, x + colX[rc1], ry, colX[rc2] + colW[rc2] - colX[rc1], rh);
                 }
             }
             // a cell whose text runs over its empty neighbours is painted
@@ -1706,23 +1907,23 @@ public class DataGrid extends ScrollSurface {
                 for (int k = 1; k <= extra; k++) {
                     paintFill(g, r, i + k, x + colX[i + k], ry, st, sel);
                 }
-                paintCell(g, r, i, x0, ry, w, rowH, cst, sel || inRange);
+                paintCell(g, r, i, x0, ry, w, rh, cst, sel || inRange);
                 if (verticalLines && !group) {
                     g.setColor(hline);
-                    g.drawLine(x0 + w - 1, ry, x0 + w - 1, ry + rowH - 1);
+                    g.drawLine(x0 + w - 1, ry, x0 + w - 1, ry + rh - 1);
                 }
             }
             if (horizontalLines || group) {
                 g.setColor(hline);
-                g.drawLine(Math.max(cx, left), ry + rowH - 1, Math.min(cx + cw, right), ry + rowH - 1);
+                g.drawLine(Math.max(cx, left), ry + rh - 1, Math.min(cx + cw, right), ry + rh - 1);
             }
             if (r == lead && focused && leadColumn >= from && leadColumn < to
                     && (outlinesLead() || editRow < 0)) {
                 if (outlinesLead()) {
                     g.setColor(GridLook.style("DataGridCheck").getBgColor());
                     int lx = x + colX[leadColumn];
-                    g.drawRect(lx, ry, colW[leadColumn] - 1, rowH - 1);
-                    g.drawRect(lx + 1, ry + 1, colW[leadColumn] - 3, rowH - 3);
+                    g.drawRect(lx, ry, colW[leadColumn] - 1, rh - 1);
+                    g.drawRect(lx + 1, ry + 1, colW[leadColumn] - 3, rh - 3);
                 }
             }
         }
@@ -1746,9 +1947,9 @@ public class DataGrid extends ScrollSurface {
                 continue;
             }
             int mx = x + colX[c1];
-            int my = (int) (y + (long) r1 * rowH);
+            int my = (int) (y + rowTop(r1));
             int mw = colX[c2] + colW[c2] - colX[c1];
-            int mh = (r2 - r1 + 1) * rowH;
+            int mh = (int) Math.min(Integer.MAX_VALUE / 2, rowTop(r2 + 1) - rowTop(r1));
             boolean sel = selectionMode != SelectionMode.NONE && selection.contains(m[0]);
             if (sel && selectionMode == SelectionMode.CELL_RANGE) {
                 int a = Math.min(anchorColumn, leadColumn);
@@ -1835,7 +2036,7 @@ public class DataGrid extends ScrollSurface {
     /// the fill still shows, under a tint of the selection's colour, as a
     /// spreadsheet keeps a selected cell's fill in sight.
     private void paintFill(Graphics g, int r, int i, int x0, int ry, Style st, boolean sel) {
-        paintFill(g, r, i, x0, ry, colW[i], rowH, st, sel);
+        paintFill(g, r, i, x0, ry, colW[i], rowHeight(r), st, sel);
     }
 
     private void paintFill(Graphics g, int r, int i, int x0, int ry, int w, int h, Style st, boolean sel) {
@@ -1896,10 +2097,10 @@ public class DataGrid extends ScrollSurface {
             // Right to left the label runs over the columns to its left.
             int sx = rtl ? cx + cw - span : cx;
             g.setClip(ox, oy, ow, oh);
-            g.clipRect(sx, ry, span, rowH);
+            g.clipRect(sx, ry, span, h);
             String shown = GridLook.fit(label, f, span - GridLook.mm(1.5f));
             int lx = rtl ? sx + span - GridLook.mm(1) - f.stringWidth(shown) : sx + GridLook.mm(1);
-            g.drawString(shown, lx, ry + (rowH - f.getHeight()) / 2);
+            g.drawString(shown, lx, ry + (h - f.getHeight()) / 2);
         } else if (!cell.group || c.getAggregate() != null) {
             GridCellRenderer rend = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;
             if (!(editRow == r && editColumn == c && editor != null)) { //NOPMD CompareObjectsWithEquals - a column is an identity
@@ -2066,9 +2267,9 @@ public class DataGrid extends ScrollSurface {
             return;
         }
         out[0] = originX(column) + colX[column];
-        out[1] = rowTop(row);
+        out[1] = rowScreenTop(row);
         out[2] = colW[column];
-        out[3] = rowH;
+        out[3] = rowHeight(row);
     }
 
     /// The columns shown, in order: the ones `getSelectedColumn()` and
@@ -2089,11 +2290,12 @@ public class DataGrid extends ScrollSurface {
         int bh = getBodyHeight();
         // a frozen row is always shown; any other scrolls in below the frozen ones
         if (row >= frozenRowCount) {
-            int top = (int) Math.min(Integer.MAX_VALUE - rowH, (long) (row - frozenRowCount) * rowH);
+            int rh = rowHeight(row);
+            int top = (int) Math.min(Integer.MAX_VALUE - rh, rowTop(row) - frozenRowsH);
             if (top < oy) {
                 oy = top;
-            } else if (top + rowH > oy + bh) {
-                oy = top + rowH - bh;
+            } else if (top + rh > oy + bh) {
+                oy = top + rh - bh;
             }
         }
         if (column >= frozenCount && column < vis.length) {
@@ -2132,8 +2334,8 @@ public class DataGrid extends ScrollSurface {
         if (y < headerH) {
             return -1;
         }
-        int r = y < headerH + frozenRowsH ? (y - headerH) / rowH
-                : frozenRowCount + (y - headerH - frozenRowsH + getOffsetY()) / rowH;
+        int r = y < headerH + frozenRowsH ? rowAtOffset(y - headerH)
+                : Math.max(frozenRowCount, rowAtOffset(y - headerH + getOffsetY()));
         return r >= 0 && r < rows.size() ? r : -1;
     }
 
@@ -2317,6 +2519,14 @@ public class DataGrid extends ScrollSurface {
         if (editor != null) {
             commitEdit();
         }
+        int redge = rowEdgeAt(x, y);
+        if (redge >= 0) {
+            gesture = GESTURE_ROW_RESIZE;
+            dragRow = redge;
+            dragStartY = y;
+            dragStartH = rowHeight(redge);
+            return true;
+        }
         int edge = edgeAt(x, y);
         if (edge >= 0) {
             gesture = GESTURE_RESIZE;
@@ -2363,7 +2573,13 @@ public class DataGrid extends ScrollSurface {
 
     @Override
     protected void editMoved(int x, int y) {
-        if (gesture == GESTURE_RESIZE) {
+        if (gesture == GESTURE_ROW_RESIZE) {
+            int h = Math.max(GridLook.mm(3), dragStartH + y - dragStartY);
+            float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);
+            rowHeightsMM.put(Integer.valueOf(dragRow), Float.valueOf(h / ppmm));
+            ovFor = -1;
+            dirty = true;
+        } else if (gesture == GESTURE_RESIZE) {
             GridColumn c = vis[dragColumn];
             int w = Math.max(GridLook.mm(c.getMinWidthMM()), dragStartW + (isRTL() ? dragStartX - x : x - dragStartX));
             c.resizedTo(w);
@@ -2420,8 +2636,22 @@ public class DataGrid extends ScrollSurface {
             dirty = true;
             columnResized(c);
         }
+        if (gesture == GESTURE_ROW_RESIZE && dragRow >= 0) {
+            if (committed) {
+                resizedRow = dragRow;
+                rowResized(dragRow);
+                rowResizeListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));
+            } else {
+                // a cancelled drag puts the height back as it was
+                float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);
+                rowHeightsMM.put(Integer.valueOf(dragRow), Float.valueOf(dragStartH / ppmm));
+                ovFor = -1;
+                dirty = true;
+            }
+        }
         gesture = GESTURE_NONE;
         dragColumn = -1;
+        dragRow = -1;
         moveTarget = -1;
         repaint();
     }
@@ -2448,6 +2678,11 @@ public class DataGrid extends ScrollSurface {
         if (edge >= 0) {
             setHoverTarget(vis[edge], Component.E_RESIZE_CURSOR);
         } else {
+            int redge = rowEdgeAt(x, y);
+            if (redge >= 0) {
+                setHoverTarget(Integer.valueOf(redge), Component.S_RESIZE_CURSOR);
+                return;
+            }
             setHoverTarget(null, Component.DEFAULT_CURSOR);
         }
     }
