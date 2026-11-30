@@ -187,12 +187,12 @@ public final class PushDispatcher {
         };
     }
 
-    /// Puts back only what the snapshot had, so a held push looks the same to the application as
-    /// one delivered at once: no type or pushType written where there was none.
+    /// Puts back what the snapshot had, so a held push looks the same to the application as one
+    /// delivered at once: no PushContent type written where there was none.
     private static void restore(PushContent c, String pushType) {
-        if (pushType != null) {
-            Display.getInstance().setProperty("pushType", pushType);
-        }
+        // Null as well: getProperty reads a null value as absent, and a held push must not see
+        // the pushType a later push wrote during the hold.
+        Display.getInstance().setProperty("pushType", pushType);
         PushContent.reset();
         if (c == null) {
             return;

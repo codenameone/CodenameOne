@@ -11101,9 +11101,12 @@ public abstract class CodenameOneImplementation {
         if (callback != null) {
             // Through PushDispatcher like every port path, so a push is held while a
             // blocking call is in progress. Inside a delivery (a port path that ends here)
-            // it is the same push, so deliver it in place.
+            // it is the same push, so deliver it in place -- on the EDT only, which is the one
+            // thread that delivers. A caller on another thread is marshalled to the EDT, so its
+            // delivery is asynchronous where master called the callback in place; no port
+            // calls this off the EDT today.
             final PushCallback c = callback;
-            if (PushDispatcher.isDelivering()) {
+            if (Display.getInstance().isEdt() && PushDispatcher.isDelivering()) {
                 c.push(data);
                 return;
             }
