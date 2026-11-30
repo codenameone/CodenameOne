@@ -940,6 +940,9 @@ final class DocxReader {
         int borderColor = 0;
         int numberFormat = PageSpec.NUMBER_DECIMAL;
         int numberStart = 1;
+        float headerAt = -1;
+        float footerAt = -1;
+        int lineNumbers = 0;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -953,6 +956,10 @@ final class DocxReader {
                 right = twips(x.attr("right"), right);
                 bottom = Math.abs(twips(x.attr("bottom"), bottom));
                 left = twips(x.attr("left"), left);
+                headerAt = twips(x.attr("header"), -1);
+                footerAt = twips(x.attr("footer"), -1);
+            } else if ("lnNumType".equals(n)) {
+                lineNumbers = x.intAttr("countBy", 1);
             } else if ("cols".equals(n)) {
                 columns = x.intAttr("num", 1);
                 gap = twips(x.attr("space"), 36);
@@ -991,7 +998,8 @@ final class DocxReader {
         try {
             spec = new PageSpec(w, h, top, right, bottom, left).withColumns(columns, gap)
                     .withPageColor(background).withBorder(borderWidth, borderColor)
-                    .withNumbering(numberFormat, numberStart);
+                    .withNumbering(numberFormat, numberStart)
+                    .withHeaderDistance(headerAt, footerAt).withLineNumbers(lineNumbers);
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
         }

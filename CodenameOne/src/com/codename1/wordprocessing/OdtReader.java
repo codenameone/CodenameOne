@@ -69,6 +69,7 @@ final class OdtReader {
     private boolean inBody;
     private boolean bodyStarted;
     private PageSpec firstPage;
+    private int lineNumbers;
     private PageSpec currentPage;
     private int noteCounter;
     private int commentCounter;
@@ -157,6 +158,9 @@ final class OdtReader {
         String layout = masterLayout;
         if (page == null && layout != null) {
             page = layouts.get(layout);
+        }
+        if (page != null && lineNumbers > 0) {
+            page = page.withLineNumbers(lineNumbers);
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
         List<StyleDef> defs = new ArrayList<StyleDef>();
@@ -430,12 +434,43 @@ final class OdtReader {
                         }
                         continue;
                     }
+                    boolean head = "header-style".equals(x.name);
+                    if ((head || "footer-style".equals(x.name)) && layouts.get(name) != null) {
+                        layouts.put(name, distance(x, layouts.get(name), head));
+                        continue;
+                    }
                     x.skipElement();
                 }
+            } else if ("linenumbering-configuration".equals(n)) {
+                if ("true".equals(x.attr("number-lines"))) {
+                    lineNumbers = Math.max(1, x.intAttr("increment", 1));
+                }
+                x.skipElement();
             } else {
                 x.skipElement();
             }
         }
+    }
+
+    /// A page layout's header or footer distance, from the gap a header-style leaves.
+    private static PageSpec distance(XmlScanner x, PageSpec spec, boolean head) throws IOException {
+        PageSpec out = spec;
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.START) {
+                if ("header-footer-properties".equals(x.name)) {
+                    float gap = length(x.attr(head ? "margin-bottom" : "margin-top"), -1);
+                    if (gap >= 0) {
+                        out = head ? out.withHeaderDistance(Math.max(0, out.top - gap), out.footerDistance)
+                                : out.withHeaderDistance(out.headerDistance, Math.max(0, out.bottom - gap));
+                    }
+                }
+                x.skipElement();
+            }
+        }
+        return out;
     }
 
     /// The tab stops among a paragraph-properties element's children, read to its end.

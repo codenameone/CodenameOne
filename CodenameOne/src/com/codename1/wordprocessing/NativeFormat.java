@@ -98,6 +98,15 @@ final class NativeFormat {
         if (p.borderWidth > 0) {
             x.attr("border", Ids.fmt(p.borderWidth)).attr("borderColor", p.borderColor);
         }
+        if (p.headerDistance >= 0) {
+            x.attr("headerDistance", Ids.fmt(p.headerDistance));
+        }
+        if (p.footerDistance >= 0) {
+            x.attr("footerDistance", Ids.fmt(p.footerDistance));
+        }
+        if (p.lineNumbers > 0) {
+            x.attr("lineNumbers", p.lineNumbers);
+        }
         if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
             x.attr("numberFormat", p.numberFormat).attr("numberStart", p.numberStart);
         }
@@ -436,7 +445,10 @@ final class NativeFormat {
                     (float) x.doubleAttr("columnGap", 36))
                     .withPageColor(x.intAttr("color", -1))
                     .withBorder((float) x.doubleAttr("border", 0), x.intAttr("borderColor", 0))
-                    .withNumbering(x.intAttr("numberFormat", 0), x.intAttr("numberStart", 1));
+                    .withNumbering(x.intAttr("numberFormat", 0), x.intAttr("numberStart", 1))
+                    .withHeaderDistance((float) x.doubleAttr("headerDistance", -1),
+                            (float) x.doubleAttr("footerDistance", -1))
+                    .withLineNumbers(x.intAttr("lineNumbers", 0));
         } catch (IllegalArgumentException e) {
             throw damaged("page", e);
         }

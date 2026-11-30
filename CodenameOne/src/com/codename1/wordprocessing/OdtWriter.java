@@ -346,6 +346,11 @@ final class OdtWriter {
             }
             b.append("/></style:style>");
         }
+        if (doc.page.lineNumbers > 0) {
+            b.append("<text:linenumbering-configuration text:number-lines=\"true\" text:increment=\"")
+                    .append(doc.page.lineNumbers)
+                    .append("\" text:number-position=\"left\" text:offset=\"9pt\" text:restart-on-page=\"true\"/>");
+        }
         b.append("</office:styles><office:automatic-styles>");
         // the header's paragraphs name automatic styles, and styles.xml cannot see those of
         // content.xml: the same definitions are written into both
@@ -386,8 +391,20 @@ final class OdtWriter {
             if (p.numberStart != 1) {
                 b.append(" style:first-page-number=\"").append(p.numberStart).append('"');
             }
-            b.append('>').append(columns(p)).append("</style:page-layout-properties>")
-                    .append("</style:page-layout>");
+            b.append('>').append(columns(p)).append("</style:page-layout-properties>");
+            // ODF measures the header from the top margin down; the gap below it stands for
+            // the distance Word measures from the paper's edge
+            if (p.headerDistance >= 0) {
+                b.append("<style:header-style><style:header-footer-properties fo:margin-bottom=\"")
+                        .append(pt(Math.max(0, p.top - p.headerDistance)))
+                        .append("\"/></style:header-style>");
+            }
+            if (p.footerDistance >= 0) {
+                b.append("<style:footer-style><style:header-footer-properties fo:margin-top=\"")
+                        .append(pt(Math.max(0, p.bottom - p.footerDistance)))
+                        .append("\"/></style:footer-style>");
+            }
+            b.append("</style:page-layout>");
         }
         b.append("</office:automatic-styles><office:master-styles>");
         n = 0;

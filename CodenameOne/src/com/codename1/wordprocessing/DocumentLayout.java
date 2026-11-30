@@ -1245,12 +1245,12 @@ public final class DocumentLayout {
                     : doc.header, page);
             foot = owner.furniture(first && doc.firstFooter != null ? doc.firstFooter
                     : doc.footer, page);
-            float edge = Math.min(36, page.top * 0.5f);
+            float edge = page.headerEdge();
             float t = page.top;
             if (!head.isEmpty()) {
                 t = Math.max(t, edge + height(head) + 6);
             }
-            float footEdge = Math.min(36, page.bottom * 0.5f);
+            float footEdge = page.footerEdge();
             float b = page.height - page.bottom;
             if (!foot.isEmpty()) {
                 b = Math.min(b, page.height - footEdge - height(foot) - 6);
@@ -1539,10 +1539,10 @@ public final class DocumentLayout {
         }
         // a reflowed screen has no printed page to head or foot
         if (override == null && !page.head.isEmpty()) {
-            addFurniture(page, page.head, Math.min(36, page.page.top * 0.5f));
+            addFurniture(page, page.head, page.page.headerEdge());
         }
         if (override == null && !page.foot.isEmpty()) {
-            addFurniture(page, page.foot, page.page.height - Math.min(36, page.page.bottom * 0.5f)
+            addFurniture(page, page.foot, page.page.height - page.page.footerEdge()
                     - height(page.foot));
         }
         List<LayoutItem> all = new ArrayList<LayoutItem>();
@@ -1564,7 +1564,59 @@ public final class DocumentLayout {
         }
         all.addAll(page.behind);
         all.addAll(page.items);
+        if (override == null && ps.lineNumbers > 0) {
+            lineNumbers(ps, page.items, all);
+        }
         pages.add(new LayoutPage(pages.size(), page.page.width, page.page.height, all));
+    }
+
+    /// Numbers the body's lines in the left margin of each column, restarting on every page.
+    /// Furniture is detached from its paragraphs, so only body text has lines to count.
+    private void lineNumbers(PageSpec ps, List<LayoutItem> items, List<LayoutItem> out) {
+        float pitch = ps.columnWidth() + ps.columnGap;
+        List<float[]> lines = new ArrayList<float[]>();
+        for (LayoutItem it : items) {
+            if (it.kind != LayoutItem.TEXT || it.paragraphId == null) {
+                continue;
+            }
+            int c = pitch <= 0 ? 0 : (int) Math.floor((it.x - ps.left + 0.01f) / pitch);
+            c = Math.max(0, Math.min(ps.columns - 1, c));
+            boolean seen = false;
+            for (float[] l : lines) {
+                if ((int) l[0] == c && Math.abs(l[1] - it.baseline) < 0.5f) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                lines.add(new float[] {c, it.baseline, it.y, it.height});
+            }
+        }
+        // in reading order: column by column, top to bottom
+        for (int i = 1; i < lines.size(); i++) {
+            float[] v = lines.get(i);
+            int j = i - 1;
+            while (j >= 0 && (lines.get(j)[0] > v[0]
+                    || (lines.get(j)[0] == v[0] && lines.get(j)[1] > v[1]))) {
+                lines.set(j + 1, lines.get(j));
+                j--;
+            }
+            lines.set(j + 1, v);
+        }
+        TextStyle st = TextStyle.DEFAULT.withSize(8).withColor(0x7f7f7f).withBold(false)
+                .withItalic(false);
+        for (int i = 0; i < lines.size(); i++) {
+            int n = i + 1;
+            if (n % ps.lineNumbers != 0) {
+                continue;
+            }
+            float[] l = lines.get(i);
+            String text = String.valueOf(n);
+            float w = measurer.width(text, st);
+            float x = ps.left + l[0] * pitch - 9 - w;
+            out.add(new LayoutItem(LayoutItem.TEXT, Math.max(0, x), l[2], w, l[3], l[1], text, st,
+                    null, 0, null, null, 0, null));
+        }
     }
 
     // ------------------------------------------------------------------ hit testing

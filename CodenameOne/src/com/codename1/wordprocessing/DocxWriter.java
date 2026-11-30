@@ -200,8 +200,8 @@ final class DocxWriter {
         b.append("/><w:pgMar w:top=\"").append(tw(p.top)).append("\" w:right=\"")
                 .append(tw(p.right)).append("\" w:bottom=\"").append(tw(p.bottom))
                 .append("\" w:left=\"").append(tw(p.left)).append("\" w:header=\"")
-                .append(tw(Math.min(36, p.top * 0.5f))).append("\" w:footer=\"")
-                .append(tw(Math.min(36, p.bottom * 0.5f))).append("\" w:gutter=\"0\"/>");
+                .append(tw(p.headerEdge())).append("\" w:footer=\"")
+                .append(tw(p.footerEdge())).append("\" w:gutter=\"0\"/>");
         if (p.borderWidth > 0) {
             b.append("<w:pgBorders w:offsetFrom=\"page\">");
             String[] sides = {"top", "left", "bottom", "right"};
@@ -213,6 +213,10 @@ final class DocxWriter {
                         .append(hex6(p.borderColor)).append("\"/>");
             }
             b.append("</w:pgBorders>");
+        }
+        if (p.lineNumbers > 0) {
+            b.append("<w:lnNumType w:countBy=\"").append(p.lineNumbers)
+                    .append("\" w:restart=\"newPage\"/>");
         }
         if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
             String[] fmts = {"decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"};
