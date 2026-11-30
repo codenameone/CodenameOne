@@ -32,7 +32,11 @@ package com.codename1.pdf;
 /// application's choice, not this class's.
 ///
 /// ```java
+/// PrivateKey key = PrivateKey.fromPem(new String(Util.readInputStream(
+///         CN.getResourceAsStream("/signer-key.pem")), "UTF-8"));
+/// byte[] certificateDer = Util.readInputStream(CN.getResourceAsStream("/signer.der"));
 /// PdfDocument doc = new PdfDocument();
+/// doc.addPage(PdfPageSize.A4);
 /// // ... draw the certificate of completion ...
 /// doc.sign(new PdfSignature(PdfSigner.provider(key, certificateDer))
 ///         .setReason("Certificate of completion")

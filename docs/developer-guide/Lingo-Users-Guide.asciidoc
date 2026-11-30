@@ -84,10 +84,10 @@ live classes and the learner's own page.
 
 ==== A phrase lesson
 
-image::img/lingo-phrase.png["A phrase lesson: the phrase in Spanish, its translation, buttons to listen and to listen slowly, a hint, and the microphone",scaledwidth=40%]
+image::img/lingo-phrase.png["A phrase lesson: the phrase in Spanish, its translation, buttons to listen at normal and at reduced speed, a hint, and the microphone",scaledwidth=40%]
 
-The app speaks each phrase first, as a teacher would. *Listen* says it again and
-*Slowly* says it more slowly. The learner taps the microphone and says it.
+The app speaks each phrase first, as a teacher would. *Listen* says it again, and
+the button beside it repeats it at a slower pace. The learner taps the microphone and says it.
 Where the device has no speech recognizer, such as the simulator, the phrase is
 typed instead and scored the same way.
 
@@ -115,7 +115,7 @@ image::img/lingo-reward.png["Lesson complete: a trophy, the XP earned, the score
 A finished lesson shows the XP earned, the score, the streak and the level, and
 any badge it unlocked. The last lesson of a course issues its certificate.
 
-==== Me
+==== The learner's page
 
 image::img/lingo-me-dark.png["The learner's page in dark mode: their name and level, tiles for streak, XP, lessons and minutes practised, and links to achievements, the leaderboard and certificates",scaledwidth=40%]
 

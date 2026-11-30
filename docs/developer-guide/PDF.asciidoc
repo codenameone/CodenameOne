@@ -61,7 +61,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/pdf/PdfSni
 
 `PdfSignature` holds what the reader sees: the reason, the location, the contact details and the signing time, plus an optional visible box on a page. Without `setVisible` the signature is invisible. The key itself stays behind a `PdfSignatureProvider`, which returns the certificate chain and signs one block of bytes when asked. `PdfSigner.provider` builds one over a `PrivateKey` and the platform crypto bridge. On a Codename One server, implement the interface over `com.codename1.backend.Crypto.sign`, or over a hardware security module, and the private key never has to be handed to the PDF code.
 
-A viewer trusts a signature only when it trusts the certificate. A self-signed certificate produces a signature that is valid but untrusted. To be trusted by every reader, a document must be signed with a certificate from a CA in the Adobe Approved Trust List. Within your own system, comparing the signer's certificate with the one you expect is enough.
+A viewer trusts a signature only when it trusts the certificate. A self-signed certificate produces a valid signature, but an untrusted one. To be trusted by every reader, a document must be signed with a certificate from a CA in the Adobe Approved Trust List. Within your own system, comparing the signer's certificate with the one you expect is enough.
 
 Reading a signature back doesn't need a viewer. `PdfSignatureInfo.find` returns every signature in a file, and the checks are split by what they need:
 
