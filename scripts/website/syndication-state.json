@@ -3639,6 +3639,18 @@
         "url": "https://dev.to/codenameone/build-a-multi-tenant-saas-backend-that-cant-leak-one-customer-into-another-47i9",
         "syndicated_at": "2026-11-29T14:26:27+00:00"
       }
+    },
+    "generate-and-view-pdfs-in-java": {
+      "hashnode": {
+        "url": "https://debugagent.com/invoices-tickets-and-reports-generate-view-and-print-pdfs-from-one-java-codebase",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b0ccaa113d7fee2d008d04d",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-11-30T01:01:12+00:00"
+      }
     }
   }
 }
