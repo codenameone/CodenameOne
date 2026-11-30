@@ -134,6 +134,8 @@ public final class Scheduler {
     /// the next run took after it expired.
     private long claims;
     private boolean started;
+    /// cn1.scheduler.enabled=false: no job ever comes due, however it ran.
+    private boolean held;
     private boolean stopped;
     /// Whether this scheduler's server records metrics. Per scheduler: the job
     /// histogram is the process's, and a second server that turned metrics off
@@ -163,6 +165,23 @@ public final class Scheduler {
 
     /// The server's configuration, for the key/value store locks fall back to.
     private com.codename1.backend.Config config;
+
+    /// The configuration alone, for a scheduler started without a server.
+    synchronized void configure(com.codename1.backend.Config config) {
+        this.config = config;
+    }
+
+    /// Whether `cn1.scheduler.enabled` lets the timetable run; true when unset.
+    private boolean enabled() {
+        if (config == null) {
+            return true;
+        }
+        try {
+            return config.getBoolean("cn1.scheduler.enabled", true);
+        } catch (IOException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+    }
     /// The store locks are claimed in when there is no database; opened on the
     /// first claim and closed when the scheduler stops.
     private com.codename1.backend.kv.KeyValueStore kvLocks;
@@ -271,11 +290,15 @@ public final class Scheduler {
             return;
         }
         started = true;
+        boolean enabled = enabled();
+        held = !enabled;
         long now = System.currentTimeMillis();
         for (Object element : jobs) {
             Job job = (Job) element;
             job.executor = BackendAccess.get().executor(job.executorName, job.threadKind);
-            if (job.kind == CRON) {
+            if (!enabled) {
+                job.next = Long.MAX_VALUE;
+            } else if (job.kind == CRON) {
                 job.next = job.cron.next(now);
                 if (job.next < 0) {
                     job.next = Long.MAX_VALUE;
@@ -285,6 +308,20 @@ public final class Scheduler {
             } else {
                 job.next = AsyncTask.deadline(now, Math.max(0, job.initialDelay));
             }
+        }
+        if (!enabled) {
+            // cn1.scheduler.enabled=false: a server pointed at a copy of
+            // production data for a read-only preview must not run its crons
+            // against it (issue 6353). Spring's equivalent is a conditional on
+            // every scheduled bean; one switch is what that was used for. The
+            // jobs stay registered with their executors and never come due, so
+            // the management endpoints still list them and a deliberate manual
+            // trigger still runs one.
+            if (!jobs.isEmpty()) {
+                System.err.println("cn1.scheduler.enabled=false: " + jobs.size()
+                        + " scheduled job(s) will not run");
+            }
+            return;
         }
         if (jobs.isEmpty()) {
             return;
@@ -403,6 +440,10 @@ public final class Scheduler {
     }
 
     private long following(Job job, long now) {
+        if (held) {
+            // A manual run of a held-back job must not put it back on its timetable.
+            return Long.MAX_VALUE;
+        }
         if (job.kind == CRON) {
             long next = job.cron.next(now);
             return next < 0 ? Long.MAX_VALUE : next;

@@ -252,6 +252,13 @@ token or an API key gets a 401 with the reason in `WWW-Authenticate`. A chain
 with no way of signing in answers 403. A signed-in caller that's denied gets a
 403. Change either one with `exceptionHandling`:
 
+`new HttpStatusEntryPoint(401)` answers with the status and a body in the shape of
+Spring Boot's default error body,
+`{"timestamp":"...","status":401,"error":"Unauthorized","path":"/api/me"}`, so a
+client that reads the error body learns why it was refused. Spring's entry point
+sends no body at all; a Codename One client's `RequestBuilder` needs one to report
+the error.
+
 [source,java,role=cn1-no-try]
 ----
 include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SecuritySnippets.java[tag=backend-security-handling,indent=0]
@@ -1494,10 +1501,12 @@ It also carries `nonce`, `auth_time`, `azp` and `at_hash`. Without a
 `email` scope yields nothing, because the server doesn't know that a username
 is an address.
 
-Authorizing a client or approving a device requires a sign-in stored in the
-current HTTP session. API keys, bearer tokens, HTTP Basic credentials and
-authentication restored from a remembered sign-in don't satisfy this check. Sign in through the
-chain's form, OAuth2 login or passkey flow first.
+Authorizing a client or approving a device requires a browser sign-in: one
+stored in the current HTTP session, or one restored from a remembered sign-in, as
+Spring Authorization Server accepts. A silent refresh (`prompt=none` in a hidden
+frame) therefore keeps working for a remembered user after the session is gone.
+API keys, bearer tokens and HTTP Basic credentials don't satisfy this check. Sign
+in through the chain's form, OAuth2 login or passkey flow first.
 
 The authorization endpoint returns `login_required` for `prompt=login`,
 `max_age=0`, or a session whose last credential check is older than `max_age`.
