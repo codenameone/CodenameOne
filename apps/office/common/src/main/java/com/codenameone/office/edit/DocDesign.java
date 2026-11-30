@@ -34,6 +34,7 @@ import com.codenameone.office.commands.OfficeCommand;
 final class DocDesign {
     private static final String DESIGN = "Design";
     private static final String BACKGROUND = "Page background";
+    private static final String DISTANCES = "header and footer distance from the edge in points, as \"20, 24\"; or auto";
     private static final String[] FORMATS = {"1, 2, 3", "i, ii, iii", "I, II, III", "a, b, c", "A, B, C"};
 
     private final DocumentView view;
@@ -69,6 +70,67 @@ final class DocDesign {
                     }
                     Ask.choose(a, "Page number format", FORMATS, page().numberFormat, acts);
                 }).arg("format (1, i, I, a or A) and optional start, as \"i 3\"", this::numberArg));
+        set.add(new OfficeCommand("hf.position", "Insert", "Header and footer", "Header and footer position",
+                FontImage.MATERIAL_VERTICAL_ALIGN_TOP, a -> {
+                    PageSpec p = page();
+                    String v = Ask.value("Header and footer position", DISTANCES,
+                            DocHome.sizeLabel(p.headerEdge()) + ", " + DocHome.sizeLabel(p.footerEdge()));
+                    if (v != null) {
+                        tellError("Header and footer position", distances(v));
+                    }
+                }).arg(DISTANCES, this::distances));
+        set.add(new OfficeCommand("layout.lineNumbers", "Layout", "Page setup", "Line numbers",
+                FontImage.MATERIAL_FORMAT_LIST_NUMBERED, a -> {
+                    String[] labels = {"None", "Every line", "Every 5 lines", "Every 10 lines"};
+                    int[] counts = {0, 1, 5, 10};
+                    Runnable[] acts = new Runnable[counts.length];
+                    int current = -1;
+                    for (int i = 0; i < acts.length; i++) {
+                        final int c = counts[i];
+                        acts[i] = () -> setPage(page().withLineNumbers(c));
+                        if (counts[i] == page().lineNumbers) {
+                            current = i;
+                        }
+                    }
+                    Ask.choose(a, "Line numbers", labels, current, acts);
+                }).arg("number every N lines, or none", this::lineNumbers));
+    }
+
+    String distances(String v) {
+        if (v == null || v.trim().length() == 0) {
+            return "Give a distance";
+        }
+        String t = v.trim();
+        if ("auto".equals(t)) {
+            setPage(page().withHeaderDistance(-1, -1));
+            return null;
+        }
+        int comma = t.indexOf(',');
+        float h = Ask.number(comma < 0 ? t : t.substring(0, comma), -1);
+        float f = comma < 0 ? h : Ask.number(t.substring(comma + 1), -1);
+        PageSpec p = page();
+        if (h < 0 || f < 0 || h >= p.top + 72 || f >= p.bottom + 72) {
+            return "Not a distance: " + v;
+        }
+        setPage(p.withHeaderDistance(h, f));
+        return null;
+    }
+
+    String lineNumbers(String v) {
+        if (v == null || v.trim().length() == 0) {
+            return "Give a count";
+        }
+        String t = v.trim();
+        if ("none".equals(t) || "0".equals(t)) {
+            setPage(page().withLineNumbers(0));
+            return null;
+        }
+        int n = (int) Ask.number(t, -1);
+        if (n < 1 || n > 100) {
+            return "Not a line count: " + v;
+        }
+        setPage(page().withLineNumbers(n));
+        return null;
     }
 
     private static void tellError(String title, String error) {

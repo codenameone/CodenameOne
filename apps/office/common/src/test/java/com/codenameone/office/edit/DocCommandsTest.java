@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 139;
+    static final int TODO_CEILING = 137;
 
     @AfterEach
     public void reset() {
@@ -493,6 +493,25 @@ public class DocCommandsTest {
             assertEquals(null, d.run("design.pageColor", "none"));
             assertEquals(-1, doc(d).page.pageColor);
             assertTrue(d.run("design.pageBorders", "wide") != null);
+        });
+    }
+
+    /// Header and footer distance and line numbers set the document's page.
+    @Test
+    public void positionAndLineNumbersSetThePage() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            assertEquals(null, d.run("hf.position", "12, 14"));
+            assertEquals(12f, doc(d).page.headerDistance, 0.01f);
+            assertEquals(14f, doc(d).page.footerDistance, 0.01f);
+            assertEquals(null, d.run("hf.position", "auto"));
+            assertEquals(-1f, doc(d).page.headerDistance, 0.01f);
+            assertTrue(d.run("hf.position", "far") != null);
+            assertEquals(null, d.run("layout.lineNumbers", "5"));
+            assertEquals(5, doc(d).page.lineNumbers);
+            assertEquals(null, d.run("layout.lineNumbers", "none"));
+            assertEquals(0, doc(d).page.lineNumbers);
+            assertTrue(d.run("layout.lineNumbers", "-3") != null);
         });
     }
 

@@ -200,7 +200,7 @@ layout.orientation	yes
 layout.size	yes
 layout.columns	yes
 layout.break	yes
-layout.lineNumbers	todo
+layout.lineNumbers	yes
 layout.hyphenation	todo
 layout.pageSetup	todo
 layout.verticalAlign	todo
@@ -421,7 +421,7 @@ shape.alignText	yes
 shape.link	todo
 hf.previous	todo
 hf.next	todo
-hf.position	todo
+hf.position	yes
 text.insert	yes
 text.newParagraph	yes
 text.lineBreak	yes
