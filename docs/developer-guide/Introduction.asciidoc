@@ -421,15 +421,7 @@ every resume (`false`). Blocking there is fine:
 
 [source,java]
 ----
-// in your Lifecycle subclass
-protected void onReady(boolean firstLaunch) {
-    long lastSeen = Preferences.get("lastSeen", 0L);
-    Preferences.set("lastSeen", System.currentTimeMillis());
-    if (!firstLaunch && System.currentTimeMillis() - lastSeen > 30 * 60000L) {
-        // a modal dialog is allowed here, start() has already returned
-        Dialog.show("Session expired", "Please sign in again", "OK", null);
-    }
-}
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/LifecycleOnReadySnippet.java[tag=lifecycle-on-ready,indent=0]
 ----
 
 Pushes wait for blocking calls too. A push that arrives while any blocking call is
