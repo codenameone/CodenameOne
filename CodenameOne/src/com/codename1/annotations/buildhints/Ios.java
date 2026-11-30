@@ -134,7 +134,7 @@ public @interface Ios {
     String plistInject() default "";
 
     /// A comma separated list of https://cocoapods.org/[Cocoa Pods] that should be
-    /// linked to the app to build it. For example, `AFNetworking ~> 2.6,
+    /// linked to the app to build it. For example, `MBProgressHUD ~> 1.2,
     /// ORStackView ~> 3.0, SwiftyJSON ~> 2.3`
     @Hint(appendable = true, separator = ",")
     String[] pods() default {};

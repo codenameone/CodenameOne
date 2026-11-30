@@ -8,11 +8,6 @@ on:
       port_prepared:
         type: boolean
         default: false
-      # True when the caller already ran unity-gallery-prebuilt.yml in this run:
-      # its artifact has a fixed name and cannot be uploaded twice.
-      unity_prepared:
-        type: boolean
-        default: false
 
 concurrency:
   # Only the latest revision needs validation. PR numbers keep forks isolated;
@@ -31,12 +26,6 @@ env:
   CN1_CULL_TRAP: '1'
 
 jobs:
-  # The application has a Unity project in it. One Linux job compiles it and
-  # hands the result to the job below as an artifact, unless the caller did.
-  unity-gallery:
-    if: ${{ !inputs.unity_prepared }}
-    uses: ./.github/workflows/unity-gallery-prebuilt.yml
-
   build-port:
     if: ${{ !inputs.port_prepared }}
     uses: ./.github/workflows/_build-ios-port.yml
@@ -44,11 +33,11 @@ jobs:
       test_server: true
 
   packaging:
-    if: ${{ !cancelled() && (inputs.port_prepared || needs.build-port.result == 'success') && (inputs.unity_prepared || needs.unity-gallery.result == 'success') }}
-    needs: [build-port, unity-gallery]
+    if: ${{ !cancelled() && (inputs.port_prepared || needs.build-port.result == 'success') }}
+    needs: [build-port]
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: xcode-27
     # This job runs device Release and simulator UI builds in sequence. The
     # numbers below are from when a third build, for the notification tests,
     # followed them; it is gone (see the end of the job) and the limit has been
@@ -66,10 +55,12 @@ jobs:
     # signature drift between hand-written iOS port .m files and the
     # ParparVM-generated `set_field_*` headers, which is otherwise invisible
     # until a customer enables Google sign-in.
+    # The pod is MBProgressHUD, not AFNetworking: AFNetworking is archived and
+    # includes netinet6/in6.h directly, which the iOS 27 SDK rejects with modules on.
     env:
       IOS_DEPENDENCY_ARGS: >-
         -Dcodename1.arg.ios.dependencyManager=both
-        -Dcodename1.arg.ios.pods=AFNetworking
+        -Dcodename1.arg.ios.pods=MBProgressHUD
         -Dcodename1.arg.ios.spm.packages=swift-collections|https://github.com/apple/swift-collections.git|from:1.1.0
         -Dcodename1.arg.ios.spm.products.swift-collections=Collections
         -Dcodename1.arg.ios.gplus.clientId=000000000000-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.apps.googleusercontent.com
@@ -145,7 +136,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-
 
@@ -179,11 +170,6 @@ jobs:
           else
             echo "No prebuilt test server in the bundle; the suite builds its own."
           fi
-
-      # After everything that fills the local Maven repository and before the
-      # application is built; this job has no .NET SDK (see the action).
-      - name: Unpack the Unity gallery prebuilt
-        uses: ./.github/actions/unity-gallery-prebuilt
 
       - name: Build sample iOS app
         id: build_ios_app

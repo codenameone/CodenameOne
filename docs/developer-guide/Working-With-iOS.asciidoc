@@ -207,32 +207,34 @@ https://cocoapods.org/[CocoaPods] is a dependency manager for Swift and Objectiv
 
 **Examples**
 
-Include the https://github.com/AFNetworking/AFNetworking[AFNetworking] library in your app:
+Include the https://github.com/jdg/MBProgressHUD[MBProgressHUD] library in your app:
 
 ----
-ios.pods=AFNetworking
+ios.pods=MBProgressHUD
 ----
 
-Include the https://github.com/AFNetworking/AFNetworking[AFNetworking] version 3.0.x library in your app:
+Include the https://github.com/jdg/MBProgressHUD[MBProgressHUD] version 1.2.x library in your app:
 
 ----
-ios.pods=AFNetworking ~> 3.0
+ios.pods=MBProgressHUD ~> 1.2
 ----
+
+Pods are compiled with Clang modules enabled. An unmaintained pod may not build against a newer iOS SDK. AFNetworking, for example, includes `netinet6/in6.h` directly, which the iOS 27 SDK rejects when modules are enabled. Prefer a maintained alternative when a pod fails in its own sources.
 
 For full versioning syntax specifying pods see the https://guides.cocoapods.org/syntax/podfile.html#pod[Podfile spec for the "pod" directive].
 
 ==== Including multiple pods
 
-Multiple pods can be separated by either commas or semi-colons in the value of the `ios.pods` build hint. For example: To include GoogleMaps and AFNetworking, you could:
+Multiple pods can be separated by either commas or semi-colons in the value of the `ios.pods` build hint. For example: To include GoogleMaps and MBProgressHUD, you could:
 
 ----
-ios.pods=GoogleMaps,AFNetworking
+ios.pods=GoogleMaps,MBProgressHUD
 ----
 
 Or specifying versions:
 
 ----
-ios.pods=AFNetworking ~> 3.0,GoogleMaps
+ios.pods=MBProgressHUD ~> 1.2,GoogleMaps
 ----
 
 ==== Other pod related build hints

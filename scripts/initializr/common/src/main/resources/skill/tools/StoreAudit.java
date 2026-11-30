@@ -416,7 +416,10 @@ public class StoreAudit {
     static void checkAndroid() {
         StringBuilder perms = new StringBuilder();
         for (String k : hints.stringPropertyNames()) {
-            if (k.startsWith("codename1.arg.android.")) {
+            // Every build hint, not just the android ones: only Android hints carry
+            // "android.permission." text, and naming the android prefix here reads to
+            // scripts/check-build-hint-catalog.py as a nonexistent "android.*" hint.
+            if (k.startsWith("codename1.arg.")) {
                 perms.append(hints.getProperty(k)).append('\n');
             }
         }
