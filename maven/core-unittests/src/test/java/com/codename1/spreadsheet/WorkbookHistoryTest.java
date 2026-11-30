@@ -28,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Every kind of sheet change undoes and redoes exactly.
@@ -149,6 +151,10 @@ class WorkbookHistoryTest {
             @Override
             public void mergesChanged(Sheet sheet) {
             }
+
+            @Override
+            public void sheetsChanged(Workbook workbook) {
+            }
         });
         s.setColumnWidth(2, 20);
         assertEquals(1, told[0]);
@@ -197,6 +203,10 @@ class WorkbookHistoryTest {
             public void mergesChanged(Sheet sheet) {
                 told[0]++;
             }
+
+            @Override
+            public void sheetsChanged(Workbook workbook) {
+            }
         });
         s.addMergedRegion(0, 0, 1, 2);
         assertEquals(1, s.getMergedRegionCount());
@@ -225,5 +235,44 @@ class WorkbookHistoryTest {
         h.undo();
         assertEquals(1, s.getMergedRegionCount());
         assertArrayEquals(new int[] {2, 0, 2, 3}, s.getMergedRegion(0));
+    }
+
+    @Test
+    void renamingASheetRewritesTheFormulasThatNameIt() {
+        Workbook w = new Workbook();
+        Sheet a = w.addSheet("Data");
+        Sheet b = w.addSheet("Report");
+        a.setCellValue("A1", Double.valueOf(4));
+        b.setCellFormula("A1", "=Data!A1*2");
+        w.setDefinedName("Base", "=Data!$A$1");
+        b.setCellFormula("A2", "=Base+1");
+        final int[] told = new int[1];
+        w.addLayoutListener(new SheetLayoutListener() {
+            @Override
+            public void columnWidthChanged(Sheet sheet, int column) {
+            }
+
+            @Override
+            public void mergesChanged(Sheet sheet) {
+            }
+
+            @Override
+            public void sheetsChanged(Workbook workbook) {
+                told[0]++;
+            }
+        });
+        w.renameSheet(0, "Input");
+        assertEquals("Input", a.getName());
+        assertEquals("=Input!A1*2", b.getCellFormula(0, 0));
+        assertEquals(8.0, ((Number) b.getValueAt(0, 0)).doubleValue(), 0);
+        a.setCellValue("A1", Double.valueOf(5));
+        assertEquals(10.0, ((Number) b.getValueAt(0, 0)).doubleValue(), 0);
+        assertEquals(6.0, ((Number) b.getValueAt(1, 0)).doubleValue(), 0);
+        assertEquals(1, told[0]);
+        assertThrows(IllegalArgumentException.class, () -> w.renameSheet(1, "input"));
+        assertThrows(IllegalArgumentException.class, () -> w.renameSheet(1, "a/b"));
+        w.moveSheet(1, 0);
+        assertSame(b, w.getSheet(0));
+        assertEquals(2, told[0]);
     }
 }

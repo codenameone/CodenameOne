@@ -678,26 +678,14 @@ public final class Workbook {
     ///
     /// - `IllegalArgumentException`: when the workbook has a sheet of that name
     public Sheet addSheet(String name) {
-        if (name == null || name.trim().length() == 0) {
-            throw new IllegalArgumentException("A sheet needs a name");
-        }
         // What no spreadsheet accepts in the name of a sheet, because a formula could not
         // refer to it. The 31 characters Excel stops at are not enforced: OpenDocument has no
         // such limit, and a name is not shortened behind the caller's back.
-        for (int i = 0; i < name.length(); i++) {
-            if ("[]*?:/\\".indexOf(name.charAt(i)) >= 0) {
-                throw new IllegalArgumentException("A sheet name cannot contain " + name.charAt(i));
-            }
-        }
-        if (name.charAt(0) == '\'' || name.charAt(name.length() - 1) == '\'') {
-            throw new IllegalArgumentException("A sheet name cannot start or end with an apostrophe");
-        }
-        if (getSheet(name) != null) {
-            throw new IllegalArgumentException("The workbook has a sheet named " + name);
-        }
+        checkSheetName(name, null);
         Sheet s = new Sheet(this, name);
         sheets.add(s);
         structureChanged();
+        sheetsChanged();
         return s;
     }
 
@@ -732,6 +720,7 @@ public final class Workbook {
         structureChanged();
         // what was read from the sheet is an error now, and nothing else would say so
         recalculate();
+        sheetsChanged();
     }
 
     private boolean shrinkSpans(Node n, String gone, String before, String after, int depth) {
@@ -762,6 +751,110 @@ public final class Workbook {
             }
         }
         return changed;
+    }
+
+    /// Renames a sheet. Every formula and defined name that names the sheet is rewritten to the
+    /// new name, as a spreadsheet does, so nothing reads a different sheet afterwards.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the sheet's place in the workbook
+    /// - `name`: the new name, under the rules of `addSheet`
+    public void renameSheet(int index, String name) {
+        Sheet sheet = sheets.get(index);
+        String old = sheet.getName();
+        if (old.equals(name)) {
+            return;
+        }
+        checkSheetName(name, old);
+        for (Sheet each : sheets) {
+            for (int r = 0; r < each.usedRows(); r++) {
+                Cell[] cells = each.rowCells(r);
+                if (cells == null) {
+                    continue;
+                }
+                for (Cell c : cells) {
+                    if (c != null && c.formula != null && renameRefs(c.formula, old, name, 0)) {
+                        c.formulaText = FormulaParser.display(c.formula);
+                    }
+                }
+            }
+        }
+        for (java.util.Map.Entry<String, Node> e : nameNodes.entrySet()) {
+            if (renameRefs(e.getValue(), old, name, 0) && nameFormulas.containsKey(e.getKey())) {
+                nameFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+            }
+        }
+        sheet.rename(name);
+        structureChanged();
+        sheetsChanged();
+    }
+
+    /// Moves a sheet to another place in the workbook, as dragging its tab does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the sheet's place now
+    /// - `to`: its place after the move
+    public void moveSheet(int from, int to) {
+        if (from == to) {
+            return;
+        }
+        Sheet s = sheets.remove(from);
+        sheets.add(to, s);
+        // a span such as Jan:Mar now covers the sheets between them in the new order
+        structureChanged();
+        recalculate();
+        sheetsChanged();
+    }
+
+    // the sheet list changed: a sheet added, removed, renamed or moved
+    void sheetsChanged() {
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.sheetsChanged(this);
+            }
+        }
+    }
+
+    private boolean renameRefs(Node n, String old, String name, int depth) {
+        if (n == null || depth > FormulaParser.MAX_DEPTH * 2) {
+            return false;
+        }
+        boolean changed = false;
+        if (n.sheet != null && n.sheet.equalsIgnoreCase(old)) {
+            n.sheet = name;
+            changed = true;
+        }
+        if (n.sheet2 != null && n.sheet2.equalsIgnoreCase(old)) {
+            n.sheet2 = name;
+            changed = true;
+        }
+        if (n.args != null) {
+            for (Node a : n.args) {
+                changed |= renameRefs(a, old, name, depth + 1);
+            }
+        }
+        return changed;
+    }
+
+    // the rules every spreadsheet holds a sheet name to; `self` is a name the sheet may keep
+    private void checkSheetName(String name, String self) {
+        if (name == null || name.trim().length() == 0) {
+            throw new IllegalArgumentException("A sheet needs a name");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if ("[]*?:/\\".indexOf(name.charAt(i)) >= 0) {
+                throw new IllegalArgumentException("A sheet name cannot contain " + name.charAt(i));
+            }
+        }
+        if (name.charAt(0) == '\'' || name.charAt(name.length() - 1) == '\'') {
+            throw new IllegalArgumentException("A sheet name cannot start or end with an apostrophe");
+        }
+        Sheet other = getSheet(name);
+        if (other != null && (self == null || !other.getName().equalsIgnoreCase(self))) {
+            throw new IllegalArgumentException("The workbook has a sheet named " + name);
+        }
     }
 
     private int indexOfName(String name) {

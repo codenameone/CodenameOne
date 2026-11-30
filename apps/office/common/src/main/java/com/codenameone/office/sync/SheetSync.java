@@ -74,6 +74,12 @@ public final class SheetSync implements PartSync {
         public void mergesChanged(Sheet sheet) {
             publishMerges(sheet);
         }
+
+        @Override
+        public void sheetsChanged(Workbook workbook) {
+            // sheets are added and renamed through the replicas' own sheet commands; the list of
+            // sheets is not shared yet
+        }
     };
     private boolean applying;
     private boolean issuing;

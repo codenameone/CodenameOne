@@ -436,6 +436,11 @@ public final class PartEditors {
         public void mergesChanged(Sheet sheet) {
             r.run();
         }
+
+        @Override
+        public void sheetsChanged(Workbook workbook) {
+            r.run();
+        }
     }
 
     private static final class EditsOf implements WorkbookListener {
@@ -456,6 +461,27 @@ public final class PartEditors {
         }
     }
 
+    private static final class TabsFollow implements SheetLayoutListener {
+        private final SheetEditor editor;
+
+        TabsFollow(SheetEditor editor) {
+            this.editor = editor;
+        }
+
+        @Override
+        public void columnWidthChanged(Sheet sheet, int column) {
+        }
+
+        @Override
+        public void mergesChanged(Sheet sheet) {
+        }
+
+        @Override
+        public void sheetsChanged(Workbook workbook) {
+            editor.sheetsChanged();
+        }
+    }
+
     static final class SheetEditor implements PartEditor {
         private static final int MINIMUM_ROWS = 100;
         private static final int MINIMUM_COLUMNS = 26;
@@ -464,6 +490,7 @@ public final class PartEditors {
         private final ChartGrid grid;
         // the workbook's sheets, one tab each, shown under the grid when there is more than one
         private final Container tabs = new Container(new com.codename1.ui.layouts.FlowLayout());
+        private int lastIndex;
 
         SheetEditor(Workbook workbook) {
             this.workbook = workbook;
@@ -485,6 +512,25 @@ public final class PartEditors {
             tabs.setUIID("Segmented");
             tabs.setScrollableX(true);
             buildTabs();
+            workbook.addLayoutListener(new TabsFollow(this));
+        }
+
+        // the sheets were added, removed, renamed or moved: the tabs say so, and a grid whose
+        // sheet is gone shows its neighbour
+        void sheetsChanged() {
+            boolean shown = false;
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                if (workbook.getSheet(i) == grid.getSheet()) { //NOPMD CompareObjectsWithEquals - identity
+                    shown = true;
+                    break;
+                }
+            }
+            if (shown) {
+                buildTabs();
+                root.revalidate();
+            } else if (workbook.getSheetCount() > 0) {
+                showSheet(Math.min(lastIndex, workbook.getSheetCount() - 1));
+            }
         }
 
         /// Shows a sheet of the workbook, as its tab does.
@@ -516,6 +562,7 @@ public final class PartEditors {
         private void buildTabs() {
             tabs.removeAll();
             int shown = getSheetIndex();
+            lastIndex = shown;
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 final int index = i;
                 com.codename1.ui.Button b = new com.codename1.ui.Button(workbook.getSheet(i).getName(),

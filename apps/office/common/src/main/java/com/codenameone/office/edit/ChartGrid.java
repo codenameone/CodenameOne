@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.charts.ChartComponent;
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.SheetLayoutListener;
@@ -96,6 +97,11 @@ public class ChartGrid extends DataGrid {
                 if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
                     showMerges();
                 }
+            }
+
+            @Override
+            public void sheetsChanged(Workbook workbook) {
+                // the editor that shows this grid keeps its sheet tabs
             }
         };
         sheet.getWorkbook().addChartListener(charts);
