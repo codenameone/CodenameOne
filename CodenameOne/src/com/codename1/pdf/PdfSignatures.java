@@ -125,7 +125,7 @@ final class PdfSignatures {
     }
 
     /// Patches the byte range and the CMS signature into a saved file.
-    static void complete(byte[] file, PdfSignature sig) {
+    static void complete(byte[] file, PdfSignature sig) throws IOException {
         byte[] marker = PdfFormat.ascii(RANGE_PLACEHOLDER);
         int rangeAt = indexOf(file, marker, 0);
         byte[] contentsKey = PdfFormat.ascii("/Contents <");

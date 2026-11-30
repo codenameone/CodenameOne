@@ -55,7 +55,7 @@ import java.io.IOException;
 ///
 /// The roles are LEARNER, CREATOR and ADMIN ([Roles]). `/api/dispatch`
 /// is the creators' console and `/api/admin` the admins'; the rest is for
-/// anyone signed in and acts on the caller's own account and assigned jobs.
+/// anyone signed in and acts on the caller's own account and progress.
 @Configuration
 public class SecurityConfig {
     public static final String CLIENT_ID = "lingo-app";
@@ -123,28 +123,26 @@ public class SecurityConfig {
             .rateLimit("/api/account/password",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(10, 3600))
-            // Every search and every dropped pin is a request this server
-            // makes of somebody else's geocoder, in the service's name. A
-            // person typing an address makes a few a second at most; a client
-            // in a loop would get the whole service refused by the provider.
-            .rateLimit("/api/geo/**",
+            // Each turn with the cloud tutor is a request paid for per token,
+            // and a recording is megabytes stored. An hour's allowance of
+            // each is more than a lesson or a studio session needs.
+            .rateLimit("/api/tutor/reply",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
-                    new InMemoryRateLimiter(120, 60))
-            // Every photo is stored and, with a model configured, sent for a
-            // diagnosis that is paid for per request; so is every question to
-            // the assistant. An hour's allowance is generous for a field day.
-            .rateLimit("/api/jobs/*/photos",
+                    new InMemoryRateLimiter(240, 3600))
+            .rateLimit("/api/studio/uploads",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
-                    new InMemoryRateLimiter(120, 3600))
-            .rateLimit("/api/assistant",
-                    RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
-                    new InMemoryRateLimiter(120, 3600))
+                    new InMemoryRateLimiter(30, 3600))
+            // Anyone may check a certificate, and a QR code invites it; a
+            // script walking ids would be refused.
+            .rateLimit("/api/verify/*", RateLimitKeys.clientAddress(),
+                    new InMemoryRateLimiter(60, 60))
             // tag::lingo-api-rules[]
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(AntPathRequestMatcher.antMatcher("POST",
                             "/api/account/register")).permitAll()
-                    .requestMatchers("/api/dispatch/**").hasRole(Roles.CREATOR)
-                    .requestMatchers("/api/admin/**").hasRole(Roles.ADMIN)
+                    .requestMatchers(AntPathRequestMatcher.antMatcher("GET",
+                            "/api/verify/*")).permitAll()
+                    .requestMatchers("/api/studio/**").hasRole(Roles.CREATOR)
                     .anyRequest().authenticated())
             // end::lingo-api-rules[]
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(

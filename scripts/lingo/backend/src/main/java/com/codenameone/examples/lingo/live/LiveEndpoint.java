@@ -23,6 +23,14 @@ import com.codename1.backend.WebSocketSession;
 import com.codename1.backend.annotations.WebSocketMapping;
 import com.codenameone.examples.lingo.account.Accounts;
 import com.codenameone.examples.lingo.api.UserDto;
+import com.codenameone.examples.lingo.community.Community;
+import com.codenameone.examples.lingo.domain.LiveSession;
+import com.codename1.backend.Json;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /// The live channel: one WebSocket per signed-in app, down which the server
 /// says what changed ([LiveHub]).
@@ -36,11 +44,14 @@ public class LiveEndpoint implements WebSocket {
     private final LiveTickets tickets;
     private final Accounts accounts;
     private final LiveHub hub;
+    private final Community community;
 
-    public LiveEndpoint(LiveTickets tickets, Accounts accounts, LiveHub hub) {
+    public LiveEndpoint(LiveTickets tickets, Accounts accounts, LiveHub hub,
+            Community community) {
         this.tickets = tickets;
         this.accounts = accounts;
         this.hub = hub;
+        this.community = community;
     }
 
     @Override
@@ -73,12 +84,77 @@ public class LiveEndpoint implements WebSocket {
 
     @Override
     public void onText(WebSocketSession session, String message) throws Exception {
-        // The app says one thing, to learn the connection is still alive on a
-        // network that drops idle ones without telling either end.
-        if (session.getAttachment() != null && message != null
-                && message.indexOf("\"ping\"") >= 0) {
-            session.sendText("{\"type\":\"pong\"}");
+        Object who = session.getAttachment();
+        if (!(who instanceof String) || message == null) {
+            return;
         }
+        // The app says one thing to learn the connection is still alive on a
+        // network that drops idle ones without telling either end, and the
+        // other is WebRTC signaling for a live session.
+        if (message.indexOf("\"ping\"") >= 0 && message.length() < 32) {
+            session.sendText("{\"type\":\"pong\"}");
+            return;
+        }
+        if (message.length() <= MAX_SIGNAL) {
+            signal((String) who, message);
+        }
+    }
+
+    /// The largest signaling frame relayed: an SDP offer with every codec is
+    /// a few kilobytes.
+    static final int MAX_SIGNAL = 32 * 1024;
+
+    /// Relays an offer, answer, ICE candidate, hello or goodbye between two
+    /// people in the same live session -- host and learner -- and only while
+    /// it is live. The server reads none of it: the media flows between the
+    /// phones, and this is how they find each other.
+    void signal(String from, String message) throws IOException {
+        Map frame;
+        try {
+            frame = Json.parseObject(message);
+        } catch (IOException malformed) {
+            return;
+        }
+        if (frame == null || !"signal".equals(frame.get("type"))) {
+            return;
+        }
+        String room = text(frame.get("room"));
+        String to = text(frame.get("to"));
+        LiveSession live;
+        try {
+            live = community.session(room);
+        } catch (RuntimeException gone) {
+            return;
+        }
+        List<String> members = community.members(room);
+        if (!"live".equals(live.getState()) || !members.contains(from)
+                || (to.length() > 0 && !members.contains(to))) {
+            return;
+        }
+        UserDto sender = accounts.describe(from);
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("type", "signal");
+        out.put("room", room);
+        out.put("from", from);
+        out.put("fromName", sender == null ? "" : sender.displayName());
+        out.put("host", Boolean.valueOf(live.getHost().equals(from)));
+        out.put("kind", text(frame.get("kind")));
+        out.put("data", text(frame.get("data")));
+        List<String> recipients = new ArrayList<String>();
+        if (to.length() > 0) {
+            recipients.add(to);
+        } else {
+            for (String member : members) {
+                if (!member.equals(from)) {
+                    recipients.add(member);
+                }
+            }
+        }
+        hub.sendTo(recipients, Json.write(out));
+    }
+
+    private static String text(Object value) {
+        return value instanceof String ? (String) value : "";
     }
 
     @Override

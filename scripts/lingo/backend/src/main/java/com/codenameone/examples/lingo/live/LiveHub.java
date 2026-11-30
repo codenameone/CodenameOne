@@ -31,21 +31,19 @@ import java.util.Map;
 
 /// The open live connections, and what is pushed down them.
 ///
-/// Three frames, each a small JSON object:
+/// Two frames, each a small JSON object:
 ///
-/// - `{"type":"job","id":...,"status":...}` -- a job changed. Sent to its
-///   learner and the creators, who then read the job from the API. The
-///   frame carries no more than that on purpose: the API is the one account of
-///   a job, and a client that missed a frame is put right by its next read.
-/// - `{"type":"schedule","run":...,"summary":...}` -- a new plan was published.
-///   Sent to everyone connected.
-/// - `{"type":"tech","id":...,"lat":...,"lng":...}` -- a learner moved.
-///   Sent to the creators.
+/// - `{"type":"session","id":...,"state":...}` -- a live tutorial opened
+///   (`live`) or closed (`ended`). Sent to its host and everybody holding a
+///   seat, who then read it from the API.
+/// - `{"type":"signal","room":...,"from":...,"kind":...,"data":...}` -- WebRTC
+///   signaling between two people in a live session, relayed by
+///   [LiveEndpoint]: an offer, an answer, an ICE candidate, a hello or a
+///   goodbye.
 ///
-/// "Dispatchers" below are the connections opened by an account holding the
-/// CREATOR role. The connections are those of this process; running more
-/// than one instance needs a channel between them (a database LISTEN/NOTIFY, a
-/// message broker) feeding the same three methods.
+/// The connections are those of this process; running more than one
+/// instance needs a channel between them (a database LISTEN/NOTIFY, a
+/// message broker) feeding [#sendTo].
 @Component
 public class LiveHub {
     private final Map<String, List<WebSocketSession>> byUser =
@@ -98,52 +96,24 @@ public class LiveHub {
         }
     }
 
-    /// A job changed: its status, its checklist, its evidence. Sent to its
-    /// learner and to every creator, who then read the job from the API.
-    public void jobChanged(String jobId, String status, String learner) {
+    /// Tells everybody in a live session that it opened or closed.
+    public void sessionChanged(String sessionId, String state, List<String> members) {
         Map<String, Object> frame = new LinkedHashMap<String, Object>();
-        frame.put("type", "job");
-        frame.put("id", jobId);
-        frame.put("status", status);
-        List<WebSocketSession> to = new ArrayList<WebSocketSession>();
-        synchronized (this) {
-            collect(to, learner);
-            addAll(to, admins);
-        }
-        send(to, Json.write(frame));
+        frame.put("type", "session");
+        frame.put("id", sessionId);
+        frame.put("state", state);
+        sendTo(members, Json.write(frame));
     }
 
-    /// The scheduler published a new plan. Everybody connected re-reads what
-    /// they show: a learner's route may have changed under them.
-    public void scheduleChanged(String runId, String summary) {
-        Map<String, Object> frame = new LinkedHashMap<String, Object>();
-        frame.put("type", "schedule");
-        frame.put("run", runId);
-        frame.put("summary", summary);
+    /// Sends `text` to every connection of each of `usernames`.
+    public void sendTo(List<String> usernames, String text) {
         List<WebSocketSession> to = new ArrayList<WebSocketSession>();
         synchronized (this) {
-            for (List<WebSocketSession> open : byUser.values()) {
-                addAll(to, open);
+            for (int iter = 0; iter < usernames.size(); iter++) {
+                collect(to, usernames.get(iter));
             }
         }
-        send(to, Json.write(frame));
-    }
-
-    /// A learner reported a position. Sent to the creators' map.
-    public void technicianMoved(String targetLanguage, double lat, double lng) {
-        List<WebSocketSession> to;
-        synchronized (this) {
-            if (admins.isEmpty()) {
-                return;
-            }
-            to = new ArrayList<WebSocketSession>(admins);
-        }
-        Map<String, Object> frame = new LinkedHashMap<String, Object>();
-        frame.put("type", "tech");
-        frame.put("id", targetLanguage);
-        frame.put("lat", Double.valueOf(lat));
-        frame.put("lng", Double.valueOf(lng));
-        send(to, Json.write(frame));
+        send(to, text);
     }
 
     private static void addAll(List<WebSocketSession> to, List<WebSocketSession> from) {

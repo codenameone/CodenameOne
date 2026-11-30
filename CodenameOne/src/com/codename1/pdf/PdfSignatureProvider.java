@@ -22,6 +22,8 @@
  */
 package com.codename1.pdf;
 
+import java.io.IOException;
+
 /// Supplies the key material of a PDF signature without exposing the key.
 ///
 /// [PdfDocument] computes what has to be signed and calls [#sign(byte[])]
@@ -44,5 +46,9 @@ public interface PdfSignatureProvider {
     /// Signs `data` with SHA-256 and the private key. ECDSA signatures are
     /// returned DER encoded (`ECDSA-Sig-Value`), as every Codename One port and
     /// the backend's `Crypto.sign` produce them.
-    byte[] sign(byte[] data);
+    ///
+    /// @throws IOException when the key cannot sign: a hardware key that is
+    /// locked, a remote signing service that cannot be reached. The save
+    /// that asked fails with it.
+    byte[] sign(byte[] data) throws IOException;
 }

@@ -22,12 +22,15 @@ import com.codename1.backend.Config;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.PostConstruct;
 import com.codename1.backend.annotations.Value;
+import com.codenameone.examples.lingo.learn.Catalogue;
 
 import java.io.IOException;
 
 /// The accounts a server starts with.
 ///
-/// On a development profile: a course creator, two learners and an admin.
+/// On a development profile: a course creator, two learners who can sign
+/// in, an admin, and a handful of classmates for the leaderboard; the
+/// community courses and live tutorials ([Catalogue]); and some progress.
 ///
 /// Anywhere else, at most one: the admin named by `lingo.admin.email` and
 /// `lingo.admin.password` (or the same two names in the environment, in
@@ -43,16 +46,20 @@ public class DemoAccounts {
     /// The password of every demo account. Not a secret: these accounts exist
     /// only where the profile says the server is not a real one.
     public static final String PASSWORD = "lingo-demo";
+    /// Learners nobody signs in as, there so the weekly board has a field.
+    static final String[] CLASSMATES = {"Priya Nair", "Tom\u00e1s Ruiz", "Mei Chen", "Jonas Berg"};
 
     private final Accounts accounts;
+    private final Catalogue catalogue;
     private final Config config;
     private final String adminEmail;
     private final String adminPassword;
 
-    public DemoAccounts(Accounts accounts, Config config,
+    public DemoAccounts(Accounts accounts, Catalogue catalogue, Config config,
             @Value("${lingo.admin.email:}") String adminEmail,
             @Value("${lingo.admin.password:}") String adminPassword) {
         this.accounts = accounts;
+        this.catalogue = catalogue;
         this.config = config;
         this.adminEmail = adminEmail;
         this.adminPassword = adminPassword;
@@ -64,6 +71,7 @@ public class DemoAccounts {
     @PostConstruct
     public void seed() throws IOException {
         if (!config.isDevelopmentProfile()) {
+            catalogue.seed(null);
             if (adminEmail.length() > 0 && adminPassword.length() >= 8
                     && !accounts.exists(Accounts.email(adminEmail))) {
                 accounts.create(Accounts.email(adminEmail), adminPassword, "Administrator", "",
@@ -87,6 +95,20 @@ public class DemoAccounts {
         if (!accounts.exists(SECOND_LEARNER)) {
             accounts.create(SECOND_LEARNER, PASSWORD, "Sam Whitaker", "+15550202", true, false,
                     false, now);
+        }
+        for (int iter = 0; iter < CLASSMATES.length; iter++) {
+            String email = "classmate" + (iter + 1) + "@lingo.example";
+            if (!accounts.exists(email)) {
+                accounts.create(email, PASSWORD, CLASSMATES[iter], "", true, false, false, now);
+            }
+        }
+        catalogue.seed(CREATOR);
+        catalogue.seedLive(CREATOR);
+        catalogue.seedProgress(LEARNER, 2, 180, 4);
+        catalogue.seedProgress(SECOND_LEARNER, 3, 260, 6);
+        for (int iter = 0; iter < CLASSMATES.length; iter++) {
+            catalogue.seedProgress("classmate" + (iter + 1) + "@lingo.example", 1 + iter % 3,
+                    90 + iter * 55, 1 + iter);
         }
     }
 }
