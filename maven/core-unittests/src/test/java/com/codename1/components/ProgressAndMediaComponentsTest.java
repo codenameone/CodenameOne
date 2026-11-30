@@ -134,7 +134,8 @@ class ProgressAndMediaComponentsTest extends UITestBase {
         f.show();
         t.setRTL(true);
         f.revalidate();
-        // the first step is on the right in RTL; paint() draws its link leftwards
+        // GridLayout puts the first step on the right in RTL, which is why
+        // Marker.paint swaps its segments; this checks the layout half only.
         assertTrue(t.getComponentAt(0).getX() > t.getComponentAt(1).getX());
     }
 
@@ -154,5 +155,6 @@ class ProgressAndMediaComponentsTest extends UITestBase {
         assertTrue(detail.getY() + detail.getHeight() <= content.getHeight(), "detail clipped");
         assertTrue(column.getY() + column.getHeight() <= t.getHeight() - t.getStyle().getPaddingBottom() + 1, "column taller than timeline");
         assertTrue(detail.getHeight() >= detail.getPreferredH(), "detail shorter than its wrapped text");
+        assertTrue(detail.getHeight() > 2 * new com.codename1.ui.Label("x").getPreferredH(), "detail did not wrap");
     }
 }
