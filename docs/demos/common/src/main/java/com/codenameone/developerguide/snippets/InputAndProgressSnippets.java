@@ -172,6 +172,15 @@ public class InputAndProgressSnippets {
         tracking.setState(2, ActivityTimeline.DONE);
         tracking.setState(3, ActivityTimeline.CURRENT);
         // end::activity-timeline[]
+
+        // tag::activity-timeline-horizontal[]
+        ActivityTimeline checkout = new ActivityTimeline(true)
+                .addStep("Cart", null, null, ActivityTimeline.DONE)
+                .addStep("Shipping", null, null, ActivityTimeline.CURRENT)
+                .addStep("Payment", null, null, ActivityTimeline.PENDING)
+                .addStep("Review", null, null, ActivityTimeline.PENDING);
+        form.add(checkout);
+        // end::activity-timeline-horizontal[]
     }
 
     public void emojiPicker() {
