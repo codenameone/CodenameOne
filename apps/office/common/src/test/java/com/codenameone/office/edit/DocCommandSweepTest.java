@@ -69,6 +69,12 @@ public class DocCommandSweepTest {
 
     /// What a command needs done first: something to redo, something on the clipboard, a copied format.
     private static void prepare(DocCommandsTest.Doc d, String id) {
+        if ("layout.linkToPrevious".equals(id)) {
+            // linking needs a section that has a previous one
+            DocumentModel m = d.view.getModel();
+            m.insertBlock(0, new com.codename1.wordprocessing.SectionBreak(m.newId('s'),
+                    com.codename1.wordprocessing.PageSpec.A4, true));
+        }
         if ("edit.repeat".equals(id)) {
             d.set.run("format.bold", null);
         }

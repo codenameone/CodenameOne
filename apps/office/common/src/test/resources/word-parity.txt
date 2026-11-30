@@ -158,8 +158,8 @@ insert.removeFooter	yes
 layout.pageNumberFormat	yes
 insert.closeHeader	todo
 layout.differentFirstPage	yes
-layout.differentOddEven	todo
-layout.linkToPrevious	todo
+layout.differentOddEven	yes
+layout.linkToPrevious	yes
 insert.textBox	yes
 insert.quickParts	todo
 insert.autoText	todo
@@ -192,7 +192,7 @@ design.themeFonts	todo
 design.paragraphSpacing	todo
 design.effects	todo
 design.setDefault	todo
-design.watermark	todo
+design.watermark	yes
 design.pageColor	yes
 design.pageBorders	yes
 layout.margins	yes
