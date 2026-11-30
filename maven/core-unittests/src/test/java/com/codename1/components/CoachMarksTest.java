@@ -134,6 +134,27 @@ class CoachMarksTest extends UITestBase {
     }
 
     @FormTest
+    void anAreaStepLightsOnlyThatPartOfTheTarget() {
+        Form f = new Form(BoxLayout.y());
+        Button a = new Button("A wide button with a long label");
+        f.add(a);
+        f.show();
+        CoachMarks tour = new CoachMarks(f).add(a, new com.codename1.ui.geom.Rectangle(4, 2, 10, 6), "Part",
+                "Just this").add(a, new com.codename1.ui.geom.Rectangle(a.getWidth() + 50, 0, 10, 10), null,
+                "Off the target");
+        tour.show();
+        int[] whole = new int[]{a.getWidth(), a.getHeight()};
+        int[] lit = tour.litArea();
+        assertNotNull(lit);
+        int pad = com.codename1.ui.CN.convertToPixels(1.5f);
+        assertEquals(10 + pad * 2, lit[2], "the area's width, padded, not the button's " + whole[0]);
+        assertEquals(6 + pad * 2, lit[3]);
+        tour.next();
+        assertNull(tour.litArea(), "an area outside the target lights nothing");
+        tour.dismiss();
+    }
+
+    @FormTest
     void showBeforeTheFormIsShownStillPaints() {
         Form f = new Form(BoxLayout.y());
         Button a = new Button("A");

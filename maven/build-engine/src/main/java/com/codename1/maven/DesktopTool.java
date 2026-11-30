@@ -63,6 +63,12 @@ public final class DesktopTool {
             "com.codename1.certificatewizard.CertificateWizardLauncher", "Certificate Wizard", "CertificateWizard",
             "certificatewizard", ".certificateWizard", "certificate-wizard-icon.png", true, true);
 
+    /// `mvn cn1:visualize` / `./gradlew visualize`: diagrams and charts of the project's
+    /// code and of what the current branch changed, each drilling down to the lines.
+    public static final DesktopTool CODE_VISUALIZER = new DesktopTool("codenameone-code-visualizer",
+            "com.codename1.codevisualizer.CodeVisualizerLauncher", "Codename One Code Visualizer",
+            "CodenameOneCodeVisualizer", "codevisualizer", ".codenameoneCodeVisualizer", null, false, true);
+
     private final String artifactId;
     private final String mainClass;
     private final String displayName;

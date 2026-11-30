@@ -9741,7 +9741,7 @@ public class CodenameOneGUIBuilder extends Lifecycle {
             + "Binders|Binding|BlockingDisallowedException|BooleanProperty|BorderLayout|BoxLayout|"
             + "BrowserComponent|BrowserWindow|Button|ButtonGroup|ByteProperty|CN|CN1Constants|CSSColor|"
             + "Calendar|CharProperty|CheckBox|ClipboardContent|ClipboardDataProvider|CodeCompletion|"
-            + "CodeCompletionProvider|CodeDiagnostic|CodeEditor|CollectionProperty|ComboBox|Command|"
+            + "CodeCompletionProvider|CodeDiagnostic|CodeEditor|CodeLineHighlight|CollectionProperty|ComboBox|Command|"
             + "CommonProgressAnimations|Component|ComponentEdit|ComponentGroup|ComponentImage|ComponentSelector|"
             + "ConicGradient|Container|ContextMenu|CoordinateLayout|Desktop|DevicePosture|Dialog|Dimension|"
             + "Display|DoubleProperty|DynamicImage|EditField|Editable|EncodedImage|FloatProperty|FlowLayout|"

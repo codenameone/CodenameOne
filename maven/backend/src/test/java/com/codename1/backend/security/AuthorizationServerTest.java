@@ -132,6 +132,41 @@ class AuthorizationServerTest {
         }
     }
 
+    /// Issue 6353: once the session is gone, a silent refresh (prompt=none)
+    /// from a browser holding a valid remember-me cookie gets a code, as it did
+    /// under Spring Authorization Server, instead of login_required.
+    @Test
+    void rememberedBrowserAuthorizesWithoutASession() throws Exception {
+        InMemoryUserDetailsManager users = new InMemoryUserDetailsManager(
+                User.withUsername("ada").password("{noop}ada-pw").roles("USER").build());
+        final com.codename1.backend.security.rememberme.PersistentTokenBasedRememberMeServices
+                services = new com.codename1.backend.security.rememberme
+                        .PersistentTokenBasedRememberMeServices("key", users,
+                        new com.codename1.backend.security.rememberme.InMemoryTokenRepositoryImpl());
+        Properties settings = SecuredServer.settings();
+        settings.setProperty(AuthorizationServerSettings.ISSUER, "https://issuer.example.com");
+        final RegisteredClientRepository clients = clients();
+        try (SecuredServer server = SecuredServer.start(settings, "test", new Object[] {users}, APP,
+                http -> http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                        .csrf(csrf -> csrf.disable()).formLogin(Customizer.withDefaults())
+                        .rememberMe(remember -> remember.rememberMeServices(services))
+                        .authorizationServer(as -> as.registeredClientRepository(clients)
+                                .authorizationService(grants).clientSecretEncoder(OAuth2Testing.PLAIN))
+                        .build())) {
+            String url = authorizeUrl("app", APP_REDIRECT, "openid orders:read",
+                    OAuth2Parameters.random(32), "state", "nonce") + "&prompt=none";
+            server.post("/login", "username=ada&password=ada-pw&remember-me=on");
+            assertNotNull(server.cookies.get("remember-me"));
+            server.cookies.remove("CN1SESSION");
+            java.util.Map<String, String> answer = query(server.get(url).header("Location"));
+            assertNull(answer.get("error"), String.valueOf(answer));
+            assertNotNull(answer.get("code"), String.valueOf(answer));
+
+            server.cookies.clear();
+            assertEquals("login_required", query(server.get(url).header("Location")).get("error"));
+        }
+    }
+
     @Test
     void authenticationMethodsNameHowTheUserSignedIn() {
         java.util.List<GrantedAuthority> none = java.util.Collections.emptyList();

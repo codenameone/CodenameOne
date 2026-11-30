@@ -899,8 +899,6 @@ public class JavaSEPort extends CodenameOneImplementation {
      */
     private static boolean invokePointerHover;
 
-    private static String defaultCodenameOneComProtocol = "https";
-    
     static {
         String n = System.getProperty("os.name");
         if (n != null && n.startsWith("Mac")) {
@@ -945,50 +943,16 @@ public class JavaSEPort extends CodenameOneImplementation {
 
     private static File baseResourceDir;
     private static final String DEFAULT_SKIN = "/iPhoneX.skin";
-    /// Skin the watch half of a simulated pair comes up on. The other shipped watch skins
-    /// (AppleWatch41mm, WearRound, WearSquare) are selectable from the skin menu once it is running;
-    /// WearRound in particular is worth checking a layout against, because a round face is where a
-    /// design that assumes a rectangle falls apart.
-    private static final String WATCH_COMPANION_SKIN = "/AppleWatch45mm.skin";
-    /// Every watch skin shipped on the classpath, so the menu can offer the other form factors.
-    ///
-    /// The menu is built from the "skins" preference, and only the skin actually LOADED gets added
-    /// to it -- so launching the companion registered the 45mm face and the other three could never
-    /// be chosen, which made the round face in particular unreachable. That is the one worth
-    /// checking a layout against, since a round face is where a design that assumes a rectangle
-    /// falls apart.
-    private static final String[] BUNDLED_WATCH_SKINS = {
-        "/AppleWatch45mm.skin", "/AppleWatch41mm.skin", "/WearRound.skin", "/WearSquare.skin"
-    };
-    /// Foldable skins shipped on the classpath (tools/foldable-skins), offered
-    /// in the skin menu beside the watch skins for the same reason.
+    /// Skin the watch half of a simulated pair comes up on: a programmatic
+    /// Apple Watch face. The other faces (41mm, Wear OS round and square) are
+    /// under Skins > Watch once it is running; Wear OS Round is the one worth
+    /// checking a layout against, since a round face is where a design that
+    /// assumes a rectangle falls apart.
+    private static final String WATCH_COMPANION_SKIN = ProgrammaticSkin.PREFIX + "apple_watch_45mm";
+    /// Foldable skins shipped on the classpath (tools/foldable-skins). Skins >
+    /// Phone > iPhone Duo loads this one while it is present.
     private static final String[] BUNDLED_FOLDABLE_SKINS = {"/iPhoneDuo.skin"};
 
-    /// Adds the bundled watch skins that are actually on the classpath to the skin menu's list.
-    ///
-    /// Merged rather than assigned: the preference holds whatever the user has added, and a skin
-    /// already listed is left where it is.
-    private static void registerBundledWatchSkins(Preferences pref) {
-        String skinNames = pref.get("skins", DEFAULT_SKINS);
-        if (skinNames == null) {
-            skinNames = DEFAULT_SKINS;
-        }
-        String merged = skinNames;
-        for (String skin : BUNDLED_WATCH_SKINS) {
-            if (JavaSEPort.class.getResource(skin) == null) {
-                continue;
-            }
-            merged = SkinPath.append(merged, skin);
-        }
-        for (String skin : BUNDLED_FOLDABLE_SKINS) {
-            if (JavaSEPort.class.getResource(skin) != null) {
-                merged = SkinPath.append(merged, skin);
-            }
-        }
-        if (!merged.equals(skinNames)) {
-            pref.put("skins", merged);
-        }
-    }
     private static final String DEFAULT_SKINS = DEFAULT_SKIN+";";
     private static String appHomeDir = ".cn1";
     /// The app home both halves of a simulated pair resolve to, without the watch suffix below. The
@@ -4754,6 +4718,9 @@ public class JavaSEPort extends CodenameOneImplementation {
         private java.awt.Dimension forcedSize;
         private boolean releaseLock;
         private double magnificationAccumulator;
+        // The last hover position in surface pixels, -1 before the pointer entered.
+        private int hoverX = -1;
+        private int hoverY = -1;
         private Set<JComponent> nativeMagnificationTargets = Collections.newSetFromMap(new IdentityHashMap<JComponent, Boolean>());
         private java.util.List<Object> nativeMagnificationListeners = new ArrayList<Object>();
         private AWTEventListener magnificationWheelFallbackListener;
@@ -4966,8 +4933,11 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     Object value = getMagnification.invoke(args[0]);
                                     if (value instanceof Number) {
                                         debugGesture("native magnification " + value);
-                                        handleMagnification(scaleCoordinateX(getWidth() / 2),
-                                                scaleCoordinateY(getHeight() / 2),
+                                        // A trackpad magnify carries no position. It used to be
+                                        // reported at the window centre, which sent every pinch to
+                                        // the component in the middle; the pointer is where it is.
+                                        handleMagnification(hoverX >= 0 ? hoverX : scaleCoordinateX(getWidth() / 2),
+                                                hoverY >= 0 ? hoverY : scaleCoordinateY(getHeight() / 2),
                                                 ((Number)value).doubleValue());
                                     }
                                 }
@@ -5428,6 +5398,59 @@ public class JavaSEPort extends CodenameOneImplementation {
         protected void paintChildren(java.awt.Graphics g) {
         }
 
+        /// Paints the Swing children into the screen raster, which is in Codename One
+        /// pixels. The native editor's bounds are in AWT points -- they have to be,
+        /// because they are also where AWT delivers its mouse events -- so it is
+        /// painted scaled by this canvas's backing scale, and clipped out of the
+        /// regular pass. Its bounds used to be left in Codename One pixels instead,
+        /// which drew it in the right place but made it twice its size to the mouse:
+        /// a text area in a dialog covered the dialog's buttons.
+        private void paintChildrenScaledEditor(Graphics2D bg) {
+            double scale = canvasScale();
+            JComponent editor = textCmp;
+            java.awt.Component legacy = legacyEditor;
+            boolean ownEditor = editor != null && editor.getParent() == this && editor.isVisible();
+            boolean ownLegacy = legacy != null && legacy.getParent() == this && legacy.isVisible();
+            if (scale == 1 || (!ownEditor && !ownLegacy)) {
+                super.paintChildren(bg);
+                return;
+            }
+            // Leave the editors out of the regular pass: their bounds are points, and
+            // painted there they would land at 1/scale of their place.
+            java.awt.Shape oldClip = bg.getClip();
+            java.awt.geom.Area rest = new java.awt.geom.Area(oldClip != null ? oldClip
+                    : new Rectangle(0, 0, buffer.getWidth(), buffer.getHeight()));
+            if (ownEditor) {
+                rest.subtract(new java.awt.geom.Area(editor.getBounds()));
+            }
+            if (ownLegacy) {
+                rest.subtract(new java.awt.geom.Area(legacy.getBounds()));
+            }
+            bg.setClip(rest);
+            super.paintChildren(bg);
+            bg.setClip(oldClip);
+            if (ownEditor) {
+                paintScaled(bg, editor, scale);
+            }
+            if (ownLegacy) {
+                paintScaled(bg, legacy, scale);
+            }
+        }
+
+        /// Paints `c`, whose bounds are AWT points, at `scale` into the pixel raster.
+        private void paintScaled(Graphics2D bg, java.awt.Component c, double scale) {
+            Rectangle eb = c.getBounds();
+            Graphics2D eg = (Graphics2D) bg.create();
+            try {
+                eg.scale(scale, scale);
+                eg.translate(eb.x, eb.y);
+                eg.clipRect(0, 0, eb.width, eb.height);
+                c.paint(eg);
+            } finally {
+                eg.dispose();
+            }
+        }
+
         /// Paints the Swing children into the screen raster. In the simulated
         /// keyboard's Android pan mode the native editor's bounds are raised by the
         /// pan offset, so that it sits, and takes clicks, where the panned field is
@@ -5592,13 +5615,16 @@ public class JavaSEPort extends CodenameOneImplementation {
             } else {
                 if(getComponentCount() > 0) {
                     Graphics2D bg = buffer.createGraphics();
+                    // zoomLevel only differs from 1 with a skin (set from the skin's size and
+                    // restored after a screenshot), so without a skin the native editor is
+                    // always painted by paintChildrenScaledEditor below.
                     if(zoomLevel != 1) {
                         AffineTransform af = bg.getTransform();
                         bg.setTransform(AffineTransform.getScaleInstance(1, 1));
                         super.paintChildren(bg);
                         bg.setTransform(af);
                     } else {
-                        super.paintChildren(bg);
+                        paintChildrenScaledEditor(bg);
                     }
                     bg.dispose();
                     painted = true;
@@ -6470,6 +6496,8 @@ public class JavaSEPort extends CodenameOneImplementation {
                 int x = scaleCoordinateX(e.getX());
                 int y = scaleCoordinateY(e.getY());
                 if (x >= 0 && x < surfaceWidth() && y >= 0 && y < surfaceHeight()) {
+                    hoverX = x;
+                    hoverY = y;
                     JavaSEPort.this.windowPointerHover(windowId, x, y);
                 }
 
@@ -8401,17 +8429,6 @@ public class JavaSEPort extends CodenameOneImplementation {
                     "Watch App", javax.swing.JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        if (JavaSEPort.class.getResource(WATCH_COMPANION_SKIN) == null) {
-            // Without the skin the companion comes up on a phone skin, CN.isWatch() stays false and
-            // the whole point of the window is lost -- say so rather than launching something
-            // misleading.
-            javax.swing.JOptionPane.showMessageDialog(window,
-                    "The watch skin " + WATCH_COMPANION_SKIN + " is not on the classpath.\n\n"
-                    + "It ships with the Codename One JavaSE port; a stale or partial build of that\n"
-                    + "port is the usual cause. Rebuild it and try again.",
-                    "Watch App", javax.swing.JOptionPane.ERROR_MESSAGE);
-            return;
-        }
         try {
             List<String> cmd = new ArrayList<String>();
             cmd.add(new File(new File(System.getProperty("java.home"), "bin"), "java").getAbsolutePath());
@@ -10282,6 +10299,92 @@ public class JavaSEPort extends CodenameOneImplementation {
             skinMenu.removeAll();
         }
 
+        // One ButtonGroup spans every submenu so exactly one skin shows as
+        // selected wherever the user looks.
+        final ButtonGroup skinGroup = new ButtonGroup();
+        final Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
+        final String currentSkin = pref.get("skin", System.getProperty("dskin"));
+        final boolean desktopSkinPref = pref.getBoolean("desktopSkin", false);
+
+        // Phone, Tablet, Watch: drawn on the fly from the curated device table
+        // (ProgrammaticSkin), so nothing has to be downloaded. Foldables go
+        // under Phone, after the slab phones.
+        JMenu phones = new JMenu("Phone");
+        JMenu tablets = new JMenu("Tablet");
+        JMenu watches = new JMenu("Watch");
+        // The framework default stays reachable: a fresh profile starts on it
+        // and it is where a stale preference falls back to.
+        JRadioButtonMenuItem defaultItem = buildSkinRadioItem(frm, DEFAULT_SKIN, currentSkin, desktopSkinPref);
+        defaultItem.setText("iPhone X (default)");
+        skinGroup.add(defaultItem);
+        phones.add(defaultItem);
+        boolean foldSeparator = false;
+        for (ProgrammaticSkin device : ProgrammaticSkin.all()) {
+            JRadioButtonMenuItem item = buildProgrammaticSkinItem(frm, device, currentSkin, desktopSkinPref);
+            skinGroup.add(item);
+            if (device.isWatch()) {
+                watches.add(item);
+            } else if (device.isTablet()) {
+                tablets.add(item);
+            } else {
+                if (device.isFoldable() && !foldSeparator) {
+                    phones.addSeparator();
+                    foldSeparator = true;
+                }
+                phones.add(item);
+            }
+        }
+        skinMenu.add(phones);
+        skinMenu.add(tablets);
+
+        // Watch: Apple Watch and Wear OS faces, round and square, drawn the
+        // same way.
+        skinMenu.add(watches);
+
+        // Desktop: the desktop pseudo-skin with the chosen platform's native
+        // theme, offered whatever OS the simulator itself runs on.
+        JMenu desktop = new JMenu("Desktop");
+        String activeDesktop = desktopSkinPref ? desktopSkinPlatform(pref) : null;
+        String[][] desktops = {{"mac", "Mac"}, {"win", "Windows"}, {"linux", "Linux"}};
+        for (final String[] d : desktops) {
+            JRadioButtonMenuItem item = new JRadioButtonMenuItem(d[1], d[0].equals(activeDesktop));
+            item.addActionListener(new ActionListener() {
+                public void actionPerformed(ActionEvent ae) {
+                    Preferences.userNodeForPackage(JavaSEPort.class).put(PREF_DESKTOP_SKIN_PLATFORM, d[0]);
+                    switchDesktopSkin(frm, false);
+                }
+            });
+            skinGroup.add(item);
+            desktop.add(item);
+        }
+        skinMenu.add(desktop);
+
+        // The user's own skins: anything picked with "Add Skin", and skins an
+        // older simulator downloaded into ~/.codenameone, which stay usable.
+        // There is deliberately no "Reset Skins" item any more (a product
+        // decision, with the OTA gallery it belonged to): an unreadable entry
+        // drops out of this list by itself (classifySkin), a stale selection
+        // falls back to the default, and -DresetSkins=true still clears it all.
+        String skinNames = pref.get("skins", DEFAULT_SKINS);
+        if (skinNames == null) {
+            skinNames = DEFAULT_SKINS;
+        }
+        List<JRadioButtonMenuItem> userItems = new ArrayList<JRadioButtonMenuItem>();
+        for (String entry : SkinPath.split(skinNames)) {
+            String kind = classifySkin(entry);
+            if ("user".equals(kind) || "ota".equals(kind)) {
+                userItems.add(buildSkinRadioItem(frm, entry, currentSkin, desktopSkinPref));
+            }
+        }
+        skinMenu.addSeparator();
+        for (JRadioButtonMenuItem item : userItems) {
+            skinGroup.add(item);
+            skinMenu.add(item);
+        }
+        if (!userItems.isEmpty()) {
+            skinMenu.addSeparator();
+        }
+
         // Top-level: file picker for a user-supplied .skin
         JMenuItem addSkin = new JMenuItem("Add Skin");
         addSkin.addActionListener(new ActionListener() {
@@ -10331,10 +10434,6 @@ public class JavaSEPort extends CodenameOneImplementation {
         });
         skinMenu.add(addSkin);
 
-        // Top-level: hand off to the hosted Skin Designer for building
-        // a new skin from scratch. The legacy OTA gallery moved into
-        // the submenu below; this is the supported way to author new
-        // skins.
         JMenuItem designerItem = new JMenuItem("Skin Designer");
         designerItem.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent ae) {
@@ -10347,88 +10446,31 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         });
         skinMenu.add(designerItem);
-
-        skinMenu.addSeparator();
-
-        // One ButtonGroup spans the top-level radios and the Legacy
-        // Skins submenu so the visually-selected skin is unique across
-        // both. Without this, opening the submenu shows two separate
-        // selected radios.
-        final ButtonGroup skinGroup = new ButtonGroup();
-        final Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
-        final String currentSkin = pref.get("skin", System.getProperty("dskin"));
-        final boolean desktopSkinPref = pref.getBoolean("desktopSkin", false);
-        final boolean uwpDesktopSkinPref = pref.getBoolean("uwpDesktopSkin", false);
-
-        // Partition the configured skins. The framework default and
-        // anything the user added via "Add Skin" stay at the top level;
-        // OTA downloads from the legacy codenameone.com gallery move
-        // into the submenu so the top level isn't cluttered with old
-        // device skins most users never installed.
-        // Seeded here rather than at launch: the menu is what needs them, and a developer who
-        // never launches the companion can still open a watch skin to check a layout.
-        registerBundledWatchSkins(pref);
-        String skinNames = pref.get("skins", DEFAULT_SKINS);
-        if (SkinPath.split(skinNames).isEmpty()) {
-            // Empty or unparseable: fall back rather than render a menu with no
-            // skins in it. This used to compare the stored length against the
-            // default's, which also threw away a preference holding exactly one
-            // short entry.
-            skinNames = DEFAULT_SKINS;
-        }
-        final List<String> topLevelSkins = new ArrayList<String>();
-        final List<String> otaSkins = new ArrayList<String>();
-        for (String entry : SkinPath.split(skinNames)) {
-            String kind = classifySkin(entry);
-            if ("ota".equals(kind)) {
-                otaSkins.add(entry);
-            } else if (kind != null) {
-                topLevelSkins.add(entry);
-            }
-        }
-
-        for (String entry : topLevelSkins) {
-            JRadioButtonMenuItem item = buildSkinRadioItem(frm, entry, currentSkin, desktopSkinPref);
-            skinGroup.add(item);
-            skinMenu.add(item);
-        }
-
-        skinMenu.addSeparator();
-
-        // Desktop pseudo-skins flip the "desktopSkin" preference; they
-        // don't pick a .skin file. Modeling them as radios in the same
-        // group makes the active chrome mode visible at a glance.
-        JRadioButtonMenuItem dSkin = new JRadioButtonMenuItem("Desktop.skin",
-                desktopSkinPref && !uwpDesktopSkinPref);
-        dSkin.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent ae) {
-                switchDesktopSkin(frm, false);
-            }
-        });
-        JRadioButtonMenuItem uwpSkin = new JRadioButtonMenuItem("UWP Desktop.skin",
-                desktopSkinPref && uwpDesktopSkinPref);
-        uwpSkin.setToolTipText("Windows 10 Desktop Skin");
-        uwpSkin.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent ae) {
-                switchDesktopSkin(frm, true);
-            }
-        });
-        skinGroup.add(dSkin);
-        skinGroup.add(uwpSkin);
-        skinMenu.add(dSkin);
-        skinMenu.add(uwpSkin);
-
-        skinMenu.addSeparator();
-
-        // Legacy Skins submenu: OTA-downloaded skins from the
-        // codenameone.com gallery, plus the gallery downloader itself
-        // ("More...") and the "Reset Skins" action that clears
-        // ~/.codenameone/ back to a clean state.
-        final JMenu legacyMenu = new JMenu("Legacy Skins");
-        legacyMenu.setDoubleBuffered(true);
-        skinMenu.add(legacyMenu);
-        populateLegacySkinsMenu(frm, skinMenu, legacyMenu, skinGroup, otaSkins, currentSkin, desktopSkinPref);
         return skinMenu;
+    }
+
+    private static final String PREF_DESKTOP_SKIN_PLATFORM = "desktopSkinPlatform";
+
+    /// The platform whose native theme the desktop pseudo-skin shows: the one
+    /// picked under Skins > Desktop, or the host's when none was.
+    static String desktopSkinPlatform(Preferences pref) {
+        String p = pref.get(PREF_DESKTOP_SKIN_PLATFORM, null);
+        if ("mac".equals(p) || "win".equals(p) || "linux".equals(p)) {
+            return p;
+        }
+        return IS_MAC ? "mac" : (IS_LINUX ? "linux" : "win");
+    }
+
+    private JRadioButtonMenuItem buildProgrammaticSkinItem(final JFrame frm, final ProgrammaticSkin device,
+            final String currentSkin, final boolean desktopSkinActive) {
+        JRadioButtonMenuItem item = new JRadioButtonMenuItem(device.label,
+                !desktopSkinActive && device.prefValue().equals(currentSkin));
+        item.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent ae) {
+                selectSkin(frm, device.prefValue());
+            }
+        });
+        return item;
     }
 
     /**
@@ -10475,28 +10517,32 @@ public class JavaSEPort extends CodenameOneImplementation {
                 !desktopSkinActive && skinPath.equals(currentSkin));
         item.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent ae) {
-                if (netMonitor != null) {
-                    netMonitor.dispose();
-                    netMonitor = null;
-                }
-                if (perfMonitor != null) {
-                    perfMonitor.dispose();
-                    perfMonitor = null;
-                }
-                Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
-                pref.putBoolean("desktopSkin", false);
-                String mainClass = System.getProperty("MainClass");
-                if (mainClass != null) {
-                    pref.put("skin", skinPath);
-                    frm.dispose();
-                    System.setProperty("reload.simulator", "true");
-                } else {
-                    loadSkinFile(skinPath, frm);
-                    refreshSkin(frm);
-                }
+                selectSkin(frm, skinPath);
             }
         });
         return item;
+    }
+
+    private void selectSkin(JFrame frm, String skinPath) {
+        if (netMonitor != null) {
+            netMonitor.dispose();
+            netMonitor = null;
+        }
+        if (perfMonitor != null) {
+            perfMonitor.dispose();
+            perfMonitor = null;
+        }
+        Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
+        pref.putBoolean("desktopSkin", false);
+        String mainClass = System.getProperty("MainClass");
+        if (mainClass != null) {
+            pref.put("skin", skinPath);
+            frm.dispose();
+            System.setProperty("reload.simulator", "true");
+        } else {
+            loadSkinFile(skinPath, frm);
+            refreshSkin(frm);
+        }
     }
 
     private void switchDesktopSkin(JFrame frm, boolean uwp) {
@@ -10518,326 +10564,6 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
     }
 
-    private void populateLegacySkinsMenu(final JFrame frm, final JMenu topLevelMenu, final JMenu legacyMenu,
-            final ButtonGroup skinGroup, final List<String> otaSkins, final String currentSkin,
-            final boolean desktopSkinActive) throws MalformedURLException {
-        legacyMenu.removeAll();
-
-        for (String entry : otaSkins) {
-            JRadioButtonMenuItem item = buildSkinRadioItem(frm, entry, currentSkin, desktopSkinActive);
-            skinGroup.add(item);
-            legacyMenu.add(item);
-        }
-        if (!otaSkins.isEmpty()) {
-            legacyMenu.addSeparator();
-        }
-
-        JMenuItem more = new JMenuItem("More...");
-        legacyMenu.add(more);
-        more.addActionListener(new ActionListener() {
-
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                
-                final JDialog pleaseWait = new JDialog(frm, false);
-                pleaseWait.setLocationRelativeTo(frm);
-                pleaseWait.setTitle("Message");
-                pleaseWait.setLayout(new BorderLayout());
-                pleaseWait.add(new JLabel("  Please Wait...  "), BorderLayout.CENTER);
-                pleaseWait.pack();
-                pleaseWait.setVisible(true);
-                
-                SwingUtilities.invokeLater(new Runnable() {
-
-                    @Override
-                    public void run() {
-                        
-                        final JDialog d = new JDialog(frm, true);
-                        d.setLocationRelativeTo(frm);
-                        d.setTitle("Skins");
-                        d.getContentPane().setLayout(new BorderLayout());
-                        String userDir = System.getProperty("user.home");
-                        final File skinDir = new File(userDir + "/.codenameone/");
-                        if (!skinDir.exists()) {
-                            skinDir.mkdir();
-                        }
-
-                        Vector data = new Vector();
-                        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
-                        final Document[] doc = new Document[1];
-                        try {
-                            DocumentBuilder db = dbf.newDocumentBuilder();
-
-                            Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
-
-                            InputStream is = openSkinsURL();
-                            doc[0] = db.parse(is);
-                            NodeList skins = doc[0].getElementsByTagName("Skin");
-
-                            for (int i = 0; i < skins.getLength(); i++) {
-                                Node skin = skins.item(i);
-                                NamedNodeMap attr = skin.getAttributes();
-                                String url = attr.getNamedItem("url").getNodeValue();
-                                int ver = 0;
-                                Node n = attr.getNamedItem("version");
-                                if(n != null){
-                                    ver = Integer.parseInt(n.getNodeValue());
-                                }
-                                boolean exists = new File(skinDir.getAbsolutePath() + url).exists();
-                                if (!(exists) || Integer.parseInt(pref.get(url, "0")) < ver) { 
-                                    Vector row = new Vector();
-                                    row.add(new Boolean(false));
-                                    row.add(new ImageIcon(new URL(defaultCodenameOneComProtocol + "://www.codenameone.com/OTA" + attr.getNamedItem("icon").getNodeValue())));
-                                    row.add(attr.getNamedItem("name").getNodeValue());
-                                    if(exists){
-                                        row.add("Update");                                                        
-                                    }else{
-                                        row.add("New");                            
-                                    }
-                                    data.add(row);
-                                }
-                            }
-
-                        } catch (Exception ex) {
-                            Logger.getLogger(JavaSEPort.class.getName()).log(Level.SEVERE, null, ex);
-                        }
-
-                        if (data.size() == 0) {
-                            pleaseWait.setVisible(false);
-                            JOptionPane.showMessageDialog(frm, "No New Skins to Install");
-                            return;
-                        }
-
-                        Vector cols = new Vector();
-                        cols.add("Install");
-                        cols.add("Icon");
-                        cols.add("Name");
-                        cols.add("");
-
-                        final DefaultTableModel tableModel = new DefaultTableModel(data, cols) {
-
-                            @Override
-                            public boolean isCellEditable(int row, int column) {
-                                return column == 0;
-                            }
-                        };
-                        JTable skinsTable = new JTable(tableModel) {
-
-                            @Override
-                            public Class<?> getColumnClass(int column) {
-                                if (column == 0) {
-                                    return Boolean.class;
-                                }
-                                if (column == 1) {
-                                    return Icon.class;
-                                }
-                                return super.getColumnClass(column);
-                            }
-                        };
-                        
-                        
-                        
-                        skinsTable.setRowHeight(112);
-                        skinsTable.getTableHeader().setReorderingAllowed(false);
-                        final JTextField filter = new JTextField();
-                        final TableRowSorter<DefaultTableModel> sorter = new TableRowSorter<DefaultTableModel>(((DefaultTableModel) skinsTable.getModel())); 
-                        
-                        filter.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-                            
-                            private void updateFilter() {
-                                try {
-                                    
-                                   RowFilter rf = RowFilter.regexFilter("(?i)"+filter.getText(),2);
-                                   sorter.setRowFilter(rf);
-                                } catch (java.util.regex.PatternSyntaxException e) {
-                                    return;
-                                }
-                                
-                            }
-                            
-                            @Override
-                            public void insertUpdate(javax.swing.event.DocumentEvent e) {
-                                updateFilter();
-                            }
-
-                            @Override
-                            public void removeUpdate(DocumentEvent e) {
-                                updateFilter();
-                            }
-
-                            @Override
-                            public void changedUpdate(DocumentEvent e) {
-                                updateFilter();
-                            }
-                            
-                        });
-                        skinsTable.setRowSorter(sorter);
-                        d.getContentPane().add(filter, BorderLayout.NORTH);
-                        
-                        
-                        d.getContentPane().add(new JScrollPane(skinsTable), BorderLayout.CENTER);
-                        JPanel p = new JPanel(new FlowLayout(FlowLayout.LEFT));
-                        JButton download = new JButton("Download");
-                        download.addActionListener(new ActionListener() {
-
-                            @Override
-                            public void actionPerformed(ActionEvent e) {
-                                final Vector toDowload = new Vector();
-
-                                NodeList skins = doc[0].getElementsByTagName("Skin");
-                                for (int i = 0; i < tableModel.getRowCount(); i++) {
-                                    if (((Boolean) tableModel.getValueAt(i, 0)).booleanValue()) {
-                                        Node skin;
-                                        for (int j = 0; j < skins.getLength(); j++) {
-                                            skin = skins.item(j);
-                                            NamedNodeMap attr = skin.getAttributes();
-                                            if(attr.getNamedItem("name").getNodeValue().equals(tableModel.getValueAt(i, 2))){
-                                                String url = attr.getNamedItem("url").getNodeValue();
-                                                String [] data = new String[2];
-                                                data[0] = defaultCodenameOneComProtocol + "://www.codenameone.com/OTA" + url;
-                                                data[1] = attr.getNamedItem("version").getNodeValue();                                        
-                                                toDowload.add(data);
-                                                break;
-                                            }                                    
-                                        }
-                                    }
-                                }
-
-                                if (toDowload.size() > 0) {
-                                    final JDialog downloadMessage = new JDialog(d, true);
-                                    downloadMessage.setTitle("Downloading");
-                                    downloadMessage.setLayout(new FlowLayout());
-                                    downloadMessage.setLocationRelativeTo(d);
-                                    final JLabel details = new JLabel("<br><br>Details");
-                                    downloadMessage.add(details);
-                                    final JLabel progress = new JLabel("Progress<br><br>");
-                                    downloadMessage.add(progress);
-                                    new Thread() {
-
-                                        @Override
-                                        public void run() {
-                                            for (Iterator it = toDowload.iterator(); it.hasNext();) {
-                                                String [] data = (String []) it.next();
-                                                String url = data[0];
-                                                details.setText(url.substring(url.lastIndexOf("/")));
-                                                details.repaint();
-                                                progress.setText("");
-                                                progress.repaint();
-
-                                                try {
-                                                    File skin = downloadSkin(skinDir, url, data[1], progress);
-                                                    if (skin.exists()) {
-                                                        addSkinName(SkinPath.toEntry(skin));
-                                                    }
-                                                } catch (Exception e) {
-                                                }
-                                            }
-                                            downloadMessage.setVisible(false);
-                                            d.setVisible(false);
-                                            try {
-                                                // Rebuild the whole Skins menu - newly
-                                                // downloaded entries land in the Legacy
-                                                // submenu but the shared ButtonGroup
-                                                // spans both, so a partial rebuild
-                                                // would leak the previous group.
-                                                createSkinsMenu(frm, topLevelMenu);
-                                            } catch (MalformedURLException ex) {
-                                                Logger.getLogger(JavaSEPort.class.getName()).log(Level.SEVERE, null, ex);
-                                            }
-                                        }
-                                    }.start();
-                                    downloadMessage.pack();
-                                    downloadMessage.setSize(200, 70);
-                                    downloadMessage.setVisible(true);
-                                }else{
-                                    JOptionPane.showMessageDialog(d, "Choose a Skin to Download");
-                                }
-                            }
-                        });
-                        p.add(download);
-                        d.getContentPane().add(p, BorderLayout.SOUTH);
-                        d.pack();
-                        pleaseWait.dispose();
-                        d.setVisible(true);
-                        
-                    }
-                });
-
-
-            }
-        });
-
-        legacyMenu.addSeparator();
-        JMenuItem reset = new JMenuItem("Reset Skins");
-        legacyMenu.add(reset);
-        reset.addActionListener(new ActionListener() {
-
-            public void actionPerformed(ActionEvent ae) {
-                    if(JOptionPane.showConfirmDialog(frm,
-                            "Are you sure you want to reset skins to default?",
-                            "Clean Storage",
-                            JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION){
-                        Preferences pref = Preferences.userNodeForPackage(JavaSEPort.class);
-                        pref.put("skins", DEFAULT_SKINS);
-                        
-                        String userDir = System.getProperty("user.home");
-                        final File skinDir = new File(userDir + "/.codenameone/");
-                        if(skinDir.exists()){
-                            File [] childs = skinDir.listFiles();
-                            for (int i = 0; i < childs.length; i++) {
-                                File child = childs[i];
-                                if(child.getName().endsWith(".skin")){
-                                    child.delete();
-                                }                                
-                            }
-                        }
-                        if (netMonitor != null) {
-                            netMonitor.dispose();
-                            netMonitor = null;
-                        }
-                        if (perfMonitor != null) {
-                            perfMonitor.dispose();
-                            perfMonitor = null;
-                        }
-                        String mainClass = System.getProperty("MainClass");
-                        if (mainClass != null) {
-                            pref.put("skin", DEFAULT_SKIN);
-                            deinitializeSync();
-                            frm.dispose();
-                            System.setProperty("reload.simulator", "true");
-                        } else {
-                            loadSkinFile(DEFAULT_SKIN, frm);
-                            refreshSkin(frm);
-                        }
-                        
-                    }
-
-            }
-        });
-    }
-
-    InputStream openSkinsURL() throws IOException {
-        try {
-            URL u = new URL(defaultCodenameOneComProtocol + "://www.codenameone.com/OTA/Skins.xml");
-            HttpURLConnection uc = (HttpURLConnection)u.openConnection();
-            uc.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; U; Android 2.2; en-us; Nexus One Build/FRF91) AppleWebKit/533.1 (KHTML, like Gecko) Version/4.0 Mobile Safari/533.1");
-            InputStream is = uc.getInputStream();
-            return is;
-        } catch(IOException err) {
-            if(defaultCodenameOneComProtocol.equals("https")) {
-                defaultCodenameOneComProtocol = "http";
-            } else {
-                throw err;
-            }
-            System.out.println("Failed to connect thru secure socket, trying http instead");
-            URL u = new URL("http://www.codenameone.com/OTA/Skins.xml");
-            HttpURLConnection uc = (HttpURLConnection)u.openConnection();
-            uc.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; U; Android 2.2; en-us; Nexus One Build/FRF91) AppleWebKit/533.1 (KHTML, like Gecko) Version/4.0 Mobile Safari/533.1");
-            InputStream is = uc.getInputStream();
-            return is;
-        }
-    }
-    
     private void showTestRecorder() {
         if (testRecorder == null) {
             testRecorder = new TestRecorder();
@@ -12635,7 +12361,74 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
     }
 
+    /// Loads a skin drawn from the curated device table (Skins > Phone/Tablet).
+    ///
+    /// The bundled iPhone Duo skin stays the source of truth for that device
+    /// while it is on the class path: its fold art and animation are what the
+    /// fold tests were written against.
+    private boolean loadProgrammaticSkin(ProgrammaticSkin device, JFrame frm) {
+        if ("apple_iphone_duo".equals(device.id)) {
+            for (String bundled : BUNDLED_FOLDABLE_SKINS) {
+                InputStream is = getResourceAsStream(getClass(), bundled);
+                if (is != null) {
+                    try {
+                        loadSkinFile(is, frm);
+                    } finally {
+                        try {
+                            is.close();
+                        } catch (IOException closeFailed) {
+                            System.err.println("close: " + closeFailed);
+                        }
+                    }
+                    Preferences.userNodeForPackage(JavaSEPort.class).put("skin", device.prefValue());
+                    return true;
+                }
+            }
+        }
+        try {
+            // The theme the skin carries is what the "Embedded" native theme
+            // choice (and nativeTheme=custom) falls back to, so it is a fixed
+            // per-platform theme, as the bundled skins embedded -- never the
+            // hint-resolved one, which would make Embedded identical to Auto.
+            byte[] theme = readClasspathResource(device.isIOS() ? "/iOS7Theme.res" : "/AndroidMaterialTheme.res");
+            loadSkinFile(new ByteArrayInputStream(device.toSkinArchive(theme)), frm);
+            Preferences.userNodeForPackage(JavaSEPort.class).put("skin", device.prefValue());
+            return true;
+        } catch (IOException err) {
+            Logger.getLogger(JavaSEPort.class.getName()).log(Level.WARNING,
+                    "Could not draw the " + device.label + " skin", err);
+            return false;
+        }
+    }
+
+    private static byte[] readClasspathResource(String name) throws IOException {
+        InputStream in = JavaSEPort.class.getResourceAsStream(name);
+        if (in == null) {
+            return null;
+        }
+        try {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bo.write(buf, 0, n);
+            }
+            return bo.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
     private void loadSkinFile(String f, JFrame frm) {
+        if (ProgrammaticSkin.isProgrammatic(f)) {
+            ProgrammaticSkin device = ProgrammaticSkin.find(f);
+            if (device != null && loadProgrammaticSkin(device, frm)) {
+                return;
+            }
+            // An id this build no longer carries: fall back to the default
+            // rather than leave the simulator with no skin.
+            f = DEFAULT_SKIN;
+        }
         try {
             // A local skin is opened as a file rather than through a URL: the entry we
             // store has to survive a round trip back to this File, and going via the
@@ -12679,6 +12472,11 @@ public class JavaSEPort extends CodenameOneImplementation {
                 if(is != null) {
                     loadSkinFile(is, frm);
                 } else {
+                    // A bundled skin this build no longer ships (the watch
+                    // skins are drawn now): load the default AND remember the
+                    // default, so the dead name is not written back and the
+                    // menu shows what is actually on screen.
+                    f = DEFAULT_SKIN;
                     loadSkinFile(getResourceAsStream(getClass(), DEFAULT_SKIN), frm);
                 }
             }
@@ -12806,7 +12604,9 @@ public class JavaSEPort extends CodenameOneImplementation {
             // previews what the app will actually ship with. The uwpDesktopSkin preference
             // still forces the old stub for anyone relying on it, and a developer who has
             // opted into nothing still gets iOS 7, unchanged.
-            setSimulatorDesktopNativeTheme(IS_MAC ? "mac" : (IS_LINUX ? "linux" : "win"),
+            // Skins > Desktop picks the platform whose native theme is shown,
+            // whatever OS the simulator runs on; unset means the host's.
+            setSimulatorDesktopNativeTheme(desktopSkinPlatform(pref),
                     pref.getBoolean("uwpDesktopSkin", false));
         }
         setInvokePointerHover(desktopSkin || invokePointerHover);
@@ -13572,7 +13372,8 @@ public class JavaSEPort extends CodenameOneImplementation {
             double legacyScale = editorCanvas.canvasScale();
             tf.setBounds((int) (cmp.getAbsoluteX() / legacyScale), (int) (cmp.getAbsoluteY() / legacyScale),
                     (int) (cmp.getWidth() / legacyScale), (int) (cmp.getHeight() / legacyScale));
-            tf.setFont(font(cmp.getStyle().getFont().getNativeFont()));
+            // In points like the bounds; paintChildrenScaledEditor paints it scaled.
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), editorFontScale(legacyScale)));
         }
         setCaretPosition(tf, getText(tf).length());
         tf.requestFocus();
@@ -13724,15 +13525,48 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (textCmp == null || cmp == null) {
             return;
         }
+        textCmp.setBounds(editorBounds(cmp));
+    }
+
+    /**
+     * Where the Swing editor goes over {@code cmp}, in AWT points of the canvas it is
+     * attached to: the field less its padding, divided by that canvas's scale. Every
+     * placement of the Swing editor goes through here, so none can disagree with it.
+     */
+    private Rectangle editorBounds(com.codename1.ui.Component cmp) {
         int marginTop = cmp.getSelectedStyle().getPadding(Component.TOP);
         int marginLeft = cmp.getSelectedStyle().getPadding(Component.LEFT);
         int marginRight = cmp.getSelectedStyle().getPadding(Component.RIGHT);
         int marginBottom = cmp.getSelectedStyle().getPadding(Component.BOTTOM);
-        double editorScale = editorCanvasFor(cmp).canvasScale();
-        textCmp.setBounds((int) ((cmp.getAbsoluteX() + cmp.getScrollX() + marginLeft) / editorScale),
-                (int) ((cmp.getAbsoluteY() + cmp.getScrollY() + marginTop) / editorScale),
-                (int) ((cmp.getWidth() - marginRight - marginLeft) / editorScale),
-                (int) ((cmp.getHeight() - marginTop - marginBottom) / editorScale));
+        return editorBounds(cmp.getAbsoluteX() + cmp.getScrollX(), cmp.getAbsoluteY() + cmp.getScrollY(),
+                cmp.getWidth(), cmp.getHeight(), marginTop, marginLeft, marginBottom, marginRight,
+                editorCanvasFor(cmp).canvasScale());
+    }
+
+    /**
+     * The arithmetic of {@link #editorBounds(com.codename1.ui.Component)}: a field at
+     * {@code x, y} of {@code width x height} Codename One pixels, less its padding, in
+     * AWT points of a canvas with backing scale {@code scale}.
+     */
+    static Rectangle editorBounds(int x, int y, int width, int height, int padTop, int padLeft,
+                                  int padBottom, int padRight, double scale) {
+        return new Rectangle((int) ((x + padLeft) / scale), (int) ((y + padTop) / scale),
+                (int) ((width - padLeft - padRight) / scale), (int) ((height - padTop - padBottom) / scale));
+    }
+
+    /// The scale the native editor's font is divided by: the canvas scale where the editor is
+    /// painted scaled back up into the canvas (no skin), and 1 with a skin, whose paint path
+    /// draws the editor unscaled.
+    private double editorFontScale(double canvasScale) {
+        return getSkin() != null ? 1 : canvasScale;
+    }
+
+    /**
+     * The editor's font in AWT points: the editor is painted scaled by its canvas, so a
+     * font sized in Codename One pixels would come out {@code scale} times too large.
+     */
+    static java.awt.Font editorFont(java.awt.Font cn1Font, double scale) {
+        return cn1Font.deriveFont((float) (cn1Font.getSize2D() / scale));
     }
 
     /**
@@ -14988,7 +14822,13 @@ public class JavaSEPort extends CodenameOneImplementation {
                             (int) ((cmp.getHeight() - marginTop - marginBottom) * zoomLevel));
 
                 } else {
-                    bounds = new Rectangle(cmp.getAbsoluteX() + cmp.getScrollX() + marginLeft, cmp.getAbsoluteY() + cmp.getScrollY() + marginTop, cmp.getWidth() - marginRight - marginLeft, cmp.getHeight() - marginTop - marginBottom);
+                    // The placement applyEditorBounds gives the editor, not the field's
+                    // raw bounds. These are Codename One pixels: on a backing scale of 2
+                    // this doubled the editor on the first repaint, and a multi-line
+                    // editor repaints on every key -- so typing one character grew it
+                    // over everything below the field. In a dialog that was the
+                    // buttons, which then took no clicks until the edit ended.
+                    bounds = editorBounds(cmp);
                 }
                 if (!jcmp.getBounds().equals(bounds)) {
                     jcmp.setBounds(bounds);
@@ -14999,7 +14839,12 @@ public class JavaSEPort extends CodenameOneImplementation {
                     //    origBorder, 
                     //    BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight))
                     //);
-                    jcmp.setBorder( BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight));
+                    if (getSkin() != null) {
+                        jcmp.setBorder( BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight));
+                    } else {
+                        // editorBounds already leaves the padding out of the bounds.
+                        jcmp.setBorder(BorderFactory.createEmptyBorder());
+                    }
                 }
 
                 showEDTWarnings = oldShowEdtWarnings;
@@ -15145,10 +14990,30 @@ public class JavaSEPort extends CodenameOneImplementation {
         txt.addKeyListener(new KeyListener() {
             @Override
             public void keyTyped(KeyEvent e) {
+                // Tab moves focus (keyReleased); it is never text, or a multi-line
+                // field takes a tab character on its way out.
+                if (e.getKeyChar() == '\t') {
+                    e.consume();
+                }
             }
 
             @Override
             public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_TAB) {
+                    e.consume();
+                    return;
+                }
+                // Cmd-Enter on the Mac, Ctrl-Enter elsewhere: submit the dialog or
+                // form. Consumed so a multi-line editor does not also add a line.
+                // Only when there is a default command to fire: elsewhere the key keeps
+                // its usual meaning, such as committing a single-line field.
+                if (e.getKeyCode() == KeyEvent.VK_ENTER
+                        && (e.isMetaDown() || e.isControlDown())
+                        && cmp.getComponentForm() != null
+                        && cmp.getComponentForm().getDefaultCommand() != null) {
+                    e.consume();
+                    TextEditUtil.submitDefaultCommand();
+                }
             }
 
             @Override
@@ -15195,7 +15060,9 @@ public class JavaSEPort extends CodenameOneImplementation {
             tf.setFont(f.deriveFont(f.getSize2D() * zoomLevel));  
         } else {
             applyEditorBounds(cmp);
-            tf.setFont(font(cmp.getStyle().getFont().getNativeFont()));
+            // In points, like the bounds: the editor is painted scaled by the canvas.
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()),
+                    editorFontScale(editorCanvasFor(cmp).canvasScale())));
         }
         if (tf instanceof JPasswordField && tf.getFont() != null && tf.getFont().getFontName().contains("Roboto")) {
             java.awt.Font fallback = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, tf.getFont().getSize());

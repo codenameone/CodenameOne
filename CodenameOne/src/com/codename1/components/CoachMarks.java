@@ -35,6 +35,7 @@ import com.codename1.ui.Label;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -121,7 +122,29 @@ public class CoachMarks {
     ///
     /// this, for chaining
     public CoachMarks add(Component target, String title, String text) {
-        steps.add(new Step(target, title, text));
+        steps.add(new Step(target, null, title, text));
+        return this;
+    }
+
+    /// Adds a step that lights part of a component: one box of a chart, one line of a
+    /// list or an editor, a region of a canvas.
+    ///
+    /// #### Parameters
+    ///
+    /// - `target`: the component holding the part; it must be on the form when its
+    ///   step shows
+    ///
+    /// - `area`: the part to light, in pixels relative to the target's top left corner
+    ///
+    /// - `title`: a short title, or null
+    ///
+    /// - `text`: what the part is
+    ///
+    /// #### Returns
+    ///
+    /// this, for chaining
+    public CoachMarks add(Component target, Rectangle area, String title, String text) {
+        steps.add(new Step(target, area == null ? null : new Rectangle(area), title, text));
         return this;
     }
 
@@ -321,13 +344,21 @@ public class CoachMarks {
         }
     }
 
+    /// The lit area of the current step as {x, y, width, height} relative to the overlay,
+    /// or null; for tests.
+    int[] litArea() {
+        return overlay == null ? null : overlay.hole();
+    }
+
     private static final class Step {
         final Component target;
+        final Rectangle area;
         final String title;
         final String text;
 
-        Step(Component target, String title, String text) {
+        Step(Component target, Rectangle area, String title, String text) {
             this.target = target;
+            this.area = area;
             this.title = title;
             this.text = text;
         }
@@ -497,6 +528,18 @@ public class CoachMarks {
             int pad = CN.convertToPixels(1.5f);
             int x = t.getAbsoluteX() - getAbsoluteX() + getX() - pad;
             int y = t.getAbsoluteY() - getAbsoluteY() + getY() - pad;
+            Rectangle a = step.area;
+            if (a != null) {
+                // Part of the target, clipped to what of the target is visible.
+                int ax = Math.max(0, a.getX());
+                int ay = Math.max(0, a.getY());
+                int aw = Math.min(t.getWidth(), a.getX() + a.getWidth()) - ax;
+                int ah = Math.min(t.getHeight(), a.getY() + a.getHeight()) - ay;
+                if (aw <= 0 || ah <= 0) {
+                    return null;
+                }
+                return new int[]{x + ax, y + ay, aw + pad * 2, ah + pad * 2};
+            }
             return new int[]{x, y, t.getWidth() + pad * 2, t.getHeight() + pad * 2};
         }
 
