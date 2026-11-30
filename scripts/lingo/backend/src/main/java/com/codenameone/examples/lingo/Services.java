@@ -35,8 +35,8 @@ import java.io.IOException;
 /// The services this server reaches outside itself for, each behind an
 /// interface and each chosen here from the settings.
 ///
-/// Each is named by one setting -- `lingo.push.provider`,
-/// `lingo.geocoder` and `lingo.ai.provider` -- and, when that is not
+/// Each is named by one setting -- `lingo.push.provider` and
+/// `lingo.ai.provider` -- and, when that is not
 /// set, a development profile (dev, test, local) gets the one that needs no
 /// account. Any other profile gets the real provider, and when its settings
 /// are missing the server still starts and logs a configuration error naming

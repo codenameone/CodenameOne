@@ -3,9 +3,9 @@
 //   URL=http://localhost:18081/ OUT=target/web-e2e node web-e2e.mjs
 //
 // It checks what a person opening the server's address gets: the app loads from
-// the server, reaches the welcome screen, signs in as the demo technician, lands on
-// their day with its map, and has its live channel open. Then it signs
-// out, signs in as the demo dispatcher and reaches the board.
+// the server, reaches the welcome screen, signs in as the demo learner, lands on
+// today's practice, and has its live channel open. Then it signs out from the Me
+// tab, signs in as the demo creator and reaches the studio.
 // run-web-e2e.sh builds everything, starts the server and runs this; see there.
 //
 // The app draws on a canvas, so there are no buttons in the page to ask a
@@ -33,9 +33,9 @@ try {
 
 const url = process.env.URL;
 const out = process.env.OUT || 'target/web-e2e';
-const email = process.env.LINGO_USER || 'tech@lingo.example';
+const email = process.env.LINGO_USER || 'learner@lingo.example';
 const password = process.env.LINGO_PASSWORD || 'lingo-demo';
-const admin = process.env.LINGO_DISPATCH || 'dispatch@lingo.example';
+const admin = process.env.LINGO_CREATOR || 'creator@lingo.example';
 // A cold runner translates nothing at this point, but it does parse several
 // megabytes of JavaScript before the first screen.
 const startSeconds = Number(process.env.LINGO_WEB_START_SECONDS || '120');
@@ -225,16 +225,14 @@ try {
   await signInAs(email);
 
   // The first sign-in in a browser is asked whether usage statistics may be
-  // shared. The answer is kept with the page's storage, so the dispatcher's
+  // shared. The answer is kept with the page's storage, so the creator's
   // sign-in further down is not asked again.
   await click(await waitFor('the usage statistics question', stepSeconds, button('Not now')));
   say('declined usage statistics');
 
-  // 3. The home screen. Its map button is always there; the route list sits
-  //    in the bottom sheet, which a phone-sized page keeps collapsed, and the
-  //    rest of the screen depends on how much of the day is left.
+  // 3. The home screen: today's practice, with the bottom tabs.
   await waitFor('the home screen', stepSeconds, async () =>
-      (await screenText()).includes('Show the whole route'));
+      (await screenText()).includes('Your courses'));
   await page.screenshot({ path: path.join(out, '3-home.png') });
   say('signed in: the home screen is up');
 
@@ -256,7 +254,7 @@ try {
   }
   say('the live channel is open');
 
-  // Give a late failure -- the first location request, the first map tile --
+  // Give a late failure -- the first course cover, the first progress call --
   // the moment it needs to show itself.
   await page.waitForTimeout(3000);
   await noErrorDialog();
@@ -276,34 +274,42 @@ try {
   }
   say('the sign-in session is over (asking for another code is answered ' + again + ')');
 
-  // 6. Signing out, from the menu. Its button is an icon with no words: the
-  //    one button at the top of the screen.
+  // 6. Signing out, from the Me tab. Sign out is the last row of the tab, so
+  //    the page is scrolled until it is on screen.
   await settled();
-  const menu = await waitFor('the menu button', stepSeconds, async () =>
-      (await components()).filter(c => c.role === 'button' && c.y < 140 && c.width < 120
-          && c.width > 20).sort((a, b) => a.x - b.x)[0]);
-  await click(menu);
+  await click(await waitFor('the Me tab', stepSeconds, button('Me')));
   await settled();
-  await click(await waitFor('Sign out in the menu', stepSeconds, button('Sign out')));
+  const signOut = await waitFor('Sign out on the Me tab', stepSeconds, async () => {
+    const hit = (await components()).find(c => c.role === 'button' && c.label === 'Sign out'
+        && c.y + c.height < page.viewportSize().height - 100);
+    if (!hit) {
+      await page.mouse.move(page.viewportSize().width / 2, page.viewportSize().height / 2);
+      await page.mouse.wheel(0, 400);
+      await page.waitForTimeout(300);
+    }
+    return hit;
+  });
+  await settled();
+  await click(signOut);
   await waitFor('the welcome screen after signing out', stepSeconds, button('Create an account'));
   await settled();
   await noErrorDialog();
   await page.screenshot({ path: path.join(out, '5-signed-out.png') });
   say('signed out: the welcome screen is back');
 
-  // 7. The dispatcher, who lands on the board.
+  // 7. The creator, who lands on the studio.
   await signInAs(admin);
-  await waitFor('the dispatch board', stepSeconds, async () => {
+  await waitFor('the studio', stepSeconds, async () => {
     const text = await screenText();
-    return /Dispatch/.test(text) && /Optimize/.test(text);
+    return /Studio/.test(text) && /Courses/.test(text);
   });
-  await waitFor('the board to ask the server for the plan', stepSeconds, async () =>
-      requests.some(r => /^200 GET \/api\/dispatch\//.test(r)));
+  await waitFor('the studio to ask the server for its numbers', stepSeconds, async () =>
+      requests.some(r => /^200 GET \/api\/studio$/.test(r)));
   await page.waitForTimeout(3000);
   await settled();
   await noErrorDialog();
-  await page.screenshot({ path: path.join(out, '6-board.png') });
-  say('signed in as ' + admin + ': the dispatch board is up');
+  await page.screenshot({ path: path.join(out, '6-studio.png') });
+  say('signed in as ' + admin + ': the studio is up');
 } catch (err) {
   failed = err;
   try {
