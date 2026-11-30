@@ -36,11 +36,11 @@ cell.bold	yes
 cell.italic	yes
 cell.underline	yes
 cell.strike	yes
-cell.font	todo
-cell.size	todo
+cell.font	yes
+cell.size	yes
 cell.color	yes
 cell.fill	yes
-cell.borders	todo
+cell.borders	yes
 cell.alignLeft	yes
 cell.alignCenter	yes
 cell.alignRight	yes

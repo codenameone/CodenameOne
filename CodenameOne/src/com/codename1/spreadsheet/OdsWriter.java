@@ -399,7 +399,7 @@ final class OdsWriter {
     /// The properties of a style, in the order the schema wants them.
     private static void writeLook(XmlOut x, CellStyle s) throws IOException {
         boolean cellProps = s.getFillColor() != CellStyle.NO_COLOR || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM
-                || s.isWrap() || s.getAlignment() != CellStyle.ALIGN_GENERAL;
+                || s.isWrap() || s.getAlignment() != CellStyle.ALIGN_GENERAL || s.getBorders() != 0;
         if (cellProps) {
             x.raw("<style:table-cell-properties");
             if (s.getFillColor() != CellStyle.NO_COLOR) {
@@ -413,6 +413,15 @@ final class OdsWriter {
             if (s.isWrap()) {
                 x.raw(" fo:wrap-option=\"wrap\"");
             }
+            int b = s.getBorders();
+            if (b == CellStyle.BORDER_ALL) {
+                x.attr("fo:border", THIN);
+            } else if (b != 0) {
+                x.attr("fo:border-top", (b & CellStyle.BORDER_TOP) != 0 ? THIN : "none")
+                        .attr("fo:border-bottom", (b & CellStyle.BORDER_BOTTOM) != 0 ? THIN : "none")
+                        .attr("fo:border-left", (b & CellStyle.BORDER_LEFT) != 0 ? THIN : "none")
+                        .attr("fo:border-right", (b & CellStyle.BORDER_RIGHT) != 0 ? THIN : "none");
+            }
             if (s.getAlignment() != CellStyle.ALIGN_GENERAL) {
                 // without it LibreOffice aligns by the value and ignores the paragraph's
                 x.raw(" style:text-align-source=\"fix\"");
@@ -424,8 +433,15 @@ final class OdsWriter {
                     : s.getAlignment() == CellStyle.ALIGN_CENTER ? "center" : "end";
             x.raw("<style:paragraph-properties").attr("fo:text-align", a).raw("/>");
         }
-        if (s.isBold() || s.isItalic() || s.isUnderline() || s.isStrikethrough() || s.getTextColor() != CellStyle.NO_COLOR) {
+        if (s.isBold() || s.isItalic() || s.isUnderline() || s.isStrikethrough() || s.getTextColor() != CellStyle.NO_COLOR
+                || s.getFontName() != null || s.getFontSize() > 0) {
             x.raw("<style:text-properties");
+            if (s.getFontName() != null) {
+                x.attr("fo:font-family", s.getFontName());
+            }
+            if (s.getFontSize() > 0) {
+                x.attr("fo:font-size", s.getFontSize() + "pt");
+            }
             if (s.isBold()) {
                 x.raw(" fo:font-weight=\"bold\"");
             }
@@ -447,6 +463,9 @@ final class OdsWriter {
     }
 
     private static final String HEX = "0123456789abcdef";
+
+    // the line LibreOffice writes for a thin cell border
+    private static final String THIN = "0.74pt solid #000000";
 
     /// A colour as OpenDocument writes it, such as `#ff0000`.
     static String hex(int rgb) {

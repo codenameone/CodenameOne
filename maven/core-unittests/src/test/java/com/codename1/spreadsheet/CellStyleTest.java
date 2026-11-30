@@ -227,6 +227,29 @@ class CellStyleTest extends UITestBase {
         }
     }
 
+    @FormTest
+    void fontsSizesAndBordersSurviveBothFormats() throws IOException {
+        CellStyle look = CellStyle.DEFAULT.withFontName("Georgia").withFontSize(18)
+                .withBorders(CellStyle.BORDER_TOP | CellStyle.BORDER_LEFT);
+        CellStyle boxed = CellStyle.DEFAULT.withBorders(CellStyle.BORDER_ALL);
+        assertNotEquals(CellStyle.DEFAULT, look);
+        assertEquals(CellStyle.DEFAULT, look.withFontName(null).withFontSize(0).withBorders(0));
+        for (Workbook.Format format : new Workbook.Format[] {Workbook.Format.XLSX, Workbook.Format.ODS}) {
+            Workbook book = new Workbook();
+            Sheet s = book.addSheet("Looks");
+            s.setCellValue(0, 0, "styled");
+            s.setCellStyle(0, 0, look);
+            s.setCellValue(1, 1, "boxed");
+            s.setCellStyle(1, 1, boxed);
+            s.setCellValue(2, 2, "plain");
+            Sheet back = copy(book, format).getSheet(0);
+            assertEquals(look, back.getCellStyle(0, 0), format.toString());
+            assertEquals(boxed, back.getCellStyle(1, 1), format.toString());
+            // a cell in the workbook's default font is a plain cell, not one in "Calibri 11"
+            assertEquals(CellStyle.DEFAULT, back.getCellStyle(2, 2), format.toString());
+        }
+    }
+
     private static Workbook copy(Workbook book, Workbook.Format format) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         book.write(out, format);

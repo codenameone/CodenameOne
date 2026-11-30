@@ -50,6 +50,24 @@ public final class CellStyle {
     /// No colour: the text colour or background the grid would use anyway.
     public static final int NO_COLOR = -1;
 
+    /// A thin line along the top of the cell, for `withBorders`.
+    public static final int BORDER_TOP = 1;
+
+    /// A thin line along the right of the cell.
+    public static final int BORDER_RIGHT = 2;
+
+    /// A thin line along the bottom of the cell.
+    public static final int BORDER_BOTTOM = 4;
+
+    /// A thin line along the left of the cell.
+    public static final int BORDER_LEFT = 8;
+
+    /// Thin lines all around the cell.
+    public static final int BORDER_ALL = 15;
+
+    /// The largest font size a style keeps, in points; Excel's own limit.
+    public static final int MAX_FONT_SIZE = 409;
+
     private static final int BOLD = 1;
     private static final int ITALIC = 2;
     private static final int UNDERLINE = 4;
@@ -64,8 +82,19 @@ public final class CellStyle {
     private final int fillColor;
     private final int alignment;
     private final int verticalAlignment;
+    private final String fontName;
+    private final int fontSize;
+    private final int borders;
 
     private CellStyle(int flags, int textColor, int fillColor, int alignment, int verticalAlignment) {
+        this(flags, textColor, fillColor, alignment, verticalAlignment, null, 0, 0);
+    }
+
+    private CellStyle(int flags, int textColor, int fillColor, int alignment, int verticalAlignment,
+            String fontName, int fontSize, int borders) {
+        this.fontName = fontName == null || fontName.length() == 0 ? null : fontName;
+        this.fontSize = fontSize < 1 || fontSize > MAX_FONT_SIZE ? 0 : fontSize;
+        this.borders = borders & BORDER_ALL;
         this.flags = flags;
         this.textColor = textColor < 0 ? NO_COLOR : textColor & 0xffffff;
         this.fillColor = fillColor < 0 ? NO_COLOR : fillColor & 0xffffff;
@@ -76,7 +105,7 @@ public final class CellStyle {
 
     private CellStyle flag(int bit, boolean on) {
         int f = on ? flags | bit : flags & ~bit;
-        return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment);
+        return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
     }
 
     /// Whether the text is bold.
@@ -235,7 +264,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withTextColor(int rgb) {
-        return new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment);
+        return new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
     }
 
     /// A copy with another background colour.
@@ -248,7 +277,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFillColor(int rgb) {
-        return new CellStyle(flags, textColor, rgb, alignment, verticalAlignment);
+        return new CellStyle(flags, textColor, rgb, alignment, verticalAlignment, fontName, fontSize, borders);
     }
 
     /// A copy with another horizontal alignment.
@@ -261,7 +290,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withAlignment(int alignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
     }
 
     /// A copy with another vertical alignment.
@@ -274,7 +303,74 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withVerticalAlignment(int verticalAlignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
+    }
+
+    /// The name of the font, such as `Arial`, or null for the workbook's default font.
+    ///
+    /// #### Returns
+    ///
+    /// the font name or null
+    public String getFontName() {
+        return fontName;
+    }
+
+    /// The size of the text in points, or 0 for the workbook's default size.
+    ///
+    /// #### Returns
+    ///
+    /// the size in points or 0
+    public int getFontSize() {
+        return fontSize;
+    }
+
+    /// The sides of the cell that have a thin border, `BORDER_TOP`, `BORDER_RIGHT`,
+    /// `BORDER_BOTTOM` and `BORDER_LEFT` or'ed together.
+    ///
+    /// #### Returns
+    ///
+    /// the sides, 0 for none
+    public int getBorders() {
+        return borders;
+    }
+
+    /// A copy in another font.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the font's name, null for the workbook's default
+    ///
+    /// #### Returns
+    ///
+    /// the changed style
+    public CellStyle withFontName(String name) {
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, name, fontSize, borders);
+    }
+
+    /// A copy with text of another size.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the size in points, 0 for the workbook's default
+    ///
+    /// #### Returns
+    ///
+    /// the changed style
+    public CellStyle withFontSize(int points) {
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, points, borders);
+    }
+
+    /// A copy with thin borders on the given sides and none on the others.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sides`: `BORDER_TOP`, `BORDER_RIGHT`, `BORDER_BOTTOM` and `BORDER_LEFT` or'ed together
+    ///
+    /// #### Returns
+    ///
+    /// the changed style
+    public CellStyle withBorders(int sides) {
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, sides);
     }
 
     /// Whether this is the plain style.
@@ -293,7 +389,9 @@ public final class CellStyle {
         }
         CellStyle s = (CellStyle) o;
         return s.flags == flags && s.textColor == textColor && s.fillColor == fillColor
-                && s.alignment == alignment && s.verticalAlignment == verticalAlignment;
+                && s.alignment == alignment && s.verticalAlignment == verticalAlignment
+                && s.fontSize == fontSize && s.borders == borders
+                && (s.fontName == null ? fontName == null : s.fontName.equals(fontName));
     }
 
     @Override
@@ -302,12 +400,16 @@ public final class CellStyle {
         h = h * 31 + textColor;
         h = h * 31 + fillColor;
         h = h * 31 + alignment;
-        return h * 31 + verticalAlignment;
+        h = h * 31 + verticalAlignment;
+        h = h * 31 + fontSize;
+        h = h * 31 + borders;
+        return h * 31 + (fontName == null ? 0 : fontName.hashCode());
     }
 
     @Override
     public String toString() {
         return "CellStyle[flags=" + flags + ", text=" + textColor + ", fill=" + fillColor + ", align=" + alignment
-                + ", valign=" + verticalAlignment + "]";
+                + ", valign=" + verticalAlignment + ", font=" + fontName + ", size=" + fontSize
+                + ", borders=" + borders + "]";
     }
 }

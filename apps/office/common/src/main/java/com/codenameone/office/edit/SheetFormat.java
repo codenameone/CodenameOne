@@ -94,6 +94,18 @@ public final class SheetFormat {
                 a -> palette(a, "Fill color", FILL_NAMES, true))
                 .arg("a colour name or #rrggbb", v -> colorArg(v, true))
                 .keywords("background shading").enabledWhen(cell, NO_CELL));
+        set.add(new OfficeCommand("cell.font", TAB, "Font", "Font", FontImage.MATERIAL_FONT_DOWNLOAD,
+                a -> pick(a, "Font", FONTS, i -> setFont(i == 0 ? null : FONTS[i])))
+                .arg("a font name such as Arial", this::fontArg)
+                .keywords("typeface family").enabledWhen(cell, NO_CELL));
+        set.add(new OfficeCommand("cell.size", TAB, "Font", "Font size", FontImage.MATERIAL_FORMAT_SIZE,
+                a -> pick(a, "Font size", SIZE_NAMES, i -> change(st -> st.withFontSize(SIZES[i]))))
+                .arg("a size in points such as 14", this::sizeArg)
+                .keywords("text size points bigger smaller").enabledWhen(cell, NO_CELL));
+        set.add(new OfficeCommand("cell.borders", TAB, "Font", "Borders", FontImage.MATERIAL_BORDER_ALL,
+                a -> pick(a, "Borders", BORDER_NAMES, this::borders))
+                .arg("all, outside, bottom or none", this::bordersArg)
+                .keywords("lines box outline grid").enabledWhen(cell, NO_CELL));
         align(set, cell, "cell.alignLeft", "Align left", FontImage.MATERIAL_FORMAT_ALIGN_LEFT,
                 CellStyle.ALIGN_LEFT, false);
         align(set, cell, "cell.alignCenter", "Center", FontImage.MATERIAL_FORMAT_ALIGN_CENTER,
@@ -128,6 +140,102 @@ public final class SheetFormat {
                 a -> change(s -> vertical ? s.withVerticalAlignment(value) : s.withAlignment(value)))
                 .on(() -> cell.test() && (vertical ? lead().getVerticalAlignment() : lead().getAlignment()) == value)
                 .enabledWhen(cell, NO_CELL));
+    }
+
+    // the default first: a cell in the workbook's own font
+    private static final String[] FONTS = {"Default", "Arial", "Calibri", "Cambria", "Courier New", "Georgia",
+        "Helvetica", "Roboto", "Times New Roman", "Verdana"};
+    private static final int[] SIZES = {0, 8, 9, 10, 11, 12, 14, 18, 24, 36};
+    private static final String[] SIZE_NAMES = {"Default", "8", "9", "10", "11", "12", "14", "18", "24", "36"};
+    private static final String[] BORDER_NAMES = {"All borders", "Outside borders", "No borders", "Bottom border"};
+
+    private interface Pick {
+        void at(int index);
+    }
+
+    private void pick(Component anchor, String title, String[] names, final Pick pick) {
+        Runnable[] acts = new Runnable[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final int at = i;
+            acts[i] = () -> pick.at(at);
+        }
+        Ask.choose(anchor, title, names, -1, acts);
+    }
+
+    private void setFont(final String name) {
+        change(st -> st.withFontName(name));
+    }
+
+    private String fontArg(String v) {
+        String name = v == null ? "" : v.trim();
+        if (name.length() == 0 || "default".equalsIgnoreCase(name)) {
+            setFont(null);
+            return null;
+        }
+        if (name.indexOf(',') >= 0 || name.indexOf('"') >= 0) {
+            return "Not a font name: " + name;
+        }
+        setFont(name);
+        return null;
+    }
+
+    private String sizeArg(String v) {
+        int points;
+        try {
+            points = (int) (Double.parseDouble(v.trim()) + 0.5);
+        } catch (NumberFormatException bad) {
+            return "Not a size: " + v;
+        }
+        if (points < 1 || points > CellStyle.MAX_FONT_SIZE) {
+            return "A size is between 1 and " + CellStyle.MAX_FONT_SIZE + " points";
+        }
+        final int p = points;
+        change(st -> st.withFontSize(p));
+        return null;
+    }
+
+    private String bordersArg(String v) {
+        String t = v == null ? "" : v.trim();
+        String[] words = {"all", "outside", "none", "bottom"};
+        for (int i = 0; i < words.length; i++) {
+            if (words[i].equalsIgnoreCase(t) || BORDER_NAMES[i].equalsIgnoreCase(t)) {
+                borders(i);
+                return null;
+            }
+        }
+        return "Borders are all, outside, none or bottom";
+    }
+
+    // 0 all, 1 outside, 2 none, 3 bottom, as listed; outside lines only the edges of the range
+    private void borders(int kind) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return;
+        }
+        Sheet sh = sheet();
+        sh.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int row = r[0]; row <= r[2]; row++) {
+                for (int c = r[1]; c <= r[3]; c++) {
+                    int sides;
+                    if (kind == 0) {
+                        sides = CellStyle.BORDER_ALL;
+                    } else if (kind == 1) {
+                        sides = (row == r[0] ? CellStyle.BORDER_TOP : 0) | (row == r[2] ? CellStyle.BORDER_BOTTOM : 0)
+                                | (c == r[1] ? CellStyle.BORDER_LEFT : 0) | (c == r[3] ? CellStyle.BORDER_RIGHT : 0);
+                    } else if (kind == 3) {
+                        sides = row == r[2] ? sh.getCellStyle(row, c).getBorders() | CellStyle.BORDER_BOTTOM
+                                : sh.getCellStyle(row, c).getBorders();
+                    } else {
+                        sides = 0;
+                    }
+                    sh.setCellStyle(row, c, sh.getCellStyle(row, c).withBorders(sides));
+                }
+            }
+        } finally {
+            sh.getWorkbook().getHistory().endGroup();
+        }
+        grid.repaint();
     }
 
     private void palette(Component anchor, String title, String[] names, final boolean fill) {

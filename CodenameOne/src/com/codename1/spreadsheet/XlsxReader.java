@@ -49,6 +49,7 @@ final class XlsxReader {
     private final ArrayList<CellStyle> styleLooks = new ArrayList<CellStyle>();
     private final ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
     private final ArrayList<Integer> fills = new ArrayList<Integer>();
+    private final ArrayList<Integer> borders = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
     private final HashMap<String, Sheet> parts = new HashMap<String, Sheet>();
     private final HashMap<String, HashMap<String, String>> relations = new HashMap<String, HashMap<String, String>>();
@@ -259,7 +260,22 @@ final class XlsxReader {
                 // these have xf and numFmt elements of their own that are not cell styles
                 x.skipElement();
             } else if ("font".equals(x.name)) {
-                fonts.add(readFont(x));
+                CellStyle f = readFont(x);
+                if (fonts.isEmpty()) {
+                    // the first font is the workbook's default: a cell in it has no font of
+                    // its own, which keeps every plain cell of an Excel file a plain cell
+                    defaultFontName = f.getFontName();
+                    defaultFontSize = f.getFontSize();
+                }
+                if (f.getFontName() != null && f.getFontName().equals(defaultFontName)) {
+                    f = f.withFontName(null);
+                }
+                if (f.getFontSize() == defaultFontSize) {
+                    f = f.withFontSize(0);
+                }
+                fonts.add(f);
+            } else if ("border".equals(x.name)) {
+                borders.add(Integer.valueOf(readBorder(x)));
             } else if ("fill".equals(x.name)) {
                 fills.add(Integer.valueOf(readFill(x)));
             } else if ("cellXfs".equals(x.name)) {
@@ -315,9 +331,50 @@ final class XlsxReader {
                 s = s.withStrikethrough(on(x));
             } else if ("color".equals(x.name)) {
                 s = s.withTextColor(rgb(x));
+            } else if ("sz".equals(x.name)) {
+                String v = x.attr("val");
+                if (v != null) {
+                    try {
+                        s = s.withFontSize((int) (Double.parseDouble(v) + 0.5));
+                    } catch (NumberFormatException bad) {
+                        // a size that is not a number leaves the default
+                    }
+                }
+            } else if ("name".equals(x.name)) {
+                s = s.withFontName(x.attr("val"));
             }
         }
         return s;
+    }
+
+    private String defaultFontName;
+    private int defaultFontSize;
+
+    /// A `border` element: the sides that have a line of any style.
+    private static int readBorder(XmlScanner x) throws IOException {
+        int sides = 0;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "border".equals(x.name)) {
+                break;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String style = x.attr("style");
+            if (style == null || "none".equals(style)) {
+                continue;
+            }
+            if ("left".equals(x.name) || "start".equals(x.name)) {
+                sides |= CellStyle.BORDER_LEFT;
+            } else if ("right".equals(x.name) || "end".equals(x.name)) {
+                sides |= CellStyle.BORDER_RIGHT;
+            } else if ("top".equals(x.name)) {
+                sides |= CellStyle.BORDER_TOP;
+            } else if ("bottom".equals(x.name)) {
+                sides |= CellStyle.BORDER_BOTTOM;
+            }
+        }
+        return sides;
     }
 
     /// A `fill` element: the colour of a solid pattern, none for anything else.
@@ -344,7 +401,11 @@ final class XlsxReader {
     private CellStyle readXf(XmlScanner x) throws IOException {
         int font = x.intAttr("fontId", 0);
         int fill = x.intAttr("fillId", 0);
+        int border = x.intAttr("borderId", 0);
         CellStyle s = font >= 0 && font < fonts.size() ? fonts.get(font) : CellStyle.DEFAULT;
+        if (border > 0 && border < borders.size()) {
+            s = s.withBorders(borders.get(border).intValue());
+        }
         if (fill >= 0 && fill < fills.size()) {
             s = s.withFillColor(fills.get(fill).intValue());
         }

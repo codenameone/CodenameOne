@@ -342,7 +342,12 @@ final class XlsxWriter {
 
     private static String fontKey(CellStyle s) {
         return (s.isBold() ? "b" : "") + (s.isItalic() ? "i" : "") + (s.isUnderline() ? "u" : "")
-                + (s.isStrikethrough() ? "s" : "") + s.getTextColor();
+                + (s.isStrikethrough() ? "s" : "") + s.getTextColor() + "|" + s.getFontSize() + "|" + s.getFontName();
+    }
+
+    private static String side(String name, int sides, int bit) {
+        return (sides & bit) == 0 ? "<" + name + "/>"
+                : "<" + name + " style=\"thin\"><color indexed=\"64\"/></" + name + ">";
     }
 
     private static void writeFont(XmlOut x, CellStyle s) throws IOException {
@@ -359,11 +364,15 @@ final class XlsxWriter {
         if (s.isUnderline()) {
             x.raw("<u/>");
         }
-        x.raw("<sz val=\"11\"/>");
+        x.raw("<sz").attr("val", s.getFontSize() > 0 ? s.getFontSize() : 11).raw("/>");
         if (s.getTextColor() != CellStyle.NO_COLOR) {
             x.raw("<color").attr("rgb", argb(s.getTextColor())).raw("/>");
         }
-        x.raw("<name val=\"Calibri\"/><family val=\"2\"/></font>");
+        if (s.getFontName() == null) {
+            x.raw("<name val=\"Calibri\"/><family val=\"2\"/></font>");
+        } else {
+            x.raw("<name").attr("val", s.getFontName()).raw("/></font>");
+        }
     }
 
     /// Cell styles: one per number format and style the cells use, the header row's in bold.
@@ -393,6 +402,10 @@ final class XlsxWriter {
         ArrayList<Integer> fills = new ArrayList<Integer>();
         int[] fontOf = new int[n];
         int[] fillOf = new int[n];
+        // border 0 is none; one entry for each set of sides the cells use
+        ArrayList<Integer> borders = new ArrayList<Integer>();
+        borders.add(Integer.valueOf(0));
+        int[] borderOf = new int[n];
         fonts.add(CellStyle.DEFAULT);
         fontIds.put(fontKey(CellStyle.DEFAULT), Integer.valueOf(0));
         for (int i = 0; i < n; i++) {
@@ -405,6 +418,13 @@ final class XlsxWriter {
                 fontIds.put(k, f);
             }
             fontOf[i] = f.intValue();
+            Integer sides = Integer.valueOf(s.getBorders());
+            int b = borders.indexOf(sides);
+            if (b < 0) {
+                b = borders.size();
+                borders.add(sides);
+            }
+            borderOf[i] = b;
             if (s.getFillColor() != CellStyle.NO_COLOR) {
                 Integer color = Integer.valueOf(s.getFillColor());
                 int at = fills.indexOf(color);
@@ -425,14 +445,24 @@ final class XlsxWriter {
             x.raw("<fill><patternFill patternType=\"solid\"><fgColor").attr("rgb", argb(color.intValue()))
                     .raw("/><bgColor indexed=\"64\"/></patternFill></fill>");
         }
-        x.raw("</fills><borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>")
+        x.raw("</fills><borders").attr("count", borders.size()).raw(">");
+        for (Integer sides : borders) {
+            int b = sides.intValue();
+            x.raw("<border>").raw(side("left", b, CellStyle.BORDER_LEFT)).raw(side("right", b, CellStyle.BORDER_RIGHT))
+                    .raw(side("top", b, CellStyle.BORDER_TOP)).raw(side("bottom", b, CellStyle.BORDER_BOTTOM))
+                    .raw("<diagonal/></border>");
+        }
+        x.raw("</borders>")
                 .raw("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
         x.raw("<cellXfs").attr("count", n).raw(">");
         for (int i = 0; i < n; i++) {
             int numFmt = ids[xfFormats.get(i).intValue()];
             CellStyle s = xfStyles.get(i);
             x.raw("<xf").attr("numFmtId", numFmt).attr("fontId", fontOf[i]).attr("fillId", fillOf[i])
-                    .raw(" borderId=\"0\" xfId=\"0\"");
+                    .attr("borderId", borderOf[i]).raw(" xfId=\"0\"");
+            if (borderOf[i] != 0) {
+                x.raw(" applyBorder=\"1\"");
+            }
             if (numFmt != 0) {
                 x.raw(" applyNumberFormat=\"1\"");
             }

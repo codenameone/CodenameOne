@@ -102,5 +102,33 @@ public class SheetFormatTest {
             assertFalse(sheet.getCellStyle(r, 2).isItalic(), "row " + r + ", column C");
         }
         assertTrue(sheet.getCellStyle(1, 0).isWrap(), "and only that step");
+
+        // borders, sizes and fonts reach the range too
+        grid.selectCells(2, 0, 4, 2);
+        assertNull(set.run("cell.borders", "outside"));
+        assertEquals(CellStyle.BORDER_TOP | CellStyle.BORDER_LEFT, sheet.getCellStyle(2, 0).getBorders());
+        assertEquals(0, sheet.getCellStyle(3, 1).getBorders(), "the middle of the range has none");
+        assertEquals(CellStyle.BORDER_BOTTOM | CellStyle.BORDER_RIGHT, sheet.getCellStyle(4, 2).getBorders());
+        assertNull(set.run("cell.borders", "none"));
+        assertEquals(0, sheet.getCellStyle(2, 0).getBorders());
+        assertNotNull(set.run("cell.borders", "dotted"));
+        assertNull(set.run("cell.size", "14"));
+        assertEquals(14, sheet.getCellStyle(3, 1).getFontSize());
+        assertNotNull(set.run("cell.size", "huge"));
+        assertNull(set.run("cell.font", "Georgia"));
+        assertEquals("Georgia", sheet.getCellStyle(4, 2).getFontName());
+        assertNull(set.run("cell.font", "Default"));
+        assertNull(sheet.getCellStyle(4, 2).getFontName());
+
+        // and a live replica reads them as written, the font name last since it may hold a comma
+        CellStyle rich = CellStyle.DEFAULT.withBold(true).withFontSize(18).withBorders(CellStyle.BORDER_ALL)
+                .withFontName("Odd, Name");
+        assertEquals(rich, com.codenameone.office.sync.SheetSync.decodeStyle(
+                com.codenameone.office.sync.SheetSync.encodeStyle(rich)));
+        CellStyle old = CellStyle.DEFAULT.withItalic(true);
+        assertEquals(old, com.codenameone.office.sync.SheetSync.decodeStyle(
+                com.codenameone.office.sync.SheetSync.encodeStyle(old)));
+        assertEquals("2,-1,-1,0,0", com.codenameone.office.sync.SheetSync.encodeStyle(old),
+                "a style without the new fields keeps the five-field form");
     }
 }

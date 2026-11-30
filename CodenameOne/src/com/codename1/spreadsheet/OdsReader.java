@@ -469,6 +469,18 @@ final class OdsReader {
         }
     }
 
+    private static String unquote(String v) {
+        String t = v.trim();
+        int comma = t.indexOf(',');
+        if (comma > 0) {
+            t = t.substring(0, comma).trim();
+        }
+        if (t.length() >= 2 && (t.charAt(0) == '\'' || t.charAt(0) == '"') && t.charAt(t.length() - 1) == t.charAt(0)) {
+            t = t.substring(1, t.length() - 1);
+        }
+        return t;
+    }
+
     private static boolean lined(String v) {
         return v != null && !"none".equals(v);
     }
@@ -497,6 +509,21 @@ final class OdsReader {
             if (c != null) {
                 s = s.withTextColor(color(c));
             }
+            String family = x.attr("fo:font-family");
+            if (family == null) {
+                family = x.attr("style:font-name");
+            }
+            if (family != null) {
+                s = s.withFontName(unquote(family));
+            }
+            String size = x.attr("fo:font-size");
+            if (size != null && size.endsWith("pt")) {
+                try {
+                    s = s.withFontSize((int) (Double.parseDouble(size.substring(0, size.length() - 2)) + 0.5));
+                } catch (NumberFormatException e) {
+                    // a size that is not a number leaves the default
+                }
+            }
         } else if ("paragraph-properties".equals(tag)) {
             String a = x.attr("fo:text-align");
             if ("start".equals(a) || "left".equals(a)) {
@@ -522,6 +549,15 @@ final class OdsReader {
             String wrap = x.attr("fo:wrap-option");
             if (wrap != null) {
                 s = s.withWrap("wrap".equals(wrap));
+            }
+            String all = x.attr("fo:border");
+            int sides = lined(all) ? CellStyle.BORDER_ALL : 0;
+            sides |= lined(x.attr("fo:border-top")) ? CellStyle.BORDER_TOP : 0;
+            sides |= lined(x.attr("fo:border-bottom")) ? CellStyle.BORDER_BOTTOM : 0;
+            sides |= lined(x.attr("fo:border-left")) ? CellStyle.BORDER_LEFT : 0;
+            sides |= lined(x.attr("fo:border-right")) ? CellStyle.BORDER_RIGHT : 0;
+            if (sides != 0) {
+                s = s.withBorders(sides);
             }
         }
         return s;

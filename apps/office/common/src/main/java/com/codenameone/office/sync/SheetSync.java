@@ -653,34 +653,74 @@ public final class SheetSync implements PartSync {
     }
 
     /// A style as the map stores it: `flags,text colour,fill colour,alignment,vertical
-    /// alignment`, the flags being bold 1, italic 2, underline 4, strikethrough 8 and wrap 16;
-    /// null for the plain style.
-    static String encodeStyle(CellStyle st) {
+    /// alignment`, the flags being bold 1, italic 2, underline 4, strikethrough 8 and wrap 16,
+    /// then `,font size,borders,font name` when any of those is set; null for the plain style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `st`: the style
+    ///
+    /// #### Returns
+    ///
+    /// the stored form, or null
+    public static String encodeStyle(CellStyle st) {
         if (st == null || st.isDefault()) {
             return null;
         }
         int flags = (st.isBold() ? 1 : 0) | (st.isItalic() ? 2 : 0) | (st.isUnderline() ? 4 : 0)
                 | (st.isStrikethrough() ? 8 : 0) | (st.isWrap() ? 16 : 0);
-        return flags + "," + st.getTextColor() + "," + st.getFillColor() + "," + st.getAlignment() + ","
+        String out = flags + "," + st.getTextColor() + "," + st.getFillColor() + "," + st.getAlignment() + ","
                 + st.getVerticalAlignment();
+        if (st.getFontSize() == 0 && st.getBorders() == 0 && st.getFontName() == null) {
+            // the five fields a style had before fonts and borders, which every replica reads
+            return out;
+        }
+        // the font's name last: it is the one field that may hold a comma
+        return out + "," + st.getFontSize() + "," + st.getBorders() + "," + (st.getFontName() == null ? "" : st.getFontName());
     }
 
     /// The style `encodeStyle` wrote; the plain style for null or anything unreadable.
-    static CellStyle decodeStyle(String v) {
+    ///
+    /// #### Parameters
+    ///
+    /// - `v`: the stored form
+    ///
+    /// #### Returns
+    ///
+    /// the style
+    public static CellStyle decodeStyle(String v) {
         if (v == null) {
             return CellStyle.DEFAULT;
         }
-        List<String> parts = com.codename1.util.StringUtil.tokenize(v, ',');
-        if (parts.size() != 5) {
+        String[] p = new String[8];
+        int at = 0;
+        for (int i = 0; i < 7; i++) {
+            int comma = v.indexOf(',', at);
+            if (comma < 0) {
+                p[i] = v.substring(at);
+                at = -1;
+                break;
+            }
+            p[i] = v.substring(at, comma);
+            at = comma + 1;
+        }
+        if (at >= 0) {
+            p[7] = v.substring(at);
+        }
+        if (p[4] == null || p[5] != null && p[7] == null) {
             return CellStyle.DEFAULT;
         }
-        String[] p = parts.toArray(new String[5]);
         try {
             int flags = Integer.parseInt(p[0]);
-            return CellStyle.DEFAULT.withBold((flags & 1) != 0).withItalic((flags & 2) != 0)
+            CellStyle st = CellStyle.DEFAULT.withBold((flags & 1) != 0).withItalic((flags & 2) != 0)
                     .withUnderline((flags & 4) != 0).withStrikethrough((flags & 8) != 0).withWrap((flags & 16) != 0)
                     .withTextColor(Integer.parseInt(p[1])).withFillColor(Integer.parseInt(p[2]))
                     .withAlignment(Integer.parseInt(p[3])).withVerticalAlignment(Integer.parseInt(p[4]));
+            if (p[7] != null) {
+                st = st.withFontSize(Integer.parseInt(p[5])).withBorders(Integer.parseInt(p[6]))
+                        .withFontName(p[7].length() == 0 ? null : p[7]);
+            }
+            return st;
         } catch (NumberFormatException e) {
             return CellStyle.DEFAULT;
         }

@@ -23,6 +23,8 @@
 package com.codename1.spreadsheet;
 
 import com.codename1.ui.Component;
+import com.codename1.ui.Font;
+import com.codename1.ui.Graphics;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.DefaultGridCellEditor;
 import com.codename1.ui.table.DefaultGridCellRenderer;
@@ -60,12 +62,59 @@ final class SheetCells {
         return row < 0 ? null : sheet.getCellText(row, column.getModelColumn());
     }
 
-    /// Paints each cell in its own number format.
+    /// Paints each cell in its own number format, text size and borders.
     static final class Renderer extends DefaultGridCellRenderer {
+        // the size the theme's font stands for: a cell of 22 points paints twice as large
+        private static final int THEME_POINTS = 11;
         private final Sheet sheet;
 
         Renderer(Sheet sheet) {
             this.sheet = sheet;
+        }
+
+        private CellStyle look(GridCell cell) {
+            int row = cell.isGroupRow() ? -1 : sheetRow(sheet, cell);
+            return row < 0 ? CellStyle.DEFAULT : sheet.getCellStyle(row, cell.getColumn().getModelColumn());
+        }
+
+        // A size is drawn relative to the theme's font, which stands for the workbook's
+        // default, so a sheet reads at the size the theme chose and larger text stays in
+        // proportion. The font's name is kept and saved; a cell is painted in the theme's face,
+        // since a device has no font of every name a file may carry.
+        @Override
+        protected Font font(GridCell cell) {
+            Font f = super.font(cell);
+            int points = look(cell).getFontSize();
+            if (points <= 0 || points == THEME_POINTS || !f.isTTFNativeFont()) {
+                return f;
+            }
+            float px = f.getPixelSize() > 0 ? f.getPixelSize() : f.getHeight();
+            return f.derive(Math.max(4f, px * points / THEME_POINTS), f.getStyle());
+        }
+
+        @Override
+        public void paint(Graphics g, GridCell cell, int x, int y, int width, int height) {
+            super.paint(g, cell, x, y, width, height);
+            int sides = look(cell).getBorders();
+            if (sides == 0) {
+                return;
+            }
+            // automatic borders in the text colour of the theme, so they read in light and dark
+            int color = g.getColor();
+            g.setColor(cell.getStyle().getFgColor());
+            if ((sides & CellStyle.BORDER_TOP) != 0) {
+                g.drawLine(x, y, x + width - 1, y);
+            }
+            if ((sides & CellStyle.BORDER_BOTTOM) != 0) {
+                g.drawLine(x, y + height - 1, x + width - 1, y + height - 1);
+            }
+            if ((sides & CellStyle.BORDER_LEFT) != 0) {
+                g.drawLine(x, y, x, y + height - 1);
+            }
+            if ((sides & CellStyle.BORDER_RIGHT) != 0) {
+                g.drawLine(x + width - 1, y, x + width - 1, y + height - 1);
+            }
+            g.setColor(color);
         }
 
         @Override
