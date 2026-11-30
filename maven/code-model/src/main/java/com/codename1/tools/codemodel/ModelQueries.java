@@ -456,7 +456,8 @@ final class ModelQueries {
         for (CodeModel.Type t : in) {
             w.beginObject();
             w.name("id").value(t.id);
-            w.name("n").value(t.outer == null ? t.name : t.qualifiedName.substring(pkgName.length() + 1));
+            w.name("n").value(t.outer == null ? t.name
+                    : pkgName.length() == 0 ? t.qualifiedName : t.qualifiedName.substring(pkgName.length() + 1));
             w.name("q").value(t.qualifiedName);
             w.name("k").value(t.kind);
             w.name("m").value(t.modifiers);

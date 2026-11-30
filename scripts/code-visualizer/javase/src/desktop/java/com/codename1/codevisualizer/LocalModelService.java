@@ -73,7 +73,8 @@ final class LocalModelService implements ModelService {
         File f = new File(root, path).getCanonicalFile();
         // A path from the model is relative to the root; anything that resolves outside it
         // (an MCP caller's "../..") is refused rather than read.
-        if (!f.getPath().startsWith(root + File.separator)) {
+        String inside = root.endsWith(File.separator) ? root : root + File.separator;
+        if (!f.getPath().startsWith(inside)) {
             throw new IOException("outside the indexed root: " + path);
         }
         return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);

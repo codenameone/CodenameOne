@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import javax.swing.JPanel;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -60,9 +61,21 @@ class VisualizerToolsTest {
     private static CodeVisualizer app;
     private static int requestId;
 
+    private static Path fixture;
+
+    @AfterAll
+    static void deleteFixture() throws IOException {
+        if (fixture != null) {
+            try (java.util.stream.Stream<Path> all = Files.walk(fixture)) {
+                all.sorted(java.util.Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+            }
+        }
+    }
+
     @BeforeAll
     static void start() throws Exception {
         Path root = Files.createTempDirectory("cvtest");
+        fixture = root;
         Path src = root.resolve("src/p");
         Files.createDirectories(src);
         write(src.resolve("Shape.java"), "package p;\npublic interface Shape {\n    double area();\n}\n");
@@ -671,7 +684,11 @@ class VisualizerToolsTest {
         String[] cmd = new String[args.length + 1];
         cmd[0] = "git";
         System.arraycopy(args, 0, cmd, 1, args.length);
-        Process p = new ProcessBuilder(cmd).directory(new File(root.toString())).inheritIO().start();
+        ProcessBuilder pb = new ProcessBuilder(cmd).directory(new File(root.toString())).inheritIO();
+        // The user's own git config (commit signing, hook templates) must not reach the fixture.
+        pb.environment().put("GIT_CONFIG_GLOBAL", File.separatorChar == '\\' ? "NUL" : "/dev/null");
+        pb.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+        Process p = pb.start();
         assertEquals(0, p.waitFor());
     }
 

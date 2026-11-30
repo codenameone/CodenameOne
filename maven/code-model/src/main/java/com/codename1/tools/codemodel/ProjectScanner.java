@@ -112,7 +112,13 @@ public final class ProjectScanner {
             }
             String rel = relative(f);
             String lang = languageOf(f.getName());
-            String text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            String text;
+            try {
+                text = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            } catch (java.nio.file.NoSuchFileException gone) {
+                // An untracked file deleted since the listing, such as a regenerated source.
+                continue;
+            }
             CodeModel.SourceFile sf = model.addFile(rel, lang);
             sf.module = moduleOf(rel);
             sf.test = isTest(rel);
@@ -186,7 +192,8 @@ public final class ProjectScanner {
                 continue;
             }
             if (c.isDirectory()) {
-                if (name.startsWith(".") || SKIPPED_DIRS.contains(name)) {
+                // A linked directory can point back up the tree; git does not follow them either.
+                if (name.startsWith(".") || SKIPPED_DIRS.contains(name) || Files.isSymbolicLink(c.toPath())) {
                     continue;
                 }
                 walk(c, path, out);

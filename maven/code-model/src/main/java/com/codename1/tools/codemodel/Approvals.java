@@ -76,7 +76,9 @@ final class Approvals {
         String[] lines = text.split("\n", -1);
         StringBuilder sb = new StringBuilder();
         for (int i = Math.max(1, m.line); i <= Math.min(lines.length, m.endLine); i++) {
-            sb.append(lines[i - 1]);
+            // The line break ends a // comment for hash; without it the rest of the method
+            // would read as comment and lose the whitespace inside its strings.
+            sb.append(lines[i - 1]).append('\n');
         }
         return hash(sb.toString());
     }

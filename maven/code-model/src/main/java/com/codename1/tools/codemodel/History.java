@@ -37,6 +37,7 @@ final class History {
 
     /// The last `weeks` weeks of churn under `root`, oldest week first.
     static String churn(File root, int weeks) throws IOException {
+        weeks = Math.max(1, weeks);
         String prefix = Git.run(root, "rev-parse", "--show-prefix").trim();
         String log = Git.run(root, "-c", "core.quotePath=false", "log", "--since=" + weeks + ".weeks",
                 "--numstat", "--no-renames", "--format=@%ct", "--", ".");

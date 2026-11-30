@@ -82,13 +82,15 @@ final class VisualizerMcp {
                 new ToolHandler() {
                     @Override
                     public String invoke(String argumentsJson) throws Exception {
-                        String req = Data.s(Data.parse(argumentsJson), "request", "summary");
+                        // Trimmed as the session trims it, so a leading space cannot pass the checks.
+                        String req = Data.s(Data.parse(argumentsJson), "request", "summary").trim();
                         if (req.startsWith("reload")) {
                             return error("reload is not available here; relaunch with another base");
                         }
                         // Both change what every view shows; through here the toolbar would
                         // not know. visualizer_show's commit and the Approve buttons do it.
-                        if (req.startsWith("commit ") || req.startsWith("hide")) {
+                        if (req.equals("commit") || req.startsWith("commit ") || req.startsWith("commit\t")
+                                || req.startsWith("hide")) {
                             return error("this request changes the views; use visualizer_show with commit");
                         }
                         return service.ask(req);

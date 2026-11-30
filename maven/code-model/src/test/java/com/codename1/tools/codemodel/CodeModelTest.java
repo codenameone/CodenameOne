@@ -124,6 +124,8 @@ class CodeModelTest {
         assertEquals(Approvals.hash(base), Approvals.hash("int f()\n{\n    return g(\"a b\",' ');\n}"));
         assertFalse(Approvals.hash(base).equals(Approvals.hash("int f() { return g(\"ab\", ' '); }")));
         assertFalse(Approvals.hash(base).equals(Approvals.hash("int f() { return g(\"a b\", '\\t'); }")));
+        // A string after a line comment still counts its spaces.
+        assertFalse(Approvals.hash("// note\nlog(\"a b\");\n").equals(Approvals.hash("// note\nlog(\"ab\");\n")));
         // A comment with an apostrophe can be reflowed; a text block's spaces count.
         assertEquals(Approvals.hash("// don't  do this\nint x;"), Approvals.hash("//   don't do this\n  int x;"));
         assertFalse(Approvals.hash("String s = \"\"\"\n  a b\n\"\"\";").equals(

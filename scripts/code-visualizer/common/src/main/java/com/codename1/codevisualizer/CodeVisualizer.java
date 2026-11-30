@@ -735,8 +735,13 @@ public class CodeVisualizer extends Lifecycle {
 
     /// Opens a view from its textual form, as the MCP tools do.
     public void go(String kind, String arg, String title, int line, int endLine) {
-        go(new Place(kind, arg, title == null || title.length() == 0 ? defaultTitle(kind, arg) : title, line,
-                endLine));
+        if (title == null || title.length() == 0) {
+            Place cur = current();
+            // No title asked for: the view already open keeps the title it has.
+            title = cur != null && cur.kind.equals(kind) && cur.arg.equals(arg) && cur.line == line
+                    ? cur.title : defaultTitle(kind, arg);
+        }
+        go(new Place(kind, arg, title, line, endLine));
     }
 
     /// Shows `p` in place of the view on screen: another tab of the same thing.
