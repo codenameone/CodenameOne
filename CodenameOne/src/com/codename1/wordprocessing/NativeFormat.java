@@ -210,14 +210,37 @@ final class NativeFormat {
         if (t.headerRows > 0) {
             x.attr("headerRows", t.headerRows);
         }
+        if (t.look() != Table.LOOK_DEFAULT) {
+            x.attr("look", t.look());
+        }
+        x.attr("style", nonEmpty(t.style())).attr("caption", nonEmpty(t.caption()))
+                .attr("description", nonEmpty(t.description()));
         x.raw(">");
         for (Float w : t.columnWidths()) {
             x.raw("<col").attr("width", Ids.fmt(w.floatValue())).raw("/>");
         }
         for (int r = 0; r < t.rows(); r++) {
-            x.raw("<row>");
+            x.raw("<row");
+            if (t.rowHeight(r) > 0) {
+                x.attr("height", Ids.fmt(t.rowHeight(r)));
+            }
+            x.raw(">");
             for (int c = 0; c < t.columns(); c++) {
-                x.raw("<cell>");
+                Table.CellFormat f = t.cellFormat(r, c);
+                x.raw("<cell");
+                if (f.shading >= 0) {
+                    x.attr("shade", Ids.hex(f.shading));
+                }
+                if (f.borderWidth >= 0) {
+                    x.attr("border", Ids.fmt(f.borderWidth)).attr("borderColor", Ids.hex(f.borderColor));
+                }
+                if (f.verticalAlign != Table.CellFormat.TOP) {
+                    x.attr("valign", f.verticalAlign);
+                }
+                if (f.margin >= 0) {
+                    x.attr("margin", Ids.fmt(f.margin));
+                }
+                x.raw(">");
                 blocks(x, t.cell(r, c));
                 x.raw("</cell>");
             }
@@ -229,6 +252,10 @@ final class NativeFormat {
                     .attr("columns", m.columns).raw("/>");
         }
         x.raw("</table>");
+    }
+
+    private static String nonEmpty(String s) {
+        return s.length() == 0 ? null : s;
     }
 
     private static void picture(XmlOut x, Picture p) throws IOException {
@@ -587,6 +614,12 @@ final class NativeFormat {
     private static Table readTable(XmlScanner x, Set<String> ids) throws IOException {
         String id = id(x, ids);
         int headerRows = x.intAttr("headerRows", 0);
+        int look = x.intAttr("look", Table.LOOK_DEFAULT);
+        String style = x.attr("style");
+        String caption = x.attr("caption");
+        String description = x.attr("description");
+        List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
+        List<Float> heights = new ArrayList<Float>();
         List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
         List<Table.Merge> merges = new ArrayList<Table.Merge>();
         List<Float> widths = new ArrayList<Float>();
@@ -598,7 +631,10 @@ final class NativeFormat {
                 continue;
             }
             if ("row".equals(x.name)) {
-                rows.add(readRow(x, ids));
+                heights.add(Float.valueOf((float) x.doubleAttr("height", 0)));
+                List<Table.CellFormat> f = new ArrayList<Table.CellFormat>();
+                formats.add(f);
+                rows.add(readRow(x, ids, f));
             } else if ("col".equals(x.name)) {
                 widths.add(Float.valueOf((float) x.doubleAttr("width", 0)));
                 x.skipElement();
@@ -618,7 +654,8 @@ final class NativeFormat {
             throw new IOException("Table " + id + " has no rows");
         }
         try {
-            return DocxReader.withGrid(new Table(id, rows, merges, headerRows), widths);
+            return DocxReader.withGrid(new Table(id, rows, merges, headerRows).withFormatting(formats, heights)
+                    .withStyle(style).withLook(look).withAltText(caption, description), widths);
         } catch (IllegalArgumentException e) {
             throw damaged("Table " + id, e);
         }
@@ -630,7 +667,8 @@ final class NativeFormat {
         return e;
     }
 
-    private static List<List<Block>> readRow(XmlScanner x, Set<String> ids) throws IOException {
+    private static List<List<Block>> readRow(XmlScanner x, Set<String> ids, List<Table.CellFormat> formats)
+            throws IOException {
         List<List<Block>> row = new ArrayList<List<Block>>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -640,6 +678,10 @@ final class NativeFormat {
                 continue;
             }
             if ("cell".equals(x.name)) {
+                formats.add(new Table.CellFormat(hex(x.attr("shade"), -1),
+                        x.attr("border") == null ? -1 : (float) x.doubleAttr("border", -1),
+                        hex(x.attr("borderColor"), 0), x.intAttr("valign", Table.CellFormat.TOP),
+                        x.attr("margin") == null ? -1 : (float) x.doubleAttr("margin", -1)));
                 List<Block> cell = new ArrayList<Block>();
                 for (int e2 = x.next(); e2 != XmlScanner.END; e2 = x.next()) {
                     if (e2 == XmlScanner.EOF) {

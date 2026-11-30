@@ -94,6 +94,8 @@ final class OdtReader {
         int columns;
         float columnGap = 36;
         float columnWidth;
+        float rowHeight;
+        Table.CellFormat cell;
         final DocxReader.Props run = new DocxReader.Props();
         final DocxReader.Para para = new DocxReader.Para();
     }
@@ -308,6 +310,11 @@ final class OdtReader {
                         continue;
                     } else if ("table-column-properties".equals(c)) {
                         s.columnWidth = length(x.attr("column-width"), 0);
+                    } else if ("table-row-properties".equals(c)) {
+                        String h = x.attr("min-row-height");
+                        s.rowHeight = length(h != null ? h : x.attr("row-height"), 0);
+                    } else if ("table-cell-properties".equals(c)) {
+                        s.cell = cellProperties(x);
                     }
                     x.skipElement();
                 }
@@ -1154,8 +1161,71 @@ final class OdtReader {
         }
     }
 
+    /// A cell's shading, border, padding and vertical alignment from `style:table-cell-properties`.
+    private static Table.CellFormat cellProperties(XmlScanner x) {
+        Table.CellFormat f = Table.CellFormat.DEFAULT;
+        String bg = x.attr("background-color");
+        if (bg != null && bg.length() == 7 && bg.charAt(0) == '#') {
+            f = f.withShading(DocxReader.hex(bg.substring(1), -1));
+        }
+        String border = x.attr("border");
+        if (border == null) {
+            border = x.attr("border-top");
+        }
+        if (border != null) {
+            String b = border.trim();
+            if ("none".equals(b) || b.startsWith("0pt") || b.startsWith("0 ") || "0".equals(b)) {
+                f = f.withBorder(0, 0);
+            } else {
+                int hash = b.indexOf('#');
+                int sp = b.indexOf(' ');
+                int color = hash >= 0 && hash + 7 <= b.length() ? DocxReader.hex(b.substring(hash + 1, hash + 7), 0) : 0;
+                f = f.withBorder(Math.max(0.25f, length(sp > 0 ? b.substring(0, sp) : b, 0.5f)), color);
+            }
+        }
+        String pad = x.attr("padding");
+        if (pad == null) {
+            pad = x.attr("padding-top");
+        }
+        if (pad != null) {
+            f = f.withMargin(length(pad, -1));
+        }
+        String va = x.attr("vertical-align");
+        if ("middle".equals(va)) {
+            f = f.withVerticalAlign(Table.CellFormat.CENTER);
+        } else if ("bottom".equals(va)) {
+            f = f.withVerticalAlign(Table.CellFormat.BOTTOM);
+        }
+        return f;
+    }
+
+    private static int odfLook(XmlScanner x) {
+        int look = Table.LOOK_DEFAULT;
+        look = odfFlag(x, "use-first-row-styles", look, Table.LOOK_FIRST_ROW, false);
+        look = odfFlag(x, "use-last-row-styles", look, Table.LOOK_LAST_ROW, false);
+        look = odfFlag(x, "use-first-column-styles", look, Table.LOOK_FIRST_COLUMN, false);
+        look = odfFlag(x, "use-last-column-styles", look, Table.LOOK_LAST_COLUMN, false);
+        look = odfFlag(x, "use-banding-rows-styles", look, Table.LOOK_NO_ROW_BANDS, true);
+        return odfFlag(x, "use-banding-columns-styles", look, Table.LOOK_NO_COLUMN_BANDS, true);
+    }
+
+    private static int odfFlag(XmlScanner x, String name, int look, int flag, boolean inverted) {
+        String v = x.attr(name);
+        if (v == null) {
+            return look;
+        }
+        boolean on = "true".equals(v) != inverted;
+        return on ? look | flag : look & ~flag;
+    }
+
     private Table readTable(XmlScanner x) throws IOException {
         String id = ids.next('t');
+        String template = x.attr("template-name");
+        int look = odfLook(x);
+        String caption = null;
+        String description = null;
+        List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
+        List<Float> heights = new ArrayList<Float>();
         List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
         List<int[]> anchors = new ArrayList<int[]>();
         int headerRows = 0;
@@ -1177,12 +1247,16 @@ final class OdtReader {
                 x.skipElement();
             } else if ("table-header-rows".equals(n)) {
                 int before = rows.size();
-                rows(x, rows, anchors);
+                rows(x, rows, anchors, formats, heights);
                 headerRows = before == 0 ? rows.size() : headerRows;
             } else if ("table-rows".equals(n) || "table-row-group".equals(n)) {
-                rows(x, rows, anchors);
+                rows(x, rows, anchors, formats, heights);
             } else if ("table-row".equals(n)) {
-                row(x, rows, anchors);
+                row(x, rows, anchors, formats, heights);
+            } else if ("title".equals(n)) {
+                caption = x.elementText();
+            } else if ("desc".equals(n)) {
+                description = x.elementText();
             } else {
                 x.skipElement();
             }
@@ -1229,19 +1303,20 @@ final class OdtReader {
             }
             merges.add(new Table.Merge(r, c, h, w));
         }
-        return DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size())),
-                grid);
+        return DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size()))
+                .withFormatting(formats, heights).withStyle(template).withLook(look)
+                .withAltText(caption, description), grid);
     }
 
-    private void rows(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors)
-            throws IOException {
+    private void rows(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors,
+            List<List<Table.CellFormat>> formats, List<Float> heights) throws IOException {
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The OpenDocument file is truncated");
             }
             if (e == XmlScanner.START) {
                 if ("table-row".equals(x.name)) {
-                    row(x, rows, anchors);
+                    row(x, rows, anchors, formats, heights);
                 } else {
                     x.skipElement();
                 }
@@ -1249,9 +1324,12 @@ final class OdtReader {
         }
     }
 
-    private void row(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors)
-            throws IOException {
+    private void row(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors,
+            List<List<Table.CellFormat>> formats, List<Float> heights) throws IOException {
         int repeat = Math.max(1, Math.min(100, x.intAttr("number-rows-repeated", 1)));
+        Style rowStyle = styles.get(x.attr("style-name"));
+        float height = rowStyle == null ? 0 : rowStyle.rowHeight;
+        List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
         List<List<Block>> row = new ArrayList<List<Block>>();
         int r = rows.size();
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
@@ -1269,9 +1347,13 @@ final class OdtReader {
             int cols = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr("number-columns-repeated", 1)));
             int spanC = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr("number-columns-spanned", 1)));
             int spanR = Math.max(1, Math.min(MAX_ROWS, x.intAttr("number-rows-spanned", 1)));
+            Style cellStyle = styles.get(x.attr("style-name"));
+            Table.CellFormat format = cellStyle == null || cellStyle.cell == null ? Table.CellFormat.DEFAULT
+                    : cellStyle.cell;
             List<Block> cell = new ArrayList<Block>();
             content(x, cell, null);
             for (int k = 0; k < cols && row.size() < MAX_COLUMNS; k++) {
+                rowFormats.add(format);
                 if (!covered && (spanC > 1 || spanR > 1)) {
                     anchors.add(new int[] {r, row.size(), spanR, spanC});
                 }
@@ -1288,6 +1370,8 @@ final class OdtReader {
             }
             List<List<Block>> copy = i == 0 ? row : new ArrayList<List<Block>>(row);
             rows.add(copy);
+            formats.add(rowFormats);
+            heights.add(Float.valueOf(height));
         }
     }
 }

@@ -102,6 +102,10 @@ public final class LayoutItem {
         this.field = field;
     }
 
+    /// The color of a table gridline: a cell edge with no border, drawn on screen only when the
+    /// view shows gridlines and never exported. Outside 0xRRGGBB so no real color equals it.
+    static final int GRIDLINE = 0x1b0c4de;
+
     static LayoutItem fill(float x, float y, float w, float h, int color) {
         return new LayoutItem(FILL, x, y, w, h, 0, null, null, null, 0, null, null, color, null);
     }

@@ -65,11 +65,13 @@ final class DocTabs {
     private final DocumentView view;
     private final MarkupProfile profile;
     private final ToolStrips.InsertHandler insert;
+    private final DocTables tables;
 
     DocTabs(DocumentView view, MarkupProfile profile, ToolStrips.InsertHandler insert) {
         this.view = view;
         this.profile = profile;
         this.insert = insert;
+        this.tables = new DocTables(view);
     }
 
     private boolean allows(MarkupProfile.Feature f) {
@@ -124,6 +126,8 @@ final class DocTabs {
         gate(set.add(new OfficeCommand("table.fromText", INSERT, "Tables", "Convert text to table", (char) 0,
                 a -> textToTable()).hide().enabledWhen(() -> view.getSelection() != null, "Select the text first")),
                 MarkupProfile.Feature.TABLES);
+        gate(set.add(new OfficeCommand("table.quick", INSERT, "Tables", "Quick tables", FontImage.MATERIAL_VIEW_LIST,
+                tables::quickTable).keywords("calendar matrix list")), MarkupProfile.Feature.TABLES);
         gate(set.add(new OfficeCommand("insert.spreadsheet", INSERT, "Tables", "Spreadsheet",
                 FontImage.MATERIAL_GRID_ON, a -> insert.insert(PartKind.SHEET)).keywords("excel live")),
                 MarkupProfile.Feature.EMBEDS);
@@ -695,7 +699,7 @@ final class DocTabs {
                 for (int i = 0; i < t.length(); i++) {
                     if (t.objectAt(i) instanceof Field) {
                         Field f = (Field) t.objectAt(i);
-                        String now = fieldValue(f);
+                        String now = "=".equals(f.type()) ? tables.formulaValue(f, p) : fieldValue(f);
                         if (!f.locked && now != null && !now.equals(f.result)) {
                             t = t.withObject(i, f.withResult(now));
                             changed = true;
@@ -1087,6 +1091,14 @@ final class DocTabs {
                     }
                     replaceTable(t.withColumnWidths(w));
                 }));
+        int before = set.all().size();
+        tables.register(set);
+        List<OfficeCommand> all = set.all();
+        for (int i = before; i < all.size(); i++) {
+            // the formatting is kept by Word, OpenDocument and the native format; a format that
+            // cannot keep column widths cannot keep any of it
+            gate(all.get(i), MarkupProfile.Feature.COLUMN_WIDTHS);
+        }
         requireTable(set);
     }
 
@@ -1299,6 +1311,10 @@ final class DocTabs {
             }
         }
         return ascending ? r : -r;
+    }
+
+    static double parseNumber(String s) {
+        return num(s);
     }
 
     private static double num(String s) {

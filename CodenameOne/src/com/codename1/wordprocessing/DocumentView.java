@@ -147,6 +147,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// While painting: whether the item being painted ends its line.
     private boolean paintLastOnLine = true;
     private LayoutPainter painter;
+    private boolean gridlines;
     private boolean chromeless;
     /// Text reflowed to the view's width, on one continuous sheet: a phone's view.
     private boolean reflow;
@@ -385,6 +386,28 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public void setFitWidth(boolean value) {
         fitWidth = value;
         repaint();
+    }
+
+    /// Shows or hides table gridlines: dotted edges where cells have no border, on screen only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to show them
+    public void setShowGridlines(boolean value) {
+        gridlines = value;
+        if (painter != null) {
+            painter.setGridlines(value);
+        }
+        repaint();
+    }
+
+    /// Whether table gridlines are shown.
+    ///
+    /// #### Returns
+    ///
+    /// true when they are
+    public boolean isShowGridlines() {
+        return gridlines;
     }
 
     /// The caret, or null when there is none.
@@ -888,7 +911,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 g.fillRect(x, y, w, h);
                 break;
             case LayoutItem.LINE:
-                g.setColor(it.color);
+                if (it.color == LayoutItem.GRIDLINE && !gridlines) {
+                    break;
+                }
+                g.setColor(it.color & 0xffffff);
                 g.drawLine(x, y, left + Math.round((it.x + it.width) * scale),
                         top + Math.round((it.y + it.height) * scale));
                 break;
@@ -956,6 +982,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         Measurer m = getLayout().getMeasurer();
         if (painter == null || painter.getMeasurer() != m) { //NOPMD CompareObjectsWithEquals - a different measurer instance, not an equal one
             painter = new LayoutPainter(m);
+            painter.setGridlines(gridlines);
         }
         return painter;
     }

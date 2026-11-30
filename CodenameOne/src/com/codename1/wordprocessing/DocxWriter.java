@@ -890,21 +890,50 @@ final class DocxWriter {
                     ? Math.max(1, Math.round(widths.get(c).floatValue() * 20))
                     : 9000 / Math.max(1, columns);
         }
-        b.append("<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>");
+        b.append("<w:tbl><w:tblPr>");
+        if (t.style().length() > 0) {
+            b.append("<w:tblStyle w:val=\"");
+            esc(b, t.style());
+            b.append("\"/>");
+        }
+        b.append("<w:tblW w:w=\"0\" w:type=\"auto\"/><w:tblBorders>");
         String[] sides = {"top", "left", "bottom", "right", "insideH", "insideV"};
         for (String side : sides) {
             b.append("<w:").append(side).append(" w:val=\"single\" w:sz=\"4\" w:space=\"0\" ")
                     .append("w:color=\"auto\"/>");
         }
-        b.append("</w:tblBorders></w:tblPr><w:tblGrid>");
+        b.append("</w:tblBorders>");
+        if (t.look() != Table.LOOK_DEFAULT) {
+            String hex = Integer.toHexString(t.look());
+            b.append("<w:tblLook w:val=\"").append("0000".substring(Math.min(4, hex.length()))).append(hex)
+                    .append("\"/>");
+        }
+        if (t.caption().length() > 0) {
+            b.append("<w:tblCaption w:val=\"");
+            esc(b, t.caption());
+            b.append("\"/>");
+        }
+        if (t.description().length() > 0) {
+            b.append("<w:tblDescription w:val=\"");
+            esc(b, t.description());
+            b.append("\"/>");
+        }
+        b.append("</w:tblPr><w:tblGrid>");
         for (int c = 0; c < columns; c++) {
             b.append("<w:gridCol w:w=\"").append(width[c]).append("\"/>");
         }
         b.append("</w:tblGrid>");
         for (int r = 0; r < t.rows(); r++) {
             b.append("<w:tr>");
-            if (r < t.headerRows) {
-                b.append("<w:trPr><w:tblHeader/></w:trPr>");
+            if (r < t.headerRows || t.rowHeight(r) > 0) {
+                b.append("<w:trPr>");
+                if (t.rowHeight(r) > 0) {
+                    b.append("<w:trHeight w:val=\"").append(Math.round(t.rowHeight(r) * 20)).append("\"/>");
+                }
+                if (r < t.headerRows) {
+                    b.append("<w:tblHeader/>");
+                }
+                b.append("</w:trPr>");
             }
             int c = 0;
             while (c < columns) {
@@ -935,6 +964,7 @@ final class DocxWriter {
                     b.append("restart".equals(vmerge) ? "<w:vMerge w:val=\"restart\"/>"
                             : "<w:vMerge/>");
                 }
+                cellFormat(b, t.cellFormat(r, c));
                 b.append("</w:tcPr>");
                 blocks(b, cell);
                 if (cell.isEmpty() || !(cell.get(cell.size() - 1) instanceof Paragraph)) {
@@ -946,6 +976,41 @@ final class DocxWriter {
             b.append("</w:tr>");
         }
         b.append("</w:tbl>");
+    }
+
+    /// The cell's borders, shading, margins and vertical alignment, in the schema's order.
+    private static void cellFormat(StringBuilder b, Table.CellFormat f) {
+        if (f.borderWidth >= 0) {
+            b.append("<w:tcBorders>");
+            String[] sides = {"top", "left", "bottom", "right"};
+            for (String side : sides) {
+                b.append("<w:").append(side);
+                if (f.borderWidth == 0) {
+                    b.append(" w:val=\"nil\"/>");
+                } else {
+                    b.append(" w:val=\"single\" w:sz=\"").append(Math.max(2, Math.round(f.borderWidth * 8)))
+                            .append("\" w:space=\"0\" w:color=\"").append(Ids.hex(f.borderColor)).append("\"/>");
+                }
+            }
+            b.append("</w:tcBorders>");
+        }
+        if (f.shading >= 0) {
+            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(f.shading))
+                    .append("\"/>");
+        }
+        if (f.margin >= 0) {
+            int tw = Math.round(f.margin * 20);
+            b.append("<w:tcMar>");
+            String[] sides = {"top", "left", "bottom", "right"};
+            for (String side : sides) {
+                b.append("<w:").append(side).append(" w:w=\"").append(tw).append("\" w:type=\"dxa\"/>");
+            }
+            b.append("</w:tcMar>");
+        }
+        if (f.verticalAlign != Table.CellFormat.TOP) {
+            b.append("<w:vAlign w:val=\"").append(f.verticalAlign == Table.CellFormat.CENTER ? "center" : "bottom")
+                    .append("\"/>");
+        }
     }
 
     private static Table.Merge mergeAt(Table t, int r, int c) {

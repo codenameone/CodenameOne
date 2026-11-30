@@ -154,6 +154,9 @@ public final class PdfExport {
                 c.setFillColor(it.color).fillRect(it.x, it.y, it.width, it.height);
                 break;
             case LayoutItem.LINE:
+                if (it.color == LayoutItem.GRIDLINE) {
+                    break;
+                }
                 c.setStrokeColor(it.color).setLineWidth(0.5f)
                         .drawLine(it.x, it.y, it.x + it.width, it.y + it.height);
                 break;

@@ -1692,6 +1692,10 @@ final class DocxReader {
         int headerRows = 0;
         boolean headerRun = true;
         List<Float> grid = new ArrayList<Float>();
+        List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
+        List<Float> heights = new ArrayList<Float>();
+        String[] props = {"", "", ""};
+        int look = Table.LOOK_DEFAULT;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -1711,6 +1715,10 @@ final class DocxReader {
                 }
                 continue;
             }
+            if ("tblPr".equals(x.name)) {
+                look = tableProperties(x, props, look);
+                continue;
+            }
             if (!"tr".equals(x.name)) {
                 x.skipElement();
                 continue;
@@ -1723,6 +1731,8 @@ final class DocxReader {
             int[] span = new int[MAX_COLUMNS];
             int[] kind = new int[MAX_COLUMNS];
             boolean header = false;
+            float height = 0;
+            List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
             int col = 0;
             for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
                 if (f == XmlScanner.EOF) {
@@ -1737,10 +1747,13 @@ final class DocxReader {
                         if (g == XmlScanner.START) {
                             if ("tblHeader".equals(x.name)) {
                                 header = onOff(x);
+                            } else if ("trHeight".equals(x.name)) {
+                                height = x.intAttr("val", 0) / 20f;
                             } else if ("gridBefore".equals(x.name)) {
                                 int skip = Math.max(0, Math.min(MAX_COLUMNS, x.intAttr("val", 0)));
                                 while (row.size() < skip) {
                                     row.add(new ArrayList<Block>());
+                                    rowFormats.add(Table.CellFormat.DEFAULT);
                                     span[col] = 1;
                                     col++;
                                 }
@@ -1756,6 +1769,7 @@ final class DocxReader {
                 }
                 int gridSpan = 1;
                 int vmerge = 0;
+                Table.CellFormat format = Table.CellFormat.DEFAULT;
                 List<Block> cell = new ArrayList<Block>();
                 for (int g = x.next(); g != XmlScanner.END; g = x.next()) {
                     if (g == XmlScanner.EOF) {
@@ -1773,6 +1787,15 @@ final class DocxReader {
                                             x.intAttr("val", 1)));
                                 } else if ("vMerge".equals(x.name)) {
                                     vmerge = "restart".equals(x.attr("val")) ? 1 : 2;
+                                } else if ("tcBorders".equals(x.name) || "tcMar".equals(x.name)) {
+                                    format = cellSides(x, format);
+                                    continue;
+                                } else if ("shd".equals(x.name)) {
+                                    format = format.withShading(hex(x.attr("fill"), -1));
+                                } else if ("vAlign".equals(x.name)) {
+                                    String v = x.attr("val");
+                                    format = format.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER
+                                            : "bottom".equals(v) ? Table.CellFormat.BOTTOM : Table.CellFormat.TOP);
                                 }
                                 x.skipElement();
                             }
@@ -1796,11 +1819,13 @@ final class DocxReader {
                 }
                 gridSpan = Math.min(gridSpan, MAX_COLUMNS - col);
                 row.add(cell);
+                rowFormats.add(format);
                 span[col] = gridSpan;
                 kind[col] = vmerge == 2 ? 2 : 0;
                 col++;
                 for (int k = 1; k < gridSpan; k++) {
                     row.add(new ArrayList<Block>());
+                    rowFormats.add(format);
                     span[col] = 1;
                     kind[col] = 1;
                     col++;
@@ -1815,6 +1840,8 @@ final class DocxReader {
                 headerRun = false;
             }
             rows.add(row);
+            formats.add(rowFormats);
+            heights.add(Float.valueOf(height));
             spans.add(span);
             kinds.add(kind);
         }
@@ -1866,8 +1893,74 @@ final class DocxReader {
                 }
             }
         }
-        Table t = new Table(id, rows, merges, Math.min(headerRows, rows.size()));
+        Table t = new Table(id, rows, merges, Math.min(headerRows, rows.size()))
+                .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
+                .withAltText(props[1], props[2]);
         return withGrid(t, grid);
+    }
+
+    /// Reads `w:tblPr`: the style id, caption and description into `props`; returns the look.
+    private static int tableProperties(XmlScanner x, String[] props, int look) throws IOException {
+        int out = look;
+        for (int g = x.next(); g != XmlScanner.END && g != XmlScanner.EOF; g = x.next()) {
+            if (g != XmlScanner.START) {
+                continue;
+            }
+            String v = x.attr("val");
+            if ("tblStyle".equals(x.name) && v != null) {
+                props[0] = v;
+            } else if ("tblCaption".equals(x.name) && v != null) {
+                props[1] = v;
+            } else if ("tblDescription".equals(x.name) && v != null) {
+                props[2] = v;
+            } else if ("tblLook".equals(x.name)) {
+                int hexLook = hex4(v);
+                if (hexLook >= 0) {
+                    out = hexLook;
+                } else {
+                    out = lookFlag(x, "firstRow", Table.LOOK_FIRST_ROW) | lookFlag(x, "lastRow", Table.LOOK_LAST_ROW)
+                            | lookFlag(x, "firstColumn", Table.LOOK_FIRST_COLUMN)
+                            | lookFlag(x, "lastColumn", Table.LOOK_LAST_COLUMN)
+                            | lookFlag(x, "noHBand", Table.LOOK_NO_ROW_BANDS)
+                            | lookFlag(x, "noVBand", Table.LOOK_NO_COLUMN_BANDS);
+                }
+            }
+            x.skipElement();
+        }
+        return out;
+    }
+
+    private static int lookFlag(XmlScanner x, String name, int flag) {
+        String v = x.attr(name);
+        return "1".equals(v) || "true".equals(v) || "on".equals(v) ? flag : 0;
+    }
+
+    /// Reads `w:tcBorders` or `w:tcMar`, taking the top side for all four.
+    private static Table.CellFormat cellSides(XmlScanner x, Table.CellFormat in) throws IOException {
+        boolean borders = "tcBorders".equals(x.name);
+        Table.CellFormat f = in;
+        boolean seen = false;
+        for (int g = x.next(); g != XmlScanner.END && g != XmlScanner.EOF; g = x.next()) {
+            if (g != XmlScanner.START) {
+                continue;
+            }
+            if (!seen) {
+                seen = true;
+                if (borders) {
+                    String v = x.attr("val");
+                    if ("nil".equals(v) || "none".equals(v)) {
+                        f = f.withBorder(0, 0);
+                    } else {
+                        int color = hex(x.attr("color"), 0);
+                        f = f.withBorder(Math.max(0.25f, x.intAttr("sz", 4) / 8f), color);
+                    }
+                } else {
+                    f = f.withMargin(Math.max(0, x.intAttr("w", 0)) / 20f);
+                }
+            }
+            x.skipElement();
+        }
+        return f;
     }
 
     /// The table with the widths of its grid, when the grid has one usable width per column.

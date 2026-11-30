@@ -933,9 +933,10 @@ public final class DocumentLayout {
                 Table.Merge m = t.span(r, c);
                 int spanR = m == null ? 1 : m.rows;
                 int spanC = m == null ? 1 : m.columns;
-                List<Slice> cell = blocks(t.cell(r, c), Math.max(4, colX[Math.min(cols, c + spanC)] - colX[c] - 2 * CELL_PAD),
+                float pad = pad(t.cellFormat(r, c));
+                List<Slice> cell = blocks(t.cell(r, c), Math.max(4, colX[Math.min(cols, c + spanC)] - colX[c] - 2 * pad),
                         endnotes);
-                float h = 2 * CELL_PAD;
+                float h = 2 * pad;
                 for (Slice s : cell) {
                     h += s.height;
                 }
@@ -949,6 +950,7 @@ public final class DocumentLayout {
                 rowH[r] = 2 * CELL_PAD + measurer.ascent(TextStyle.DEFAULT)
                         + measurer.descent(TextStyle.DEFAULT);
             }
+            rowH[r] = Math.max(rowH[r], t.rowHeight(r));
         }
         for (int[] a : anchors) {
             if (a[2] > 1) {
@@ -981,27 +983,58 @@ public final class DocumentLayout {
             }
             float x = colX[a[1]];
             float w = colX[Math.min(cols, a[1] + a[3])] - x;
-            if (s.header) {
-                s.items.add(LayoutItem.fill(x, 0, w, h, HEADER_FILL));
+            Table.CellFormat f = t.cellFormat(a[0], a[1]);
+            int fill = f.shading >= 0 ? f.shading : t.styleFill(a[0], a[1]);
+            if (fill < 0 && s.header && t.style().length() == 0) {
+                fill = HEADER_FILL;
             }
-            float y = CELL_PAD;
+            if (fill >= 0) {
+                s.items.add(LayoutItem.fill(x, 0, w, h, fill));
+            }
+            float pad = pad(f);
+            float y = pad;
+            float used = a[4] / 100f;
+            if (f.verticalAlign == Table.CellFormat.CENTER) {
+                y += Math.max(0, h - used) / 2;
+            } else if (f.verticalAlign == Table.CellFormat.BOTTOM) {
+                y += Math.max(0, h - used);
+            }
             for (Slice c : content.get(k)) {
                 for (LayoutItem item : c.items) {
-                    s.items.add(item.moved(x + CELL_PAD, y));
+                    s.items.add(item.moved(x + pad, y));
                 }
                 s.notes.addAll(c.notes);
                 y += c.height;
             }
-            s.items.add(LayoutItem.line(x, 0, w, 0, BORDER));
-            s.items.add(LayoutItem.line(x, h, w, 0, BORDER));
-            s.items.add(LayoutItem.line(x, 0, 0, h, BORDER));
-            s.items.add(LayoutItem.line(x + w, 0, 0, h, BORDER));
+            borders(s, f, x, w, h);
         }
         if (!out.isEmpty()) {
             Slice gap = out.get(out.size() - 1);
             gap.height += 6;
         }
         return out;
+    }
+
+    private static float pad(Table.CellFormat f) {
+        return f.margin >= 0 ? f.margin : CELL_PAD;
+    }
+
+    /// A cell's edges: the table's thin border, none (a gridline the screen may show), or a
+    /// border of its own drawn as filled bands so its width shows on screen and in a PDF.
+    private static void borders(Slice s, Table.CellFormat f, float x, float w, float h) {
+        if (f.borderWidth > 0) {
+            float b = f.borderWidth;
+            s.items.add(LayoutItem.fill(x - b / 2, -b / 2, w + b, b, f.borderColor));
+            s.items.add(LayoutItem.fill(x - b / 2, h - b / 2, w + b, b, f.borderColor));
+            s.items.add(LayoutItem.fill(x - b / 2, -b / 2, b, h + b, f.borderColor));
+            s.items.add(LayoutItem.fill(x + w - b / 2, -b / 2, b, h + b, f.borderColor));
+            return;
+        }
+        int color = f.borderWidth == 0 ? LayoutItem.GRIDLINE : BORDER;
+        s.items.add(LayoutItem.line(x, 0, w, 0, color));
+        s.items.add(LayoutItem.line(x, h, w, 0, color));
+        s.items.add(LayoutItem.line(x, 0, 0, h, color));
+        s.items.add(LayoutItem.line(x + w, 0, 0, h, color));
     }
 
     /// Where each column of a table starts, plus where the last one ends. Columns without

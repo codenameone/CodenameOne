@@ -123,6 +123,7 @@ public final class Table implements Block {
     private final List<List<List<Block>>> cells;
     private final int columnCount;
     private final List<Float> widths;
+    private final Extras ex;
 
     // the markup the table was read from; see Paragraph.markup
     MarkupSource markup;
@@ -140,11 +141,17 @@ public final class Table implements Block {
     ///
     /// - `headerRows`: the number of header rows
     public Table(String id, List<List<List<Block>>> cells, List<Merge> merges, int headerRows) {
-        this(id, cells, merges, headerRows, null);
+        this(id, cells, merges, headerRows, null, null);
+    }
+
+    private Table make(List<List<List<Block>>> c, List<Merge> m, int header, List<Float> w, Extras x) {
+        Table t = new Table(id, c, m, header, w, x);
+        t.markup = null;
+        return t;
     }
 
     private Table(String id, List<List<List<Block>>> cells, List<Merge> merges, int headerRows,
-            List<Float> widths) {
+            List<Float> widths, Extras extras) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Table id is required");
         }
@@ -196,6 +203,7 @@ public final class Table implements Block {
             }
         }
         this.widths = Collections.unmodifiableList(w);
+        this.ex = Extras.normalized(extras, rows.size(), columnCount);
     }
 
     /// The preferred column widths in points, one per column, or an empty list when the
@@ -220,7 +228,7 @@ public final class Table implements Block {
     /// the copy
     public Table withColumnWidths(float... points) {
         if (points == null || points.length == 0) {
-            return new Table(id, cells, merges, headerRows, null);
+            return make(cells, merges, headerRows, null, ex);
         }
         if (points.length != columnCount) {
             throw new IllegalArgumentException("Expected " + columnCount + " widths, got "
@@ -230,7 +238,7 @@ public final class Table implements Block {
         for (float f : points) {
             w.add(Float.valueOf(f));
         }
-        return new Table(id, cells, merges, headerRows, w);
+        return make(cells, merges, headerRows, w, ex);
     }
 
     private static boolean overlaps(Merge a, Merge b) {
@@ -368,7 +376,7 @@ public final class Table implements Block {
     public Table withCell(int row, int column, List<Block> blocks) {
         List<List<List<Block>>> c = mutableCells();
         c.get(row).set(column, blocks);
-        return new Table(id, c, merges, headerRows, widths);
+        return make(c, merges, headerRows, widths, ex);
     }
 
     /// A copy with different merges.
@@ -381,7 +389,7 @@ public final class Table implements Block {
     ///
     /// the copy
     public Table withMerges(List<Merge> value) {
-        return new Table(id, cells, value, headerRows, widths);
+        return make(cells, value, headerRows, widths, ex);
     }
 
     /// A copy with a different number of header rows.
@@ -394,7 +402,7 @@ public final class Table implements Block {
     ///
     /// the copy
     public Table withHeaderRows(int value) {
-        return new Table(id, cells, merges, value, widths);
+        return make(cells, merges, value, widths, ex);
     }
 
     /// A copy with a different id; the blocks in the cells keep theirs.
@@ -408,7 +416,7 @@ public final class Table implements Block {
     /// the copy
     @Override
     public Table withId(String value) {
-        Table t = new Table(value, cells, merges, headerRows, widths);
+        Table t = new Table(value, cells, merges, headerRows, widths, ex);
         t.markup = markup;
         return t;
     }
@@ -440,7 +448,7 @@ public final class Table implements Block {
                 m.add(x);
             }
         }
-        return new Table(id, c, m, at < headerRows ? headerRows + 1 : headerRows, widths);
+        return make(c, m, at < headerRows ? headerRows + 1 : headerRows, widths, ex.rowInserted(at, columnCount));
     }
 
     /// A copy without one row. Merges shrink or disappear with it.
@@ -471,7 +479,7 @@ public final class Table implements Block {
                 m.add(new Merge(row, x.column, rows, x.columns));
             }
         }
-        return new Table(id, c, m, at < headerRows ? headerRows - 1 : headerRows, widths);
+        return make(c, m, at < headerRows ? headerRows - 1 : headerRows, widths, ex.rowDeleted(at));
     }
 
     /// A copy with a column of empty cells inserted.
@@ -504,7 +512,7 @@ public final class Table implements Block {
             w = new ArrayList<Float>(widths);
             w.add(at, widths.get(Math.min(at, widths.size() - 1)));
         }
-        return new Table(id, c, m, headerRows, w);
+        return make(c, m, headerRows, w, ex.columnInserted(at));
     }
 
     /// A copy without one column.
@@ -542,7 +550,569 @@ public final class Table implements Block {
             w = new ArrayList<Float>(widths);
             w.remove(at);
         }
-        return new Table(id, c, m, headerRows, w);
+        return make(c, m, headerRows, w, ex.columnDeleted(at));
+    }
+
+    // ------------------------------------------------------------------ formatting
+
+    /// `look()` flag: the first row gets the style's header formatting.
+    public static final int LOOK_FIRST_ROW = 0x20;
+
+    /// `look()` flag: the last row gets the style's total formatting.
+    public static final int LOOK_LAST_ROW = 0x40;
+
+    /// `look()` flag: the first column gets the style's emphasis.
+    public static final int LOOK_FIRST_COLUMN = 0x80;
+
+    /// `look()` flag: the last column gets the style's emphasis.
+    public static final int LOOK_LAST_COLUMN = 0x100;
+
+    /// `look()` flag: rows are not banded.
+    public static final int LOOK_NO_ROW_BANDS = 0x200;
+
+    /// `look()` flag: columns are not banded.
+    public static final int LOOK_NO_COLUMN_BANDS = 0x400;
+
+    /// The look a new table has, as Word gives one: header row, first column, banded rows.
+    public static final int LOOK_DEFAULT = LOOK_FIRST_ROW | LOOK_FIRST_COLUMN | LOOK_NO_COLUMN_BANDS;
+
+    /// The built-in table styles a table can name, by their Word style ids. A style paints the
+    /// header row, the banded rows and the first column, as `look()` asks.
+    private static final String[] STYLE_NAMES = {"TableGrid", "PlainTable1", "GridTable1Light",
+        "GridTable4-Accent1", "GridTable4-Accent2", "GridTable5Dark-Accent1", "ListTable3-Accent6",
+        "LightShading-Accent1"};
+
+    // header fill, band fill, first column fill; -1 for none. Headers stay light enough for
+    // the text's own color to read on them.
+    private static final int[][] STYLE_COLORS = {
+        {-1, -1, -1},
+        {0xf2f2f2, 0xf2f2f2, -1},
+        {0xd9d9d9, -1, -1},
+        {0x8eaadb, 0xd9e2f3, -1},
+        {0xf4b083, 0xfbe4d5, -1},
+        {0x8eaadb, 0xb4c6e7, 0xb4c6e7},
+        {0xa8d08d, 0xe2efd9, -1},
+        {0xbdd6ee, 0xdeeaf6, -1}};
+
+    /// The style ids `withStyle` knows how to paint.
+    ///
+    /// #### Returns
+    ///
+    /// a fresh array of style ids
+    public static String[] builtInStyles() {
+        String[] out = new String[STYLE_NAMES.length];
+        System.arraycopy(STYLE_NAMES, 0, out, 0, out.length);
+        return out;
+    }
+
+    /// The fill one cell gets from the table's style and look, or -1 for none. An explicit
+    /// shading on the cell wins over this.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// an 0xRRGGBB color or -1
+    public int styleFill(int row, int column) {
+        int[] c = styleColors();
+        if (c == null) {
+            return -1;
+        }
+        int body = Math.max(headerRows, (ex.look & LOOK_FIRST_ROW) != 0 ? 1 : 0);
+        if (row < body && (ex.look & LOOK_FIRST_ROW) != 0) {
+            return c[0];
+        }
+        if (column == 0 && (ex.look & LOOK_FIRST_COLUMN) != 0 && c[2] >= 0) {
+            return c[2];
+        }
+        if ((ex.look & LOOK_NO_ROW_BANDS) == 0 && ((row - body) & 1) == 0) {
+            return c[1];
+        }
+        if ((ex.look & LOOK_NO_COLUMN_BANDS) == 0 && (column & 1) == 0) {
+            return c[1];
+        }
+        return -1;
+    }
+
+    private int[] styleColors() {
+        for (int i = 0; i < STYLE_NAMES.length; i++) {
+            if (STYLE_NAMES[i].equals(ex.style)) {
+                return STYLE_COLORS[i];
+            }
+        }
+        return null;
+    }
+
+    /// How one cell is drawn: its shading, its borders, where its content sits and how far it
+    /// is kept from the edges.
+    public static final class CellFormat {
+        /// Content at the top of the cell.
+        public static final int TOP = 0;
+
+        /// Content centred vertically.
+        public static final int CENTER = 1;
+
+        /// Content at the bottom of the cell.
+        public static final int BOTTOM = 2;
+
+        /// No shading, the table's own borders, content at the top and the default margin.
+        public static final CellFormat DEFAULT = new CellFormat(-1, -1, 0, TOP, -1);
+
+        /// The background as 0xRRGGBB, or -1 for none.
+        public final int shading;
+
+        /// The border width in points: -1 for the table's default border, 0 for none.
+        public final float borderWidth;
+
+        /// The border color as 0xRRGGBB, used when `borderWidth` is positive.
+        public final int borderColor;
+
+        /// `TOP`, `CENTER` or `BOTTOM`.
+        public final int verticalAlign;
+
+        /// The margin on every side in points, or -1 for the default.
+        public final float margin;
+
+        /// Creates a cell format.
+        ///
+        /// #### Parameters
+        ///
+        /// - `shading`: 0xRRGGBB or -1
+        ///
+        /// - `borderWidth`: points; -1 default, 0 none
+        ///
+        /// - `borderColor`: 0xRRGGBB
+        ///
+        /// - `verticalAlign`: `TOP`, `CENTER` or `BOTTOM`
+        ///
+        /// - `margin`: points or -1
+        public CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin) {
+            this.shading = shading < 0 ? -1 : shading & 0xffffff;
+            this.borderWidth = borderWidth < 0 || Float.isNaN(borderWidth) ? -1 : Math.min(12, borderWidth);
+            this.borderColor = this.borderWidth > 0 ? borderColor & 0xffffff : 0;
+            this.verticalAlign = verticalAlign == CENTER || verticalAlign == BOTTOM ? verticalAlign : TOP;
+            this.margin = margin < 0 || Float.isNaN(margin) ? -1 : Math.min(72, margin);
+        }
+
+        /// A copy with another shading.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: 0xRRGGBB or -1
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withShading(int value) {
+            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin);
+        }
+
+        /// A copy with other borders.
+        ///
+        /// #### Parameters
+        ///
+        /// - `width`: points; -1 default, 0 none
+        ///
+        /// - `color`: 0xRRGGBB
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withBorder(float width, int color) {
+            return new CellFormat(shading, width, color, verticalAlign, margin);
+        }
+
+        /// A copy with another vertical alignment.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: `TOP`, `CENTER` or `BOTTOM`
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withVerticalAlign(int value) {
+            return new CellFormat(shading, borderWidth, borderColor, value, margin);
+        }
+
+        /// A copy with another margin.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: points or -1
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withMargin(float value) {
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value);
+        }
+
+        /// Whether this is `DEFAULT`.
+        ///
+        /// #### Returns
+        ///
+        /// true when nothing is set
+        public boolean isDefault() {
+            return equals(DEFAULT);
+        }
+
+        /// Equal when every property is.
+        ///
+        /// #### Parameters
+        ///
+        /// - `o`: the other object
+        ///
+        /// #### Returns
+        ///
+        /// true when equal
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof CellFormat)) {
+                return false;
+            }
+            CellFormat f = (CellFormat) o;
+            return shading == f.shading && Float.compare(borderWidth, f.borderWidth) == 0
+                    && borderColor == f.borderColor && verticalAlign == f.verticalAlign
+                    && Float.compare(margin, f.margin) == 0;
+        }
+
+        /// A hash consistent with `equals`.
+        ///
+        /// #### Returns
+        ///
+        /// the hash
+        @Override
+        public int hashCode() {
+            return ((shading * 31 + Float.floatToIntBits(borderWidth)) * 31 + borderColor) * 31
+                    + verticalAlign * 7 + Float.floatToIntBits(margin);
+        }
+    }
+
+    // the formatting beyond the grid, kept together so every copy carries it
+    private static final class Extras {
+        List<List<CellFormat>> formats;
+        List<Float> heights;
+        String style = "";
+        int look = LOOK_DEFAULT;
+        String caption = "";
+        String description = "";
+
+        Extras copy() {
+            Extras x = new Extras();
+            x.formats = new ArrayList<List<CellFormat>>();
+            for (List<CellFormat> row : formats) {
+                x.formats.add(new ArrayList<CellFormat>(row));
+            }
+            x.heights = new ArrayList<Float>(heights);
+            x.style = style;
+            x.look = look;
+            x.caption = caption;
+            x.description = description;
+            return x;
+        }
+
+        static Extras normalized(Extras in, int rows, int cols) {
+            Extras x = new Extras();
+            if (in != null) {
+                x.style = in.style == null ? "" : in.style;
+                x.look = in.look & 0x7e0;
+                x.caption = in.caption == null ? "" : in.caption;
+                x.description = in.description == null ? "" : in.description;
+            }
+            List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
+            List<Float> h = new ArrayList<Float>(rows);
+            for (int r = 0; r < rows; r++) {
+                List<CellFormat> row = new ArrayList<CellFormat>(cols);
+                for (int c = 0; c < cols; c++) {
+                    CellFormat v = null;
+                    if (in != null && in.formats != null && r < in.formats.size() && c < in.formats.get(r).size()) {
+                        v = in.formats.get(r).get(c);
+                    }
+                    row.add(v == null ? CellFormat.DEFAULT : v);
+                }
+                f.add(Collections.unmodifiableList(row));
+                Float v = null;
+                if (in != null && in.heights != null && r < in.heights.size()) {
+                    v = in.heights.get(r);
+                }
+                float fv = v == null ? 0 : v.floatValue();
+                h.add(Float.valueOf(fv > 0 && !Float.isInfinite(fv) ? Math.min(fv, 1584) : 0));
+            }
+            x.formats = Collections.unmodifiableList(f);
+            x.heights = Collections.unmodifiableList(h);
+            return x;
+        }
+
+        Extras rowInserted(int at, int cols) {
+            Extras x = copy();
+            List<CellFormat> row = new ArrayList<CellFormat>();
+            for (int c = 0; c < cols; c++) {
+                // a new row is formatted like the one it is inserted beside, as Word does
+                List<CellFormat> near = formats.isEmpty() ? null : formats.get(Math.max(0, Math.min(at, formats.size()) - 1));
+                row.add(near == null ? CellFormat.DEFAULT : near.get(c));
+            }
+            x.formats.add(at, row);
+            x.heights.add(at, Float.valueOf(0));
+            return x;
+        }
+
+        Extras rowDeleted(int at) {
+            Extras x = copy();
+            x.formats.remove(at);
+            x.heights.remove(at);
+            return x;
+        }
+
+        Extras columnInserted(int at) {
+            Extras x = copy();
+            for (List<CellFormat> row : x.formats) {
+                row.add(at, row.get(Math.max(0, Math.min(at, row.size()) - 1)));
+            }
+            return x;
+        }
+
+        Extras columnDeleted(int at) {
+            Extras x = copy();
+            for (List<CellFormat> row : x.formats) {
+                row.remove(at);
+            }
+            return x;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (!(o instanceof Extras)) {
+                return false;
+            }
+            Extras e = (Extras) o;
+            return look == e.look && style.equals(e.style) && caption.equals(e.caption)
+                    && description.equals(e.description) && heights.equals(e.heights)
+                    && formats.equals(e.formats);
+        }
+
+        @Override
+        public int hashCode() {
+            return style.hashCode() * 31 + look;
+        }
+    }
+
+    /// How one cell is drawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the cell's format, `CellFormat.DEFAULT` when none was set
+    public CellFormat cellFormat(int row, int column) {
+        return ex.formats.get(row).get(column);
+    }
+
+    /// A copy with one cell drawn differently.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the column
+    ///
+    /// - `format`: the format; null for the default
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withCellFormat(int row, int column, CellFormat format) {
+        Extras x = ex.copy();
+        x.formats.get(row).set(column, format == null ? CellFormat.DEFAULT : format);
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy with every cell's format and every row's height at once, for readers; rows or
+    /// cells missing from the lists keep the defaults.
+    Table withFormatting(List<List<CellFormat>> formats, List<Float> heights) {
+        Extras x = ex.copy();
+        x.formats = formats;
+        x.heights = heights;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The exact height of a row in points, or 0 when it grows to fit its content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// #### Returns
+    ///
+    /// the height
+    public float rowHeight(int row) {
+        return ex.heights.get(row).floatValue();
+    }
+
+    /// A copy with a row given a minimum height; the row still grows for content that needs more.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `points`: the height, or 0 to fit the content
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withRowHeight(int row, float points) {
+        Extras x = ex.copy();
+        x.heights.set(row, Float.valueOf(Math.max(0, points)));
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The table style id, or an empty string for none.
+    ///
+    /// #### Returns
+    ///
+    /// the style id
+    public String style() {
+        return ex.style;
+    }
+
+    /// A copy that names a table style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: a style id, one of `builtInStyles()` to be painted; null or empty for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withStyle(String value) {
+        Extras x = ex.copy();
+        x.style = value == null ? "" : value;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// Which parts of the table its style emphasises, as `LOOK_*` flags.
+    ///
+    /// #### Returns
+    ///
+    /// the flags
+    public int look() {
+        return ex.look;
+    }
+
+    /// A copy with other style options.
+    ///
+    /// #### Parameters
+    ///
+    /// - `flags`: `LOOK_*` flags
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withLook(int flags) {
+        Extras x = ex.copy();
+        x.look = flags & 0x7e0;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The table's title, for accessibility.
+    ///
+    /// #### Returns
+    ///
+    /// the caption, empty for none
+    public String caption() {
+        return ex.caption;
+    }
+
+    /// The table's description, for accessibility.
+    ///
+    /// #### Returns
+    ///
+    /// the description, empty for none
+    public String description() {
+        return ex.description;
+    }
+
+    /// A copy with alternative text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title, null for none
+    ///
+    /// - `text`: the description, null for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table withAltText(String title, String text) {
+        Extras x = ex.copy();
+        x.caption = title == null ? "" : title;
+        x.description = text == null ? "" : text;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// Splits the table before a row: the rows above stay, the rows from `row` on make a second
+    /// table. Merges that cross the cut are clipped to each side.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the first row of the second table, 1 to `rows() - 1`
+    ///
+    /// - `newId`: the second table's id
+    ///
+    /// #### Returns
+    ///
+    /// the two tables
+    public Table[] splitAt(int row, String newId) {
+        if (row <= 0 || row >= cells.size()) {
+            throw new IllegalArgumentException("Split row out of range");
+        }
+        Table top = this;
+        for (int r = cells.size() - 1; r >= row; r--) {
+            top = top.deleteRow(r);
+        }
+        Table bottom = withId(newId);
+        bottom.markup = null;
+        for (int r = row - 1; r >= 0; r--) {
+            bottom = bottom.deleteRow(r);
+        }
+        return new Table[] {top, bottom.withHeaderRows(0)};
+    }
+
+    /// A copy with one cell removed from its row: the cells to its right move left and an empty
+    /// cell fills the end, as Word's "shift cells left".
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// - `column`: the cell to remove
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Table deleteCellShiftLeft(int row, int column) {
+        for (Merge m : merges) {
+            if (m.row <= row && row < m.row + m.rows) {
+                throw new IllegalStateException("The row has merged cells");
+            }
+        }
+        List<List<List<Block>>> c = mutableCells();
+        List<List<Block>> r = c.get(row);
+        r.remove(column);
+        r.add(new ArrayList<Block>());
+        Extras x = ex.copy();
+        List<CellFormat> f = x.formats.get(row);
+        f.remove(column);
+        f.add(CellFormat.DEFAULT);
+        return make(c, merges, headerRows, widths, x);
     }
 
     /// Creates a table whose cells each hold one paragraph of plain text. Paragraph ids are
@@ -595,7 +1165,7 @@ public final class Table implements Block {
         }
         Table t = (Table) o;
         return id.equals(t.id) && headerRows == t.headerRows && merges.equals(t.merges)
-                && cells.equals(t.cells) && widths.equals(t.widths);
+                && cells.equals(t.cells) && widths.equals(t.widths) && ex.equals(t.ex);
     }
 
     /// A hash consistent with `equals`.

@@ -118,11 +118,24 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 293;
+    static final int TODO_CEILING = 272;
 
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
+    }
+
+    /// Table formula fields add up the numbers beside their cell, as Word's do.
+    @Test
+    public void tableFormulasComputeAboveAndLeft() {
+        com.codename1.wordprocessing.Table t = com.codename1.wordprocessing.Table.ofText("t",
+                new String[][] {{"1", "2", ""}, {"3", "x", ""}, {"", "", ""}});
+        assertEquals("4", DocTables.evaluate("=SUM(ABOVE)", t, 2, 0));
+        assertEquals("3", DocTables.evaluate("=SUM(LEFT)", t, 0, 2));
+        assertEquals("2", DocTables.evaluate("=AVERAGE(ABOVE)", t, 2, 0));
+        assertEquals("1", DocTables.evaluate("=COUNT(ABOVE)", t, 2, 1));
+        assertEquals("7", DocTables.evaluate("=7", t, 0, 0));
+        assertEquals(null, DocTables.evaluate("=SUM(A1:B2)", t, 0, 0));
     }
 
     /// Reads `word-parity.txt`: catalog id, then `yes`, `todo` or `n/a: why`.

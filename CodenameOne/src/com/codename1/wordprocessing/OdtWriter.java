@@ -77,6 +77,9 @@ final class OdtWriter {
     /// Table column styles by width (`12.5pt`), written to both parts like the graphic ones
     /// since a table can sit in a header too.
     private final Map<String, String> columnStyles = new LinkedHashMap<String, String>();
+    // cell and row automatic styles: properties element -> style name
+    private final Map<String, String> cellStyles = new LinkedHashMap<String, String>();
+    private final Map<String, String> rowStyles = new LinkedHashMap<String, String>();
     /// The page of every section that starts on a new page, by its master page's name.
     private final Map<String, PageSpec> masters = new LinkedHashMap<String, PageSpec>();
     private final List<String> sectionStyles = new ArrayList<String>();
@@ -864,11 +867,80 @@ final class OdtWriter {
                     .append("\" style:family=\"table-column\"><style:table-column-properties")
                     .append(" style:column-width=\"").append(c.getKey()).append("\"/></style:style>");
         }
+        for (Map.Entry<String, String> c : rowStyles.entrySet()) {
+            b.append("<style:style style:name=\"").append(c.getValue())
+                    .append("\" style:family=\"table-row\"><style:table-row-properties")
+                    .append(" style:min-row-height=\"").append(c.getKey()).append("\"/></style:style>");
+        }
+        for (Map.Entry<String, String> c : cellStyles.entrySet()) {
+            b.append("<style:style style:name=\"").append(c.getValue())
+                    .append("\" style:family=\"table-cell\"><style:table-cell-properties")
+                    .append(c.getKey()).append("/></style:style>");
+        }
+    }
+
+    private static String cellProperties(Table.CellFormat f) {
+        StringBuilder p = new StringBuilder();
+        if (f.shading >= 0) {
+            p.append(" fo:background-color=\"#").append(Ids.hex(f.shading)).append('"');
+        }
+        if (f.borderWidth == 0) {
+            p.append(" fo:border=\"none\"");
+        } else if (f.borderWidth > 0) {
+            p.append(" fo:border=\"").append(pt(f.borderWidth)).append(" solid #").append(Ids.hex(f.borderColor))
+                    .append('"');
+        }
+        if (f.margin >= 0) {
+            p.append(" fo:padding=\"").append(pt(f.margin)).append('"');
+        }
+        if (f.verticalAlign != Table.CellFormat.TOP) {
+            p.append(" style:vertical-align=\"")
+                    .append(f.verticalAlign == Table.CellFormat.CENTER ? "middle" : "bottom").append('"');
+        }
+        return p.toString();
+    }
+
+    private static String styleName(Map<String, String> styles, String key, String prefix) {
+        String name = styles.get(key);
+        if (name == null) {
+            name = prefix + (styles.size() + 1);
+            styles.put(key, name);
+        }
+        return name;
+    }
+
+    private static void flag(StringBuilder b, String name, boolean on) {
+        b.append(" table:").append(name).append("=\"").append(on ? "true" : "false").append('"');
     }
 
     private void table(StringBuilder b, Table t) {
         int columns = t.columns();
-        b.append("<table:table table:name=\"Table").append(++tableCount).append("\">");
+        b.append("<table:table table:name=\"Table").append(++tableCount).append('"');
+        if (t.style().length() > 0 || t.look() != Table.LOOK_DEFAULT) {
+            if (t.style().length() > 0) {
+                b.append(" table:template-name=\"");
+                DocxWriter.esc(b, t.style());
+                b.append('"');
+            }
+            int look = t.look();
+            flag(b, "use-first-row-styles", (look & Table.LOOK_FIRST_ROW) != 0);
+            flag(b, "use-last-row-styles", (look & Table.LOOK_LAST_ROW) != 0);
+            flag(b, "use-first-column-styles", (look & Table.LOOK_FIRST_COLUMN) != 0);
+            flag(b, "use-last-column-styles", (look & Table.LOOK_LAST_COLUMN) != 0);
+            flag(b, "use-banding-rows-styles", (look & Table.LOOK_NO_ROW_BANDS) == 0);
+            flag(b, "use-banding-columns-styles", (look & Table.LOOK_NO_COLUMN_BANDS) == 0);
+        }
+        b.append('>');
+        if (t.caption().length() > 0) {
+            b.append("<table:title>");
+            DocxWriter.esc(b, t.caption());
+            b.append("</table:title>");
+        }
+        if (t.description().length() > 0) {
+            b.append("<table:desc>");
+            DocxWriter.esc(b, t.description());
+            b.append("</table:desc>");
+        }
         List<Float> widths = t.columnWidths();
         if (widths.size() == columns) {
             for (Float w : widths) {
@@ -888,7 +960,11 @@ final class OdtWriter {
             if (r == 0 && t.headerRows > 0) {
                 b.append("<table:table-header-rows>");
             }
-            b.append("<table:table-row>");
+            b.append("<table:table-row");
+            if (t.rowHeight(r) > 0) {
+                b.append(" table:style-name=\"").append(styleName(rowStyles, pt(t.rowHeight(r)), "ro")).append('"');
+            }
+            b.append('>');
             for (int c = 0; c < columns; c++) {
                 if (t.covered(r, c)) {
                     b.append("<table:covered-table-cell/>");
@@ -896,6 +972,10 @@ final class OdtWriter {
                 }
                 Table.Merge m = t.span(r, c);
                 b.append("<table:table-cell office:value-type=\"string\"");
+                Table.CellFormat f = t.cellFormat(r, c);
+                if (!f.isDefault()) {
+                    b.append(" table:style-name=\"").append(styleName(cellStyles, cellProperties(f), "ce")).append('"');
+                }
                 if (m != null && m.columns > 1) {
                     b.append(" table:number-columns-spanned=\"").append(m.columns).append('"');
                 }

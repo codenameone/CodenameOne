@@ -51,6 +51,7 @@ public class LayoutPainter {
     private final EffectsMeasurer measurer;
     private final ScreenMeasurer screenFonts;
     private final Map<String, Image> images = new HashMap<String, Image>();
+    private boolean gridlines;
 
     /// A painter for items laid out with a measurer.
     ///
@@ -58,6 +59,24 @@ public class LayoutPainter {
     ///
     /// - `measurer`: the measurer the items were laid out with; word positions are computed
     ///   with it
+    /// Whether table gridlines, the edges of cells without borders, are drawn.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to draw them
+    public void setGridlines(boolean value) {
+        gridlines = value;
+    }
+
+    /// Whether table gridlines are drawn.
+    ///
+    /// #### Returns
+    ///
+    /// true when they are
+    public boolean isGridlines() {
+        return gridlines;
+    }
+
     public LayoutPainter(Measurer measurer) {
         if (measurer == null) {
             throw new IllegalArgumentException("A measurer is required");
@@ -144,7 +163,10 @@ public class LayoutPainter {
                 g.fillRect(x, y, w, h);
                 break;
             case LayoutItem.LINE:
-                g.setColor(it.color);
+                if (it.color == LayoutItem.GRIDLINE && !gridlines) {
+                    break;
+                }
+                g.setColor(it.color & 0xffffff);
                 g.drawLine(x, y, left + Math.round((it.x + it.width) * scale),
                         top + Math.round((it.y + it.height) * scale));
                 break;
