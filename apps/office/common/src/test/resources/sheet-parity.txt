@@ -62,7 +62,7 @@ row.insertBelow	yes
 row.delete	yes
 row.hide	yes
 row.unhide	yes
-row.height	todo
+row.height	yes
 column.insertLeft	yes
 column.insertRight	yes
 column.delete	yes
@@ -83,8 +83,8 @@ sheet.rename	yes
 sheet.duplicate	yes
 sheet.move	yes
 sheet.moveLeft	yes
-sheet.color	todo
-sheet.protect	todo
+sheet.color	yes
+sheet.protect	yes
 data.sortAsc	yes
 data.sortDesc	yes
 data.sortRange	yes

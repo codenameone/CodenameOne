@@ -40,7 +40,9 @@ import com.codename1.spreadsheet.WorkbookHistory;
 import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.Border;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
@@ -588,6 +590,14 @@ public final class PartEditors {
                 com.codename1.ui.Button b = new com.codename1.ui.Button(workbook.getSheet(i).getName(),
                         i == shown ? "SegmentSelected" : "Segment");
                 b.addActionListener(e -> showSheet(index));
+                Sheet tab = workbook.getSheet(i);
+                if (tab.getTabColor() >= 0) {
+                    // the tab's own color, as a band under its name
+                    b.getAllStyles().setBorder(Border.createUnderlineBorder(0.8f, tab.getTabColor()));
+                }
+                if (tab.isProtected()) {
+                    FontImage.setMaterialIcon(b, FontImage.MATERIAL_LOCK, 2.6f);
+                }
                 tabs.add(b);
             }
             if (workbook.getSheetCount() > 1) {

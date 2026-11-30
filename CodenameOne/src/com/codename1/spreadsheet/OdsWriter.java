@@ -130,10 +130,18 @@ final class OdsWriter {
             Sheet sheet = book.getSheet(i);
             int rows = sheet.getFrozenRows();
             int columns = sheet.getFrozenColumns();
-            if (rows == 0 && columns == 0) {
+            int tab = sheet.getTabColor();
+            if (rows == 0 && columns == 0 && tab < 0) {
                 continue;
             }
             x.raw("<config:config-item-map-entry").attr("config:name", sheet.getName()).raw(">");
+            if (tab >= 0) {
+                item(x, "TabColor", "int", tab);
+            }
+            if (rows == 0 && columns == 0) {
+                x.raw("</config:config-item-map-entry>");
+                continue;
+            }
             item(x, "HorizontalSplitMode", "short", columns > 0 ? 2 : 0);
             item(x, "VerticalSplitMode", "short", rows > 0 ? 2 : 0);
             item(x, "HorizontalSplitPosition", "int", columns);
@@ -161,6 +169,16 @@ final class OdsWriter {
                     x.raw("<style:style").attr("style:name", "co" + s + "_" + c).raw(" style:family=\"table-column\">")
                             .raw("<style:table-column-properties")
                             .attr("style:column-width", millimetres(w * MM_PER_CHARACTER)).raw("/></style:style>");
+                }
+            }
+            // row heights, one style each
+            for (int r = 0; r < sheet.rowHeightExtent(); r++) {
+                double h = sheet.getRowHeight(r);
+                if (h > 0) {
+                    x.raw("<style:style").attr("style:name", "ro" + s + "_" + r).raw(" style:family=\"table-row\">")
+                            .raw("<style:table-row-properties")
+                            .attr("style:row-height", millimetres(h * 25.4 / 72))
+                            .raw(" style:use-optimal-row-height=\"false\"/></style:style>");
                 }
             }
         }
@@ -257,7 +275,11 @@ final class OdsWriter {
     }
 
     private void writeSheet(XmlOut x, Sheet sheet, int index) throws IOException {
-        x.raw("<table:table").attr("table:name", sheet.getName()).raw(">");
+        x.raw("<table:table").attr("table:name", sheet.getName());
+        if (sheet.isProtected()) {
+            x.raw(" table:protected=\"true\"");
+        }
+        x.raw(">");
         int columns = Math.max(1, Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent()));
         for (int c = 0; c < columns; c++) {
             x.raw("<table:table-column");
@@ -269,7 +291,8 @@ final class OdsWriter {
             }
             x.raw("/>");
         }
-        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent());
+        int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
+                sheet.rowHeightExtent());
         anchors.clear();
         int[] lastAnchor = new int[0];
         for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
@@ -305,7 +328,8 @@ final class OdsWriter {
                 last = Math.max(last, lastAnchor[r]);
             }
             boolean hidden = sheet.isRowHidden(r);
-            if (last < 0 && level == depth && !hidden) {
+            boolean tall = sheet.getRowHeight(r) > 0;
+            if (last < 0 && level == depth && !hidden && !tall) {
                 emptyRows++;
                 continue;
             }
@@ -316,12 +340,16 @@ final class OdsWriter {
             for (; depth > level; depth--) {
                 x.raw("</table:table-row-group>");
             }
-            if (last < 0 && !hidden) {
+            if (last < 0 && !hidden && !tall) {
                 emptyRows++;
                 continue;
             }
-            if (hidden) {
-                x.raw("<table:table-row table:visibility=\"collapse\">");
+            if (hidden || tall) {
+                x.raw("<table:table-row");
+                if (tall) {
+                    x.attr("table:style-name", "ro" + index + "_" + r);
+                }
+                x.raw(hidden ? " table:visibility=\"collapse\">" : ">");
                 if (last < 0) {
                     x.raw("<table:table-cell/></table:table-row>");
                     continue;

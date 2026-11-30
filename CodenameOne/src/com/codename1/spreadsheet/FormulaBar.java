@@ -138,7 +138,8 @@ public class FormulaBar extends Container {
 
     void write() {
         String text = editing.text();
-        if (row >= 0 && column >= 0 && !text.equals(shown)) {
+        // a protected sheet keeps its cells: what was typed is dropped, as a grid refuses it
+        if (row >= 0 && column >= 0 && !text.equals(shown) && sheet.isCellEditable(row - sheet.headerRows(), column)) {
             int modelRow = row - sheet.headerRows();
             sheet.setValueAt(modelRow, column, text);
         }

@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// One sheet of a [Workbook]: a grid of cells with no fixed size, each empty or holding a
 /// number, text, a logical value, an error or a formula.
@@ -82,6 +83,9 @@ public final class Sheet extends AbstractTableModel {
     private boolean editable = true;
     private int frozenRows;
     private int frozenColumns;
+    private int tabColor = -1;
+    private boolean protectedSheet;
+    private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
 
     Sheet(Workbook workbook, String name) {
         this.workbook = workbook;
@@ -958,7 +962,7 @@ public final class Sheet extends AbstractTableModel {
 
     @Override
     public boolean isCellEditable(int row, int column) {
-        return editable;
+        return editable && !protectedSheet;
     }
 
     @Override
@@ -1136,6 +1140,7 @@ public final class Sheet extends AbstractTableModel {
             renumber();
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
             shiftKeys(hiddenRows, row, count, Node.MAX_ROW);
+            shiftKeys(rowHeights, row, count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row) {
@@ -1413,6 +1418,13 @@ public final class Sheet extends AbstractTableModel {
                             history.hidden(this, h.intValue(), -1, true);
                         }
                     }
+                    // and one with a height of its own gets it back
+                    for (Map.Entry<Integer, Double> e : rowHeights.entrySet()) {
+                        int h = e.getKey().intValue();
+                        if (h >= row && h - row < count) {
+                            history.property(this, PROP_ROW_HEIGHT, h, e.getValue());
+                        }
+                    }
                 }
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), false);
             }
@@ -1431,6 +1443,7 @@ public final class Sheet extends AbstractTableModel {
             renumber();
             shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
             shiftKeys(hiddenRows, row, -count, Node.MAX_ROW);
+            shiftKeys(rowHeights, row, -count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row && m[2] < row + count) {
@@ -1628,7 +1641,7 @@ public final class Sheet extends AbstractTableModel {
             return;
         }
         HashMap<Integer, T> moved = new HashMap<Integer, T>();
-        for (java.util.Map.Entry<Integer, T> e : map.entrySet()) {
+        for (Map.Entry<Integer, T> e : map.entrySet()) {
             int k = e.getKey().intValue();
             if (k < at) {
                 moved.put(e.getKey(), e.getValue());
@@ -1695,7 +1708,7 @@ public final class Sheet extends AbstractTableModel {
             }
             int format = 0;
             int best = 0;
-            for (java.util.Map.Entry<Integer, int[]> e : formatCounts.entrySet()) {
+            for (Map.Entry<Integer, int[]> e : formatCounts.entrySet()) {
                 int n = e.getValue()[0];
                 if (n > best || n == best && e.getKey().intValue() < format) {
                     best = n;
@@ -2081,6 +2094,156 @@ public final class Sheet extends AbstractTableModel {
         }
         frozenRows = rows;
         frozenColumns = columns;
+    }
+
+    /// The color of the sheet's tab, as a spreadsheet's tab strip shows it.
+    ///
+    /// #### Returns
+    ///
+    /// the color as 0xRRGGBB, or -1 when the tab has none of its own
+    public int getTabColor() {
+        return tabColor;
+    }
+
+    /// Colors the sheet's tab. Spreadsheet files record it per sheet, and undo takes it back.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the color as 0xRRGGBB, or -1 for none
+    public void setTabColor(int rgb) {
+        int c = rgb < 0 ? -1 : rgb & 0xffffff;
+        if (c == tabColor) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_TAB_COLOR, -1, Integer.valueOf(tabColor));
+            }
+            tabColor = c;
+            workbook.sheetsChanged();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// Whether the sheet is protected: its cells are kept from editing until it is
+    /// unprotected, as a spreadsheet's sheet protection does. Formulas still calculate.
+    ///
+    /// #### Returns
+    ///
+    /// true when protected
+    public boolean isProtected() {
+        return protectedSheet;
+    }
+
+    /// Protects the sheet's cells from editing, or lets them be edited again. A grid that
+    /// shows the sheet stops offering to edit its cells; the calls of this class still change
+    /// them, as an application's own code is not a person typing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: true to protect
+    public void setProtected(boolean p) {
+        if (p == protectedSheet) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_PROTECTED, -1, Boolean.valueOf(protectedSheet));
+            }
+            protectedSheet = p;
+            workbook.sheetsChanged();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// The height a row was given.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the height in points, the unit spreadsheet files use; 0 when the row has the default height
+    public double getRowHeight(int row) {
+        Double h = rowHeights.get(Integer.valueOf(row));
+        return h == null ? 0 : h.doubleValue();
+    }
+
+    /// Sets the height of a row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `points`: the height in points; 0 for the default height
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a height that is negative, not a number, infinite or
+    ///   past the 409 points files allow, or a row outside the sheet
+    public void setRowHeight(int row, double points) {
+        if (Double.isNaN(points) || Double.isInfinite(points) || points < 0 || points > MAX_ROW_POINTS) {
+            throw new IllegalArgumentException("Not a row height: " + points);
+        }
+        if (row < 0 || row > Node.MAX_ROW) {
+            throw new IllegalArgumentException("No such row: " + row);
+        }
+        if (Double.compare(points, getRowHeight(row)) == 0) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_ROW_HEIGHT, row, Double.valueOf(getRowHeight(row)));
+            }
+            if (points > 0) {
+                rowHeights.put(Integer.valueOf(row), Double.valueOf(points));
+            } else {
+                rowHeights.remove(Integer.valueOf(row));
+            }
+            workbook.visibilityChanged(this);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    // one past the last row given a height of its own
+    int rowHeightExtent() {
+        int n = 0;
+        for (Integer r : rowHeights.keySet()) {
+            n = Math.max(n, r.intValue() + 1);
+        }
+        return n;
+    }
+
+    static final int PROP_TAB_COLOR = 0;
+    static final int PROP_PROTECTED = 1;
+    static final int PROP_ROW_HEIGHT = 2;
+    private static final double MAX_ROW_POINTS = 409;
+
+    // undo putting a property back as it was
+    void restoreProperty(int kind, int index, Object value) {
+        if (kind == PROP_TAB_COLOR && value instanceof Integer) {
+            setTabColor(((Integer) value).intValue());
+        } else if (kind == PROP_PROTECTED && value instanceof Boolean) {
+            setProtected(((Boolean) value).booleanValue());
+        } else if (kind == PROP_ROW_HEIGHT && value instanceof Double) {
+            setRowHeight(index, ((Double) value).doubleValue());
+        }
     }
 
     /// Whether the sheet is shown with grid lines between its cells, as it is unless a file or

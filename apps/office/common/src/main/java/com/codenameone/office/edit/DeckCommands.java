@@ -386,7 +386,7 @@ final class DeckCommands {
         void at(int index);
     }
 
-    private interface Color {
+    interface Color {
         void set(int color);
     }
 
@@ -412,7 +412,14 @@ final class DeckCommands {
         choose(anchor, title, COLOR_NAMES, i -> color.set(i == 0 ? -1 : DocHome.COLORS[i]));
     }
 
-    private static String colorArg(String v, Color color) {
+    // the colour names a picker offers, "None" first
+    static String[] colorNames() {
+        String[] out = new String[COLOR_NAMES.length];
+        System.arraycopy(COLOR_NAMES, 0, out, 0, out.length);
+        return out;
+    }
+
+    static String colorArg(String v, Color color) {
         String t = v == null ? "" : v.trim();
         for (int i = 0; i < COLOR_NAMES.length; i++) {
             if (COLOR_NAMES[i].equalsIgnoreCase(t)) {

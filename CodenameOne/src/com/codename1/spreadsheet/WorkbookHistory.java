@@ -54,6 +54,7 @@ public final class WorkbookHistory {
     private static final int SHEET_NAME = 8;
     private static final int SHEET_MOVE = 9;
     private static final int HIDDEN = 10;
+    private static final int PROPERTY = 11;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -318,6 +319,14 @@ public final class WorkbookHistory {
         step.add(new Change(HIDDEN, s, row, column, 0, Boolean.valueOf(was), null, null, null, null));
     }
 
+    // a sheet property before a change: `index` is the row for a row height, `count` holds the kind
+    void property(Sheet s, int kind, int index, Object was) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(PROPERTY, s, index, 0, kind, was, null, null, null, null));
+    }
+
     void width(Sheet s, int column) {
         if (step == null) {
             return;
@@ -361,6 +370,9 @@ public final class WorkbookHistory {
                         ch.sheet.setColumnHidden(ch.col, h);
                     }
                 }
+                break;
+            case PROPERTY:
+                ch.sheet.restoreProperty(ch.count, ch.row, ch.value);
                 break;
             case WIDTH:
                 if (ch.value instanceof Double) {

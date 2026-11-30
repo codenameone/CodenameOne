@@ -51,6 +51,9 @@ final class OdsReader {
     private String currentCellStyle;
     private final HashMap<String, Double> columnStyleWidths = new HashMap<String, Double>();
     private final HashMap<String, int[]> panes = new HashMap<String, int[]>();
+    private final HashMap<String, Integer> tabColors = new HashMap<String, Integer>();
+    private final HashMap<String, Double> rowStyleHeights = new HashMap<String, Double>();
+    private String currentRowStyle;
     private final ArrayList<String[]> names = new ArrayList<String[]>();
     private final StringBuilder text = new StringBuilder(); //NOPMD AvoidStringBufferField - one buffer for every token of one file
 
@@ -88,6 +91,10 @@ final class OdsReader {
             int[] pane = panes.get(sheet.getName());
             if (pane != null) {
                 sheet.setFrozenPanes(pane[0], pane[1]);
+            }
+            Integer tab = tabColors.get(sheet.getName());
+            if (tab != null) {
+                sheet.setTabColor(tab.intValue());
             }
         }
         for (String[] d : names) {
@@ -132,6 +139,13 @@ final class OdsReader {
                     try {
                         v = Integer.parseInt(value);
                     } catch (NumberFormatException err) {
+                        continue;
+                    }
+                    if ("TabColor".equals(name)) {
+                        // LibreOffice writes -1 for "no color of its own"
+                        if (v >= 0) {
+                            tabColors.put(table, Integer.valueOf(v & 0xffffff));
+                        }
                         continue;
                     }
                     if ("HorizontalSplitMode".equals(name)) {
@@ -211,11 +225,20 @@ final class OdsReader {
                         sheet.setRowHidden(r, true);
                     }
                 }
+                Double height = rowStyleHeights.get(x.attr("table:style-name"));
+                if (sheet != null && height != null) {
+                    for (int r = row; r < row + Math.min(rowRepeat, 1024) && r <= Node.MAX_ROW; r++) {
+                        sheet.setRowHeight(r, height.doubleValue());
+                    }
+                }
                 col = 0;
                 rowHasContent = false;
             } else if ("table".equals(tag)) {
                 sheet = book.detachedSheet();
                 sheetName = x.attr("table:name");
+                if ("true".equals(x.attr("table:protected"))) {
+                    sheet.setProtected(true);
+                }
                 if (sheetName == null) {
                     sheetName = "Sheet" + (book.getSheetCount() + 1);
                 }
@@ -253,6 +276,7 @@ final class OdsReader {
                 String name = x.attr("style:name");
                 currentColumnStyle = null;
                 currentCellStyle = null;
+                currentRowStyle = "table-row".equals(family) ? name : null;
                 if ("table-cell".equals(family) && name != null) {
                     currentCellStyle = name;
                     String data = x.attr("style:data-style-name");
@@ -266,6 +290,12 @@ final class OdsReader {
                     || "paragraph-properties".equals(tag) || "text-properties".equals(tag))) {
                 CellStyle look = cellLooks.get(currentCellStyle);
                 cellLooks.put(currentCellStyle, readLook(x, tag, look == null ? CellStyle.DEFAULT : look));
+            } else if ("table-row-properties".equals(tag) && currentRowStyle != null) {
+                // millimetres to points; a height a file cannot hold is the default
+                double pt = length(x.attr("style:row-height")) * 72 / 25.4;
+                if (pt > 0 && pt <= 409 && !"true".equals(x.attr("style:use-optimal-row-height"))) {
+                    rowStyleHeights.put(currentRowStyle, Double.valueOf(Math.floor(pt * 100 + 0.5) / 100));
+                }
             } else if ("table-column-properties".equals(tag)) {
                 double mm = length(x.attr("style:column-width"));
                 if (currentColumnStyle != null && mm > 0) {

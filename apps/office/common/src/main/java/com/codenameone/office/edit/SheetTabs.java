@@ -26,6 +26,7 @@ import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.Workbook;
+import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
@@ -76,6 +77,12 @@ final class SheetTabs {
                 FontImage.MATERIAL_FUNCTIONS, a -> chooseFunction(a))
                 .arg("a function name such as SUM", this::insertFunction)
                 .keywords("formula sum average fx"));
+        set.add(new OfficeCommand("sheet.color", "Sheet", "Sheets", "Tab color",
+                FontImage.MATERIAL_PALETTE, a -> tabColor(a))
+                .arg("a color such as Red, #2E7D32 or None", this::tabColor).keywords("colour tab"));
+        set.add(new OfficeCommand("sheet.protect", "Sheet", "Sheets", "Protect sheet",
+                FontImage.MATERIAL_LOCK, a -> protect())
+                .on(() -> shown().isProtected()).keywords("lock read only"));
         set.add(new OfficeCommand("sheet.delete", "Sheet", "Sheets", "Delete sheet",
                 FontImage.MATERIAL_DELETE, a -> delete())
                 .enabledWhen(several, "A workbook keeps at least one sheet"));
@@ -85,7 +92,7 @@ final class SheetTabs {
     private static final String[] COMMON = {"SUM", "AVERAGE", "COUNT", "MAX", "MIN", "IF", "VLOOKUP", "XLOOKUP",
         "ROUND", "CONCAT", "TODAY"};
 
-    private void chooseFunction(com.codename1.ui.Component anchor) {
+    private void chooseFunction(Component anchor) {
         java.util.ArrayList<String> names = new java.util.ArrayList<String>();
         String[] all = Workbook.getSupportedFunctions();
         for (String c : COMMON) {
@@ -126,6 +133,28 @@ final class SheetTabs {
         String text = bar.getText();
         bar.setText(text != null && text.startsWith("=") ? text + found + "(" : "=" + found + "(");
         return null;
+    }
+
+    private void tabColor(Component anchor) {
+        String[] names = DeckCommands.colorNames();
+        Runnable[] acts = new Runnable[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final String n = names[i];
+            acts[i] = () -> tabColor(n);
+        }
+        Ask.choose(anchor, "Tab color", names, -1, acts);
+    }
+
+    // null when colored, otherwise why not
+    private String tabColor(String name) {
+        final Sheet s = shown();
+        return DeckCommands.colorArg(name, c -> s.setTabColor(c));
+    }
+
+    private void protect() {
+        Sheet s = shown();
+        s.setProtected(!s.isProtected());
+        editor.showSheet(editor.getSheetIndex());
     }
 
     private Sheet shown() {
@@ -211,6 +240,13 @@ final class SheetTabs {
                 to.addChart(chart);
             }
             to.setFrozenPanes(from.getFrozenRows(), from.getFrozenColumns());
+            to.setTabColor(from.getTabColor());
+            to.setProtected(from.isProtected());
+            for (int r = Math.max(from.getRowCount(), from.getUsedRowCount()) - 1; r >= 0; r--) {
+                if (from.getRowHeight(r) > 0) {
+                    to.setRowHeight(r, from.getRowHeight(r));
+                }
+            }
             to.setGridLinesShown(from.isGridLinesShown());
             to.setFormulasShown(from.isFormulasShown());
             for (int r = Math.max(from.getRowCount(), from.getUsedRowCount()) - 1; r >= 0; r--) {

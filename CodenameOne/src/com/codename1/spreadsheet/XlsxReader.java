@@ -473,6 +473,26 @@ final class XlsxReader {
                 if (x.boolAttr("hidden")) {
                     sheet.setRowHidden(row, true);
                 }
+                String ht = x.attr("ht");
+                if (ht != null && x.boolAttr("customHeight")) {
+                    // a height no file can hold is the default, not a damaged file: Excel
+                    // writes customHeight with odd values and opens them all
+                    try {
+                        double h = Double.parseDouble(ht);
+                        if (h > 0 && h <= 409) {
+                            sheet.setRowHeight(row, h);
+                        }
+                    } catch (NumberFormatException err) {
+                        // not a height; the row keeps the default
+                    }
+                }
+            } else if ("tabColor".equals(tag)) {
+                int c = rgb(x);
+                if (c != CellStyle.NO_COLOR) {
+                    sheet.setTabColor(c);
+                }
+            } else if ("sheetProtection".equals(tag)) {
+                sheet.setProtected(x.boolAttr("sheet"));
             } else if ("c".equals(tag)) {
                 String ref = x.attr("r");
                 if (ref == null) {

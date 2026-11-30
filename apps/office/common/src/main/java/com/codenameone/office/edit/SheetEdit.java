@@ -100,6 +100,10 @@ public final class SheetEdit {
                 FontImage.MATERIAL_SWAP_HORIZ, a -> told("Column width", width(Ask.value("Column width", "Width in characters",
                 widthText()))))
                 .arg("Width in characters", this::width).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("row.height", "Rows", "Size", "Row height",
+                FontImage.MATERIAL_SWAP_VERT, a -> told("Row height", height(Ask.value("Row height", "Height in points",
+                heightText()))))
+                .arg("Height in points", this::height).enabledWhen(cell, noCell).keywords("tall size"));
         set.add(new OfficeCommand("column.autoFit", "Columns", "Size", "Fit column to contents",
                 FontImage.MATERIAL_FIT_SCREEN, a -> autoFit()).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("data.namedRanges", "Data", "Names", "Name the selected cells",
@@ -254,6 +258,36 @@ public final class SheetEdit {
         }
         double w = sheet().getColumnWidth(r[1]);
         return w <= 0 ? null : String.valueOf((int) Math.round(w));
+    }
+
+    private String heightText() {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return null;
+        }
+        double h = sheet().getRowHeight(r[0]);
+        return h <= 0 ? null : String.valueOf(Math.round(h * 10) / 10.0);
+    }
+
+    // the selected rows' height in points; 0 puts back the default
+    private String height(String text) {
+        int[] r = SheetData.selection(grid);
+        if (text == null || r.length < 4) {
+            return null;
+        }
+        float h = Ask.number(text, -1);
+        if (h < 0 || h > 409) {
+            return "Type a height from 0 to 409 points; 0 is the default.";
+        }
+        sheet().getWorkbook().getHistory().beginGroup();
+        try {
+            for (int row = r[0]; row <= r[2]; row++) {
+                sheet().setRowHeight(row, h);
+            }
+        } finally {
+            sheet().getWorkbook().getHistory().endGroup();
+        }
+        return null;
     }
 
     private String width(String text) {

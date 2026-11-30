@@ -52,8 +52,8 @@ public interface SheetLayoutListener {
     /// - `workbook`: the workbook
     void sheetsChanged(Workbook workbook);
 
-    /// Rows or columns of `sheet` were hidden or shown, by an edit or by undo. Rows and
-    /// columns that move because others were inserted or removed stay hidden and are not
+    /// Rows or columns of `sheet` were hidden or shown, or a row was given another height, by
+    /// an edit or by undo. Rows and columns that move because others were inserted or removed stay hidden and are not
     /// reported.
     ///
     /// #### Parameters

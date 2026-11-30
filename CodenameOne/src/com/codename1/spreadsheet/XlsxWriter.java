@@ -523,15 +523,25 @@ final class XlsxWriter {
             x.raw("<sheetData/></worksheet>");
             return;
         }
-        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent());
+        int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
+                sheet.rowHeightExtent());
         int columns = Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent());
         boolean outline = false;
         for (int r = 0; r < rows && !outline; r++) {
             outline = sheet.getRowOutlineLevel(r) > 0;
         }
-        if (outline) {
-            // a tree's children are under their parent, so a group is summed up above it
-            x.raw("<sheetPr><outlinePr summaryBelow=\"0\"/></sheetPr>");
+        int tab = sheet.getTabColor();
+        if (outline || tab >= 0) {
+            // the schema puts the tab color before the outline settings
+            x.raw("<sheetPr>");
+            if (tab >= 0) {
+                x.raw("<tabColor").attr("rgb", argb(tab)).raw("/>");
+            }
+            if (outline) {
+                // a tree's children are under their parent, so a group is summed up above it
+                x.raw("<outlinePr summaryBelow=\"0\"/>");
+            }
+            x.raw("</sheetPr>");
         }
         if (rows > 0 && columns > 0) {
             x.raw("<dimension").attr("ref", "A1:" + ref(rows - 1, columns - 1)).raw("/>");
@@ -594,10 +604,14 @@ final class XlsxWriter {
                 }
             }
             boolean hidden = sheet.isRowHidden(r);
-            if (!any && level == 0 && !hidden) {
+            double height = sheet.getRowHeight(r);
+            if (!any && level == 0 && !hidden && height <= 0) {
                 continue;
             }
             x.raw("<row").attr("r", r + 1);
+            if (height > 0) {
+                x.attr("ht", FormulaParser.numberText(height)).raw(" customHeight=\"1\"");
+            }
             if (hidden) {
                 x.raw(" hidden=\"1\"");
             }
@@ -615,6 +629,10 @@ final class XlsxWriter {
             x.raw("</row>");
         }
         x.raw("</sheetData>");
+        if (sheet.isProtected()) {
+            // no password: protection that keeps a cell from a slip, not a lock
+            x.raw("<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"/>");
+        }
         int merges = sheet.getMergedRegionCount();
         if (merges > 0) {
             x.raw("<mergeCells").attr("count", merges).raw(">");
