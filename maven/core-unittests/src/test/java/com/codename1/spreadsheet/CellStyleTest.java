@@ -279,6 +279,13 @@ class CellStyleTest extends UITestBase {
         assertFalse(s.isColumnHidden(1), "undo shows the column again");
         book.getHistory().redo();
         assertTrue(s.isColumnHidden(1));
+        s.removeRows(2, 1);
+        assertFalse(s.isRowHidden(2));
+        book.getHistory().undo();
+        assertTrue(s.isRowHidden(2), "undoing the removal of a hidden row hides it again");
+        s.removeColumns(1, 1);
+        book.getHistory().undo();
+        assertTrue(s.isColumnHidden(1), "and of a hidden column");
     }
 
     private static Workbook copy(Workbook book, Workbook.Format format) throws IOException {

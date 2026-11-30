@@ -1406,6 +1406,14 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (count > 0 && row >= 0) {
+                    // a hidden row that goes is hidden again when the removal is undone
+                    for (Integer h : hiddenRows.keySet()) {
+                        if (h.intValue() >= row && h.intValue() - row < count) {
+                            history.hidden(this, h.intValue(), -1, true);
+                        }
+                    }
+                }
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), false);
             }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
@@ -1532,6 +1540,11 @@ public final class Sheet extends AbstractTableModel {
                         int at = c.intValue();
                         if (at >= column && at - column < count) {
                             history.width(this, at);
+                        }
+                    }
+                    for (Integer h : hiddenColumns.keySet()) {
+                        if (h.intValue() >= column && h.intValue() - column < count) {
+                            history.hidden(this, -1, h.intValue(), true);
                         }
                     }
                 }

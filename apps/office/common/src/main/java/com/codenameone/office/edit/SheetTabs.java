@@ -168,7 +168,8 @@ final class SheetTabs {
     }
 
     // a copy beside the sheet: cells as typed, so a formula reads the copy's own cells, with
-    // their looks, the column widths, the merges, the charts and the frozen columns
+    // their looks, the column widths, the merges, the charts, the frozen panes, the view
+    // settings and the hidden rows and columns
     private void duplicate() {
         Sheet from = shown();
         String stem = from.getName() + " (";
@@ -210,6 +211,18 @@ final class SheetTabs {
                 to.addChart(chart);
             }
             to.setFrozenPanes(from.getFrozenRows(), from.getFrozenColumns());
+            to.setGridLinesShown(from.isGridLinesShown());
+            to.setFormulasShown(from.isFormulasShown());
+            for (int r = Math.max(from.getRowCount(), from.getUsedRowCount()) - 1; r >= 0; r--) {
+                if (from.isRowHidden(r)) {
+                    to.setRowHidden(r, true);
+                }
+            }
+            for (int c = Math.max(from.getColumnCount(), from.getUsedColumnCount()) - 1; c >= 0; c--) {
+                if (from.isColumnHidden(c)) {
+                    to.setColumnHidden(c, true);
+                }
+            }
             int at = w.getSheetCount() - 1;
             int beside = editor.getSheetIndex() + 1;
             if (at != beside) {
