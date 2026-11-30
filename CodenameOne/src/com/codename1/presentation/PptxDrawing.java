@@ -323,6 +323,15 @@ final class PptxDrawing {
         if ("gif".equalsIgnoreCase(ext)) {
             return "image/gif";
         }
+        if ("mp4".equalsIgnoreCase(ext) || "m4v".equalsIgnoreCase(ext)) {
+            return "video/mp4";
+        }
+        if ("mov".equalsIgnoreCase(ext)) {
+            return "video/quicktime";
+        }
+        if ("mp3".equalsIgnoreCase(ext)) {
+            return "audio/mpeg";
+        }
         if ("bmp".equalsIgnoreCase(ext)) {
             return "image/bmp";
         }

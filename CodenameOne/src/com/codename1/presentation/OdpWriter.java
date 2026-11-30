@@ -207,6 +207,20 @@ final class OdpWriter {
     }
 
     /// The package path (or external URL) of a picture, writing its bytes once.
+    // the package path of a clip, writing its bytes once
+    private String clip(Picture p) throws IOException {
+        String path = media.get(p);
+        if (path == null) {
+            String m = p.mimeType == null ? "" : p.mimeType;
+            String ext = "video/quicktime".equals(m) ? "mov" : "audio/mpeg".equals(m) ? "mp3" : "mp4";
+            path = "Media/media" + (media.size() + 1) + "." + ext;
+            media.put(p, path);
+            put(path, p.data());
+            manifest.add(new String[] {path, m.length() == 0 ? "application/octet-stream" : m});
+        }
+        return path;
+    }
+
     private String picture(Picture p) throws IOException {
         if (p.isLinked()) {
             return p.source;
@@ -792,6 +806,12 @@ final class OdpWriter {
         ids(x, p);
         geometry(x, p);
         x.raw(">");
+        if (p.media != null) {
+            // the clip first, the frame's content; the poster image after it is its replacement
+            x.raw("<draw:plugin").attr("xlink:href", clip(p.media))
+                    .attr("draw:mime-type", p.media.mimeType)
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        }
         if (pic != null) {
             x.raw("<draw:image").attr("xlink:href", picture(pic))
                     .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");

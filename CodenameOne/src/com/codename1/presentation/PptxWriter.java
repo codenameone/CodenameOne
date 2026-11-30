@@ -352,6 +352,12 @@ final class PptxWriter {
         if ("svg".equals(ext)) {
             return "image/svg+xml";
         }
+        if ("mp4".equals(ext) || "mov".equals(ext)) {
+            return "mp4".equals(ext) ? "video/mp4" : "video/quicktime";
+        }
+        if ("mp3".equals(ext)) {
+            return "audio/mpeg";
+        }
         return "bin".equals(ext) ? "application/octet-stream" : "image/" + ext;
     }
 
@@ -375,10 +381,36 @@ final class PptxWriter {
         if ("image/tiff".equalsIgnoreCase(m)) {
             return "tiff";
         }
+        if ("video/mp4".equalsIgnoreCase(m)) {
+            return "mp4";
+        }
+        if ("video/quicktime".equalsIgnoreCase(m)) {
+            return "mov";
+        }
+        if ("audio/mpeg".equalsIgnoreCase(m)) {
+            return "mp3";
+        }
         return "image/svg+xml".equalsIgnoreCase(m) ? "svg" : "bin";
     }
 
     /// The relationship id of a picture from the current part, writing its media once.
+    private static final String MEDIA_REL = "http://schemas.microsoft.com/office/2007/relationships/media";
+
+    // the target of a clip from a slide, writing its bytes once
+    private String clip(Picture p) throws IOException {
+        String target = media.get(p);
+        if (target == null) {
+            String ext = extensionOf(p.mimeType);
+            if (!extensions.contains(ext)) {
+                extensions.add(ext);
+            }
+            target = "media/media" + (media.size() + 1) + "." + ext;
+            media.put(p, target);
+            put("ppt/" + target, p.data());
+        }
+        return "../" + target;
+    }
+
     private String picture(Picture p) throws IOException {
         if (p.isLinked()) {
             return rels.add(rel("image"), p.source, true);
@@ -637,7 +669,20 @@ final class PptxWriter {
         x.raw(p.isLocked() ? "<p:cNvPicPr><a:picLocks noGrp=\"1\" noMove=\"1\" noResize=\"1\""
                 + " noRot=\"1\" noChangeAspect=\"1\"/></p:cNvPicPr>"
                 : "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr>");
-        x.raw("<p:nvPr/></p:nvPicPr><p:blipFill>");
+        if (p.media == null) {
+            x.raw("<p:nvPr/>");
+        } else {
+            // the clip is both a video (or audio) link and, for PowerPoint 2010 on, embedded media
+            String clip = clip(p.media);
+            boolean audio = p.media.mimeType != null && p.media.mimeType.startsWith("audio/");
+            String link = rels.add(rel(audio ? "audio" : "video"), clip, false);
+            String embed = rels.add(MEDIA_REL, clip, false);
+            x.raw("<p:nvPr><a:").raw(audio ? "audioFile" : "videoFile").attr("r:link", link)
+                    .raw("/><p:extLst><p:ext uri=\"{DAA4B4D4-6D71-4841-9C94-3DA8B5FE2B6C}\">"
+                    + "<p14:media xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\"")
+                    .attr("r:embed", embed).raw("/></p:ext></p:extLst></p:nvPr>");
+        }
+        x.raw("</p:nvPicPr><p:blipFill>");
         blip(x, p.picture);
         if (p.isCropped()) {
             x.raw("<a:srcRect").attr("l", pct(p.cropLeft)).attr("t", pct(p.cropTop))

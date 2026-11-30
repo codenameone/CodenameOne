@@ -41,7 +41,7 @@ insert.arrow	yes
 insert.image	yes
 insert.table	yes
 insert.chart	yes
-insert.video	todo
+insert.video	yes
 insert.link	yes
 insert.part.DOCUMENT	yes
 insert.part.SHEET	yes

@@ -105,6 +105,9 @@ final class DeckInserts {
                 }));
         set.add(new OfficeCommand("insert.image", INSERT, "Images", "Picture", FontImage.MATERIAL_IMAGE,
                 a -> pickImage()).arg("a file path or storage name", this::imageArg).keywords("photo picture"));
+        set.add(new OfficeCommand("insert.video", INSERT, "Media", "Video", FontImage.MATERIAL_MOVIE,
+                a -> pickVideo()).arg("a file path or storage name of an mp4, mov or mp3", this::videoArg)
+                .keywords("movie clip audio sound media"));
         set.add(new OfficeCommand("insert.table", INSERT, "Tables", "Table", FontImage.MATERIAL_TABLE_CHART, a -> {
             String v = Ask.value("Insert table", "Rows x columns, such as 3x4", "3x3");
             if (v != null) {
@@ -147,6 +150,100 @@ final class DeckInserts {
                 Ask.tell("Insert picture", err);
             }
         });
+    }
+
+    private void pickVideo() {
+        OpenFileRequest req = new OpenFileRequest().title("Insert video");
+        req.addFilter(new FileTypeFilter("Video and sound").extensions("mp4", "m4v", "mov", "mp3"));
+        Display.getInstance().showOpenDialog(req, r -> {
+            if (r == null || r.isCancelled() || r.getPath() == null) {
+                return;
+            }
+            String err = videoArg(r.getPath());
+            if (err != null) {
+                Ask.tell("Insert video", err);
+            }
+        });
+    }
+
+    // the MIME type of a clip by its extension, or null for a kind a slide cannot carry
+    static String clipType(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot + 1);
+        if ("mp4".equalsIgnoreCase(ext) || "m4v".equalsIgnoreCase(ext)) {
+            return "video/mp4";
+        }
+        if ("mov".equalsIgnoreCase(ext)) {
+            return "video/quicktime";
+        }
+        return "mp3".equalsIgnoreCase(ext) ? "audio/mpeg" : null;
+    }
+
+    // A clip goes on the slide as a poster, a dark 16:9 card with its name, that plays it when
+    // the deck is presented.
+    private String videoArg(String name) {
+        if (name == null || name.trim().length() == 0) {
+            return "Give the video's file path or storage name";
+        }
+        String n = name.trim();
+        String type = clipType(n);
+        if (type == null) {
+            return "A slide plays mp4, mov and mp3 files";
+        }
+        byte[] data;
+        try {
+            if (Storage.getInstance().exists(n)) {
+                InputStream in = Storage.getInstance().createInputStream(n);
+                try {
+                    data = Util.readInputStream(in);
+                } finally {
+                    in.close();
+                }
+            } else if (FileSystemStorage.getInstance().exists(n)) {
+                data = DocInserts.read(n);
+            } else {
+                return "No such file: " + n;
+            }
+        } catch (IOException e) {
+            return "That file could not be read.";
+        }
+        if (data.length == 0) {
+            return "That file is empty.";
+        }
+        byte[] poster = poster(n.substring(Math.max(n.lastIndexOf('/'), n.lastIndexOf('\\')) + 1));
+        if (poster.length == 0) {
+            return "The video's poster could not be made.";
+        }
+        float sw = model.getPresentation().width;
+        float sh = model.getPresentation().height;
+        float w = sw * 0.6f;
+        float h = w * 9 / 16;
+        Picture still = new Picture(model.newId('i'), poster, "image/png", w, h, n);
+        Picture clip = new Picture(model.newId('i'), data, type, w, h, null);
+        PictureElement e = new PictureElement(model.newId('e'), still, (sw - w) / 2, (sh - h) / 2, w, h)
+                .withMedia(clip);
+        endText();
+        model.addElement(view.getSlideIndex(), e);
+        view.setSelection(e.id);
+        return null;
+    }
+
+    private static byte[] poster(String title) {
+        Image img = Image.createImage(640, 360, 0xff1f2430);
+        com.codename1.ui.Graphics g = img.getGraphics();
+        g.setAntiAliased(true);
+        g.setColor(0xc8cdd8);
+        com.codename1.ui.Font f = com.codename1.ui.Font.createSystemFont(com.codename1.ui.Font.FACE_SYSTEM,
+                com.codename1.ui.Font.STYLE_PLAIN, com.codename1.ui.Font.SIZE_LARGE);
+        g.setFont(f);
+        g.drawString(title, Math.max(8, (640 - f.stringWidth(title)) / 2), 360 - f.getHeight() - 16);
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            com.codename1.ui.util.ImageIO.getImageIO().save(img, out, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+            return out.toByteArray();
+        } catch (IOException | RuntimeException e) {
+            return new byte[0];
+        }
     }
 
     private String imageArg(String name) {

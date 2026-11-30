@@ -46,6 +46,10 @@ public final class PictureElement extends SlideElement {
     /// The outline.
     public final LineStyle line;
 
+    /// The video or sound the picture is the poster of, played when the slide is presented, or
+    /// null for a still picture. It is a `Picture` only as a holder of bytes and a MIME type.
+    public final Picture media;
+
     /// A picture filling a box.
     ///
     /// #### Parameters
@@ -102,6 +106,13 @@ public final class PictureElement extends SlideElement {
     public PictureElement(String id, String name, Picture picture, float x, float y,
             float width, float height, float rotation, boolean flipH, boolean flipV,
             float cropLeft, float cropTop, float cropRight, float cropBottom, LineStyle line) {
+        this(id, name, picture, x, y, width, height, rotation, flipH, flipV, cropLeft, cropTop, cropRight,
+                cropBottom, line, null);
+    }
+
+    private PictureElement(String id, String name, Picture picture, float x, float y,
+            float width, float height, float rotation, boolean flipH, boolean flipV,
+            float cropLeft, float cropTop, float cropRight, float cropBottom, LineStyle line, Picture media) {
         super(id, name, x, y, width, height, rotation, flipH, flipV);
         if (picture == null) {
             throw new IllegalArgumentException("A picture element needs a picture");
@@ -112,6 +123,7 @@ public final class PictureElement extends SlideElement {
         this.cropRight = crop(cropRight);
         this.cropBottom = crop(cropBottom);
         this.line = line == null ? LineStyle.NONE : line;
+        this.media = media;
     }
 
     private static float crop(float f) {
@@ -131,13 +143,13 @@ public final class PictureElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
-                cropTop, cropRight, cropBottom, line);
+                cropTop, cropRight, cropBottom, line, media);
     }
 
     @Override
     public SlideElement withId(String value) {
         return new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
-                flipV, cropLeft, cropTop, cropRight, cropBottom, line);
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media);
     }
 
     /// This picture cropped.
@@ -157,7 +169,30 @@ public final class PictureElement extends SlideElement {
     /// the picture element
     public PictureElement withCrop(float l, float t, float r, float b) {
         return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                l, t, r, b, line);
+                l, t, r, b, line, media);
+    }
+
+    /// A copy that plays a clip, the picture being its poster.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the clip's bytes and MIME type (`video/mp4`...), or null for a still picture
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PictureElement withMedia(Picture value) {
+        return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, value);
+    }
+
+    /// Whether the picture is the poster of a clip.
+    ///
+    /// #### Returns
+    ///
+    /// true when it plays media
+    public boolean isMedia() {
+        return media != null;
     }
 
     @Override
@@ -173,7 +208,7 @@ public final class PictureElement extends SlideElement {
         PictureElement p = (PictureElement) o;
         return sameFrame(p) && picture.equals(p.picture) && Float.floatToIntBits(cropLeft) == Float.floatToIntBits(p.cropLeft)
                 && Float.floatToIntBits(cropTop) == Float.floatToIntBits(p.cropTop) && Float.floatToIntBits(cropRight) == Float.floatToIntBits(p.cropRight) && Float.floatToIntBits(cropBottom) == Float.floatToIntBits(p.cropBottom)
-                && line.equals(p.line);
+                && line.equals(p.line) && (media == null ? p.media == null : media.equals(p.media));
     }
 
     @Override

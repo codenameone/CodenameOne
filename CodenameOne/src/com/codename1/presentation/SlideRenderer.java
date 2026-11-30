@@ -235,6 +235,23 @@ public class SlideRenderer {
         }
     }
 
+    // the round play button a clip's poster carries, in its middle
+    private static void playBadge(SlidePainter p, SlideElement e) {
+        float r = Math.max(6, Math.min(e.width, e.height) / 8);
+        float cx = e.x + e.width / 2;
+        float cy = e.y + e.height / 2;
+        GeneralPath circle = new GeneralPath();
+        circle.arc(cx - r, cy - r, 2 * r, 2 * r, 0, Math.PI * 2);
+        circle.closePath();
+        p.fill(circle, 0x000000, 0.55f);
+        GeneralPath tri = new GeneralPath();
+        tri.moveTo(cx - r * 0.35f, cy - r * 0.5f);
+        tri.lineTo(cx + r * 0.55f, cy);
+        tri.lineTo(cx - r * 0.35f, cy + r * 0.5f);
+        tri.closePath();
+        p.fill(tri, 0xffffff, 0.95f);
+    }
+
     static GeneralPath rect(float x, float y, float w, float h) {
         GeneralPath r = new GeneralPath();
         r.moveTo(x, y);
@@ -269,6 +286,9 @@ public class SlideRenderer {
                         pe.cropRight, pe.cropBottom, e.flipH, e.flipV, 1);
                 if (pe.line.isVisible()) {
                     p.stroke(rect(e.x, e.y, e.width, e.height), pe.line);
+                }
+                if (pe.isMedia()) {
+                    playBadge(p, e);
                 }
             } else if (e instanceof EmbeddedPartElement) {
                 embedded(p, (EmbeddedPartElement) e);

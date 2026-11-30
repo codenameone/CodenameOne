@@ -141,6 +141,16 @@ public class SheetDeckCommandsTest {
         assertNull(set.run("slide.master", null));
         assertEquals(com.codename1.presentation.Fill.solid(0x112233), m.getPresentation().slides.get(1).background);
         assertTrue(set.run("slide.layout", "Nonsense") != null);
+        java.io.OutputStream o = com.codename1.io.Storage.getInstance().createOutputStream("deck-test-clip.mp4");
+        o.write(new byte[] {0, 0, 0, 24, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'});
+        o.close();
+        assertNull(set.run("insert.video", "deck-test-clip.mp4"));
+        java.util.List<com.codename1.presentation.SlideElement> els = m.getPresentation().slides.get(0).elements;
+        com.codename1.presentation.SlideElement last = els.get(els.size() - 1);
+        assertTrue(last instanceof com.codename1.presentation.PictureElement
+                && ((com.codename1.presentation.PictureElement) last).isMedia(), "a clip with its poster");
+        assertTrue(set.run("insert.video", "notes.txt") != null, "a kind no slide plays");
+        com.codename1.io.Storage.getInstance().deleteStorageFile("deck-test-clip.mp4");
     }
 
     @Test

@@ -1236,6 +1236,8 @@ final class OdpReader {
         List<Block> blocks = null;
         String image = null;
         String object = null;
+        String plugin = null;
+        String pluginType = null;
         Table table = null;
         String desc = null;
         while (true) {
@@ -1254,6 +1256,10 @@ final class OdpReader {
                 if (image == null) {
                     image = x.attr("xlink:href");
                 }
+                x.skipElement();
+            } else if ("plugin".equals(c)) {
+                plugin = x.attr("xlink:href");
+                pluginType = x.attr("draw:mime-type");
                 x.skipElement();
             } else if ("object".equals(c) || "object-ole".equals(c)) {
                 object = x.attr("xlink:href");
@@ -1291,8 +1297,16 @@ final class OdpReader {
                 return null;
             }
             float[] crop = crop(p.get("fo:clip"), pic);
-            return new PictureElement(id, name, pic, b[0], b[1], b[2], b[3], b[4], false, false,
+            PictureElement pe = new PictureElement(id, name, pic, b[0], b[1], b[2], b[3], b[4], false, false,
                     crop[3], crop[0], crop[1], crop[2], stroke(p));
+            byte[] clip = plugin == null ? null : parts.get(plugin.startsWith("./") ? plugin.substring(2) : plugin);
+            if (clip != null && clip.length > 0) {
+                pe = pe.withMedia(new Picture(newId('i'), clip, pluginType == null ? "video/mp4" : pluginType,
+                        Math.max(1, b[2]), Math.max(1, b[3]), null));
+            } else if (plugin != null) {
+                warn(where() + "a clip outside the package was read as its poster picture");
+            }
+            return pe;
         }
         if (blocks == null && cls == null) {
             warn(where() + "an empty frame was skipped");

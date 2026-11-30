@@ -139,6 +139,38 @@ class PresentationRoundTripTest extends UITestBase {
     }
 
     @Test
+    void videoClipSurvivesEveryFormat() throws IOException {
+        // a tiny PNG poster and some bytes standing in for an mp4
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R', 0, 0, 0, 1, 0, 0, 0, 1,
+            8, 6, 0, 0, 0, 31, 21, (byte) 0xc4, (byte) 0x89, 0, 0, 0, 10, 'I', 'D', 'A', 'T', 120, (byte) 0x9c, 99, 0,
+            1, 0, 0, 5, 0, 1, 13, 10, 45, (byte) 0xb4, 0, 0, 0, 0, 'I', 'E', 'N', 'D', (byte) 0xae, 'B', 96, (byte) 0x82};
+        byte[] clip = {0, 0, 0, 24, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+        com.codename1.wordprocessing.Picture poster =
+                new com.codename1.wordprocessing.Picture("i1", png, "image/png", 160, 90, null);
+        com.codename1.wordprocessing.Picture media =
+                new com.codename1.wordprocessing.Picture("v1", clip, "video/mp4", 160, 90, null);
+        java.util.List<SlideElement> els = new java.util.ArrayList<SlideElement>();
+        els.add(new PictureElement("p1", poster, 100, 100, 320, 180).withMedia(media));
+        Slide s = new Slide("s1").withElements(els);
+        Presentation p = new Presentation().withSlides(java.util.Collections.singletonList(s));
+        for (Presentation.Format f : new Presentation.Format[]{Presentation.Format.PPTX,
+                Presentation.Format.ODP, Presentation.Format.NATIVE}) {
+            Presentation back = Presentation.read(p.toBytes(f));
+            PictureElement pe = null;
+            for (SlideElement e : back.slides.get(0).elements) {
+                if (e instanceof PictureElement) {
+                    pe = (PictureElement) e;
+                }
+            }
+            assertTrue(pe != null && pe.isMedia(), f + " keeps the clip");
+            assertEquals("video/mp4", pe.media.mimeType, f + " clip type");
+            assertTrue(java.util.Arrays.equals(clip, pe.media.data()), f + " clip bytes");
+        }
+        PictureElement moved = (PictureElement) els.get(0).withTransform(0, 0, 10, 10, 0, false, false);
+        assertTrue(moved.isMedia(), "a moved clip still plays");
+    }
+
+    @Test
     void pptx() throws IOException {
         assertSurvives(Decks.everything(), Presentation.Format.PPTX);
     }

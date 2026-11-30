@@ -220,6 +220,10 @@ final class NativeSlidesFormat {
                     .attr("cropR", fmt(p.cropRight)).attr("cropB", fmt(p.cropBottom)).raw(">");
             line(x, p.line);
             picture(x, p.picture);
+            if (p.media != null) {
+                // the clip follows its poster; a reader that knows no clips keeps the poster
+                picture(x, p.media);
+            }
             x.raw("</image>");
         } else if (e instanceof TableElement) {
             x.raw("<table");
@@ -566,8 +570,21 @@ final class NativeSlidesFormat {
                     }
                 }
                 Picture p = firstPicture(b);
-                return p == null ? null : new PictureElement(id, name, p, ex, ey, ew, eh, rot,
+                if (p == null) {
+                    return null;
+                }
+                PictureElement pe = new PictureElement(id, name, p, ex, ey, ew, eh, rot,
                         flipH, flipV, cl, ct, cr, cb, line);
+                boolean poster = true;
+                for (Block blk : b) {
+                    if (blk instanceof Picture) {
+                        if (!poster) {
+                            pe = pe.withMedia((Picture) blk);
+                        }
+                        poster = false;
+                    }
+                }
+                return pe;
             }
             if ("table".equals(n)) {
                 List<Block> b = new ArrayList<Block>();

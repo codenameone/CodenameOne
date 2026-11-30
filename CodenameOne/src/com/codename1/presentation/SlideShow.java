@@ -22,8 +22,12 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.media.Media;
+import com.codename1.media.MediaManager;
+import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Form;
@@ -34,11 +38,14 @@ import com.codename1.ui.chart.Chart;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.util.EventDispatcher;
 import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutPainter;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.util.Map;
 
 /// Plays a presentation: slide transitions, builds, and charts that animate in as their
@@ -662,12 +669,62 @@ public class SlideShow extends Container {
                 Display.getInstance().execute(link);
                 return;
             }
+            PictureElement clip = clipAt(current(), (x - getAbsoluteX() - a[0]) / a[4],
+                    (y - getAbsoluteY() - a[1]) / a[4]);
+            if (clip != null) {
+                play(clip);
+                return;
+            }
             if (x - getAbsoluteX() < getWidth() / 3) {
                 previous();
             } else {
                 next();
             }
         }
+    }
+
+    // the topmost clip poster under a point of a slide, in slide points, or null
+    private static PictureElement clipAt(Slide slide, float sx, float sy) {
+        if (slide == null) {
+            return null;
+        }
+        for (int i = slide.elements.size() - 1; i >= 0; i--) {
+            SlideElement e = slide.elements.get(i);
+            if (e instanceof PictureElement && ((PictureElement) e).isMedia() && sx >= e.x && sy >= e.y
+                    && sx <= e.x + e.width && sy <= e.y + e.height) {
+                return (PictureElement) e;
+            }
+        }
+        return null;
+    }
+
+    // Plays a clip over the show in a sheet of its own; closing it, or the clip ending, returns
+    // to the slide. A platform that cannot play the format says so instead.
+    private void play(PictureElement clip) {
+        final Media m;
+        try {
+            m = MediaManager.createMedia(
+                    new ByteArrayInputStream(clip.media.data()), clip.media.mimeType, null);
+        } catch (IOException err) {
+            Dialog.show("Video", "This clip cannot be played here.", "OK", null);
+            return;
+        }
+        if (m == null) {
+            return;
+        }
+        final Dialog d = new Dialog(new BorderLayout());
+        Component video = m.getVideoComponent();
+        if (video != null) {
+            d.add(BorderLayout.CENTER, video);
+        }
+        Button close = new Button("Close");
+        close.addActionListener(ev -> {
+            m.cleanup();
+            d.dispose();
+        });
+        d.add(BorderLayout.SOUTH, close);
+        m.play();
+        d.showPacked(BorderLayout.CENTER, false);
     }
 
     /// The hyperlink a tap at a point of a slide follows: the first link in the text of the

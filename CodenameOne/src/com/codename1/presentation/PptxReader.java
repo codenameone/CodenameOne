@@ -745,10 +745,6 @@ final class PptxReader {
             warn("A picture with no position was left out");
             return null;
         }
-        if (nv != null && nv.child("nvPr") != null && (nv.child("nvPr").child("videoFile") != null
-                || nv.child("nvPr").child("audioFile") != null)) {
-            warn("Video and audio were read as their poster pictures");
-        }
         PptxNode blipFill = s.child("blipFill");
         Picture p = blipFill == null ? null : PptxDrawing.picture(blipFill, this, c.part, at[2],
                 at[3], cNvPr == null ? null : cNvPr.attr("descr"));
@@ -764,8 +760,35 @@ final class PptxReader {
             }
         }
         LineStyle line = PptxDrawing.line(s.path("spPr", "ln"), this, PptxDrawing.NONE, null);
-        return new PictureElement(id(cNvPr, c), name(cNvPr), p, at[0], at[1], at[2], at[3],
+        PictureElement pe = new PictureElement(id(cNvPr, c), name(cNvPr), p, at[0], at[1], at[2], at[3],
                 at[4], at[5] > 0, at[6] > 0, crop[0], crop[1], crop[2], crop[3], line);
+        Picture clip = nv == null ? null : clip(nv.child("nvPr"), c, at);
+        return clip == null ? pe : pe.withMedia(clip);
+    }
+
+    // the video or sound a picture is the poster of: the embedded media PowerPoint 2010 writes,
+    // or else the video or audio link when it points inside the file
+    private Picture clip(PptxNode nvPr, Context c, float[] at) {
+        if (nvPr == null) {
+            return null;
+        }
+        PptxNode link = nvPr.child("videoFile");
+        if (link == null) {
+            link = nvPr.child("audioFile");
+        }
+        PptxNode embedded = nvPr.path("extLst", "ext", "media");
+        String rid = embedded != null ? embedded.attr("r:embed") : link != null ? link.attr("r:link") : null;
+        if (rid == null) {
+            return null;
+        }
+        String target = c.part.target(rid);
+        byte[] bytes = target == null ? null : data(target);
+        if (bytes == null || bytes.length == 0) {
+            warn("A video or sound outside the file was read as its poster picture");
+            return null;
+        }
+        return new Picture(nextId('b'), bytes, PptxDrawing.mime(target), Math.max(1, at[2]), Math.max(1, at[3]),
+                null);
     }
 
     private SlideElement frame(PptxNode s, Context c, double[] xf) {
