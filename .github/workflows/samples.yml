@@ -42,7 +42,7 @@ on:
     - scripts/wayline/**
   workflow_dispatch:
   schedule:
-  - cron: 11 0 * * *
+  - cron: '11 0 * * *'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

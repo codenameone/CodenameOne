@@ -150,9 +150,13 @@ jobs:
             runner: xcode-27
             xcode_major: '27'
             xcode_pin: '27.1'
+          # macos-15 has no Xcode 27, and xcode.sh reads an empty major as 27,
+          # so this leg names the Xcode it has always run on there (26, the old
+          # default). A step-level CN1_XCODE_MAJOR would override the matrix for
+          # the StoreKit 2 leg too.
           - storekit: 1
             runner: macos-15
-            xcode_major: ''
+            xcode_major: '26'
             xcode_pin: ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -239,8 +243,6 @@ jobs:
         id: build_ios_app
         env:
           CN1_APP_DIR: scripts/purchase-test-app/app
-          # This job stays on macos-15 (see runs-on), which has no Xcode 27.
-          CN1_XCODE_MAJOR: '16'
         run: ./scripts/build-ios-app.sh -q -DskipTests
         timeout-minutes: 30
 
