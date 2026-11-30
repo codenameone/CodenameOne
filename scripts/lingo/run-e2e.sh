@@ -8,8 +8,8 @@
 #   --native     runs the tests against the compiled server
 #   --prebuilt   uses the server as it was last built, without building it again
 #
-# The tests drive the real screens: they sign in as a technician and a
-# dispatcher, register, and change the settings, while a second user acts
+# The tests drive the real screens: they sign in as a learner and a
+# creator, register, and change the settings, while a second user acts
 # through the API. They capture a few
 # screens into target/e2e-shots and hold them against screenshots/.
 #

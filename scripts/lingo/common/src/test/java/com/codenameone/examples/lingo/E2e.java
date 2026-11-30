@@ -399,7 +399,7 @@ public abstract class E2e extends AbstractTest {
     }
 
     /// Waits for the screen to stop moving: transitions and count-ups over.
-    private void settle() {
+    protected void settle() {
         waitFor(2000);
     }
 

@@ -261,7 +261,7 @@ public final class LearnHome implements Nav.Home {
         Button go;
         if (next != null) {
             words.add(new Label(Lang.tr("CONTINUE"), "LnHeroKicker"));
-            words.add(Ui.text(next.title(), "LnDashTitle"));
+            words.add(Ui.text(next.title(), "LnContinueTitle"));
             words.add(new Label(Lang.tr("Lesson {0} of {1}", "" + Math.min(next.lessons(),
                     next.completedLessons() + 1), "" + next.lessons()), "LnDashText"));
             go = new Button(Lang.tr("Practice now"), "LnHeroButton");

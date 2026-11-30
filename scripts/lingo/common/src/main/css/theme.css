@@ -1304,6 +1304,8 @@ LnProChip { color: var(--brand-contrast); background: cn1-pill-border; backgroun
 LnHeroCard { background-color: var(--brand); border-radius: 4.4mm; padding: 4mm 4mm 3.6mm 4mm; margin: 2.4mm 4mm 1.6mm 4mm; }
 LnHeroKicker { color: var(--hero-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.2mm; padding: 0; margin: 0; }
 LnDashTitle { color: var(--hero-text); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 1mm 0 0 0; margin: 0; }
+/* A course title beside the goal ring: smaller, so a long word keeps whole. */
+LnContinueTitle { color: var(--hero-text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.5mm; padding: 1mm 0 0 0; margin: 0; }
 LnDashText { color: var(--hero-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0.8mm 0 0 0; margin: 0; }
 LnHeroButton { color: var(--brand); background: cn1-pill-border; background-color: var(--hero-text); font-family: "native:MainBold"; font-size: 2.9mm; text-align: center; padding: 2.4mm 5mm 2.4mm 4mm; margin: 2.6mm 0 0 0; }
 LnHeroButton.pressed { background-color: var(--brand-tint); }
@@ -1328,7 +1330,7 @@ LnScrollX { background-color: transparent; padding: 0 2.6mm 0 2.6mm; margin: 0; 
 LnCourseCard { background-color: var(--surface); border-radius: 3.6mm; padding: 0; margin: 1.2mm 1.4mm 1.6mm 1.4mm; }
 LnCourseCard.pressed { background-color: var(--surface-press); }
 LnCourseBody { background-color: transparent; padding: 2.6mm 3mm 3mm 3mm; margin: 0; }
-LnCourseTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3mm; padding: 0; margin: 0; }
+LnCourseTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 0; margin: 0; }
 LnCourseMeta { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
 LnCourseBy { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.2mm; padding: 1mm 0 0 0; margin: 0; }
 LnPrice { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2.6mm; text-align: right; padding: 1mm 0 0 0; margin: 0; }
@@ -1487,8 +1489,6 @@ LnProfileLabel { color: var(--text-muted); background-color: transparent; font-f
 /* ------------------------------------------------------- studio */
 LnStudioStat { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm 1.6mm 3mm 1.6mm; margin: 1mm; }
 LnDraftTag { color: var(--warning); background: cn1-pill-border; background-color: var(--warning-tint); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 1.8mm 0.6mm 1.8mm; margin: 0 1mm 0 0; }
-LnFab { color: var(--brand-contrast); background: cn1-round-border; background-color: var(--brand); padding: 3.6mm; margin: 4mm; }
-LnFab.pressed { background-color: var(--brand-pressed); }
 
 /*
  * DARK MODE. The same rules, with the second value of each colour. A rule added
@@ -1785,5 +1785,4 @@ LnFab.pressed { background-color: var(--brand-pressed); }
     LnProfileLabel { color: var(--text-muted-dark); }
     LnStudioStat { background-color: var(--surface-alt-dark); }
     LnDraftTag { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    LnFab { background: cn1-round-border; color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
 }

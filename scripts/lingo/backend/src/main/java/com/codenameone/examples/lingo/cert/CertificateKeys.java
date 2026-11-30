@@ -64,11 +64,19 @@ public class CertificateKeys implements PdfSignatureProvider {
             return;
         }
         if (configuredKey.length() > 0 && configuredChain.length() > 0) {
-            String[] parts = configuredChain.split(",");
-            byte[][] certs = new byte[parts.length][];
-            for (int iter = 0; iter < parts.length; iter++) {
-                certs[iter] = Base64.decode(parts[iter].trim());
+            // Split by hand: the backend's class library has no String.split.
+            java.util.List<byte[]> chain = new java.util.ArrayList<byte[]>();
+            int from = 0;
+            while (from <= configuredChain.length()) {
+                int comma = configuredChain.indexOf(',', from);
+                int to = comma < 0 ? configuredChain.length() : comma;
+                String part = configuredChain.substring(from, to).trim();
+                if (part.length() > 0) {
+                    chain.add(Base64.decode(part));
+                }
+                from = to + 1;
             }
+            byte[][] certs = chain.toArray(new byte[chain.size()][]);
             use(Base64.decode(configuredKey), certs);
             return;
         }

@@ -218,15 +218,15 @@ public final class Kit {
         Container body = new Container(BoxLayout.y());
         body.setUIID("LnCourseBody");
         body.add(Ui.text(course.title(), "LnCourseTitle"));
-        body.add(new Label(Lang.tr("{0} lessons", "" + course.lessons()) + Ui.DOT
-                + Ui.duration(course.minutes()), "LnCourseMeta"));
+        // A half-width card: the count alone, the course page has the time.
+        body.add(new Label(Lang.tr("{0} lessons", "" + course.lessons()), "LnCourseMeta"));
         if (course.enrolled() && course.lessons() > 0) {
             body.add(new Bar("LnBar", course.completedLessons() / (float) course.lessons()));
         } else {
             Container foot = new Container(new BorderLayout());
             String by = "ai".equals(course.kind()) ? Lang.tr("AI tutor")
                     : Lang.tr("by {0}", course.creatorName());
-            foot.add(BorderLayout.CENTER, new Label(by, "LnCourseBy"));
+            foot.add(BorderLayout.CENTER, Ui.text(by, "LnCourseBy"));
             foot.add(BorderLayout.EAST, price(course));
             body.add(foot);
         }

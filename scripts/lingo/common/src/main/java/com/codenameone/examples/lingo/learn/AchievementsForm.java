@@ -60,9 +60,9 @@ public final class AchievementsForm {
             }
             page.add(Kit.section(Lang.tr("{0} of {1} badges", "" + earned, "" + list.size()),
                     null, null));
-            Container grid = new Container(new GridLayout(3));
+            Container grid = new Container(new GridLayout(2));
             grid.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-            grid.getAllStyles().setPadding(0, 8, 8, 8);
+            grid.getAllStyles().setPadding(0, 8, 3, 3);
             for (AchievementDto a : list) {
                 grid.add(tile(a));
             }
@@ -77,9 +77,11 @@ public final class AchievementsForm {
         Container words = new Container(BoxLayout.y());
         words.add(new Label(Lang.tr("LEVEL {0}", "" + s.level()), "LnHeroKicker"));
         words.add(new Label(Lang.tr("{0} XP", "" + s.xp()), "LnDashTitle"));
-        int into = s.xp() - s.levelXp();
-        int span = Math.max(1, s.nextLevelXp() - s.levelXp());
-        words.add(new Label(Lang.tr("{0} XP to level {1}", "" + (s.nextLevelXp() - s.xp()),
+        // levelXp is how far into this level the learner is, nextLevelXp how
+        // much the level holds.
+        int into = s.levelXp();
+        int span = Math.max(1, s.nextLevelXp());
+        words.add(new Label(Lang.tr("{0} XP to level {1}", "" + Math.max(0, span - into),
                 "" + (s.level() + 1)), "LnDashText"));
         card.add(BorderLayout.CENTER, words);
         card.add(BorderLayout.EAST, new Kit.Ring("LnGoalRing", "LnGoalTrack", 16,

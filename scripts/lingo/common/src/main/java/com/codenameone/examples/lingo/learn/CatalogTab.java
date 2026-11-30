@@ -59,7 +59,7 @@ final class CatalogTab {
         page.add(chips);
         final Container grid = new Container(new GridLayout(2));
         grid.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-        grid.getAllStyles().setPadding(0, 8, 8, 8);
+        grid.getAllStyles().setPadding(0, 8, 3, 3);
         page.add(grid);
         grid.add(new Skeleton(2, "LnSkeleton"));
         final Runnable[] show = new Runnable[1];

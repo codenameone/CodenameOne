@@ -280,8 +280,10 @@ try {
   await click(await waitFor('the Me tab', stepSeconds, button('Me')));
   await settled();
   const signOut = await waitFor('Sign out on the Me tab', stepSeconds, async () => {
-    const hit = (await components()).find(c => c.role === 'button' && c.label === 'Sign out'
-        && c.y + c.height < page.viewportSize().height - 100);
+    // The row is a tappable row, not a button, so it is found by its label;
+    // the tab bar takes the bottom of the screen.
+    const hit = (await components()).find(c => c.label === 'Sign out'
+        && c.y + c.height < page.viewportSize().height - 60);
     if (!hit) {
       await page.mouse.move(page.viewportSize().width / 2, page.viewportSize().height / 2);
       await page.mouse.wheel(0, 400);

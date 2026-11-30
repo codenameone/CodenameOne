@@ -193,12 +193,13 @@ public final class CourseForm {
         card.setUIID(isNext && open ? "LnStepCardNext" : "LnStepCard");
         Container words = new Container(BoxLayout.y());
         words.add(Ui.text(lesson.title(), "LnStepTitle"));
-        String meta = kindName(lesson.kind()) + Ui.DOT + Ui.duration(lesson.minutes()) + Ui.DOT
-                + "+" + lesson.xp() + " XP";
-        if (lesson.completed() && lesson.bestScore() > 0) {
-            meta += Ui.DOT + Lang.tr("best {0}%", "" + lesson.bestScore());
-        }
-        words.add(new Label(meta, "LnStepMeta"));
+        // A done lesson shows its best score instead of what it takes, so the
+        // line stays one line.
+        String meta = kindName(lesson.kind()) + Ui.DOT
+                + (lesson.completed() && lesson.bestScore() > 0
+                ? Lang.tr("best {0}%", "" + lesson.bestScore())
+                : Ui.duration(lesson.minutes()) + Ui.DOT + "+" + lesson.xp() + " XP");
+        words.add(Ui.text(meta, "LnStepMeta"));
         card.add(BorderLayout.CENTER, words);
         if (isNext && open) {
             card.add(BorderLayout.EAST, BorderLayout.centerAbsolute(

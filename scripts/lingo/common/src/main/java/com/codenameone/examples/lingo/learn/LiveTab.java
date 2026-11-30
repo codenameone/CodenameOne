@@ -98,13 +98,12 @@ public final class LiveTab {
                 live ? "LnLiveBadge" : "LnSoonBadge"));
         words.add(tags);
         words.add(Ui.text(s.title(), "LnStepTitle"));
-        words.add(new Label(s.hostName() + Ui.DOT + Languages.name(s.language()) + " "
+        words.add(Ui.text(s.hostName() + Ui.DOT + Languages.name(s.language()) + " "
                 + s.level() + Ui.DOT + Ui.duration(s.minutes()), "LnStepMeta"));
         int left = Math.max(0, s.seats() - s.booked());
         words.add(new Label(s.joined() ? Lang.tr("You have a seat")
                 : s.mine() ? Lang.tr("You host this")
-                : Lang.tr("{0} of {1} seats left", "" + left, "" + s.seats()) + Ui.DOT
-                + Kit.money(s.priceCents()), "LnStepMeta"));
+                : Lang.tr("{0} of {1} seats left", "" + left, "" + s.seats()), "LnStepMeta"));
         card.add(BorderLayout.CENTER, words);
         Button action;
         if (live && (s.joined() || s.mine())) {

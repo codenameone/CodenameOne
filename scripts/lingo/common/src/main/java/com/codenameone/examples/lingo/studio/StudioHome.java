@@ -27,9 +27,7 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.GridLayout;
-import com.codename1.ui.layouts.LayeredLayout;
 import com.codenameone.examples.lingo.api.CourseDto;
 import com.codenameone.examples.lingo.api.LiveSessionDto;
 import com.codenameone.examples.lingo.api.StudioDto;
@@ -63,14 +61,9 @@ public final class StudioHome implements Nav.Home {
         page.setScrollVisible(false);
         page.setSafeArea(true);
         page.setName("studio");
-        Button fab = new Button("", "LnFab");
-        fab.setName("create");
-        FontImage.setMaterialIcon(fab, FontImage.MATERIAL_ADD, 5);
-        fab.addActionListener(e -> CourseEditor.create(form));
-        Container layers = new Container(new LayeredLayout());
-        layers.add(page);
-        layers.add(FlowLayout.encloseRightBottom(fab));
-        form.add(BorderLayout.CENTER, layers);
+        // Courses and classes are started from the "New" and "Schedule" links
+        // of their own sections, so nothing floats over the page.
+        form.add(BorderLayout.CENTER, page);
         LiveChannel.listen(new LiveChannel.Adapter() {
             @Override
             public void sessionChanged(String id, String state) {
@@ -122,6 +115,7 @@ public final class StudioHome implements Nav.Home {
             // Where a deployment makes its creators: registering makes a learner.
             Button people = new Button("", "LnClose");
             people.setName("accounts");
+            people.setAccessibilityText(Lang.tr("Accounts"));
             FontImage.setMaterialIcon(people, FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, 4);
             people.addActionListener(e -> com.codenameone.examples.lingo.learn.AccountsForm.show(
                     people.getComponentForm()));
@@ -136,6 +130,7 @@ public final class StudioHome implements Nav.Home {
         } else {
             Button out = new Button("", "LnClose");
             out.setName("sign-out");
+            out.setAccessibilityText(Lang.tr("Sign out"));
             FontImage.setMaterialIcon(out, FontImage.MATERIAL_LOGOUT, 4);
             out.addActionListener(e -> Nav.signOut());
             east.add(out);

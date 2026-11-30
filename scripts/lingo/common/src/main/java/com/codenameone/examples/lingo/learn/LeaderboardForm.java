@@ -74,10 +74,10 @@ public final class LeaderboardForm {
         Container west = BoxLayout.encloseX(rank, Ui.avatar(e.displayName()));
         row.add(BorderLayout.WEST, BorderLayout.centerAbsolute(west));
         Container words = new Container(BoxLayout.y());
-        words.add(new Label(e.me() ? Lang.tr("{0} (you)", e.displayName()) : e.displayName(),
+        words.add(Ui.text(e.me() ? Lang.tr("{0} (you)", e.displayName()) : e.displayName(),
                 "LnStepTitle"));
         words.add(Kit.pill(FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT,
-                Lang.tr("{0} days", "" + e.streak()), "LnStepMeta"));
+                (e.streak() == 1 ? Lang.tr("1 day") : Lang.tr("{0} days", "" + e.streak())), "LnStepMeta"));
         row.add(BorderLayout.CENTER, words);
         row.add(BorderLayout.EAST, BorderLayout.centerAbsolute(new Label(e.xp() + " XP",
                 "LnLeaderXp")));
