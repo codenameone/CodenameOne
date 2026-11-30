@@ -400,6 +400,9 @@ final class OdtReader {
                         } catch (IllegalArgumentException ignored) {
                             // a layout with no room: keep the default
                         }
+                        if (spec != null) {
+                            spec = pageExtras(x, spec);
+                        }
                         Style cols = new Style();
                         int count = columnsOf(x, cols);
                         if (spec != null) {
@@ -1345,6 +1348,37 @@ final class OdtReader {
         } finally {
             tableDepth--;
         }
+    }
+
+    /// The paper color, page border and page numbering of a `style:page-layout-properties`.
+    private static PageSpec pageExtras(XmlScanner x, PageSpec spec) {
+        PageSpec out = spec;
+        String bg = x.attr("background-color");
+        if (bg != null && bg.length() == 7 && bg.charAt(0) == '#') {
+            out = out.withPageColor(DocxReader.hex(bg.substring(1), -1));
+        }
+        String border = x.attr("border");
+        if (border != null) {
+            String b = border.trim();
+            int hash = b.indexOf('#');
+            int sp = b.indexOf(' ');
+            if (!"none".equals(b) && sp > 0) {
+                int color = hash >= 0 && hash + 7 <= b.length() ? DocxReader.hex(b.substring(hash + 1, hash + 7), 0) : 0;
+                out = out.withBorder(length(b.substring(0, sp), 0), color);
+            }
+        }
+        String nf = x.attr("num-format");
+        int format = PageSpec.NUMBER_DECIMAL;
+        if ("i".equals(nf)) {
+            format = PageSpec.NUMBER_LOWER_ROMAN;
+        } else if ("I".equals(nf)) {
+            format = PageSpec.NUMBER_UPPER_ROMAN;
+        } else if ("a".equals(nf)) {
+            format = PageSpec.NUMBER_LOWER_LETTER;
+        } else if ("A".equals(nf)) {
+            format = PageSpec.NUMBER_UPPER_LETTER;
+        }
+        return out.withNumbering(format, x.intAttr("first-page-number", 1));
     }
 
     /// A cell's shading, border, padding and vertical alignment from `style:table-cell-properties`.

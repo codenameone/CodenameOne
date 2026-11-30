@@ -1485,7 +1485,7 @@ public final class DocumentLayout {
     }
 
     private void addItems(PageBuilder page, List<LayoutItem> into, Slice s, float dx, float dy) {
-        String number = String.valueOf(page.number);
+        String number = page.page.formatNumber(page.number - 1 + page.page.numberStart);
         for (LayoutItem item : s.items) {
             LayoutItem moved = item.moved(dx, dy);
             if ("PAGE".equals(moved.field)) {
@@ -1502,7 +1502,7 @@ public final class DocumentLayout {
     }
 
     private void addFurniture(PageBuilder page, List<Slice> slices, float y) {
-        String number = String.valueOf(page.number);
+        String number = page.page.formatNumber(page.number - 1 + page.page.numberStart);
         for (Slice s : slices) {
             for (LayoutItem item : s.items) {
                 LayoutItem moved = item.moved(page.page.left, y).detached();
@@ -1525,7 +1525,7 @@ public final class DocumentLayout {
             float y = page.bottom - page.notesHeight[c];
             page.items.add(LayoutItem.line(x, y + 4, page.section.columnWidth() / 3, 0, BORDER));
             y += 10;
-            String number = String.valueOf(page.number);
+            String number = page.page.formatNumber(page.number - 1 + page.page.numberStart);
             for (Slice ns : list) {
                 for (LayoutItem item : ns.items) {
                     LayoutItem moved = item.moved(x, y);
@@ -1545,7 +1545,24 @@ public final class DocumentLayout {
             addFurniture(page, page.foot, page.page.height - Math.min(36, page.page.bottom * 0.5f)
                     - height(page.foot));
         }
-        List<LayoutItem> all = new ArrayList<LayoutItem>(page.behind);
+        List<LayoutItem> all = new ArrayList<LayoutItem>();
+        PageSpec ps = page.page;
+        if (override == null && ps.pageColor >= 0) {
+            all.add(LayoutItem.fill(0, 0, ps.width, ps.height, ps.pageColor));
+        }
+        if (override == null && ps.borderWidth > 0) {
+            // halfway into each margin, as Word measures a border from the page edge
+            float bw = ps.borderWidth;
+            float x0 = ps.left * 0.5f;
+            float y0 = ps.top * 0.5f;
+            float x1 = ps.width - ps.right * 0.5f;
+            float y1 = ps.height - ps.bottom * 0.5f;
+            all.add(LayoutItem.fill(x0, y0, x1 - x0, bw, ps.borderColor));
+            all.add(LayoutItem.fill(x0, y1 - bw, x1 - x0, bw, ps.borderColor));
+            all.add(LayoutItem.fill(x0, y0, bw, y1 - y0, ps.borderColor));
+            all.add(LayoutItem.fill(x1 - bw, y0, bw, y1 - y0, ps.borderColor));
+        }
+        all.addAll(page.behind);
         all.addAll(page.items);
         pages.add(new LayoutPage(pages.size(), page.page.width, page.page.height, all));
     }

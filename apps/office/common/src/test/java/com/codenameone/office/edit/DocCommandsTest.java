@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 184;
+    static final int TODO_CEILING = 181;
 
     @AfterEach
     public void reset() {
@@ -430,6 +430,24 @@ public class DocCommandsTest {
     private static com.codename1.wordprocessing.TextStyle styleOfFirst(Doc d) {
         Paragraph p = (Paragraph) doc(d).blocks.get(0);
         return p.text.styleAt(0);
+    }
+
+    /// Page color, page borders and the page number format set the document's page.
+    @Test
+    public void designCommandsSetThePage() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            assertEquals(null, d.run("design.pageColor", "#fff2cc"));
+            assertEquals(0xfff2cc, doc(d).page.pageColor);
+            assertEquals(null, d.run("design.pageBorders", "2, #1f4e79"));
+            assertEquals(0x1f4e79, doc(d).page.borderColor);
+            assertEquals(null, d.run("layout.pageNumberFormat", "i 3"));
+            assertEquals(1, doc(d).page.numberFormat);
+            assertEquals(3, doc(d).page.numberStart);
+            assertEquals(null, d.run("design.pageColor", "none"));
+            assertEquals(-1, doc(d).page.pageColor);
+            assertTrue(d.run("design.pageBorders", "wide") != null);
+        });
     }
 
     private static com.codename1.wordprocessing.Document doc(Doc d) {

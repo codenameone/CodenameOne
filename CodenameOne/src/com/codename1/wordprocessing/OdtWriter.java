@@ -369,8 +369,22 @@ final class OdtWriter {
                     .append("\" fo:margin-top=\"").append(pt(p.top))
                     .append("\" fo:margin-right=\"").append(pt(p.right))
                     .append("\" fo:margin-bottom=\"").append(pt(p.bottom))
-                    .append("\" fo:margin-left=\"").append(pt(p.left)).append("\">")
-                    .append(columns(p)).append("</style:page-layout-properties>")
+                    .append("\" fo:margin-left=\"").append(pt(p.left)).append('"');
+            if (p.pageColor >= 0) {
+                b.append(" fo:background-color=\"#").append(hex6(p.pageColor)).append('"');
+            }
+            if (p.borderWidth > 0) {
+                b.append(" fo:border=\"").append(pt(p.borderWidth)).append(" solid #")
+                        .append(hex6(p.borderColor)).append('"');
+            }
+            if (p.numberFormat != PageSpec.NUMBER_DECIMAL) {
+                String[] f = {"1", "i", "I", "a", "A"};
+                b.append(" style:num-format=\"").append(f[p.numberFormat]).append('"');
+            }
+            if (p.numberStart != 1) {
+                b.append(" style:first-page-number=\"").append(p.numberStart).append('"');
+            }
+            b.append('>').append(columns(p)).append("</style:page-layout-properties>")
                     .append("</style:page-layout>");
         }
         b.append("</office:automatic-styles><office:master-styles>");

@@ -82,6 +82,7 @@ final class DocxReader {
     /// `{default header, first header, default footer, first footer}` part names.
     private String[] furnitureParts;
     private boolean titlePage;
+    private int background = -1;
     private boolean sectionPending;
 
     private DocxReader(Map<String, byte[]> parts) {
@@ -254,6 +255,10 @@ final class DocxReader {
             if (e == XmlScanner.START) {
                 if ("body".equals(x.name)) {
                     content(x, blocks, true);
+                } else if ("background".equals(x.name)) {
+                    String c = x.attr("color");
+                    background = c == null || "auto".equals(c) ? -1 : hex(c, -1);
+                    x.skipElement();
                 } else {
                     x.skipElement();
                 }
@@ -931,6 +936,10 @@ final class DocxReader {
         boolean newPage = true;
         String[] refs = new String[4];
         boolean title = false;
+        float borderWidth = 0;
+        int borderColor = 0;
+        int numberFormat = PageSpec.NUMBER_DECIMAL;
+        int numberStart = 1;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -951,6 +960,23 @@ final class DocxReader {
                 newPage = !"continuous".equals(x.attr("val"));
             } else if ("titlePg".equals(n)) {
                 title = onOff(x);
+            } else if ("pgNumType".equals(n)) {
+                numberFormat = numberFormat(x.attr("fmt"));
+                numberStart = x.intAttr("start", 1);
+            } else if ("pgBorders".equals(n)) {
+                // the model has one box: the top edge speaks for all four
+                for (int b = x.next(); b != XmlScanner.END && b != XmlScanner.EOF; b = x.next()) {
+                    if (b == XmlScanner.START) {
+                        if ("top".equals(x.name) && !"none".equals(x.attr("val"))
+                                && !"nil".equals(x.attr("val"))) {
+                            borderWidth = x.intAttr("sz", 4) / 8f;
+                            String bc = x.attr("color");
+                            borderColor = bc == null || "auto".equals(bc) ? 0 : hex(bc, 0);
+                        }
+                        x.skipElement();
+                    }
+                }
+                continue;
             } else if ("headerReference".equals(n) || "footerReference".equals(n)) {
                 String[] rel = rels.get(x.attr("id"));
                 int slot = ("footerReference".equals(n) ? 2 : 0)
@@ -963,7 +989,9 @@ final class DocxReader {
         }
         PageSpec spec = page;
         try {
-            spec = new PageSpec(w, h, top, right, bottom, left).withColumns(columns, gap);
+            spec = new PageSpec(w, h, top, right, bottom, left).withColumns(columns, gap)
+                    .withPageColor(background).withBorder(borderWidth, borderColor)
+                    .withNumbering(numberFormat, numberStart);
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
         }
@@ -1357,6 +1385,22 @@ final class DocxReader {
 
     private static boolean onOffAttr(String v) {
         return v != null && !"0".equals(v) && !"false".equals(v) && !"off".equals(v);
+    }
+
+    static int numberFormat(String fmt) {
+        if ("lowerRoman".equals(fmt)) {
+            return PageSpec.NUMBER_LOWER_ROMAN;
+        }
+        if ("upperRoman".equals(fmt)) {
+            return PageSpec.NUMBER_UPPER_ROMAN;
+        }
+        if ("lowerLetter".equals(fmt)) {
+            return PageSpec.NUMBER_LOWER_LETTER;
+        }
+        if ("upperLetter".equals(fmt)) {
+            return PageSpec.NUMBER_UPPER_LETTER;
+        }
+        return PageSpec.NUMBER_DECIMAL;
     }
 
     static int hex(String s, int fallback) {

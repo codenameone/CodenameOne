@@ -92,6 +92,15 @@ final class NativeFormat {
         x.attr("top", Ids.fmt(p.top)).attr("right", Ids.fmt(p.right));
         x.attr("bottom", Ids.fmt(p.bottom)).attr("left", Ids.fmt(p.left));
         x.attr("columns", p.columns).attr("columnGap", Ids.fmt(p.columnGap));
+        if (p.pageColor >= 0) {
+            x.attr("color", p.pageColor);
+        }
+        if (p.borderWidth > 0) {
+            x.attr("border", Ids.fmt(p.borderWidth)).attr("borderColor", p.borderColor);
+        }
+        if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
+            x.attr("numberFormat", p.numberFormat).attr("numberStart", p.numberStart);
+        }
         x.raw("/>");
     }
 
@@ -420,7 +429,10 @@ final class NativeFormat {
                     (float) x.doubleAttr("height", 841.89), (float) x.doubleAttr("top", 54),
                     (float) x.doubleAttr("right", 54), (float) x.doubleAttr("bottom", 54),
                     (float) x.doubleAttr("left", 54)).withColumns(x.intAttr("columns", 1),
-                    (float) x.doubleAttr("columnGap", 36));
+                    (float) x.doubleAttr("columnGap", 36))
+                    .withPageColor(x.intAttr("color", -1))
+                    .withBorder((float) x.doubleAttr("border", 0), x.intAttr("borderColor", 0))
+                    .withNumbering(x.intAttr("numberFormat", 0), x.intAttr("numberStart", 1));
         } catch (IllegalArgumentException e) {
             throw damaged("page", e);
         }

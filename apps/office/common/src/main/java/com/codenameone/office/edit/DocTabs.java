@@ -101,6 +101,7 @@ final class DocTabs {
         review(set);
         new DocReview(view).register(set);
         new DocExtras(view).register(set);
+        new DocDesign(view).register(set);
         new DocStyleDefs(view).register(set);
         viewTab(set);
         tableTab(set);

@@ -155,7 +155,7 @@ insert.editHeader	yes
 insert.editFooter	yes
 insert.removeHeader	yes
 insert.removeFooter	yes
-layout.pageNumberFormat	todo
+layout.pageNumberFormat	yes
 insert.closeHeader	todo
 layout.differentFirstPage	yes
 layout.differentOddEven	todo
@@ -193,8 +193,8 @@ design.paragraphSpacing	todo
 design.effects	todo
 design.setDefault	todo
 design.watermark	todo
-design.pageColor	todo
-design.pageBorders	todo
+design.pageColor	yes
+design.pageBorders	yes
 layout.margins	yes
 layout.orientation	yes
 layout.size	yes

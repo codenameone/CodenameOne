@@ -64,11 +64,12 @@ public final class PageSpec {
     ///
     /// - `left`: the left margin
     public PageSpec(float width, float height, float top, float right, float bottom, float left) {
-        this(width, height, top, right, bottom, left, 1, 36);
+        this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1);
     }
 
     private PageSpec(float width, float height, float top, float right, float bottom, float left,
-            int columns, float columnGap) {
+            int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
+            int numberFormat, int numberStart) {
         if (!ok(width) || !ok(height) || !ok(top) || !ok(right) || !ok(bottom) || !ok(left)
                 || width < 72 || height < 72 || top + bottom >= height || left + right >= width) {
             throw new IllegalArgumentException("Invalid page geometry");
@@ -88,6 +89,144 @@ public final class PageSpec {
         }
         this.columns = n;
         this.columnGap = gap;
+        this.pageColor = pageColor < 0 ? -1 : pageColor & 0xffffff;
+        this.borderWidth = ok(borderWidth) ? Math.min(12, borderWidth) : 0;
+        this.borderColor = borderColor & 0xffffff;
+        this.numberFormat = numberFormat < NUMBER_DECIMAL || numberFormat > NUMBER_UPPER_LETTER
+                ? NUMBER_DECIMAL : numberFormat;
+        this.numberStart = Math.max(0, numberStart);
+    }
+
+    /// Page numbers as 1, 2, 3.
+    public static final int NUMBER_DECIMAL = 0;
+
+    /// Page numbers as i, ii, iii.
+    public static final int NUMBER_LOWER_ROMAN = 1;
+
+    /// Page numbers as I, II, III.
+    public static final int NUMBER_UPPER_ROMAN = 2;
+
+    /// Page numbers as a, b, c.
+    public static final int NUMBER_LOWER_LETTER = 3;
+
+    /// Page numbers as A, B, C.
+    public static final int NUMBER_UPPER_LETTER = 4;
+
+    /// The paper color as `0xRRGGBB`, or -1 for none (white paper).
+    public final int pageColor;
+
+    /// The width of the box drawn around the page, in points; 0 for none.
+    public final float borderWidth;
+
+    /// The color of the page border as `0xRRGGBB`.
+    public final int borderColor;
+
+    /// How page numbers are written, one of the `NUMBER_` constants.
+    public final int numberFormat;
+
+    /// The number the first page carries.
+    public final int numberStart;
+
+    /// A copy with a paper color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `color`: `0xRRGGBB`, or -1 for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withPageColor(int color) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, color,
+                borderWidth, borderColor, numberFormat, numberStart);
+    }
+
+    /// A copy with a box around every page, drawn halfway into the margins.
+    ///
+    /// #### Parameters
+    ///
+    /// - `widthPoints`: the line width, 0 for none, at most 12
+    ///
+    /// - `color`: `0xRRGGBB`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withBorder(float widthPoints, int color) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                widthPoints, color, numberFormat, numberStart);
+    }
+
+    /// A copy with a page number format and starting number.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: one of the `NUMBER_` constants
+    ///
+    /// - `start`: the number of the first page
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withNumbering(int format, int start) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, format, start);
+    }
+
+    /// Writes a page number in this page's format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `n`: the page number
+    ///
+    /// #### Returns
+    ///
+    /// the text
+    public String formatNumber(int n) {
+        switch (numberFormat) {
+            case NUMBER_LOWER_ROMAN:
+                return roman(n, "mdclxvi");
+            case NUMBER_UPPER_ROMAN:
+                return roman(n, "MDCLXVI");
+            case NUMBER_LOWER_LETTER:
+                return letters(n, 'a');
+            case NUMBER_UPPER_LETTER:
+                return letters(n, 'A');
+            default:
+                return String.valueOf(n);
+        }
+    }
+
+    private static String roman(int n, String d) {
+        if (n <= 0 || n >= 4000) {
+            return String.valueOf(n);
+        }
+        int[] v = {1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1};
+        int[][] sym = {{0}, {2, 0}, {1}, {2, 1}, {2}, {4, 2}, {3}, {4, 3}, {4}, {6, 4}, {5}, {6, 5}, {6}};
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length; i++) {
+            while (n >= v[i]) {
+                for (int k = 0; k < sym[i].length; k++) {
+                    b.append(d.charAt(sym[i][k]));
+                }
+                n -= v[i];
+            }
+        }
+        return b.toString();
+    }
+
+    private static String letters(int n, char base) {
+        if (n <= 0) {
+            return String.valueOf(n);
+        }
+        // Word's scheme: a..z, then aa..zz, then aaa..
+        char c = (char) (base + (n - 1) % 26);
+        int times = (n - 1) / 26 + 1;
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < times; i++) {
+            b.append(c);
+        }
+        return b.toString();
     }
 
     /// The number of text columns, 1 to 12.
@@ -108,7 +247,8 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec withColumns(int count, float gap) {
-        return new PageSpec(width, height, top, right, bottom, left, count, gap);
+        return new PageSpec(width, height, top, right, bottom, left, count, gap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart);
     }
 
     /// A copy turned to the other orientation, margins rotating with the paper.
@@ -117,7 +257,8 @@ public final class PageSpec {
     ///
     /// the copy
     public PageSpec rotated() {
-        return new PageSpec(height, width, left, top, right, bottom, columns, columnGap);
+        return new PageSpec(height, width, left, top, right, bottom, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart);
     }
 
     /// The width of one column.
@@ -173,7 +314,10 @@ public final class PageSpec {
                 && Float.floatToIntBits(bottom) == Float.floatToIntBits(p.bottom)
                 && Float.floatToIntBits(left) == Float.floatToIntBits(p.left)
                 && columns == p.columns
-                && Float.floatToIntBits(columnGap) == Float.floatToIntBits(p.columnGap);
+                && Float.floatToIntBits(columnGap) == Float.floatToIntBits(p.columnGap)
+                && pageColor == p.pageColor && borderColor == p.borderColor
+                && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
+                && numberFormat == p.numberFormat && numberStart == p.numberStart;
     }
 
     /// A hash consistent with `equals`.

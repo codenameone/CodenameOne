@@ -94,7 +94,11 @@ final class DocxWriter {
         }
         headerRefs = headerParts();
         StringBuilder body = new StringBuilder();
-        body.append(XML).append("<w:document").append(NS).append("><w:body>");
+        body.append(XML).append("<w:document").append(NS).append('>');
+        if (doc.page.pageColor >= 0) {
+            body.append("<w:background w:color=\"").append(hex6(doc.page.pageColor)).append("\"/>");
+        }
+        body.append("<w:body>");
         // Word keeps a section's properties at its end: in the last paragraph of each section
         // but the final one, whose properties close the body
         PageSpec page = doc.page;
@@ -197,6 +201,23 @@ final class DocxWriter {
                 .append("\" w:left=\"").append(tw(p.left)).append("\" w:header=\"")
                 .append(tw(Math.min(36, p.top * 0.5f))).append("\" w:footer=\"")
                 .append(tw(Math.min(36, p.bottom * 0.5f))).append("\" w:gutter=\"0\"/>");
+        if (p.borderWidth > 0) {
+            b.append("<w:pgBorders w:offsetFrom=\"page\">");
+            String[] sides = {"top", "left", "bottom", "right"};
+            float[] space = {p.top * 0.5f, p.left * 0.5f, p.bottom * 0.5f, p.right * 0.5f};
+            for (int i = 0; i < 4; i++) {
+                b.append("<w:").append(sides[i]).append(" w:val=\"single\" w:sz=\"")
+                        .append(Math.max(2, Math.round(p.borderWidth * 8))).append("\" w:space=\"")
+                        .append(Math.min(31, Math.round(space[i]))).append("\" w:color=\"")
+                        .append(hex6(p.borderColor)).append("\"/>");
+            }
+            b.append("</w:pgBorders>");
+        }
+        if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
+            String[] fmts = {"decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"};
+            b.append("<w:pgNumType w:fmt=\"").append(fmts[p.numberFormat]).append("\" w:start=\"")
+                    .append(p.numberStart).append("\"/>");
+        }
         if (p.columns > 1) {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
                     .append(tw(p.columnGap)).append("\"/>");
