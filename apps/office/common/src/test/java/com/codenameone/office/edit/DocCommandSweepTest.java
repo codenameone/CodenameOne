@@ -57,7 +57,10 @@ public class DocCommandSweepTest {
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
             "edit.pasteMerge", "edit.pasteFormat",
             // the command palette is a window over the editor, which would wait here for a person
-            "tools.search"));
+            "tools.search",
+            // compare and combine open the other version through the file chooser; DocCommandsTest
+            // runs them on a file given as their argument
+            "review.compare", "review.combine"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
     private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat"));
@@ -248,6 +251,8 @@ public class DocCommandSweepTest {
                 }
                 d.view.setEditable(true);
                 d.view.setOutline(null);
+                // Display for review is view state a document reset leaves alone
+                d.view.setMarkup(com.codename1.wordprocessing.DocumentView.MARKUP_ALL);
                 place(d, where);
                 prepare(d, id);
                 OfficeCommand cmd = d.set.get(id);

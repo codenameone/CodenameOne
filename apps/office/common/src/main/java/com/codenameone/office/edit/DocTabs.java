@@ -97,7 +97,9 @@ final class DocTabs {
         insertTab(set);
         layoutTab(set);
         references(set);
+        new DocReferences(view).register(set);
         review(set);
+        new DocReview(view).register(set);
         viewTab(set);
         tableTab(set);
     }

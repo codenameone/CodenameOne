@@ -118,11 +118,78 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 243;
+    static final int TODO_CEILING = 216;
 
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
+    }
+
+    /// Compare and combine read the other version from a file and mark its differences as
+    /// tracked changes; combine also keeps both sets of comments.
+    @Test
+    public void compareAndCombineMarkTheOtherVersion() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            com.codename1.wordprocessing.DocumentModel m = d.view.getModel();
+            com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph) m.getBlock(0);
+            m.replaceParagraph(p.withText(com.codename1.wordprocessing.RichText.of("The quick fox")));
+            com.codename1.wordprocessing.Document other = m.getDocument().withBlock(0,
+                    p.withText(com.codename1.wordprocessing.RichText.of("The slow fox")));
+            String path = com.codename1.io.FileSystemStorage.getInstance().getAppHomePath() + "compare-other.cn1doc";
+            java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(path);
+            other.write(out, com.codename1.wordprocessing.Document.Format.NATIVE);
+            out.close();
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("review.compare", path));
+            org.junit.jupiter.api.Assertions.assertEquals("The quick slow fox",
+                    ((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).text.plainText());
+            org.junit.jupiter.api.Assertions.assertFalse(m.getRevisions().isEmpty());
+            m.undo();
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("review.combine", path));
+            org.junit.jupiter.api.Assertions.assertFalse(m.getRevisions().isEmpty());
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("review.compare", "nothing.xyz"));
+        });
+    }
+
+    /// Citations, captions, index and authority entries insert, and their tables build.
+    @Test
+    public void referencesBuildTheirTables() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            com.codename1.wordprocessing.DocumentModel m = d.view.getModel();
+            com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph) m.getBlock(0);
+            m.replaceParagraph(p.withText(com.codename1.wordprocessing.RichText.of("Sorting is old")));
+            d.view.setCaret(new com.codename1.wordprocessing.TextPosition(p.id, 7));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("references.citation", "Knuth; Sorting; 1968"));
+            org.junit.jupiter.api.Assertions.assertEquals(1, m.getDocument().sources.size());
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    ((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).text.displayText().indexOf("(Knuth, 1968)") > 0);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("references.citationStyle", "IEEE"));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    ((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).text.displayText().indexOf("[1]") > 0);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("references.markEntry", "sorting"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("references.markCitation", "Brown v. Board"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("references.caption", "Figure: A tree"));
+            d.set.run("references.index", null);
+            d.set.run("references.tableOfFigures", null);
+            d.set.run("references.tableOfAuthorities", null);
+            d.set.run("references.bibliography", null);
+            com.codename1.wordprocessing.Document doc = m.getDocument();
+            org.junit.jupiter.api.Assertions.assertTrue(com.codename1.wordprocessing.DocumentReferences.has(doc,
+                    com.codename1.wordprocessing.DocumentReferences.INDEX));
+            org.junit.jupiter.api.Assertions.assertTrue(com.codename1.wordprocessing.DocumentReferences.has(doc,
+                    com.codename1.wordprocessing.DocumentReferences.TABLE_OF_FIGURES));
+            org.junit.jupiter.api.Assertions.assertTrue(com.codename1.wordprocessing.DocumentReferences.has(doc,
+                    com.codename1.wordprocessing.DocumentReferences.TABLE_OF_AUTHORITIES));
+            org.junit.jupiter.api.Assertions.assertTrue(com.codename1.wordprocessing.DocumentReferences.has(doc,
+                    com.codename1.wordprocessing.DocumentReferences.BIBLIOGRAPHY));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("review.restrict", "readOnly"));
+            org.junit.jupiter.api.Assertions.assertEquals("readOnly", m.getDocument().protection);
+            org.junit.jupiter.api.Assertions.assertFalse(d.view.isEditable());
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("review.restrict", "none"));
+            org.junit.jupiter.api.Assertions.assertEquals(2, DocReview.synonyms("Big").length > 0 ? 2 : 0);
+            org.junit.jupiter.api.Assertions.assertEquals("Large", DocReview.synonyms("Big")[0]);
+        });
     }
 
     /// Table formula fields add up the numbers beside their cell, as Word's do.
