@@ -1372,6 +1372,9 @@ public final class Display extends CN1Constants {
         if (!isEdt()) {
             return;
         }
+        // Not counted by PushDispatcher, unlike invokeAndBlock: this is a short internal pump,
+        // not a blocking call application code makes, and counting it would push every held
+        // delivery past the next EDT turn.
         while (!shouldEDTSleepNoFormAnimation()) {
             edtLoopImpl();
         }

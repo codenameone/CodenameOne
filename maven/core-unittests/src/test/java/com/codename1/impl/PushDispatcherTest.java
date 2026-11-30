@@ -264,4 +264,25 @@ class PushDispatcherTest extends UITestBase {
         flushSerialCalls();
         assertEquals("[a-inner, a, b]", log.toString());
     }
+
+    @FormTest
+    void aNewPushIsHeldWhileAPushHandlerBlocks() {
+        final List<String> log = new ArrayList<String>();
+        PushDispatcher.dispatch(new Runnable() {
+            @Override
+            public void run() {
+                // the handler blocks (a modal Dialog) and a new push reaches the EDT meanwhile
+                PushDispatcher.blockingStarted();
+                try {
+                    PushDispatcher.dispatch(record(log, "c"));
+                    log.add("a-blocked");
+                } finally {
+                    PushDispatcher.blockingEnded();
+                }
+                log.add("a-done");
+            }
+        });
+        flushSerialCalls();
+        assertEquals("[a-blocked, a-done, c]", log.toString());
+    }
 }

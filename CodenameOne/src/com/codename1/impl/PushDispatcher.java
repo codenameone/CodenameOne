@@ -44,9 +44,12 @@ import java.util.Timer;
 /// the application is in the background cannot make a push miss the completion deadline the OS
 /// imposes on it.
 ///
-/// A held push keeps its own copy of `PushContent` (and the `pushType` property): the ports write
-/// those globals when a push arrives, so a second push arriving during the hold would otherwise
-/// be what the first one reads when it is finally delivered.
+/// A held push keeps its own copy of `PushContent` (and the `pushType` property), taken when the
+/// push reaches the EDT: the ports write those globals when a push arrives, so a second push
+/// arriving during the hold would otherwise be what the first one reads when it is finally
+/// delivered. Two pushes whose content is written before either reaches the EDT share the later
+/// content, as they always have; the iOS replay path and the Android pending path write the
+/// content inside the delivery and are exact.
 ///
 /// The deferral can be switched off with `com.codename1.push.Push#setDeliveryDeferred(boolean)`.
 ///
@@ -57,7 +60,8 @@ import java.util.Timer;
 public final class PushDispatcher {
     private static final ArrayList<Runnable> HELD = new ArrayList<Runnable>();
     private static int blockingDepth;
-    private static int delivering;
+    /// The blocking depth at which the delivery now running started, or -1 when none is running.
+    private static int deliveryDepth = -1;
     private static boolean deferred = true;
     private static boolean drainScheduled;
 
@@ -117,8 +121,11 @@ public final class PushDispatcher {
             return;
         }
         // A delivery that dispatches again (a port path that ends in the generic pushReceived)
-        // is the same push: run it in place rather than queue it behind later ones.
-        if (delivering > 0 || !deferred || (blockingDepth == 0 && HELD.isEmpty())) {
+        // is the same push: run it in place rather than queue it behind later ones. Only at the
+        // depth the delivery started at -- a NEW push reaching the EDT while that delivery is
+        // blocked (its handler showing a modal Dialog) is deeper, and is held like any other.
+        boolean reentrant = deliveryDepth >= 0 && deliveryDepth == blockingDepth;
+        if (reentrant || !deferred || (blockingDepth == 0 && HELD.isEmpty())) {
             run(delivery);
             return;
         }
@@ -145,11 +152,12 @@ public final class PushDispatcher {
     }
 
     private static void run(Runnable delivery) {
-        delivering++;
+        int saved = deliveryDepth;
+        deliveryDepth = blockingDepth;
         try {
             delivery.run();
         } finally {
-            delivering--;
+            deliveryDepth = saved;
         }
     }
 
@@ -168,8 +176,12 @@ public final class PushDispatcher {
         };
     }
 
+    /// Puts back only what the snapshot had, so a held push looks the same to the application as
+    /// one delivered at once: no type or pushType written where there was none.
     private static void restore(PushContent c, String pushType) {
-        Display.getInstance().setProperty("pushType", pushType);
+        if (pushType != null) {
+            Display.getInstance().setProperty("pushType", pushType);
+        }
         PushContent.reset();
         if (c == null) {
             return;
@@ -182,7 +194,9 @@ public final class PushDispatcher {
         PushContent.setActionId(c.getActionId());
         PushContent.setActionTitle(c.getActionTitle());
         PushContent.setTextResponse(c.getTextResponse());
-        PushContent.setType(c.getType());
+        if (c.getType() != 0) {
+            PushContent.setType(c.getType());
+        }
     }
 
     private static void armHoldLimit(Display d) {
