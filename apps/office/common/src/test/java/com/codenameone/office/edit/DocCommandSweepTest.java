@@ -66,6 +66,9 @@ public class DocCommandSweepTest {
 
     /// What a command needs done first: something to redo, something on the clipboard, a copied format.
     private static void prepare(DocCommandsTest.Doc d, String id) {
+        if ("edit.repeat".equals(id)) {
+            d.set.run("format.bold", null);
+        }
         if ("edit.redo".equals(id)) {
             DocumentModel m = d.view.getModel();
             Paragraph p = starting(m.getDocument(), "Heading");

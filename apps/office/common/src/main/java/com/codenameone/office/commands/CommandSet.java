@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.commands;
 
+import com.codename1.ui.FontImage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +53,7 @@ public final class CommandSet {
         }
         commands.add(c);
         byId.put(c.getId(), c);
+        c.owner = this;
         if (!tabs.contains(c.getTab())) {
             tabs.add(c.getTab());
         }
@@ -205,6 +207,39 @@ public final class CommandSet {
             out.addAll(r);
         }
         return out;
+    }
+
+    /// The last command that changed the file, and the value it ran with, for Repeat.
+    private OfficeCommand last;
+    private String lastArg;
+
+    // what a command did is worth repeating unless it only moved around, looked, or saved
+    void ran(OfficeCommand c, String arg) {
+        String id = c.getId();
+        if ("File".equals(c.getTab()) || "View".equals(c.getTab()) || "Tools".equals(c.getTab())
+                || id.startsWith("edit.undo") || id.startsWith("edit.redo") || "edit.repeat".equals(id)
+                || id.startsWith("edit.find") || id.startsWith("edit.copy") || id.startsWith("edit.select")
+                || id.startsWith("caret.") || id.startsWith("select.")) {
+            return;
+        }
+        last = c;
+        lastArg = arg;
+    }
+
+    /// Adds Repeat, which runs the last command that changed the file again, with the same
+    /// value when it was given one.
+    public void addRepeat() {
+        add(new OfficeCommand("edit.repeat", "Home", "Undo", "Repeat", FontImage.MATERIAL_REPEAT,
+                a -> repeat()).hide().enabledWhen(() -> last != null && last.isEnabled(), "There is nothing to repeat")
+                .keywords("again redo last"));
+    }
+
+    private void repeat() {
+        OfficeCommand c = last;
+        if (c != null) {
+            c.run(lastArg);
+            fireChanged();
+        }
     }
 
     /// Runs a command by id with an optional value.

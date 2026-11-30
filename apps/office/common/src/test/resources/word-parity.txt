@@ -2,7 +2,7 @@
 file.new	yes
 file.open	yes
 file.save	yes
-file.saveAs	todo
+file.saveAs	yes
 file.print	yes
 file.printMarkup	todo
 file.close	yes
@@ -24,7 +24,7 @@ file.saveTemplate	todo
 edit.undo	yes
 edit.undoTo	todo
 edit.redo	yes
-edit.repeat	todo
+edit.repeat	yes
 file.autosave	todo
 tools.search	yes
 edit.paste	yes

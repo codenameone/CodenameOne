@@ -87,3 +87,5 @@ file.close	yes
 view.darkMode	yes
 tools.search	yes
 tools.macros	yes
+edit.repeat	yes
+file.saveAs	yes

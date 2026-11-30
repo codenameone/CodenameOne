@@ -46,6 +46,14 @@ public final class HostCommands {
         /// Saves the open file.
         void save();
 
+        /// Saves a copy of the open file under another title, beside it in the same place; the
+        /// file being edited stays open.
+        ///
+        /// #### Parameters
+        ///
+        /// - `title`: the copy's title
+        void saveCopy(String title);
+
         /// Writes the open file in another format.
         ///
         /// #### Parameters
@@ -108,6 +116,19 @@ public final class HostCommands {
                 a -> host.open()).hide());
         set.add(new OfficeCommand("file.save", "File", "File", "Save", FontImage.MATERIAL_SAVE,
                 a -> host.save()).hide());
+        set.add(new OfficeCommand("file.saveAs", "File", "File", "Save a copy", FontImage.MATERIAL_FILE_COPY,
+                a -> {
+                    String t = Ask.value("Save a copy", "The copy's title", null);
+                    if (t != null && t.trim().length() > 0) {
+                        host.saveCopy(t.trim());
+                    }
+                }).hide().arg("the copy's title", v -> {
+                    if (v == null || v.trim().length() == 0) {
+                        return "A copy needs a title";
+                    }
+                    host.saveCopy(v.trim());
+                    return null;
+                }).keywords("save as duplicate copy"));
         for (String[] fmt : Imports.exportFormats(kind)) {
             final String ext = fmt[1];
             set.add(new OfficeCommand(exportId(ext), "File", "Export", "Download as " + fmt[0],

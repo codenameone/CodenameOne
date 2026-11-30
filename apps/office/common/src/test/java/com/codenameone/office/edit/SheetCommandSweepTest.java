@@ -111,6 +111,9 @@ public class SheetCommandSweepTest {
     /// frozen, and a cell that is not already what a command sets it to (the first number
     /// format and bottom alignment are a new cell's own).
     private static void prepare(Fixture x, String id) {
+        if ("edit.repeat".equals(id)) {
+            x.set.run("cell.bold", null);
+        }
         if ("edit.redo".equals(id)) {
             x.sheet.setCellValue(3, 0, "x");
             x.ed.undo();

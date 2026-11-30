@@ -61,6 +61,11 @@ final class RecordingHost implements HostCommands.Host {
     }
 
     @Override
+    public void saveCopy(String title) {
+        log.add("saveCopy " + title);
+    }
+
+    @Override
     public void share() {
         log.add("share");
     }

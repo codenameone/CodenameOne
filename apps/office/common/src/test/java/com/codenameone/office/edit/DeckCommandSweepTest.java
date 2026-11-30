@@ -98,6 +98,9 @@ public class DeckCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
+        if ("edit.repeat".equals(id)) {
+            x.set.run("shape.rotate", null);
+        }
         if ("edit.redo".equals(id)) {
             x.set.run("shape.rotate", null);
             x.ed.undo();

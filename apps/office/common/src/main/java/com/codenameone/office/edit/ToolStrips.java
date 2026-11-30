@@ -162,6 +162,7 @@ public final class ToolStrips {
         lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo",
                 FontImage.MATERIAL_REDO, a -> redo.run()).hide()
                 .enabledWhen(() -> view.getModel().canRedo(), "There is nothing to redo")));
+        set.addRepeat();
         new DocHome(view, doc.getProfile()).register(set);
         new DocCaret(view).register(set);
         new DocTabs(view, doc.getProfile(), insert).register(set);
@@ -195,6 +196,7 @@ public final class ToolStrips {
                 a -> undo.run()).hide().enabledWhen(canUndo, "There is nothing to undo")));
         lead.add(set.add(new OfficeCommand("edit.redo", "Home", "Undo", "Redo", FontImage.MATERIAL_REDO,
                 a -> redo.run()).hide().enabledWhen(canRedo, "There is nothing to redo")));
+        set.addRepeat();
         return lead;
     }
 

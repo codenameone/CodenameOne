@@ -551,6 +551,21 @@ public class OfficeApp extends Lifecycle {
             shell.setSaveStatus("Saved to " + storage.getName());
         }
 
+        // the file as it is now, as a new file of the same storage; the open one keeps its id,
+        // its live session and its unsaved state
+        void saveCopy(String title) {
+            try {
+                byte[] content = editor.save();
+                OfficeFile copy = OfficeFile.read(file.toBytes());
+                copy.setPartData(copy.getRoot().getId(), content);
+                copy.setTitle(title);
+                storage.save(null, title, copy.toBytes());
+                shell.setSaveStatus("Saved a copy as " + title);
+            } catch (IOException ex) {
+                Dialog.show("Cannot save a copy", ex.getMessage(), "OK", null);
+            }
+        }
+
         // printed as the PDF it exports to; where the platform cannot print, that PDF is offered
         // as a download, which the system viewer prints
         void print() {
@@ -688,6 +703,11 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void save() {
                 doc.save();
+            }
+
+            @Override
+            public void saveCopy(String title) {
+                doc.saveCopy(title);
             }
 
             @Override

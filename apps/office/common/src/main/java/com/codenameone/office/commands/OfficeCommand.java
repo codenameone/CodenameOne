@@ -65,6 +65,8 @@ public final class OfficeCommand {
     }
 
     private final String id;
+    // the set it was added to, told when it runs so the last action can be repeated
+    CommandSet owner;
     private final String tab;
     private final String group;
     private final String label;
@@ -324,7 +326,14 @@ public final class OfficeCommand {
             return false;
         }
         action.run(anchor);
+        ran(null);
         return true;
+    }
+
+    private void ran(String arg) {
+        if (owner != null) {
+            owner.ran(this, arg);
+        }
     }
 
     /// Runs it with a value; a command that takes none runs as if from a menu.
@@ -341,12 +350,17 @@ public final class OfficeCommand {
             return disabledReason == null ? label + " is not available now" : disabledReason;
         }
         if (argAction != null && arg != null && arg.length() > 0) {
-            return argAction.run(arg);
+            String out = argAction.run(arg);
+            if (out == null) {
+                ran(arg);
+            }
+            return out;
         }
         if (action == null) {
             return label + " needs " + argHint;
         }
         action.run(null);
+        ran(null);
         return null;
     }
 
