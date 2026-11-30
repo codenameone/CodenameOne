@@ -40,7 +40,7 @@ targets:
       base:
                   CLANG_ENABLE_MODULES: YES
                   CODE_SIGNING_ALLOWED: NO
-'''.replace('DEPLOYMENT', '15.0' if ad else '14.0') + header + '''      configs:
+'''.replace('DEPLOYMENT', '15.0') + header + '''      configs:
         DebugMRR:
           CLANG_ENABLE_OBJC_ARC: NO
         DebugARC:
@@ -77,7 +77,15 @@ def check(lib, work):
         (work / 'Podfile').write_text(
             "platform :ios, '15.0'\n"
             "project 'CN1Probe', 'DebugMRR' => :debug, 'DebugARC' => :debug\n"
-            "target 'CN1Probe' do\n  use_frameworks!\n  pod '%s', '%s'\nend\n" % (name, version))
+            "target 'CN1Probe' do\n  use_frameworks!\n  pod '%s', '%s'\nend\n"
+            # A pod's own targets keep the podspec's deployment target (12.0 for
+            # the Google SDKs), which Xcode 27 refuses outright: its floor is 15.0.
+            # Raise every pod target to the probe's, as the AdMob link probe does.
+            "post_install do |installer|\n"
+            "  installer.pods_project.targets.each do |t|\n"
+            "    t.build_configurations.each do |c|\n"
+            "      c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'\n"
+            "    end\n  end\nend\n" % (name, version))
         # The spec repo and the pod come from the CDN and GitHub; a 5xx there is
         # an outage, not a broken cn1lib, so give it a few minutes to recover.
         for attempt in range(1, 5):
