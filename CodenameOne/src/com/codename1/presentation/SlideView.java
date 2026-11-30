@@ -75,6 +75,8 @@ public class SlideView extends Container {
     private final SlideRenderer renderer = new SlideRenderer();
     private final EventDispatcher selectionListeners = new EventDispatcher();
     private final ThumbStrip thumbs = new ThumbStrip();
+    private final Sorter sorter = new Sorter();
+    private boolean sorterShown;
     private final Canvas canvas = new Canvas();
     private final DocumentView notes;
     private final PresentationListener modelListener = new PresentationListener() {
@@ -137,6 +139,39 @@ public class SlideView extends Container {
 
     private int getSlideCount() {
         return model.getSlideCount();
+    }
+
+    /// True while the slide sorter shows every slide in a grid in place of the canvas.
+    ///
+    /// #### Returns
+    ///
+    /// true when the sorter is shown
+    public boolean isSorterShown() {
+        return sorterShown;
+    }
+
+    /// Shows the slide sorter, a grid of every slide where a tap opens a slide and a drag
+    /// moves it, or goes back to editing the current slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `show`: true for the sorter
+    public void setSorterShown(boolean show) {
+        if (show == sorterShown) {
+            return;
+        }
+        endTextEdit();
+        sorterShown = show;
+        removeComponent(show ? canvas : sorter);
+        removeComponent(thumbs);
+        if (show) {
+            add(BorderLayout.CENTER, sorter);
+        } else {
+            add(BorderLayout.WEST, thumbs);
+            add(BorderLayout.CENTER, canvas);
+        }
+        notes.setVisible(!show);
+        revalidate();
     }
 
     private void loadNotes() {
@@ -1276,6 +1311,133 @@ public class SlideView extends Container {
             if (ry >= 0 && i >= 0 && i < getSlideCount()) {
                 setSlideIndex(i);
             }
+        }
+    }
+
+    // Every slide in rows of thumbnails: a tap opens one in the editor, a drag moves it to
+    // where it is dropped, as one undoable move
+    private final class Sorter extends Component {
+        private int from = -1;
+        private int over = -1;
+
+        Sorter() {
+            setUIIDFinal("SlideSorter");
+            setScrollableY(true);
+            setFocusable(true);
+        }
+
+        private int gap() {
+            return Display.getInstance().convertToPixels(3);
+        }
+
+        private int columns() {
+            int w = Math.max(1, getWidth() - gap());
+            return Math.max(1, w / (thumbWidth() + gap()));
+        }
+
+        private int thumbWidth() {
+            return Display.getInstance().convertToPixels(42);
+        }
+
+        private int thumbHeight() {
+            Presentation p = model.getPresentation();
+            return Math.round(thumbWidth() * p.height / p.width);
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            int cols = Math.max(1, columns());
+            int rows = (getSlideCount() + cols - 1) / cols;
+            return new Dimension(thumbWidth() * 3, rows * (thumbHeight() + gap() * 2) + gap());
+        }
+
+        // the slide under a point of the component, -1 for none; with `between` the place a
+        // drop there would put a slide
+        int slideAt(int x, int y) {
+            int cols = columns();
+            int cx = x - getAbsoluteX() - gap();
+            int cy = y - getAbsoluteY() + getScrollY() - gap();
+            if (cx < 0 || cy < 0) {
+                return -1;
+            }
+            int c = Math.min(cols - 1, cx / (thumbWidth() + gap()));
+            int r = cy / (thumbHeight() + gap() * 2);
+            int i = r * cols + c;
+            return i < getSlideCount() ? i : -1;
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            Presentation p = model.getPresentation();
+            int tw = thumbWidth();
+            int th = thumbHeight();
+            int cols = columns();
+            float scale = tw / p.width;
+            g.setColor(0xe8eaee);
+            g.fillRect(getX(), getY() + getScrollY(), getWidth(), getHeight());
+            for (int i = 0; i < p.slides.size(); i++) {
+                int x = getX() + gap() + (i % cols) * (tw + gap());
+                int y = getY() + gap() + (i / cols) * (th + gap() * 2);
+                if (y + th < getY() + getScrollY() || y > getY() + getScrollY() + getHeight()) {
+                    continue;
+                }
+                if (i == slide || i == over) {
+                    g.setColor(ACCENT);
+                    g.fillRect(x - 3, y - 3, tw + 6, th + 6);
+                }
+                renderer.paint(g, p, p.slides.get(i), x, y, scale);
+                if (i == from && over >= 0) {
+                    int was = g.getAlpha();
+                    g.setColor(0xffffff);
+                    g.setAlpha(140 * was / 255);
+                    g.fillRect(x, y, tw, th);
+                    g.setAlpha(was);
+                }
+                g.setFont(getStyle().getFont());
+                g.setColor(0x4b5563);
+                g.drawString(String.valueOf(i + 1), x, y + th + 2);
+            }
+        }
+
+        @Override
+        public void pointerPressed(int x, int y) {
+            super.pointerPressed(x, y);
+            from = slideAt(x, y);
+            over = -1;
+        }
+
+        @Override
+        public void pointerDragged(int x, int y) {
+            if (from < 0) {
+                super.pointerDragged(x, y);
+                return;
+            }
+            int at = slideAt(x, y);
+            if (at != over) {
+                over = at;
+                repaint();
+            }
+        }
+
+        @Override
+        public void pointerReleased(int x, int y) {
+            super.pointerReleased(x, y);
+            int start = from;
+            int target = over;
+            from = -1;
+            over = -1;
+            if (start < 0) {
+                return;
+            }
+            if (target >= 0 && target != start) {
+                model.moveSlide(start, target);
+                setSlideIndex(target);
+            } else if (target < 0) {
+                // a tap opens the slide for editing
+                setSlideIndex(start);
+                setSorterShown(false);
+            }
+            repaint();
         }
     }
 }

@@ -52,5 +52,10 @@ class SlideViewZoomTest extends UITestBase {
         assertEquals(18f, v.getGrid(), 0.001f);
         v.setGuides(true);
         assertTrue(v.isGuides());
+        v.setSorterShown(true);
+        assertTrue(v.isSorterShown());
+        f.revalidate();
+        v.setSorterShown(false);
+        assertTrue(!v.isSorterShown());
     }
 }

@@ -184,6 +184,9 @@ final class DeckCommands {
         set.add(new OfficeCommand("view.grid", "View", "Show", "Grid", FontImage.MATERIAL_GRID_ON,
                 a -> view.setGrid(view.getGrid() > 0 ? 0 : 18)).on(() -> view.getGrid() > 0)
                 .keywords("snap align"));
+        set.add(new OfficeCommand("view.sorter", "View", "Show", "Slide sorter", FontImage.MATERIAL_GRID_VIEW,
+                a -> view.setSorterShown(!view.isSorterShown())).on(view::isSorterShown)
+                .keywords("overview reorder thumbnails"));
         set.add(new OfficeCommand("view.guides", "View", "Show", "Guides", FontImage.MATERIAL_STRAIGHTEN,
                 a -> view.setGuides(!view.isGuides())).on(view::isGuides).keywords("smart snap align"));
     }
