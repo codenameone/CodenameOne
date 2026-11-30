@@ -698,6 +698,23 @@ public class SlideShow extends Container {
         return null;
     }
 
+    // stops a clip and closes the sheet it plays in
+    private static final class CloseClip implements ActionListener {
+        private final Media media;
+        private final Dialog sheet;
+
+        CloseClip(Media media, Dialog sheet) {
+            this.media = media;
+            this.sheet = sheet;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent ev) {
+            media.cleanup();
+            sheet.dispose();
+        }
+    }
+
     // Plays a clip over the show in a sheet of its own; closing it, or the clip ending, returns
     // to the slide. A platform that cannot play the format says so instead.
     private void play(PictureElement clip) {
@@ -718,10 +735,7 @@ public class SlideShow extends Container {
             d.add(BorderLayout.CENTER, video);
         }
         Button close = new Button("Close");
-        close.addActionListener(ev -> {
-            m.cleanup();
-            d.dispose();
-        });
+        close.addActionListener(new CloseClip(m, d));
         d.add(BorderLayout.SOUTH, close);
         m.play();
         d.showPacked(BorderLayout.CENTER, false);
