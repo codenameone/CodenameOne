@@ -149,6 +149,9 @@ final class OdtReader {
             page = layouts.get(layout);
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
+        if (!sources.isEmpty()) {
+            d = d.withSources(sources);
+        }
         if (furniture[0] != null || furniture[1] != null || furniture[2] != null
                 || furniture[3] != null) {
             d = d.withHeaders(furniture[0], furniture[2], furniture[1], furniture[3]);
@@ -1027,7 +1030,7 @@ final class OdtReader {
                 x.skipElement();
             } else if ("soft-page-break".equals(n) || "bookmark".equals(n)
                     || "bookmark-start".equals(n) || "bookmark-end".equals(n)
-                    || "reference-mark".equals(n) || "alphabetical-index-mark".equals(n)) {
+                    || "reference-mark".equals(n)) {
                 x.skipElement();
             } else if ("note".equals(n)) {
                 note(x, p, props);
@@ -1042,8 +1045,8 @@ final class OdtReader {
             } else if ("annotation-end".equals(n)) {
                 Comment c = openComments.remove(x.attr("name"));
                 if (c != null) {
-                    comments.set(comments.indexOf(c), new Comment(c.id, c.author, c.date, c.text,
-                            false, c.startId, c.start, p.id, p.text.length()));
+                    comments.set(comments.indexOf(c), c.withAnchors(c.startId, c.start,
+                            p.id, p.text.length()));
                 }
                 x.skipElement();
             } else if ("change-start".equals(n)) {
@@ -1071,6 +1074,8 @@ final class OdtReader {
                         shown, fixed),
                         style(props, p.link, p.revision));
                 p.space = false;
+            } else if (referenceField(n, x, p, props)) {
+                p.space = false;
             } else if ("ruby".equals(n) || "meta".equals(n) || "sequence".equals(n)
                     || "bibliography-mark".equals(n)) {
                 spans(x, p, props);
@@ -1078,6 +1083,54 @@ final class OdtReader {
                 x.skipElement();
             }
         }
+    }
+
+    /// Bibliography sources gathered from the marks that cite them.
+    private final List<Source> sources = new ArrayList<Source>();
+
+    /// A citation, caption number or index entry becomes the Word field it stands for; a
+    /// bibliography mark also yields the source it describes. Answers false for anything else,
+    /// and for a `text:meta` that is not one of ours.
+    private boolean referenceField(String n, XmlScanner x, Para p, DocxReader.Props props)
+            throws IOException {
+        String instruction = x.attr("cn1:instruction");
+        if ("bibliography-mark".equals(n)) {
+            String tag = x.attr("identifier");
+            if (tag == null || tag.length() == 0) {
+                return false;
+            }
+            boolean known = false;
+            for (Source s : sources) {
+                known |= s.tag.equals(tag);
+            }
+            if (!known) {
+                String t = x.attr("bibliography-type");
+                sources.add(new Source(tag, "article".equals(t) ? Source.ARTICLE : "www".equals(t)
+                        ? Source.WEB : "custom1".equals(t) ? Source.CASE : Source.BOOK,
+                        x.attr("author"), x.attr("title"), x.attr("year"), x.attr("publisher"),
+                        x.attr("url")));
+            }
+            if (instruction == null) {
+                instruction = "CITATION " + tag;
+            }
+        } else if ("sequence".equals(n)) {
+            if (instruction == null) {
+                String name = x.attr("name");
+                instruction = "SEQ " + (name == null ? "Figure" : name);
+            }
+        } else if ("alphabetical-index-mark".equals(n)) {
+            if (instruction == null) {
+                String term = x.attr("string-value");
+                if (term == null) {
+                    return false;
+                }
+                instruction = "XE \"" + term + "\"";
+            }
+        } else if (!"meta".equals(n) || instruction == null) {
+            return false;
+        }
+        p.text.append(new Field(instruction, x.elementText(), false), style(props, p.link, p.revision));
+        return true;
     }
 
     private static void text(Para p, String raw, DocxReader.Props props) {
@@ -1159,8 +1212,13 @@ final class OdtReader {
         return s.length() > 0;
     }
 
+    /// Comment ids by annotation name, for replies that name their parent.
+    private final Map<String, String> namedComments = new HashMap<String, String>();
+
     private void annotation(XmlScanner x, Para p) throws IOException {
         String name = x.attr("name");
+        String parentName = x.attr("parent-name");
+        String resolved = x.attr("resolved");
         String author = null;
         String date = null;
         StringBuilder text = new StringBuilder();
@@ -1185,8 +1243,12 @@ final class OdtReader {
             }
         }
         int at = p.text.length();
-        Comment c = new Comment("c" + ++commentCounter, author, date, text.toString(), false,
-                p.id, at, p.id, at);
+        String parent = parentName == null ? null : namedComments.get(parentName);
+        Comment c = new Comment("c" + ++commentCounter, author, date, text.toString(),
+                "true".equals(resolved), p.id, at, p.id, at, parent);
+        if (name != null) {
+            namedComments.put(name, c.id);
+        }
         comments.add(c);
         if (name != null) {
             openComments.put(name, c);

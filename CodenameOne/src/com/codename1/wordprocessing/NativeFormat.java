@@ -54,7 +54,11 @@ final class NativeFormat {
         XmlOut x = new XmlOut(zip);
         x.raw("<?xml version=\"1.0\" encoding=\"UTF-8\"?><document version=\"1\"");
         x.attr("title", d.title).attr("next", String.valueOf(d.nextId));
-        x.raw(" trackChanges=\"").raw(String.valueOf(d.trackChanges)).raw("\">");
+        x.raw(" trackChanges=\"").raw(String.valueOf(d.trackChanges)).raw("\"");
+        if (!Document.NO_PROTECTION.equals(d.protection)) {
+            x.attr("protection", d.protection);
+        }
+        x.raw(">");
         page(x, d.page);
         furniture(x, "header", "default", d.header);
         furniture(x, "header", "first", d.firstHeader);
@@ -62,6 +66,11 @@ final class NativeFormat {
         furniture(x, "footer", "first", d.firstFooter);
         blocks(x, d.blocks);
         comments(x, d.comments);
+        for (Source src : d.sources) {
+            x.raw("<source").attr("tag", src.tag).attr("type", src.type).attr("author", src.author)
+                    .attr("title", src.title).attr("year", src.year).attr("publisher", src.publisher)
+                    .attr("url", src.url).raw("/>");
+        }
         x.raw("</document>");
         x.flush();
         zip.closeEntry();
@@ -220,6 +229,9 @@ final class NativeFormat {
             x.raw("<comment").attr("id", c.id).attr("author", c.author).attr("startId", c.startId)
                     .attr("start", c.start).attr("endId", c.endId).attr("end", c.end)
                     .attr("resolved", String.valueOf(c.resolved));
+            if (c.parentId != null) {
+                x.attr("parent", c.parentId);
+            }
             if (c.date.length() > 0) {
                 x.attr("date", c.date);
             }
@@ -316,6 +328,8 @@ final class NativeFormat {
         }
         String title = x.attr("title");
         boolean track = x.boolAttr("trackChanges");
+        String protection = x.attr("protection");
+        List<Source> sources = new ArrayList<Source>();
         List<Comment> comments = new ArrayList<Comment>();
         long next = (long) x.doubleAttr("next", 1);
         PageSpec page = null;
@@ -345,6 +359,13 @@ final class NativeFormat {
                     }
                 }
                 furniture[(head ? 0 : 2) + (first ? 1 : 0)] = b;
+            } else if ("source".equals(x.name)) {
+                String tag = x.attr("tag");
+                if (tag != null && tag.length() > 0) {
+                    sources.add(new Source(tag, x.attr("type"), x.attr("author"), x.attr("title"),
+                            x.attr("year"), x.attr("publisher"), x.attr("url")));
+                }
+                x.skipElement();
             } else if ("comment".equals(x.name)) {
                 Comment c = readComment(x);
                 if (c != null) {
@@ -355,6 +376,12 @@ final class NativeFormat {
             }
         }
         Document d = new Document(blocks, page, title, next, comments, track);
+        if (!sources.isEmpty()) {
+            d = d.withSources(sources);
+        }
+        if (protection != null && protection.length() > 0) {
+            d = d.withProtection(protection);
+        }
         if (furniture[0] != null || furniture[1] != null || furniture[2] != null
                 || furniture[3] != null) {
             d = d.withHeaders(furniture[0], furniture[2], furniture[1], furniture[3]);
@@ -586,6 +613,7 @@ final class NativeFormat {
         int start = x.intAttr("start", 0);
         int end = x.intAttr("end", 0);
         boolean resolved = x.boolAttr("resolved");
+        String parent = x.attr("parent");
         String text = "";
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -602,7 +630,7 @@ final class NativeFormat {
         if (id == null || id.length() == 0 || startId == null || endId == null) {
             return null;
         }
-        return new Comment(id, author, date, text, resolved, startId, start, endId, end);
+        return new Comment(id, author, date, text, resolved, startId, start, endId, end, parent);
     }
 
     private static TextStyle readStyle(XmlScanner x) {

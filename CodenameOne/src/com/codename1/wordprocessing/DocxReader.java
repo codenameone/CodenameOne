@@ -273,8 +273,15 @@ final class DocxReader {
             }
         }
         PageSpec first = sectionPages.isEmpty() ? page : sectionPages.get(0);
-        Document d = new Document(body, first, title, ids.peek(), buildComments(),
-                readTrackChanges());
+        boolean track = readSettings();
+        Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
+        if (protection != null) {
+            d = d.withProtection(protection);
+        }
+        List<Source> sources = readSources();
+        if (!sources.isEmpty()) {
+            d = d.withSources(sources);
+        }
         if (furnitureParts != null) {
             d = d.withHeaders(furniture(furnitureParts[0]), furniture(furnitureParts[2]),
                     titlePage ? furnitureOrEmpty(furnitureParts[1]) : null,
@@ -399,18 +406,124 @@ final class DocxReader {
         return null;
     }
 
-    private boolean readTrackChanges() throws IOException {
+    /// The editing restriction `w:documentProtection` sets, when enforced.
+    private String protection;
+
+    /// Reads change tracking, which it answers, and the editing restriction.
+    private boolean readSettings() throws IOException {
         String part = relPart("settings");
         XmlScanner x = part == null ? null : scanner(part);
         if (x == null) {
             return false;
         }
+        boolean track = false;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "trackRevisions".equals(x.name)) {
-                return onOff(x);
+                track = onOff(x);
+            } else if (e == XmlScanner.START && "documentProtection".equals(x.name)) {
+                String edit = x.attr("edit");
+                String on = x.attr("enforcement");
+                if (edit != null && edit.length() > 0 && !"none".equals(edit)
+                        && ("1".equals(on) || "true".equals(on) || "on".equals(on))) {
+                    protection = edit;
+                }
             }
         }
-        return false;
+        return track;
+    }
+
+    /// The bibliography sources in the package's `b:Sources` custom XML part.
+    private List<Source> readSources() throws IOException {
+        List<Source> out = new ArrayList<Source>();
+        for (String name : parts.keySet()) {
+            if (!name.startsWith("customXml/item") || name.indexOf("Props") >= 0
+                    || !name.endsWith(".xml")) {
+                continue;
+            }
+            XmlScanner x = scanner(name);
+            if (x == null || !root(x) || !"Sources".equals(x.name)) {
+                continue;
+            }
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e == XmlScanner.START && "Source".equals(x.name)) {
+                    Source src = readSource(x);
+                    if (src != null) {
+                        out.add(src);
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    private static Source readSource(XmlScanner x) throws IOException {
+        String[] f = new String[6];
+        StringBuilder authors = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                return null;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String n = x.name;
+            if ("Author".equals(n)) {
+                authors(x, authors);
+                continue;
+            }
+            int slot = "Tag".equals(n) ? 0 : "SourceType".equals(n) ? 1 : "Title".equals(n) ? 2
+                    : "Year".equals(n) ? 3 : "Publisher".equals(n) || "JournalName".equals(n)
+                    || "InternetSiteTitle".equals(n) ? 4 : "URL".equals(n) ? 5 : -1;
+            if (slot < 0) {
+                x.skipElement();
+            } else {
+                f[slot] = x.elementText().trim();
+            }
+        }
+        if (f[0] == null || f[0].length() == 0) {
+            return null;
+        }
+        return new Source(f[0], f[1], authors.toString(), f[2], f[3], f[4], f[5]);
+    }
+
+    /// Word nests authors as `Author/Author/NameList/Person` or `Author/Author/Corporate`.
+    private static void authors(XmlScanner x, StringBuilder out) throws IOException {
+        String last = null;
+        String first = null;
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                return;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("Corporate".equals(x.name)) {
+                appendAuthor(out, x.elementText().trim());
+            } else if ("Last".equals(x.name)) {
+                last = x.elementText().trim();
+            } else if ("First".equals(x.name)) {
+                first = x.elementText().trim();
+            } else if ("Person".equals(x.name)) {
+                authors(x, out);
+            } else if ("Author".equals(x.name) || "NameList".equals(x.name)) {
+                authors(x, out);
+            } else {
+                x.skipElement();
+            }
+        }
+        if (last != null) {
+            appendAuthor(out, first == null || first.length() == 0 ? last : first + " " + last);
+        }
+    }
+
+    private static void appendAuthor(StringBuilder out, String name) {
+        if (name.length() == 0) {
+            return;
+        }
+        if (out.length() > 0) {
+            out.append("; ");
+        }
+        out.append(name);
     }
 
     // ------------------------------------------------------------------ styles
@@ -651,6 +764,7 @@ final class DocxReader {
         if (x == null) {
             return;
         }
+        readCommentParagraphs(part);
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "comment".equals(x.name)) {
                 String id = x.attr("id");
@@ -672,7 +786,53 @@ final class DocxReader {
         }
     }
 
-    private List<Comment> buildComments() {
+    /// Comment ids by the paragraph id of their last paragraph, which commentsExtended names.
+    private final Map<String, String> commentByPara = new HashMap<String, String>();
+
+    private void readCommentParagraphs(String part) throws IOException {
+        XmlScanner x = scanner(part);
+        if (x == null) {
+            return;
+        }
+        String current = null;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("comment".equals(x.name)) {
+                current = x.attr("id");
+            } else if ("p".equals(x.name) && current != null) {
+                String para = x.attr("w14:paraId");
+                if (para != null) {
+                    commentByPara.put(para, current);
+                }
+            }
+        }
+    }
+
+    /// Resolved state and reply parents from `commentsExtended.xml`, by Word comment id.
+    private Map<String, String[]> readCommentsExtended() throws IOException {
+        Map<String, String[]> out = new HashMap<String, String[]>();
+        String part = relPart("commentsExtended");
+        XmlScanner x = part == null ? null : scanner(part);
+        if (x == null) {
+            return out;
+        }
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && "commentEx".equals(x.name)) {
+                String id = commentByPara.get(x.attr("paraId"));
+                if (id != null) {
+                    String parent = x.attr("paraIdParent");
+                    String done = "1".equals(x.attr("done")) ? "1" : "";
+                    out.put(id, new String[] {done, parent == null ? null : commentByPara.get(parent)});
+                }
+            }
+        }
+        return out;
+    }
+
+    private List<Comment> buildComments() throws IOException {
+        Map<String, String[]> extended = readCommentsExtended();
         List<Comment> out = new ArrayList<Comment>();
         for (String id : commentOrder) {
             String[] data = commentData.get(id);
@@ -684,9 +844,11 @@ final class DocxReader {
             if (end == null) {
                 end = start;
             }
+            String[] ex = extended.get(id);
             out.add(new Comment("c" + id, data == null ? null : data[0], data == null ? null
-                    : data[1], data == null ? null : data[2], false, start[0],
-                    Integer.parseInt(start[1]), end[0], Integer.parseInt(end[1])));
+                    : data[1], data == null ? null : data[2], ex != null && ex[0].length() > 0,
+                    start[0], Integer.parseInt(start[1]), end[0], Integer.parseInt(end[1]),
+                    ex == null || ex[1] == null ? null : "c" + ex[1]));
         }
         return out;
     }

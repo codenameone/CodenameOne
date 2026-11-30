@@ -646,9 +646,8 @@ final class RtfReader {
             }
             Comment c = comments.get(start[1]);
             String startPara = rangeStartParas.get(e.getKey());
-            comments.set(start[1], new Comment(c.id, c.author, c.date, c.text, false, startPara,
-                    start[0], end == null ? c.endId : end[0], end == null ? c.end
-                    : Integer.parseInt(end[1])));
+            comments.set(start[1], c.withAnchors(startPara, start[0], end == null ? c.endId : end[0],
+                    end == null ? c.end : Integer.parseInt(end[1])));
         }
         PageSpec page = null;
         if (pageSet) {

@@ -195,6 +195,25 @@ public final class Document {
     /// The footer of the first page, or null when the first page uses `footer`.
     public final List<Block> firstFooter;
 
+    /// No editing restriction.
+    public static final String NO_PROTECTION = "none";
+
+    /// Editing restriction: the document is read only.
+    public static final String READ_ONLY = "readOnly";
+
+    /// Editing restriction: only comments may be added.
+    public static final String COMMENTS_ONLY = "comments";
+
+    /// Editing restriction: every edit is tracked.
+    public static final String TRACKED_ONLY = "trackedChanges";
+
+    /// The bibliography sources citations refer to by tag.
+    public final List<Source> sources;
+
+    /// The editing restriction: `NO_PROTECTION`, `READ_ONLY`, `COMMENTS_ONLY` or `TRACKED_ONLY`.
+    /// Word writes it as `w:documentProtection`; an editor honours it.
+    public final String protection;
+
     /// A document with one empty paragraph, on A4.
     public Document() {
         this(single(new Paragraph("p1", RichText.EMPTY)), PageSpec.A4, "Untitled", 2);
@@ -234,12 +253,12 @@ public final class Document {
     /// - `trackChanges`: whether edits are recorded as revisions
     public Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges) {
-        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null);
+        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null);
     }
 
     private Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges, List<Block> header, List<Block> footer,
-            List<Block> firstHeader, List<Block> firstFooter) {
+            List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection) {
         List<Block> b = new ArrayList<Block>(blocks == null ? Collections.<Block>emptyList()
                 : blocks);
         long next = Math.max(1, nextId);
@@ -272,6 +291,16 @@ public final class Document {
         this.firstHeader = furniture(firstHeader, true);
         this.firstFooter = furniture(firstFooter, true);
         this.nextId = next;
+        List<Source> src = new ArrayList<Source>();
+        if (sources != null) {
+            for (Source x : sources) {
+                if (x != null) {
+                    src.add(x);
+                }
+            }
+        }
+        this.sources = Collections.unmodifiableList(src);
+        this.protection = protection == null ? NO_PROTECTION : protection;
     }
 
     private static List<Block> furniture(List<Block> value, boolean nullable) {
@@ -307,7 +336,7 @@ public final class Document {
     public Document withHeaders(List<Block> pageHeader, List<Block> pageFooter,
             List<Block> firstPageHeader, List<Block> firstPageFooter) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
-                pageFooter, firstPageHeader, firstPageFooter);
+                pageFooter, firstPageHeader, firstPageFooter, sources, protection);
     }
 
     private static List<Block> single(Block b) {
@@ -400,7 +429,7 @@ public final class Document {
     ///
     /// the copy
     public Document withBlocks(List<Block> value) {
-        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);
+        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
     }
 
     /// A copy with one block replaced.
@@ -462,7 +491,7 @@ public final class Document {
     ///
     /// the copy
     public Document withPage(PageSpec value) {
-        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);
+        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
     }
 
     /// A copy with a different title.
@@ -475,7 +504,7 @@ public final class Document {
     ///
     /// the copy
     public Document withTitle(String value) {
-        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter);
+        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
     }
 
     /// A copy with a different next id.
@@ -488,7 +517,7 @@ public final class Document {
     ///
     /// the copy
     public Document withNextId(long value) {
-        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter);
+        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
     }
 
     /// A copy with different review comments.
@@ -501,7 +530,7 @@ public final class Document {
     ///
     /// the new document
     public Document withComments(List<Comment> value) {
-        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter);
+        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection);
     }
 
     /// A copy with change tracking turned on or off.
@@ -514,7 +543,53 @@ public final class Document {
     ///
     /// the new document
     public Document withTrackChanges(boolean value) {
-        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter);
+        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection);
+    }
+
+    /// A copy with different bibliography sources.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the sources, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withSources(List<Source> value) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, value, protection);
+    }
+
+    /// A copy with a different editing restriction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: `NO_PROTECTION`, `READ_ONLY`, `COMMENTS_ONLY` or `TRACKED_ONLY`
+    ///
+    /// #### Returns
+    ///
+    /// the new document
+    public Document withProtection(String value) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, value);
+    }
+
+    /// The source with a tag.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tag`: the tag
+    ///
+    /// #### Returns
+    ///
+    /// the source, or null
+    public Source source(String tag) {
+        for (Source x : sources) {
+            if (x.tag.equals(tag)) {
+                return x;
+            }
+        }
+        return null;
     }
 
     /// The comment with an id.
@@ -774,7 +849,8 @@ public final class Document {
         return blocks.equals(d.blocks) && page.equals(d.page) && title.equals(d.title)
                 && comments.equals(d.comments) && trackChanges == d.trackChanges
                 && header.equals(d.header) && footer.equals(d.footer)
-                && same(firstHeader, d.firstHeader) && same(firstFooter, d.firstFooter);
+                && same(firstHeader, d.firstHeader) && same(firstFooter, d.firstFooter)
+                && sources.equals(d.sources) && protection.equals(d.protection);
     }
 
     private static boolean same(List<Block> a, List<Block> b) {

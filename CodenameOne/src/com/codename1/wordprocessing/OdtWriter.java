@@ -54,6 +54,7 @@ final class OdtWriter {
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
             + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\""
             + " xmlns:cn1=\"https://www.codenameone.com/ns/wordprocessing\""
+            + " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
             + " office:version=\"1.3\"";
 
     private static final String[] FIELDS = {"PAGE", "page-number", "NUMPAGES", "page-count",
@@ -656,6 +657,106 @@ final class OdtWriter {
         b.append("</").append(element).append('>');
     }
 
+    /// Writes the reference fields ODF has elements for: a citation as a bibliography mark
+    /// carrying its source, a caption number as a sequence, an index entry as an index mark.
+    /// Word fields ODF has no element for go in a `text:meta` holding the instruction.
+    private boolean referenceField(StringBuilder b, Field f, TextStyle style) {
+        String type = f.type();
+        if (!"CITATION".equals(type) && !"SEQ".equals(type) && !"XE".equals(type)
+                && !"TA".equals(type) && !"INDEX".equals(type) && !"TOA".equals(type)
+                && !"BIBLIOGRAPHY".equals(type)) {
+            return false;
+        }
+        String arg = fieldArgument(f.instruction);
+        b.append("<text:span text:style-name=\"").append(textStyleName(style)).append("\">");
+        if ("CITATION".equals(type)) {
+            Source src = doc.source(arg);
+            b.append("<text:bibliography-mark text:identifier=\"");
+            DocxWriter.esc(b, arg);
+            b.append("\" text:bibliography-type=\"")
+                    .append(src == null ? "book" : bibliographyType(src.type)).append('"');
+            if (src != null) {
+                attribute(b, "text:author", src.author);
+                attribute(b, "text:title", src.title);
+                attribute(b, "text:year", src.year);
+                attribute(b, "text:publisher", src.publisher);
+                attribute(b, "text:url", src.url);
+            }
+            cn1Instruction(b, f);
+            b.append('>');
+            DocxWriter.esc(b, f.result);
+            b.append("</text:bibliography-mark>");
+        } else if ("SEQ".equals(type)) {
+            b.append("<text:sequence text:name=\"");
+            DocxWriter.esc(b, arg);
+            b.append("\" style:num-format=\"1\"");
+            cn1Instruction(b, f);
+            b.append('>');
+            DocxWriter.esc(b, f.result);
+            b.append("</text:sequence>");
+        } else if ("XE".equals(type)) {
+            b.append("<text:alphabetical-index-mark text:string-value=\"");
+            DocxWriter.esc(b, arg);
+            b.append('"');
+            cn1Instruction(b, f);
+            b.append("/>");
+        } else {
+            b.append("<text:meta");
+            cn1Instruction(b, f);
+            b.append('>');
+            DocxWriter.esc(b, f.result);
+            b.append("</text:meta>");
+        }
+        b.append("</text:span>");
+        return true;
+    }
+
+    private static void cn1Instruction(StringBuilder b, Field f) {
+        b.append(" cn1:instruction=\"");
+        DocxWriter.esc(b, f.instruction);
+        b.append('"');
+    }
+
+    private static void attribute(StringBuilder b, String name, String value) {
+        if (value.length() > 0) {
+            b.append(' ').append(name).append("=\"");
+            DocxWriter.esc(b, value);
+            b.append('"');
+        }
+    }
+
+    private static String bibliographyType(String type) {
+        if (Source.ARTICLE.equals(type)) {
+            return "article";
+        }
+        if (Source.WEB.equals(type)) {
+            return "www";
+        }
+        return Source.CASE.equals(type) ? "custom1" : "book";
+    }
+
+    /// The first argument of a field instruction, unquoted: the tag of `CITATION tag`, the
+    /// name of `SEQ Figure`, the term of `XE "term"`.
+    static String fieldArgument(String instruction) {
+        int i = 0;
+        int n = instruction.length();
+        while (i < n && instruction.charAt(i) > ' ') {
+            i++;
+        }
+        while (i < n && instruction.charAt(i) <= ' ') {
+            i++;
+        }
+        if (i < n && instruction.charAt(i) == '"') {
+            int end = instruction.indexOf('"', i + 1);
+            return end < 0 ? instruction.substring(i + 1) : instruction.substring(i + 1, end);
+        }
+        int start = i;
+        while (i < n && instruction.charAt(i) > ' ') {
+            i++;
+        }
+        return instruction.substring(start, i);
+    }
+
     private Map<Integer, StringBuilder> anchors(String paragraphId) {
         Map<Integer, StringBuilder> out = new LinkedHashMap<Integer, StringBuilder>();
         int n = 0;
@@ -666,8 +767,21 @@ final class OdtWriter {
             if (paragraphId.equals(c.startId)) {
                 StringBuilder a = marker(out, c.start);
                 a.append("<office:annotation");
-                if (ranged) {
-                    a.append(" office:name=\"").append(name).append('"');
+                // every annotation is named, so a reply can name its parent as LibreOffice does
+                a.append(" office:name=\"").append(name).append('"');
+                if (c.parentId != null) {
+                    int parent = 0;
+                    for (int k = 0; k < doc.comments.size(); k++) {
+                        if (doc.comments.get(k).id.equals(c.parentId)) {
+                            parent = k + 1;
+                        }
+                    }
+                    if (parent > 0) {
+                        a.append(" loext:parent-name=\"__Annotation__").append(parent).append('"');
+                    }
+                }
+                if (c.resolved) {
+                    a.append(" loext:resolved=\"true\"");
                 }
                 a.append('>');
                 if (c.author != null) {
@@ -799,7 +913,9 @@ final class OdtWriter {
     }
 
     private void inline(StringBuilder b, Inline o, TextStyle style) {
-        if (o instanceof Field) {
+        if (o instanceof Field && referenceField(b, (Field) o, style)) {
+            lastSpace = false;
+        } else if (o instanceof Field) {
             Field f = (Field) o;
             String element = null;
             String type = f.type();

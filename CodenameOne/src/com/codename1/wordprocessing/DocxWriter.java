@@ -130,7 +130,7 @@ final class DocxWriter {
         entry(zip, "word/styles.xml", styles());
         entry(zip, "word/numbering.xml", numbering());
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
-                + (doc.trackChanges ? "<w:trackRevisions/>" : "")
+                + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
                 + "<w:defaultTabStop w:val=\"720\"/><w:compat><w:compatSetting w:name="
                 + "\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" "
                 + "w:val=\"15\"/></w:compat></w:settings>");
@@ -138,6 +138,18 @@ final class DocxWriter {
         entry(zip, "word/endnotes.xml", notesPart("endnotes", "endnote", endnotes));
         if (!commentIds.isEmpty()) {
             entry(zip, "word/comments.xml", comments());
+            entry(zip, "word/commentsExtended.xml", commentsExtended());
+        }
+        if (!doc.sources.isEmpty()) {
+            entry(zip, "customXml/item1.xml", sources());
+            entry(zip, "customXml/itemProps1.xml", XML + "<ds:datastoreItem ds:itemID=\"{6F2B6C1E-"
+                    + "7D3A-4C5B-9E2F-1A0B3C4D5E6F}\" xmlns:ds=\"http://schemas.openxmlformats.org/"
+                    + "officeDocument/2006/customXml\"><ds:schemaRefs><ds:schemaRef ds:uri=\""
+                    + BIB + "\"/></ds:schemaRefs></ds:datastoreItem>");
+            entry(zip, "customXml/_rels/item1.xml.rels", XML + "<Relationships xmlns=\"http://"
+                    + "schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id="
+                    + "\"rId1\" Type=\"" + REL + "customXmlProps\" Target=\"itemProps1.xml\"/>"
+                    + "</Relationships>");
         }
         entry(zip, "word/_rels/document.xml.rels", documentRels());
         for (Object[] f : furniture) {
@@ -253,6 +265,11 @@ final class DocxWriter {
         override(b, "/word/endnotes.xml", wp + "endnotes+xml");
         if (!commentIds.isEmpty()) {
             override(b, "/word/comments.xml", wp + "comments+xml");
+            override(b, "/word/commentsExtended.xml", wp + "commentsExtended+xml");
+        }
+        if (!doc.sources.isEmpty()) {
+            override(b, "/customXml/itemProps1.xml",
+                    "application/vnd.openxmlformats-officedocument.customXmlProperties+xml");
         }
         for (Object[] f : furniture) {
             String name = (String) f[0];
@@ -291,6 +308,12 @@ final class DocxWriter {
         rel(b, "rIdEndnotes", "endnotes", "endnotes.xml", false);
         if (!commentIds.isEmpty()) {
             rel(b, "rIdComments", "comments", "comments.xml", false);
+            b.append("<Relationship Id=\"rIdCommentsEx\" Type=\"http://schemas.microsoft.com/")
+                    .append("office/2011/relationships/commentsExtended\" Target=\"")
+                    .append("commentsExtended.xml\"/>");
+        }
+        if (!doc.sources.isEmpty()) {
+            rel(b, "rIdSources", "customXml", "../customXml/item1.xml", false);
         }
         for (String[] r : rels) {
             rel(b, r[0], r[1], r[2], "1".equals(r[3]));
@@ -453,7 +476,7 @@ final class DocxWriter {
 
     private String comments() {
         StringBuilder b = new StringBuilder(XML);
-        b.append("<w:comments").append(NS).append('>');
+        b.append("<w:comments").append(NS).append(W14).append('>');
         for (Comment c : doc.comments) {
             if (!commentIds.containsKey(c.id)) {
                 continue;
@@ -475,7 +498,13 @@ final class DocxWriter {
             while (true) {
                 int nl = text.indexOf('\n', from);
                 String line = nl < 0 ? text.substring(from) : text.substring(from, nl);
-                b.append("<w:p><w:r>");
+                b.append("<w:p");
+                if (nl < 0) {
+                    // the last paragraph's id is how commentsExtended names the comment
+                    b.append(" w14:paraId=\"").append(paraId(commentIds.get(c.id).intValue()))
+                            .append('"');
+                }
+                b.append("><w:r>");
                 textElement(b, "t", line);
                 b.append("</w:r></w:p>");
                 if (nl < 0) {
@@ -486,6 +515,83 @@ final class DocxWriter {
             b.append("</w:comment>");
         }
         return b.append("</w:comments>").toString();
+    }
+
+    private static final String W14 = " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/"
+            + "wordml\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\""
+            + " mc:Ignorable=\"w14\"";
+
+    private static final String BIB = "http://schemas.openxmlformats.org/officeDocument/2006/bibliography";
+
+    /// A comment's paragraph id: eight hex digits below 0x80000000, as Word requires.
+    static String paraId(int n) {
+        String hex = Integer.toHexString(n);
+        StringBuilder b = new StringBuilder("1");
+        for (int i = hex.length(); i < 7; i++) {
+            b.append('0');
+        }
+        return b.append(hex).toString();
+    }
+
+    /// Resolved state and reply threads, which `comments.xml` has no place for.
+    private String commentsExtended() {
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<w15:commentsEx xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"")
+                .append(" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"")
+                .append(" mc:Ignorable=\"w15\">");
+        for (Comment c : doc.comments) {
+            Integer id = commentIds.get(c.id);
+            if (id == null) {
+                continue;
+            }
+            b.append("<w15:commentEx w15:paraId=\"").append(paraId(id.intValue())).append('"');
+            Integer parent = c.parentId == null ? null : commentIds.get(c.parentId);
+            if (parent != null) {
+                b.append(" w15:paraIdParent=\"").append(paraId(parent.intValue())).append('"');
+            }
+            b.append(" w15:done=\"").append(c.resolved ? '1' : '0').append("\"/>");
+        }
+        return b.append("</w15:commentsEx>").toString();
+    }
+
+    private String protection() {
+        if (Document.NO_PROTECTION.equals(doc.protection)) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder("<w:documentProtection w:edit=\"");
+        esc(b, doc.protection);
+        return b.append("\" w:enforcement=\"1\"/>").toString();
+    }
+
+    /// The bibliography sources, as Word's `b:Sources` custom XML part.
+    private String sources() {
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<b:Sources SelectedStyle=\"\" xmlns:b=\"").append(BIB).append("\" xmlns=\"")
+                .append(BIB).append("\">");
+        for (Source src : doc.sources) {
+            b.append("<b:Source>");
+            sourceField(b, "Tag", src.tag);
+            sourceField(b, "SourceType", src.type);
+            if (src.author.length() > 0) {
+                b.append("<b:Author><b:Author><b:Corporate>");
+                esc(b, src.author);
+                b.append("</b:Corporate></b:Author></b:Author>");
+            }
+            sourceField(b, "Title", src.title);
+            sourceField(b, "Year", src.year);
+            sourceField(b, "Publisher", src.publisher);
+            sourceField(b, "URL", src.url);
+            b.append("</b:Source>");
+        }
+        return b.append("</b:Sources>").toString();
+    }
+
+    private static void sourceField(StringBuilder b, String name, String value) {
+        if (value.length() > 0) {
+            b.append("<b:").append(name).append('>');
+            esc(b, value);
+            b.append("</b:").append(name).append('>');
+        }
     }
 
     // ------------------------------------------------------------------ blocks

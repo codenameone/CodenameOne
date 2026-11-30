@@ -149,6 +149,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean paintLastOnLine = true;
     private LayoutPainter painter;
     private boolean gridlines;
+    private String markup = MARKUP_ALL;
+    private boolean showComments = true;
     private boolean chromeless;
     /// Text reflowed to the view's width, on one continuous sheet: a phone's view.
     private boolean reflow;
@@ -271,7 +273,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             layout = null;
         }
         if (layout == null) {
-            Document shown = outline == null ? model.getDocument() : outline.apply(model.getDocument());
+            Document shown = shownDocument();
             if (reflow && getWidth() > 0) {
                 reflowWidth = getWidth();
                 layout = new DocumentLayout(shown, measurer, reflowPage());
@@ -323,6 +325,85 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return outline;
     }
 
+    /// Every tracked change shown, marked in color: the default.
+    public static final String MARKUP_ALL = "all";
+
+    /// Tracked changes applied but not marked: the text reads as it would if they were accepted
+    /// except that deleted text is still there, uncolored.
+    public static final String MARKUP_SIMPLE = "simple";
+
+    /// The document as it is with every change accepted. The view is read only meanwhile, since
+    /// the text shown is not the text being edited.
+    public static final String MARKUP_NONE = "none";
+
+    /// The document as it was before any change, every change rejected. Read only.
+    public static final String MARKUP_ORIGINAL = "original";
+
+    /// How tracked changes are shown: `MARKUP_ALL`, `MARKUP_SIMPLE`, `MARKUP_NONE` or
+    /// `MARKUP_ORIGINAL`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the mode
+    public void setMarkup(String value) {
+        String v = MARKUP_SIMPLE.equals(value) || MARKUP_NONE.equals(value)
+                || MARKUP_ORIGINAL.equals(value) ? value : MARKUP_ALL;
+        if (!v.equals(markup)) {
+            markup = v;
+            layout = null;
+            repaint();
+        }
+    }
+
+    /// How tracked changes are shown.
+    ///
+    /// #### Returns
+    ///
+    /// the mode set with `setMarkup`
+    public String getMarkup() {
+        return markup;
+    }
+
+    /// Shows or hides the highlight of commented text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to show comments
+    public void setShowComments(boolean value) {
+        showComments = value;
+        repaint();
+    }
+
+    /// Whether commented text is highlighted.
+    ///
+    /// #### Returns
+    ///
+    /// true by default
+    public boolean isShowComments() {
+        return showComments;
+    }
+
+    // the document as the markup mode and then the outline show it
+    private Document shownDocument() {
+        Document d = markedDocument();
+        return outline == null ? d : outline.apply(d);
+    }
+
+    private Document markedDocument() {
+        Document d = model.getDocument();
+        boolean accept = MARKUP_NONE.equals(markup);
+        if (!accept && !MARKUP_ORIGINAL.equals(markup)) {
+            return d;
+        }
+        DocumentModel copy = new DocumentModel(d);
+        if (accept) {
+            copy.acceptRevisions(null);
+        } else {
+            copy.rejectRevisions(null);
+        }
+        return copy.getDocument();
+    }
+
     /// Whether the user may edit the document.
     ///
     /// #### Returns
@@ -330,7 +411,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// true by default
     @Override
     public boolean isEditable() {
-        return editable;
+        return editable && (MARKUP_ALL.equals(markup) || MARKUP_SIMPLE.equals(markup));
     }
 
     /// Key codes reaching an editable document are text. Without this the desktop port's left
@@ -1043,9 +1124,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         // each word into the space after it and glues short gaps shut ("Westrecovered")
         int px = Math.max(1, (int) (PdfMeasurer.drawnSize(st) * scale + 0.001f));
         Font f = font(st, px);
-        Revision r = st.revision;
+        Revision r = MARKUP_ALL.equals(markup) ? st.revision : null;
         int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;
-        if (paintOrder != null && it.paragraphId != null) {
+        if (paintOrder != null && it.paragraphId != null && showComments) {
             paintComments(g, it, scale, x, baseline - f.getAscent(), f.getHeight());
         }
         g.setFont(f);

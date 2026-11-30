@@ -24,8 +24,10 @@ package com.codename1.wordprocessing;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// The editable state behind a document view: the current immutable `Document`, its listeners
 /// and its undo history.
@@ -951,16 +953,55 @@ public class DocumentModel {
     ///
     /// true when there was one
     public boolean removeComment(String id) {
-        List<Comment> list = new ArrayList<Comment>(document.comments);
-        for (int i = 0; i < list.size(); i++) {
-            if (list.get(i).id.equals(id)) {
-                list.remove(i);
-                setDocument(document.withComments(list));
-                typing = null;
-                return true;
+        if (document.comment(id) == null) {
+            return false;
+        }
+        // a reply cannot outlive its thread: replies to replies go too
+        Set<String> gone = new HashSet<String>();
+        gone.add(id);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (Comment c : document.comments) {
+                if (c.parentId != null && gone.contains(c.parentId) && gone.add(c.id)) {
+                    grew = true;
+                }
             }
         }
-        return false;
+        List<Comment> list = new ArrayList<Comment>();
+        for (Comment c : document.comments) {
+            if (!gone.contains(c.id)) {
+                list.add(c);
+            }
+        }
+        setDocument(document.withComments(list));
+        typing = null;
+        return true;
+    }
+
+    /// Replies to a review comment, by the current author. The reply shares its parent's range.
+    ///
+    /// #### Parameters
+    ///
+    /// - `parentId`: the comment replied to
+    ///
+    /// - `text`: the reply
+    ///
+    /// #### Returns
+    ///
+    /// the reply, or null when there is no such comment
+    public Comment replyToComment(String parentId, String text) {
+        Comment parent = document.comment(parentId);
+        if (parent == null) {
+            return null;
+        }
+        Comment c = new Comment(newId('c'), author, null, text, false, parent.startId, parent.start,
+                parent.endId, parent.end, parent.id);
+        List<Comment> list = new ArrayList<Comment>(document.comments);
+        list.add(c);
+        setDocument(document.withComments(list));
+        typing = null;
+        return c;
     }
 
     /// Marks a review comment resolved or open again.
@@ -1073,8 +1114,7 @@ public class DocumentModel {
                         && b.paragraphId.equals(c.endId) && b.offset == c.end) {
                     out.add(c);
                 } else {
-                    out.add(new Comment(c.id, c.author, c.date, c.text, c.resolved,
-                            a.paragraphId, a.offset, b.paragraphId, b.offset));
+                    out.add(c.withAnchors(a.paragraphId, a.offset, b.paragraphId, b.offset));
                     changed = true;
                 }
             }
