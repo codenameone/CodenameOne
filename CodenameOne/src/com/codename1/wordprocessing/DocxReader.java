@@ -79,9 +79,13 @@ final class DocxReader {
     /// Every section's page and start, in order; the body's last one closes the list.
     private final List<PageSpec> sectionPages = new ArrayList<PageSpec>();
     private final List<Boolean> sectionNewPage = new ArrayList<Boolean>();
-    /// `{default header, first header, default footer, first footer}` part names.
-    private String[] furnitureParts;
-    private boolean titlePage;
+    /// Per section: the six header and footer parts it names (header default, first, even,
+    /// footer default, first, even), or null when it names none and is linked.
+    private final List<String[]> sectionParts = new ArrayList<String[]>();
+    private final List<Boolean> sectionTitle = new ArrayList<Boolean>();
+    private boolean evenAndOdd;
+    private String watermark;
+    private boolean skipPict;
     private int background = -1;
     private boolean sectionPending;
 
@@ -267,12 +271,14 @@ final class DocxReader {
             }
         }
         List<Block> body = new ArrayList<Block>();
+        List<Integer> breaks = new ArrayList<Integer>();
         int k = 0;
         for (Block b : blocks) {
             if (b instanceof SectionBreak) {
                 // a break carries the page of the section after it, Word the one before
                 k++;
                 if (k < sectionPages.size()) {
+                    breaks.add(Integer.valueOf(body.size()));
                     body.add(new SectionBreak(b.id(), sectionPages.get(k),
                             sectionNewPage.get(k).booleanValue()));
                 }
@@ -301,12 +307,57 @@ final class DocxReader {
         if (!sources.isEmpty()) {
             d = d.withSources(sources);
         }
-        if (furnitureParts != null) {
-            d = d.withHeaders(furniture(furnitureParts[0]), furniture(furnitureParts[2]),
-                    titlePage ? furnitureOrEmpty(furnitureParts[1]) : null,
-                    titlePage ? furnitureOrEmpty(furnitureParts[3]) : null);
+        HeaderFooters prev = null;
+        for (int i = 0; i < sectionParts.size() && i <= breaks.size(); i++) {
+            String[] p = sectionParts.get(i);
+            if (p == null && i > 0) {
+                continue;
+            }
+            HeaderFooters h = p == null ? new HeaderFooters(null, null, null, null, null, null)
+                    : headerSet(p, sectionTitle.get(i).booleanValue(), prev);
+            prev = h;
+            if (i == 0) {
+                d = d.withHeaderFooters(h);
+            } else {
+                int at = breaks.get(i - 1).intValue();
+                Block br = d.blocks.get(at);
+                if (br instanceof SectionBreak) {
+                    List<Block> nb = new ArrayList<Block>(d.blocks);
+                    nb.set(at, ((SectionBreak) br).withHeaders(h));
+                    d = d.withBlocks(nb);
+                }
+            }
+        }
+        if (watermark != null && watermark.length() > 0) {
+            d = d.withWatermark(watermark);
         }
         return d.withNextId(Math.max(d.nextId, ids.peek()));
+    }
+
+    /// The set a section's references give. A default slot it does not name is inherited from
+    /// the set before it, as Word does; an even slot counts only when the settings turn odd and
+    /// even pages on, and one equal to the default reads as no even pair.
+    private HeaderFooters headerSet(String[] p, boolean title, HeaderFooters prev)
+            throws IOException {
+        List<Block> h = p[0] != null ? furnitureOrEmpty(p[0]) : prev == null ? null : prev.header;
+        List<Block> f = p[3] != null ? furnitureOrEmpty(p[3]) : prev == null ? null : prev.footer;
+        List<Block> fh = title ? furnitureOrEmpty(p[1]) : null;
+        List<Block> ff = title ? furnitureOrEmpty(p[4]) : null;
+        List<Block> eh = evenAndOdd && p[2] != null ? furnitureOrEmpty(p[2]) : null;
+        List<Block> ef = evenAndOdd && p[5] != null ? furnitureOrEmpty(p[5]) : null;
+        HeaderFooters set = new HeaderFooters(h, f, fh, ff, eh, ef);
+        if (eh != null && eh.equals(set.header)) {
+            eh = null;
+        }
+        if (ef != null && ef.equals(set.footer)) {
+            ef = null;
+        }
+        if (evenAndOdd && (eh != null || ef != null)) {
+            // one side differing keeps the pair: the other side is the default again
+            return new HeaderFooters(h, f, fh, ff, eh != null ? eh : set.header,
+                    ef != null ? ef : set.footer);
+        }
+        return new HeaderFooters(h, f, fh, ff, null, null);
     }
 
     private List<Block> furnitureOrEmpty(String part) throws IOException {
@@ -323,16 +374,89 @@ final class DocxReader {
         rels.clear();
         readRels(part);
         List<Block> out = new ArrayList<Block>();
+        String mark = watermarkOf(parts.get(part));
+        if (mark != null) {
+            watermark = mark;
+        }
         try {
             XmlScanner x = scanner(part);
+            skipPict = mark != null;
             if (root(x)) {
                 content(x, out, false);
             }
         } finally {
+            skipPict = false;
             rels.clear();
             rels.putAll(saved);
         }
+        if (mark != null) {
+            // the watermark's own paragraph is not header text
+            for (int i = 0; i < out.size(); i++) {
+                Block b = out.get(i);
+                if (b instanceof Paragraph && ((Paragraph) b).plainText().length() == 0) {
+                    out.remove(i);
+                    break;
+                }
+            }
+        }
         return out;
+    }
+
+    /// The text of a Word watermark in a header part: a VML shape whose id names it a
+    /// watermark, its words in a text path. Null when the part has none.
+    static String watermarkOf(byte[] data) {
+        if (data == null) {
+            return null;
+        }
+        String s;
+        try {
+            s = new String(data, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return null;
+        }
+        int at = s.indexOf("WaterMarkObject");
+        if (at < 0) {
+            return null;
+        }
+        int tp = s.indexOf("textpath", at);
+        while (tp > 0) {
+            int str = s.indexOf("string=\"", tp);
+            int close = s.indexOf('>', tp);
+            if (str > 0 && (close < 0 || str < close)) {
+                int end = s.indexOf('"', str + 8);
+                if (end > str) {
+                    return unescape(s.substring(str + 8, end));
+                }
+            }
+            tp = s.indexOf("textpath", tp + 8);
+        }
+        return null;
+    }
+
+    private static String unescape(String v) {
+        if (v.indexOf('&') < 0) {
+            return v;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                int semi = v.indexOf(';', i);
+                if (semi > i) {
+                    String ent = v.substring(i + 1, semi);
+                    String r = "amp".equals(ent) ? "&" : "lt".equals(ent) ? "<"
+                            : "gt".equals(ent) ? ">" : "quot".equals(ent) ? "\""
+                            : "apos".equals(ent) ? "'" : null;
+                    if (r != null) {
+                        b.append(r);
+                        i = semi;
+                        continue;
+                    }
+                }
+            }
+            b.append(c);
+        }
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ package plumbing
@@ -439,6 +563,8 @@ final class DocxReader {
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "trackRevisions".equals(x.name)) {
                 track = onOff(x);
+            } else if (e == XmlScanner.START && "evenAndOddHeaders".equals(x.name)) {
+                evenAndOdd = onOff(x);
             } else if (e == XmlScanner.START && "documentProtection".equals(x.name)) {
                 String edit = x.attr("edit");
                 String on = x.attr("enforcement");
@@ -936,7 +1062,7 @@ final class DocxReader {
         int columns = 1;
         float gap = 36;
         boolean newPage = true;
-        String[] refs = new String[4];
+        String[] refs = new String[6];
         boolean title = false;
         float borderWidth = 0;
         int borderColor = 0;
@@ -988,9 +1114,10 @@ final class DocxReader {
                 continue;
             } else if ("headerReference".equals(n) || "footerReference".equals(n)) {
                 String[] rel = rels.get(x.attr("id"));
-                int slot = ("footerReference".equals(n) ? 2 : 0)
-                        + ("first".equals(x.attr("type")) ? 1 : 0);
-                if (rel != null && !"even".equals(x.attr("type"))) {
+                String type = x.attr("type");
+                int slot = ("footerReference".equals(n) ? 3 : 0)
+                        + ("first".equals(type) ? 1 : "even".equals(type) ? 2 : 0);
+                if (rel != null) {
                     refs[slot] = rel[1];
                 }
             }
@@ -1008,12 +1135,12 @@ final class DocxReader {
         page = spec;
         sectionPages.add(spec == null ? PageSpec.A4 : spec);
         sectionNewPage.add(Boolean.valueOf(newPage));
-        boolean any = refs[0] != null || refs[1] != null || refs[2] != null || refs[3] != null;
-        if (furnitureParts == null && any) {
-            // the model has one set of headers: the first section that names any gives it
-            furnitureParts = refs;
-            titlePage = title;
+        boolean any = false;
+        for (String r : refs) {
+            any |= r != null;
         }
+        sectionParts.add(any ? refs : null);
+        sectionTitle.add(Boolean.valueOf(title));
     }
 
     private static float twips(String v, float fallback) {
@@ -1689,6 +1816,9 @@ final class DocxReader {
                 if (pic != null) {
                     st.append(pic, style);
                 }
+                continue;
+            } else if ("pict".equals(n) && skipPict) {
+                x.skipElement();
                 continue;
             } else if ("pict".equals(n) || "object".equals(n)) {
                 Picture pic = vml(x);

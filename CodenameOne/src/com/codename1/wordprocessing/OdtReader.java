@@ -65,7 +65,12 @@ final class OdtReader {
     private boolean trackChanges;
     /// Header and footer blocks: default header, first header, default footer, first footer.
     @SuppressWarnings("unchecked")
-    private final List<Block>[] furniture = new List[4];
+    private final List<Block>[] furniture = new List[6];
+    /// The headers and footers of each master page by name.
+    private final Map<String, HeaderFooters> masterSets = new HashMap<String, HeaderFooters>();
+    private String firstMaster;
+    private String watermark;
+    private boolean sawWatermark;
     private boolean inBody;
     private boolean bodyStarted;
     private PageSpec firstPage;
@@ -177,9 +182,29 @@ final class OdtReader {
         if (!sources.isEmpty()) {
             d = d.withSources(sources);
         }
-        if (furniture[0] != null || furniture[1] != null || furniture[2] != null
-                || furniture[3] != null) {
-            d = d.withHeaders(furniture[0], furniture[2], furniture[1], furniture[3]);
+        HeaderFooters docSet = firstMaster != null && masterSets.containsKey(firstMaster)
+                ? masterSets.get(firstMaster)
+                : new HeaderFooters(furniture[0], furniture[3], furniture[1], furniture[4],
+                        furniture[2], furniture[5]);
+        d = d.withHeaderFooters(docSet);
+        // ODF has no "same as previous": a master page whose set equals the one in force is
+        // read back as linked, so an unlinked copy that is identical comes back linked
+        HeaderFooters current = docSet;
+        List<Block> nb = new ArrayList<Block>(d.blocks);
+        for (int i = 0; i < nb.size(); i++) {
+            Block b = nb.get(i);
+            if (b instanceof SectionBreak) {
+                SectionBreak br = (SectionBreak) b;
+                if (br.headers != null && sameContent(br.headers, current)) {
+                    nb.set(i, br.withHeaders(null));
+                } else if (br.headers != null) {
+                    current = br.headers;
+                }
+            }
+        }
+        d = d.withBlocks(nb);
+        if (watermark != null && watermark.length() > 0) {
+            d = d.withWatermark(watermark);
         }
         return d.withNextId(Math.max(d.nextId, ids.peek()));
     }
@@ -244,7 +269,7 @@ final class OdtReader {
                             if (standard) {
                                 masterLayout = layout;
                             }
-                            masterFurniture(x, standard);
+                            masterFurniture(x, standard, x.attr("name"));
                         } else {
                             x.skipElement();
                         }
@@ -255,7 +280,9 @@ final class OdtReader {
     }
 
     /// Reads a master page's header and footer; the model keeps the standard page's.
-    private void masterFurniture(XmlScanner x, boolean keep) throws IOException {
+    private void masterFurniture(XmlScanner x, boolean keep, String name) throws IOException {
+        @SuppressWarnings("unchecked")
+        List<Block>[] slots = new List[6];
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The OpenDocument file is truncated");
@@ -265,15 +292,79 @@ final class OdtReader {
             }
             String n = x.name;
             int slot = "header".equals(n) ? 0 : "header-first".equals(n) ? 1
-                    : "footer".equals(n) ? 2 : "footer-first".equals(n) ? 3 : -1;
-            if (slot < 0 || !keep || "false".equals(x.attr("display"))) {
+                    : "header-left".equals(n) ? 2 : "footer".equals(n) ? 3
+                    : "footer-first".equals(n) ? 4 : "footer-left".equals(n) ? 5 : -1;
+            if (slot < 0 || "false".equals(x.attr("display"))) {
                 x.skipElement();
                 continue;
             }
             List<Block> b = new ArrayList<Block>();
+            sawWatermark = false;
             content(x, b, null);
-            furniture[slot] = b;
+            if (sawWatermark) {
+                // the watermark's own paragraph is not header text
+                for (int i = 0; i < b.size(); i++) {
+                    if (b.get(i) instanceof Paragraph
+                            && ((Paragraph) b.get(i)).plainText().length() == 0) {
+                        b.remove(i);
+                        break;
+                    }
+                }
+            }
+            slots[slot] = b;
+            if (keep) {
+                furniture[slot] = b;
+            }
         }
+        if (name != null) {
+            masterSets.put(name, new HeaderFooters(slots[0], slots[3], slots[1], slots[4],
+                    slots[2], slots[5]));
+        }
+    }
+
+    /// Whether two sets hold the same content; each master page's copy was read with ids of
+    /// its own, so the ids are not compared.
+    private static boolean sameContent(HeaderFooters a, HeaderFooters b) {
+        return sameBlocks(a.header, b.header) && sameBlocks(a.footer, b.footer)
+                && sameBlocks(a.firstHeader, b.firstHeader)
+                && sameBlocks(a.firstFooter, b.firstFooter)
+                && sameBlocks(a.evenHeader, b.evenHeader)
+                && sameBlocks(a.evenFooter, b.evenFooter);
+    }
+
+    private static boolean sameBlocks(List<Block> a, List<Block> b) {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).withId("x").equals(b.get(i).withId("x"))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The text inside an element, skipping everything else.
+    private static String shapeText(XmlScanner x) throws IOException {
+        StringBuilder b = new StringBuilder();
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.START) {
+                depth++;
+            } else if (e == XmlScanner.END) {
+                depth--;
+            } else if (e == XmlScanner.TEXT) {
+                b.append(x.text);
+            }
+        }
+        return b.toString().trim();
     }
 
     private void readStyleChildren(XmlScanner x) throws IOException {
@@ -967,8 +1058,9 @@ final class OdtReader {
             PageSpec mp = masterPage(own.master);
             if (!bodyStarted) {
                 firstPage = mp;
+                firstMaster = own.master;
             } else {
-                out.add(new SectionBreak(ids.next('p'), mp, true));
+                out.add(new SectionBreak(ids.next('p'), mp, true, masterSets.get(own.master)));
             }
             currentPage = mp;
         }
@@ -1110,6 +1202,13 @@ final class OdtReader {
                 x.skipElement();
             } else if ("note".equals(n)) {
                 note(x, p, props);
+            } else if ("custom-shape".equals(n) && x.attr("name") != null
+                    && x.attr("name").indexOf("WaterMarkObject") >= 0) {
+                String t = shapeText(x);
+                if (t.length() > 0) {
+                    watermark = t;
+                }
+                sawWatermark = true;
             } else if ("frame".equals(n) || "custom-shape".equals(n)) {
                 frameEquation = null;
                 Picture pic = frame(x, "custom-shape".equals(n));

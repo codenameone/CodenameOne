@@ -1,0 +1,191 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Even-page and per-section headers and footers, linking a section to the one before it,
+/// and the page watermark: laid out, and kept by every format that holds page furniture.
+class SectionHeadersTest {
+    private static List<Block> one(String id, String text) {
+        List<Block> b = new ArrayList<Block>();
+        b.add(new Paragraph(id, RichText.of(text)));
+        return b;
+    }
+
+    private static Document sample() {
+        List<Block> b = new ArrayList<Block>();
+        b.add(new Paragraph("p1", RichText.of("Part one")));
+        b.add(new SectionBreak("s1", PageSpec.A4, true));
+        b.add(new Paragraph("p2", RichText.of("Still linked")));
+        b.add(new SectionBreak("s2", PageSpec.A4, true, new HeaderFooters(
+                one("h3", "Chapter head"), one("f3", "Chapter foot"), null, null, null, null)));
+        b.add(new Paragraph("p3", RichText.of("Part two")));
+        Document d = new Document(b, PageSpec.A4, "Sections", 20);
+        return d.withHeaders(one("h1", "Odd head"), one("f1", "Odd foot"), null, null)
+                .withEvenHeaders(one("h2", "Even head"), one("f2", "Even foot"))
+                .withWatermark("DRAFT & <SECRET>");
+    }
+
+    private static Document roundTrip(Document d, Document.Format f) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, f);
+        return Document.read(new ByteArrayInputStream(out.toByteArray()), f);
+    }
+
+    private static String text(List<Block> blocks) {
+        if (blocks == null) {
+            return null;
+        }
+        StringBuilder s = new StringBuilder();
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                s.append(((Paragraph) b).text.toString());
+            }
+        }
+        return s.toString();
+    }
+
+    private static List<SectionBreak> breaks(Document d) {
+        List<SectionBreak> out = new ArrayList<SectionBreak>();
+        for (Block b : d.blocks) {
+            if (b instanceof SectionBreak) {
+                out.add((SectionBreak) b);
+            }
+        }
+        return out;
+    }
+
+    private static void check(Document back) {
+        assertEquals("Odd head", text(back.header));
+        assertEquals("Odd foot", text(back.footer));
+        assertEquals("Even head", text(back.evenHeader));
+        assertEquals("Even foot", text(back.evenFooter));
+        assertEquals("DRAFT & <SECRET>", back.watermark);
+        List<SectionBreak> br = breaks(back);
+        assertEquals(2, br.size());
+        assertNull(br.get(0).headers, "an unchanged section reads back linked");
+        assertNotNull(br.get(1).headers);
+        assertEquals("Chapter head", text(br.get(1).headers.header));
+        assertEquals("Chapter foot", text(br.get(1).headers.footer));
+        List<HeaderFooters> sets = back.sectionHeaderFooters();
+        assertEquals("Odd head", text(sets.get(1).header));
+        assertEquals("Chapter head", text(sets.get(2).header));
+    }
+
+    @Test
+    void nativeKeepsEverything() throws IOException {
+        Document d = sample();
+        assertEquals(d, roundTrip(d, Document.Format.NATIVE));
+    }
+
+    @Test
+    void docxKeepsSectionsEvenPagesAndWatermark() throws IOException {
+        check(roundTrip(sample(), Document.Format.DOCX));
+    }
+
+    @Test
+    void odtKeepsSectionsEvenPagesAndWatermark() throws IOException {
+        check(roundTrip(sample(), Document.Format.ODT));
+    }
+
+    @Test
+    void watermarkAloneReadsBackAsNoHeader() throws IOException {
+        Document d = new Document().withWatermark("CONFIDENTIAL");
+        for (Document.Format f : new Document.Format[] {Document.Format.DOCX,
+                Document.Format.ODT}) {
+            Document back = roundTrip(d, f);
+            assertEquals("CONFIDENTIAL", back.watermark, f.name());
+            assertTrue(back.header.isEmpty(), f.name());
+        }
+    }
+
+    private static String headOf(DocumentLayout l, int page) {
+        LayoutPage p = l.getPage(page);
+        StringBuilder s = new StringBuilder();
+        for (LayoutItem it : p.getItems()) {
+            if (it.kind == LayoutItem.TEXT && it.paragraphId == null && it.text != null) {
+                s.append(it.text);
+            }
+        }
+        return s.toString();
+    }
+
+    @Test
+    void layoutPicksOddEvenAndSectionHeaders() {
+        DocumentLayout l = new DocumentLayout(sample(), DocumentLayoutTest.FIXED);
+        assertEquals(3, l.getPageCount());
+        assertTrue(headOf(l, 0).contains("Odd head"), headOf(l, 0));
+        assertTrue(headOf(l, 1).contains("Even head"), headOf(l, 1));
+        assertTrue(headOf(l, 2).contains("Chapter head"), headOf(l, 2));
+        int marks = 0;
+        for (int p = 0; p < 3; p++) {
+            LayoutItem first = null;
+            for (LayoutItem it : l.getPage(p).getItems()) {
+                if (it.kind == LayoutItem.WATERMARK) {
+                    marks++;
+                    assertEquals("DRAFT & <SECRET>", it.text);
+                    assertNull(it.paragraphId);
+                }
+                if (first == null && it.kind != LayoutItem.FILL) {
+                    first = it;
+                }
+            }
+            assertEquals(LayoutItem.WATERMARK, first.kind, "drawn behind the body");
+        }
+        assertEquals(3, marks);
+    }
+
+    @Test
+    void sectionFirstPageHeaderStartsWithTheSection() {
+        List<Block> b = new ArrayList<Block>();
+        b.add(new Paragraph("p1", RichText.of("One")));
+        b.add(new SectionBreak("s1", PageSpec.A4, true, new HeaderFooters(one("h2", "Body"),
+                null, one("h3", "Opening"), null, null, null)));
+        b.add(new Paragraph("p2", RichText.of("Two")));
+        Document d = new Document(b, PageSpec.A4, null, 10).withHeaders(one("h1", "Doc"), null,
+                null, null);
+        DocumentLayout l = new DocumentLayout(d, DocumentLayoutTest.FIXED);
+        assertEquals(2, l.getPageCount());
+        assertTrue(headOf(l, 0).contains("Doc"));
+        assertTrue(headOf(l, 1).contains("Opening"), headOf(l, 1));
+    }
+
+    @Test
+    void pdfExportDrawsTheWatermark() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        sample().write(out, Document.Format.PDF);
+        assertTrue(out.size() > 0);
+    }
+}

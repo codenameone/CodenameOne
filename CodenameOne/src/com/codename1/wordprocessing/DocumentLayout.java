@@ -117,6 +117,9 @@ public final class DocumentLayout {
 
     private void run(Document doc) {
         pages.clear();
+        hfActive = doc.headerFooters();
+        hfPending = null;
+        hfFirstNumber = 1;
         for (int i = 0; i < listCounters.length; i++) {
             listCounters[i] = 0;
             listFormats[i] = null;
@@ -134,6 +137,7 @@ public final class DocumentLayout {
                 Slice mark = new Slice(0);
                 mark.section = override != null ? override : br.page;
                 mark.sectionNewPage = br.newPage && override == null;
+                mark.headers = br.headers;
                 slices.add(mark);
                 cur = mark.section;
             } else {
@@ -218,6 +222,8 @@ public final class DocumentLayout {
         float extent;
         /// The page of a section that starts here, on a marker slice of no height.
         PageSpec section;
+        /// On a section marker, the section's own headers and footers, or null when linked.
+        HeaderFooters headers;
         boolean sectionNewPage;
 
         Slice(float height) {
@@ -1267,12 +1273,11 @@ public final class DocumentLayout {
         PageBuilder(DocumentLayout owner, PageSpec page, int number) {
             this.page = page;
             this.number = number;
-            boolean first = number == 1;
-            Document doc = owner.doc;
-            head = owner.furniture(first && doc.firstHeader != null ? doc.firstHeader
-                    : doc.header, page);
-            foot = owner.furniture(first && doc.firstFooter != null ? doc.firstFooter
-                    : doc.footer, page);
+            HeaderFooters hf = owner.headersFor(number);
+            boolean first = number == owner.hfFirstNumber;
+            boolean even = number % 2 == 0;
+            head = owner.furniture(hf.headerFor(first, even), page);
+            foot = owner.furniture(hf.footerFor(first, even), page);
             float edge = page.headerEdge();
             float t = page.top;
             if (!head.isEmpty()) {
@@ -1360,6 +1365,23 @@ public final class DocumentLayout {
                 && Float.floatToIntBits(a.right) == Float.floatToIntBits(b.right);
     }
 
+    /// The headers and footers of the pages being made, those waiting for the next page (a
+    /// section's own set starts with the section's first new page) and the page number that is
+    /// the first of the active set.
+    private HeaderFooters hfActive;
+    private HeaderFooters hfPending;
+    private int hfFirstNumber = 1;
+
+    /// The set a new page numbered `number` uses, switching to a pending section set.
+    HeaderFooters headersFor(int number) {
+        if (hfPending != null) {
+            hfActive = hfPending;
+            hfPending = null;
+            hfFirstNumber = number;
+        }
+        return hfActive;
+    }
+
     private void paginate(List<Slice> all) {
         List<Slice> slices = new ArrayList<Slice>(all);
         PageSpec sheet = spec;
@@ -1369,6 +1391,9 @@ public final class DocumentLayout {
         for (int i = 0; i < slices.size(); i++) {
             Slice s = slices.get(i);
             if (s.section != null) {
+                if (s.headers != null) {
+                    hfPending = s.headers;
+                }
                 balance(page);
                 PageSpec next = s.section;
                 if (!page.empty && (s.sectionNewPage || !sameSheet(next, page.page))) {
@@ -1550,6 +1575,32 @@ public final class DocumentLayout {
         }
     }
 
+    /// The light gray color a watermark is drawn in.
+    static final int WATERMARK_COLOR = 0xd0d0d0;
+
+    /// The watermark of a page: its text along the diagonal, sized so it spans about four
+    /// fifths of the diagonal, centred on the page.
+    private LayoutItem watermark(PageSpec ps) {
+        String text = doc.watermark;
+        TextStyle st = TextStyle.DEFAULT.withFont("SansSerif").withBold(true)
+                .withColor(WATERMARK_COLOR).withSize(72);
+        float w = measurer.width(text, st);
+        float diag = (float) Math.sqrt(ps.width * ps.width + ps.height * ps.height);
+        float size = 72;
+        if (w > 0) {
+            size = Math.max(12, Math.min(200, 72 * diag * 0.8f / w));
+        }
+        st = st.withSize(size);
+        float tw = measurer.width(text, st);
+        float lh = size * 1.2f;
+        // the item's box is the unrotated text centred on the page; painters turn it about
+        // the page centre
+        float x = (ps.width - tw) / 2;
+        float y = (ps.height - lh) / 2;
+        return new LayoutItem(LayoutItem.WATERMARK, x, y, tw, lh, y + size * 0.95f, text, st,
+                null, 0, null, null, WATERMARK_COLOR, null);
+    }
+
     private void finish(PageBuilder page) {
         for (int c = 0; c < page.notes.size(); c++) {
             List<Slice> list = page.notes.get(c);
@@ -1584,6 +1635,9 @@ public final class DocumentLayout {
         PageSpec ps = page.page;
         if (override == null && ps.pageColor >= 0) {
             all.add(LayoutItem.fill(0, 0, ps.width, ps.height, ps.pageColor));
+        }
+        if (override == null && doc.watermark.length() > 0) {
+            all.add(watermark(ps));
         }
         if (override == null && ps.borderWidth > 0) {
             // halfway into each margin, as Word measures a border from the page edge

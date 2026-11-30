@@ -176,6 +176,9 @@ public class LayoutPainter {
             case LayoutItem.TEXT:
                 paintText(g, it, x, top + Math.round(it.baseline * scale), scale, lastOnLine);
                 break;
+            case LayoutItem.WATERMARK:
+                paintWatermark(g, it, x, y, w, h, scale);
+                break;
             case LayoutItem.PICTURE:
                 paintPicture(g, it.picture, x, y, w, h);
                 break;
@@ -234,6 +237,27 @@ public class LayoutPainter {
         }
         if (st.strike || r != null && r.isDeletion()) {
             strike(g, st, x, baseline - px / 3, textW, thick);
+        }
+    }
+
+    private void paintWatermark(Graphics g, LayoutItem it, int x, int y, int w, int h,
+            float scale) {
+        int px = Math.max(1, (int) (PdfMeasurer.drawnSize(it.style) * scale + 0.001f));
+        Font f = font(it.style, px);
+        g.setFont(f);
+        g.setColor(it.color);
+        int cx = x + w / 2;
+        int cy = y + h / 2;
+        boolean turn = g.isAffineSupported();
+        if (turn) {
+            // the page's own diagonal: twice the box centre is the page size
+            float pw = it.x * 2 + it.width;
+            float ph = it.y * 2 + it.height;
+            g.rotateRadians((float) LayoutItem.watermarkAngle(pw, ph), cx, cy);
+        }
+        g.drawString(it.text, x, cy - f.getHeight() / 2);
+        if (turn) {
+            g.resetAffine();
         }
     }
 

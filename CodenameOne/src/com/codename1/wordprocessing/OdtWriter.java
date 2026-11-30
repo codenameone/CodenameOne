@@ -29,6 +29,7 @@ import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +90,9 @@ final class OdtWriter {
     /// The master page the next paragraph starts, or null.
     private String pendingMaster;
     private String headerXml = "";
+    /// The header and footer elements of each master page by name; ODF has no "same as
+    /// previous", so a linked section's master page repeats the set in force.
+    private final Map<String, String> masterHeaders = new HashMap<String, String>();
 
     private OdtWriter(Document doc) {
         this.doc = doc;
@@ -99,8 +103,10 @@ final class OdtWriter {
     }
 
     private void write(OutputStream out) throws IOException {
-        headerXml = furniture();
+        HeaderFooters current = doc.headerFooters();
+        headerXml = furniture(current);
         masters.put("Standard", doc.page);
+        masterHeaders.put("Standard", headerXml);
         StringBuilder body = new StringBuilder();
         // a section on a new page is a master page its first paragraph names; one that
         // continues on the page is a text:section with its own columns
@@ -118,9 +124,15 @@ final class OdtWriter {
                 inSection = false;
             }
             SectionBreak br = (SectionBreak) block;
+            // a continuous section cannot change the master page, so its own headers start
+            // with the next section that does
+            if (br.headers != null) {
+                current = br.headers;
+            }
             if (br.newPage) {
                 String name = "M" + (masters.size() + 1);
                 masters.put(name, br.page);
+                masterHeaders.put(name, furniture(current));
                 pendingMaster = name;
             } else {
                 String name = "Sect" + (sectionStyles.size() + 1);
@@ -258,29 +270,60 @@ final class OdtWriter {
 
     /// The header and footer elements every master page carries. They are written first, so
     /// the automatic styles they use are in the maps when styles.xml copies them.
-    private String furniture() {
+    private String furniture(HeaderFooters h) {
         StringBuilder b = new StringBuilder();
-        if (!doc.header.isEmpty()) {
+        boolean mark = doc.watermark.length() > 0;
+        if (!h.header.isEmpty() || mark) {
             b.append("<style:header>");
-            blocks(b, doc.header);
+            watermark(b);
+            blocks(b, h.header);
             b.append("</style:header>");
         }
-        if (doc.firstHeader != null) {
+        if (h.evenHeader != null) {
+            b.append("<style:header-left>");
+            watermark(b);
+            blocks(b, h.evenHeader);
+            b.append("</style:header-left>");
+        }
+        if (h.firstHeader != null) {
             b.append("<style:header-first>");
-            blocks(b, doc.firstHeader);
+            watermark(b);
+            blocks(b, h.firstHeader);
             b.append("</style:header-first>");
         }
-        if (!doc.footer.isEmpty()) {
+        if (!h.footer.isEmpty()) {
             b.append("<style:footer>");
-            blocks(b, doc.footer);
+            blocks(b, h.footer);
             b.append("</style:footer>");
         }
-        if (doc.firstFooter != null) {
+        if (h.evenFooter != null) {
+            b.append("<style:footer-left>");
+            blocks(b, h.evenFooter);
+            b.append("</style:footer-left>");
+        }
+        if (h.firstFooter != null) {
             b.append("<style:footer-first>");
-            blocks(b, doc.firstFooter);
+            blocks(b, h.firstFooter);
             b.append("</style:footer-first>");
         }
         return b.toString();
+    }
+
+    /// The watermark the way LibreOffice writes one: a fontwork shape in the header, turned
+    /// 45 degrees, run through the page behind the text.
+    private void watermark(StringBuilder b) {
+        if (doc.watermark.length() == 0) {
+            return;
+        }
+        b.append("<text:p><draw:custom-shape draw:name=\"PowerPlusWaterMarkObject1\" ")
+                .append("text:anchor-type=\"char\" draw:z-index=\"0\" style:wrap=\"run-through\" ")
+                .append("style:run-through=\"background\" svg:width=\"16cm\" svg:height=\"4cm\" ")
+                .append("draw:transform=\"rotate(0.785398163397448) translate(1.5cm 14cm)\">")
+                .append("<text:p>");
+        DocxWriter.esc(b, doc.watermark);
+        b.append("</text:p><draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" ")
+                .append("draw:text-path=\"true\" draw:text-path-mode=\"shape\" ")
+                .append("draw:type=\"fontwork-plain-text\"/></draw:custom-shape></text:p>");
     }
 
     private String styles() {
@@ -412,7 +455,8 @@ final class OdtWriter {
             n++;
             b.append("<style:master-page style:name=\"").append(name)
                     .append("\" style:page-layout-name=\"pm").append(n).append("\">")
-                    .append(headerXml).append("</style:master-page>");
+                    .append(masterHeaders.containsKey(name) ? masterHeaders.get(name) : headerXml)
+                    .append("</style:master-page>");
         }
         b.append("</office:master-styles>");
         return b.append("</office:document-styles>").toString();

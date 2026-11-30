@@ -41,7 +41,7 @@ public final class SectionBreak implements Block {
     /// the copy
     @Override
     public SectionBreak withId(String value) {
-        return new SectionBreak(value, page, newPage);
+        return new SectionBreak(value, page, newPage, headers);
     }
 
     /// The block id.
@@ -53,6 +53,10 @@ public final class SectionBreak implements Block {
     /// Whether the section starts on a new page; false continues on the current one.
     public final boolean newPage;
 
+    /// The headers and footers of the section that starts here, or null when it is linked to
+    /// the previous section and repeats its headers and footers.
+    public final HeaderFooters headers;
+
     /// Creates a break.
     ///
     /// #### Parameters
@@ -63,12 +67,41 @@ public final class SectionBreak implements Block {
     ///
     /// - `newPage`: whether the section starts on a new page
     public SectionBreak(String id, PageSpec page, boolean newPage) {
+        this(id, page, newPage, null);
+    }
+
+    /// Creates a break with its own headers and footers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the block id
+    ///
+    /// - `page`: the page of the section that starts here, or null for A4
+    ///
+    /// - `newPage`: whether the section starts on a new page
+    ///
+    /// - `headers`: the section's headers and footers, or null to link to the previous section
+    public SectionBreak(String id, PageSpec page, boolean newPage, HeaderFooters headers) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Section break id is required");
         }
         this.id = id;
         this.page = page == null ? PageSpec.A4 : page;
         this.newPage = newPage;
+        this.headers = headers;
+    }
+
+    /// A copy with different headers and footers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the section's own headers and footers, or null to link to the previous section
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SectionBreak withHeaders(HeaderFooters value) {
+        return new SectionBreak(id, page, newPage, value);
     }
 
     /// The block id.
@@ -96,7 +129,8 @@ public final class SectionBreak implements Block {
             return false;
         }
         SectionBreak b = (SectionBreak) o;
-        return id.equals(b.id) && page.equals(b.page) && newPage == b.newPage;
+        return id.equals(b.id) && page.equals(b.page) && newPage == b.newPage
+                && (headers == null ? b.headers == null : headers.equals(b.headers));
     }
 
     /// A hash consistent with `equals`.

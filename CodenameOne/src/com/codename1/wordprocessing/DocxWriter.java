@@ -62,7 +62,9 @@ final class DocxWriter {
     private List<String[]> rels = new ArrayList<String[]>();
     /// `{part name, root element, relationships}` of each header and footer written.
     private final List<Object[]> furniture = new ArrayList<Object[]>();
-    private String headerRefs = "";
+    private final List<String> sectionRefs = new ArrayList<String>();
+    private final List<HeaderFooters> sectionOwn = new ArrayList<HeaderFooters>();
+    private boolean evenAndOdd;
     private final StringBuilder footnotes = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output
     private final StringBuilder endnotes = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output
     private final Set<String> styleNames = new LinkedHashSet<String>();
@@ -94,7 +96,7 @@ final class DocxWriter {
                 commentIds.put(c.id, Integer.valueOf(n++));
             }
         }
-        headerRefs = headerParts();
+        headerParts();
         StringBuilder body = new StringBuilder();
         body.append(XML).append("<w:document").append(NS).append('>');
         if (doc.page.pageColor >= 0) {
@@ -105,13 +107,14 @@ final class DocxWriter {
         // but the final one, whose properties close the body
         PageSpec page = doc.page;
         boolean continuous = false;
+        int sectionIndex = 0;
         List<Block> section = new ArrayList<Block>();
         for (Block block : doc.blocks) {
             if (block instanceof SectionBreak) {
                 blocks(body, section);
                 section.clear();
                 body.append("<w:p><w:pPr>");
-                sectPr(body, page, continuous);
+                sectPr(body, page, continuous, sectionIndex++);
                 body.append("</w:pPr></w:p>");
                 SectionBreak br = (SectionBreak) block;
                 page = br.page;
@@ -121,7 +124,7 @@ final class DocxWriter {
             }
         }
         blocks(body, section);
-        sectPr(body, page, continuous);
+        sectPr(body, page, continuous, sectionIndex);
         body.append("</w:body></w:document>");
 
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
@@ -137,6 +140,7 @@ final class DocxWriter {
         entry(zip, "word/numbering.xml", numbering());
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
+                + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
                 + "<w:defaultTabStop w:val=\"720\"/><w:compat><w:compatSetting w:name="
                 + "\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" "
                 + "w:val=\"15\"/></w:compat></w:settings>");
@@ -188,8 +192,8 @@ final class DocxWriter {
         zip.closeEntry();
     }
 
-    private void sectPr(StringBuilder b, PageSpec p, boolean continuous) {
-        b.append("<w:sectPr>").append(headerRefs);
+    private void sectPr(StringBuilder b, PageSpec p, boolean continuous, int index) {
+        b.append("<w:sectPr>").append(sectionRefs.get(index));
         if (continuous) {
             b.append("<w:type w:val=\"continuous\"/>");
         }
@@ -228,20 +232,68 @@ final class DocxWriter {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
                     .append(tw(p.columnGap)).append("\"/>");
         }
-        if (doc.firstHeader != null || doc.firstFooter != null) {
+        HeaderFooters own = sectionOwn.get(index);
+        if (own != null && own.hasFirst()) {
             b.append("<w:titlePg/>");
         }
         b.append("</w:sectPr>");
     }
 
-    /// Writes the header and footer parts and answers the references every section carries.
-    private String headerParts() {
-        StringBuilder refs = new StringBuilder();
-        furniturePart(refs, "header", "hdr", "default", doc.header, !doc.header.isEmpty());
-        furniturePart(refs, "header", "hdr", "first", doc.firstHeader, doc.firstHeader != null);
-        furniturePart(refs, "footer", "ftr", "default", doc.footer, !doc.footer.isEmpty());
-        furniturePart(refs, "footer", "ftr", "first", doc.firstFooter, doc.firstFooter != null);
-        return refs.toString();
+    /// Writes the header and footer parts of every section and records the references each
+    /// section's properties carry. A linked section carries none, which Word reads as "same as
+    /// previous".
+    private void headerParts() {
+        List<HeaderFooters> own = new ArrayList<HeaderFooters>();
+        own.add(doc.headerFooters());
+        for (Block b : doc.blocks) {
+            if (b instanceof SectionBreak) {
+                own.add(((SectionBreak) b).headers);
+            }
+        }
+        for (HeaderFooters h : own) {
+            if (h != null && h.hasEven()) {
+                evenAndOdd = true;
+            }
+        }
+        boolean mark = doc.watermark.length() > 0;
+        for (HeaderFooters h : own) {
+            sectionOwn.add(h);
+            if (h == null) {
+                sectionRefs.add("");
+                continue;
+            }
+            StringBuilder refs = new StringBuilder();
+            furniturePart(refs, "header", "hdr", "default", h.header,
+                    !h.header.isEmpty() || mark);
+            furniturePart(refs, "header", "hdr", "first", h.firstHeader, h.firstHeader != null);
+            // with odd and even pages on, a section without its own even header would print
+            // even pages bare: it gets its default one again
+            furniturePart(refs, "header", "hdr", "even", h.evenHeader != null ? h.evenHeader
+                    : h.header, evenAndOdd && (h.evenHeader != null || !h.header.isEmpty() || mark));
+            furniturePart(refs, "footer", "ftr", "default", h.footer, !h.footer.isEmpty());
+            furniturePart(refs, "footer", "ftr", "first", h.firstFooter, h.firstFooter != null);
+            furniturePart(refs, "footer", "ftr", "even", h.evenFooter != null ? h.evenFooter
+                    : h.footer, evenAndOdd && (h.evenFooter != null || !h.footer.isEmpty()));
+            sectionRefs.add(refs.toString());
+        }
+    }
+
+    /// The watermark paragraph Word itself writes into a header: a VML text path turned 315
+    /// degrees, behind the text, centred on the margins.
+    private void watermark(StringBuilder b) {
+        b.append("<w:p><w:r><w:pict><v:shapetype id=\"_x0000_t136\" coordsize=\"21600,21600\" ")
+                .append("o:spt=\"136\" adj=\"10800\" path=\"m@7,l@8,m@5,21600l@6,21600e\">")
+                .append("<v:path textpathok=\"t\" o:connecttype=\"custom\"/>")
+                .append("<v:textpath on=\"t\" fitshape=\"t\"/></v:shapetype>")
+                .append("<v:shape id=\"PowerPlusWaterMarkObject1\" type=\"#_x0000_t136\" ")
+                .append("style=\"position:absolute;margin-left:0;margin-top:0;width:468pt;")
+                .append("height:117pt;rotation:315;z-index:-251657216;")
+                .append("mso-position-horizontal:center;mso-position-horizontal-relative:margin;")
+                .append("mso-position-vertical:center;mso-position-vertical-relative:margin\" ")
+                .append("fillcolor=\"silver\" stroked=\"f\"><v:fill opacity=\".5\"/>")
+                .append("<v:textpath style=\"font-family:&quot;Calibri&quot;;font-size:1pt\" string=\"");
+        esc(b, doc.watermark);
+        b.append("\"/></v:shape></w:pict></w:r></w:p>");
     }
 
     private void furniturePart(StringBuilder refs, String kind, String root, String type,
@@ -254,9 +306,15 @@ final class DocxWriter {
         List<String[]> saved = rels;
         rels = new ArrayList<String[]>();
         StringBuilder b = new StringBuilder(XML);
-        b.append("<w:").append(root).append(NS).append('>');
+        b.append("<w:").append(root).append(NS)
+                .append(" xmlns:v=\"urn:schemas-microsoft-com:vml\"")
+                .append(" xmlns:o=\"urn:schemas-microsoft-com:office:office\">");
+        boolean mark = "header".equals(kind) && doc.watermark.length() > 0;
+        if (mark) {
+            watermark(b);
+        }
         blocks(b, blocks);
-        if (blocks.isEmpty()) {
+        if (blocks.isEmpty() && !mark) {
             // an empty first-page header still needs a paragraph
             b.append("<w:p/>");
         }

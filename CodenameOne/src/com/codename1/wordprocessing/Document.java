@@ -195,6 +195,15 @@ public final class Document {
     /// The footer of the first page, or null when the first page uses `footer`.
     public final List<Block> firstFooter;
 
+    /// The header of even pages, or null when odd and even pages share `header`.
+    public final List<Block> evenHeader;
+
+    /// The footer of even pages, or null when odd and even pages share `footer`.
+    public final List<Block> evenFooter;
+
+    /// The text drawn large, light and diagonal behind the body of every page; empty for none.
+    public final String watermark;
+
     /// No editing restriction.
     public static final String NO_PROTECTION = "none";
 
@@ -256,13 +265,13 @@ public final class Document {
     /// - `trackChanges`: whether edits are recorded as revisions
     public Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges) {
-        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null);
+        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null, null, null, null);
     }
 
     private Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges, List<Block> header, List<Block> footer,
             List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection,
-            List<StyleDef> styles) {
+            List<StyleDef> styles, List<Block> evenHeader, List<Block> evenFooter, String watermark) {
         List<Block> b = new ArrayList<Block>(blocks == null ? Collections.<Block>emptyList()
                 : blocks);
         long next = Math.max(1, nextId);
@@ -294,6 +303,9 @@ public final class Document {
         this.footer = furniture(footer, false);
         this.firstHeader = furniture(firstHeader, true);
         this.firstFooter = furniture(firstFooter, true);
+        this.evenHeader = furniture(evenHeader, true);
+        this.evenFooter = furniture(evenFooter, true);
+        this.watermark = watermark == null ? "" : watermark;
         this.nextId = next;
         List<Source> src = new ArrayList<Source>();
         if (sources != null) {
@@ -329,6 +341,88 @@ public final class Document {
         return Collections.unmodifiableList(out);
     }
 
+    /// A copy whose even pages have their own header and footer.
+    ///
+    /// #### Parameters
+    ///
+    /// - `evenPageHeader`: the even pages' header, or null for the same as odd pages
+    ///
+    /// - `evenPageFooter`: the even pages' footer, or null for the same as odd pages
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withEvenHeaders(List<Block> evenPageHeader, List<Block> evenPageFooter) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, styles, evenPageHeader,
+                evenPageFooter, watermark);
+    }
+
+    /// A copy with a different watermark.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the watermark text, or null or empty for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withWatermark(String value) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter,
+                value);
+    }
+
+    /// The document's own headers and footers: those of every section up to the first break
+    /// that carries its own.
+    ///
+    /// #### Returns
+    ///
+    /// the set
+    public HeaderFooters headerFooters() {
+        return new HeaderFooters(header, footer, firstHeader, firstFooter, evenHeader, evenFooter);
+    }
+
+    /// A copy with different document headers and footers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the set, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withHeaderFooters(HeaderFooters value) {
+        HeaderFooters v = value == null ? new HeaderFooters(null, null, null, null, null, null)
+                : value;
+        return new Document(blocks, page, title, nextId, comments, trackChanges, v.header,
+                v.footer, v.firstHeader, v.firstFooter, sources, protection, styles,
+                v.evenHeader, v.evenFooter, watermark);
+    }
+
+    /// The headers and footers in force for each section: element 0 for the blocks before the
+    /// first break, element k for those after the k-th break. A linked section repeats the
+    /// set before it.
+    ///
+    /// #### Returns
+    ///
+    /// one set per section
+    public List<HeaderFooters> sectionHeaderFooters() {
+        List<HeaderFooters> out = new ArrayList<HeaderFooters>();
+        HeaderFooters cur = headerFooters();
+        out.add(cur);
+        for (Block b : blocks) {
+            if (b instanceof SectionBreak) {
+                SectionBreak br = (SectionBreak) b;
+                if (br.headers != null) {
+                    cur = br.headers;
+                }
+                out.add(cur);
+            }
+        }
+        return out;
+    }
+
     /// A copy with different page headers and footers. Their paragraphs may hold `PAGE` and
     /// `NUMPAGES` fields, which show the number of the page they are drawn on.
     ///
@@ -349,7 +443,8 @@ public final class Document {
     public Document withHeaders(List<Block> pageHeader, List<Block> pageFooter,
             List<Block> firstPageHeader, List<Block> firstPageFooter) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
-                pageFooter, firstPageHeader, firstPageFooter, sources, protection, styles);
+                pageFooter, firstPageHeader, firstPageFooter, sources, protection, styles, evenHeader,
+                evenFooter, watermark);
     }
 
     private static List<Block> single(Block b) {
@@ -442,7 +537,7 @@ public final class Document {
     ///
     /// the copy
     public Document withBlocks(List<Block> value) {
-        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with one block replaced.
@@ -504,7 +599,7 @@ public final class Document {
     ///
     /// the copy
     public Document withPage(PageSpec value) {
-        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with a different title.
@@ -517,7 +612,7 @@ public final class Document {
     ///
     /// the copy
     public Document withTitle(String value) {
-        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with a different next id.
@@ -530,7 +625,7 @@ public final class Document {
     ///
     /// the copy
     public Document withNextId(long value) {
-        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with different review comments.
@@ -543,7 +638,7 @@ public final class Document {
     ///
     /// the new document
     public Document withComments(List<Comment> value) {
-        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with change tracking turned on or off.
@@ -556,7 +651,7 @@ public final class Document {
     ///
     /// the new document
     public Document withTrackChanges(boolean value) {
-        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles);
+        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with different bibliography sources.
@@ -570,7 +665,7 @@ public final class Document {
     /// the new document
     public Document withSources(List<Source> value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, value, protection, styles);
+                firstHeader, firstFooter, value, protection, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with a different editing restriction.
@@ -584,7 +679,7 @@ public final class Document {
     /// the new document
     public Document withProtection(String value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, value, styles);
+                firstHeader, firstFooter, sources, value, styles, evenHeader, evenFooter, watermark);
     }
 
     /// A copy with different named style definitions.
@@ -598,7 +693,7 @@ public final class Document {
     /// the new document
     public Document withStyles(List<StyleDef> value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, protection, value);
+                firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark);
     }
 
     /// The style definition with a name.
@@ -895,6 +990,8 @@ public final class Document {
                 && comments.equals(d.comments) && trackChanges == d.trackChanges
                 && header.equals(d.header) && footer.equals(d.footer)
                 && same(firstHeader, d.firstHeader) && same(firstFooter, d.firstFooter)
+                && same(evenHeader, d.evenHeader) && same(evenFooter, d.evenFooter)
+                && watermark.equals(d.watermark)
                 && sources.equals(d.sources) && protection.equals(d.protection)
                 && styles.equals(d.styles);
     }

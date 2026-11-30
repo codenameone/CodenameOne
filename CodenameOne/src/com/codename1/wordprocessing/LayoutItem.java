@@ -41,7 +41,28 @@ public final class LayoutItem {
     /// The box an embedded component occupies.
     public static final int COMPONENT = 4;
 
-    /// What this item is: `TEXT`, `FILL`, `LINE`, `PICTURE` or `COMPONENT`.
+    /// A watermark: `text` in `style`, drawn behind everything else on the page, turned about
+    /// the centre of its box so it climbs from the lower left to the upper right.
+    public static final int WATERMARK = 5;
+
+    /// The angle a watermark is turned by, in radians: counter clockwise, along the diagonal
+    /// of the page whose size is given.
+    ///
+    /// #### Parameters
+    ///
+    /// - `width`: the page width
+    ///
+    /// - `height`: the page height
+    ///
+    /// #### Returns
+    ///
+    /// the angle, negative for counter clockwise in a y-down space
+    public static double watermarkAngle(float width, float height) {
+        return -Math.atan2(height, width);
+    }
+
+    /// What this item is: `TEXT`, `FILL`, `LINE`, `PICTURE`, `COMPONENT` or
+    /// `WATERMARK`.
     public final int kind;
 
     /// The left edge.

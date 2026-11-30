@@ -58,12 +58,12 @@ final class NativeFormat {
         if (!Document.NO_PROTECTION.equals(d.protection)) {
             x.attr("protection", d.protection);
         }
+        if (d.watermark.length() > 0) {
+            x.attr("watermark", d.watermark);
+        }
         x.raw(">");
         page(x, d.page);
-        furniture(x, "header", "default", d.header);
-        furniture(x, "header", "first", d.firstHeader);
-        furniture(x, "footer", "default", d.footer);
-        furniture(x, "footer", "first", d.firstFooter);
+        headerSet(x, d.headerFooters());
         blocks(x, d.blocks);
         comments(x, d.comments);
         for (Source src : d.sources) {
@@ -113,6 +113,38 @@ final class NativeFormat {
         x.raw("/>");
     }
 
+    private static void headerSet(XmlOut x, HeaderFooters h) throws IOException {
+        furniture(x, "header", "default", h.header);
+        furniture(x, "header", "first", h.firstHeader);
+        furniture(x, "header", "even", h.evenHeader);
+        furniture(x, "footer", "default", h.footer);
+        furniture(x, "footer", "first", h.firstFooter);
+        furniture(x, "footer", "even", h.evenFooter);
+    }
+
+    /// Reads one header or footer element into its slot: header default, first, even, then
+    /// footer default, first, even.
+    private static void readFurniture(XmlScanner x, List<Block>[] slots, Set<String> ids)
+            throws IOException {
+        boolean head = "header".equals(x.name);
+        String kind = x.attr("kind");
+        int k = "first".equals(kind) ? 1 : "even".equals(kind) ? 2 : 0;
+        List<Block> b = new ArrayList<Block>();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("Truncated .cn1doc document");
+            }
+            if (e == XmlScanner.START && !block(x, b, ids)) {
+                x.skipElement();
+            }
+        }
+        slots[(head ? 0 : 3) + k] = b;
+    }
+
+    private static HeaderFooters slotsToSet(List<Block>[] f) {
+        return new HeaderFooters(f[0], f[3], f[1], f[4], f[2], f[5]);
+    }
+
     private static void furniture(XmlOut x, String element, String kind, List<Block> blocks)
             throws IOException {
         if (blocks == null || blocks.isEmpty() && "default".equals(kind)) {
@@ -134,8 +166,15 @@ final class NativeFormat {
             } else if (b instanceof SectionBreak) {
                 SectionBreak br = (SectionBreak) b;
                 x.raw("<section").attr("id", br.id)
-                        .attr("newPage", String.valueOf(br.newPage)).raw(">");
+                        .attr("newPage", String.valueOf(br.newPage));
+                if (br.headers != null) {
+                    x.attr("ownHeaders", "true");
+                }
+                x.raw(">");
                 page(x, br.page);
+                if (br.headers != null) {
+                    headerSet(x, br.headers);
+                }
                 x.raw("</section>");
             }
         }
@@ -378,7 +417,8 @@ final class NativeFormat {
         long next = (long) x.doubleAttr("next", 1);
         PageSpec page = null;
         @SuppressWarnings("unchecked")
-        List<Block>[] furniture = new List[4];
+        List<Block>[] furniture = new List[6];
+        String watermark = x.attr("watermark");
         Set<String> ids = new HashSet<String>();
         List<Block> blocks = new ArrayList<Block>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
@@ -391,18 +431,7 @@ final class NativeFormat {
             if ("page".equals(x.name)) {
                 page = readPage(x);
             } else if ("header".equals(x.name) || "footer".equals(x.name)) {
-                boolean head = "header".equals(x.name);
-                boolean first = "first".equals(x.attr("kind"));
-                List<Block> b = new ArrayList<Block>();
-                for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
-                    if (e == XmlScanner.EOF) {
-                        throw new IOException("Truncated .cn1doc document");
-                    }
-                    if (e == XmlScanner.START && !block(x, b, ids)) {
-                        x.skipElement();
-                    }
-                }
-                furniture[(head ? 0 : 2) + (first ? 1 : 0)] = b;
+                readFurniture(x, furniture, ids);
             } else if ("source".equals(x.name)) {
                 String tag = x.attr("tag");
                 if (tag != null && tag.length() > 0) {
@@ -437,9 +466,9 @@ final class NativeFormat {
         if (protection != null && protection.length() > 0) {
             d = d.withProtection(protection);
         }
-        if (furniture[0] != null || furniture[1] != null || furniture[2] != null
-                || furniture[3] != null) {
-            d = d.withHeaders(furniture[0], furniture[2], furniture[1], furniture[3]);
+        d = d.withHeaderFooters(slotsToSet(furniture));
+        if (watermark != null && watermark.length() > 0) {
+            d = d.withWatermark(watermark);
         }
         return d;
     }
@@ -487,6 +516,9 @@ final class NativeFormat {
         if ("section".equals(x.name)) {
             String id = id(x, ids);
             boolean newPage = !"false".equals(x.attr("newPage"));
+            boolean own = "true".equals(x.attr("ownHeaders"));
+            @SuppressWarnings("unchecked")
+            List<Block>[] slots = new List[6];
             PageSpec page = null;
             for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
                 if (e == XmlScanner.EOF) {
@@ -495,12 +527,14 @@ final class NativeFormat {
                 if (e == XmlScanner.START) {
                     if ("page".equals(x.name)) {
                         page = readPage(x);
+                    } else if ("header".equals(x.name) || "footer".equals(x.name)) {
+                        readFurniture(x, slots, ids);
                     } else {
                         x.skipElement();
                     }
                 }
             }
-            out.add(new SectionBreak(id, page, newPage));
+            out.add(new SectionBreak(id, page, newPage, own ? slotsToSet(slots) : null));
             return true;
         }
         return false;

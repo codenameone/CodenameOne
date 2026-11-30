@@ -166,6 +166,15 @@ public final class PdfExport {
             case LayoutItem.TEXT:
                 text(page, c, it, fonts);
                 break;
+            case LayoutItem.WATERMARK:
+                float cx = it.x + it.width / 2;
+                float cy = it.y + it.height / 2;
+                c.save().translate(cx, cy)
+                        .rotate(LayoutItem.watermarkAngle(page.getWidth(), page.getHeight()))
+                        .setFillColor(it.color).setFont(fonts.font(it.style),
+                                PdfMeasurer.drawnSize(it.style))
+                        .drawText(it.text, -it.width / 2, it.baseline - cy).restore();
+                break;
             case LayoutItem.PICTURE:
                 if (it.picture.shape != null) {
                     shape(c, it, it.picture.shape, fonts);
