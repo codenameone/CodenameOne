@@ -25,13 +25,17 @@ package com.codenameone.office.edit;
 import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.HeaderFooters;
+import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.SectionBreak;
 import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /// Section headers and footers: different odd and even pages, linking the caret's section to
@@ -60,6 +64,139 @@ final class DocSections {
                         watermark(v);
                     }
                 }).arg(WATERMARK_HINT, this::watermark));
+        set.add(new OfficeCommand("hf.previous", "Insert", HF, "Previous section's header", (char) 0,
+                a -> step(false)).enabledWhen(() -> sectionStart(false) != null, "This is the first section")
+                .hide());
+        set.add(new OfficeCommand("hf.next", "Insert", HF, "Next section's header", (char) 0,
+                a -> step(true)).enabledWhen(() -> sectionStart(true) != null, "This is the last section")
+                .hide());
+    }
+
+    /// The page index the caret is on, 0 when it is not laid out.
+    int caretPage() {
+        DocumentLayout l = view.getLayout();
+        TextPosition c = view.getCaret();
+        float[] r = l == null || c == null ? null : l.caretRect(c);
+        return r == null ? 0 : (int) r[0];
+    }
+
+    /// The index of the section break whose own set the caret's section shows, or -1 for the
+    /// document's set: a linked section shows the nearest earlier set.
+    int ownerBreak() {
+        List<Block> blocks = doc().blocks;
+        for (int i = sectionBreak(); i >= 0; i--) {
+            Block b = blocks.get(i);
+            if (b instanceof SectionBreak && ((SectionBreak) b).headers != null) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private HeaderFooters setAt(int br) {
+        if (br >= 0) {
+            Block b = doc().blocks.get(br);
+            if (b instanceof SectionBreak && ((SectionBreak) b).headers != null) {
+                return ((SectionBreak) b).headers;
+            }
+        }
+        return doc().headerFooters();
+    }
+
+    /// Whether editing goes to the even pages' blocks: the set has them and the caret is on an
+    /// even page (page index 1 is page 2).
+    private boolean even(HeaderFooters s) {
+        return s.hasEven() && (caretPage() & 1) == 1;
+    }
+
+    /// The header (or footer) of the page and section the caret is on.
+    List<Block> current(boolean top) {
+        HeaderFooters s = setAt(ownerBreak());
+        boolean e = even(s);
+        List<Block> v = top ? (e ? s.evenHeader : s.header) : (e ? s.evenFooter : s.footer);
+        return v == null ? Collections.<Block>emptyList() : v;
+    }
+
+    /// Replaces the header (or footer) of the page and section the caret is on, leaving every
+    /// other set alone.
+    void write(boolean top, List<Block> blocks) {
+        int br = ownerBreak();
+        HeaderFooters s = setAt(br);
+        boolean e = even(s);
+        List<Block> v = blocks == null ? new ArrayList<Block>() : blocks;
+        HeaderFooters n = new HeaderFooters(top && !e ? v : s.header, !top && !e ? v : s.footer,
+                s.firstHeader, s.firstFooter, top && e ? v : s.evenHeader, !top && e ? v : s.evenFooter);
+        Block b = br < 0 ? null : doc().blocks.get(br);
+        if (b instanceof SectionBreak) {
+            view.getModel().setBlock(br, ((SectionBreak) b).withHeaders(n));
+        } else {
+            view.getModel().setDocument(doc().withHeaderFooters(n));
+        }
+    }
+
+    /// Runs an interactive header edit; in a section linked to the previous one it first offers
+    /// to unlink, as Word does, or to edit the shared set.
+    void edit(boolean top, Runnable then) {
+        if (!linked()) {
+            then.run();
+            return;
+        }
+        String what = top ? "header" : "footer";
+        Runnable unlink = () -> {
+            toggleLink();
+            then.run();
+        };
+        String[] labels = {"Edit the shared " + what, "Unlink this section, then edit its " + what};
+        Ask.choose(view, "Linked to previous", labels, -1, new Runnable[] {then, unlink});
+    }
+
+    /// The first position of the next (or previous) section, or null when there is none.
+    TextPosition sectionStart(boolean forward) {
+        List<Block> blocks = doc().blocks;
+        int at = sectionBreak();
+        int from;
+        if (forward) {
+            from = -1;
+            for (int i = at + 1; i < blocks.size(); i++) {
+                if (blocks.get(i) instanceof SectionBreak) {
+                    from = i;
+                    break;
+                }
+            }
+            if (from < 0) {
+                return null;
+            }
+        } else {
+            if (at < 0) {
+                return null;
+            }
+            from = -1;
+            for (int i = at - 1; i >= 0; i--) {
+                if (blocks.get(i) instanceof SectionBreak) {
+                    from = i;
+                    break;
+                }
+            }
+        }
+        for (int i = from + 1; i < blocks.size(); i++) {
+            Block b = blocks.get(i);
+            if (b instanceof SectionBreak) {
+                return null;
+            }
+            if (b instanceof Paragraph) {
+                return new TextPosition(b.id(), 0);
+            }
+        }
+        return null;
+    }
+
+    /// Moves to the next (or previous) section, so the header commands then edit its set.
+    void step(boolean forward) {
+        TextPosition p = sectionStart(forward);
+        if (p != null) {
+            view.setCaret(p);
+            view.revealCaret();
+        }
     }
 
     private Document doc() {

@@ -176,6 +176,8 @@ final class DocMailings {
     private void fields(CommandSet set) {
         set.add(new OfficeCommand("fields.toggleCode", FIELDS, "Fields", "Toggle field codes", (char) 0,
                 a -> toggleCode()).hide().keywords("shift f9"));
+        set.add(new OfficeCommand("view.fieldCodes", "View", "Show", "Field codes", (char) 0,
+                a -> toggleCode()).hide().keywords("shift f9 show codes"));
         set.add(new OfficeCommand("fields.setCode", FIELDS, "Fields", "Edit field", (char) 0, a -> {
             Field f = fieldAtCaret();
             if (f == null) {

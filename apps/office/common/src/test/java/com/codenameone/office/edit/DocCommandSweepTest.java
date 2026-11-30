@@ -75,6 +75,18 @@ public class DocCommandSweepTest {
             m.insertBlock(0, new com.codename1.wordprocessing.SectionBreak(m.newId('s'),
                     com.codename1.wordprocessing.PageSpec.A4, true));
         }
+        if ("hf.previous".equals(id) || "hf.next".equals(id)) {
+            // stepping between sections needs a second one with a paragraph on each side
+            DocumentModel m = d.view.getModel();
+            int at = "hf.next".equals(id) ? m.getDocument().blocks.size() : 0;
+            m.insertBlock(at, new com.codename1.wordprocessing.SectionBreak(m.newId('s'),
+                    com.codename1.wordprocessing.PageSpec.A4, true));
+            m.insertBlock(at + ("hf.next".equals(id) ? 1 : 0), new Paragraph(m.newId('p'),
+                    com.codename1.wordprocessing.RichText.of("Other section")));
+        }
+        if ("view.printLayout".equals(id)) {
+            d.set.run("view.webLayout", null);
+        }
         if ("edit.repeat".equals(id)) {
             d.set.run("format.bold", null);
         }

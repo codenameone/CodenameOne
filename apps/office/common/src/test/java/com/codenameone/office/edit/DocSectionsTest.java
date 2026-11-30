@@ -29,11 +29,14 @@ import com.codename1.wordprocessing.PageSpec;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.SectionBreak;
+import com.codename1.wordprocessing.TextPosition;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -69,5 +72,68 @@ public class DocSectionsTest {
             assertNull(d.set.run("design.watermark", "none"));
             assertEquals("", m.getDocument().watermark);
         });
+    }
+
+    @Test
+    public void headerEditingFollowsTheCaretsSectionAndPage() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            DocumentModel m = d.view.getModel();
+            List<Block> blocks = new ArrayList<Block>();
+            blocks.add(new Paragraph("p0", RichText.of("First")));
+            blocks.add(new SectionBreak("s1", PageSpec.A4, true));
+            blocks.add(new Paragraph("p1", RichText.of("Second")));
+            List<Block> head = new ArrayList<Block>();
+            head.add(new Paragraph("h1", RichText.of("Head")));
+            m.setDocument(new Document(blocks, PageSpec.A4, null, 10).withHeaders(head, null, null, null));
+            d.view.setCaret(new TextPosition("p0", 0));
+
+            // odd/even on: page 2 edits the even header, page 1 still the odd one
+            assertNull(d.set.run("layout.differentOddEven", null));
+            assertNull(d.set.run("hf.next", null));
+            assertEquals("p1", d.view.getCaret().paragraphId);
+            assertNull(d.set.run("insert.header", "Even"));
+            assertEquals("Even", text(m.getDocument().evenHeader));
+            assertEquals("Head", text(m.getDocument().header));
+            assertNull(d.set.run("hf.previous", null));
+            assertEquals("p0", d.view.getCaret().paragraphId);
+            assertNull(d.set.run("insert.header", "Odd"));
+            assertEquals("Odd", text(m.getDocument().header));
+            assertEquals("Even", text(m.getDocument().evenHeader));
+
+            // an unlinked section edits its own set and leaves the document's alone
+            assertNull(d.set.run("hf.next", null));
+            assertNull(d.set.run("layout.linkToPrevious", null));
+            assertNull(d.set.run("insert.footer", "Own"));
+            SectionBreak br = (SectionBreak) m.getDocument().blocks.get(1);
+            assertEquals("Own", text(br.headers.evenFooter));
+            assertTrue(m.getDocument().footer.isEmpty());
+            assertNull(d.set.run("insert.removeFooter", null));
+            assertTrue(((SectionBreak) m.getDocument().blocks.get(1)).headers.evenFooter.isEmpty());
+        });
+    }
+
+    @Test
+    public void viewModes() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            assertNull(d.set.run("view.webLayout", null));
+            assertTrue(d.view.isReflow());
+            assertNull(d.set.run("view.printLayout", null));
+            assertFalse(d.view.isReflow());
+            assertNull(d.set.run("view.onePage", null));
+            assertFalse(d.view.isFitWidth());
+            assertNull(d.set.run("view.fieldCodes", null));
+        });
+    }
+
+    private static String text(List<Block> blocks) {
+        StringBuilder sb = new StringBuilder();
+        for (Block b : blocks) {
+            if (b instanceof Paragraph) {
+                sb.append(((Paragraph) b).text.plainText());
+            }
+        }
+        return sb.toString();
     }
 }

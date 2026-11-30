@@ -66,12 +66,14 @@ final class DocTabs {
     private final MarkupProfile profile;
     private final ToolStrips.InsertHandler insert;
     private final DocTables tables;
+    private final DocSections sections;
 
     DocTabs(DocumentView view, MarkupProfile profile, ToolStrips.InsertHandler insert) {
         this.view = view;
         this.profile = profile;
         this.insert = insert;
         this.tables = new DocTables(view);
+        this.sections = new DocSections(view);
     }
 
     private boolean allows(MarkupProfile.Feature f) {
@@ -105,7 +107,7 @@ final class DocTabs {
         new DocReview(view).register(set);
         new DocExtras(view).register(set);
         new DocDesign(view).register(set);
-        new DocSections(view).register(set);
+        sections.register(set);
         new DocStyleDefs(view).register(set);
         viewTab(set);
         tableTab(set);
@@ -344,9 +346,11 @@ final class DocTabs {
         set.add(new OfficeCommand("insert.editFooter", INSERT, "Header and footer", "Edit footer", (char) 0,
                 a -> editHeader(false))).hide();
         set.add(new OfficeCommand("insert.removeHeader", INSERT, "Header and footer", "Remove header", (char) 0,
-                a -> setHeader(true, null)).hide().enabledWhen(() -> !doc().header.isEmpty(), "There is no header"));
+                a -> setHeader(true, null)).hide()
+                .enabledWhen(() -> !sections.current(true).isEmpty(), "There is no header"));
         set.add(new OfficeCommand("insert.removeFooter", INSERT, "Header and footer", "Remove footer", (char) 0,
-                a -> setHeader(false, null)).hide().enabledWhen(() -> !doc().footer.isEmpty(), "There is no footer"));
+                a -> setHeader(false, null)).hide()
+                .enabledWhen(() -> !sections.current(false).isEmpty(), "There is no footer"));
         gate(set.add(new OfficeCommand("insert.pageNumber", INSERT, "Header and footer", "Page number",
                 FontImage.MATERIAL_TAG, a -> {
                     String[] labels = {"Bottom of page, centered", "Bottom of page, right", "Top of page, right",
@@ -372,8 +376,11 @@ final class DocTabs {
     }
 
     private void editHeader(boolean top) {
-        Document d = doc();
-        List<Block> cur = top ? d.header : d.footer;
+        sections.edit(top, () -> askHeader(top));
+    }
+
+    private void askHeader(boolean top) {
+        List<Block> cur = sections.current(top);
         StringBuilder sb = new StringBuilder();
         for (Block b : cur) {
             if (b instanceof Paragraph) {
@@ -390,18 +397,15 @@ final class DocTabs {
     }
 
     void setHeader(boolean top, String text) {
-        Document d = doc();
         List<Block> blocks = new ArrayList<Block>();
         if (text != null) {
             blocks.add(new Paragraph(model().newId('p'), RichText.of(text, TextStyle.DEFAULT.withSize(10)))
                     .withAlign(Paragraph.CENTER));
         }
-        model().setDocument(top ? d.withHeaders(blocks, d.footer, d.firstHeader, d.firstFooter)
-                : d.withHeaders(d.header, blocks, d.firstHeader, d.firstFooter));
+        sections.write(top, blocks);
     }
 
     void pageNumber(boolean top, String align, boolean ofTotal) {
-        Document d = doc();
         TextStyle st = TextStyle.DEFAULT.withSize(10);
         RichText.Builder b = new RichText.Builder();
         if (ofTotal) {
@@ -412,8 +416,7 @@ final class DocTabs {
         }
         List<Block> blocks = new ArrayList<Block>();
         blocks.add(new Paragraph(model().newId('p'), b.build()).withAlign(align));
-        model().setDocument(top ? d.withHeaders(blocks, d.footer, d.firstHeader, d.firstFooter)
-                : d.withHeaders(d.header, blocks, d.firstHeader, d.firstFooter));
+        sections.write(top, blocks);
     }
 
     // ---- Layout ----
@@ -1020,6 +1023,35 @@ final class DocTabs {
         }).hide().arg("a page number", this::gotoArg));
         set.add(new OfficeCommand("view.readMode", VIEW, "Views", "Read mode", FontImage.MATERIAL_CHROME_READER_MODE,
                 a -> view.setEditable(!view.isEditable())).on(() -> !view.isEditable()));
+        set.add(new OfficeCommand("view.printLayout", VIEW, "Views", "Print layout", FontImage.MATERIAL_DESCRIPTION,
+                a -> {
+                    view.setReflow(false);
+                    view.setEditable(true);
+                }).on(() -> !view.isReflow() && view.isEditable()));
+        set.add(new OfficeCommand("view.webLayout", VIEW, "Views", "Web layout", FontImage.MATERIAL_WEB,
+                a -> {
+                    view.setReflow(true);
+                    view.setEditable(true);
+                }).on(view::isReflow));
+        set.add(new OfficeCommand("view.onePage", VIEW, "Zoom", "One page", FontImage.MATERIAL_CROP_PORTRAIT,
+                a -> onePage()).keywords("whole page fit"));
+    }
+
+    /// Zooms so one whole page fits the view's height (and its width).
+    private void onePage() {
+        view.setReflow(false);
+        PageSpec p = doc().page;
+        float natural = com.codename1.ui.Display.getInstance().convertToPixels(254f) / 720f;
+        int h = view.getHeight();
+        int w = view.getWidth();
+        if (h <= 0 || w <= 0 || p.height <= 0 || p.width <= 0) {
+            zoom(1);
+            return;
+        }
+        // the margin leaves the desk's gap visible around the page
+        float margin = com.codename1.ui.Display.getInstance().convertToPixels(4);
+        float z = Math.min((h - 2 * margin) / (p.height * natural), (w - 2 * margin) / (p.width * natural));
+        zoom(z);
     }
 
     private void zoom(float z) {

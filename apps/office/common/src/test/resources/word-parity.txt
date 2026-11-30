@@ -286,8 +286,8 @@ review.combine	yes
 review.restrict	yes
 review.hideInk	todo
 view.readMode	yes
-view.printLayout	todo
-view.webLayout	todo
+view.printLayout	yes
+view.webLayout	yes
 view.outline	yes
 view.draft	todo
 view.focus	todo
@@ -299,7 +299,7 @@ view.gridlines	yes
 view.navigationPane	yes
 view.zoom	yes
 view.zoom100	yes
-view.onePage	todo
+view.onePage	yes
 view.multiplePages	todo
 view.pageWidth	yes
 view.zoomIn	yes
@@ -419,8 +419,8 @@ wordArt.transform	todo
 shape.textDirection	todo
 shape.alignText	yes
 shape.link	todo
-hf.previous	todo
-hf.next	todo
+hf.previous	yes
+hf.next	yes
 hf.position	yes
 text.insert	yes
 text.newParagraph	yes
@@ -452,7 +452,7 @@ select.sentence	yes
 select.paragraph	yes
 select.extend	yes
 select.column	todo
-view.fieldCodes	todo
+view.fieldCodes	yes
 fields.toggleCode	yes
 fields.setCode	yes
 fields.unlink	yes
