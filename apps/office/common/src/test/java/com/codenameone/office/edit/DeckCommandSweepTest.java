@@ -140,6 +140,7 @@ public class DeckCommandSweepTest {
         l.add(x.view.getSelectedIds());
         l.add(x.view.getTextEditor() != null);
         l.add(x.view.getNotesView().isVisible());
+        l.add(x.view.getZoom() + "|" + x.view.getGrid() + "|" + x.view.isGuides());
         return l;
     }
 

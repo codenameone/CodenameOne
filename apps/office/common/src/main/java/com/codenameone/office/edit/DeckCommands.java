@@ -170,6 +170,17 @@ final class DeckCommands {
                 }).keywords("aspect ratio 16:9 4:3 page setup"));
         set.add(new OfficeCommand("view.notes", "View", "Show", "Speaker notes", FontImage.MATERIAL_NOTES,
                 a -> showNotes(!notesShown)).on(() -> notesShown));
+        set.add(new OfficeCommand("view.zoomIn", "View", "Zoom", "Zoom in", FontImage.MATERIAL_ZOOM_IN,
+                a -> view.setZoom(view.getZoom() * 1.25f))
+                .enabledWhen(() -> view.getZoom() < 3.99f, "The slide is as large as it goes").keywords("bigger magnify"));
+        set.add(new OfficeCommand("view.zoomOut", "View", "Zoom", "Zoom out", FontImage.MATERIAL_ZOOM_OUT,
+                a -> view.setZoom(view.getZoom() * 0.8f))
+                .enabledWhen(() -> view.getZoom() > 0.26f, "The slide is as small as it goes").keywords("smaller fit"));
+        set.add(new OfficeCommand("view.grid", "View", "Show", "Grid", FontImage.MATERIAL_GRID_ON,
+                a -> view.setGrid(view.getGrid() > 0 ? 0 : 18)).on(() -> view.getGrid() > 0)
+                .keywords("snap align"));
+        set.add(new OfficeCommand("view.guides", "View", "Show", "Guides", FontImage.MATERIAL_STRAIGHTEN,
+                a -> view.setGuides(!view.isGuides())).on(view::isGuides).keywords("smart snap align"));
     }
 
     private void showNotes(boolean show) {

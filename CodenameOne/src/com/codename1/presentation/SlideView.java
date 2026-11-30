@@ -571,15 +571,165 @@ public class SlideView extends Container {
 
     // ------------------------------------------------------------ the canvas
 
+    // how far the slide is enlarged past fitting the canvas, and the slide point at the middle
+    private float zoom = 1;
+    private float viewX = -1;
+    private float viewY = -1;
+    // the snapping grid, in slide points; 0 when off
+    private float grid;
+
+    /// How much larger than fitting the canvas the slide is drawn.
+    ///
+    /// #### Returns
+    ///
+    /// the zoom, 1 for the whole slide in view
+    public float getZoom() {
+        return zoom;
+    }
+
+    /// Enlarges or shrinks the slide from fitting the canvas, between a quarter and four
+    /// times. Zooming in brings the selection, or the slide's middle, to the middle of the view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `z`: the zoom, 1 to fit
+    public void setZoom(float z) {
+        zoom = Math.max(0.25f, Math.min(4f, z));
+        Slide sl = currentSlide();
+        String sel = getSelection();
+        SlideElement e = sl == null || sel == null ? null : sl.find(sel);
+        Presentation p = model.getPresentation();
+        viewX = e != null ? e.x + e.width / 2 : p.width / 2;
+        viewY = e != null ? e.y + e.height / 2 : p.height / 2;
+        canvas.repaint();
+    }
+
+    /// Moves the view over an enlarged slide.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: slide points to the right
+    /// - `dy`: slide points down
+    public void panBy(float dx, float dy) {
+        Presentation p = model.getPresentation();
+        viewX = (viewX < 0 ? p.width / 2 : viewX) + dx;
+        viewY = (viewY < 0 ? p.height / 2 : viewY) + dy;
+        canvas.repaint();
+    }
+
+    /// The spacing of the grid shapes snap to while they are moved or sized, and that is
+    /// drawn over the slide.
+    ///
+    /// #### Returns
+    ///
+    /// the spacing in slide points, 0 when there is no grid
+    public float getGrid() {
+        return grid;
+    }
+
+    /// Shows a grid and snaps moved and sized shapes to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: the spacing in slide points, 0 for none
+    public void setGrid(float points) {
+        grid = Math.max(0, points);
+        canvas.repaint();
+    }
+
+    // smart guides: while a shape moves its edges and middle snap to the slide's and the
+    // other shapes', and the line it snapped to is drawn
+    private boolean guides;
+    private float guideX = -1;
+    private float guideY = -1;
+
+    /// True when moved shapes snap to the edges and middles of the slide and of other shapes.
+    ///
+    /// #### Returns
+    ///
+    /// true when guides are on
+    public boolean isGuides() {
+        return guides;
+    }
+
+    /// Turns alignment guides on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `on`: true for guides
+    public void setGuides(boolean on) {
+        guides = on;
+        canvas.repaint();
+    }
+
+    // the offset that brings one of a moving shape's three lines onto the nearest target
+    // line within reach, and records it; the offset unchanged when none is near
+    private float guide(float start, float size, float d, boolean horizontal, float reach) {
+        Presentation p = model.getPresentation();
+        Slide sl = currentSlide();
+        float total = horizontal ? p.width : p.height;
+        float best = reach;
+        float found = Float.NaN;
+        float line = -1;
+        float[] mine = {start + d, start + d + size / 2, start + d + size};
+        List<Float> targets = new ArrayList<Float>();
+        targets.add(Float.valueOf(0));
+        targets.add(Float.valueOf(total / 2));
+        targets.add(Float.valueOf(total));
+        if (sl != null) {
+            for (SlideElement o : sl.elements) {
+                if (selectedIds.contains(o.id)) {
+                    continue;
+                }
+                float a = horizontal ? o.x : o.y;
+                float b = horizontal ? o.width : o.height;
+                targets.add(Float.valueOf(a));
+                targets.add(Float.valueOf(a + b / 2));
+                targets.add(Float.valueOf(a + b));
+            }
+        }
+        for (Float t : targets) {
+            for (float m : mine) {
+                float gap = Math.abs(t.floatValue() - m);
+                if (gap < best) {
+                    best = gap;
+                    found = d + t.floatValue() - m;
+                    line = t.floatValue();
+                }
+            }
+        }
+        if (horizontal) {
+            guideX = line;
+        } else {
+            guideY = line;
+        }
+        return Float.isNaN(found) ? d : found;
+    }
+
+    private float snap(float v) {
+        return grid <= 0 ? v : Math.round(v / grid) * grid;
+    }
+
     /// Where the slide is drawn in the canvas: x, y in canvas coordinates and the scale.
     float[] slideArea() {
         Presentation p = model.getPresentation();
         int margin = Display.getInstance().convertToPixels(4);
         float w = Math.max(1, canvas.getWidth() - 2 * margin);
         float h = Math.max(1, canvas.getHeight() - 2 * margin);
-        float scale = Math.min(w / p.width, h / p.height);
-        return new float[] {(canvas.getWidth() - p.width * scale) / 2,
-            (canvas.getHeight() - p.height * scale) / 2, scale};
+        float scale = Math.min(w / p.width, h / p.height) * zoom;
+        return new float[] {place(canvas.getWidth(), p.width, scale, viewX, margin),
+            place(canvas.getHeight(), p.height, scale, viewY, margin), scale};
+    }
+
+    // a slide that fits is centred; a larger one puts the view point in the middle, never
+    // leaving more than the margin past either edge
+    private static float place(int room, float size, float scale, float view, int margin) {
+        float drawn = size * scale;
+        if (drawn + 2 * margin <= room || view < 0) {
+            return (room - drawn) / 2;
+        }
+        float at = room / 2f - view * scale;
+        return Math.max(room - drawn - margin, Math.min(margin, at));
     }
 
     /// A point of the canvas, in absolute pixels, in slide points.
@@ -703,6 +853,20 @@ public class SlideView extends Container {
             // while text is edited the editor draws it; the shape itself stays
             renderer.paint(g, p, textEdit != null ? withoutText(s, textEdit.id) : s, sx, sy,
                     a[2]);
+            if (grid > 0 && grid * a[2] >= 4) {
+                paintGrid(g, p, sx, sy, a[2]);
+            }
+            if (guides && mode == MOVE && pressed != null) {
+                g.setColor(0xe91e63);
+                if (guideX >= 0) {
+                    int gx = sx + Math.round(guideX * a[2]);
+                    g.drawLine(gx, sy, gx, sy + Math.round(p.height * a[2]));
+                }
+                if (guideY >= 0) {
+                    int gy = sy + Math.round(guideY * a[2]);
+                    g.drawLine(sx, gy, sx + Math.round(p.width * a[2]), gy);
+                }
+            }
             for (String id : selectedIds) {
                 SlideElement e = s.find(id);
                 if (e != null) {
@@ -716,6 +880,25 @@ public class SlideView extends Container {
                         Math.round(b[2] * a[2]), Math.round(b[3] * a[2]));
             }
             super.paint(g);
+        }
+
+        private void paintGrid(Graphics g, Presentation p, int sx, int sy, float scale) {
+            int alpha = g.getAlpha();
+            g.setColor(ACCENT);
+            g.setAlpha(40);
+            int w = Math.round(p.width * scale);
+            int h = Math.round(p.height * scale);
+            int across = (int) Math.ceil(p.width / grid);
+            for (int i = 1; i < across; i++) {
+                int px = sx + Math.round(i * grid * scale);
+                g.drawLine(px, sy, px, sy + h);
+            }
+            int down = (int) Math.ceil(p.height / grid);
+            for (int i = 1; i < down; i++) {
+                int py = sy + Math.round(i * grid * scale);
+                g.drawLine(sx, py, sx + w, py);
+            }
+            g.setAlpha(alpha);
         }
 
         private Slide withoutText(Slide s, String id) {
@@ -894,6 +1077,16 @@ public class SlideView extends Container {
             }
             float dx = pt[0] - pressAt[0];
             float dy = pt[1] - pressAt[1];
+            if (grid > 0 && mode == MOVE) {
+                // the pressed shape's corner lands on the grid; the others keep their offsets
+                dx = snap(pressed.x + dx) - pressed.x;
+                dy = snap(pressed.y + dy) - pressed.y;
+            }
+            if (guides && mode == MOVE) {
+                float reach = 6 / Math.max(0.01f, slideArea()[2]);
+                dx = guide(pressed.x, pressed.width, dx, true, reach);
+                dy = guide(pressed.y, pressed.height, dy, false, reach);
+            }
             if (mode == MOVE) {
                 for (SlideElement e : pressedAll) {
                     model.setBounds(slide, e.id, e.x + dx, e.y + dy, e.width, e.height);
@@ -906,6 +1099,14 @@ public class SlideView extends Container {
                 model.setRotation(slide, pressed.id, rotationTo(pressed, pt[0], pt[1]));
             } else {
                 float[] b = resize(pressed, mode, dx, dy);
+                if (grid > 0) {
+                    float x2 = snap(b[0] + b[2]);
+                    float y2 = snap(b[1] + b[3]);
+                    b[0] = snap(b[0]);
+                    b[1] = snap(b[1]);
+                    b[2] = Math.max(grid, x2 - b[0]);
+                    b[3] = Math.max(grid, y2 - b[1]);
+                }
                 model.setBounds(slide, pressed.id, b[0], b[1], b[2], b[3]);
             }
         }

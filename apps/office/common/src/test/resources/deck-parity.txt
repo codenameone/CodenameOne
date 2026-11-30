@@ -77,10 +77,10 @@ arrange.lock	yes
 animate.add	yes
 animate.remove	yes
 animate.order	yes
-view.grid	todo
-view.guides	todo
-view.zoomIn	todo
-view.zoomOut	todo
+view.grid	yes
+view.guides	yes
+view.zoomIn	yes
+view.zoomOut	yes
 view.notes	yes
 view.sorter	todo
 file.close	yes
