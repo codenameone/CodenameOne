@@ -119,6 +119,40 @@ class CodeEditorTest extends UITestBase {
     }
 
     @FormTest
+    void testLineHighlightsAndScrollToLineOnNativePeer() {
+        CodeEditor editor = showNativeEditor();
+        cmds().clear();
+        editor.setLineHighlights(Arrays.asList(new CodeLineHighlight(3, 5, 0x00ff00),
+                new CodeLineHighlight(9, 9, 0xff0000, 120)));
+        editor.scrollToLine(7);
+        pump();
+        String all = String.join("\n", cmds());
+        assertTrue(all.contains("setLineHighlights"), all);
+        assertTrue(all.contains("\"l\":3") && all.contains("\"el\":5") && all.contains("\"a\":120"), all);
+        assertTrue(all.contains("scrollToLine"), all);
+    }
+
+    @FormTest
+    void testScrollToLineMovesPureEditorCaret() {
+        implementation.setEditorNativePeerSupported(false);
+        CodeEditor editor = new CodeEditor("java", "a\nbb\nccc\ndddd\n");
+        Form f = new Form("code", new BorderLayout());
+        f.add(BorderLayout.CENTER, editor);
+        f.show();
+        pump();
+        com.codename1.ui.editor.CodeView view = (com.codename1.ui.editor.CodeView) editor.getComponentAt(0);
+        editor.setLineHighlights(Arrays.asList(new CodeLineHighlight(2, 3, 0x00ff00)));
+        editor.scrollToLine(3);
+        pump();
+        assertEquals(5, view.getCaretOffset(), "start of line 3");
+        editor.scrollToLine(99);
+        pump();
+        assertTrue(view.getCaretOffset() >= 12, "past the end goes to the last line");
+        editor.setLineHighlights(null);
+        pump();
+    }
+
+    @FormTest
     void testReadOnlyMapsToEditable() {
         CodeEditor editor = showNativeEditor();
         editor.setReadOnly(true);
