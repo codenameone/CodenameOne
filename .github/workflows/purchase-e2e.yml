@@ -32,6 +32,13 @@ on:
       - 'scripts/purchase-test-app/**'
       - 'scripts/ios/purchase-tests/**'
       - 'scripts/run-ios-purchase-tests.sh'
+      # The StoreKit natives and the builder that wires them in.
+      - 'Ports/iOSPort/nativeSources/CN1StoreKit.m'
+      - 'Ports/iOSPort/nativeSources/IOSNative.m'
+      - 'Ports/iOSPort/nativeSources/CodenameOne_GLViewController.*'
+      - 'Ports/iOSPort/src/com/codename1/impl/ios/ZoozPurchase.java'
+      - 'maven/build-engine/src/main/resources/com/codename1/builders/storekit/**'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/StoreKit2Injector.java'
       - '.github/workflows/purchase-e2e.yml'
   schedule:
     - cron: '11 0 * * *'
@@ -119,16 +126,39 @@ jobs:
 
   native-ios:
     if: needs.golden-plan.outputs.run == 'true'
-    name: iOS StoreKitTest purchase (simulator)
+    name: iOS StoreKitTest purchase, StoreKit ${{ matrix.storekit }} (simulator)
     needs: [golden-plan, build-port]
     permissions:
       contents: read
-    # Stays on macos-15 (Xcode 16) while every other iOS job runs on xcode-27: under the
-    # Xcode 27 StoreKitTest session the StoreKit 1 path submits no receipt
-    # (SKPaymentQueue logs StoreKitServiceErr). The StoreKit 2 work, PR #6350, owns
-    # moving this job, per StoreKit version, once each leg passes there.
-    runs-on: macos-15
+    # Both StoreKits ship: 1 by default, 2 on iOS 15+ in a build with
+    # ios.storeKit2=true. Each leg builds the app its way and checks the
+    # receipt came from that StoreKit (run-ios-purchase-tests.sh).
+    #
+    # StoreKit 2 runs on the Xcode 27 image. On macos-15's iOS 18.5 simulator
+    # a purchase the app starts (Product.purchase) never returns under
+    # SKTestSession on a headless runner, even with disableDialogs: StoreKit
+    # tries to present its sheet anyway. Purchases driven by the session
+    # (buyProduct, which is all the StoreKit 1 leg uses) are unaffected, so
+    # StoreKit 1 stays on the image master has always gated it on.
+    # `xcode-27` is a public preview image: a queue there is capacity, not
+    # the change under test.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - storekit: 2
+            runner: xcode-27
+            xcode_major: '27'
+            xcode_pin: '27.1'
+          - storekit: 1
+            runner: macos-15
+            xcode_major: ''
+            xcode_pin: ''
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    env:
+      CN1_XCODE_MAJOR: ${{ matrix.xcode_major }}
+      CN1_XCODE_VERSION_PIN: ${{ matrix.xcode_pin }}
     steps:
       - uses: actions/checkout@v6
 
@@ -201,6 +231,10 @@ jobs:
           # build-port handed off (not LRU-evicted, survives --failed re-runs).
           tar -C / -xf "$RUNNER_TEMP/cn1-built-bundle.tar"
 
+      - name: Build the StoreKit 2 variant
+        if: matrix.storekit == 2
+        run: echo 'codename1.arg.ios.storeKit2=true' >> scripts/purchase-test-app/app/common/codenameone_settings.properties
+
       - name: Build dedicated IAP app (StoreKit compiled in)
         id: build_ios_app
         env:
@@ -213,6 +247,7 @@ jobs:
       - name: Run iOS StoreKitTest purchase test (XCTest)
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/native-ios-purchase-tests
+          CN1_IAP_STOREKIT: ${{ matrix.storekit }}
         run: |
           set -euo pipefail
           mkdir -p "${ARTIFACTS_DIR}"
@@ -225,7 +260,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: ios-purchase-tests
+          name: ios-purchase-tests-storekit${{ matrix.storekit }}
           path: artifacts
           if-no-files-found: warn
           retention-days: 14
