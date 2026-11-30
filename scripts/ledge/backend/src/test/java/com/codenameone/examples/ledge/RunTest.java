@@ -75,7 +75,9 @@ class RunTest {
         assertEquals(LevelPack.demo(0), ghost.get("log"));
         assertEquals(1L, Api.number(ghost, "seed"));
         String stranger = Api.player(accounts, "stranger");
-        assertEquals(403, Api.statusOf(mvc, Api.as(get("/api/ghost?level=1-1&username=" + who), stranger)));
+        // A board run is public: a stranger races it too.
+        assertEquals(LevelPack.demo(0), Api.json(mvc,
+                Api.as(get("/api/ghost?level=1-1&username=" + who), stranger)).get("log"));
         Api.json(mvc, Api.as(get("/api/ghost?level=1-1"), stranger));
         assertEquals(404, Api.statusOf(mvc, Api.as(get("/api/ghost?level=1-1&username=" + stranger),
                 stranger)));

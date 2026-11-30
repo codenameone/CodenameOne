@@ -23,6 +23,8 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.PostConstruct;
 import com.codename1.backend.annotations.Value;
 import com.codenameone.examples.ledge.Clock;
+import com.codename1.gaming.platformer.Input;
+import com.codename1.gaming.platformer.InputLog;
 import com.codename1.gaming.platformer.Replay;
 import com.codenameone.examples.ledge.admin.Flags;
 import com.codenameone.examples.ledge.friends.Friends;
@@ -114,6 +116,7 @@ public class DemoAccounts {
             long[] ages = {20 * Clock.DAY, 2 * Clock.DAY, 60 * 60 * 1000L};
             clear(solved, who, 1 + i % solved.length, now - ages[i % ages.length] - i * 60000L);
         }
+        attempts(solved, now);
         friends.add(PLAYER, RIVAL);
         friends.add(PLAYER, "rival1@ledge.example");
         friends.add(PLAYER, "rival2@ledge.example");
@@ -125,6 +128,34 @@ public class DemoAccounts {
         for (int i = 0; i < levels && i < solved.length; i++) {
             if (solved[i] != null) {
                 runs.record(who, i, false, SEED, LevelPack.demo(i), solved[i], when + i * 1000L);
+            }
+        }
+    }
+
+    /// Runs that died, for the console's death map: each follows the solver's
+    /// route for a while, then holds right and jumps blindly until the lives
+    /// run out, so the deaths land on the real hazards of the level.
+    private void attempts(Replay.Result[] solved, long now) throws IOException {
+        for (int i = 0; i < 5 && i < solved.length; i++) {
+            String demo = LevelPack.demo(i);
+            if (solved[i] == null || demo.length() == 0) {
+                continue;
+            }
+            int[] route = InputLog.decode(demo, Scoring.MAX_TICKS).toArray();
+            for (int k = 1; k <= 12; k++) {
+                InputLog log = new InputLog();
+                int follow = route.length * k / 14;
+                for (int t = 0; t < follow; t++) {
+                    log.add(route[t]);
+                }
+                for (int t = 0; t < 1800; t++) {
+                    log.add(Input.RIGHT | (t % 40 < 12 ? Input.JUMP : 0));
+                }
+                String encoded = log.encode();
+                Replay.Result r = Scoring.replay(i, SEED, encoded);
+                if (r != null && !r.isComplete()) {
+                    runs.attempt(i, SEED, encoded, r, now - k * 60000L);
+                }
             }
         }
     }

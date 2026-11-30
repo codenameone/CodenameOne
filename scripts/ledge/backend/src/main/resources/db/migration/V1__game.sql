@@ -46,6 +46,15 @@ CREATE TABLE run_ticket (
 );
 CREATE INDEX run_ticket_expires ON run_ticket (expires_at);
 
+CREATE TABLE attempt (
+    id VARCHAR(32) NOT NULL PRIMARY KEY,
+    level VARCHAR(16) NOT NULL,
+    seed BIGINT NOT NULL,
+    log TEXT NOT NULL,
+    created_at BIGINT NOT NULL
+);
+CREATE INDEX attempt_level ON attempt (level, created_at);
+
 CREATE TABLE flag (
     id VARCHAR(32) NOT NULL PRIMARY KEY,
     username VARCHAR(190) NOT NULL,

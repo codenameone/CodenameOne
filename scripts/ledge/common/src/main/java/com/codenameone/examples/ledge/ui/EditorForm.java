@@ -78,6 +78,7 @@ public final class EditorForm extends Form {
     private Button modeButton;
     private Button watchButton;
     private int generation;
+    private final java.util.Map<String, Image> icons = new java.util.HashMap<String, Image>();
 
     private EditorForm(String sketch) {
         super("Level editor", new BorderLayout());
@@ -133,7 +134,7 @@ public final class EditorForm extends Form {
     /// A short field of grass with the start and the goal on it.
     static String blank() {
         StringBuilder sb = new StringBuilder();
-        sb.append("{\"name\": \"My level\", \"theme\": \"meadow\", \"par\": 45, \"tuning\": {\"maxJumps\": 2},\n ")
+        sb.append("{\"name\": \"My level\", \"theme\": \"meadow\", \"par\": 45, \"health\": 3, \"tuning\": {\"maxJumps\": 2},\n ")
                 .append("\"abilities\": [\"move\", \"jump\", \"crouch\", \"dash\", \"walljump\", \"ladder\"]}\n---\n");
         int width = 60;
         for (int r = 0; r < LevelGenerator.ROWS; r++) {
@@ -313,7 +314,11 @@ public final class EditorForm extends Form {
             b.addActionListener(e -> {
                 brush = ch;
                 setPainting(true);
-                buildPalette();
+                for (int k = 0; k < palette.getComponentCount(); k++) {
+                    Component other = palette.getComponentAt(k);
+                    other.setUIID(other == b ? "BrushOn" : "Brush");
+                }
+                palette.repaint();
             });
             palette.add(b);
         }
@@ -323,6 +328,14 @@ public final class EditorForm extends Form {
     /// A brush's picture: the game's art for that tile, or for the thing the
     /// letter places, read out of a one-cell level holding just it.
     private Image icon(char ch) {
+        String key = theme() + ch;
+        if (!icons.containsKey(key)) {
+            icons.put(key, drawIcon(ch));
+        }
+        return icons.get(key);
+    }
+
+    private Image drawIcon(char ch) {
         int size = CN.convertToPixels(7);
         Image img = null;
         LedgeArt a = art();

@@ -25,8 +25,7 @@ import com.codename1.annotations.Mapped;
 /// - `sketch`: the level in sketch form, as the editor edits it
 /// - `source`: `ai` when a language model drew it, `pieces` when the
 ///   built-in generator did
-/// - `ticks`: how long the solver's finishing run took
 /// - `note`: a line for the player, such as why the model's level was not used
 @Mapped
-public record GeneratedDto(String sketch, String source, int ticks, String note) {
+public record GeneratedDto(String sketch, String source, String note) {
 }

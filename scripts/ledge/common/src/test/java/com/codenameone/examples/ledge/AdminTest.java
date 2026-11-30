@@ -45,6 +45,10 @@ public class AdminTest extends E2e {
         onEdt(() -> tabs.setSelectedIndex(4));
         waitFor(1500);
         shot("console-audit");
+        onEdt(() -> tabs.setSelectedIndex(5));
+        until(() -> has("heatmap"), 15000, "the death map");
+        waitFor(500);
+        shot("console-deaths");
         return true;
     }
 

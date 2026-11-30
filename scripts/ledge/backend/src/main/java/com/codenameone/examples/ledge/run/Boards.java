@@ -106,7 +106,8 @@ public class Boards {
     }
 
     /// The run to race on `level`: the best standing one, or the best of
-    /// `username`, who has to be the asker or one of the asker's friends.
+    /// `username`. A run on the public board is public, so anyone's best can
+    /// be raced -- except a benched player's, which the boards hide.
     @Transactional(readOnly = true)
     public GhostDto ghost(String asker, String level, String username) {
         String id = LevelPack.IDS[Modes.level(level)];
@@ -120,8 +121,9 @@ public class Boards {
                 }
             }
         } else {
-            if (!username.equals(asker) && !isFriend(asker, username)) {
-                throw new ResponseStatusException(403, "Only your own runs and your friends'");
+            Profile owner = profiles.findById(username);
+            if (!username.equals(asker) && (owner == null || Accounts.isBenched(owner))) {
+                throw new ResponseStatusException(404, "No run to race yet");
             }
             List<ScoreRun> mine = runs.bestOf(username, id, new PageRequest(0, 1));
             best = mine.isEmpty() ? null : mine.get(0);
@@ -134,14 +136,6 @@ public class Boards {
                 best.getSeed(), best.getLog(), best.getTicks(), best.getScore());
     }
 
-    private boolean isFriend(String asker, String username) {
-        for (Friend f : friends.findByUsername(asker)) {
-            if (f.getFriend().equals(username)) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /// The whole board, ranked, without the cut to [#TOP].
     List<LeaderDto> board(String asker, String level, boolean daily, String period) {

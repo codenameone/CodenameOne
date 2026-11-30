@@ -51,6 +51,11 @@ public interface ScoreRunRepository extends CrudRepository<ScoreRun, String> {
     @Query("select r from ScoreRun r where r.struck = false order by r.score desc, r.id asc")
     List<ScoreRun> top(PageRequest page);
 
+    /// A level's most recent standing runs, for the death map.
+    @Query("select r from ScoreRun r where r.level = :level and r.struck = false "
+            + "order by r.createdAt desc, r.id desc")
+    List<ScoreRun> recent(@Param("level") String level, PageRequest page);
+
     @Query("select count(r) from ScoreRun r where r.createdAt >= :since")
     Long since(@Param("since") Instant since);
 }

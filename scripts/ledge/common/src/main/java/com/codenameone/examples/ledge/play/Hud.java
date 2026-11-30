@@ -140,7 +140,38 @@ public final class Hud extends Component {
             shadowed(g, banner, getX() + (getWidth() - bw) / 2, clockY + f.getHeight() + pad);
         } else {
             banner = null;
+            String lead = lead(w);
+            if (lead != null) {
+                shadowed(g, lead, getX() + (getWidth() - f.stringWidth(lead)) / 2, clockY + f.getHeight() + pad);
+            }
         }
+    }
+
+    /// How far the hero is ahead of the ghost being raced, in tiles, or null
+    /// when there is no race. Distance rather than time: the two runs share a
+    /// clock, so the gap between them is where each one is now.
+    String lead(PlatformWorld w) {
+        java.util.List<PlatformWorld> ghosts = view.getGhostWorlds();
+        if (ghosts.isEmpty() || w.getPlayer() == null) {
+            return null;
+        }
+        PlatformWorld gw = ghosts.get(0);
+        if (gw.isComplete()) {
+            return w.isComplete() ? null : "Ghost is home";
+        }
+        if (gw.getPlayer() == null) {
+            return null;
+        }
+        int tile = w.getGrid().getTileSize();
+        int gap = w.getPlayer().getBody().x - gw.getPlayer().getBody().x;
+        // tenths of a tile, rounded half away from zero
+        int tenths = (int) (((long) Math.abs(gap) * 10 + tile / 2) / tile);
+        // a tile reads as a metre, the unit players think in
+        String n = (tenths / 10) + "." + (tenths % 10) + " m";
+        if (tenths == 0) {
+            return "Level with the ghost";
+        }
+        return gap > 0 ? "Ahead of the ghost by " + n : "Ghost leads by " + n;
     }
 
     private int safeTop() {
@@ -157,6 +188,9 @@ public final class Hud extends Component {
 
     @Override
     protected Dimension calcPreferredSize() {
-        return new Dimension(CN.getDisplayWidth(), font().getHeight() * 3);
+        // icons, the clock and one line under it for the banner or the race,
+        // below the safe area
+        int icon = font().getHeight();
+        return new Dimension(CN.getDisplayWidth(), safeTop() + icon * 4 + CN.convertToPixels(4));
     }
 }

@@ -53,6 +53,9 @@ public interface AdminApi {
     @POST("/api/admin/broadcast")
     void broadcast(@Body BroadcastDto broadcast, OnComplete<Response<BroadcastDto>> callback);
 
+    @GET("/api/admin/heatmap/{level}")
+    void heatmap(@Path("level") String level, OnComplete<Response<HeatmapDto>> callback);
+
     @GET("/api/admin/audit")
     void audit(OnComplete<Response<List<AuditDto>>> callback);
 }

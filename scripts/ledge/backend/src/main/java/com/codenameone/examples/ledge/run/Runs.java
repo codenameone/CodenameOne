@@ -37,6 +37,8 @@ import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.levels.Scoring;
 import com.codenameone.examples.ledge.progress.Progress;
+import com.codenameone.examples.ledge.domain.Attempt;
+import com.codenameone.examples.ledge.repository.AttemptRepository;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.RunTicketRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
@@ -74,9 +76,11 @@ public class Runs {
     private final DailySeeds seeds;
     private final Boards boards;
     private final Flags flags;
+    private final AttemptRepository attempts;
 
     public Runs(RunTicketRepository tickets, ScoreRunRepository runs, ProfileRepository profiles,
-            DailySeeds seeds, Boards boards, Flags flags) {
+            DailySeeds seeds, Boards boards, Flags flags, AttemptRepository attempts) {
+        this.attempts = attempts;
         this.tickets = tickets;
         this.runs = runs;
         this.profiles = profiles;
@@ -147,6 +151,7 @@ public class Runs {
             return refused(username, index, "That run could not be replayed");
         }
         if (!r.isComplete()) {
+            attempt(index, t.getSeed(), log, r, Clock.now());
             return refused(username, index, "That run does not reach the exit");
         }
         if (r.getTicks() != run.ticks() || r.getHash() != run.hash()) {
@@ -162,6 +167,21 @@ public class Runs {
                     "That run lasts " + seconds + " seconds, but it started " + elapsed + " seconds ago");
         }
         return record(username, index, t.isDaily(), t.getSeed(), log, r, Clock.now());
+    }
+
+    /// Keeps a run that died short of the exit, for the death map. One that
+    /// never died tells the map nothing and is not kept.
+    public void attempt(int index, long seed, String log, Replay.Result result, long when) throws IOException {
+        if (result == null || result.getDeaths() == 0) {
+            return;
+        }
+        Attempt a = new Attempt();
+        a.setId(Ids.next());
+        a.setLevel(LevelPack.IDS[index]);
+        a.setSeed(seed);
+        a.setLog(log);
+        a.setCreatedAt(Instant.ofEpochMilli(when));
+        attempts.insert(a);
     }
 
     private RunResultDto refused(String username, int index, String message) {

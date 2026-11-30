@@ -168,7 +168,7 @@ public final class LevelGenerator {
         StringBuilder sb = new StringBuilder();
         sb.append("{\"name\": \"").append(name(rnd, theme)).append("\", \"theme\": \"").append(theme)
                 .append("\", \"par\": ").append(20 + count * 6)
-                .append(", \"tuning\": {\"maxJumps\": 2},\n ").append(HEADER_ABILITIES).append("}\n---\n");
+                .append(", \"health\": 3, \"tuning\": {\"maxJumps\": 2},\n ").append(HEADER_ABILITIES).append("}\n---\n");
         for (int i = 0; i < ROWS; i++) {
             sb.append(rows[i]).append('\n');
         }

@@ -63,6 +63,14 @@ public class AccountTest extends E2e {
         waitForForm("boards");
         until(() -> has("boardRows"), 10000, "the board");
         shot("boards");
+        // Race the best run on the board: the ghost sets off, the hero (left
+        // standing) falls behind, and the HUD says by how much.
+        until(() -> findByNamePrefix("race-") != null, 10000, "a run to race");
+        click(findByNamePrefix("race-").getName());
+        waitForForm("play");
+        shot("race", level(), 5000);
+        onEdt(() -> com.codenameone.examples.ledge.ui.Nav.home());
+        waitForForm("home");
         onEdt(SettingsForm::show);
         waitForForm("settings");
         shot("settings");

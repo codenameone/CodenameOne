@@ -21,6 +21,7 @@ package com.codenameone.examples.ledge.admin;
 import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.gaming.platformer.TileGrid;
 import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.ledge.Clock;
 import com.codenameone.examples.ledge.account.Accounts;
@@ -32,12 +33,17 @@ import com.codenameone.examples.ledge.api.BroadcastDto;
 import com.codenameone.examples.ledge.api.DailyDto;
 import com.codenameone.examples.ledge.api.DailySeedDto;
 import com.codenameone.examples.ledge.api.FlagDto;
+import com.codenameone.examples.ledge.api.HeatmapDto;
 import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.api.ResolveDto;
+import com.codenameone.examples.ledge.domain.Attempt;
 import com.codenameone.examples.ledge.domain.Flag;
+import com.codenameone.examples.ledge.levels.Heatmap;
+import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.domain.Profile;
 import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.push.Broadcasts;
+import com.codenameone.examples.ledge.repository.AttemptRepository;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
 import com.codenameone.examples.ledge.repository.StorePurchaseRepository;
@@ -65,10 +71,15 @@ public class AdminEndpoint implements AdminApiServer {
     private final DailySeeds seeds;
     private final Boards boards;
     private final Broadcasts broadcasts;
+    private final AttemptRepository attempts;
+
+    /// How many recent runs a death map replays.
+    static final int HEATMAP_RUNS = 200;
 
     public AdminEndpoint(Accounts accounts, ProfileRepository profiles, ScoreRunRepository runs,
             StorePurchaseRepository purchases, Flags flags, Moderation moderation, Runs runService,
-            DailySeeds seeds, Boards boards, Broadcasts broadcasts) {
+            DailySeeds seeds, Boards boards, Broadcasts broadcasts, AttemptRepository attempts) {
+        this.attempts = attempts;
         this.accounts = accounts;
         this.profiles = profiles;
         this.runs = runs;
@@ -143,6 +154,46 @@ public class AdminEndpoint implements AdminApiServer {
         // Audited before the push, which is the one step a rollback cannot undo.
         moderation.record(Caller.name(), "", "BROADCAST", broadcast == null ? "" : broadcast.title());
         return broadcasts.send(broadcast);
+    }
+
+    /// Replays a level's latest runs and counts where the hero died. The
+    /// replay is the server's own, so a doctored client cannot paint it.
+    /// Finished runs and the runs that died short of the exit both count.
+    @Override
+    @Transactional(readOnly = true)
+    public HeatmapDto heatmap(String level) throws Exception {
+        int index = LevelPack.indexOf(level);
+        if (index < 0) {
+            throw new ResponseStatusException(404, "No such level");
+        }
+        TileGrid grid = LevelPack.load(index).createWorld(1).getGrid();
+        int cols = grid.getCols();
+        int rows = grid.getRows();
+        int[] counts = new int[cols * rows];
+        int replayed = 0;
+        int deaths = 0;
+        for (ScoreRun r : runs.recent(level, new PageRequest(0, HEATMAP_RUNS))) {
+            int d = Heatmap.add(index, r.getSeed(), r.getLog(), counts);
+            if (d >= 0) {
+                replayed++;
+                deaths += d;
+            }
+        }
+        for (Attempt a : attempts.recent(level, new PageRequest(0, HEATMAP_RUNS))) {
+            int d = Heatmap.add(index, a.getSeed(), a.getLog(), counts);
+            if (d >= 0) {
+                replayed++;
+                deaths += d;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < counts.length; i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(counts[i]);
+        }
+        return new HeatmapDto(level, cols, rows, sb.toString(), replayed, deaths);
     }
 
     @Override

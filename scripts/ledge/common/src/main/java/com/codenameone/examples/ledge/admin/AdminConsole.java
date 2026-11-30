@@ -37,6 +37,7 @@ import com.codenameone.examples.ledge.api.FlagDto;
 import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.api.ResolveDto;
 import com.codenameone.examples.ledge.net.Api;
+import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.levels.Scoring;
 import com.codenameone.examples.ledge.play.Hud;
 import com.codenameone.examples.ledge.ui.Nav;
@@ -63,6 +64,10 @@ public final class AdminConsole {
         tabs.addTab("Flags", page(AdminConsole::flags));
         tabs.addTab("Daily", page(AdminConsole::sheet));
         tabs.addTab("Audit", page(AdminConsole::audit));
+        tabs.addTab("Deaths", page(AdminConsole::deaths));
+        // six tabs do not fit a phone's width as equal cells; let them scroll
+        tabs.getTabsContainer().setLayout(BoxLayout.x());
+        tabs.getTabsContainer().setScrollableX(true);
         f.add(BorderLayout.CENTER, tabs);
         f.show();
     }
@@ -76,6 +81,34 @@ public final class AdminConsole {
         c.setScrollableY(true);
         filler.fill(c);
         return c;
+    }
+
+    // ---- deaths ---------------------------------------------------------------------
+
+    /// Where players die, level by level, from the server's replays of their
+    /// runs: the place a level is too hard shows up as a bright spot.
+    static void deaths(final Container c) {
+        final Container map = new Container(BoxLayout.y());
+        Container levels = new Container(BoxLayout.x());
+        levels.setScrollableX(true);
+        for (int i = 0; i < LevelPack.IDS.length; i++) {
+            final String id = LevelPack.IDS[i];
+            levels.add(Ui.secondary(id, "heat-" + id, e -> heat(map, id)));
+        }
+        c.add(levels).add(map);
+        heat(map, LevelPack.IDS[0]);
+    }
+
+    static void heat(final Container map, final String level) {
+        Api.admin().heatmap(level, Net.to(h -> Ui.later(() -> {
+            map.removeAll();
+            map.add(new Label(level + "  " + LevelPack.NAMES[LevelPack.indexOf(level)], "Accent"));
+            Label summary = new Label(h.deaths() + " deaths in " + h.runs() + " replayed runs", "Muted");
+            summary.setName("heatSummary");
+            map.add(summary);
+            map.add(new HeatView(h));
+            map.revalidate();
+        }), Ui::failed));
     }
 
     // ---- today ----------------------------------------------------------------------

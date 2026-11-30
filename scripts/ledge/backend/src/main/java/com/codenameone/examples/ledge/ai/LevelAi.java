@@ -91,27 +91,34 @@ public class LevelAi {
     ///
     /// #### Throws
     ///
-    /// - `IOException`: when the provider cannot be reached
-    public GeneratedDto generate(String prompt, long seed) throws IOException {
+    /// - `ResponseStatusException`: 400 for an over-long description, 503 when
+    ///   nothing finishable could be made
+    public GeneratedDto generate(String prompt, long seed) {
         String words = prompt == null ? "" : prompt.trim();
         if (words.length() > MAX_PROMPT) {
             throw new ResponseStatusException(400, "Describe the level in " + MAX_PROMPT + " characters or fewer");
         }
         String note = null;
         if (base() != null) {
-            String sketch = sketchOf(ask(words));
+            String reply;
+            try {
+                reply = ask(words);
+            } catch (IOException e) {
+                reply = null;
+            }
+            String sketch = sketchOf(reply);
             InputLog run = sketch == null ? null : LevelGenerator.check(sketch, SOLVER_BUDGET);
             if (run != null) {
-                return new GeneratedDto(sketch, "ai", run.length(), null);
+                return new GeneratedDto(sketch, "ai", null);
             }
-            note = "The drawn level could not be finished, so here is one built from the same words";
+            note = reply == null ? "The level designer is unavailable, so here is one built from your words"
+                    : "The drawn level could not be finished, so here is one built from the same words";
         }
         String sketch = LevelGenerator.solvable(words, seed, SOLVER_BUDGET);
         if (sketch == null) {
             throw new ResponseStatusException(503, "No finishable level came out of that; try other words");
         }
-        InputLog run = LevelGenerator.check(sketch, SOLVER_BUDGET);
-        return new GeneratedDto(sketch, "pieces", run == null ? 0 : run.length(), note);
+        return new GeneratedDto(sketch, "pieces", note);
     }
 
     /// The sketch in a model's reply: from the first `{` on, without a

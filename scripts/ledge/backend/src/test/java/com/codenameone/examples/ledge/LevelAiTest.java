@@ -20,11 +20,15 @@ package com.codenameone.examples.ledge;
 
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
+import com.codename1.backend.test.MockMvc;
+import com.codenameone.examples.ledge.account.Accounts;
+import java.util.Map;
 import com.codenameone.examples.ledge.ai.LevelAi;
 import com.codenameone.examples.ledge.api.GeneratedDto;
 import com.codenameone.examples.ledge.levels.LevelGenerator;
 import org.junit.jupiter.api.Test;
 
+import static com.codename1.backend.test.MockMvcRequestBuilders.post;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,20 +39,41 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class LevelAiTest {
     @Autowired
     private LevelAi ai;
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private Accounts accounts;
+
+    /// The route the editor's Ask AI button calls: a player gets a level, a
+    /// stranger gets nothing, and a description past the limit is refused.
+    @Test
+    void theRouteAnswersPlayersOnly() throws Exception {
+        String who = Api.player(accounts, "designer");
+        Map level = Api.json(mvc, Api.as(Api.body(post("/api/levels/generate"),
+                "{\"prompt\":\"a short meadow\",\"seed\":3}"), who));
+        assertNotNull(LevelGenerator.check((String) level.get("sketch"), 20_000_000L));
+        assertEquals(401, Api.statusOf(mvc, Api.body(post("/api/levels/generate"),
+                "{\"prompt\":\"a short meadow\",\"seed\":3}")));
+        StringBuilder longWords = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            longWords.append("spikes and ");
+        }
+        assertEquals(400, Api.statusOf(mvc, Api.as(Api.body(post("/api/levels/generate"),
+                "{\"prompt\":\"" + longWords + "\",\"seed\":3}"), who)));
+    }
 
     @Test
-    void everyAnswerCanBeFinished() throws Exception {
+    void everyAnswerCanBeFinished() {
         String[] asks = {"", "a long cave full of spikes", "SKY WITH JUMPS", "enemies in a factory"};
         for (int i = 0; i < asks.length; i++) {
             GeneratedDto level = ai.generate(asks[i], i);
             assertEquals("pieces", level.source());
-            assertTrue(level.ticks() > 0, asks[i]);
             assertNotNull(LevelGenerator.check(level.sketch(), 20_000_000L), asks[i]);
         }
     }
 
     @Test
-    void theWordsPickTheWorld() throws Exception {
+    void theWordsPickTheWorld() {
         assertTrue(ai.generate("a dark crystal cave", 1).sketch().contains("\"cavern\""));
         assertTrue(ai.generate("A LAVA FORGE", 1).sketch().contains("\"forge\""));
     }

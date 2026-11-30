@@ -144,4 +144,29 @@ class AdminTest {
         }
         return false;
     }
+
+    /// A run that died on the way is replayed by the server and lands on the
+    /// death map at the tile it died on; players cannot read the map.
+    @Test
+    void deathsLandOnTheMap() throws Exception {
+        String who = Api.player(accounts, "faller");
+        Map ticket = Api.ticket(mvc, who, "1-1");
+        StringBuilder log = new StringBuilder();
+        com.codename1.gaming.platformer.InputLog in = new com.codename1.gaming.platformer.InputLog();
+        for (int t = 0; t < 3600; t++) {
+            in.add(com.codename1.gaming.platformer.Input.RIGHT
+                    | (t % 40 < 12 ? com.codename1.gaming.platformer.Input.JUMP : 0));
+        }
+        log.append(in.encode());
+        com.codename1.gaming.platformer.Replay.Result r = com.codenameone.examples.ledge.levels.Scoring.replay(0,
+                Api.number(ticket, "seed"), log.toString());
+        assertTrue(r.getDeaths() > 0 && !r.isComplete(), "the blind run dies");
+        Map before = Api.json(mvc, Api.asAdmin(get("/api/admin/heatmap/1-1"), ADMIN));
+        Map refused = Api.submit(mvc, who, (String) ticket.get("token"), log.toString(), r.getTicks(), r.getHash());
+        assertFalse((Boolean) refused.get("accepted"));
+        Map after = Api.json(mvc, Api.asAdmin(get("/api/admin/heatmap/1-1"), ADMIN));
+        assertEquals(Api.number(before, "deaths") + r.getDeaths(), Api.number(after, "deaths"));
+        assertEquals(403, Api.statusOf(mvc, Api.as(get("/api/admin/heatmap/1-1"), who)));
+        assertEquals(404, Api.statusOf(mvc, Api.asAdmin(get("/api/admin/heatmap/9-9"), ADMIN)));
+    }
 }
