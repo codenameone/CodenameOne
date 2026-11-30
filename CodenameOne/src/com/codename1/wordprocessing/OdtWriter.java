@@ -434,6 +434,10 @@ final class OdtWriter {
             if (p.numberStart != 1) {
                 b.append(" style:first-page-number=\"").append(p.numberStart).append('"');
             }
+            if (p.verticalAlign != PageSpec.VALIGN_TOP) {
+                b.append(" style:vertical-align=\"")
+                        .append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "middle" : "bottom").append('"');
+            }
             b.append('>').append(columns(p)).append("</style:page-layout-properties>");
             // ODF measures the header from the top margin down; the gap below it stands for
             // the distance Word measures from the paper's edge

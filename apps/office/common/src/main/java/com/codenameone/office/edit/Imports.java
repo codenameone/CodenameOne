@@ -33,7 +33,12 @@ import com.codename1.ui.Image;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.spreadsheet.SheetPdfExport;
 import com.codename1.spreadsheet.Workbook;
+import com.codename1.ui.Graphics;
 import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.DocumentLayout;
+import com.codename1.wordprocessing.LayoutPage;
+import com.codename1.wordprocessing.LayoutPainter;
+import com.codename1.wordprocessing.ScreenMeasurer;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import java.io.ByteArrayInputStream;
@@ -188,7 +193,7 @@ public final class Imports {
         switch (kind) {
             case DOCUMENT:
                 return new String[][]{{"Word document", "docx"}, {"PDF", "pdf"}, {"OpenDocument text", "odt"},
-                    {"Rich text", "rtf"}, {"Markdown", "md"}, {"AsciiDoc", "adoc"}, {"Web page", "html"}, {"Plain text", "txt"}};
+                    {"Rich text", "rtf"}, {"Markdown", "md"}, {"AsciiDoc", "adoc"}, {"Web page", "html"}, {"Plain text", "txt"}, {"Page images", "png"}};
             case SHEET:
                 return new String[][]{{"Excel workbook", "xlsx"}, {"OpenDocument spreadsheet", "ods"},
                     {"PDF", "pdf"}, {"Comma-separated values", "csv"}};
@@ -216,6 +221,26 @@ public final class Imports {
         zip.finish();
     }
 
+    // each page as Page<n>.png, in a zip, drawn at the slide images' width
+    static void pageImages(Document doc, ByteArrayOutputStream out) throws IOException {
+        DocumentLayout layout = new DocumentLayout(doc, new ScreenMeasurer());
+        LayoutPainter painter = new LayoutPainter(layout.getMeasurer());
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
+        for (int i = 0; i < layout.getPageCount(); i++) {
+            LayoutPage page = layout.getPage(i);
+            float scale = SLIDE_IMAGE_WIDTH / page.getWidth();
+            Image img = Image.createImage(SLIDE_IMAGE_WIDTH, Math.round(page.getHeight() * scale), 0xffffffff);
+            Graphics g = img.getGraphics();
+            g.setAntiAliased(true);
+            g.setAntiAliasedText(true);
+            painter.paint(g, page.getItems(), 0, 0, scale);
+            zip.putNextEntry(new ZipEntry("Page" + (i + 1) + ".png"));
+            ImageIO.getImageIO().save(img, zip, ImageIO.FORMAT_PNG, 1);
+            zip.closeEntry();
+        }
+        zip.finish();
+    }
+
     /// Writes an editor's content in another format.
     ///
     /// #### Parameters
@@ -235,6 +260,10 @@ public final class Imports {
         if (editor instanceof PartEditors.DocEditor) {
             PartEditors.DocEditor d = (PartEditors.DocEditor) editor;
             d.save();
+            if ("png".equals(ext)) {
+                pageImages(d.getModel().getDocument(), out);
+                return out.toByteArray();
+            }
             Document.Format f = Document.Format.forFileName("x." + ext);
             d.getModel().getDocument().write(out, f == null ? Document.Format.DOCX : f);
         } else if (editor instanceof PartEditors.SheetEditor) {

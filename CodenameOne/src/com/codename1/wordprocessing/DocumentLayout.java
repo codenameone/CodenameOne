@@ -1605,7 +1605,36 @@ public final class DocumentLayout {
                 null, 0, null, null, WATERMARK_COLOR, null);
     }
 
+    // a page that asks for centred or bottom text moves its body down into the room it left
+    // empty; footnotes stay on the bottom margin, so the room ends where they begin
+    private void alignVertically(PageBuilder page) {
+        int align = page.section == null ? PageSpec.VALIGN_TOP : page.section.verticalAlign;
+        if (override != null || align == PageSpec.VALIGN_TOP || page.items.isEmpty()) {
+            return;
+        }
+        float end = page.top;
+        for (int i = 0; i < page.items.size(); i++) {
+            LayoutItem it = page.items.get(i);
+            end = Math.max(end, it.y + it.height);
+        }
+        float notes = 0;
+        if (page.notesHeight != null) {
+            for (int c = 0; c < page.notesHeight.length; c++) {
+                notes = Math.max(notes, page.notesHeight[c]);
+            }
+        }
+        float room = page.bottom - notes - end;
+        if (room <= 0) {
+            return;
+        }
+        float dy = align == PageSpec.VALIGN_CENTER ? room / 2 : room;
+        for (int i = 0; i < page.items.size(); i++) {
+            page.items.set(i, page.items.get(i).moved(0, dy));
+        }
+    }
+
     private void finish(PageBuilder page) {
+        alignVertically(page);
         for (int c = 0; c < page.notes.size(); c++) {
             List<Slice> list = page.notes.get(c);
             if (list.isEmpty()) {

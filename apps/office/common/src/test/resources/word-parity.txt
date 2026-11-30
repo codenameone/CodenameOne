@@ -7,13 +7,13 @@ file.print	yes
 file.printMarkup	todo
 file.close	yes
 file.info	yes
-file.properties	todo
+file.properties	yes
 file.exportPdf	yes
-file.exportPng	todo
+file.exportPng	yes
 file.options	todo
 view.numeral	todo
 file.share	yes
-file.protect	todo
+file.protect	yes
 file.inspect	yes
 file.accessibility	yes
 file.compatibility	yes
@@ -202,8 +202,8 @@ layout.columns	yes
 layout.break	yes
 layout.lineNumbers	yes
 layout.hyphenation	todo
-layout.pageSetup	todo
-layout.verticalAlign	todo
+layout.pageSetup	yes
+layout.verticalAlign	yes
 layout.documentGrid	todo
 layout.sectionRtl	todo
 layout.textDirection	todo

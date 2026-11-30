@@ -232,6 +232,10 @@ final class DocxWriter {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
                     .append(tw(p.columnGap)).append("\"/>");
         }
+        if (p.verticalAlign != PageSpec.VALIGN_TOP) {
+            b.append("<w:vAlign w:val=\"").append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "center" : "bottom")
+                    .append("\"/>");
+        }
         HeaderFooters own = sectionOwn.get(index);
         if (own != null && own.hasFirst()) {
             b.append("<w:titlePg/>");

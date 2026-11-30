@@ -64,13 +64,13 @@ public final class PageSpec {
     ///
     /// - `left`: the left margin
     public PageSpec(float width, float height, float top, float right, float bottom, float left) {
-        this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0);
+        this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0, VALIGN_TOP);
     }
 
     private PageSpec(float width, float height, float top, float right, float bottom, float left,
             int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
             int numberFormat, int numberStart, float headerDistance, float footerDistance,
-            int lineNumbers) {
+            int lineNumbers, int verticalAlign) {
         if (!ok(width) || !ok(height) || !ok(top) || !ok(right) || !ok(bottom) || !ok(left)
                 || width < 72 || height < 72 || top + bottom >= height || left + right >= width) {
             throw new IllegalArgumentException("Invalid page geometry");
@@ -99,6 +99,35 @@ public final class PageSpec {
         this.headerDistance = distance(headerDistance, top);
         this.footerDistance = distance(footerDistance, bottom);
         this.lineNumbers = Math.max(0, Math.min(100, lineNumbers));
+        this.verticalAlign = verticalAlign < VALIGN_TOP || verticalAlign > VALIGN_BOTTOM ? VALIGN_TOP : verticalAlign;
+    }
+
+    /// The body text starts under the top margin, as it normally does.
+    public static final int VALIGN_TOP = 0;
+
+    /// The body text is centred between the top and bottom margins.
+    public static final int VALIGN_CENTER = 1;
+
+    /// The body text ends on the bottom margin.
+    public static final int VALIGN_BOTTOM = 2;
+
+    /// Where the body text sits on a page it does not fill: `VALIGN_TOP`, `VALIGN_CENTER` or
+    /// `VALIGN_BOTTOM`.
+    public final int verticalAlign;
+
+    /// A copy with the body text aligned vertically on the page, as a title page often is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `align`: `VALIGN_TOP`, `VALIGN_CENTER` or `VALIGN_BOTTOM`; anything else is top
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withVerticalAlign(int align) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
+                lineNumbers, align);
     }
 
     // a distance that is not a number, negative or the default itself is automatic, so a file
@@ -151,7 +180,7 @@ public final class PageSpec {
     /// the copy
     public PageSpec withHeaderDistance(float header, float footer) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
-                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers);
+                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers, verticalAlign);
     }
 
     /// A copy that numbers the body's lines.
@@ -166,7 +195,7 @@ public final class PageSpec {
     public PageSpec withLineNumbers(int countBy) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                countBy);
+                countBy, verticalAlign);
     }
 
     /// Page numbers as 1, 2, 3.
@@ -210,7 +239,8 @@ public final class PageSpec {
     /// the copy
     public PageSpec withPageColor(int color) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, color,
-                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers);
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign);
     }
 
     /// A copy with a box around every page, drawn halfway into the margins.
@@ -226,7 +256,8 @@ public final class PageSpec {
     /// the copy
     public PageSpec withBorder(float widthPoints, int color) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
-                widthPoints, color, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers);
+                widthPoints, color, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign);
     }
 
     /// A copy with a page number format and starting number.
@@ -242,7 +273,8 @@ public final class PageSpec {
     /// the copy
     public PageSpec withNumbering(int format, int start) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
-                borderWidth, borderColor, format, start, headerDistance, footerDistance, lineNumbers);
+                borderWidth, borderColor, format, start, headerDistance, footerDistance, lineNumbers,
+                verticalAlign);
     }
 
     /// Writes a page number in this page's format.
@@ -320,7 +352,8 @@ public final class PageSpec {
     /// the copy
     public PageSpec withColumns(int count, float gap) {
         return new PageSpec(width, height, top, right, bottom, left, count, gap, pageColor,
-                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers);
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign);
     }
 
     /// A copy turned to the other orientation, margins rotating with the paper.
@@ -330,7 +363,8 @@ public final class PageSpec {
     /// the copy
     public PageSpec rotated() {
         return new PageSpec(height, width, left, top, right, bottom, columns, columnGap, pageColor,
-                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers);
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
+                verticalAlign);
     }
 
     /// The width of one column.
@@ -392,7 +426,7 @@ public final class PageSpec {
                 && numberFormat == p.numberFormat && numberStart == p.numberStart
                 && Float.floatToIntBits(headerDistance) == Float.floatToIntBits(p.headerDistance)
                 && Float.floatToIntBits(footerDistance) == Float.floatToIntBits(p.footerDistance)
-                && lineNumbers == p.lineNumbers;
+                && lineNumbers == p.lineNumbers && verticalAlign == p.verticalAlign;
     }
 
     /// A hash consistent with `equals`.

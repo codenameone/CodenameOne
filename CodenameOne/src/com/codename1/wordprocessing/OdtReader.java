@@ -1580,6 +1580,12 @@ final class OdtReader {
         } else if ("A".equals(nf)) {
             format = PageSpec.NUMBER_UPPER_LETTER;
         }
+        String va = x.attr("vertical-align");
+        if ("middle".equals(va) || "center".equals(va)) {
+            out = out.withVerticalAlign(PageSpec.VALIGN_CENTER);
+        } else if ("bottom".equals(va)) {
+            out = out.withVerticalAlign(PageSpec.VALIGN_BOTTOM);
+        }
         return out.withNumbering(format, x.intAttr("first-page-number", 1));
     }
 

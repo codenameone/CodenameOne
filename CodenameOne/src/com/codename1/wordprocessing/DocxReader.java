@@ -1096,6 +1096,7 @@ final class DocxReader {
         float headerAt = -1;
         float footerAt = -1;
         int lineNumbers = 0;
+        int valign = PageSpec.VALIGN_TOP;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -1111,6 +1112,11 @@ final class DocxReader {
                 left = twips(x.attr("left"), left);
                 headerAt = twips(x.attr("header"), -1);
                 footerAt = twips(x.attr("footer"), -1);
+            } else if ("vAlign".equals(n)) {
+                // justified pages are read as centred: the body is set between the margins either way
+                String va = x.attr("val");
+                valign = "bottom".equals(va) ? PageSpec.VALIGN_BOTTOM
+                        : "center".equals(va) || "both".equals(va) ? PageSpec.VALIGN_CENTER : PageSpec.VALIGN_TOP;
             } else if ("lnNumType".equals(n)) {
                 lineNumbers = x.intAttr("countBy", 1);
             } else if ("cols".equals(n)) {
@@ -1153,7 +1159,8 @@ final class DocxReader {
             spec = new PageSpec(w, h, top, right, bottom, left).withColumns(columns, gap)
                     .withPageColor(background).withBorder(borderWidth, borderColor)
                     .withNumbering(numberFormat, numberStart)
-                    .withHeaderDistance(headerAt, footerAt).withLineNumbers(lineNumbers);
+                    .withHeaderDistance(headerAt, footerAt).withLineNumbers(lineNumbers)
+                    .withVerticalAlign(valign);
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
         }

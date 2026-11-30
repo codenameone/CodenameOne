@@ -142,4 +142,38 @@ class PageLayoutRowsTest {
             assertEquals(0, plain.lineNumbers, f + " no line numbers");
         }
     }
+
+    private static float bodyTop(PageSpec page) {
+        DocumentLayout l = new DocumentLayout(sample(page), DocumentLayoutTest.FIXED);
+        for (LayoutItem it : l.getPage(0).getItems()) {
+            if ("p0".equals(it.paragraphId) && it.text != null) {
+                return it.y;
+            }
+        }
+        return -1;
+    }
+
+    @Test
+    void verticalAlignmentMovesTheBodyAndSurvivesEveryFormat() throws IOException {
+        float top = bodyTop(PageSpec.A4);
+        float centre = bodyTop(PageSpec.A4.withVerticalAlign(PageSpec.VALIGN_CENTER));
+        float bottom = bodyTop(PageSpec.A4.withVerticalAlign(PageSpec.VALIGN_BOTTOM));
+        assertTrue(top > 0, "laid out");
+        assertTrue(centre > top + 100, "centred text is lower: " + top + " " + centre);
+        assertEquals(bottom - top, (centre - top) * 2, 1f);
+        float headTop = headerY(PageSpec.A4.withVerticalAlign(PageSpec.VALIGN_BOTTOM));
+        assertEquals(headerY(PageSpec.A4), headTop, 0.01f, "the header stays put");
+        assertEquals(PageSpec.VALIGN_TOP, PageSpec.A4.withVerticalAlign(7).verticalAlign);
+        ByteArrayOutputStream pdf = new ByteArrayOutputStream();
+        PdfExport.write(sample(PageSpec.A4.withVerticalAlign(PageSpec.VALIGN_CENTER)), pdf);
+        assertTrue(pdf.size() > 0);
+        Document.Format[] formats = {Document.Format.NATIVE, Document.Format.DOCX, Document.Format.ODT};
+        int[] aligns = {PageSpec.VALIGN_CENTER, PageSpec.VALIGN_BOTTOM, PageSpec.VALIGN_TOP};
+        for (Document.Format f : formats) {
+            for (int a : aligns) {
+                Document back = roundTrip(sample(PageSpec.A4.withVerticalAlign(a)), f);
+                assertEquals(a, back.page.verticalAlign, f + " vertical align " + a);
+            }
+        }
+    }
 }

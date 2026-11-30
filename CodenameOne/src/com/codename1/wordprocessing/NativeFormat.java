@@ -107,6 +107,9 @@ final class NativeFormat {
         if (p.lineNumbers > 0) {
             x.attr("lineNumbers", p.lineNumbers);
         }
+        if (p.verticalAlign != PageSpec.VALIGN_TOP) {
+            x.attr("verticalAlign", p.verticalAlign);
+        }
         if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
             x.attr("numberFormat", p.numberFormat).attr("numberStart", p.numberStart);
         }
@@ -487,7 +490,8 @@ final class NativeFormat {
                     .withNumbering(x.intAttr("numberFormat", 0), x.intAttr("numberStart", 1))
                     .withHeaderDistance((float) x.doubleAttr("headerDistance", -1),
                             (float) x.doubleAttr("footerDistance", -1))
-                    .withLineNumbers(x.intAttr("lineNumbers", 0));
+                    .withLineNumbers(x.intAttr("lineNumbers", 0))
+                    .withVerticalAlign(x.intAttr("verticalAlign", 0));
         } catch (IllegalArgumentException e) {
             throw damaged("page", e);
         }
