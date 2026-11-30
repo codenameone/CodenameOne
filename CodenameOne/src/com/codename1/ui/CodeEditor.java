@@ -311,6 +311,44 @@ public class CodeEditor extends AbstractEditorComponent {
         command("setDiagnostics", diagnosticsJson(diagnostics));
     }
 
+    /// Paints bands of whole lines behind the text, replacing any set before; pass an empty list
+    /// (or null) to clear them. Useful to show what a change touched or which lines a tool is
+    /// pointing at. A port's native editor may not support bands and then ignores them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `highlights`: the bands to paint
+    public void setLineHighlights(List<CodeLineHighlight> highlights) {
+        StringBuilder sb = new StringBuilder("[");
+        if (highlights != null) {
+            for (CodeLineHighlight h : highlights) {
+                if (h == null) {
+                    continue;
+                }
+                if (sb.length() > 1) {
+                    sb.append(',');
+                }
+                sb.append("{\"l\":").append(h.getStartLine())
+                    .append(",\"el\":").append(h.getEndLine())
+                    .append(",\"c\":").append(h.getColor())
+                    .append(",\"a\":").append(h.getAlpha())
+                    .append('}');
+            }
+        }
+        sb.append(']');
+        command("setLineHighlights", sb.toString());
+    }
+
+    /// Scrolls so that a line is in view, with the caret at its start, as a go-to-line command does.
+    /// A line past the end of the document goes to the last line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the 1-based line
+    public void scrollToLine(int line) {
+        command("scrollToLine", String.valueOf(Math.max(1, line)));
+    }
+
     private static String diagnosticsJson(List<CodeDiagnostic> diagnostics) {
         StringBuilder sb = new StringBuilder("[");
         if (diagnostics != null) {
