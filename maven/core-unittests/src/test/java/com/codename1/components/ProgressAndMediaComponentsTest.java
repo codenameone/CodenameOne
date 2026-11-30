@@ -95,4 +95,29 @@ class ProgressAndMediaComponentsTest extends UITestBase {
         t.clearSteps();
         assertEquals(0, t.getStepCount());
     }
+
+    @FormTest
+    void horizontalTimelineLaysStepsOutInARow() {
+        ActivityTimeline t = new ActivityTimeline(true)
+                .addStep("Cart", null, null, ActivityTimeline.DONE)
+                .addStep("Shipping", "Address and method", null, ActivityTimeline.CURRENT)
+                .addStep("Payment", null, null, ActivityTimeline.PENDING);
+        assertTrue(t.isHorizontal());
+        assertFalse(new ActivityTimeline().isHorizontal());
+        assertEquals(3, t.getStepCount());
+        com.codename1.ui.Form f = new com.codename1.ui.Form("Steps", new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, t);
+        f.show();
+        f.revalidate();
+        com.codename1.ui.Component a = t.getComponentAt(0);
+        com.codename1.ui.Component b = t.getComponentAt(1);
+        com.codename1.ui.Component c = t.getComponentAt(2);
+        assertEquals(a.getY(), b.getY());
+        assertEquals(b.getY(), c.getY());
+        assertTrue(a.getX() < b.getX() && b.getX() < c.getX());
+        assertEquals(a.getWidth(), c.getWidth());
+        t.clearSteps();
+        t.addStep("Again", null, null, ActivityTimeline.CURRENT);
+        assertEquals(1, t.getStepCount());
+    }
 }
