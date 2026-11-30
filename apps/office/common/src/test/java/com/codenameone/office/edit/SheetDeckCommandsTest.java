@@ -175,6 +175,14 @@ public class SheetDeckCommandsTest {
         assertEquals(90f, e.rotation, 0.01f);
         assertTrue(e.flipH);
         assertEquals(0f, e.x, 0.01f);
+        assertNull(set.run("format.bold", null));
+        assertNull(set.run("format.alignCenter", null));
+        assertNull(set.run("format.size", "30"));
+        e = (com.codename1.presentation.ShapeElement) m.getSlide(v.getSlideIndex()).find(id);
+        assertTrue(e.text != null && !e.text.blocks.isEmpty(), "the shape now carries text");
+        com.codename1.wordprocessing.Paragraph para = (com.codename1.wordprocessing.Paragraph) e.text.blocks.get(0);
+        assertEquals(com.codename1.wordprocessing.Paragraph.CENTER, para.align);
+        assertEquals(id, v.getSelection(), "the shape stays selected");
         int count = m.getSlide(v.getSlideIndex()).elements.size();
         assertNull(set.run("edit.duplicate", null));
         assertEquals(count + 1, m.getSlide(v.getSlideIndex()).elements.size());

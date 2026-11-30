@@ -32,6 +32,8 @@ import com.codename1.presentation.SlideView;
 import com.codename1.presentation.Transition;
 import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.Paragraph;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
@@ -139,10 +141,104 @@ final class DeckCommands {
         set.add(new OfficeCommand("arrange.align", ARRANGE, "Align", "Align on the slide",
                 FontImage.MATERIAL_ALIGN_HORIZONTAL_CENTER, a -> choose(a, "Align", ALIGN_NAMES, this::align))
                 .arg("left, center, right, top, middle or bottom", this::alignArg).enabledWhen(shape, NO_SHAPE));
+        addText(set);
     }
 
     private static void copy(SlideElement e) {
         clipboard = e;
+    }
+
+    private void addText(CommandSet set) {
+        OfficeCommand.Check text = () -> view.getTextEditor() != null || selected() instanceof ShapeElement;
+        String noText = "Select a shape or click into its text";
+        set.add(new OfficeCommand("format.bold", "Home", "Font", "Bold", FontImage.MATERIAL_FORMAT_BOLD,
+                a -> text(v -> DocFormat.toggle(v, DocFormat.BOLD))).enabledWhen(text, noText));
+        set.add(new OfficeCommand("format.italic", "Home", "Font", "Italic", FontImage.MATERIAL_FORMAT_ITALIC,
+                a -> text(v -> DocFormat.toggle(v, DocFormat.ITALIC))).enabledWhen(text, noText));
+        set.add(new OfficeCommand("format.underline", "Home", "Font", "Underline",
+                FontImage.MATERIAL_FORMAT_UNDERLINED, a -> text(v -> DocFormat.toggle(v, DocFormat.UNDERLINE)))
+                .enabledWhen(text, noText));
+        set.add(new OfficeCommand("format.font", "Home", "Font", "Font", FontImage.MATERIAL_FONT_DOWNLOAD,
+                a -> choose(a, "Font", DocHome.FONTS, i -> text(v -> new DocHome(v, null).setFont(DocHome.FONTS[i]))))
+                .arg("a font name", f -> {
+                    text(v -> new DocHome(v, null).setFont(f.trim()));
+                    return null;
+                }).enabledWhen(text, noText));
+        String[] sizes = new String[DocHome.SIZES.length];
+        for (int i = 0; i < sizes.length; i++) {
+            sizes[i] = DocHome.sizeLabel(DocHome.SIZES[i]);
+        }
+        set.add(new OfficeCommand("format.size", "Home", "Font", "Font size", FontImage.MATERIAL_FORMAT_SIZE,
+                a -> choose(a, "Font size", sizes, i -> text(v -> new DocHome(v, null).setSize(DocHome.SIZES[i]))))
+                .arg("a size in points", f -> {
+                    float n = Ask.number(f, -1);
+                    if (n <= 0 || n > 1638) {
+                        return "Not a font size: " + f;
+                    }
+                    text(v -> new DocHome(v, null).setSize(n));
+                    return null;
+                }).enabledWhen(text, noText));
+        set.add(new OfficeCommand("format.color", "Home", "Font", "Font color", FontImage.MATERIAL_FORMAT_COLOR_TEXT,
+                a -> choose(a, "Font color", DocHome.COLOR_NAMES, i -> textColor(DocHome.COLORS[i])))
+                .arg("a colour name or #rrggbb", v -> colorArg(v, c -> textColor(c < 0 ? DocHome.COLORS[0] : c)))
+                .enabledWhen(text, noText));
+        align(set, "format.alignLeft", "Align left", FontImage.MATERIAL_FORMAT_ALIGN_LEFT, Paragraph.LEFT, text);
+        align(set, "format.alignCenter", "Center", FontImage.MATERIAL_FORMAT_ALIGN_CENTER, Paragraph.CENTER, text);
+        align(set, "format.alignRight", "Align right", FontImage.MATERIAL_FORMAT_ALIGN_RIGHT, Paragraph.RIGHT, text);
+        set.add(new OfficeCommand("format.bullets", "Home", "Paragraph", "Bullets",
+                FontImage.MATERIAL_FORMAT_LIST_BULLETED, a -> text(v -> DocFormat.toggleList(v, Paragraph.BULLET)))
+                .enabledWhen(text, noText));
+        set.add(new OfficeCommand("format.numbering", "Home", "Paragraph", "Numbering",
+                FontImage.MATERIAL_FORMAT_LIST_NUMBERED, a -> text(v -> DocFormat.toggleList(v, Paragraph.NUMBERED)))
+                .enabledWhen(text, noText));
+        final float[] spacing = {1, 1.15f, 1.5f, 2};
+        set.add(new OfficeCommand("format.lineSpacing", "Home", "Paragraph", "Line spacing",
+                FontImage.MATERIAL_FORMAT_LINE_SPACING, a -> choose(a, "Line spacing",
+                        new String[] {"1.0", "1.15", "1.5", "2.0"}, i -> lineSpacing(spacing[i])))
+                .arg("a multiple of a line, such as 1.5", f -> {
+                    float n = Ask.number(f, -1);
+                    if (n <= 0 || n > 10) {
+                        return "Not a line spacing: " + f;
+                    }
+                    lineSpacing(n);
+                    return null;
+                }).enabledWhen(text, noText));
+    }
+
+    private void align(CommandSet set, String id, String label, char icon, final String how,
+            OfficeCommand.Check text) {
+        set.add(new OfficeCommand(id, "Home", "Paragraph", label, icon, a -> text(v -> DocFormat.setAlign(v, how)))
+                .enabledWhen(text, "Select a shape or click into its text"));
+    }
+
+    private void textColor(final int c) {
+        text(v -> v.formatSelection(st -> st.withColor(c)));
+    }
+
+    private void lineSpacing(final float f) {
+        text(v -> v.formatParagraphs(p -> p.withSpacing(p.before, p.after, f)));
+    }
+
+    private interface OnText {
+        void on(DocumentView v);
+    }
+
+    // into the text being edited, or else all of the selected shape's text as one step
+    private void text(OnText change) {
+        DocumentView v = view.getTextEditor();
+        if (v != null) {
+            change.on(v);
+            return;
+        }
+        SlideElement e = selected();
+        if (e == null || !view.beginTextEdit(e.id)) {
+            return;
+        }
+        v = view.getTextEditor();
+        v.selectAll();
+        change.on(v);
+        view.endTextEdit();
+        view.setSelection(e.id);
     }
 
     private interface Pick {
@@ -242,11 +338,11 @@ final class DeckCommands {
         }
         StringBuilder b = new StringBuilder();
         for (com.codename1.wordprocessing.Block block : s.notes) {
-            if (block instanceof com.codename1.wordprocessing.Paragraph) {
+            if (block instanceof Paragraph) {
                 if (b.length() > 0) {
                     b.append('\n');
                 }
-                b.append(((com.codename1.wordprocessing.Paragraph) block).plainText());
+                b.append(((Paragraph) block).plainText());
             }
         }
         return b.toString();
@@ -259,7 +355,7 @@ final class DeckCommands {
         String t = text == null ? "" : text;
         while (true) {
             int nl = t.indexOf('\n', start);
-            blocks.add(new com.codename1.wordprocessing.Paragraph(model.newId('n'),
+            blocks.add(new Paragraph(model.newId('n'),
                     com.codename1.wordprocessing.RichText.of(nl < 0 ? t.substring(start) : t.substring(start, nl))));
             if (nl < 0) {
                 break;
