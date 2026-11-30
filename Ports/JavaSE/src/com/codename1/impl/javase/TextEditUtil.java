@@ -25,7 +25,10 @@ package com.codename1.impl.javase;
 
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
+import com.codename1.ui.Command;
 import com.codename1.ui.Form;
+import com.codename1.ui.TextArea;
+import com.codename1.ui.events.ActionEvent;
 
 /**
  * Helper method for textfield onscreen keyboard (editStringAt)
@@ -62,20 +65,7 @@ public class TextEditUtil {
         Runnable task = new Runnable() {
 
             public void run() {
-                Component next = getNextEditComponent();
-                if (next != null) {
-                    if (next.isFocusable()) {
-                        next.requestFocus();
-                        next.startEditingAsync();
-                    }
-                    /*
-                    if (next instanceof TextArea) {
-                        TextArea text = (TextArea) next;
-                        text.requestFocus();
-                        Display.getInstance().editString(next,
-                                text.getMaxSize(), text.getConstraint(), text.getText(), 0);
-                    }*/
-                } 
+                moveFocus(getNextEditComponent());
             }
         };
         Display.getInstance().callSerially(task);
@@ -89,23 +79,67 @@ public class TextEditUtil {
         Runnable task = new Runnable() {
 
             public void run() {
-                Component next = getPrevEditComponent();
-                if (next != null) {
-                    if (next.isFocusable()) {
-                        next.requestFocus();
-                        next.startEditingAsync();
-                    }
-                    /*
-                    if (next instanceof TextArea) {
-                        TextArea text = (TextArea) next;
-                        text.requestFocus();
-                        Display.getInstance().editString(next,
-                                text.getMaxSize(), text.getConstraint(), text.getText(), 0);
-                    }*/
-                } 
+                moveFocus(getPrevEditComponent());
             }
         };
         Display.getInstance().callSerially(task);
+    }
+
+    /**
+     * Moves keyboard focus to {@code next}. Editing continues there only when it
+     * is a text component; anything else -- a button, a check box -- ends the
+     * current edit first, or the native editor keeps the keyboard and Tab can
+     * never leave the last field of a form or dialog.
+     */
+    private static void moveFocus(final Component next) {
+        final Component current = curEditedComponent;
+        if (next == null || !next.isFocusable()) {
+            if (next == null && current != null) {
+                Display.getInstance().stopEditing(current);
+            }
+            return;
+        }
+        if (next instanceof TextArea && ((TextArea) next).isEditable()) {
+            next.requestFocus();
+            next.startEditingAsync();
+            return;
+        }
+        if (current == null) {
+            next.requestFocus();
+            return;
+        }
+        Display.getInstance().stopEditing(current, new Runnable() {
+            public void run() {
+                next.requestFocus();
+            }
+        });
+    }
+
+    /**
+     * Ends the current edit and fires the default command of its form or dialog,
+     * the way Cmd-Enter (Ctrl-Enter elsewhere) submits a dialog on the desktop.
+     */
+    public static void submitDefaultCommand() {
+        Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                final Component current = curEditedComponent;
+                if (current == null) {
+                    return;
+                }
+                final Form f = current.getComponentForm();
+                if (f == null || f.getDefaultCommand() == null) {
+                    return;
+                }
+                Display.getInstance().stopEditing(current, new Runnable() {
+                    public void run() {
+                        Command c = f.getDefaultCommand();
+                        if (c != null) {
+                            f.dispatchCommand(c, new ActionEvent(c));
+                        }
+                    }
+                });
+            }
+        });
     }
 
     /**

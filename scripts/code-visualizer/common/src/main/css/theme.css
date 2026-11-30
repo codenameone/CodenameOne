@@ -1,0 +1,579 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+/*
+ * The visualizer sits on the platform's own desktop theme -- macOS Aqua, Windows 11 Fluent or
+ * GNOME Adwaita, picked by the desktop.themeMode=native hint -- exactly as Settings does.
+ * Stock components (Toolbar, Tabs, Tree, Label, Button, TextField) keep the native UIIDs and
+ * are not restyled here. The rules below are only for what the platform has no UIID for: the
+ * diff, the status bar, the empty state and the diagram canvas. Surfaces bind to the palette
+ * variables every desktop theme declares, so they retune per platform; dark mode is the
+ * native one, the @media block at the end.
+ */
+#Constants {
+    includeNativeBool: true;
+    defaultSourceDPIInt: "0";
+    fadeScrollBarBool: false;
+    dlgButtonCommandUIID: "VizDialogButton";
+}
+
+/* Compiler-side values for var(); at runtime the installed native theme supplies its own. */
+Container {
+    --window-bg-color: #F3F3F3;
+    --window-bg-color-dark: #202020;
+    --view-bg-color: #FFFFFF;
+    --view-bg-color-dark: #1F1F1F;
+    --control-bg-color: #FBFBFB;
+    --control-bg-color-dark: #2C2C2C;
+    --text-color: #1A1A1A;
+    --text-color-dark: #FFFFFF;
+    --text-secondary-color: #5F5F5F;
+    --text-secondary-color-dark: #A0A0A0;
+    --separator-color: #E0E0E0;
+    --separator-color-dark: #3A3A3A;
+    --accent-color: #2F6BFF;
+    --accent-color-dark: #4D86FF;
+}
+
+/* The sidebar and the content pane. */
+/* The sidebar trees: rows like the platform's source lists. Core's Tree UIIDs have no
+   native-theme style of their own, so without these they are white boxes. */
+Tree {
+    background-color: transparent;
+    padding: 1mm 0 1mm 0;
+    margin: 0;
+}
+TreeNode {
+    color: var(--text-color, #000000);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.8mm;
+    border-radius: 1.2mm;
+    padding: 1.2mm 2mm 1.2mm 2mm;
+    margin: 0 1.6mm 0 1.6mm;
+    text-align: left;
+}
+TreeNode.pressed {
+    background-color: var(--separator-color, #dcdcdc);
+}
+TreeNode.selected {
+    color: #ffffff;
+    background-color: var(--accent-color, #007aff);
+}
+
+/* The changed-files table: a plain list view, no grid. */
+Table {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+TableHeader {
+    color: var(--text-secondary-color, #6e6e73);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    border-bottom: 1px solid var(--separator-color, #dcdcdc);
+    padding: 1.4mm 2mm 1.4mm 2mm;
+    margin: 0;
+    text-align: left;
+}
+TableCell {
+    color: var(--text-color, #000000);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 3.2mm;
+    border-bottom: 1px solid var(--separator-color, #dcdcdc);
+    padding: 1.6mm 2mm 1.6mm 2mm;
+    margin: 0;
+    text-align: left;
+}
+TableCell.pressed {
+    color: #ffffff;
+    background-color: var(--accent-color, #007aff);
+}
+
+/* The change graph's side panel and the file outline. */
+VizToolbar {
+    background-color: var(--window-bg-color, #ececec);
+    border-bottom: 1px solid var(--separator-color, #dcdcdc);
+    padding: 0.5mm 1mm;
+    margin: 0;
+}
+VizTool {
+    color: var(--text-color, #222222);
+    background-color: transparent;
+    padding: 1mm 1.5mm;
+    margin: 0 0.5mm;
+    border-radius: 1mm;
+}
+VizTool.pressed {
+    background-color: var(--separator-color, #dcdcdc);
+}
+VizTool.disabled {
+    color: #b0b0b0;
+    background-color: transparent;
+}
+VizToolOn {
+    color: #ffffff;
+    background-color: var(--accent-color, #2f6bff);
+    padding: 1mm 1.5mm;
+    margin: 0 0.5mm;
+    border-radius: 1mm;
+}
+VizCallout {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+VizCalloutBody {
+    background-color: var(--window-bg-color, #ffffff);
+    border: 1px solid var(--accent-color, #2f6bff);
+    border-radius: 1.5mm;
+    padding: 2mm 3mm;
+}
+VizLens {
+    background-color: var(--view-bg-color, #ffffff);
+    padding: 1mm 2mm;
+    margin: 0;
+}
+VizChipAdded, VizChipModified, VizChipAddedOn, VizChipModifiedOn {
+    color: var(--text-color, #222222);
+    background-color: transparent;
+    border: 1px solid var(--separator-color, #dcdcdc);
+    border-radius: 3mm;
+    padding: 0.8mm 2.5mm;
+    margin: 0.5mm;
+}
+VizChipAdded {
+    border: 1px solid #2e9e4f;
+}
+VizChipModified {
+    border: 1px solid #c98a1b;
+}
+VizChipAddedOn {
+    border: 1px solid #2e9e4f;
+    background-color: #2e9e4f;
+    color: #ffffff;
+}
+VizChipModifiedOn {
+    border: 1px solid #c98a1b;
+    background-color: #c98a1b;
+    color: #ffffff;
+}
+VizDivider {
+    background-color: var(--separator-color, #dcdcdc);
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+VizDividerButton {
+    color: var(--text-secondary-color, #6e6e6e);
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+    font-size: 2mm;
+}
+VizZoomBar {
+    background-color: var(--window-bg-color, #ececec);
+    border: 1px solid var(--separator-color, #dcdcdc);
+    border-radius: 1.5mm;
+    padding: 0.5mm;
+    margin: 2mm;
+}
+VizZoom {
+    color: var(--text-color, #222222);
+    background-color: transparent;
+    padding: 1mm 1.5mm;
+    margin: 0;
+}
+VizZoom.pressed {
+    background-color: var(--separator-color, #dcdcdc);
+}
+VizDetail {
+    background-color: var(--window-bg-color, #ececec);
+    border-left: 1px solid var(--separator-color, #dcdcdc);
+    padding: 2.4mm;
+    margin: 0;
+    width: 60mm;
+}
+VizDetailText {
+    cn1-derive: Label;
+    color: var(--text-secondary-color, #6e6e73);
+    font-size: 2.8mm;
+    padding: 0.6mm 0 0.6mm 0;
+    margin: 0;
+}
+VizOutline {
+    background-color: var(--view-bg-color, #ffffff);
+    padding: 2mm 3mm 2mm 3mm;
+    margin: 0;
+}
+VizOutlineType {
+    background-color: transparent;
+    border-bottom: 1px solid var(--separator-color, #dcdcdc);
+    padding: 3mm 0 1.6mm 0;
+    margin: 0 0 1mm 0;
+}
+VizOutlineRow {
+    background-color: transparent;
+    border-left: 0.8mm solid transparent;
+    padding: 1.2mm 0 1.2mm 2.4mm;
+    margin: 0;
+}
+VizOutlineAdded {
+    background-color: transparent;
+    border-left: 0.8mm solid #1A7F37;
+    padding: 1.2mm 0 1.2mm 2.4mm;
+    margin: 0;
+}
+VizOutlineModified {
+    background-color: transparent;
+    border-left: 0.8mm solid #BF8700;
+    padding: 1.2mm 0 1.2mm 2.4mm;
+    margin: 0;
+}
+VizSignature {
+    color: var(--text-color, #000000);
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    text-align: left;
+    padding: 0;
+    margin: 0;
+}
+VizSignature.pressed {
+    color: var(--accent-color, #007aff);
+}
+VizLinkCaption {
+    cn1-derive: Label;
+    color: var(--text-secondary-color, #6e6e73);
+    font-size: 2.6mm;
+    padding: 0.4mm 1.2mm 0.4mm 0;
+    margin: 0;
+}
+VizLink {
+    color: var(--accent-color, #007aff);
+    background-color: transparent;
+    font-family: "native:MainRegular";
+    font-size: 2.6mm;
+    padding: 0.4mm 1.4mm 0.4mm 0;
+    margin: 0;
+}
+VizLinkChanged {
+    color: #BF8700;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+    padding: 0.4mm 1.4mm 0.4mm 0;
+    margin: 0;
+}
+
+VizSidebar {
+    background-color: var(--window-bg-color);
+    border-right: 1px solid var(--separator-color);
+    padding: 0;
+}
+
+VizContent {
+    background-color: var(--view-bg-color);
+    padding: 0;
+}
+
+VizPaneHeader {
+    background-color: var(--window-bg-color);
+    border-bottom: 1px solid var(--separator-color);
+    padding: 1.2mm 2mm 1.2mm 2mm;
+}
+
+VizPaneTitle {
+    cn1-derive: Label;
+    font-family: "native:MainBold";
+    font-size: 3.4mm;
+    color: var(--text-color);
+    padding: 0;
+    margin: 0;
+}
+
+VizPaneDetail {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    padding: 0 0 0 2mm;
+    margin: 0;
+}
+
+VizStatusBar {
+    background-color: var(--window-bg-color);
+    border-top: 1px solid var(--separator-color);
+    padding: 0.6mm 2mm 0.6mm 2mm;
+}
+
+VizStatusText {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    font-size: 2.2mm;
+    padding: 0;
+    margin: 0;
+}
+
+VizEmpty {
+    cn1-derive: Label;
+    color: var(--text-secondary-color);
+    text-align: center;
+}
+
+/* The diff. Colors are read by DiffView's painter; only background-color and color matter. */
+DiffContext {
+    background-color: var(--view-bg-color);
+    color: var(--text-color);
+    font-family: "native:MainRegular";
+    font-size: 2.5mm;
+}
+
+DiffAdded {
+    background-color: #E6FFEC;
+    color: #1A7F37;
+}
+
+DiffRemoved {
+    background-color: #FFEBE9;
+    color: #CF222E;
+}
+
+DiffGutter {
+    background-color: #F6F8FA;
+    color: #8C959F;
+}
+
+DiffFold {
+    background-color: #DDF4FF;
+    color: #0969DA;
+}
+
+DiffFocus {
+    background-color: #FFF8C5;
+    color: #9A6700;
+}
+
+/* The diagram canvas; NodeGraph reads these UIIDs itself. */
+NodeGraph {
+    background-color: var(--view-bg-color);
+    color: var(--text-color);
+}
+
+NodeGraphGrid {
+    background-color: var(--view-bg-color);
+    color: var(--separator-color);
+}
+
+NodeGraphNode {
+    background-color: var(--control-bg-color);
+    color: var(--text-color);
+    font-size: 2.3mm;
+}
+
+NodeGraphNodeSelected {
+    background-color: var(--control-bg-color);
+    color: var(--accent-color);
+}
+
+NodeGraphEdge {
+    color: var(--text-secondary-color);
+}
+
+NodeGraphEdgeLabel {
+    color: var(--text-secondary-color);
+    font-size: 2mm;
+}
+
+/* Change colors the diagrams and the tree read: added, modified, impacted. */
+VizAdded {
+    color: #1A7F37;
+}
+
+VizModified {
+    color: #9A6700;
+}
+
+VizImpacted {
+    color: #0969DA;
+}
+
+/* The inspector beside the change graph, and the summary page. */
+VizInspector {
+    background-color: var(--window-bg-color, #f3f3f3);
+    border-left: 1px solid var(--separator-color, #dcdcdc);
+    padding: 3mm 3.2mm 3mm 3.2mm;
+    margin: 0;
+}
+VizHighlightBar {
+    background-color: var(--window-bg-color, #f3f3f3);
+    border-bottom: 1px solid var(--separator-color, #dcdcdc);
+    padding: 2.5mm 4mm 2.5mm 4mm;
+    margin: 0;
+}
+VizPanelTitle { cn1-derive: Label; font-family: "native:MainBold"; font-size: 3.8mm; color: var(--text-color, #1a1a1a); padding: 0 0 1mm 0; margin: 0; }
+VizSection { cn1-derive: Label; font-family: "native:MainBold"; font-size: 2.3mm; color: var(--text-secondary-color, #5f5f5f); padding: 3.2mm 0 1.2mm 0; margin: 0; }
+VizMeta { cn1-derive: Label; font-size: 2.4mm; color: var(--text-secondary-color, #5f5f5f); padding: 0.3mm 0 0.3mm 0; margin: 0; }
+VizPill { cn1-derive: Label; font-size: 2.3mm; color: var(--text-secondary-color, #5f5f5f); background-color: rgba(127,127,127,0.16); border-radius: 2mm; padding: 0.5mm 2mm 0.5mm 2mm; margin: 0 1.2mm 0 0; }
+VizPillAdded { cn1-derive: VizPill; color: #1a7f37; background-color: rgba(46,160,67,0.16); }
+VizPillModified { cn1-derive: VizPill; color: #9a6700; background-color: rgba(212,167,44,0.20); }
+VizCommit { background-color: var(--view-bg-color, #ffffff); border: 1px solid var(--separator-color, #e0e0e0); border-left: 0.8mm solid var(--accent-color, #2f6bff); border-radius: 1.4mm; padding: 2mm 2.4mm 2mm 2.4mm; margin: 0 0 1.6mm 0; }
+VizCommitSubject { cn1-derive: Label; font-family: "native:MainBold"; font-size: 2.9mm; color: var(--text-color, #1a1a1a); padding: 0; margin: 0; }
+VizCommitBody { cn1-derive: Label; font-size: 2.6mm; color: var(--text-color, #1a1a1a); padding: 1mm 0 0 0; margin: 0; }
+VizQuote { cn1-derive: Label; font-family: "native:ItalicRegular"; font-size: 2.6mm; color: var(--text-secondary-color, #5f5f5f); border-left: 0.6mm solid var(--separator-color, #d0d0d0); padding: 0.6mm 0 0.6mm 2mm; margin: 1mm 0 1mm 0; }
+VizMethodCard { background-color: var(--view-bg-color, #ffffff); border: 1px solid var(--separator-color, #e0e0e0); border-radius: 1.4mm; padding: 2mm 2.4mm 1.4mm 2.4mm; margin: 0 0 1.6mm 0; }
+VizSigAdded { cn1-derive: Label; font-family: "native:MainRegular"; font-size: 2.7mm; color: #1a7f37; padding: 0; margin: 0; }
+VizSigModified { cn1-derive: Label; font-family: "native:MainRegular"; font-size: 2.7mm; color: #9a6700; padding: 0; margin: 0; }
+VizSigPlain { cn1-derive: Label; font-size: 2.5mm; color: var(--text-secondary-color, #5f5f5f); padding: 0.4mm 0 0.4mm 0; margin: 0; }
+VizAction { cn1-derive: Button; font-size: 2.5mm; color: var(--accent-color, #2f6bff); background-color: transparent; border: 1px solid var(--separator-color, #d0d0d0); border-radius: 1.2mm; padding: 0.8mm 2.2mm 0.8mm 2.2mm; margin: 1mm 1.2mm 0 0; }
+VizAction.pressed { background-color: rgba(47,107,255,0.12); }
+VizActionOn { cn1-derive: VizAction; color: #ffffff; background-color: #2e9e5b; border: 1px solid #2e9e5b; }
+/* Dialog buttons: a visible focus ring for keyboard users, and a pressed state. */
+VizDialogButton { cn1-derive: Button; font-size: 2.6mm; padding: 1.2mm 3mm 1.2mm 3mm; margin: 1mm; border: 1px solid #8a93a6; border-radius: 1.2mm; }
+VizDialogButton.selected { border: 2px solid var(--accent-color, #2f6bff); }
+VizDialogButton.pressed { color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 2px solid var(--accent-color, #2f6bff); }
+VizPrimary { cn1-derive: Button; font-size: 2.7mm; font-weight: bold; color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 1px solid var(--accent-color, #2f6bff); border-radius: 1.2mm; padding: 1.2mm 3mm 1.2mm 3mm; margin: 0 2.5mm 0 0; }
+VizPrimary.pressed { background-color: #2457d6; }
+VizPrimary.disabled { color: #ffffff; background-color: #9aa4b8; border: 1px solid #9aa4b8; }
+VizPrimaryOn { cn1-derive: VizPrimary; background-color: #2e9e5b; border: 1px solid #2e9e5b; }
+ComboBox { color: var(--text-color, #1a1a1a); background-color: var(--control-bg-color, #ffffff); border: 1px solid var(--separator-color, #c8c8c8); border-radius: 1.2mm; padding: 0.8mm 2mm 0.8mm 2mm; margin: 0 1.2mm 0 0; font-size: 2.5mm; }
+ComboBoxItem, ComboBoxFocus { color: var(--text-color, #1a1a1a); background-color: transparent; font-size: 2.5mm; padding: 0; margin: 0; }
+PopupContentPane, ComboBoxList { background-color: var(--control-bg-color, #ffffff); }
+PopupItem { color: var(--text-color, #1a1a1a); background-color: transparent; padding: 1mm 2mm 1mm 2mm; font-size: 2.5mm; }
+PopupItem.selected, PopupItem.pressed { color: #ffffff; background-color: var(--accent-color, #2f6bff); }
+InfiniteProgress { background-color: transparent; border: none; }
+VizWorkingBox { background-color: var(--accent-color, #2f6bff); border-radius: 1.2mm; padding: 0 1.4mm 0 1.4mm; margin: 0 2mm 0 0; }
+VizWorking { cn1-derive: Button; border: none; font-size: 2.5mm; font-weight: bold; color: #ffffff; background-color: transparent; padding: 0.6mm 1mm 0.6mm 1mm; margin: 0; }
+PopupDialog { background-color: var(--control-bg-color, #ffffff); border: 1px solid var(--separator-color, #c8c8c8); border-radius: 1.4mm; padding: 0.6mm; margin: 0; }
+CommandList { background-color: transparent; padding: 0; margin: 0; }
+Command { cn1-derive: Button; border: none; text-align: left; font-size: 2.6mm; color: var(--text-color, #1a1a1a); background-color: transparent; border-radius: 1mm; padding: 1.2mm 4mm 1.2mm 2.4mm; margin: 0; }
+Command.pressed, Command.selected { color: #ffffff; background-color: var(--accent-color, #2f6bff); }
+VizSnippet { border: 1px solid var(--separator-color, #e0e0e0); border-radius: 1mm; margin: 1mm 0 0 0; padding: 0; }
+VizLegend { background-color: var(--window-bg-color, #f3f3f3); border: 1px solid var(--separator-color, #dcdcdc); border-radius: 1.4mm; padding: 1mm 2mm 1mm 2mm; margin: 2mm; }
+VizKeyAdded { cn1-derive: VizPillAdded; }
+VizKeyModified { cn1-derive: VizPillModified; }
+VizKeyPlain { cn1-derive: VizPill; }
+
+VizSegment { background-color: rgba(127,127,127,0.14); border-radius: 1.6mm; padding: 0.4mm; margin: 0 2mm 0 0; }
+VizSegButton { cn1-derive: Button; border: none; font-size: 2.7mm; color: var(--text-color, #1a1a1a); background-color: transparent; border-radius: 1.3mm; padding: 1mm 3.4mm 1mm 3.4mm; margin: 0; }
+VizSegButton.disabled { color: #a0a0a0; }
+VizSegButtonOn { cn1-derive: VizSegButton; font-family: "native:MainBold"; background-color: var(--view-bg-color, #ffffff); }
+VizCommitPicker { cn1-derive: Button; font-size: 2.6mm; color: var(--text-color, #1a1a1a); background-color: transparent; border: 1px solid var(--separator-color, #d0d0d0); border-radius: 1.6mm; padding: 1mm 2.6mm 1mm 2.2mm; margin: 0; }
+VizCommitPickerOn { cn1-derive: VizCommitPicker; color: #ffffff; background-color: var(--accent-color, #2f6bff); border: 1px solid var(--accent-color, #2f6bff); }
+VizPopup { background-color: var(--view-bg-color, #ffffff); border-radius: 2mm; padding: 1mm; }
+VizCommitRow { cn1-derive: Button; border: none; background-color: transparent; border-radius: 1.2mm; padding: 1.4mm 2.4mm 1.4mm 2.4mm; margin: 0; }
+VizCommitRow.pressed { background-color: rgba(127,127,127,0.14); }
+VizCommitRowOn { cn1-derive: VizCommitRow; background-color: rgba(47,107,255,0.14); }
+VizCommitRowTitle { cn1-derive: Label; font-family: "native:MainBold"; font-size: 2.8mm; color: var(--text-color, #1a1a1a); padding: 0; margin: 0; }
+
+VizSummary { background-color: var(--window-bg-color, #f3f3f3); padding: 5mm 6mm 6mm 6mm; margin: 0; }
+VizSummaryTitle { cn1-derive: Label; font-family: "native:MainBold"; font-size: 5mm; color: var(--text-color, #1a1a1a); padding: 0; margin: 0; }
+VizSummaryLead { cn1-derive: Label; font-size: 3mm; color: var(--text-secondary-color, #5f5f5f); padding: 1mm 0 3mm 0; margin: 0; }
+VizTile { background-color: var(--view-bg-color, #ffffff); border: 1px solid var(--separator-color, #e0e0e0); border-radius: 2mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 0 1.2mm 2.4mm 1.2mm; }
+VizTileValue { cn1-derive: Label; font-family: "native:MainBold"; font-size: 5.4mm; color: var(--text-color, #1a1a1a); padding: 0; margin: 0; }
+VizTileAdded { cn1-derive: VizTileValue; color: #1a7f37; }
+VizTileRemoved { cn1-derive: VizTileValue; color: #cf222e; }
+VizCard { background-color: var(--view-bg-color, #ffffff); border: 1px solid var(--separator-color, #e0e0e0); border-radius: 2mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 0 1.2mm 2.4mm 1.2mm; }
+VizCardTitle { cn1-derive: Label; font-family: "native:MainBold"; font-size: 3.2mm; color: var(--text-color, #1a1a1a); padding: 0; margin: 0; }
+VizCardBody { background-color: transparent; padding: 1.6mm 0 0 0; margin: 0; }
+VizRow { background-color: transparent; border-bottom: 1px solid var(--separator-color, #ececec); padding: 1.2mm 0.6mm 1.2mm 0.6mm; margin: 0; }
+VizRowOn { cn1-derive: VizRow; background-color: rgba(47,107,255,0.10); }
+VizRowTitle { cn1-derive: Button; border: none; font-size: 2.8mm; color: var(--text-color, #1a1a1a); background-color: transparent; text-align: left; padding: 0; margin: 0; }
+
+@media (prefers-color-scheme: dark) {
+    VizPrimary { background-color: var(--accent-color-dark); border: 1px solid var(--accent-color-dark); }
+    VizPrimaryOn { background-color: #2e9e5b; border: 1px solid #2e9e5b; }
+    ComboBox { color: var(--text-color-dark); background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    ComboBoxItem, ComboBoxFocus, PopupItem { color: var(--text-color-dark); }
+    PopupContentPane, ComboBoxList { background-color: var(--control-bg-color-dark); }
+    PopupDialog { background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    Command { color: var(--text-color-dark); }
+    Command.pressed, Command.selected { color: #ffffff; background-color: var(--accent-color-dark); }
+    VizCalloutBody { background-color: #262626; border: 1px solid var(--accent-color-dark); }
+    VizInspector { background-color: var(--window-bg-color-dark); border-left: 1px solid var(--separator-color-dark); }
+    VizHighlightBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    VizPanelTitle, VizCommitSubject, VizCommitBody, VizSegButton, VizSegButtonOn, VizCommitPicker, VizCommitRowTitle, VizSummaryTitle, VizTileValue, VizCardTitle, VizRowTitle { color: var(--text-color-dark); }
+    VizSection, VizMeta, VizQuote, VizSigPlain, VizSummaryLead { color: var(--text-secondary-color-dark); }
+    VizCommit { background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); border-left: 0.8mm solid var(--accent-color-dark); }
+    VizMethodCard, VizTile, VizCard { background-color: var(--control-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    VizSigAdded, VizTileAdded, VizPillAdded, VizKeyAdded { color: #57d364; }
+    VizSigModified, VizPillModified, VizKeyModified { color: #e3b341; }
+    VizTileRemoved { color: #ff7b72; }
+    VizAction { color: var(--accent-color-dark); border: 1px solid var(--separator-color-dark); }
+    VizLegend { background-color: var(--window-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    VizSegButtonOn { background-color: var(--control-bg-color-dark); }
+    VizCommitPicker { border: 1px solid var(--separator-color-dark); }
+    VizCommitPickerOn { color: #ffffff; background-color: var(--accent-color-dark); }
+    VizPopup { background-color: var(--control-bg-color-dark); }
+    VizSummary { background-color: var(--window-bg-color-dark); }
+    VizRow { border-bottom: 1px solid var(--separator-color-dark); }
+    VizSnippet { border: 1px solid var(--separator-color-dark); }
+    TreeNode { color: var(--text-color-dark); }
+    VizLens { background-color: var(--view-bg-color-dark); }
+    VizChipAdded, VizChipModified, VizChipAddedOn, VizChipModifiedOn { color: var(--text-color-dark); }
+    VizDivider { background-color: var(--separator-color-dark); }
+    VizDividerButton { color: var(--text-secondary-color-dark); }
+    VizToolbar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    VizTool { color: var(--text-color-dark); }
+    VizTool.pressed { background-color: var(--separator-color-dark); }
+    VizTool.disabled { color: #5a5a5a; }
+    VizZoomBar { background-color: var(--window-bg-color-dark); border: 1px solid var(--separator-color-dark); }
+    VizZoom { color: var(--text-color-dark); }
+    VizZoom.pressed { background-color: var(--separator-color-dark); }
+    VizDetail { background-color: var(--window-bg-color-dark); border-left: 1px solid var(--separator-color-dark); }
+    VizDetailText { color: var(--text-secondary-color-dark); }
+    VizLinkCaption { color: var(--text-secondary-color-dark); }
+    VizOutline { background-color: var(--view-bg-color-dark); }
+    VizOutlineType { border-bottom: 1px solid var(--separator-color-dark); }
+    VizSignature { color: var(--text-color-dark); }
+    VizLink { color: var(--accent-color-dark); }
+    VizLinkChanged { color: #D29922; }
+    VizOutlineAdded { border-left: 0.8mm solid #3FB950; }
+    VizOutlineModified { border-left: 0.8mm solid #D29922; }
+    TableHeader { color: var(--text-secondary-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    TableCell { color: var(--text-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    TreeNode.pressed { background-color: var(--separator-color-dark); }
+    VizSidebar { background-color: var(--window-bg-color-dark); border-right: 1px solid var(--separator-color-dark); }
+    VizContent { background-color: var(--view-bg-color-dark); }
+    VizPaneHeader { background-color: var(--window-bg-color-dark); border-bottom: 1px solid var(--separator-color-dark); }
+    VizPaneTitle { color: var(--text-color-dark); }
+    VizPaneDetail { color: var(--text-secondary-color-dark); }
+    VizStatusBar { background-color: var(--window-bg-color-dark); border-top: 1px solid var(--separator-color-dark); }
+    VizStatusText { color: var(--text-secondary-color-dark); }
+    VizEmpty { color: var(--text-secondary-color-dark); }
+    DiffContext { background-color: var(--view-bg-color-dark); color: var(--text-color-dark); }
+    DiffAdded { background-color: #12261E; color: #3FB950; }
+    DiffRemoved { background-color: #2D1517; color: #F85149; }
+    DiffGutter { background-color: #161B22; color: #6E7681; }
+    DiffFold { background-color: #121D2F; color: #58A6FF; }
+    DiffFocus { background-color: #2E2A12; color: #D29922; }
+    NodeGraph { background-color: var(--view-bg-color-dark); color: var(--text-color-dark); }
+    NodeGraphGrid { background-color: var(--view-bg-color-dark); color: var(--separator-color-dark); }
+    NodeGraphNode { background-color: var(--control-bg-color-dark); color: var(--text-color-dark); }
+    NodeGraphNodeSelected { background-color: var(--control-bg-color-dark); color: var(--accent-color-dark); }
+    NodeGraphEdge { color: var(--text-secondary-color-dark); }
+    NodeGraphEdgeLabel { color: var(--text-secondary-color-dark); }
+    VizAdded { color: #3FB950; }
+    VizModified { color: #D29922; }
+    VizImpacted { color: #58A6FF; }
+}

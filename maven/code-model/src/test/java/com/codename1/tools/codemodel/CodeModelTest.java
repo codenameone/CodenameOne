@@ -1,0 +1,364 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.tools.codemodel;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class CodeModelTest {
+    @TempDir
+    File tmp;
+
+    private static void write(File root, String path, String text) throws IOException {
+        File f = new File(root, path);
+        f.getParentFile().mkdirs();
+        Files.write(f.toPath(), text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static CodeModel.Method method(CodeModel model, String type, String name, int arity) {
+        CodeModel.Type t = model.typesByName.get(type);
+        assertNotNull(t, type);
+        for (CodeModel.Method m : t.methods) {
+            if (m.name.equals(name) && m.paramTypes.size() == arity) {
+                return m;
+            }
+        }
+        throw new AssertionError("no " + type + "#" + name + "/" + arity);
+    }
+
+    private static List<String> calls(CodeModel.Method m) {
+        List<String> out = new ArrayList<String>();
+        for (CodeModel.Method c : m.calls) {
+            out.add(c.owner.name + "." + c.name + "/" + c.paramTypes.size());
+        }
+        return out;
+    }
+
+    private File fixture() throws IOException {
+        File root = new File(tmp, "proj");
+        write(root, "src/a/Display.java", "package a;\n"
+                + "public class Display {\n"
+                + "    static Display instance;\n"
+                + "    public static Display getInstance() { return instance; }\n"
+                + "    public void callSerially(Runnable r) { }\n"
+                + "    public Impl impl() { return null; }\n"
+                + "    public static class Impl {\n"
+                + "        public void flush() { }\n"
+                + "        public native void nativeFlush(int x);\n"
+                + "    }\n"
+                + "}\n");
+        write(root, "src/a/Base.java", "package a;\n"
+                + "public abstract class Base {\n"
+                + "    public void paint() { }\n"
+                + "    public void paint(int x) { }\n"
+                + "}\n");
+        write(root, "src/b/Util.java", "package b;\n"
+                + "public final class Util {\n"
+                + "    public static int twice(int v) { return v * 2; }\n"
+                + "}\n");
+        write(root, "src/b/Widget.java", "package b;\n"
+                + "import a.Base;\n"
+                + "import a.Display;\n"
+                + "import static b.Util.twice;\n"
+                + "public class Widget extends Base {\n"
+                + "    private Display display;\n"
+                + "    @Override public void paint() {\n"
+                + "        Display.getInstance().callSerially(null);\n"
+                + "        display.impl().flush();\n"
+                + "        Display.Impl local = null;\n"
+                + "        local.flush();\n"
+                + "        super.paint(1);\n"
+                + "        int t = twice(3);\n"
+                + "        if (t > 2 && t < 9) { helper(); }\n"
+                + "        new Widget();\n"
+                + "    }\n"
+                + "    void helper() { }\n"
+                + "}\n");
+        write(root, "native/a_Display_Impl.m", "#include \"x.h\"\n"
+                + "JAVA_VOID a_Display_Impl_nativeFlush___int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT me, JAVA_INT x) {\n"
+                + "    if (x) { other(); }\n"
+                + "}\n"
+                + "@implementation Foo\n"
+                + "- (void)viewDidLoad:(BOOL)animated {\n"
+                + "}\n"
+                + "@end\n");
+        return root;
+    }
+
+    @Test
+    void resolvesReceiversOverloadsAndStaticImports() throws IOException {
+        CodeModel model = new ProjectScanner(fixture()).scan();
+        CodeModel.Method paint = method(model, "b.Widget", "paint", 0);
+        List<String> c = calls(paint);
+        assertTrue(c.contains("Display.getInstance/0"), c.toString());
+        assertTrue(c.contains("Display.callSerially/1"), "a chain types through a return type: " + c);
+        assertTrue(c.contains("Impl.flush/0"), "a field, a method and a nested type: " + c);
+        assertTrue(c.contains("Base.paint/1"), "super call picks the overload by arity: " + c);
+        assertFalse(c.contains("Base.paint/0"), c.toString());
+        assertTrue(c.contains("Util.twice/1"), "static import: " + c);
+        assertTrue(c.contains("Widget.helper/0"), c.toString());
+        assertTrue(c.contains("Widget.<init>/0") || model.typesByName.get("b.Widget").dependencies.size() > 0);
+        assertEquals(3, paint.complexity, "1, plus one if and one &&");
+        assertTrue(paint.overrides.contains(method(model, "a.Base", "paint", 0)));
+        assertTrue(method(model, "a.Display", "callSerially", 1).callers.contains(paint));
+        CodeModel.Type widget = model.typesByName.get("b.Widget");
+        assertEquals("a.Base", widget.superType.qualifiedName);
+        assertEquals(7, paint.line);
+        assertEquals(16, paint.endLine);
+    }
+
+    @Test
+    void linksParparVmNativesAndFindsObjcMethods() throws IOException {
+        CodeModel model = new ProjectScanner(fixture()).scan();
+        CodeModel.NativeFunction nf = null;
+        boolean objc = false;
+        for (CodeModel.NativeFunction f : model.natives) {
+            if (f.name.startsWith("a_Display_Impl_nativeFlush")) {
+                nf = f;
+            }
+            objc |= "-viewDidLoad:".equals(f.name);
+        }
+        assertNotNull(nf);
+        assertEquals(2, nf.line);
+        assertEquals(4, nf.endLine);
+        assertEquals("nativeFlush", nf.javaMethod.name);
+        assertTrue(objc);
+    }
+
+    @Test
+    void queriesAnswerAsJson() throws IOException {
+        ModelQueries q = new ModelQueries(new ProjectScanner(fixture()).scan());
+        assertTrue(q.answer("type b.Widget").contains("\"q\":\"a.Base\""));
+        assertTrue(q.answer("method b.Widget#paint").contains("\"callees\""));
+        assertTrue(q.answer("search twice").contains("\"n\":\"twice\""));
+        assertTrue(q.answer("diff").contains("error"));
+        assertTrue(q.answer("nonsense").contains("error"));
+        assertTrue(q.answer("packages").contains("[\"b\",\"a\","));
+    }
+
+    private static void git(File dir, String... args) throws IOException {
+        String[] all = new String[args.length + 4];
+        all[0] = "-c";
+        all[1] = "user.email=test@example.com";
+        all[2] = "-c";
+        all[3] = "user.name=test";
+        System.arraycopy(args, 0, all, 4, args.length);
+        Git.run(dir, all);
+    }
+
+    @Test
+    void marksBranchChangesWithRootInSubdirectory() throws IOException {
+        File repo = new File(tmp, "repo");
+        File app = new File(repo, "app");
+        write(app, "src/p/Keep.java", "package p;\npublic class Keep {\n    void a() {\n        b();\n    }\n"
+                + "    void b() {\n    }\n    void gone() {\n    }\n}\n");
+        write(app, "src/p/Dead.java", "package p;\npublic class Dead {\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        git(repo, "checkout", "-q", "-b", "topic");
+        write(app, "src/p/Keep.java", "package p;\npublic class Keep {\n    void a() {\n        b();\n    }\n"
+                + "    void b() {\n        int x = 1;\n    }\n    void fresh() {\n    }\n}\n");
+        new File(app, "src/p/Dead.java").delete();
+        write(app, "src/p/Untracked.java", "package p;\nclass Untracked {\n    void u() {\n        new Keep().b();\n    }\n}\n");
+
+        CodeModel model = new ProjectScanner(app).scan();
+        new GitChanges(model).apply("main");
+        Impact.compute(model, Impact.DEFAULT_DEPTH);
+
+        assertEquals("M", model.filesByPath.get("src/p/Keep.java").change);
+        assertEquals("A", model.filesByPath.get("src/p/Untracked.java").change,
+                "untracked files count when the root is below the git top level");
+        assertEquals("M", method(model, "p.Keep", "b", 0).change);
+        assertNull(method(model, "p.Keep", "a", 0).change);
+        assertEquals(1, method(model, "p.Keep", "a", 0).impact, "a calls the changed b");
+        assertEquals("A", method(model, "p.Keep", "fresh", 0).change);
+        boolean gone = false;
+        boolean dead = false;
+        for (CodeModel.Removed r : model.removed) {
+            gone |= "gone()".equals(r.signature);
+            dead |= "p.Dead".equals(r.owner);
+        }
+        assertTrue(gone, "a removed method is recorded");
+        assertTrue(dead, "a deleted file's types are recorded");
+    }
+
+    @Test
+    void renamedFileUnderAPathWithASpaceDiffsAgainstItsOldName() throws IOException {
+        File repo = new File(tmp, "spaced");
+        File app = new File(repo, "My App");
+        StringBuilder body = new StringBuilder("package p;\npublic class Old {\n");
+        for (int i = 0; i < 8; i++) {
+            body.append("    void m").append(i).append("() {\n    }\n");
+        }
+        body.append("}\n");
+        write(app, "src/p/Old.java", body.toString());
+        write(app, "src/p/Edited.java", "package p;\nclass Edited {\n    void e() {\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        git(repo, "checkout", "-q", "-b", "topic");
+        new File(app, "src/p/Old.java").delete();
+        write(app, "src/p/New.java", body.toString().replace("class Old", "class New"));
+        write(app, "src/p/Edited.java", "package p;\nclass Edited {\n    void e() {\n        int x = 1;\n    }\n}\n");
+        git(repo, "add", "-A");
+
+        CodeModel model = new ProjectScanner(app).scan();
+        new GitChanges(model).apply("main");
+
+        assertEquals("M", model.filesByPath.get("src/p/Edited.java").change,
+                "git ends a header with a TAB when the path holds a space");
+        assertEquals("M", method(model, "p.Edited", "e", 0).change);
+        String diff = FileDiff.of(model, "src/p/New.java");
+        int added = diff.split("\\[\"\\+\"", -1).length - 1;
+        assertEquals(1, added, "only the renamed class line is new: " + diff);
+    }
+
+    @Test
+    void highlightsRankAReworkedMethodAboveNewBoilerplate() throws IOException {
+        File repo = new File(tmp, "hl");
+        write(repo, "src/p/Router.java", "package p;\npublic class Router {\n    int route(int x) {\n"
+                + "        return send(x);\n    }\n    int send(int x) {\n        return x;\n    }\n}\n");
+        write(repo, "src/p/Caller.java", "package p;\nclass Caller {\n    int go() {\n"
+                + "        return new Router().route(1);\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        write(repo, "src/p/Router.java", "package p;\npublic class Router {\n    int route(int x) {\n"
+                + "        if (x < 0) {\n            return drop(x);\n        }\n        for (int i = 0; i < x; i++) {\n"
+                + "            send(i);\n        }\n        return send(x);\n    }\n    int send(int x) {\n"
+                + "        return x;\n    }\n    int drop(int x) {\n        return 0;\n    }\n"
+                + "    int getX() {\n        return 1;\n    }\n}\n");
+
+        CodeModel model = new ProjectScanner(repo).scan();
+        new GitChanges(model).apply("main");
+        List<Highlights.Item> items = new Highlights(model).rank();
+
+        assertFalse(items.isEmpty(), "the reworked method is a highlight");
+        Highlights.Item top = items.get(0);
+        assertEquals("route", top.method.name);
+        assertEquals("flow", top.kind);
+        assertEquals("change", top.view);
+        assertEquals(0, top.decisionsBefore);
+        assertEquals(2, top.decisionsAfter);
+        assertTrue(top.stepsAdded >= 4, "if, return, loop and call are new steps: " + top.stepsAdded);
+        assertTrue(top.newCalls.contains("Router.drop"), String.valueOf(top.newCalls));
+        assertTrue(top.ripple.contains("Caller.go"), "an untouched caller elsewhere runs the new code");
+        for (Highlights.Item it : items) {
+            assertFalse("getX".equals(it.method.name) || "drop".equals(it.method.name),
+                    "a new method without branches is not a highlight: " + it.method.name);
+        }
+    }
+
+    @Test
+    void aFlowChartGoesInsideCallbacks() {
+        String text = "package p;\nclass Cb {\n    void load() {\n        ask(\"x\", r -> {\n"
+                + "            if (r == null) {\n                return;\n            }\n            use(r);\n"
+                + "        });\n    }\n    void ask(String q, java.util.function.Consumer<String> c) { }\n"
+                + "    void use(String r) { }\n}\n";
+        FlowNode flow = com.codename1.tools.javac.SourceOutliner.flow("Cb.java", text, 3);
+        assertNotNull(flow);
+        FlowNode call = flow.getBranches().get(0).get(0);
+        assertEquals("call", call.getKind());
+        assertEquals(1, call.getBranches().size(), "the lambda's body is a branch of the call");
+        assertEquals("r ->", call.getBranchLabels().get(0));
+        List<FlowNode> body = call.getBranches().get(0);
+        assertEquals("if", body.get(0).getKind());
+        assertEquals("call", body.get(1).getKind());
+    }
+
+    @Test
+    void anApprovedMethodLeavesEveryAnswerUntilTheBranchChangesItAgain() throws IOException {
+        File repo = new File(tmp, "ap");
+        write(repo, "src/p/A.java", "package p;\npublic class A {\n    int one() {\n        return 1;\n    }\n"
+                + "    int two() {\n        return 2;\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        write(repo, "src/p/A.java", "package p;\npublic class A {\n    int one() {\n        return 10;\n    }\n"
+                + "    int two() {\n        return 20;\n    }\n}\n");
+        CodeModelSession s = CodeModelSession.open(repo.getPath(), "main");
+        String diff = s.ask("diff");
+        assertTrue(diff.contains("\"k\":\"p.A#one()\""), diff);
+        CodeModel.Method one = method(modelOf(s), "p.A", "one", 0);
+        String fp = modelOf(s).approvals.fingerprint(one);
+
+        s.ask("hide p.A#one()=" + fp);
+        assertNull(method(modelOf(s), "p.A", "one", 0).change, "approved: no longer a change");
+        assertEquals("M", method(modelOf(s), "p.A", "two", 0).change);
+        assertEquals("M", modelOf(s).filesByPath.get("src/p/A.java").change, "two still changes the file");
+
+        s.ask("hide p.A#one()=" + fp + "|p.A#two()=" + modelOf(s).approvals.fingerprint(method(modelOf(s), "p.A",
+                "two", 0)));
+        assertNull(modelOf(s).filesByPath.get("src/p/A.java").change, "every change approved: the file is quiet");
+
+        s.ask("hide");
+        assertEquals("M", method(modelOf(s), "p.A", "one", 0).change, "showing all brings it back");
+
+        // Review feedback changes one() again: its old approval no longer matches.
+        write(repo, "src/p/A.java", "package p;\npublic class A {\n    int one() {\n        return 11;\n    }\n"
+                + "    int two() {\n        return 20;\n    }\n}\n");
+        s.ask("reload");
+        s.ask("hide p.A#one()=" + fp);
+        assertEquals("M", method(modelOf(s), "p.A", "one", 0).change, "changed since approval: back for review");
+    }
+
+    @Test
+    void aFlowDiffCarriesTheCommentsAndCommitsThatExplainIt() throws IOException {
+        File repo = new File(tmp, "fn");
+        write(repo, "src/p/A.java", "package p;\npublic class A {\n    int f(Object o) {\n"
+                + "        // the old way\n        return 1;\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        git(repo, "checkout", "-q", "-b", "work");
+        write(repo, "src/p/A.java", "package p;\npublic class A {\n    int f(Object o) {\n"
+                + "        if (o == null) { // nothing to measure\n            return 0;\n        }\n"
+                + "        return 2;\n    }\n}\n");
+        git(repo, "commit", "-q", "-am", "Guard null inputs");
+        CodeModelSession s = CodeModelSession.open(repo.getPath(), "main");
+        String fd = s.ask("flowdiff p.A#f");
+        assertTrue(fd.contains("\"comment\":\"nothing to measure\""), fd);
+        assertTrue(fd.contains("\"subject\":\"Guard null inputs\""), "the commit that wrote the line: " + fd);
+        assertTrue(fd.contains("\"oldNotes\":[{\"line\":5,\"comment\":\"the old way\"}]"),
+                "the removed step's comment comes from the base: " + fd);
+        assertTrue(fd.contains("\"commits\":[{"), fd);
+    }
+
+    private static CodeModel modelOf(CodeModelSession s) {
+        return s.model();
+    }
+}

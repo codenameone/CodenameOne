@@ -4753,6 +4753,9 @@ public class JavaSEPort extends CodenameOneImplementation {
         private java.awt.Dimension forcedSize;
         private boolean releaseLock;
         private double magnificationAccumulator;
+        // The last hover position in surface pixels, -1 before the pointer entered.
+        private int hoverX = -1;
+        private int hoverY = -1;
         private Set<JComponent> nativeMagnificationTargets = Collections.newSetFromMap(new IdentityHashMap<JComponent, Boolean>());
         private java.util.List<Object> nativeMagnificationListeners = new ArrayList<Object>();
         private AWTEventListener magnificationWheelFallbackListener;
@@ -4965,8 +4968,11 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     Object value = getMagnification.invoke(args[0]);
                                     if (value instanceof Number) {
                                         debugGesture("native magnification " + value);
-                                        handleMagnification(scaleCoordinateX(getWidth() / 2),
-                                                scaleCoordinateY(getHeight() / 2),
+                                        // A trackpad magnify carries no position. It used to be
+                                        // reported at the window centre, which sent every pinch to
+                                        // the component in the middle; the pointer is where it is.
+                                        handleMagnification(hoverX >= 0 ? hoverX : scaleCoordinateX(getWidth() / 2),
+                                                hoverY >= 0 ? hoverY : scaleCoordinateY(getHeight() / 2),
                                                 ((Number)value).doubleValue());
                                     }
                                 }
@@ -5422,6 +5428,59 @@ public class JavaSEPort extends CodenameOneImplementation {
         protected void paintChildren(java.awt.Graphics g) {
         }
 
+        /// Paints the Swing children into the screen raster, which is in Codename One
+        /// pixels. The native editor's bounds are in AWT points -- they have to be,
+        /// because they are also where AWT delivers its mouse events -- so it is
+        /// painted scaled by this canvas's backing scale, and clipped out of the
+        /// regular pass. Its bounds used to be left in Codename One pixels instead,
+        /// which drew it in the right place but made it twice its size to the mouse:
+        /// a text area in a dialog covered the dialog's buttons.
+        private void paintChildrenScaledEditor(Graphics2D bg) {
+            double scale = canvasScale();
+            JComponent editor = textCmp;
+            java.awt.Component legacy = legacyEditor;
+            boolean ownEditor = editor != null && editor.getParent() == this && editor.isVisible();
+            boolean ownLegacy = legacy != null && legacy.getParent() == this && legacy.isVisible();
+            if (scale == 1 || (!ownEditor && !ownLegacy)) {
+                super.paintChildren(bg);
+                return;
+            }
+            // Leave the editors out of the regular pass: their bounds are points, and
+            // painted there they would land at 1/scale of their place.
+            java.awt.Shape oldClip = bg.getClip();
+            java.awt.geom.Area rest = new java.awt.geom.Area(oldClip != null ? oldClip
+                    : new Rectangle(0, 0, buffer.getWidth(), buffer.getHeight()));
+            if (ownEditor) {
+                rest.subtract(new java.awt.geom.Area(editor.getBounds()));
+            }
+            if (ownLegacy) {
+                rest.subtract(new java.awt.geom.Area(legacy.getBounds()));
+            }
+            bg.setClip(rest);
+            super.paintChildren(bg);
+            bg.setClip(oldClip);
+            if (ownEditor) {
+                paintScaled(bg, editor, scale);
+            }
+            if (ownLegacy) {
+                paintScaled(bg, legacy, scale);
+            }
+        }
+
+        /// Paints `c`, whose bounds are AWT points, at `scale` into the pixel raster.
+        private void paintScaled(Graphics2D bg, java.awt.Component c, double scale) {
+            Rectangle eb = c.getBounds();
+            Graphics2D eg = (Graphics2D) bg.create();
+            try {
+                eg.scale(scale, scale);
+                eg.translate(eb.x, eb.y);
+                eg.clipRect(0, 0, eb.width, eb.height);
+                c.paint(eg);
+            } finally {
+                eg.dispose();
+            }
+        }
+
         /// Paints the Swing children into the screen raster. In the simulated
         /// keyboard's Android pan mode the native editor's bounds are raised by the
         /// pan offset, so that it sits, and takes clicks, where the panned field is
@@ -5592,7 +5651,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                         super.paintChildren(bg);
                         bg.setTransform(af);
                     } else {
-                        super.paintChildren(bg);
+                        paintChildrenScaledEditor(bg);
                     }
                     bg.dispose();
                     painted = true;
@@ -6464,6 +6523,8 @@ public class JavaSEPort extends CodenameOneImplementation {
                 int x = scaleCoordinateX(e.getX());
                 int y = scaleCoordinateY(e.getY());
                 if (x >= 0 && x < surfaceWidth() && y >= 0 && y < surfaceHeight()) {
+                    hoverX = x;
+                    hoverY = y;
                     JavaSEPort.this.windowPointerHover(windowId, x, y);
                 }
 
@@ -13566,7 +13627,8 @@ public class JavaSEPort extends CodenameOneImplementation {
             double legacyScale = editorCanvas.canvasScale();
             tf.setBounds((int) (cmp.getAbsoluteX() / legacyScale), (int) (cmp.getAbsoluteY() / legacyScale),
                     (int) (cmp.getWidth() / legacyScale), (int) (cmp.getHeight() / legacyScale));
-            tf.setFont(font(cmp.getStyle().getFont().getNativeFont()));
+            // In points like the bounds; paintChildrenScaledEditor paints it scaled.
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), legacyScale));
         }
         setCaretPosition(tf, getText(tf).length());
         tf.requestFocus();
@@ -13718,15 +13780,41 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (textCmp == null || cmp == null) {
             return;
         }
+        textCmp.setBounds(editorBounds(cmp));
+    }
+
+    /**
+     * Where the Swing editor goes over {@code cmp}, in AWT points of the canvas it is
+     * attached to: the field less its padding, divided by that canvas's scale. Every
+     * placement of the Swing editor goes through here, so none can disagree with it.
+     */
+    private Rectangle editorBounds(com.codename1.ui.Component cmp) {
         int marginTop = cmp.getSelectedStyle().getPadding(Component.TOP);
         int marginLeft = cmp.getSelectedStyle().getPadding(Component.LEFT);
         int marginRight = cmp.getSelectedStyle().getPadding(Component.RIGHT);
         int marginBottom = cmp.getSelectedStyle().getPadding(Component.BOTTOM);
-        double editorScale = editorCanvasFor(cmp).canvasScale();
-        textCmp.setBounds((int) ((cmp.getAbsoluteX() + cmp.getScrollX() + marginLeft) / editorScale),
-                (int) ((cmp.getAbsoluteY() + cmp.getScrollY() + marginTop) / editorScale),
-                (int) ((cmp.getWidth() - marginRight - marginLeft) / editorScale),
-                (int) ((cmp.getHeight() - marginTop - marginBottom) / editorScale));
+        return editorBounds(cmp.getAbsoluteX() + cmp.getScrollX(), cmp.getAbsoluteY() + cmp.getScrollY(),
+                cmp.getWidth(), cmp.getHeight(), marginTop, marginLeft, marginBottom, marginRight,
+                editorCanvasFor(cmp).canvasScale());
+    }
+
+    /**
+     * The arithmetic of {@link #editorBounds(com.codename1.ui.Component)}: a field at
+     * {@code x, y} of {@code width x height} Codename One pixels, less its padding, in
+     * AWT points of a canvas with backing scale {@code scale}.
+     */
+    static Rectangle editorBounds(int x, int y, int width, int height, int padTop, int padLeft,
+                                  int padBottom, int padRight, double scale) {
+        return new Rectangle((int) ((x + padLeft) / scale), (int) ((y + padTop) / scale),
+                (int) ((width - padLeft - padRight) / scale), (int) ((height - padTop - padBottom) / scale));
+    }
+
+    /**
+     * The editor's font in AWT points: the editor is painted scaled by its canvas, so a
+     * font sized in Codename One pixels would come out {@code scale} times too large.
+     */
+    static java.awt.Font editorFont(java.awt.Font cn1Font, double scale) {
+        return cn1Font.deriveFont((float) (cn1Font.getSize2D() / scale));
     }
 
     /**
@@ -14982,7 +15070,13 @@ public class JavaSEPort extends CodenameOneImplementation {
                             (int) ((cmp.getHeight() - marginTop - marginBottom) * zoomLevel));
 
                 } else {
-                    bounds = new Rectangle(cmp.getAbsoluteX() + cmp.getScrollX() + marginLeft, cmp.getAbsoluteY() + cmp.getScrollY() + marginTop, cmp.getWidth() - marginRight - marginLeft, cmp.getHeight() - marginTop - marginBottom);
+                    // The placement applyEditorBounds gives the editor, not the field's
+                    // raw bounds. These are Codename One pixels: on a backing scale of 2
+                    // this doubled the editor on the first repaint, and a multi-line
+                    // editor repaints on every key -- so typing one character grew it
+                    // over everything below the field. In a dialog that was the
+                    // buttons, which then took no clicks until the edit ended.
+                    bounds = editorBounds(cmp);
                 }
                 if (!jcmp.getBounds().equals(bounds)) {
                     jcmp.setBounds(bounds);
@@ -14993,7 +15087,12 @@ public class JavaSEPort extends CodenameOneImplementation {
                     //    origBorder, 
                     //    BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight))
                     //);
-                    jcmp.setBorder( BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight));
+                    if (getSkin() != null) {
+                        jcmp.setBorder( BorderFactory.createEmptyBorder(paddingTop, paddingLeft, paddingBottom, paddingRight));
+                    } else {
+                        // editorBounds already leaves the padding out of the bounds.
+                        jcmp.setBorder(BorderFactory.createEmptyBorder());
+                    }
                 }
 
                 showEDTWarnings = oldShowEdtWarnings;
@@ -15139,10 +15238,30 @@ public class JavaSEPort extends CodenameOneImplementation {
         txt.addKeyListener(new KeyListener() {
             @Override
             public void keyTyped(KeyEvent e) {
+                // Tab moves focus (keyReleased); it is never text, or a multi-line
+                // field takes a tab character on its way out.
+                if (e.getKeyChar() == '\t') {
+                    e.consume();
+                }
             }
 
             @Override
             public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_TAB) {
+                    e.consume();
+                    return;
+                }
+                // Cmd-Enter on the Mac, Ctrl-Enter elsewhere: submit the dialog or
+                // form. Consumed so a multi-line editor does not also add a line.
+                // Only when there is a default command to fire: elsewhere the key keeps
+                // its usual meaning, such as committing a single-line field.
+                if (e.getKeyCode() == KeyEvent.VK_ENTER
+                        && (e.isMetaDown() || e.isControlDown())
+                        && cmp.getComponentForm() != null
+                        && cmp.getComponentForm().getDefaultCommand() != null) {
+                    e.consume();
+                    TextEditUtil.submitDefaultCommand();
+                }
             }
 
             @Override
@@ -15189,7 +15308,8 @@ public class JavaSEPort extends CodenameOneImplementation {
             tf.setFont(f.deriveFont(f.getSize2D() * zoomLevel));  
         } else {
             applyEditorBounds(cmp);
-            tf.setFont(font(cmp.getStyle().getFont().getNativeFont()));
+            // In points, like the bounds: the editor is painted scaled by the canvas.
+            tf.setFont(editorFont(font(cmp.getStyle().getFont().getNativeFont()), editorCanvasFor(cmp).canvasScale()));
         }
         if (tf instanceof JPasswordField && tf.getFont() != null && tf.getFont().getFontName().contains("Roboto")) {
             java.awt.Font fallback = new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, tf.getFont().getSize());

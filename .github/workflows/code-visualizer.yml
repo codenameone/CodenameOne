@@ -1,0 +1,139 @@
+name: Code Visualizer
+
+# The Code Visualizer lives outside the Maven reactor (scripts/code-visualizer) and PR
+# CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive the app
+# through its MCP tools over a small git repository, under xvfb.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'scripts/ci/retry.sh'
+      - '.github/workflows/code-visualizer.yml'
+      - 'scripts/code-visualizer/**'
+      - 'scripts/code-visualizer.sh'
+      - '!scripts/code-visualizer/**/*.md'
+      # An ordinary Codename One app over the analyzer: charts, NodeGraph and CodeEditor
+      # from core, the JavaSE port, and the cn1:visualize launch in both build tools.
+      - 'CodenameOne/src/**'
+      - 'Ports/JavaSE/src/**'
+      - 'maven/code-model/**'
+      - 'maven/javac/**'
+      - 'vm/JavaCompiler/**'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/**'
+      - 'maven/codenameone-gradle-plugin/src/main/java/**'
+      - 'maven/pom.xml'
+  push:
+    branches:
+      - master
+    paths:
+      - 'scripts/ci/retry.sh'
+      - '.github/workflows/code-visualizer.yml'
+      - 'scripts/code-visualizer/**'
+      - 'scripts/code-visualizer.sh'
+      - '!scripts/code-visualizer/**/*.md'
+      # An ordinary Codename One app over the analyzer: charts, NodeGraph and CodeEditor
+      # from core, the JavaSE port, and the cn1:visualize launch in both build tools.
+      - 'CodenameOne/src/**'
+      - 'Ports/JavaSE/src/**'
+      - 'maven/code-model/**'
+      - 'maven/javac/**'
+      - 'vm/JavaCompiler/**'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/**'
+      - 'maven/codenameone-gradle-plugin/src/main/java/**'
+      - 'maven/pom.xml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The gate every PR workflow waits on: a PR missing a golden is known to
+  # fail as a whole, so nothing here runs until Golden capture
+  # (golden-capture.yml) has committed them.
+  golden-plan:
+    uses: ./.github/workflows/golden-plan.yml
+    permissions:
+      contents: read
+
+  code-visualizer:
+    needs: golden-plan
+    if: needs.golden-plan.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Prepare Codename One binaries
+        # The JavaSE port needs jfxrt.jar from cn1-binaries; without it the
+        # build fails with a large, misleading set of missing javafx.* errors.
+        run: |
+          set -euo pipefail
+          rm -rf maven/target/cn1-binaries
+          mkdir -p maven/target
+          cp -r /opt/cn1-binaries maven/target/cn1-binaries
+
+      - name: Install Codename One artifacts (JDK 8)
+        # JAVA_HOME_8 / JAVA_HOME_17 are container image environment variables,
+        # so they are expanded by the shell rather than the env context.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          # Retried: Central has been answering 403 on this runner pool, and Maven treats a
+          # failed build-extension resolution as permanent -- the job dies in setup having
+          # proved nothing. Same rationale as setup-workspace.sh's mvn_retry.
+          bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
+            -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
+            -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      # JDK 17: the analyzer parses with the in-tree compiler, which needs it at run time.
+      - name: Run Code Visualizer tests (JDK 17)
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/code-visualizer
+          xvfb-run -a mvn -B -pl javase -am -Pexecutable-jar clean test -Dcodename1.platform=javase
+
+      - name: Package the executable Code Visualizer (JDK 17)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/code-visualizer
+          xvfb-run -a bash ../../scripts/ci/retry.sh \
+            mvn -B -pl javase -am -Pexecutable-jar package \
+            -Dcodename1.platform=javase -Dmaven.test.skip=true
+          ls javase/target/codenameone-code-visualizer-*.jar
+
+      - name: Upload Code Visualizer test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: code-visualizer-test-reports
+          path: scripts/code-visualizer/javase/target/surefire-reports
+          if-no-files-found: warn
+          retention-days: 14
