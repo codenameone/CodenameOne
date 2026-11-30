@@ -152,10 +152,10 @@ final class DocPictures {
     static Picture rebuilt(Picture p, float w, float h, String description) {
         Picture q = p.isLinked() ? Picture.linked(p.id, p.source, w, h, description)
                 : new Picture(p.id, p.data(), p.mimeType, w, h, description);
-        return q.withWrap(p.wrap, p.align, p.offsetY, p.distance);
+        return q.withWrap(p.wrap, p.align, p.offsetY, p.distance).withFormat(p.format);
     }
 
-    private String edit(PictureEdit e) {
+    String edit(PictureEdit e) {
         Found f = target();
         if (f == null) {
             return NO_PICTURE;
@@ -164,7 +164,7 @@ final class DocPictures {
         return null;
     }
 
-    private OfficeCommand pictureCommand(String id, String group, String label, char icon,
+    OfficeCommand pictureCommand(String id, String group, String label, char icon,
             OfficeCommand.Action a) {
         return new OfficeCommand(id, PICTURE, group, label, icon, a).enabledWhen(this::hasPicture, NO_PICTURE);
     }
@@ -216,7 +216,8 @@ final class DocPictures {
             return;
         }
         Picture p = f.picture;
-        Picture q = rebuilt(p, p.width, p.height, p.description).withWrap(Picture.INLINE, Picture.LEFT, 0, 9);
+        Picture q = rebuilt(p, p.width, p.height, p.description).withWrap(Picture.INLINE, Picture.LEFT, 0, 9)
+                .withFormat(null);
         if (q.equals(p)) {
             Ask.tell("Reset picture", "The picture already has its original layout.");
             return;
