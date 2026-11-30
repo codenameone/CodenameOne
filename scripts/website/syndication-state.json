@@ -3650,6 +3650,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-11-30T01:01:12+00:00"
+      },
+      "devto": {
+        "id": 5152355,
+        "url": "https://dev.to/codenameone/invoices-tickets-and-reports-generate-view-and-print-pdfs-from-one-java-codebase-3p75",
+        "syndicated_at": "2026-11-30T14:06:37+00:00"
       }
     }
   }

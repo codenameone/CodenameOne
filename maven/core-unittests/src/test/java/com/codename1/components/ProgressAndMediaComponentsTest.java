@@ -95,4 +95,66 @@ class ProgressAndMediaComponentsTest extends UITestBase {
         t.clearSteps();
         assertEquals(0, t.getStepCount());
     }
+
+    @FormTest
+    void horizontalTimelineLaysStepsOutInARow() {
+        ActivityTimeline t = new ActivityTimeline(true)
+                .addStep("Cart", null, null, ActivityTimeline.DONE)
+                .addStep("Shipping", "Address and method", null, ActivityTimeline.CURRENT)
+                .addStep("Payment", null, null, ActivityTimeline.PENDING);
+        assertTrue(t.isHorizontal());
+        assertFalse(new ActivityTimeline().isHorizontal());
+        assertEquals(3, t.getStepCount());
+        com.codename1.ui.Form f = new com.codename1.ui.Form("Steps", new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, t);
+        f.show();
+        f.revalidate();
+        com.codename1.ui.Component a = t.getComponentAt(0);
+        com.codename1.ui.Component b = t.getComponentAt(1);
+        com.codename1.ui.Component c = t.getComponentAt(2);
+        assertEquals(a.getY(), b.getY());
+        assertEquals(b.getY(), c.getY());
+        assertTrue(a.getX() < b.getX() && b.getX() < c.getX());
+        assertTrue(Math.abs(a.getWidth() - c.getWidth()) <= 1);
+        // neighbouring columns abut, so the marker line segments meet
+        assertEquals(a.getX() + a.getWidth(), b.getX());
+        assertEquals(b.getX() + b.getWidth(), c.getX());
+        t.clearSteps();
+        t.addStep("Again", null, null, ActivityTimeline.CURRENT);
+        assertEquals(1, t.getStepCount());
+    }
+
+    @FormTest
+    void horizontalTimelineMirrorsInRtl() {
+        ActivityTimeline t = new ActivityTimeline(true)
+                .addStep("One", null, null, ActivityTimeline.DONE)
+                .addStep("Two", null, null, ActivityTimeline.PENDING);
+        com.codename1.ui.Form f = new com.codename1.ui.Form("Steps", new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, t);
+        f.show();
+        t.setRTL(true);
+        f.revalidate();
+        // GridLayout puts the first step on the right in RTL, which is why
+        // Marker.paint swaps its segments; this checks the layout half only.
+        assertTrue(t.getComponentAt(0).getX() > t.getComponentAt(1).getX());
+    }
+
+    @FormTest
+    void horizontalTimelineWrapsLongDetailWithoutClipping() {
+        ActivityTimeline t = new ActivityTimeline(true)
+                .addStep("Cart", "A long line of detail text that cannot possibly fit on one line of a narrow column", null, ActivityTimeline.DONE)
+                .addStep("Shipping", null, null, ActivityTimeline.CURRENT)
+                .addStep("Payment", null, null, ActivityTimeline.PENDING);
+        com.codename1.ui.Form f = new com.codename1.ui.Form("Steps", new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.NORTH, t);
+        f.show();
+        f.revalidate();
+        com.codename1.ui.Container column = (com.codename1.ui.Container) t.getComponentAt(0);
+        com.codename1.ui.Container content = (com.codename1.ui.Container) ((com.codename1.ui.layouts.BorderLayout) column.getLayout()).getCenter();
+        com.codename1.ui.Component detail = content.getComponentAt(1);
+        assertTrue(detail.getY() + detail.getHeight() <= content.getHeight(), "detail clipped");
+        assertTrue(column.getY() + column.getHeight() <= t.getHeight() - t.getStyle().getPaddingBottom() + 1, "column taller than timeline");
+        assertTrue(detail.getHeight() >= detail.getPreferredH(), "detail shorter than its wrapped text");
+        assertTrue(detail.getHeight() > 2 * new com.codename1.ui.Label("x").getPreferredH(), "detail did not wrap");
+    }
 }
