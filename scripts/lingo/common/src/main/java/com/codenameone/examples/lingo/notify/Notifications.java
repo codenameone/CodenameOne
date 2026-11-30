@@ -31,12 +31,12 @@ import com.codename1.appkit.Net;
 import com.codenameone.examples.lingo.net.Session;
 import com.codenameone.examples.lingo.ui.Nav;
 
-/// Push notifications: the change to a learner's day that reaches a phone in a pocket.
+/// Push notifications: a practice reminder or a class starting, for a phone in a pocket.
 ///
 /// The phone registers with the platform's push service once, and the token
 /// it gets is handed to the Lingo server for whoever is signed in. Signing
 /// out takes it back, so the next person to use the phone is not told about
-/// the last one's jobs. The server decides what to send and when; see the
+/// the last one's classes. The server decides what to send and when; see the
 /// server's `Notices`.
 ///
 /// Only on a phone (Android and iOS) and only with [AppConfig#PUSH_APP_KEY]
@@ -113,8 +113,9 @@ public final class Notifications {
     }
 
     // tag::lingo-push-listener[]
-    /// Called on the event thread. A message is about the plan: the app opens
-    /// the day it changed, which reads the jobs from the server. The
+    /// Called on the event thread. A message is a reminder or a class
+    /// starting: the app opens the learner's home, which reads the rest from
+    /// the server. The
     /// message's own words are for the notification shade, not for the app.
     private static final class Listener implements PushListener {
         @Override

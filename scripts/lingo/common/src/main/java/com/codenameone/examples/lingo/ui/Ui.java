@@ -667,44 +667,6 @@ public final class Ui {
         ToastBar.showInfoMessage(Lang.tr(message));
     }
 
-    /// A job's status, in words.
-    public static String status(String status) {
-        if ("UNASSIGNED".equals(status)) {
-            return "Unassigned";
-        }
-        if ("SCHEDULED".equals(status)) {
-            return "Scheduled";
-        }
-        if ("AWAITING_PARTS".equals(status)) {
-            return "Awaiting parts";
-        }
-        if ("BLOCKED".equals(status)) {
-            return "Blocked";
-        }
-        if ("EN_ROUTE".equals(status)) {
-            return "En route";
-        }
-        if ("ON_SITE".equals(status)) {
-            return "On site";
-        }
-        if ("COMPLETED".equals(status)) {
-            return "Completed";
-        }
-        return "CANCELLED".equals(status) ? "Cancelled" : status;
-    }
-
-    /// The badge style a status is shown in.
-    public static String statusBadge(String status) {
-        if ("COMPLETED".equals(status)) {
-            return "FlBadgeDone";
-        }
-        if ("EN_ROUTE".equals(status) || "ON_SITE".equals(status)) {
-            return "FlBadgeLive";
-        }
-        return "UNASSIGNED".equals(status) || "AWAITING_PARTS".equals(status)
-                || "BLOCKED".equals(status) ? "FlBadgeWarn" : "FlBadge";
-    }
-
     /// A time of day, `14:05`.
     public static String clock(long millis) {
         java.util.Calendar c = java.util.Calendar.getInstance();
@@ -720,7 +682,7 @@ public final class Ui {
             return minutes + " min";
         }
         if (minutes >= 10 * 60) {
-            // A crew's week of driving: the minutes are noise and do not fit a tile.
+            // Hours of practice: the minutes are noise and do not fit a tile.
             return Math.round(minutes / 60f) + " h";
         }
         return minutes / 60 + " h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + " min");

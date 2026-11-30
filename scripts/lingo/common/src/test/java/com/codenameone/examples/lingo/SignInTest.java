@@ -18,7 +18,6 @@
  */
 package com.codenameone.examples.lingo;
 
-import com.codename1.ui.Button;
 import com.codename1.ui.Display;
 import com.codenameone.examples.lingo.net.Session;
 import com.codenameone.examples.lingo.ui.Nav;
@@ -32,57 +31,38 @@ public class SignInTest extends E2e {
         // A wrong password says so and stays put.
         click("signIn");
         waitForForm("SignIn");
-        type("email", TECH);
+        type("email", LEARNER);
         type("password", "not-the-password");
         click("submit");
         until(() -> text("error").length() > 0, 20000, "the sign-in error");
         assertEqual("SignIn", Display.getInstance().getCurrent().getName());
         assertNull(Session.user(), "nobody is signed in after a wrong password");
 
-        // The right one lands a learner on their day.
+        // The right one lands a learner on today's practice.
         type("password", PASSWORD);
         click("submit");
-        waitForForm("Today");
-        assertEqual(TECH, Session.user().username());
+        waitForForm("LearnHome");
+        assertEqual(LEARNER, Session.user().username());
         assertTrue(Session.user().learner() && !Session.user().creator()
                 && !Session.user().admin(), "the demo learner has that role and no other");
+        until(() -> has("hero"), 20000, "today's dashboard");
         shot("today");
 
-        // Asking for the board without the role keeps the learner's day.
-        onEdt(() -> Nav.switchTo(Nav.DISPATCH));
-        waitForForm("Today");
+        // Asking for the studio without the role keeps the learner home.
+        onEdt(() -> Nav.switchTo(Nav.STUDIO));
+        waitForForm("LearnHome");
         // And the server agrees, which is the part that matters.
-        Actor tech = Actor.signIn(TECH);
-        tech.get("/api/dispatch/board");
-        assertEqual(403, tech.status, "a learner asking for the dispatch board");
-        tech.get("/api/me");
-        assertEqual(200, tech.status);
+        Actor learner = Actor.signIn(LEARNER);
+        learner.get("/api/studio");
+        assertEqual(403, learner.status, "a learner asking for the studio");
+        learner.get("/api/me/stats");
+        assertEqual(200, learner.status);
+        signOut();
 
-        assertFalse(findByName("switch-dispatch") instanceof Button,
-                "a learner is offered the dispatch board");
-        click("menu-open");
-        click("menu-settings");
-        waitForForm("Settings");
-        click("signOut");
-        waitForForm("Welcome");
-        assertNull(Session.user());
-
-        // A creator lands on the board.
-        signIn(DISPATCH, "Board");
-        shot("board");
-
-        // The intake board: a status view beside the plan, on the phone.
-        click("menu-open");
-        click("menu-intake");
-        waitForForm("Intake");
-        until(() -> findByName("intakeBoard") != null, 20000, "the intake board");
-        shot("intake-board");
-        click("scheduleOnBoard");
-        waitForForm("Board");
-        // Intake never schedules: the server refuses, whatever the client.
-        Actor creator = Actor.signIn(DISPATCH);
-        creator.post("/api/dispatch/jobs/no-such-job/intake", "{\"status\":\"SCHEDULED\"}");
-        assertEqual(409, creator.status, "asking intake to schedule a job");
+        // A creator lands in the studio.
+        signIn(CREATOR, "StudioHome");
+        until(() -> has("earnings"), 20000, "the studio dashboard");
+        shot("studio");
         signOut();
         return true;
     }

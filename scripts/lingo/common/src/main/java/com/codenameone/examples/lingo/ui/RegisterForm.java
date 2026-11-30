@@ -35,22 +35,21 @@ import com.codenameone.examples.lingo.net.Session;
 
 /// Creates a learner's account and signs in with it.
 ///
-/// Everyone who registers joins the crew: a learner with no jobs yet, who
-/// the scheduler starts planning for once a creator has set their skills.
-/// Nobody registers as a creator or an admin; those roles are granted.
+/// Everyone who registers is a learner. Nobody registers as a creator or an
+/// admin; those roles are granted.
 public final class RegisterForm {
     private RegisterForm() {
     }
 
     public static void show(Form previous) {
-        final Form form = Ui.form("Join the crew", "Register");
+        final Form form = Ui.form("Start learning", "Register");
         Ui.back(form, previous);
         Container page = Ui.page();
-        page.add(Ui.banner(FontImage.MATERIAL_HANDYMAN, "Your day, planned for you",
-                "Lingo routes your jobs around the hours you set, the skills you have "
-                + "and the time you take off.", "LnBannerIcon"));
-        final TextField name = Ui.field(page, "Name", "name", "As the customer will see it");
-        final TextField email = Ui.field(page, "Work e-mail", "email", "you@example.com",
+        page.add(Ui.banner(FontImage.MATERIAL_TRANSLATE, "Five minutes a day",
+                "Practise speaking with an AI tutor, keep a streak and earn signed "
+                + "certificates.", "LnBannerIcon"));
+        final TextField name = Ui.field(page, "Name", "name", "As it appears on your certificates");
+        final TextField email = Ui.field(page, "E-mail", "email", "you@example.com",
                 TextArea.EMAILADDR);
         final TextField phone = Ui.field(page, "Mobile number", "phone", "+1 555 010 0000",
                 TextArea.PHONENUMBER);

@@ -18,8 +18,8 @@
  */
 package com.codenameone.examples.lingo;
 
-/// The roles an account can hold. A learner works the jobs assigned to
-/// them; a creator plans everybody's work; an admin manages accounts. The
+/// The roles an account can hold. A learner takes courses and classes;
+/// a creator makes and sells them; an admin manages accounts. The
 /// app opens on the mode of the strongest role the account holds and offers
 /// the others from its menu.
 public final class Roles {

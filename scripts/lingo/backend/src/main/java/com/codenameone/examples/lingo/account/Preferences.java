@@ -31,8 +31,8 @@ import com.codenameone.examples.lingo.repository.ProfileRepository;
 import java.io.IOException;
 
 /// How one person wants the app: language, theme, what they are told about,
-/// whether their jobs are copied into the phone's calendar, and whether the
-/// assistant looks at their photos.
+/// whether the offline tutor waits for Wi-Fi, and whether the cloud
+/// tutor may be used.
 ///
 /// Kept on the server so that they follow the account from one phone to the
 /// next. The language lives in the profile, where a creator sees it.

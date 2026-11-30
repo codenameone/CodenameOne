@@ -34,7 +34,7 @@ import com.codenameone.examples.lingo.ui.Lang;
 /// vocabulary -- every event name and every parameter -- is in this file, and
 /// it is here that the one rule is kept: nothing that says who someone is or
 /// where they are ever goes into an event. No name, e-mail address, phone
-/// number, address, position or job id; a count goes
+/// number, voice, what they said or a course id; a count goes
 /// as the bracket it falls in. What is known about the user is two things: the
 /// mode they are in and the language they read.
 ///
@@ -52,8 +52,8 @@ import com.codenameone.examples.lingo.ui.Lang;
 /// writes what it would have sent to the log.
 public final class Telemetry {
     private static final String ACCOUNT = "account";
-    private static final String WORK = "work";
-    private static final String DISPATCH = "dispatch";
+    private static final String LEARN = "learn";
+    private static final String COMMUNITY = "community";
     private static final String SETTINGS = "settings";
 
     /// The screen reported last, which the next one names as where it came from.
@@ -170,7 +170,7 @@ public final class Telemetry {
         screen = name;
     }
 
-    /// The user is in `mode`: field or dispatch.
+    /// The user is in `mode`: learn or studio.
     public static void role(String mode) {
         role = mode;
         describe();
@@ -209,42 +209,33 @@ public final class Telemetry {
         send(ACCOUNT, "sign_up", "method", "password");
     }
 
-    // ------------------------------------------------------------------- work
+    // ------------------------------------------------------------------ learn
 
-    /// @param status the status the job moved to
-    public static void jobStatus(String status) {
-        send(WORK, "job_status", "status", status);
+    /// @param kind phrases, conversation or video
+    public static void lessonDone(String kind, int score) {
+        send(LEARN, "lesson_done", "kind", kind, "score", Integer.valueOf(score));
     }
 
-    public static void photoTaken(boolean diagnosed) {
-        send(WORK, "photo_taken", "diagnosed", Boolean.valueOf(diagnosed));
+    /// @param engine which tutor answered: system, local, cloud or scripted
+    public static void tutorTurn(String engine) {
+        send(LEARN, "tutor_turn", "engine", engine);
     }
 
-    public static void signed() {
-        send(WORK, "report_signed");
+    public static void modelDownloaded(boolean ok) {
+        send(LEARN, "model_downloaded", "ok", Boolean.valueOf(ok));
     }
 
-    public static void assistantAsked(String where) {
-        send(WORK, "assistant_asked", "where", where);
+    /// @param kind course, live, pro or tip
+    public static void purchased(String kind) {
+        send(COMMUNITY, "purchase", "kind", kind);
     }
 
-    public static void timeOffRequested() {
-        send(WORK, "time_off_requested");
+    public static void liveJoined(boolean host) {
+        send(COMMUNITY, "live_joined", "host", Boolean.valueOf(host));
     }
 
-    // --------------------------------------------------------------- dispatch
-
-    public static void optimized() {
-        send(DISPATCH, "schedule_optimized");
-    }
-
-    /// @param applied whether the drag was kept, or only checked
-    public static void jobMoved(boolean applied) {
-        send(DISPATCH, "job_moved", "applied", Boolean.valueOf(applied));
-    }
-
-    public static void absenceCovered() {
-        send(DISPATCH, "absence_covered");
+    public static void certificateShared() {
+        send(LEARN, "certificate_shared");
     }
 
     // -------------------------------------------------------------- settings

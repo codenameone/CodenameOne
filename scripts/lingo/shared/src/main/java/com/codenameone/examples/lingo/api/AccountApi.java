@@ -74,7 +74,7 @@ public interface AccountApi {
     void registerPush(@Body PushDeviceDto device, OnComplete<Response<PushDeviceDto>> callback);
 
     /// Forgets a device, on signing out: the next person to use the phone is
-    /// not to be told about this account's jobs.
+    /// not to be told about this account's classes.
     @POST("/api/account/push/remove")
     void unregisterPush(@Body PushDeviceDto device, OnComplete<Response<PushDeviceDto>> callback);
     // end::lingo-push-contract[]

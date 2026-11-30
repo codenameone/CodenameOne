@@ -56,6 +56,7 @@ public final class Lessons {
     static void finish(final Form lessonForm, final CourseDto course, final LessonDto lesson,
             int score, int seconds, int spoken, final Form previous) {
         Voice.stop();
+        com.codenameone.examples.lingo.Telemetry.lessonDone(lesson.kind(), score);
         Api.learn().attempt(lesson.id(), new AttemptDto(score, seconds, spoken),
                 Net.to(progress -> RewardForm.show(course, lesson, score, progress, previous),
                         Ui::fail));

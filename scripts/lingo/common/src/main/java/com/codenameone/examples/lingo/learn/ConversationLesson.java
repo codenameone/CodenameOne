@@ -137,6 +137,7 @@ final class ConversationLesson {
         compose();
         form.revalidate();
         thread.scrollComponentToVisible(typing);
+        com.codenameone.examples.lingo.Telemetry.tutorTurn(engine.kind());
         engine.reply(course.language(), course.level(), lesson.scenario(), turns,
                 new TutorEngine.Reply() {
                     @Override

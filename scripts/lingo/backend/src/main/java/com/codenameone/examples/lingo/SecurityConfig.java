@@ -53,7 +53,7 @@ import java.io.IOException;
 ///   token, keeps no session, and decides from the account's roles what the
 ///   caller may do.
 ///
-/// The roles are LEARNER, CREATOR and ADMIN ([Roles]). `/api/dispatch`
+/// The roles are LEARNER, CREATOR and ADMIN ([Roles]). `/api/studio`
 /// is the creators' console and `/api/admin` the admins'; the rest is for
 /// anyone signed in and acts on the caller's own account and progress.
 @Configuration

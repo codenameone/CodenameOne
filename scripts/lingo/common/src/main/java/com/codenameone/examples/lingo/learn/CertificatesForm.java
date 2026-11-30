@@ -143,6 +143,7 @@ public final class CertificatesForm {
         if (!CN.isNativeShareSupported()) {
             CN.execute(path);
         } else {
+            com.codenameone.examples.lingo.Telemetry.certificateShared();
             CN.share(Lang.tr("My Lingo certificate"), path, "application/pdf");
         }
     }

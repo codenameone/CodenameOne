@@ -91,7 +91,7 @@ public final class Lang {
     }
 
     /// `one` translated when `count` is 1, otherwise `many` with the count in
-    /// place of `{0}`: "1 job left", "3 jobs left".
+    /// place of `{0}`: "1 lesson left", "3 lessons left".
     public static String count(int count, String one, String many) {
         return count == 1 ? tr(one) : tr(many, String.valueOf(count));
     }

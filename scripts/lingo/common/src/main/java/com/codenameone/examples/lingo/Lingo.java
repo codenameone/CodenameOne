@@ -33,11 +33,13 @@ import com.codenameone.examples.lingo.ui.Nav;
 ///
 /// - `net` -- the session, and the typed clients generated from the contracts in
 ///   the `shared` module. Nothing else in the app builds a URL.
-/// - `live` -- the WebSocket the server pushes changes down.
+/// - `live` -- the WebSocket the server pushes changes down, and the WebRTC
+///   live classroom.
 /// - `notify` -- push notifications, for a phone that is not looking.
-/// - `ui` -- shared screens; `field` -- the learner's day, jobs, sign-off
-///   and assistant; `dispatch` -- the Gantt board, crew map and optimizer.
-/// - `map` -- the map, its markers and the device's position.
+/// - `ui` -- shared screens; `learn` -- the learner's tabs, lessons,
+///   rewards and certificates; `studio` -- the creator's courses and classes.
+/// - `ai` -- the tutor engines and how one is chosen; `speech` -- listening,
+///   speaking and scoring pronunciation.
 /// - `src/main/css/theme.css` -- every colour, font and margin.
 /// - `src/main/l10n` -- every word, in each language the app speaks.
 /// - `Prefs` -- what the user chose in Settings.

@@ -163,9 +163,11 @@ public final class Tutors {
             downloading = null;
             Preferences.set(MODEL_PATH, source.getPath());
             engine = null;
+            com.codenameone.examples.lingo.Telemetry.modelDownloaded(true);
             done.onSucess(Boolean.TRUE);
         }).except(error -> {
             downloading = null;
+            com.codenameone.examples.lingo.Telemetry.modelDownloaded(false);
             done.onSucess(Boolean.FALSE);
         });
     }

@@ -84,12 +84,12 @@ public final class SettingsForm {
 
         Ui.section(page, "Notifications");
         Container notify = group();
-        notify.add(Ui.row(FontImage.MATERIAL_ASSIGNMENT, "New assignments",
-                "A job is added to your day",
+        notify.add(Ui.row(FontImage.MATERIAL_ALARM, "Practice reminder",
+                "A nudge when today's goal is not done yet",
                 Ui.toggle("notifyReminders", Prefs.notifyReminders(),
                         Prefs::setNotifyReminders)));
-        notify.add(Ui.row(FontImage.MATERIAL_UPDATE, "Schedule changes",
-                "The plan was re-optimized and your day moved",
+        notify.add(Ui.row(FontImage.MATERIAL_SENSORS, "Live classes",
+                "A class you booked is starting",
                 Ui.toggle("notifyLive", Prefs.notifyLive(),
                         Prefs::setNotifyLive)));
         page.add(notify);
@@ -136,28 +136,29 @@ public final class SettingsForm {
         // Kept on this device and not with the account: it is this
         // installation that reports or does not.
         safe.add(Ui.row(FontImage.MATERIAL_INSIGHTS, "Usage statistics",
-                "Share which screens and features are used. Never your name, places or "
-                + "customer details.",
+                "Share which screens and features are used. Never your name, voice or "
+                + "what you say.",
                 Ui.toggle("usageStatistics", Telemetry.allowed(), Telemetry::allow)));
         page.add(safe);
 
         Ui.section(page, "About");
         Container about = group();
         about.add(Ui.row(FontImage.MATERIAL_INFO, "Lingo",
-                "A sample field service app built with Codename One", null));
+                "A sample learning app built with Codename One", null));
         about.add(Ui.tap(Ui.row(FontImage.MATERIAL_DESCRIPTION, "Terms of service", null,
                 chevron()), "terms", e -> legal(form, "Terms of service",
-                        "Lingo is a sample. No real learners are dispatched and no "
-                        + "real customer signs anything.", null)));
+                        "Lingo is a sample. Payments are simulated and certificates are "
+                        + "signed with a demonstration key.", null)));
         about.add(Ui.tap(Ui.row(FontImage.MATERIAL_POLICY, "Privacy policy", null, chevron()),
                 "privacy", e -> legal(form, "Privacy policy",
-                        "Your position is sent to the server you signed in to while you "
-                        + "are working a day, and to nobody else. Your settings are kept with "
-                        + "your account on that server.",
+                        "Speech recognition and the AI tutor run on this phone. What you "
+                        + "say leaves it only if you turn on the cloud tutor. Your progress "
+                        + "and settings are kept with your account on the server you signed "
+                        + "in to.",
                         "With usage statistics turned on, the app also counts which screens "
                         + "are opened and which features are used, and reports that to "
                         + "Codename One's analytics service under a made-up id for this "
-                        + "device. Your name, e-mail, phone number, photos and signatures "
+                        + "device. Your name, e-mail, phone number, voice and conversations "
                         + "are never part of it, and turning it off in Settings stops it.")));
         if (AppConfig.serverSwitchable()) {
             about.add(Ui.tap(Ui.row(FontImage.MATERIAL_DNS, "Server address", null, chevron()),
@@ -242,8 +243,8 @@ public final class SettingsForm {
         Ui.back(form, previous);
         Container page = Ui.page();
         page.add(Ui.banner(FontImage.MATERIAL_DELETE_FOREVER, "Delete your account?",
-                "Your sign-in, your profile and your settings are removed for good. Jobs "
-                + "you signed off stay in the service's records.",
+                "Your sign-in, profile, progress and settings are removed for good. "
+                + "Certificates already issued can still be verified.",
                 "LnBannerIconBad"));
         // Asked for again, as changing the password asks: being signed in is
         // what a borrowed phone is, too, and the server refuses without it.

@@ -40,8 +40,6 @@ public final class Prefs {
     public static final String NOTIFY_SCHEDULE = "notifyLive";
     public static final String WIFI_ONLY_MODEL = "wifiOnlyModel";
     public static final String CLOUD_TUTOR = "cloudTutor";
-    /// The ids of the events this device put in the calendar, by job.
-    public static final String CALENDAR_EVENTS = "calendarEvents";
     private static final String OWNER = "owner";
 
     public static final String THEME_SYSTEM = "system";
@@ -51,7 +49,7 @@ public final class Prefs {
     private static final String PREFIX = "lingo.pref.";
     /// The plain values that are a copy of the account's; see [#ownedBy].
     private static final String[] ACCOUNT_OWNED = {NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE,
-        WIFI_ONLY_MODEL, CLOUD_TUTOR, CALENDAR_EVENTS};
+        WIFI_ONLY_MODEL, CLOUD_TUTOR};
 
     private static Listener listener;
 
@@ -86,9 +84,9 @@ public final class Prefs {
         put(THEME, theme);
     }
 
-    // ------------------------------------------------------------------- work
+    // ------------------------------------------------------- notifications
 
-    /// Told when a job is assigned to them.
+    /// Reminded to practise when today's goal is not done.
     public static boolean notifyReminders() {
         return flag(NOTIFY_ASSIGNMENTS, true);
     }
@@ -97,7 +95,7 @@ public final class Prefs {
         put(NOTIFY_ASSIGNMENTS, on);
     }
 
-    /// Told when the scheduler moves their work.
+    /// Told when a live class they booked starts.
     public static boolean notifyLive() {
         return flag(NOTIFY_SCHEDULE, true);
     }
@@ -106,7 +104,7 @@ public final class Prefs {
         put(NOTIFY_SCHEDULE, on);
     }
 
-    /// Whether the day's jobs are copied into the device's calendar.
+    /// Whether the offline tutor waits for Wi-Fi before it downloads.
     public static boolean wifiOnlyModel() {
         return flag(WIFI_ONLY_MODEL, false);
     }
@@ -122,16 +120,6 @@ public final class Prefs {
 
     public static void setCloudTutor(boolean on) {
         put(CLOUD_TUTOR, on);
-    }
-
-    /// The calendar events this device made, as `jobId=eventId` lines.
-    /// Kept on the device alone: another phone has its own calendar.
-    public static String calendarEvents() {
-        return text(CALENDAR_EVENTS, "");
-    }
-
-    public static void setCalendarEvents(String lines) {
-        Preferences.set(PREFIX + CALENDAR_EVENTS, lines == null ? "" : lines);
     }
 
     /// Says whose device this is now; empty for nobody. When the account

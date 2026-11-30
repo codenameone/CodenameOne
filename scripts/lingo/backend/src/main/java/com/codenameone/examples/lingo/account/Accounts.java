@@ -53,8 +53,8 @@ import java.util.List;
 /// -- display name, phone, language -- is this application's table. The name
 /// is the e-mail address, in lower case.
 ///
-/// Someone who signs up is a learner: [Crew] gives them a regular week and
-/// a place on the board, so the scheduler can plan for them at once. The
+/// Someone who signs up is a learner: they can enrol in any free course at
+/// once. The
 /// CREATOR and ADMIN roles are granted, never asked for.
 @Component
 public class Accounts {
@@ -123,7 +123,7 @@ public class Accounts {
             throw new ResponseStatusException(409, "That e-mail already has an account");
         }
         // An address whose account was closed is not given to anyone again:
-        // the jobs that account worked are still filed under it. See [#retire].
+        // the certificates that account earned are still filed under it. See [#retire].
         if (closed.existsById(Ids.sha256(username))) {
             throw new ResponseStatusException(409,
                     "That e-mail belonged to an account that was closed. Use another");
@@ -220,8 +220,8 @@ public class Accounts {
     }
 
     /// Closes an account, for good: the sign-in, the profile and the settings
-    /// are deleted, not hidden. The jobs it worked stay, as the customer's
-    /// record, under a learner no longer linked to anyone. Refused for an
+    /// are deleted, not hidden. The certificates it earned stay
+    /// verifiable, under a learner no longer linked to anyone. Refused for an
     /// admin, so that a service is not left with none.
     ///
     /// `password` is the account's own, asked for again: a token alone is not
@@ -263,7 +263,7 @@ public class Accounts {
 
     /// Retires an e-mail for good, as only a hash of it.
     ///
-    /// A job's record outlives the account that worked it, under the e-mail that account
+    /// A certificate outlives the account that earned it, under the e-mail that account
     /// signed in with, and so does a token until it expires. Were the address
     /// free to register again, whoever took it would be handed the history of the
     /// person who left, and that person's old

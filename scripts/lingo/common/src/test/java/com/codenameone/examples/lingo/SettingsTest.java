@@ -25,10 +25,11 @@ import java.util.Map;
 public class SettingsTest extends E2e {
     @Override
     protected boolean run() throws Exception {
-        final Actor tech = Actor.signIn(TECH);
-        signIn(TECH, "Today");
-        click("menu-open");
-        click("menu-settings");
+        final Actor tech = Actor.signIn(LEARNER);
+        signIn(LEARNER, "LearnHome");
+        click("tab-me");
+        reveal("me-settings");
+        click("me-settings");
         waitForForm("Settings");
         untilText("signOut", "Sign out");
         shot("settings");
@@ -49,10 +50,10 @@ public class SettingsTest extends E2e {
                 20000, "the theme to be kept with the account");
         shot("settings-dark");
         back();
-        waitForForm("Today");
-        shot("today-dark");
-        click("menu-open");
-        click("menu-settings");
+        waitForForm("LearnHome");
+        shot("me-dark");
+        reveal("me-settings");
+        click("me-settings");
         waitForForm("Settings");
         click("theme-system");
 

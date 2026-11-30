@@ -142,7 +142,7 @@ public final class Nav {
 
     /// The mode to open for `user`: the one they chose last while their
     /// account still allows it, else the one their account is for. A
-    /// creator who is not on the crew has no day of their own.
+    /// creator who is not also a learner has no learner home.
     public static String mode(UserDto user) {
         String saved = AppConfig.mode(Session.owner(user.username()));
         boolean desk = user.creator() || user.admin();
@@ -224,7 +224,7 @@ public final class Nav {
         // server still in use, before pointing anywhere else. Session.start
         // only forgets the tokens on this phone, so the old server would keep
         // a live refresh token and this phone's push registration, and go on
-        // notifying it about that account's jobs.
+        // notifying it about that account.
         Account.flush();
         LiveChannel.stop();
         homeForm = null;

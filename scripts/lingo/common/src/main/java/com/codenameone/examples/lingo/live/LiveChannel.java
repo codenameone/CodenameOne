@@ -35,8 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Timer;
 
-/// The WebSocket the server pushes changes down: a job moved on, a new plan
-/// was published, a learner moved.
+/// The WebSocket the server pushes changes down: a live class started or
+/// ended, and the signalling frames of a class in progress.
 ///
 /// It mostly says *that* something changed. What a session now is, the app
 /// asks for over the REST API, which stays the one source of truth -- so a

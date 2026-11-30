@@ -202,7 +202,7 @@ public final class Account {
 
     private static void changed(String name) {
         // The calendar events are this device's own, not the account's.
-        if (applying || Session.user() == null || Prefs.CALENDAR_EVENTS.equals(name)) {
+        if (applying || Session.user() == null) {
             return;
         }
         preferencesChanged = true;

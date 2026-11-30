@@ -20,7 +20,7 @@ package com.codenameone.examples.lingo;
 
 import com.codenameone.examples.lingo.net.Session;
 
-/// A new account: register, be signed in, and arrive on a learner's day.
+/// A new account: register, be signed in, and arrive on the learner's home.
 public class RegisterTest extends E2e {
     @Override
     protected boolean run() throws Exception {
@@ -35,11 +35,11 @@ public class RegisterTest extends E2e {
         shot("register");
         click("submit");
 
-        // A new account is a learner with the ordinary week, and nothing
-        // booked yet.
-        waitForForm("Today");
+        // A new account is a learner with no streak yet.
+        waitForForm("LearnHome");
         assertEqual(email, Session.user().username());
         assertTrue(Session.user().learner(), "a new account is a learner");
+        signOut();
         return true;
     }
 }

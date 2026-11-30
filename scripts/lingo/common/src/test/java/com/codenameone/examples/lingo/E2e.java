@@ -23,11 +23,6 @@ import com.codename1.components.Switch;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.io.oidc.OidcTokens;
 import com.codename1.io.oidc.TokenStore;
-import com.codename1.maps.LatLng;
-import com.codename1.maps.MapView;
-import com.codename1.maps.vector.BundledTileSource;
-import com.codename1.maps.vector.TileCallback;
-import com.codename1.maps.vector.TileSource;
 import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -43,8 +38,6 @@ import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
 import com.codenameone.examples.lingo.live.LiveChannel;
-import com.codenameone.examples.lingo.map.Locator;
-import com.codenameone.examples.lingo.map.Maps;
 import com.codenameone.examples.lingo.net.Session;
 import com.codenameone.examples.lingo.ui.Lang;
 import com.codenameone.examples.lingo.ui.Look;
@@ -58,20 +51,17 @@ import java.util.Map;
 
 /// What the end-to-end tests share. Each of them drives the real app, through
 /// its real screens, against a real server -- the one `run-e2e.sh` starts on the
-/// `test` profile, which has the four demo accounts, a geocoder that knows ten
-/// places and a text-message sender that hands the code back.
+/// `test` profile, which has the demo accounts and the seeded courses.
 ///
-/// Three things are pinned so that a run is the same wherever it happens: the
-/// map draws from tiles bundled with the tests, a route is the straight line,
-/// and the device stands at a fixed point. None of it touches the server.
+/// Speech is pinned so that a run is the same wherever it happens: the
+/// tests hear what they type, through [com.codenameone.examples.lingo.speech.Voice#useEars],
+/// and the tutor is the scripted one. None of it touches the server.
 public abstract class E2e extends AbstractTest {
     public static final String PASSWORD = "lingo-demo";
-    public static final String TECH = "tech@lingo.example";
-    public static final String TECH2 = "tech2@lingo.example";
-    public static final String DISPATCH = "dispatch@lingo.example";
+    public static final String LEARNER = "learner@lingo.example";
+    public static final String LEARNER2 = "learner2@lingo.example";
+    public static final String CREATOR = "creator@lingo.example";
     public static final String ADMIN = "admin@lingo.example";
-    /// Where the device stands: the middle of the bundled tiles.
-    public static final LatLng HERE = new LatLng(45.5152, -122.6784);
 
     protected interface Check {
         boolean ok();
@@ -124,8 +114,6 @@ public abstract class E2e extends AbstractTest {
             return;
         }
         Session.useStore(new MemoryStore());
-        Maps.useTiles(new Tiles());
-        Locator.pin(HERE);
         onEdt(() -> {
             LiveChannel.stop();
             // The tests read the screens in English, whatever the machine
@@ -139,7 +127,7 @@ public abstract class E2e extends AbstractTest {
             Look.apply();
             Lang.apply();
             Session.start(AppConfig.serverUrl());
-            AppConfig.setMode(Nav.FIELD);
+            AppConfig.setMode(Nav.LEARN);
             Nav.launch();
         });
         waitForForm("Welcome");
@@ -298,8 +286,9 @@ public abstract class E2e extends AbstractTest {
 
     /// Signs out through the menu of a home screen.
     protected void signOut() {
-        click("menu-open");
-        click("menu-signOut");
+        // The way out is on each home's own page (the Me tab, the studio's
+        // header); the tests take it directly, from wherever they are.
+        onEdt(Nav::signOut);
         waitForForm("Welcome");
     }
 
@@ -409,69 +398,9 @@ public abstract class E2e extends AbstractTest {
                 || Math.abs((a & 0xff) - (b & 0xff)) > 60;
     }
 
-    /// Waits for the screen to stop moving: transitions over, the map drawn.
+    /// Waits for the screen to stop moving: transitions and count-ups over.
     private void settle() {
-        waitFor(1500);
-        until(() -> {
-            Component map = findByName("map");
-            return !(map instanceof MapView) || ((MapView) map).isMapReady();
-        }, 20000, "the map");
-        waitFor(500);
-    }
-
-    /// The map of the neighbourhood the tests happen in, read from the test
-    /// resources, so that a run draws the same streets with no network.
-    ///
-    /// A tile outside the bundled area is answered with an empty one. A tile
-    /// that fails is asked for again and is never drawn, and the map then
-    /// never reports itself ready -- which a test waiting to take a capture
-    /// would read as a map that is still loading.
-    static final class Tiles implements TileSource {
-        private static final byte[] EMPTY = new byte[0];
-        // At the root of the resources: a Codename One resource has no
-        // directory, and the simulator refuses a path that names one.
-        private final TileSource bundled =
-                new BundledTileSource("/mt_{z}_{x}_{y}.mvt", true, 13, 13);
-
-        @Override
-        public boolean isVector() {
-            return true;
-        }
-
-        @Override
-        public int getTileSize() {
-            return 256;
-        }
-
-        @Override
-        public int getMinZoom() {
-            return 13;
-        }
-
-        @Override
-        public int getMaxZoom() {
-            return 13;
-        }
-
-        @Override
-        public String getAttribution() {
-            return "(c) OpenStreetMap contributors";
-        }
-
-        @Override
-        public void fetchTile(int z, int x, int y, final TileCallback callback) {
-            bundled.fetchTile(z, x, y, new TileCallback() {
-                @Override
-                public void tileLoaded(int tz, int tx, int ty, byte[] data) {
-                    callback.tileLoaded(tz, tx, ty, data);
-                }
-
-                @Override
-                public void tileFailed(int tz, int tx, int ty) {
-                    callback.tileLoaded(tz, tx, ty, EMPTY);
-                }
-            });
-        }
+        waitFor(2000);
     }
 
     /// Tokens kept for the length of the run and nowhere else.

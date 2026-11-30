@@ -48,15 +48,17 @@ public final class WelcomeForm {
         hero.setUIID("LnHero");
         hero.setSafeArea(true);
         Label icon = new Label("", "LnHeroIcon");
-        Ui.icon(icon, FontImage.MATERIAL_HANDYMAN, 10f);
+        Ui.icon(icon, FontImage.MATERIAL_TRANSLATE, 10f);
         hero.add(icon);
         hero.add(Ui.label("Lingo", "LnHeroTitle"));
-        hero.add(Ui.text("The day planned around your crew, the job done right on site.", "LnHeroText"));
-        // What the app does, as Slate and Pulse say it: the hero was a logo
-        // and one line over an empty field of color.
-        hero.add(feature(FontImage.MATERIAL_ROUTE, "Your route, planned around skills, hours and travel"));
-        hero.add(feature(FontImage.MATERIAL_FACT_CHECK, "Checklists and photos the assistant can diagnose"));
-        hero.add(feature(FontImage.MATERIAL_VERIFIED, "Customer sign-off sealed so the report can be verified"));
+        hero.add(Ui.text("Speak a new language with an AI tutor that listens.", "LnHeroText"));
+        // What the app does, in three lines, rather than a logo over an
+        // empty field of colour.
+        hero.add(feature(FontImage.MATERIAL_RECORD_VOICE_OVER,
+                "Pronunciation scored word by word, on your phone"));
+        hero.add(feature(FontImage.MATERIAL_GROUPS, "Courses and live classes from real teachers"));
+        hero.add(feature(FontImage.MATERIAL_WORKSPACE_PREMIUM,
+                "Signed certificates anyone can verify"));
 
         Container actions = Ui.page();
         actions.setScrollableY(false);

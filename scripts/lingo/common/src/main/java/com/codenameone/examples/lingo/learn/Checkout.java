@@ -84,7 +84,10 @@ public final class Checkout {
 
     static void pay(String kind, String targetId, int cents, Paid paid, Runnable failed) {
         Api.community().purchase(new PurchaseDto(kind, targetId, cents, "simulated"),
-                Net.to(paid::paid, (status, message) -> {
+                Net.to(r -> {
+                    com.codenameone.examples.lingo.Telemetry.purchased(kind);
+                    paid.paid(r);
+                }, (status, message) -> {
                     Ui.fail(status, message);
                     failed.run();
                 }));

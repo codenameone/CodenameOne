@@ -30,7 +30,7 @@ import com.codenameone.examples.lingo.api.UserDto;
 import com.codenameone.examples.lingo.net.Account;
 import com.codenameone.examples.lingo.net.Session;
 
-/// The name a customer sees on the sign-off, and the number dispatch calls.
+/// The name printed on the learner's certificates, and their number.
 public final class ProfileForm {
     private ProfileForm() {
     }
@@ -44,13 +44,13 @@ public final class ProfileForm {
         ProfileDto profile = Account.profile();
         Container page = Ui.page();
         page.add(Ui.person(user.displayName(), user.username(), null));
-        final TextField name = Ui.field(page, "Name", "name", "As the customer will see it");
+        final TextField name = Ui.field(page, "Name", "name", "As it appears on your certificates");
         name.setText(profile == null ? user.displayName() : profile.name());
         final TextField phone = Ui.field(page, "Mobile number", "phone", "+1 555 010 0000",
                 TextArea.PHONENUMBER);
         phone.setText(profile == null ? user.phone() : profile.phone());
-        page.add(Ui.text("Dispatch calls this number when a job changes while you are "
-                + "on the road.", "LnMuted"));
+        page.add(Ui.text("Used only to reach you about a live class you booked.",
+                "LnMuted"));
 
         final SpanLabel error = Ui.text("", "LnError");
         error.setName("error");

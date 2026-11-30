@@ -104,6 +104,7 @@ public final class LiveRoom {
             current.leave(false);
         }
         current = new LiveRoom(session, previous);
+        com.codenameone.examples.lingo.Telemetry.liveJoined(current.host);
         current.build();
     }
 
