@@ -3181,9 +3181,9 @@ public final class HttpServer {
         // may be sitting inside SSL_read or nghttp2 on this very connection, and
         // freeing the session under it is a native use-after-free -- a crash during
         // shutdown, which is exactly when the remaining work is least recoverable.
-        // Closing the socket instead unblocks that worker: its next read fails, and
-        // it takes its own connection down through drop(), which frees the session on
-        // the thread that was using it.
+        // Shutting the socket down instead unblocks that worker: its next read fails,
+        // and it takes its own connection down through drop(), which frees the
+        // session and closes the descriptor on the thread that was using it.
         retireWebSocketsForShutdown();
         java.util.Iterator live = new ArrayList(liveConnections.keySet()).iterator();
         while (live.hasNext()) {
@@ -3202,7 +3202,19 @@ public final class HttpServer {
                 // closes it when the writer leaves.
                 continue;
             }
-            ServerSocket.closeFd(fd);
+            // shutdown(2), never close(2). The number stays in liveConnections, so
+            // whoever ends this connection -- the worker this wakes, through drop(),
+            // or the stranded sweep below, also through drop() -- closes it again.
+            // A close here made that a SECOND close of a number the kernel may
+            // already have handed to an unrelated socket: an accept, a curl
+            // connection, another server's listener. The late worker could also
+            // read the stranger's request off that number and write its own
+            // server's answer into it (an outbound Web call to a peer answering
+            // "pong" came back "ok", the body of a server stopped checks earlier).
+            // shutdown breaks the connection in both directions, so a worker blocked
+            // on it wakes exactly as before, but frees no number; drop() is the only
+            // place a connection's descriptor is closed, and it closes it once.
+            ServerSocket.shutdown(fd);
         }
         // Then give those workers a moment to notice and unwind. Freeing a session
         // while one is still inside it is the thing being avoided, so the sweep below

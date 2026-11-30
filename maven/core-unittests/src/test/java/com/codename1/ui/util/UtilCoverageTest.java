@@ -122,17 +122,21 @@ class UtilCoverageTest extends UITestBase {
             }
         });
 
-        CN.callSerially(new Runnable() {
+        // showOn blocks in a modal dialog. A single dispose queued up front can
+        // run before that dialog is current and then nothing ever closes it, so
+        // the test hung until its timeout on a loaded runner. Ask again on every
+        // poll until showOn has returned.
+        Runnable disposeDialog = new Runnable() {
             public void run() {
                 Form current = Display.getInstance().getCurrent();
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
             }
-        });
-
+        };
         int attempts = 0;
-        while (!finished[0] && attempts < 40) {
+        while (!finished[0] && attempts < 60) {
+            CN.callSerially(disposeDialog);
             TestUtils.waitFor(50);
             attempts++;
         }
