@@ -1,0 +1,103 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.ui.Display;
+import com.codename1.ui.Form;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.model.PartKind;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The range editing commands: clear, fill, go to, decimals, widths and names.
+@CodenameOneTest
+public class SheetEditTest {
+    @Test
+    public void rangeCommandsEditTheSelectedCells() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Sheet sheet = ed.getWorkbook().getSheet(0);
+        DataGrid grid = ed.getGrid();
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+
+        sheet.setCellValue(1, 0, 2.0);
+        sheet.setCellFormula(1, 1, "A2*10");
+        assertNull(set.run("edit.goTo", "b2"));
+        assertEquals(1, SheetData.selection(grid)[0]);
+        assertEquals(1, SheetData.selection(grid)[1]);
+        assertNotNull(set.run("edit.goTo", "nowhere"), "an address that is not one says so");
+
+        grid.selectCells(SheetData.viewRow(grid, 1), 0, SheetData.viewRow(grid, 3), 1);
+        assertNull(set.run("edit.fillDown", null));
+        assertEquals("=A4*10", sheet.getCellFormula(3, 1), "relative references follow the fill");
+        assertEquals(2.0, ((Number) sheet.getCellValue(3, 0)).doubleValue(), 0);
+        assertNull(set.run("edit.undo", null));
+        assertNull(sheet.getCellFormula(3, 1), "a fill undoes as one step");
+
+        assertNull(set.run("cell.decimalMore", null));
+        assertEquals("0.0", sheet.getCellFormat(1, 0));
+        assertNull(set.run("cell.decimalMore", null));
+        assertEquals("0.00", sheet.getCellFormat(3, 1));
+        assertNull(set.run("cell.decimalLess", null));
+        assertEquals("0.0", sheet.getCellFormat(2, 0));
+        assertNull(set.run("edit.clearFormat", null));
+        assertEquals("General", sheet.getCellFormat(1, 0));
+
+        assertNull(set.run("column.width", "20"));
+        assertEquals(20, sheet.getColumnWidth(0), 0);
+        assertEquals(20, sheet.getColumnWidth(1), 0);
+        assertNotNull(set.run("column.width", "0"));
+
+        assertNull(set.run("data.namedRanges", "Inputs"));
+        assertNotNull(set.run("data.namedRanges", "B7"), "a name that reads as a cell is refused");
+
+        assertNull(set.run("edit.clear", null));
+        assertNull(sheet.getCellValue(1, 0));
+        assertNull(sheet.getCellFormula(1, 1));
+    }
+
+    @Test
+    public void decimalsKeepWhatFollowsTheDigits() {
+        assertEquals("0.0", SheetEdit.decimals("General", 1));
+        assertEquals("0.000%", SheetEdit.decimals("0.00%", 1));
+        assertEquals("0%", SheetEdit.decimals("0.0%", -1));
+        assertEquals("$#,##0.0", SheetEdit.decimals("$#,##0.00", -1));
+        assertEquals("#,##0.0", SheetEdit.decimals("#,##0", 1));
+        assertTrue(SheetEdit.validName("Totals_2"));
+        assertFalse(SheetEdit.validName("2x"));
+    }
+}

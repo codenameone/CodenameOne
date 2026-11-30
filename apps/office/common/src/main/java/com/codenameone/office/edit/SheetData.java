@@ -117,6 +117,30 @@ public final class SheetData {
         return -1;
     }
 
+    /// Where a sheet column shows in the grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the grid
+    /// - `column`: the sheet column
+    ///
+    /// #### Returns
+    ///
+    /// its place among the shown columns, or -1 when it is hidden
+    public static int visibleColumn(DataGrid grid, int column) {
+        int shown = 0;
+        for (com.codename1.ui.table.GridColumn c : grid.getColumns()) {
+            if (!c.isVisible()) {
+                continue;
+            }
+            if (c.getModelColumn() == column) {
+                return shown;
+            }
+            shown++;
+        }
+        return -1;
+    }
+
     /// The selected cells as sheet rows and columns: the rectangle of a cell range, or the
     /// cell the keyboard is on.
     ///

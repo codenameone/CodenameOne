@@ -1,0 +1,335 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.spreadsheet.CellStyle;
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+
+/// The sheet's editing commands that work on the selected range: clearing, filling, going to
+/// a cell, the decimals of a number, column widths and named ranges. Each is one step to undo.
+public final class SheetEdit {
+    private static final String GENERAL = "General";
+    private final DataGrid grid;
+    private final Sheet sheet;
+
+    private SheetEdit(DataGrid grid, Sheet sheet) {
+        this.grid = grid;
+        this.sheet = sheet;
+    }
+
+    /// Adds the commands to a set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the editor's commands
+    /// - `grid`: the grid showing the sheet
+    /// - `sheet`: the sheet
+    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
+        new SheetEdit(grid, sheet).add(set);
+    }
+
+    private void add(CommandSet set) {
+        OfficeCommand.Check cell = () -> SheetData.selection(grid).length == 4;
+        String noCell = "Select a cell first";
+        OfficeCommand.Check tall = () -> {
+            int[] r = SheetData.selection(grid);
+            return r.length == 4 && r[2] > r[0];
+        };
+        OfficeCommand.Check wide = () -> {
+            int[] r = SheetData.selection(grid);
+            return r.length == 4 && r[3] > r[1];
+        };
+        set.add(new OfficeCommand("edit.clear", "Edit", "Clear", "Clear contents",
+                FontImage.MATERIAL_BACKSPACE, a -> clear(false)).enabledWhen(cell, noCell)
+                .keywords("delete erase empty"));
+        set.add(new OfficeCommand("edit.clearFormat", "Edit", "Clear", "Clear formatting",
+                FontImage.MATERIAL_FORMAT_CLEAR, a -> clear(true)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("edit.fillDown", "Edit", "Fill", "Fill down",
+                FontImage.MATERIAL_VERTICAL_ALIGN_BOTTOM, a -> fill(true))
+                .enabledWhen(tall, "Select the cell to copy and the cells below it"));
+        set.add(new OfficeCommand("edit.fillRight", "Edit", "Fill", "Fill right",
+                FontImage.MATERIAL_KEYBOARD_TAB, a -> fill(false))
+                .enabledWhen(wide, "Select the cell to copy and the cells right of it"));
+        set.add(new OfficeCommand("edit.goTo", "Edit", "Find", "Go to cell",
+                FontImage.MATERIAL_NEAR_ME, a -> told("Go to cell", goTo(Ask.value("Go to cell", "A cell such as B7", null))))
+                .arg("A cell such as B7", this::goTo));
+        set.add(new OfficeCommand("cell.decimalMore", "Format", "Number", "More decimals",
+                FontImage.MATERIAL_EXPOSURE_PLUS_1, a -> decimals(1)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.decimalLess", "Format", "Number", "Fewer decimals",
+                FontImage.MATERIAL_EXPOSURE_NEG_1, a -> decimals(-1)).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.date", "Format", "Number", "Date",
+                FontImage.MATERIAL_EVENT, a -> ToolStrips.format(grid, "yyyy-mm-dd")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.time", "Format", "Number", "Time",
+                FontImage.MATERIAL_SCHEDULE, a -> ToolStrips.format(grid, "hh:mm")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("cell.text", "Format", "Number", "Plain text",
+                FontImage.MATERIAL_TEXT_FIELDS, a -> ToolStrips.format(grid, "@")).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("column.width", "Columns", "Size", "Column width",
+                FontImage.MATERIAL_SWAP_HORIZ, a -> told("Column width", width(Ask.value("Column width", "Width in characters",
+                widthText()))))
+                .arg("Width in characters", this::width).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("column.autoFit", "Columns", "Size", "Fit column to contents",
+                FontImage.MATERIAL_FIT_SCREEN, a -> autoFit()).enabledWhen(cell, noCell));
+        set.add(new OfficeCommand("data.namedRanges", "Data", "Names", "Name the selected cells",
+                FontImage.MATERIAL_LABEL, a -> told("Name the selected cells", name(Ask.value("Name the selected cells", "A name such as Totals",
+                null))))
+                .arg("A name such as Totals", this::name).enabledWhen(cell, noCell));
+    }
+
+    private void clear(boolean format) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return;
+        }
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int row = r[0]; row <= r[2]; row++) {
+                for (int c = r[1]; c <= r[3]; c++) {
+                    if (format) {
+                        if (!CellStyle.DEFAULT.equals(sheet.getCellStyle(row, c))) {
+                            sheet.setCellStyle(row, c, CellStyle.DEFAULT);
+                        }
+                        if (!GENERAL.equals(sheet.getCellFormat(row, c))) {
+                            sheet.setCellFormat(row, c, GENERAL);
+                        }
+                    } else if (sheet.getCellValue(row, c) != null || sheet.getCellFormula(row, c) != null) {
+                        sheet.setCellValue(row, c, null);
+                    }
+                }
+            }
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
+        grid.repaint();
+    }
+
+    // the first row (or column) of the range is copied over the rest of it
+    private void fill(boolean down) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return;
+        }
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            if (down) {
+                for (int c = r[1]; c <= r[3]; c++) {
+                    for (int row = r[0] + 1; row <= r[2]; row++) {
+                        sheet.copyCell(r[0], c, row, c);
+                    }
+                }
+            } else {
+                for (int row = r[0]; row <= r[2]; row++) {
+                    for (int c = r[1] + 1; c <= r[3]; c++) {
+                        sheet.copyCell(row, r[1], row, c);
+                    }
+                }
+            }
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
+        grid.repaint();
+    }
+
+    private static void told(String title, String problem) {
+        if (problem != null) {
+            Ask.tell(title, problem);
+        }
+    }
+
+    // null when it went, otherwise why not; the same for the other commands that take a value
+    private String goTo(String address) {
+        if (address == null) {
+            return null;
+        }
+        int[] rc = Sheet.parseAddress(address);
+        int row = rc.length == 2 ? SheetData.viewRow(grid, rc[0]) : -1;
+        int col = rc.length == 2 ? SheetData.visibleColumn(grid, rc[1]) : -1;
+        if (row < 0 || col < 0) {
+            return address + " is not a cell this sheet shows. Type a cell such as B7.";
+        }
+        grid.setSelectedCell(row, col);
+        return null;
+    }
+
+    private void decimals(int delta) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return;
+        }
+        ToolStrips.format(grid, decimals(sheet.getCellFormat(r[0], r[1]), delta));
+    }
+
+    /// A number format with one decimal more or fewer: `0.00` becomes `0.000` or `0.0`, and a
+    /// format with no number in it starts from `0`. Text after the digits (a percent sign, a
+    /// currency name) is kept.
+    static String decimals(String format, int delta) {
+        String f = format == null || GENERAL.equals(format) || format.length() == 0 ? "0" : format;
+        int semi = f.indexOf(';');
+        String head = semi < 0 ? f : f.substring(0, semi);
+        int dot = head.indexOf('.');
+        int end;
+        if (dot >= 0) {
+            end = dot + 1;
+            while (end < head.length() && head.charAt(end) == '0') {
+                end++;
+            }
+        } else {
+            end = -1;
+            for (int i = head.length() - 1; i >= 0; i--) {
+                char c = head.charAt(i);
+                if (c == '0' || c == '#') {
+                    end = i + 1;
+                    break;
+                }
+            }
+            if (end < 0) {
+                return delta > 0 ? "0.0" : "0";
+            }
+        }
+        String out;
+        if (delta > 0) {
+            out = dot >= 0 ? head.substring(0, end) + "0" + head.substring(end)
+                    : head.substring(0, end) + ".0" + head.substring(end);
+        } else if (dot < 0) {
+            return format == null ? "0" : format;
+        } else if (end - dot <= 2) {
+            out = head.substring(0, dot) + head.substring(end);
+        } else {
+            out = head.substring(0, end - 1) + head.substring(end);
+        }
+        return out;
+    }
+
+    private String widthText() {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return null;
+        }
+        double w = sheet.getColumnWidth(r[1]);
+        return w <= 0 ? null : String.valueOf((int) Math.round(w));
+    }
+
+    private String width(String text) {
+        int[] r = SheetData.selection(grid);
+        if (text == null || r.length < 4) {
+            return null;
+        }
+        float w = Ask.number(text, -1);
+        if (w <= 0 || w > 255) {
+            return "Type a width from 1 to 255 characters.";
+        }
+        setWidths(r, w);
+        return null;
+    }
+
+    private void setWidths(int[] r, double w) {
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int c = r[1]; c <= r[3]; c++) {
+                sheet.setColumnWidth(c, w);
+            }
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
+    }
+
+    // as wide as the longest text in each selected column, as shown, and a margin
+    private void autoFit() {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return;
+        }
+        int rows = sheet.getUsedRowCount();
+        sheet.getWorkbook().getHistory().beginGroup();
+        try {
+            for (int c = r[1]; c <= r[3]; c++) {
+                int longest = 0;
+                for (int row = 0; row < rows; row++) {
+                    String t = sheet.getCellText(row, c);
+                    if (t != null) {
+                        longest = Math.max(longest, t.length());
+                    }
+                }
+                double w = Math.max(4, Math.min(100, longest + 2));
+                if (sheet.getColumnWidth(c) != w) { //NOPMD - widths are whole characters
+                    sheet.setColumnWidth(c, w);
+                }
+            }
+        } finally {
+            sheet.getWorkbook().getHistory().endGroup();
+        }
+    }
+
+    private String name(String name) {
+        int[] r = SheetData.selection(grid);
+        if (name == null || r.length < 4) {
+            return null;
+        }
+        if (!validName(name)) {
+            return "A name starts with a letter and has only letters, digits and underscores, and cannot"
+                    + " look like a cell such as B7.";
+        }
+        String ref = Sheet.formatAddress(r[0], r[1], true);
+        if (r[2] != r[0] || r[3] != r[1]) {
+            ref += ":" + Sheet.formatAddress(r[2], r[3], true);
+        }
+        sheet.getWorkbook().setDefinedName(name, quoted(sheet.getName()) + "!" + ref);
+        return null;
+    }
+
+    static boolean validName(String n) {
+        if (n.length() == 0 || Sheet.parseAddress(n).length == 2) {
+            return false;
+        }
+        for (int i = 0; i < n.length(); i++) {
+            char c = n.charAt(i);
+            boolean letter = c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c == '_';
+            if (!letter && (i == 0 || c < '0' || c > '9') && c != '.') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String quoted(String sheetName) {
+        for (int i = 0; i < sheetName.length(); i++) {
+            char c = sheetName.charAt(i);
+            if (!(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_')) {
+                StringBuilder b = new StringBuilder("'");
+                for (int k = 0; k < sheetName.length(); k++) {
+                    char q = sheetName.charAt(k);
+                    b.append(q);
+                    if (q == '\'') {
+                        b.append('\'');
+                    }
+                }
+                return b.append('\'').toString();
+            }
+        }
+        return sheetName;
+    }
+}

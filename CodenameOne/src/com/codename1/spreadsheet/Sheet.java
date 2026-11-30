@@ -649,6 +649,55 @@ public final class Sheet extends AbstractTableModel {
         ensure(row, col).format = format;
     }
 
+    /// Reads a cell address such as `B7`, as a formula names a cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `address`: the address; `$` signs are allowed and ignored
+    ///
+    /// #### Returns
+    ///
+    /// the row and column, or an empty array when the text is not an address
+    public static int[] parseAddress(String address) {
+        if (address == null) {
+            return new int[0];
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < address.length(); i++) {
+            char c = address.charAt(i);
+            if (c != '$' && c != ' ') {
+                b.append(c);
+            }
+        }
+        try {
+            return address(b.toString());
+        } catch (IllegalArgumentException e) {
+            return new int[0];
+        }
+    }
+
+    /// The name a formula gives a cell, such as `B7`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    /// - `column`: the column
+    /// - `absolute`: whether to write `$B$7`
+    ///
+    /// #### Returns
+    ///
+    /// the address
+    public static String formatAddress(int row, int column, boolean absolute) {
+        StringBuilder letters = new StringBuilder();
+        int c = column + 1;
+        while (c > 0) {
+            int m = (c - 1) % 26;
+            letters.insert(0, (char) ('A' + m));
+            c = (c - 1) / 26;
+        }
+        return absolute ? "$" + letters + "$" + (row + 1) : letters.toString() + (row + 1);
+    }
+
     private static int[] address(String a) {
         int n = a.length();
         int i = 0;
@@ -987,6 +1036,43 @@ public final class Sheet extends AbstractTableModel {
     }
 
     // ------------------------------------------------------------------ rows and columns
+
+    /// Copies a cell onto another, as fill and paste do: a formula's relative references move
+    /// with it and its absolute ones stay, and the format and style come along. One step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fromRow`: the row of the cell copied
+    /// - `fromColumn`: its column
+    /// - `toRow`: the row of the cell written
+    /// - `toColumn`: its column
+    public void copyCell(int fromRow, int fromColumn, int toRow, int toColumn) {
+        Cell cl = cell(fromRow, fromColumn);
+        Node f = cl == null ? null : cl.formula;
+        Object value = getCellValue(fromRow, fromColumn);
+        String format = getCellFormat(fromRow, fromColumn);
+        CellStyle style = getCellStyle(fromRow, fromColumn);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (f != null) {
+                Node moved = FormulaParser.shift(f, toRow - fromRow, toColumn - fromColumn);
+                putFormula(toRow, toColumn, FormulaParser.print(moved, false), moved);
+            } else {
+                setCellValue(toRow, toColumn, value);
+            }
+            if (!format.equals(getCellFormat(toRow, toColumn))) {
+                setCellFormat(toRow, toColumn, format);
+            }
+            if (!style.equals(getCellStyle(toRow, toColumn))) {
+                setCellStyle(toRow, toColumn, style);
+            }
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
 
     /// Inserts empty rows. Formulas that refer to cells under them are rewritten to follow
     /// the cells, as a spreadsheet does.

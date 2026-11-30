@@ -123,6 +123,13 @@ public class SheetCommandSweepTest {
             // a column chart of the selected cell is new; turning one into a column chart is not
             x.set.run("chart.line", null);
             ((ChartGrid) x.grid).selectChart(0);
+        } else if ("edit.fillDown".equals(id) || "edit.fillRight".equals(id)) {
+            x.sheet.setCellValue(0, 0, "fill");
+            x.grid.selectCells(0, 0, 1, 1);
+        } else if ("edit.clearFormat".equals(id)) {
+            x.set.run("cell.bold", null);
+        } else if ("cell.decimalLess".equals(id)) {
+            x.set.run("cell.decimalMore", null);
         } else if ("cell.merge".equals(id)) {
             x.grid.selectCells(0, 0, 1, 1);
         } else if ("cell.unmerge".equals(id)) {
