@@ -188,24 +188,42 @@ final class Approvals {
     }
 
     static String hash(String text) {
-        // Whitespace is dropped so reformatting keeps an approval, except inside a string or
-        // char literal, where a changed space changes what the code does.
+        // Whitespace is dropped so reformatting keeps an approval, except inside a string,
+        // char or text-block literal, where a changed space changes what the code does.
+        // Comments keep their words but not their layout, so reflowing one keeps it too.
         StringBuilder stripped = new StringBuilder(text.length());
-        char quote = 0;
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (quote != 0) {
-                stripped.append(c);
-                if (c == '\\' && i + 1 < text.length()) {
-                    stripped.append(text.charAt(++i));
-                } else if (c == quote || c == '\n') {
-                    quote = 0;
+        int n = text.length();
+        int pos = 0;
+        while (pos < n) {
+            char c = text.charAt(pos);
+            if (c == '/' && pos + 1 < n && (text.charAt(pos + 1) == '/' || text.charAt(pos + 1) == '*')) {
+                boolean line = text.charAt(pos + 1) == '/';
+                int end = line ? text.indexOf('\n', pos) : text.indexOf("*/", pos + 2);
+                end = end < 0 ? n : line ? end : end + 2;
+                for (int k = pos; k < end; k++) {
+                    if (!Character.isWhitespace(text.charAt(k))) {
+                        stripped.append(text.charAt(k));
+                    }
                 }
+                pos = end;
+            } else if (text.startsWith("\"\"\"", pos)) {
+                int end = text.indexOf("\"\"\"", pos + 3);
+                end = end < 0 ? n : end + 3;
+                stripped.append(text, pos, end);
+                pos = end;
             } else if (c == '"' || c == '\'') {
-                quote = c;
-                stripped.append(c);
-            } else if (!Character.isWhitespace(c)) {
-                stripped.append(c);
+                int k = pos + 1;
+                while (k < n && text.charAt(k) != c && text.charAt(k) != '\n') {
+                    k += text.charAt(k) == '\\' ? 2 : 1;
+                }
+                k = Math.min(n, k + 1);
+                stripped.append(text, pos, k);
+                pos = k;
+            } else {
+                if (!Character.isWhitespace(c)) {
+                    stripped.append(c);
+                }
+                pos++;
             }
         }
         try {

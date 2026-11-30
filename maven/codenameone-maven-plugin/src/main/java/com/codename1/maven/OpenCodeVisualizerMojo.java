@@ -38,7 +38,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-/// `mvn cn1:visualize [-Dbase=master] [-Droot=DIR] [-Dcodevisualizer.mcp.port=N]`: opens the
+/// `mvn cn1:visualize [-Dcodevisualizer.base=master] [-Dcodevisualizer.root=DIR] [-Dcodevisualizer.mcp.port=N]`: opens the
 /// Code Visualizer on this project -- charts of its size, change and churn, and package,
 /// class, UML, call and flow diagrams that drill down to the lines in a code editor. With
 /// `codevisualizer.base`, the views also show what the branch changed since its merge base with that

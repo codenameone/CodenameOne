@@ -58,7 +58,9 @@ if [ -n "$pr" ]; then
   fi
   echo "Reviewing PR #$pr: $(git -C "$wt" log -1 --format=%s) -- base ${base:0:10}, root ${root#$wt}"
 fi
-jar="$app/javase/target/codenameone-code-visualizer-8.0-SNAPSHOT.jar"
+# The version follows the release (update-version.sh), so read it from the pom.
+version="$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' "$app/pom.xml" | head -1)"
+jar="$app/javase/target/codenameone-code-visualizer-$version.jar"
 # Build on first use, and again whenever the analyzer or the app has a source newer than
 # the jar: running a stale build is how an edit seems to "not work".
 # code-model reads Java through the in-tree compiler (maven/javac), so an edit there counts too.
