@@ -368,6 +368,7 @@ public final class ToolStrips {
                 a -> present(model, view.getSlideIndex())));
         DeckCommands.register(set, view, model);
         DeckInserts.register(set, view, model);
+        DeckSlides.register(set, view, model);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
         CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),

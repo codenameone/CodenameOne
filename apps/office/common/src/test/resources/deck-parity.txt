@@ -26,12 +26,12 @@ slide.presentFromStart	yes
 slide.hide	yes
 slide.moveUp	yes
 slide.moveDown	yes
-slide.layout	todo
+slide.layout	yes
 slide.background	yes
 slide.notes	yes
 slide.transition	yes
 slide.size	yes
-slide.master	todo
+slide.master	yes
 insert.textBox	yes
 insert.rect	yes
 insert.ellipse	yes
@@ -40,7 +40,7 @@ insert.line	yes
 insert.arrow	yes
 insert.image	yes
 insert.table	yes
-insert.chart	todo
+insert.chart	yes
 insert.video	todo
 insert.link	yes
 insert.part.DOCUMENT	yes

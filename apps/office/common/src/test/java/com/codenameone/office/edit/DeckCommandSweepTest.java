@@ -98,6 +98,12 @@ public class DeckCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
+        if ("slide.master".equals(id)) {
+            // a slide that looks unlike the rest, for the master to spread
+            int at = x.view.getSlideIndex();
+            x.model.setSlide(at, x.model.getPresentation().slides.get(at)
+                    .withBackground(com.codename1.presentation.Fill.solid(0x335577)));
+        }
         if ("shape.crop".equals(id)) {
             try {
                 com.codename1.ui.Image img = com.codename1.ui.Image.createImage(8, 6, 0xff2f6bff);

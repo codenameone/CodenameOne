@@ -115,6 +115,35 @@ public class SheetDeckCommandsTest {
     }
 
     @Test
+    public void deckLayoutsMasterAndCharts() throws Exception {
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        com.codename1.presentation.PresentationModel m = ed.getModel();
+        assertNull(set.run("slide.layout", "Two Content"));
+        com.codename1.presentation.Slide slide = m.getPresentation().slides.get(0);
+        assertEquals("Two Content", slide.layout);
+        int bodies = 0;
+        for (com.codename1.presentation.SlideElement e : slide.elements) {
+            if (e instanceof com.codename1.presentation.ShapeElement
+                    && "body".equals(((com.codename1.presentation.ShapeElement) e).placeholder)) {
+                bodies++;
+            }
+        }
+        assertEquals(2, bodies, "two content boxes");
+        assertNull(set.run("slide.layout", "Title Only"));
+        assertEquals(1, m.getPresentation().slides.get(0).elements.size(), "empty bodies are dropped");
+        assertNull(set.run("insert.chart", "Pie"));
+        assertTrue(m.getPresentation().slides.get(0).elements.get(1) instanceof com.codename1.presentation.ChartElement);
+        m.addSlide(1);
+        m.setSlide(0, m.getPresentation().slides.get(0).withBackground(com.codename1.presentation.Fill.solid(0x112233)));
+        assertNull(set.run("slide.master", null));
+        assertEquals(com.codename1.presentation.Fill.solid(0x112233), m.getPresentation().slides.get(1).background);
+        assertTrue(set.run("slide.layout", "Nonsense") != null);
+    }
+
+    @Test
     public void deckCommandsAddAndRemoveSlides() throws Exception {
         PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
         ToolStrips s = new ToolStrips(ed);
