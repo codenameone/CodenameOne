@@ -101,6 +101,34 @@ class PageLayoutRowsTest {
     }
 
     @Test
+    void columnBreakStartsTheNextColumnAndSurvives() throws IOException {
+        List<Block> b = new ArrayList<Block>();
+        b.add(new Paragraph("a", RichText.of("First")));
+        b.add(new Paragraph("b", RichText.of("Second")).withColumnBreak(true));
+        b.add(new Paragraph("c", RichText.of("Third")).withColumnBreak(true));
+        Document d = new Document(b, PageSpec.A4.withColumns(2, 36), "Cols", 10);
+        DocumentLayout l = new DocumentLayout(d, DocumentLayoutTest.FIXED);
+        float firstX = -1;
+        float secondX = -1;
+        for (LayoutItem it : l.getPage(0).getItems()) {
+            if ("a".equals(it.paragraphId)) {
+                firstX = it.x;
+            } else if ("b".equals(it.paragraphId)) {
+                secondX = it.x;
+            }
+        }
+        assertTrue(secondX > firstX + PageSpec.A4.withColumns(2, 36).columnWidth() - 1, "second column");
+        assertEquals(2, l.getPageCount(), "a break from the last column starts a page");
+        Document.Format[] formats = {Document.Format.NATIVE, Document.Format.DOCX, Document.Format.ODT};
+        for (Document.Format f : formats) {
+            Document r = roundTrip(d, f);
+            assertTrue(((Paragraph) r.blocks.get(1)).columnBreak, f + " column break");
+            assertTrue(!((Paragraph) r.blocks.get(0)).columnBreak, f + " no break");
+            assertEquals("Second", ((Paragraph) r.blocks.get(1)).text.toString(), f + " text");
+        }
+    }
+
+    @Test
     void survivesEveryPageFormat() throws IOException {
         Document.Format[] formats = {Document.Format.NATIVE, Document.Format.DOCX, Document.Format.ODT};
         PageSpec page = PageSpec.A4.withHeaderDistance(12, 14).withLineNumbers(3);

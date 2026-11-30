@@ -773,6 +773,9 @@ final class DocxWriter {
             b.append("<w:outlineLvl w:val=\"").append(p.outlineLevel - 1).append("\"/>");
         }
         b.append("</w:pPr>");
+        if (p.columnBreak) {
+            b.append("<w:r><w:br w:type=\"column\"/></w:r>");
+        }
         runs(b, p.id, p.text);
         b.append("</w:p>");
     }

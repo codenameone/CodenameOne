@@ -211,6 +211,7 @@ public final class DocumentLayout {
         final List<Note> notes = new ArrayList<Note>();
         boolean keepNext;
         boolean breakBefore;
+        boolean columnBreak;
         Table table;
         boolean header;
         /// How far floating pictures reach below the slice's top; at least `height` is needed.
@@ -733,6 +734,7 @@ public final class DocumentLayout {
         }
         firstSlice.extent = Math.max(firstSlice.extent, floatHolder.extent);
         firstSlice.breakBefore = p.pageBreak;
+        firstSlice.columnBreak = p.columnBreak;
         Slice lastSlice = out.get(out.size() - 1);
         decorate(p, out, pres, Math.min(left, Math.max(0, left + p.firstLine * scale)), width - right);
         lastSlice.height += Math.min(p.after * scale, bodyHeight());
@@ -1388,6 +1390,13 @@ public final class DocumentLayout {
             if (s.breakBefore && !page.empty) {
                 finish(page);
                 page = new PageBuilder(this, page.section, pages.size() + 1);
+            } else if (s.columnBreak && !page.columnEmpty[c]) {
+                if (c + 1 < page.section.columns) {
+                    page.column = c + 1;
+                } else {
+                    finish(page);
+                    page = new PageBuilder(this, page.section, pages.size() + 1);
+                }
             } else if (need > room + 0.01f && !page.columnEmpty[c]) {
                 if (c + 1 < page.section.columns) {
                     page.column = c + 1;

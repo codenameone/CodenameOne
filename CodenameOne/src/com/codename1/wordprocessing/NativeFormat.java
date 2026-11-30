@@ -155,6 +155,9 @@ final class NativeFormat {
         if (p.keepLines) {
             x.attr("keepLines", "true");
         }
+        if (p.columnBreak) {
+            x.attr("columnBreak", "true");
+        }
         if (!p.widowControl) {
             x.attr("widowControl", "false");
         }
@@ -520,6 +523,7 @@ final class NativeFormat {
         float indent = (float) x.doubleAttr("indent", 0);
         float spacing = (float) x.doubleAttr("spacing", 1.15);
         boolean pageBreak = x.boolAttr("pageBreak");
+        boolean columnBreak = x.boolAttr("columnBreak");
         boolean keepNext = x.boolAttr("keepNext");
         float firstLine = (float) x.doubleAttr("firstLine", 0);
         float rightIndent = (float) x.doubleAttr("rightIndent", 0);
@@ -587,7 +591,7 @@ final class NativeFormat {
                 pageBreak, keepNext, text.build()).withIndents(indent, firstLine, rightIndent)
                 .withTabs(tabs).withKeepLines(keepLines).withWidowControl(widow).withOutlineLevel(outline)
                 .withRtl(rtl).withShading(shading).withBorders(borders, borderColor, borderWidth)
-                .withListFormat(listFormat);
+                .withListFormat(listFormat).withColumnBreak(columnBreak);
     }
 
     /// Reads to the end of a field and answers the style of the run inside it.

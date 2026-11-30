@@ -168,6 +168,7 @@ final class DocxReader {
         Float indent;
         Float spacing;
         Boolean pageBreak;
+        Boolean columnBreak;
         Boolean keepNext;
         String numId;
         Integer level;
@@ -191,6 +192,7 @@ final class DocxReader {
             indent = p.indent != null ? p.indent : indent;
             spacing = p.spacing != null ? p.spacing : spacing;
             pageBreak = p.pageBreak != null ? p.pageBreak : pageBreak;
+            columnBreak = p.columnBreak != null ? p.columnBreak : columnBreak;
             keepNext = p.keepNext != null ? p.keepNext : keepNext;
             numId = p.numId != null ? p.numId : numId;
             level = p.level != null ? p.level : level;
@@ -1035,6 +1037,7 @@ final class DocxReader {
         String link = "";
         Revision revision;
         boolean pageBreak;
+        boolean columnBreak;
         int fieldDepth;
         boolean fieldResult;
         boolean fieldAbandoned;
@@ -1158,6 +1161,7 @@ final class DocxReader {
                 .withTabs(p.tabs).withListFormat(listFormat)
                 .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
                 .withWidowControl(p.widow == null || p.widow.booleanValue())
+                .withColumnBreak(st.columnBreak)
                 .withRtl(p.rtl != null && p.rtl.booleanValue())
                 .withShading(p.shading == null ? -1 : p.shading.intValue())
                 .withBorders(p.border == null ? 0 : p.border[0], p.border == null ? 0 : p.border[1],
@@ -1624,7 +1628,9 @@ final class DocxReader {
                 st.append("\t", style);
             } else if ("br".equals(n)) {
                 String type = x.attr("type");
-                if ("page".equals(type)) {
+                if ("column".equals(type) && st.text.length() == 0) {
+                    st.columnBreak = true;
+                } else if ("page".equals(type)) {
                     if (st.text.length() == 0) {
                         st.pageBreak = true;
                     } else {

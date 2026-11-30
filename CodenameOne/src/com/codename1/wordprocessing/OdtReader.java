@@ -690,6 +690,8 @@ final class OdtReader {
         }
         if ("page".equals(x.attr("fo:break-before"))) {
             p.pageBreak = Boolean.TRUE;
+        } else if ("column".equals(x.attr("fo:break-before"))) {
+            p.columnBreak = Boolean.TRUE;
         }
         if ("always".equals(x.attr("fo:keep-with-next"))) {
             p.keepNext = Boolean.TRUE;
@@ -1012,6 +1014,7 @@ final class OdtReader {
                 .withTabs(props.tabs).withListFormat(listFormat)
                 .withKeepLines(props.keepLines != null && props.keepLines.booleanValue())
                 .withWidowControl(props.widow == null || props.widow.booleanValue())
+                .withColumnBreak(props.columnBreak != null && props.columnBreak.booleanValue())
                 .withRtl(props.rtl != null && props.rtl.booleanValue())
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],

@@ -561,6 +561,8 @@ final class OdtWriter {
         }
         if (p.pageBreak) {
             key.append(" fo:break-before=\"page\"");
+        } else if (p.columnBreak) {
+            key.append(" fo:break-before=\"column\"");
         }
         if (p.keepNext) {
             key.append(" fo:keep-with-next=\"always\"");

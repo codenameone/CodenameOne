@@ -168,6 +168,9 @@ public final class Paragraph implements Block {
     /// The list format: a bullet character, a `FORMAT_` constant, or empty for the default.
     public final String listFormat;
 
+    /// True when the paragraph starts in the next column, or on the next page from the last one.
+    public final boolean columnBreak;
+
     // The markup this paragraph was read from (with the blank lines before it), so an unedited
     // paragraph is written back byte for byte. Every copy but withId starts without it, which is
     // what makes an edit fall back to the canonical form. Not part of equals.
@@ -272,6 +275,7 @@ public final class Paragraph implements Block {
         float w = finite(x.borderWidth);
         this.borderWidth = w <= 0 ? 0.5f : Math.min(12, w);
         this.listFormat = x.listFormat == null ? "" : x.listFormat;
+        this.columnBreak = x.columnBreak;
     }
 
     // The attributes added after the public constructors were fixed, carried as one value so a
@@ -286,6 +290,7 @@ public final class Paragraph implements Block {
         int borderColor;
         float borderWidth = 0.5f;
         String listFormat = "";
+        boolean columnBreak;
     }
 
     private Ext ext() {
@@ -299,6 +304,7 @@ public final class Paragraph implements Block {
         x.borderColor = borderColor;
         x.borderWidth = borderWidth;
         x.listFormat = listFormat;
+        x.columnBreak = columnBreak;
         return x;
     }
 
@@ -416,6 +422,21 @@ public final class Paragraph implements Block {
     public Paragraph withListFormat(String value) {
         Ext x = ext();
         x.listFormat = value;
+        return with(x);
+    }
+
+    /// A copy that starts, or does not start, in the next column.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for a column break before the paragraph
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withColumnBreak(boolean value) {
+        Ext x = ext();
+        x.columnBreak = value;
         return with(x);
     }
 
@@ -694,7 +715,7 @@ public final class Paragraph implements Block {
                 && widowControl == p.widowControl && outlineLevel == p.outlineLevel && rtl == p.rtl
                 && shading == p.shading && borders == p.borders && borderColor == p.borderColor
                 && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
-                && listFormat.equals(p.listFormat);
+                && listFormat.equals(p.listFormat) && columnBreak == p.columnBreak;
     }
 
     /// A hash consistent with `equals`.
