@@ -53,7 +53,9 @@ public class SheetCommandSweepTest {
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "edit.cut", "edit.copy", "edit.paste", "edit.pasteText", "edit.pasteMerge", "edit.pasteFormat",
             "edit.pasteValues",
-            "tools.search"));
+            "tools.search",
+            // asks to confirm, which the sweep answers no; SheetEditTest deletes a sheet
+            "sheet.delete"));
 
     private final List<String> told = new ArrayList<String>();
 
@@ -139,6 +141,11 @@ public class SheetCommandSweepTest {
         } else if ("cell.unmerge".equals(id)) {
             x.grid.selectCells(0, 0, 1, 1);
             x.set.run("cell.merge", null);
+        } else if ("sheet.move".equals(id)) {
+            x.ed.getWorkbook().addSheet("Other");
+        } else if ("sheet.moveLeft".equals(id)) {
+            x.ed.getWorkbook().addSheet("Other");
+            x.ed.showSheet(1);
         } else if ("cell.alignBottom".equals(id)) {
             x.set.run("cell.alignTop", null);
         }

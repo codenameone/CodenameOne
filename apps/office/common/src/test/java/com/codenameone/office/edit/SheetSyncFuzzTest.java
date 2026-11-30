@@ -254,6 +254,98 @@ public class SheetSyncFuzzTest {
         assertEquals(1, b.getMergedRegionCount());
     }
 
+    private static com.codename1.spreadsheet.Workbook book(CollaborationTest.Replica r) {
+        return ((PartEditors.SheetEditor) r.editor).getWorkbook();
+    }
+
+    private static String names(com.codename1.spreadsheet.Workbook w) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < w.getSheetCount(); i++) {
+            b.append(w.getSheet(i).getName()).append('|');
+        }
+        return b.toString();
+    }
+
+    /// Sheets added, renamed, moved and removed reach every replica, and cells typed into a
+    /// sheet follow it under its new name and place.
+    @Test
+    public void sheetsAreSharedByIdentity() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        com.codename1.spreadsheet.Workbook a = book(rs[0]);
+        com.codename1.spreadsheet.Workbook b = book(rs[1]);
+        Sheet added = a.addSheet("Totals");
+        added.setCellValue(1, 1, "sum");
+        round(rs);
+        assertEquals(names(a), names(b));
+        assertEquals("sum", b.getSheet("Totals").getCellValue(1, 1));
+        b.renameSheet(1, "Summary");
+        b.getSheet("Summary").setCellValue(2, 2, "later");
+        round(rs);
+        assertEquals("Summary", a.getSheet(1).getName());
+        assertEquals("later", a.getSheet(1).getCellValue(2, 2));
+        a.moveSheet(1, 0);
+        round(rs);
+        assertEquals(names(a), names(b));
+        assertEquals("Summary", b.getSheet(0).getName());
+        b.removeSheet(0);
+        round(rs);
+        assertEquals(1, a.getSheetCount());
+        assertEquals(names(a), names(b));
+    }
+
+    /// Two people adding a sheet with one name at once add two sheets, named alike on both.
+    @Test
+    public void concurrentSheetsWithOneNameStayTwo() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        com.codename1.spreadsheet.Workbook a = book(rs[0]);
+        com.codename1.spreadsheet.Workbook b = book(rs[1]);
+        a.addSheet("Q").setCellValue(0, 0, "from a");
+        b.addSheet("Q").setCellValue(0, 0, "from b");
+        round(rs);
+        round(rs);
+        assertEquals(3, a.getSheetCount());
+        assertEquals(names(a), names(b));
+        assertEquals(a.getSheet(1).getCellValue(0, 0), b.getSheet(1).getCellValue(0, 0));
+        assertEquals(a.getSheet(2).getCellValue(0, 0), b.getSheet(2).getCellValue(0, 0));
+        // and renaming two sheets to one name at once settles alike too
+        a.renameSheet(1, "Same");
+        b.renameSheet(2, "Same");
+        round(rs);
+        round(rs);
+        assertEquals(names(a), names(b));
+        // two concurrent moves of one sheet leave it in one place
+        a.moveSheet(0, 2);
+        b.moveSheet(0, 1);
+        round(rs);
+        round(rs);
+        assertEquals(names(a), names(b));
+        assertEquals(3, a.getSheetCount());
+    }
+
+    /// A formula typed against a sheet's old name while another person renamed it still reads
+    /// that sheet.
+    @Test
+    public void aFormulaWrittenBeforeARenameReadsTheRenamedSheet() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        com.codename1.spreadsheet.Workbook a = book(rs[0]);
+        com.codename1.spreadsheet.Workbook b = book(rs[1]);
+        a.addSheet("Data").setCellValue(0, 0, Double.valueOf(21));
+        round(rs);
+        a.renameSheet(1, "Input");
+        b.getSheet(0).setCellFormula(0, 0, "=Data!A1*2");
+        round(rs);
+        round(rs);
+        assertEquals(42.0, ((Number) a.getSheet(0).getValueAt(0, 0)).doubleValue(), 0);
+        assertEquals(42.0, ((Number) b.getSheet(0).getValueAt(0, 0)).doubleValue(), 0);
+        // an edit to a sheet another person removed meanwhile goes nowhere, and nothing breaks
+        b.getSheet("Input").setCellValue(3, 3, "late");
+        a.removeSheet(1);
+        round(rs);
+        round(rs);
+        assertEquals(1, b.getSheetCount());
+        assertEquals(names(a), names(b));
+    }
+
     /// A width one person drags reaches the others on the same column, even when another
     /// replica inserted a column before it meanwhile, and undo takes it back everywhere.
     @Test

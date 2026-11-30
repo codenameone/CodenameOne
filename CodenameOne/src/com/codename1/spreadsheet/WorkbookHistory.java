@@ -51,6 +51,8 @@ public final class WorkbookHistory {
     private static final int CHARTS = 5;
     private static final int WIDTH = 6;
     private static final int MERGES = 7;
+    private static final int SHEET_NAME = 8;
+    private static final int SHEET_MOVE = 9;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -291,6 +293,22 @@ public final class WorkbookHistory {
         step.add(new Change(MERGES, s, 0, 0, 0, s.mergesCopy(), null, null, null, null));
     }
 
+    // a sheet's name before a rename
+    void sheetName(Sheet s) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(SHEET_NAME, s, 0, 0, 0, s.getName(), null, null, null, null));
+    }
+
+    // a sheet moved from one place to another
+    void sheetMove(Sheet s, int from, int to) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(SHEET_MOVE, s, from, to, 0, null, null, null, null, null));
+    }
+
     void width(Sheet s, int column) {
         if (step == null) {
             return;
@@ -328,6 +346,21 @@ public final class WorkbookHistory {
             case WIDTH:
                 if (ch.value instanceof Double) {
                     ch.sheet.setColumnWidth(ch.col, ((Double) ch.value).doubleValue());
+                }
+                break;
+            case SHEET_NAME:
+                if (ch.value instanceof String) {
+                    Workbook w = ch.sheet.getWorkbook();
+                    int at = w.indexOf(ch.sheet);
+                    if (at >= 0) {
+                        w.renameSheet(at, (String) ch.value);
+                    }
+                }
+                break;
+            case SHEET_MOVE:
+                Workbook book = ch.sheet.getWorkbook();
+                if (book.indexOf(ch.sheet) == ch.col) {
+                    book.moveSheet(ch.col, ch.row);
                 }
                 break;
             case MERGES:

@@ -790,23 +790,28 @@ public final class PartEditors {
             // sheet coordinates: another person may filter the grid differently
             int r = SheetData.selectedRow(grid);
             int c = grid.getSelectedColumn();
-            return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\",\"sheet\":\"" + shownSheet() + "\"";
+            return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\",\"sheet\":\"" + jsonText(shownSheet()) + "\"";
         }
 
         // the place of the shown sheet in the workbook, which is how another person's cursor
         // says which sheet it is on
-        private int shownSheet() {
+        // the name of the shown sheet, which is how another person's cursor says which sheet it
+        // is on: names converge on every replica, and a sheet moved elsewhere keeps its name
+        private String shownSheet() {
             Sheet s = SheetData.sheetOf(grid);
-            if (s == null) {
-                return 0;
-            }
-            Workbook w = s.getWorkbook();
-            for (int i = 0; i < w.getSheetCount(); i++) {
-                if (w.getSheet(i) == s) { //NOPMD CompareObjectsWithEquals - identity
-                    return i;
+            return s == null ? "" : s.getName();
+        }
+
+        private static String jsonText(String text) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (c == '"' || c == '\\') {
+                    b.append('\\');
                 }
+                b.append(c);
             }
-            return 0;
+            return b.toString();
         }
 
         @Override
@@ -819,7 +824,9 @@ public final class PartEditors {
             // a cursor on another sheet is not drawn on this one; one that names no sheet is
             // on the first
             String on = remote.get("sheet");
-            if (!String.valueOf(shownSheet()).equals(on == null ? "0" : on)) {
+            Sheet shown = SheetData.sheetOf(grid);
+            boolean first = shown != null && shown.getWorkbook().getSheet(0) == shown; //NOPMD CompareObjectsWithEquals - identity
+            if (on == null ? !first : !on.equals(shownSheet())) {
                 return Presence.NOWHERE;
             }
             int r;

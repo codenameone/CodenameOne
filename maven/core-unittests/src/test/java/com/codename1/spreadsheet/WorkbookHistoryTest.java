@@ -274,5 +274,18 @@ class WorkbookHistoryTest {
         w.moveSheet(1, 0);
         assertSame(b, w.getSheet(0));
         assertEquals(2, told[0]);
+
+        // both are undone and redone like any edit
+        WorkbookHistory h = w.getHistory();
+        w.renameSheet(1, "Source");
+        assertEquals("=Source!A1*2", b.getCellFormula(0, 0));
+        h.undo();
+        assertEquals("Input", a.getName());
+        assertEquals("=Input!A1*2", b.getCellFormula(0, 0));
+        w.moveSheet(0, 1);
+        h.undo();
+        assertSame(b, w.getSheet(0));
+        h.redo();
+        assertSame(a, w.getSheet(0));
     }
 }

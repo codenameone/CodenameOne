@@ -28,6 +28,7 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
+import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.model.PartKind;
 import org.junit.jupiter.api.Test;
@@ -178,5 +179,64 @@ public class SheetEditTest {
         assertFalse(first.getCellStyle(2, 1).isBold(), "the other sheet is left alone");
         ed.showSheet(0);
         assertEquals(0, ed.getSheetIndex());
+    }
+
+    @Test
+    public void sheetCommandsAddRenameDuplicateMoveAndDelete() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+        com.codename1.spreadsheet.Workbook w = ed.getWorkbook();
+        w.getSheet(0).setCellValue(0, 0, Double.valueOf(3));
+        w.getSheet(0).setCellFormula(0, 1, "=A1*2");
+        assertNull(set.run("sheet.new", null));
+        assertEquals(2, w.getSheetCount());
+        assertEquals(1, ed.getSheetIndex(), "the new sheet is shown");
+        assertEquals("Sheet2", w.getSheet(1).getName());
+        assertNotNull(set.run("sheet.rename", "a/b"), "a name a formula cannot use is refused");
+        assertNull(set.run("sheet.rename", "Notes"));
+        assertEquals("Notes", w.getSheet(1).getName());
+        ed.showSheet(0);
+        assertNull(set.run("sheet.duplicate", null));
+        assertEquals(3, w.getSheetCount());
+        Sheet copy = w.getSheet(1);
+        assertEquals("Sheet1 (2)", copy.getName());
+        assertEquals("=A1*2", copy.getCellFormula(0, 1));
+        assertEquals(6.0, ((Number) copy.getValueAt(0, 1)).doubleValue(), 0);
+        assertNull(set.run("sheet.move", null));
+        assertEquals("Sheet1 (2)", w.getSheet(2).getName());
+        assertEquals(2, ed.getSheetIndex(), "the moved sheet stays shown");
+        assertNull(set.run("sheet.moveLeft", null));
+        assertEquals(1, ed.getSheetIndex());
+        ed.getWorkbook().getHistory().undo();
+        assertEquals("Sheet1 (2)", w.getSheet(2).getName(), "a move is undone");
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                return null;
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                return 0;
+            }
+
+            @Override
+            public void told(String title, String text) {
+            }
+        });
+        try {
+            ed.showSheet(2);
+            assertNull(set.run("sheet.delete", null));
+        } finally {
+            Ask.setAnswers(null);
+        }
+        assertEquals(2, w.getSheetCount());
+        assertEquals(1, ed.getSheetIndex(), "the neighbour is shown");
     }
 }

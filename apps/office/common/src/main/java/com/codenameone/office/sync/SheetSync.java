@@ -38,6 +38,7 @@ import com.codename1.spreadsheet.WorkbookListener;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -77,13 +78,21 @@ public final class SheetSync implements PartSync {
 
         @Override
         public void sheetsChanged(Workbook workbook) {
-            // sheets are added and renamed through the replicas' own sheet commands; the list of
-            // sheets is not shared yet
+            publishSheets();
         }
     };
     private boolean applying;
     private boolean issuing;
     private int nextId;
+    // Every sheet has an id that never changes, and its maps are named by it, so a rename or a
+    // move reaches no cell. A sheet the workbook had when the sync began is known by the name
+    // it had then, which every replica opening the same file agrees on; a sheet added later
+    // gets an id of its replica, so two people adding "Sheet2" at once add two sheets.
+    private final HashMap<String, Sheet> byId = new HashMap<String, Sheet>();
+    private final HashMap<Sheet, String> idOf = new HashMap<Sheet, String>();
+    // the names sheets had before a rename, so a formula written against an old name on a
+    // replica that had not seen the rename still reads the sheet it meant
+    private final HashMap<String, String> formerNames = new HashMap<String, String>();
 
     /// A sync for a workbook.
     ///
@@ -98,6 +107,10 @@ public final class SheetSync implements PartSync {
         this.workbook = workbook;
         this.doc = doc;
         this.prefix = prefix;
+        for (int i = 0; i < workbook.getSheetCount(); i++) {
+            Sheet sh = workbook.getSheet(i);
+            register(sh, sh.getName());
+        }
         workbook.addWorkbookListener(mirror);
         workbook.addChartListener(chartMirror);
         workbook.addLayoutListener(widthMirror);
@@ -108,14 +121,14 @@ public final class SheetSync implements PartSync {
     /// is one last-writer-wins value. Its rows and columns are ids, as cell keys are, so a
     /// chart published here lands on the same data on a replica that inserted rows above it.
     private SharedMap charts(Sheet s) {
-        return doc.getMap(prefix + s.getName() + "/charts");
+        return doc.getMap(prefix + id(s) + "/charts");
     }
 
     /// The sheet's column widths, keyed by column id like the cells, in the characters the
     /// sheet keeps them in: a width follows its column through inserts on any replica, and two
     /// people sizing one column settle on one width.
     private SharedMap widths(Sheet s) {
-        return doc.getMap(prefix + s.getName() + "/widths");
+        return doc.getMap(prefix + id(s) + "/widths");
     }
 
     private void publishWidth(Sheet s, int column) {
@@ -357,19 +370,19 @@ public final class SheetSync implements PartSync {
     }
 
     private SharedList rows(Sheet s) {
-        return doc.getList(prefix + s.getName() + "/rows");
+        return doc.getList(prefix + id(s) + "/rows");
     }
 
     private SharedList cols(Sheet s) {
-        return doc.getList(prefix + s.getName() + "/cols");
+        return doc.getList(prefix + id(s) + "/cols");
     }
 
     private SharedMap cells(Sheet s) {
-        return doc.getMap(prefix + s.getName() + "/cells");
+        return doc.getMap(prefix + id(s) + "/cells");
     }
 
     private SharedMap styles(Sheet s) {
-        return doc.getMap(prefix + s.getName() + "/styles");
+        return doc.getMap(prefix + id(s) + "/styles");
     }
 
     private String newId() {
@@ -380,7 +393,7 @@ public final class SheetSync implements PartSync {
     /// The highest padded number each replica has handed out, one key per replica and axis
     /// (`rows.<replica>`), so no two replicas ever write one key.
     private SharedMap padded(Sheet s) {
-        return doc.getMap(prefix + s.getName() + "/padded");
+        return doc.getMap(prefix + id(s) + "/padded");
     }
 
     /// Extends the rows (or columns) to `size` as the sheet sees them. A padded row is named
@@ -509,6 +522,14 @@ public final class SheetSync implements PartSync {
         issuing = true;
         doc.beginGroup();
         try {
+            List<String> ids = new ArrayList<String>();
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet s = workbook.getSheet(i);
+                ids.add(id(s));
+                putChanged(sheetNames(), id(s), s.getName());
+                loaded.add(id(s));
+            }
+            order(ids);
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
                 // the cells there are, not the empty page the grid shows
@@ -554,37 +575,43 @@ public final class SheetSync implements PartSync {
 
     @Override
     public void load() {
+        reconcileSheets();
+        for (int i = 0; i < workbook.getSheetCount(); i++) {
+            loadSheet(workbook.getSheet(i));
+        }
+    }
+
+    // takes everything the document has for a sheet, in place of what the sheet had
+    private void loadSheet(Sheet s) {
+        loaded.add(id(s));
         applying = true;
         try {
-            for (int i = 0; i < workbook.getSheetCount(); i++) {
-                Sheet s = workbook.getSheet(i);
-                for (int r = s.getUsedRowCount() - 1; r >= 0; r--) {
-                    for (int c = s.getUsedColumnCount() - 1; c >= 0; c--) {
-                        if (s.getCellFormula(r, c) != null || s.getCellValue(r, c) != null) {
-                            s.setCellValue(r, c, null);
-                        }
-                        s.setCellStyle(r, c, null);
+            for (int r = s.getUsedRowCount() - 1; r >= 0; r--) {
+                for (int c = s.getUsedColumnCount() - 1; c >= 0; c--) {
+                    if (s.getCellFormula(r, c) != null || s.getCellValue(r, c) != null) {
+                        s.setCellValue(r, c, null);
                     }
+                    s.setCellStyle(r, c, null);
                 }
-                List<String> rs = view(rows(s));
-                List<String> cs = view(cols(s));
-                SharedMap map = cells(s);
-                for (String key : map.keys()) {
-                    applyCell(s, rs, cs, key, map.get(key));
-                }
-                SharedMap looks = styles(s);
-                for (String key : looks.keys()) {
-                    applyStyle(s, rs, cs, key, looks.get(key));
-                }
-                applyCharts(s, charts(s).get("list"));
-                applyMerges(s, charts(s).get(MERGES));
-                for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
-                    s.setColumnWidth(c, 0);
-                }
-                SharedMap sizes = widths(s);
-                for (String id : sizes.keys()) {
-                    applyWidth(s, cs, id, sizes.get(id));
-                }
+            }
+            List<String> rs = view(rows(s));
+            List<String> cs = view(cols(s));
+            SharedMap map = cells(s);
+            for (String key : map.keys()) {
+                applyCell(s, rs, cs, key, map.get(key));
+            }
+            SharedMap looks = styles(s);
+            for (String key : looks.keys()) {
+                applyStyle(s, rs, cs, key, looks.get(key));
+            }
+            applyCharts(s, charts(s).get("list"));
+            applyMerges(s, charts(s).get(MERGES));
+            for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
+                s.setColumnWidth(c, 0);
+            }
+            SharedMap sizes = widths(s);
+            for (String id : sizes.keys()) {
+                applyWidth(s, cs, id, sizes.get(id));
             }
         } finally {
             applying = false;
@@ -699,7 +726,7 @@ public final class SheetSync implements PartSync {
         int r = rs.indexOf(key.substring(0, colon));
         int c = cs.indexOf(key.substring(colon + 1));
         if (r >= 0 && c >= 0) {
-            decode(s, r, c, value);
+            decode(s, r, c, value != null && value.startsWith("=") ? currentNames(value) : value);
         }
     }
 
@@ -728,7 +755,259 @@ public final class SheetSync implements PartSync {
         if (slash <= prefix.length()) {
             return null;
         }
-        return workbook.getSheet(name.substring(prefix.length(), slash));
+        return byId.get(name.substring(prefix.length(), slash));
+    }
+
+    private void register(Sheet s, String id) {
+        byId.put(id, s);
+        idOf.put(s, id);
+    }
+
+    private String id(Sheet s) {
+        String id = idOf.get(s);
+        return id == null ? s.getName() : id;
+    }
+
+    /// The workbook's sheets, by id, each to its current name; last writer wins.
+    private SharedMap sheetNames() {
+        return doc.getMap(prefix + "sheets");
+    }
+
+    /// The order of the sheets, by id. A move is a removal and an insert, so two people
+    /// moving one sheet at once may leave it twice; the first copy is where it is.
+    private SharedList sheetOrder() {
+        return doc.getList(prefix + "sheetOrder");
+    }
+
+    private static List<String> firstCopies(List<String> raw) {
+        List<String> out = new ArrayList<String>();
+        for (String id : raw) {
+            if (!out.contains(id)) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    // a sheet was added, removed, renamed or moved here: the shared list says so
+    private void publishSheets() {
+        if (applying) {
+            return;
+        }
+        issuing = true;
+        doc.beginGroup();
+        try {
+            SharedMap names = sheetNames();
+            List<String> want = new ArrayList<String>();
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet sh = workbook.getSheet(i);
+                String id = idOf.get(sh);
+                if (id == null) {
+                    id = newId();
+                    register(sh, id);
+                }
+                want.add(id);
+                String was = names.get(id);
+                if (was != null && !was.equals(sh.getName())) {
+                    formerNames.put(was, id);
+                }
+                putChanged(names, id, sh.getName());
+            }
+            for (String id : new ArrayList<String>(byId.keySet())) {
+                if (!want.contains(id)) {
+                    idOf.remove(byId.remove(id));
+                    names.remove(id);
+                }
+            }
+            order(want);
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    // makes the shared order read `want`, touching only what differs
+    private void order(List<String> want) {
+        SharedList order = sheetOrder();
+        List<String> raw = order.toList();
+        for (int i = raw.size() - 1; i >= 0; i--) {
+            if (!want.contains(raw.get(i)) || raw.indexOf(raw.get(i)) < i) {
+                order.remove(i, 1);
+            }
+        }
+        for (int k = 0; k < want.size(); k++) {
+            raw = order.toList();
+            if (k < raw.size() && raw.get(k).equals(want.get(k))) {
+                continue;
+            }
+            int at = raw.indexOf(want.get(k));
+            if (at < 0) {
+                order.insert(k, want.get(k));
+            } else {
+                order.move(at, k);
+            }
+        }
+    }
+
+    // The shared list of sheets changed: this workbook takes the sheets, names and order it
+    // says. Names are settled from the shared list alone, in its order, so every replica
+    // arrives at the same ones even when two people gave two sheets one name at once.
+    private void reconcileSheets() {
+        SharedMap names = sheetNames();
+        List<String> want = new ArrayList<String>();
+        for (String id : firstCopies(sheetOrder().toList())) {
+            if (names.get(id) != null) {
+                want.add(id);
+            }
+        }
+        if (want.isEmpty()) {
+            // a document from before sheets were shared, or one being seeded
+            return;
+        }
+        applying = true;
+        try {
+            for (int i = workbook.getSheetCount() - 1; i >= 0 && workbook.getSheetCount() > 1; i--) {
+                Sheet sh = workbook.getSheet(i);
+                String id = id(sh);
+                if (!want.contains(id)) {
+                    idOf.remove(sh);
+                    byId.remove(id);
+                    workbook.removeSheet(i);
+                }
+            }
+            List<String> targets = new ArrayList<String>();
+            Set<String> taken = new HashSet<String>();
+            for (String id : want) {
+                String n = names.get(id);
+                String t = n;
+                for (int k = 2; taken.contains(fold(t)); k++) {
+                    t = n + " (" + k + ")";
+                }
+                taken.add(fold(t));
+                targets.add(t);
+            }
+            for (int k = 0; k < want.size(); k++) {
+                String id = want.get(k);
+                if (!byId.containsKey(id)) {
+                    String t = targets.get(k);
+                    Sheet sh = workbook.addSheet(workbook.getSheet(t) == null ? t : "~" + id);
+                    register(sh, id);
+                }
+            }
+            // two sheets may trade names: everything that is renamed passes through a name no
+            // sheet has first
+            List<Sheet> moving = new ArrayList<Sheet>();
+            for (int k = 0; k < want.size(); k++) {
+                Sheet sh = byId.get(want.get(k));
+                if (!sh.getName().equals(targets.get(k))) {
+                    formerNames.put(sh.getName(), want.get(k));
+                    workbook.renameSheet(indexOf(sh), "~" + want.get(k));
+                    moving.add(sh);
+                }
+            }
+            for (int k = 0; k < want.size(); k++) {
+                Sheet sh = byId.get(want.get(k));
+                if (moving.contains(sh)) {
+                    workbook.renameSheet(indexOf(sh), targets.get(k));
+                }
+            }
+            for (int k = 0; k < want.size(); k++) {
+                int at = indexOf(byId.get(want.get(k)));
+                if (at != k && at >= 0 && k < workbook.getSheetCount()) {
+                    workbook.moveSheet(at, k);
+                }
+            }
+        } finally {
+            applying = false;
+        }
+        for (String id : want) {
+            if (!loaded.contains(id)) {
+                loadSheet(byId.get(id));
+            }
+        }
+    }
+
+    private final Set<String> loaded = new HashSet<String>();
+
+    private int indexOf(Sheet sh) {
+        for (int i = 0; i < workbook.getSheetCount(); i++) {
+            if (workbook.getSheet(i) == sh) { //NOPMD CompareObjectsWithEquals - identity
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String fold(String name) {
+        StringBuilder b = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            b.append(c >= 'a' && c <= 'z' ? (char) (c - 32) : c);
+        }
+        return b.toString();
+    }
+
+    // A formula from a replica that had not yet seen a rename names the sheet as it was: it is
+    // pointed at the sheet that name belonged to.
+    String currentNames(String formula) {
+        if (formerNames.isEmpty() || formula.indexOf('!') < 0) {
+            return formula;
+        }
+        String out = formula;
+        for (java.util.Map.Entry<String, String> e : formerNames.entrySet()) {
+            Sheet sh = byId.get(e.getValue());
+            if (sh == null || sh.getName().equalsIgnoreCase(e.getKey()) || workbook.getSheet(e.getKey()) != null) {
+                continue;
+            }
+            out = replaceSheetName(out, e.getKey(), sh.getName());
+        }
+        return out;
+    }
+
+    static String replaceSheetName(String formula, String old, String name) {
+        String quotedOld = "'" + old.replace("'", "''") + "'!";
+        String plainOld = old + "!";
+        String replacement = plainName(name) ? name + "!" : "'" + name.replace("'", "''") + "'!";
+        StringBuilder b = new StringBuilder();
+        boolean inString = false;
+        int i = 0;
+        while (i < formula.length()) {
+            char c = formula.charAt(i);
+            if (c == '"') {
+                inString = !inString;
+            } else if (!inString && (i == 0 || !partOfName(formula.charAt(i - 1)))) {
+                if (formula.regionMatches(true, i, quotedOld, 0, quotedOld.length())) {
+                    b.append(replacement);
+                    i += quotedOld.length();
+                    continue;
+                }
+                if (formula.regionMatches(true, i, plainOld, 0, plainOld.length())) {
+                    b.append(replacement);
+                    i += plainOld.length();
+                    continue;
+                }
+            }
+            b.append(c);
+            i++;
+        }
+        return b.toString();
+    }
+
+    private static boolean partOfName(char c) {
+        return c == '_' || c == '.' || c == '\'' || Character.isLetterOrDigit(c);
+    }
+
+    private static boolean plainName(String name) {
+        if (name.length() == 0 || Character.isDigit(name.charAt(0))) {
+            return false;
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (!(c == '_' || c == '.' || c < 128 && Character.isLetterOrDigit(c))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Re-applies every cell of a row or column that just arrived; a cell's entry can
@@ -840,6 +1119,9 @@ public final class SheetSync implements PartSync {
     private final class Listener extends CollabAdapter {
         @Override
         public void inserted(SharedObject object, int index, String value, boolean remote) {
+            if (sheetList(object)) {
+                return;
+            }
             Sheet s = issuing ? null : sheetFor(object);
             if (s == null) {
                 return;
@@ -882,6 +1164,9 @@ public final class SheetSync implements PartSync {
 
         @Override
         public void deleted(SharedObject object, int index, String value, boolean remote) {
+            if (sheetList(object)) {
+                return;
+            }
             Sheet s = issuing ? null : sheetFor(object);
             if (s == null) {
                 return;
@@ -910,6 +1195,18 @@ public final class SheetSync implements PartSync {
             }
         }
 
+        // the shared list of sheets or their names: settled as a whole
+        private boolean sheetList(SharedObject object) {
+            String n = object.getName();
+            if (!n.equals(prefix + "sheets") && !n.equals(prefix + "sheetOrder")) {
+                return false;
+            }
+            if (!issuing && !applying) {
+                reconcileSheets();
+            }
+            return true;
+        }
+
         private void insertLine(Sheet s, boolean row, int at) {
             if (row) {
                 s.insertRows(at, 1);
@@ -928,6 +1225,9 @@ public final class SheetSync implements PartSync {
 
         @Override
         public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+            if (sheetList(map)) {
+                return;
+            }
             Sheet s = issuing ? null : sheetFor(map);
             if (s == null) {
                 return;

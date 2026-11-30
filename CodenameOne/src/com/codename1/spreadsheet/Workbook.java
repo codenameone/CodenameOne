@@ -767,6 +767,20 @@ public final class Workbook {
             return;
         }
         checkSheetName(name, old);
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.sheetName(sheet);
+            }
+            rewriteSheetName(sheet, old, name);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    private void rewriteSheetName(Sheet sheet, String old, String name) {
         for (Sheet each : sheets) {
             for (int r = 0; r < each.usedRows(); r++) {
                 Cell[] cells = each.rowCells(r);
@@ -800,8 +814,18 @@ public final class Workbook {
         if (from == to) {
             return;
         }
-        Sheet s = sheets.remove(from);
-        sheets.add(to, s);
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.sheetMove(sheets.get(from), from, to);
+            }
+            Sheet s = sheets.remove(from);
+            sheets.add(to, s);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
         // a span such as Jan:Mar now covers the sheets between them in the new order
         structureChanged();
         recalculate();

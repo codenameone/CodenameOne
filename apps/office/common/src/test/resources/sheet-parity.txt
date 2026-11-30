@@ -77,11 +77,12 @@ view.gridlines	todo
 view.formulas	todo
 view.zoomIn	todo
 view.zoomOut	todo
-sheet.new	todo
-sheet.delete	todo
-sheet.rename	todo
-sheet.duplicate	todo
-sheet.move	todo
+sheet.new	yes
+sheet.delete	yes
+sheet.rename	yes
+sheet.duplicate	yes
+sheet.move	yes
+sheet.moveLeft	yes
 sheet.color	todo
 sheet.protect	todo
 data.sortAsc	yes
