@@ -52,11 +52,14 @@ public final class SheetFormat {
     }
 
     private final DataGrid grid;
-    private final Sheet sheet;
 
-    private SheetFormat(DataGrid grid, Sheet sheet) {
+    // the sheet the grid shows now: a sheet tab changes it under the commands
+    private Sheet sheet() {
+        return SheetData.sheetOf(grid);
+    }
+
+    private SheetFormat(DataGrid grid) {
         this.grid = grid;
-        this.sheet = sheet;
     }
 
     /// Adds the cell formatting commands to `set`.
@@ -67,9 +70,8 @@ public final class SheetFormat {
     ///
     /// - `grid`: the grid showing the sheet
     ///
-    /// - `sheet`: the sheet
-    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
-        new SheetFormat(grid, sheet).add(set);
+    public static void register(CommandSet set, DataGrid grid) {
+        new SheetFormat(grid).add(set);
     }
 
     private void add(CommandSet set) {
@@ -170,7 +172,7 @@ public final class SheetFormat {
     }
 
     private CellStyle lead() {
-        return sheet.getCellStyle(SheetData.selectedRow(grid), grid.getSelectedColumn());
+        return sheet().getCellStyle(SheetData.selectedRow(grid), grid.getSelectedColumn());
     }
 
     /// The rows a change reaches: every selected row, or the lead's alone.
@@ -203,7 +205,7 @@ public final class SheetFormat {
         int[] cols = columns();
         for (int r : rows()) {
             for (int c : cols) {
-                if (r >= 0 && c >= 0 && !has.in(sheet.getCellStyle(r, c))) {
+                if (r >= 0 && c >= 0 && !has.in(sheet().getCellStyle(r, c))) {
                     return false;
                 }
             }
@@ -217,17 +219,17 @@ public final class SheetFormat {
             return;
         }
         int[] cols = columns();
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             for (int r : rows()) {
                 for (int c : cols) {
                     if (r >= 0 && c >= 0) {
-                        sheet.setCellStyle(r, c, change.apply(sheet.getCellStyle(r, c)));
+                        sheet().setCellStyle(r, c, change.apply(sheet().getCellStyle(r, c)));
                     }
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
     }

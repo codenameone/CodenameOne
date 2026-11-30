@@ -40,7 +40,7 @@ import java.util.List;
 /// A sheet's grid with its charts drawn over the cells they are anchored to, scrolling with
 /// them. A tap on a chart selects it (outlined); a tap anywhere else is the grid's.
 public class ChartGrid extends DataGrid {
-    private final Sheet sheet;
+    private Sheet sheet;
     private final List<ChartComponent> pictures = new ArrayList<ChartComponent>();
     private List<SheetChart> drawn = new ArrayList<SheetChart>();
     private boolean stale = true;
@@ -102,6 +102,42 @@ public class ChartGrid extends DataGrid {
         sheet.getWorkbook().addWorkbookListener(cells);
         sheet.getWorkbook().addLayoutListener(widths);
         showMerges();
+    }
+
+    /// The sheet shown.
+    ///
+    /// #### Returns
+    ///
+    /// the sheet
+    public Sheet getSheet() {
+        return sheet;
+    }
+
+    /// Shows another sheet of the same workbook, as a sheet tab does: its columns, widths,
+    /// frozen columns, merges and charts, with the first cell selected. A sort or filter of the
+    /// sheet left is dropped, as it belongs to that sheet's rows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: a sheet of the workbook the grid was made for
+    public void setSheet(Sheet s) {
+        if (s == sheet || s.getWorkbook() != sheet.getWorkbook()) { //NOPMD CompareObjectsWithEquals - identity
+            return;
+        }
+        if (getFilter() != null) {
+            setFilter(null);
+        }
+        sheet = s;
+        selected = -1;
+        stale = true;
+        setModel(s);
+        useSheetColumns();
+        setFrozenColumns(s.getFrozenColumns());
+        showMerges();
+        if (getRowCount() > 0) {
+            setSelectedCell(0, 0);
+        }
+        repaint();
     }
 
     /// Hands the sheet's merges to the grid in its own rows and columns. A merge whose rows a

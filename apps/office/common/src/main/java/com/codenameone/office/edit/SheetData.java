@@ -42,13 +42,16 @@ import com.codenameone.office.commands.OfficeCommand;
 /// Sheets: it is not saved and not shared, and the rows above the frozen line always show.
 public final class SheetData {
     private final DataGrid grid;
-    private final Sheet sheet;
     private Object filterValue;
     private int filterColumn = -1;
 
-    private SheetData(DataGrid grid, Sheet sheet) {
+    // the sheet the grid shows now: a sheet tab changes it under the commands
+    private Sheet sheet() {
+        return SheetData.sheetOf(grid);
+    }
+
+    private SheetData(DataGrid grid) {
         this.grid = grid;
-        this.sheet = sheet;
     }
 
     /// The sheet row a grid row shows.
@@ -115,6 +118,20 @@ public final class SheetData {
             }
         }
         return -1;
+    }
+
+    /// The sheet a grid shows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `grid`: the grid
+    ///
+    /// #### Returns
+    ///
+    /// the sheet, or null when the grid shows something else
+    public static Sheet sheetOf(DataGrid grid) {
+        Object m = grid.getTableModel();
+        return m instanceof Sheet ? (Sheet) m : null;
     }
 
     /// Where a sheet column shows in the grid.
@@ -199,9 +216,8 @@ public final class SheetData {
     ///
     /// - `grid`: the grid showing the sheet
     ///
-    /// - `sheet`: the sheet
-    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
-        new SheetData(grid, sheet).add(set);
+    public static void register(CommandSet set, DataGrid grid) {
+        new SheetData(grid).add(set);
     }
 
     private void add(CommandSet set) {
@@ -237,17 +253,17 @@ public final class SheetData {
         if (r.length < 4 || r[0] == r[2] && r[1] == r[3]) {
             return;
         }
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
-            for (int i = sheet.getMergedRegionCount() - 1; i >= 0; i--) {
-                int[] m = sheet.getMergedRegion(i);
+            for (int i = sheet().getMergedRegionCount() - 1; i >= 0; i--) {
+                int[] m = sheet().getMergedRegion(i);
                 if (m[0] <= r[2] && m[2] >= r[0] && m[1] <= r[3] && m[3] >= r[1]) {
-                    sheet.removeMergedRegion(i);
+                    sheet().removeMergedRegion(i);
                 }
             }
-            sheet.addMergedRegion(r[0], r[1], r[2], r[3]);
+            sheet().addMergedRegion(r[0], r[1], r[2], r[3]);
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.setSelectedCell(viewRow(grid, r[0]), grid.getSelectedColumnRange()[0]);
     }
@@ -255,25 +271,25 @@ public final class SheetData {
     private int mergeAtLead() {
         int row = selectedRow(grid);
         int col = sheetColumn(grid, grid.getSelectedColumn());
-        return row < 0 || col < 0 ? -1 : sheet.findMergedRegion(row, col);
+        return row < 0 || col < 0 ? -1 : sheet().findMergedRegion(row, col);
     }
 
     private void unmerge() {
         int i = mergeAtLead();
         if (i >= 0) {
-            sheet.removeMergedRegion(i);
+            sheet().removeMergedRegion(i);
         }
     }
 
     /// The first row that sorts: the frozen rows are the column names and stay put.
     private int firstDataRow() {
-        return sheet.getFrozenRows();
+        return sheet().getFrozenRows();
     }
 
     private void sort(boolean ascending, boolean selectionOnly) {
         int c = grid.getSelectedColumn();
         int first = firstDataRow();
-        int last = sheet.getUsedRowCount() - 1;
+        int last = sheet().getUsedRowCount() - 1;
         if (selectionOnly) {
             int[] sel = grid.getSelectedRows();
             if (sel == null || sel.length < 2) {
@@ -298,27 +314,27 @@ public final class SheetData {
             Ask.tell("Sort", "There is nothing to sort below the frozen rows.");
             return;
         }
-        sheet.sortRows(first, last, c, ascending);
+        sheet().sortRows(first, last, c, ascending);
         grid.repaint();
     }
 
     private void filter() {
         int r = selectedRow(grid);
         int c = grid.getSelectedColumn();
-        filterValue = sheet.getCellValue(r, c);
+        filterValue = sheet().getCellValue(r, c);
         filterColumn = c;
-        final int frozen = sheet.getFrozenRows();
-        final boolean header = sheet.isHeaderRow();
+        final int frozen = sheet().getFrozenRows();
+        final boolean header = sheet().isHeaderRow();
         grid.setFilter(new GridFilter() {
             @Override
             public boolean accept(GridRow row) {
                 int sr = row.getModelRow() + (header ? 1 : 0);
                 // the names above the frozen line, and the empty rows past the data, which
                 // a filter of the data does not reach, as in Excel
-                if (sr < frozen || sr >= sheet.getUsedRowCount()) {
+                if (sr < frozen || sr >= sheet().getUsedRowCount()) {
                     return true;
                 }
-                Object v = sheet.getCellValue(sr, filterColumn);
+                Object v = sheet().getCellValue(sr, filterColumn);
                 return filterValue == null ? v == null || "".equals(v) : filterValue.equals(v);
             }
         });
@@ -333,17 +349,17 @@ public final class SheetData {
     /// Removes every row that repeats an earlier row cell for cell, below the frozen rows, as
     /// one step to undo; says how many went.
     private void removeDuplicates() {
-        int cols = sheet.getUsedColumnCount();
+        int cols = sheet().getUsedColumnCount();
         java.util.HashSet<String> seen = new java.util.HashSet<String>();
         int removed = 0;
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             int r = firstDataRow();
-            while (r < sheet.getUsedRowCount()) {
+            while (r < sheet().getUsedRowCount()) {
                 StringBuilder key = new StringBuilder();
                 boolean empty = true;
                 for (int c = 0; c < cols; c++) {
-                    Object v = sheet.getCellValue(r, c);
+                    Object v = sheet().getCellValue(r, c);
                     if (v != null && !"".equals(v)) {
                         empty = false;
                     }
@@ -352,14 +368,14 @@ public final class SheetData {
                             .append(v == null ? "" : v.toString()).append('\u0002');
                 }
                 if (!empty && !seen.add(key.toString())) {
-                    sheet.removeRows(r, 1);
+                    sheet().removeRows(r, 1);
                     removed++;
                 } else {
                     r++;
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
         Ask.tell("Remove duplicates", removed == 0 ? "No row repeats another."

@@ -157,4 +157,26 @@ public class SheetEditTest {
         assertTrue(SheetClipboard.contains("Total Sales", "sales"));
         assertEquals("Net revenue", SheetClipboard.replaced("Net SALES", "sales", "revenue"));
     }
+
+    @Test
+    public void commandsActOnTheSheetATabShows() throws Exception {
+        PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        Sheet first = ed.getWorkbook().getSheet(0);
+        Sheet second = ed.getWorkbook().addSheet("Second");
+        Form f = new Form("sheet", new BorderLayout());
+        f.add(BorderLayout.CENTER, ed.getComponent());
+        f.show();
+        Display.getInstance().callSeriallyAndWait(() -> { });
+        ed.showSheet(1);
+        assertEquals(1, ed.getSheetIndex());
+        assertNull(set.run("edit.goTo", "B3"));
+        assertNull(set.run("cell.bold", null));
+        assertTrue(second.getCellStyle(2, 1).isBold(), "the shown sheet is formatted");
+        assertFalse(first.getCellStyle(2, 1).isBold(), "the other sheet is left alone");
+        ed.showSheet(0);
+        assertEquals(0, ed.getSheetIndex());
+    }
 }

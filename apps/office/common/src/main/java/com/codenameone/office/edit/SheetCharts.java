@@ -58,11 +58,14 @@ public final class SheetCharts {
         0x6366f1};
 
     private final ChartGrid grid;
-    private final Sheet sheet;
 
-    private SheetCharts(ChartGrid grid, Sheet sheet) {
+    // the sheet the grid shows now: a sheet tab changes it under the commands
+    private Sheet sheet() {
+        return grid.getSheet();
+    }
+
+    private SheetCharts(ChartGrid grid) {
         this.grid = grid;
-        this.sheet = sheet;
     }
 
     /// Adds the chart commands to `set`; a grid that draws no charts gets none.
@@ -74,9 +77,9 @@ public final class SheetCharts {
     /// - `grid`: the grid
     ///
     /// - `sheet`: its sheet
-    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
+    public static void register(CommandSet set, DataGrid grid) {
         if (grid instanceof ChartGrid) {
-            new SheetCharts((ChartGrid) grid, sheet).add(set);
+            new SheetCharts((ChartGrid) grid).add(set);
         }
     }
 
@@ -106,11 +109,11 @@ public final class SheetCharts {
     /// A chart of `type`: the selected chart turned into one, or a new chart of the data
     /// around the selected cell.
     void insert(int type) {
-        List<SheetChart> all = sheet.getCharts();
+        List<SheetChart> all = sheet().getCharts();
         int selected = grid.getSelectedChart();
         if (selected >= 0 && selected < all.size()) {
             all.set(selected, all.get(selected).withType(type));
-            sheet.setCharts(all);
+            sheet().setCharts(all);
             return;
         }
         int r = SheetData.selectedRow(grid);
@@ -146,13 +149,13 @@ public final class SheetCharts {
         if (chart.getColumn() + chart.getColumns() > fit) {
             chart = chart.withPlace(block[2] + 2, block[1], 10, Math.max(2, fit - block[1]));
         }
-        sheet.addChart(chart);
-        grid.selectChart(sheet.getCharts().size() - 1);
+        sheet().addChart(chart);
+        grid.selectChart(sheet().getCharts().size() - 1);
     }
 
     private void edit() {
         final int index = grid.getSelectedChart();
-        final List<SheetChart> all = sheet.getCharts();
+        final List<SheetChart> all = sheet().getCharts();
         if (index < 0 || index >= all.size()) {
             return;
         }
@@ -174,19 +177,19 @@ public final class SheetCharts {
         actions[4] = () -> replace(index, chart.withPlace(chart.getRow() + 1, chart.getColumn(),
                 chart.getRows(), chart.getColumns()));
         actions[5] = () -> {
-            List<SheetChart> next = sheet.getCharts();
+            List<SheetChart> next = sheet().getCharts();
             next.remove(index);
             grid.selectChart(-1);
-            sheet.setCharts(next);
+            sheet().setCharts(next);
         };
         Ask.choose(grid, "Chart", labels, -1, actions);
     }
 
     private void replace(int index, SheetChart chart) {
-        List<SheetChart> next = sheet.getCharts();
+        List<SheetChart> next = sheet().getCharts();
         if (index < next.size()) {
             next.set(index, chart);
-            sheet.setCharts(next);
+            sheet().setCharts(next);
         }
     }
 
@@ -208,7 +211,7 @@ public final class SheetCharts {
                 top--;
                 grew = true;
             }
-            if (rowFilled(bottom + 1, left - 1, right + 1) && bottom + 1 < sheet.getUsedRowCount()) {
+            if (rowFilled(bottom + 1, left - 1, right + 1) && bottom + 1 < sheet().getUsedRowCount()) {
                 bottom++;
                 grew = true;
             }
@@ -216,7 +219,7 @@ public final class SheetCharts {
                 left--;
                 grew = true;
             }
-            if (columnFilled(right + 1, top - 1, bottom + 1) && right + 1 < sheet.getUsedColumnCount()) {
+            if (columnFilled(right + 1, top - 1, bottom + 1) && right + 1 < sheet().getUsedColumnCount()) {
                 right++;
                 grew = true;
             }
@@ -254,10 +257,10 @@ public final class SheetCharts {
     }
 
     private boolean empty(int r, int c) {
-        if (r >= sheet.getUsedRowCount() || c >= sheet.getUsedColumnCount()) {
+        if (r >= sheet().getUsedRowCount() || c >= sheet().getUsedColumnCount()) {
             return true;
         }
-        Object v = sheet.getCellValue(r, c);
+        Object v = sheet().getCellValue(r, c);
         return v == null || v instanceof String && ((String) v).length() == 0;
     }
 
@@ -267,7 +270,6 @@ public final class SheetCharts {
     ///
     /// #### Parameters
     ///
-    /// - `sheet`: the sheet
     ///
     /// - `chart`: the chart
     ///

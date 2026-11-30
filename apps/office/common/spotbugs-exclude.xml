@@ -108,6 +108,7 @@
       <Class name="com.codenameone.office.edit.ToolStrips"/>
       <Class name="com.codenameone.office.edit.DocQuickBars"/>
       <Class name="com.codenameone.office.commands.Popover"/>
+      <Class name="com.codenameone.office.edit.ChartGrid"/>
     </Or>
     <Or>
       <Bug pattern="EI_EXPOSE_REP"/>

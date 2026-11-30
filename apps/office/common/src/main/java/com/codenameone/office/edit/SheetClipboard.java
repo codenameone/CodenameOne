@@ -53,12 +53,15 @@ public final class SheetClipboard {
     static boolean useSystem = true;
 
     private final DataGrid grid;
-    private final Sheet sheet;
     private String findText = "";
 
-    private SheetClipboard(DataGrid grid, Sheet sheet) {
+    // the sheet the grid shows now: a sheet tab changes it under the commands
+    private Sheet sheet() {
+        return SheetData.sheetOf(grid);
+    }
+
+    private SheetClipboard(DataGrid grid) {
         this.grid = grid;
-        this.sheet = sheet;
     }
 
     /// Adds the commands to a set.
@@ -67,9 +70,8 @@ public final class SheetClipboard {
     ///
     /// - `set`: the editor's commands
     /// - `grid`: the grid showing the sheet
-    /// - `sheet`: the sheet
-    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
-        new SheetClipboard(grid, sheet).add(set);
+    public static void register(CommandSet set, DataGrid grid) {
+        new SheetClipboard(grid).add(set);
     }
 
     private void add(CommandSet set) {
@@ -129,13 +131,13 @@ public final class SheetClipboard {
                 if (c > r[1]) {
                     b.append('\t');
                 }
-                String t = sheet.getCellText(row, c);
+                String t = sheet().getCellText(row, c);
                 b.append(t == null ? "" : clean(t));
             }
             b.append('\n');
         }
         String text = b.toString();
-        COPIED.sheet = sheet;
+        COPIED.sheet = sheet();
         COPIED.range = r;
         COPIED.text = text;
         COPIED.cut = isCut;
@@ -174,7 +176,7 @@ public final class SheetClipboard {
             return null;
         }
         String text = read();
-        boolean ours = COPIED.sheet != null && COPIED.sheet.getWorkbook() == sheet.getWorkbook() //NOPMD CompareObjectsWithEquals - identity
+        boolean ours = COPIED.sheet != null && COPIED.sheet.getWorkbook() == sheet().getWorkbook() //NOPMD CompareObjectsWithEquals - identity
                 && (text == null || text.equals(COPIED.text));
         if (!ours && !values) {
             return "Copy cells of this workbook first; text from elsewhere has no formatting to paste.";
@@ -182,7 +184,7 @@ public final class SheetClipboard {
         if (!ours && (text == null || text.length() == 0)) {
             return "The clipboard is empty.";
         }
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             if (ours) {
                 pasteCells(to, values, formats);
@@ -190,7 +192,7 @@ public final class SheetClipboard {
                 pasteText(to, text);
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
         return null;
@@ -219,7 +221,7 @@ public final class SheetClipboard {
         if (COPIED.cut && values) {
             for (int r = COPIED.range[0]; r <= COPIED.range[2]; r++) {
                 for (int c = COPIED.range[1]; c <= COPIED.range[3]; c++) {
-                    boolean inside = src == sheet && r >= to[0] && r < to[0] + rows * timesDown //NOPMD CompareObjectsWithEquals - identity
+                    boolean inside = src == sheet() && r >= to[0] && r < to[0] + rows * timesDown //NOPMD CompareObjectsWithEquals - identity
                             && c >= to[1] && c < to[1] + cols * timesAcross;
                     if (!inside && (src.getCellValue(r, c) != null || src.getCellFormula(r, c) != null)) {
                         src.setCellValue(r, c, null);
@@ -249,8 +251,8 @@ public final class SheetClipboard {
     private void copyOne(Sheet src, int sr, int sc, int tr, int tc, boolean values, boolean formats) {
         // a cut moves its cells: their references stay as written, as a spreadsheet's do; a
         // copy's relative references follow it
-        if (values && formats && src == sheet && !COPIED.cut) { //NOPMD CompareObjectsWithEquals - identity
-            sheet.copyCell(sr, sc, tr, tc);
+        if (values && formats && src == sheet() && !COPIED.cut) { //NOPMD CompareObjectsWithEquals - identity
+            sheet().copyCell(sr, sc, tr, tc);
             return;
         }
         if (values) {
@@ -259,18 +261,18 @@ public final class SheetClipboard {
             if (f != null && (formats || COPIED.cut)) {
                 // from another sheet the formula is kept as written: its references name cells
                 // of that sheet's layout, and moving them would point at different data
-                sheet.setCellInput(tr, tc, f);
+                sheet().setCellInput(tr, tc, f);
             } else {
-                sheet.setCellValue(tr, tc, v);
+                sheet().setCellValue(tr, tc, v);
             }
         }
         if (formats) {
             String fmt = src.getCellFormat(sr, sc);
-            if (!fmt.equals(sheet.getCellFormat(tr, tc))) {
-                sheet.setCellFormat(tr, tc, fmt);
+            if (!fmt.equals(sheet().getCellFormat(tr, tc))) {
+                sheet().setCellFormat(tr, tc, fmt);
             }
-            if (!src.getCellStyle(sr, sc).equals(sheet.getCellStyle(tr, tc))) {
-                sheet.setCellStyle(tr, tc, src.getCellStyle(sr, sc));
+            if (!src.getCellStyle(sr, sc).equals(sheet().getCellStyle(tr, tc))) {
+                sheet().setCellStyle(tr, tc, src.getCellStyle(sr, sc));
             }
         }
     }
@@ -293,7 +295,7 @@ public final class SheetClipboard {
             while (true) {
                 int tab = line.indexOf('\t', at);
                 String cellText = tab < 0 ? line.substring(at) : line.substring(at, tab);
-                sheet.setCellInput(row, col, cellText);
+                sheet().setCellInput(row, col, cellText);
                 col++;
                 if (tab < 0) {
                     break;
@@ -311,8 +313,8 @@ public final class SheetClipboard {
             return false;
         }
         findText = what;
-        int rows = sheet.getUsedRowCount();
-        int cols = sheet.getUsedColumnCount();
+        int rows = sheet().getUsedRowCount();
+        int cols = sheet().getUsedColumnCount();
         if (rows == 0 || cols == 0) {
             return false;
         }
@@ -325,7 +327,7 @@ public final class SheetClipboard {
             int k = ((at + i) % total + total) % total;
             int r = k / cols;
             int c = k % cols;
-            String t = sheet.getCellText(r, c);
+            String t = sheet().getCellText(r, c);
             if (t != null && contains(t, what)) {
                 int vr = SheetData.viewRow(grid, r);
                 int vc = SheetData.visibleColumn(grid, c);
@@ -356,21 +358,21 @@ public final class SheetClipboard {
         }
         findText = what;
         int n = 0;
-        int rows = sheet.getUsedRowCount();
-        int cols = sheet.getUsedColumnCount();
-        sheet.getWorkbook().getHistory().beginGroup();
+        int rows = sheet().getUsedRowCount();
+        int cols = sheet().getUsedColumnCount();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
-                    Object v = sheet.getCellValue(r, c);
-                    if (v instanceof String && sheet.getCellFormula(r, c) == null && contains((String) v, what)) {
-                        sheet.setCellValue(r, c, replaced((String) v, what, with));
+                    Object v = sheet().getCellValue(r, c);
+                    if (v instanceof String && sheet().getCellFormula(r, c) == null && contains((String) v, what)) {
+                        sheet().setCellValue(r, c, replaced((String) v, what, with));
                         n++;
                     }
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
         return n;

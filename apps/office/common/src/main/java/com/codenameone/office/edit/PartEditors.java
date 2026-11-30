@@ -461,7 +461,9 @@ public final class PartEditors {
         private static final int MINIMUM_COLUMNS = 26;
         private final Workbook workbook;
         private final Container root = new Container(new BorderLayout());
-        private final DataGrid grid;
+        private final ChartGrid grid;
+        // the workbook's sheets, one tab each, shown under the grid when there is more than one
+        private final Container tabs = new Container(new com.codename1.ui.layouts.FlowLayout());
 
         SheetEditor(Workbook workbook) {
             this.workbook = workbook;
@@ -480,6 +482,54 @@ public final class PartEditors {
             grid.setTextOverflow(true);
             root.add(BorderLayout.NORTH, new FormulaBar(sheet, grid));
             root.add(BorderLayout.CENTER, grid);
+            tabs.setUIID("Segmented");
+            tabs.setScrollableX(true);
+            buildTabs();
+        }
+
+        /// Shows a sheet of the workbook, as its tab does.
+        void showSheet(int index) {
+            if (index < 0 || index >= workbook.getSheetCount()) {
+                return;
+            }
+            Sheet s = workbook.getSheet(index);
+            if (s.getRowCount() < MINIMUM_ROWS || s.getColumnCount() < MINIMUM_COLUMNS) {
+                s.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
+            }
+            grid.setSheet(s);
+            // the bar reads one sheet; a new one for the sheet shown
+            root.replace(((BorderLayout) root.getLayout()).getNorth(), new FormulaBar(s, grid), null);
+            buildTabs();
+            root.revalidate();
+        }
+
+        /// The index of the sheet shown.
+        int getSheetIndex() {
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                if (workbook.getSheet(i) == grid.getSheet()) { //NOPMD CompareObjectsWithEquals - identity
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        private void buildTabs() {
+            tabs.removeAll();
+            int shown = getSheetIndex();
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                final int index = i;
+                com.codename1.ui.Button b = new com.codename1.ui.Button(workbook.getSheet(i).getName(),
+                        i == shown ? "SegmentSelected" : "Segment");
+                b.addActionListener(e -> showSheet(index));
+                tabs.add(b);
+            }
+            if (workbook.getSheetCount() > 1) {
+                if (tabs.getParent() == null) {
+                    root.add(BorderLayout.SOUTH, tabs);
+                }
+            } else if (tabs.getParent() != null) {
+                root.removeComponent(tabs);
+            }
         }
 
         Workbook getWorkbook() {
@@ -693,7 +743,23 @@ public final class PartEditors {
             // sheet coordinates: another person may filter the grid differently
             int r = SheetData.selectedRow(grid);
             int c = grid.getSelectedColumn();
-            return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\"";
+            return r < 0 || c < 0 ? "" : "\"cell\":\"" + r + ":" + c + "\",\"sheet\":\"" + shownSheet() + "\"";
+        }
+
+        // the place of the shown sheet in the workbook, which is how another person's cursor
+        // says which sheet it is on
+        private int shownSheet() {
+            Sheet s = SheetData.sheetOf(grid);
+            if (s == null) {
+                return 0;
+            }
+            Workbook w = s.getWorkbook();
+            for (int i = 0; i < w.getSheetCount(); i++) {
+                if (w.getSheet(i) == s) { //NOPMD CompareObjectsWithEquals - identity
+                    return i;
+                }
+            }
+            return 0;
         }
 
         @Override
@@ -701,6 +767,12 @@ public final class PartEditors {
             String cell = remote.get("cell");
             int sep = cell == null ? -1 : cell.indexOf(':');
             if (sep <= 0) {
+                return Presence.NOWHERE;
+            }
+            // a cursor on another sheet is not drawn on this one; one that names no sheet is
+            // on the first
+            String on = remote.get("sheet");
+            if (!String.valueOf(shownSheet()).equals(on == null ? "0" : on)) {
                 return Presence.NOWHERE;
             }
             int r;

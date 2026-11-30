@@ -244,33 +244,33 @@ public final class ToolStrips {
                     FontImage.MATERIAL_TAG, a -> format(grid, code)).hide().enabledWhen(cell, noCell));
         }
         set.add(new OfficeCommand("cell.autoSum", "Format", "Formulas", "Sum the numbers above",
-                FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, sheet)).enabledWhen(cell, noCell));
-        SheetFormat.register(set, grid, sheet);
-        SheetData.register(set, grid, sheet);
-        SheetEdit.register(set, grid, sheet);
-        SheetClipboard.register(set, grid, sheet);
-        SheetCharts.register(set, grid, sheet);
+                FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, SheetData.sheetOf(grid))).enabledWhen(cell, noCell));
+        SheetFormat.register(set, grid);
+        SheetData.register(set, grid);
+        SheetEdit.register(set, grid);
+        SheetClipboard.register(set, grid);
+        SheetCharts.register(set, grid);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
-                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, SheetData.sheetOf(grid), 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",
-                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 1, true)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, SheetData.sheetOf(grid), 1, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.delete", "Rows", "Rows", "Delete row",
-                FontImage.MATERIAL_DELETE_OUTLINE, a -> rows(grid, sheet, 0, false)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_DELETE_OUTLINE, a -> rows(grid, SheetData.sheetOf(grid), 0, false)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("column.insertLeft", "Rows", "Columns", "Insert column left",
-                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, sheet, 0, true)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, SheetData.sheetOf(grid), 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("column.insertRight", "Rows", "Columns", "Insert column right",
-                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, sheet, 1, true)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_VIEW_COLUMN, a -> columns(grid, SheetData.sheetOf(grid), 1, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("column.delete", "Rows", "Columns", "Delete column",
-                FontImage.MATERIAL_DELETE_OUTLINE, a -> columns(grid, sheet, 0, false)).enabledWhen(cell, noCell));
+                FontImage.MATERIAL_DELETE_OUTLINE, a -> columns(grid, SheetData.sheetOf(grid), 0, false)).enabledWhen(cell, noCell));
         // Columns only: the grid keeps frozen columns in view but has no frozen rows, so a
         // "freeze top row" would be saved and never shown. Like Excel, freezing is a view
         // setting and is not undone.
         set.add(new OfficeCommand("view.freezeColumns", "View", "Freeze", "Freeze columns left of the cell",
-                FontImage.MATERIAL_BORDER_LEFT, a -> freeze(grid, sheet, Math.max(1, grid.getSelectedColumn())))
-                .on(() -> sheet.getFrozenColumns() > 0));
+                FontImage.MATERIAL_BORDER_LEFT, a -> freeze(grid, SheetData.sheetOf(grid), Math.max(1, grid.getSelectedColumn())))
+                .on(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0));
         set.add(new OfficeCommand("view.unfreeze", "View", "Freeze", "Unfreeze columns",
-                FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, sheet, 0))
-                .enabledWhen(() -> sheet.getFrozenColumns() > 0, "Nothing is frozen"));
+                FontImage.MATERIAL_GRID_OFF, a -> freeze(grid, SheetData.sheetOf(grid), 0))
+                .enabledWhen(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0, "Nothing is frozen"));
         grid.setFrozenColumns(sheet.getFrozenColumns());
         // no "Live part" commands: a sheet has no floating layer for a part yet (charts float,
         // through ChartGrid, but a part is not one), and SheetEditor.embed answers false, so

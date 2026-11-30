@@ -35,11 +35,14 @@ import com.codenameone.office.commands.OfficeCommand;
 public final class SheetEdit {
     private static final String GENERAL = "General";
     private final DataGrid grid;
-    private final Sheet sheet;
 
-    private SheetEdit(DataGrid grid, Sheet sheet) {
+    // the sheet the grid shows now: a sheet tab changes it under the commands
+    private Sheet sheet() {
+        return SheetData.sheetOf(grid);
+    }
+
+    private SheetEdit(DataGrid grid) {
         this.grid = grid;
-        this.sheet = sheet;
     }
 
     /// Adds the commands to a set.
@@ -48,9 +51,8 @@ public final class SheetEdit {
     ///
     /// - `set`: the editor's commands
     /// - `grid`: the grid showing the sheet
-    /// - `sheet`: the sheet
-    public static void register(CommandSet set, DataGrid grid, Sheet sheet) {
-        new SheetEdit(grid, sheet).add(set);
+    public static void register(CommandSet set, DataGrid grid) {
+        new SheetEdit(grid).add(set);
     }
 
     private void add(CommandSet set) {
@@ -105,24 +107,24 @@ public final class SheetEdit {
         if (r.length < 4) {
             return;
         }
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             for (int row = r[0]; row <= r[2]; row++) {
                 for (int c = r[1]; c <= r[3]; c++) {
                     if (format) {
-                        if (!CellStyle.DEFAULT.equals(sheet.getCellStyle(row, c))) {
-                            sheet.setCellStyle(row, c, CellStyle.DEFAULT);
+                        if (!CellStyle.DEFAULT.equals(sheet().getCellStyle(row, c))) {
+                            sheet().setCellStyle(row, c, CellStyle.DEFAULT);
                         }
-                        if (!GENERAL.equals(sheet.getCellFormat(row, c))) {
-                            sheet.setCellFormat(row, c, GENERAL);
+                        if (!GENERAL.equals(sheet().getCellFormat(row, c))) {
+                            sheet().setCellFormat(row, c, GENERAL);
                         }
-                    } else if (sheet.getCellValue(row, c) != null || sheet.getCellFormula(row, c) != null) {
-                        sheet.setCellValue(row, c, null);
+                    } else if (sheet().getCellValue(row, c) != null || sheet().getCellFormula(row, c) != null) {
+                        sheet().setCellValue(row, c, null);
                     }
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
     }
@@ -133,23 +135,23 @@ public final class SheetEdit {
         if (r.length < 4) {
             return;
         }
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             if (down) {
                 for (int c = r[1]; c <= r[3]; c++) {
                     for (int row = r[0] + 1; row <= r[2]; row++) {
-                        sheet.copyCell(r[0], c, row, c);
+                        sheet().copyCell(r[0], c, row, c);
                     }
                 }
             } else {
                 for (int row = r[0]; row <= r[2]; row++) {
                     for (int c = r[1] + 1; c <= r[3]; c++) {
-                        sheet.copyCell(row, r[1], row, c);
+                        sheet().copyCell(row, r[1], row, c);
                     }
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
         grid.repaint();
     }
@@ -180,7 +182,7 @@ public final class SheetEdit {
         if (r.length < 4) {
             return;
         }
-        ToolStrips.format(grid, decimals(sheet.getCellFormat(r[0], r[1]), delta));
+        ToolStrips.format(grid, decimals(sheet().getCellFormat(r[0], r[1]), delta));
     }
 
     /// A number format with one decimal more or fewer: `0.00` becomes `0.000` or `0.0`, and a
@@ -229,7 +231,7 @@ public final class SheetEdit {
         if (r.length < 4) {
             return null;
         }
-        double w = sheet.getColumnWidth(r[1]);
+        double w = sheet().getColumnWidth(r[1]);
         return w <= 0 ? null : String.valueOf((int) Math.round(w));
     }
 
@@ -247,13 +249,13 @@ public final class SheetEdit {
     }
 
     private void setWidths(int[] r, double w) {
-        sheet.getWorkbook().getHistory().beginGroup();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             for (int c = r[1]; c <= r[3]; c++) {
-                sheet.setColumnWidth(c, w);
+                sheet().setColumnWidth(c, w);
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
     }
 
@@ -263,24 +265,24 @@ public final class SheetEdit {
         if (r.length < 4) {
             return;
         }
-        int rows = sheet.getUsedRowCount();
-        sheet.getWorkbook().getHistory().beginGroup();
+        int rows = sheet().getUsedRowCount();
+        sheet().getWorkbook().getHistory().beginGroup();
         try {
             for (int c = r[1]; c <= r[3]; c++) {
                 int longest = 0;
                 for (int row = 0; row < rows; row++) {
-                    String t = sheet.getCellText(row, c);
+                    String t = sheet().getCellText(row, c);
                     if (t != null) {
                         longest = Math.max(longest, t.length());
                     }
                 }
                 double w = Math.max(4, Math.min(100, longest + 2));
-                if (sheet.getColumnWidth(c) != w) { //NOPMD - widths are whole characters
-                    sheet.setColumnWidth(c, w);
+                if (sheet().getColumnWidth(c) != w) { //NOPMD - widths are whole characters
+                    sheet().setColumnWidth(c, w);
                 }
             }
         } finally {
-            sheet.getWorkbook().getHistory().endGroup();
+            sheet().getWorkbook().getHistory().endGroup();
         }
     }
 
@@ -297,7 +299,7 @@ public final class SheetEdit {
         if (r[2] != r[0] || r[3] != r[1]) {
             ref += ":" + Sheet.formatAddress(r[2], r[3], true);
         }
-        sheet.getWorkbook().setDefinedName(name, quoted(sheet.getName()) + "!" + ref);
+        sheet().getWorkbook().setDefinedName(name, quoted(sheet().getName()) + "!" + ref);
         return null;
     }
 
