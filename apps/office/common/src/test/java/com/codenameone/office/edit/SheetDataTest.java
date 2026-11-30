@@ -39,6 +39,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -129,5 +130,19 @@ public class SheetDataTest {
         assertTrue(told.get(told.size() - 1).contains("1 duplicate"), told.toString());
         assertNull(set.run("data.removeDuplicates", null));
         assertEquals("No row repeats another.", told.get(told.size() - 1));
+
+        // split text: a cell's pieces go to the columns to its right, numbers read as numbers
+        sheet.setCellValue(6, 3, "Ada, 36, London");
+        sheet.setCellValue(7, 3, "no separator");
+        grid.selectCells(6, 3, 7, 3);
+        assertNull(set.run("data.splitText", "comma"));
+        assertEquals("Ada", sheet.getCellValue(6, 3));
+        assertEquals(Double.valueOf(36), sheet.getCellValue(6, 4));
+        assertEquals("London", sheet.getCellValue(6, 5));
+        assertEquals("no separator", sheet.getCellValue(7, 3), "a cell without the separator is left");
+        assertNotNull(set.run("data.splitText", "comma"), "nothing left to split says so");
+        assertNull(set.run("edit.undo", null));
+        assertEquals("Ada, 36, London", sheet.getCellValue(6, 3), "one undo restores the text");
+        assertNull(sheet.getCellValue(6, 5));
     }
 }

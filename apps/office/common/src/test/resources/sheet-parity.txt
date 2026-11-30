@@ -91,7 +91,7 @@ data.sortRange	yes
 data.filter	yes
 data.clearFilter	yes
 data.removeDuplicates	yes
-data.splitText	todo
+data.splitText	yes
 data.namedRanges	yes
 data.pivot	todo
 chart.insert	yes

@@ -236,6 +236,10 @@ public final class SheetData {
                 .enabledWhen(() -> grid.getFilter() != null, "No filter is on"));
         set.add(new OfficeCommand("data.removeDuplicates", "Data", "Clean up", "Remove duplicate rows",
                 FontImage.MATERIAL_DELETE_SWEEP, a -> removeDuplicates()));
+        set.add(new OfficeCommand("data.splitText", "Data", "Clean up", "Split text to columns",
+                FontImage.MATERIAL_VERTICAL_SPLIT, a -> chooseSplit(a))
+                .arg("comma, semicolon, space, tab or any character", this::splitArg)
+                .keywords("text to columns delimiter csv separate").enabledWhen(cell, noCell));
         set.add(new OfficeCommand("cell.merge", "Cell", "Merge", "Merge cells",
                 FontImage.MATERIAL_CALL_MERGE, a -> merge())
                 .enabledWhen(() -> {
@@ -380,5 +384,80 @@ public final class SheetData {
         grid.repaint();
         Ask.tell("Remove duplicates", removed == 0 ? "No row repeats another."
                 : removed == 1 ? "Removed 1 duplicate row." : "Removed " + removed + " duplicate rows.");
+    }
+
+    private static final String[] SPLIT_NAMES = {"Comma", "Semicolon", "Space", "Tab"};
+    private static final char[] SPLIT_CHARS = {',', ';', ' ', '\t'};
+
+    private void chooseSplit(com.codename1.ui.Component anchor) {
+        Runnable[] acts = new Runnable[SPLIT_NAMES.length];
+        for (int i = 0; i < acts.length; i++) {
+            final char c = SPLIT_CHARS[i];
+            acts[i] = () -> split(c);
+        }
+        Ask.choose(anchor, "Split text by", SPLIT_NAMES, -1, acts);
+    }
+
+    private String splitArg(String v) {
+        if (v == null || v.length() == 0) {
+            return "Name a separator";
+        }
+        for (int i = 0; i < SPLIT_NAMES.length; i++) {
+            if (SPLIT_NAMES[i].equalsIgnoreCase(v.trim())) {
+                return split(SPLIT_CHARS[i]);
+            }
+        }
+        if (v.length() != 1) {
+            return "A separator is comma, semicolon, space, tab or a single character";
+        }
+        return split(v.charAt(0));
+    }
+
+    // Splits the text of the lead's column, in the selected rows (or the whole column when one
+    // cell is selected), into the columns to its right, read as typing each piece would read it.
+    // Cells to the right are overwritten, in one step to undo.
+    private String split(char sep) {
+        int[] r = selection(grid);
+        if (r.length < 4) {
+            return "Select the cells to split";
+        }
+        int col = r[1];
+        int from = r[0];
+        int to = r[2];
+        if (from == to && r[1] == r[3]) {
+            from = firstDataRow();
+            to = sheet().getUsedRowCount() - 1;
+        }
+        int pieces = 0;
+        sheet().getWorkbook().getHistory().beginGroup();
+        try {
+            for (int row = from; row <= to; row++) {
+                if (sheet().getCellFormula(row, col) != null) {
+                    continue;
+                }
+                Object v = sheet().getCellValue(row, col);
+                if (!(v instanceof String) || ((String) v).indexOf(sep) < 0) {
+                    continue;
+                }
+                String text = (String) v;
+                int at = 0;
+                int c = col;
+                while (true) {
+                    int next = text.indexOf(sep, at);
+                    String piece = (next < 0 ? text.substring(at) : text.substring(at, next)).trim();
+                    sheet().setCellInput(row, c, piece);
+                    c++;
+                    if (next < 0) {
+                        break;
+                    }
+                    at = next + 1;
+                }
+                pieces++;
+            }
+        } finally {
+            sheet().getWorkbook().getHistory().endGroup();
+        }
+        grid.repaint();
+        return pieces == 0 ? "No selected cell holds that separator" : null;
     }
 }
