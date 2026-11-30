@@ -174,12 +174,14 @@ public class InputAndProgressSnippets {
         // end::activity-timeline[]
 
         // tag::activity-timeline-horizontal[]
+        Form wizard = new Form("Checkout", BoxLayout.y());
         ActivityTimeline checkout = new ActivityTimeline(true)
                 .addStep("Cart", null, null, ActivityTimeline.DONE)
                 .addStep("Shipping", null, null, ActivityTimeline.CURRENT)
                 .addStep("Payment", null, null, ActivityTimeline.PENDING)
                 .addStep("Review", null, null, ActivityTimeline.PENDING);
-        form.add(checkout);
+        wizard.add(checkout);
+        wizard.show();
         // end::activity-timeline-horizontal[]
     }
 

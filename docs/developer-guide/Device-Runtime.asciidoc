@@ -2,7 +2,7 @@
 
 Codename One Instant is an iPhone and iPad app that runs your Codename One code on the device without a build. You can write a program in its editor, or send your project from your computer, and it starts in seconds: no build server, no certificate, no cable.
 
-It's a development tool. Your code runs in an interpreter, which makes it slower than the app you ship, and the app you ship is still built the usual way. What Instant gives you is a fast loop on a real device: the real screen, fonts, touch, density and network.
+It's a development tool. Your code runs in an interpreter, which makes it slower than the app you ship, and the app you ship is still built the usual way. What Instant gives you is a fast loop on a real device: the real screen, fonts, touch, density, and network.
 
 === Writing code on the device
 
@@ -29,7 +29,7 @@ From your Codename One project, run:
 include::../demos/common/src/main/snippets/developer-guide/device-runtime.sh[tag=device-runtime-push,indent=0]
 ----
 
-The first time, the command prints a six-digit code; type it on the device and press *Pair*. The device then asks whether to accept the computer, *Once* or *Always*. After that, each push starts your app at once.
+The first time, the command prints a six-digit code; type it on the device and press *Pair*. The device then asks whether to accept the computer just once, or always. After that, each push starts your app at once.
 
 image::img/device-runtime-pushed.png["A program sent from the computer, with its interpreted mode label",scaledwidth=30%]
 

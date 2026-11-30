@@ -1,4 +1,4 @@
-= Codename One Instant: internals
+= Codename One Instant internals
 
 How the device runtime works, for whoever maintains it. Users read docs/developer-guide/Device-Runtime.asciidoc.
 

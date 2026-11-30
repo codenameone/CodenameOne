@@ -657,7 +657,7 @@ final class BuildHintsIos {
                 .type(HintType.STRING)
                 .platform("ios")
                 .doc("Comma-separated package prefixes (com.example.gen) whose classes the build "
-                        + "does not read when deciding which capabilities, extensions, background "
+                        + "doesn't read when deciding which capabilities, extensions, background "
                         + "modes and usage descriptions the app needs. For generated code that "
                         + "names every API without using it -- the device runtime's interpreter "
                         + "shims -- which would otherwise switch on HealthKit, HomeKit, VoIP and "
