@@ -53,7 +53,9 @@ public final class Sfx {
                 return;
             }
             for (String n : NAMES) {
-                InputStream in = Sfx.class.getResourceAsStream("/sfx_" + n + ".wav");
+                // CN, not Class: on ParparVM (iOS) Class.getResourceAsStream does not
+                // read the application's bundled files and answers null.
+                InputStream in = com.codename1.ui.CN.getResourceAsStream("/sfx_" + n + ".wav");
                 if (in != null) {
                     EFFECTS.put(n, created.load(in, "audio/wav"));
                 }

@@ -69,7 +69,7 @@ public abstract class E2e extends AbstractTest {
     /// Whether this run of the tests is the one in a desktop window.
     ///
     /// `run-e2e.sh` runs the tests twice: on the simulator's phone, and then,
-    /// on Linux, with the simulator as a desktop, where the admin console is
+    /// with the simulator as a desktop, where the admin console is
     /// a side bar and a page. A test belongs to one of the two -- see
     /// [#desktop()] -- and passes without doing anything in the other.
     static boolean desktopRun() {

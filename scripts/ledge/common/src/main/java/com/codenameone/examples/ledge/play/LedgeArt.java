@@ -125,11 +125,14 @@ public class LedgeArt implements PlatformArt {
     public static Image image(String name) {
         Image img = FILES.get(name);
         if (img == null && !FILES.containsKey(name)) {
-            InputStream in = LedgeArt.class.getResourceAsStream("/" + name + ".png");
+            // CN, not Class: on ParparVM (iOS) Class.getResourceAsStream does not
+            // read the application's bundled files and answers null.
+            InputStream in = com.codename1.ui.CN.getResourceAsStream("/" + name + ".png");
             if (in != null) {
                 try {
                     img = Image.createImage(in);
                 } catch (IOException e) {
+                    com.codename1.io.Log.e(e);
                     img = null;
                 } finally {
                     try {
@@ -138,6 +141,8 @@ public class LedgeArt implements PlatformArt {
                         // nothing more to do
                     }
                 }
+            } else {
+                com.codename1.io.Log.p("LedgeArt: no resource /" + name + ".png");
             }
             FILES.put(name, img);
         }
