@@ -1584,7 +1584,7 @@ public class DataGrid extends ScrollSurface {
                 spanEnd = i + extra;
                 // each covered cell keeps its own fill; only the text spans
                 for (int k = 1; k <= extra; k++) {
-                    paintFill(g, r, i + k, x + colX[i + k], ry, sel);
+                    paintFill(g, r, i + k, x + colX[i + k], ry, st, sel);
                 }
                 paintCell(g, r, i, x0, ry, w, st, sel);
                 if (verticalLines && !group) {
@@ -1622,18 +1622,23 @@ public class DataGrid extends ScrollSurface {
         cell.style = st;
     }
 
-    /// Paints the styler's fill of one cell, if it has one.
-    private void paintFill(Graphics g, int r, int i, int x0, int ry, boolean sel) {
+    /// Paints the styler's fill of one cell, if it has one. In a selected row
+    /// the fill still shows, under a tint of the selection's colour, as a
+    /// spreadsheet keeps a selected cell's fill in sight.
+    private void paintFill(Graphics g, int r, int i, int x0, int ry, Style st, boolean sel) {
         GridColumn c = vis[i];
         GridCellStyler styler = c.getStyler();
-        if (styler != null && !sel && !rows.isGroup(r)) {
+        if (styler != null && !rows.isGroup(r)) {
             int fill = styler.getFillColor(this, r, c);
             if (fill >= 0) {
-                g.setColor(fill);
+                g.setColor(sel ? GridLook.mix(fill, st.getBgColor(), SELECTED_FILL_TINT) : fill);
                 g.fillRect(x0, ry, colW[i], rowH);
             }
         }
     }
+
+    /// How much of the selection's colour tints a filled cell in a selected row, of 255.
+    private static final int SELECTED_FILL_TINT = 72;
 
     private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, Style st, boolean sel) {
         GridColumn c = vis[i];
@@ -1645,7 +1650,7 @@ public class DataGrid extends ScrollSurface {
         fillCell(r, c, st);
         // the fill is the cell's own; text that runs over its neighbours
         // leaves their fills to them
-        paintFill(g, r, i, x0, ry, sel);
+        paintFill(g, r, i, x0, ry, st, sel);
         // The cell's contents run from cx for cw: right to left the indent
         // and the arrow of a tree take the right end, and the rest is left.
         boolean rtl = isRTL();
