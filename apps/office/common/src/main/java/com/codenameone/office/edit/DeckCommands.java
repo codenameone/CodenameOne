@@ -72,6 +72,9 @@ final class DeckCommands {
 
     private void add(CommandSet set) {
         OfficeCommand.Check shape = () -> selected() != null;
+        OfficeCommand.Check styled = () -> selected() instanceof ShapeElement;
+        OfficeCommand.Check filled = () -> selected() instanceof ShapeElement
+                && ((ShapeElement) selected()).fill != null && ((ShapeElement) selected()).fill.isVisible();
         set.add(new OfficeCommand("slide.moveUp", SLIDES, SLIDES, "Move slide up", FontImage.MATERIAL_ARROW_UPWARD,
                 a -> moveSlide(-1)).enabledWhen(() -> view.getSlideIndex() > 0, "This is the first slide"));
         set.add(new OfficeCommand("slide.moveDown", SLIDES, SLIDES, "Move slide down",
@@ -122,13 +125,16 @@ final class DeckCommands {
 
         set.add(new OfficeCommand("shape.fill", SHAPE, "Style", "Fill", FontImage.MATERIAL_FORMAT_COLOR_FILL,
                 a -> palette(a, "Fill", c -> fill(c)))
-                .arg("a colour name or #rrggbb", v -> colorArg(v, this::fill)).enabledWhen(shape, NO_SHAPE));
+                .arg("a colour name or #rrggbb", v -> colorArg(v, this::fill))
+                .enabledWhen(styled, "Select a shape; a picture has no fill"));
         set.add(new OfficeCommand("shape.outline", SHAPE, "Style", "Outline", FontImage.MATERIAL_BORDER_COLOR,
                 a -> palette(a, "Outline", c -> outline(c)))
-                .arg("a colour name or #rrggbb", v -> colorArg(v, this::outline)).enabledWhen(shape, NO_SHAPE));
+                .arg("a colour name or #rrggbb", v -> colorArg(v, this::outline))
+                .enabledWhen(styled, "Select a shape; a picture has no outline"));
         set.add(new OfficeCommand("shape.opacity", SHAPE, "Style", "Opacity", FontImage.MATERIAL_OPACITY,
                 a -> choose(a, "Opacity", OPACITY_NAMES, i -> opacity(OPACITY[i])))
-                .arg("a percentage such as 50", this::opacityArg).enabledWhen(shape, NO_SHAPE));
+                .arg("a percentage such as 50", this::opacityArg)
+                .enabledWhen(filled, "Opacity is the fill's; give the shape a fill first"));
         set.add(new OfficeCommand("shape.rotate", ARRANGE, "Rotate", "Rotate right 90 degrees",
                 FontImage.MATERIAL_ROTATE_RIGHT, a -> rotate(90))
                 .arg("degrees, such as 45", this::rotateArg).enabledWhen(shape, NO_SHAPE));
@@ -305,13 +311,22 @@ final class DeckCommands {
             return;
         }
         SlideElement e = selected();
-        if (e == null || !view.beginTextEdit(e.id)) {
+        if (e == null) {
             return;
         }
-        v = view.getTextEditor();
-        v.selectAll();
-        change.on(v);
-        view.endTextEdit();
+        model.beginGroup();
+        if (!view.beginTextEdit(e.id)) {
+            model.endGroup();
+            return;
+        }
+        try {
+            v = view.getTextEditor();
+            v.selectAll();
+            change.on(v);
+        } finally {
+            view.endTextEdit();
+            model.endGroup();
+        }
         view.setSelection(e.id);
     }
 

@@ -175,6 +175,10 @@ public class SheetDeckCommandsTest {
         assertEquals(90f, e.rotation, 0.01f);
         assertTrue(e.flipH);
         assertEquals(0f, e.x, 0.01f);
+        com.codename1.presentation.SlideElement plain = m.getSlide(v.getSlideIndex()).find(id);
+        assertNull(set.run("format.alignCenter", null));
+        assertNull(set.run("edit.undo", null));
+        assertEquals(plain, m.getSlide(v.getSlideIndex()).find(id), "formatting a shape's text is one undo step");
         assertNull(set.run("format.bold", null));
         assertNull(set.run("format.alignCenter", null));
         assertNull(set.run("format.size", "30"));
