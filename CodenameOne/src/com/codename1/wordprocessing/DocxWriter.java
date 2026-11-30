@@ -1106,10 +1106,102 @@ final class DocxWriter {
         }
     }
 
+    private static final String W14_NS = " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"";
+    private static final String W15_NS = " xmlns:w15=\"http://schemas.microsoft.com/office/word/2012/wordml\"";
+
+    private static void val(StringBuilder b, String element, String value) {
+        b.append('<').append(element).append(" w:val=\"");
+        esc(b, value);
+        b.append("\"/>");
+    }
+
+    /// A run-level w:sdt; a repeating section holds one w15:repeatingSectionItem per item.
+    private void contentControl(StringBuilder b, ContentControl c, TextStyle style) {
+        TextStyle plain = style.withLink(null);
+        open(b, plain);
+        b.append("<w:sdt><w:sdtPr>");
+        if (c.title.length() > 0) {
+            val(b, "w:alias", c.title);
+        }
+        if (c.tag.length() > 0) {
+            val(b, "w:tag", c.tag);
+        }
+        if (c.lockContent || c.lockControl) {
+            val(b, "w:lock", c.lockContent && c.lockControl ? "sdtContentLocked"
+                    : c.lockContent ? "contentLocked" : "sdtLocked");
+        }
+        boolean placeholder = c.isShowingPlaceholder();
+        if (placeholder) {
+            b.append("<w:showingPlcHdr/>");
+        }
+        switch (c.type) {
+            case ContentControl.PLAIN_TEXT:
+                b.append("<w:text/>");
+                break;
+            case ContentControl.PICTURE:
+                b.append("<w:picture/>");
+                break;
+            case ContentControl.BUILDING_BLOCK:
+                b.append("<w:docPartObj>");
+                if (c.gallery.length() > 0) {
+                    val(b, "w:docPartGallery", c.gallery);
+                }
+                b.append("</w:docPartObj>");
+                break;
+            case ContentControl.CHECK_BOX:
+                b.append("<w14:checkbox").append(W14_NS).append("><w14:checked w14:val=\"")
+                        .append(c.checked ? '1' : '0').append("\"/><w14:checkedState w14:val=\"2612\""
+                        + " w14:font=\"MS Gothic\"/><w14:uncheckedState w14:val=\"2610\""
+                        + " w14:font=\"MS Gothic\"/></w14:checkbox>");
+                break;
+            case ContentControl.COMBO_BOX:
+            case ContentControl.DROP_DOWN:
+                String el = c.type == ContentControl.COMBO_BOX ? "w:comboBox" : "w:dropDownList";
+                b.append('<').append(el).append('>');
+                for (int i = 0; i < c.itemCount(); i++) {
+                    b.append("<w:listItem w:displayText=\"");
+                    esc(b, c.item(i));
+                    b.append("\" w:value=\"");
+                    esc(b, c.item(i));
+                    b.append("\"/>");
+                }
+                b.append("</").append(el).append('>');
+                break;
+            case ContentControl.DATE:
+                b.append("<w:date>");
+                val(b, "w:dateFormat", c.dateFormat);
+                b.append("<w:calendar w:val=\"gregorian\"/></w:date>");
+                break;
+            case ContentControl.REPEATING_SECTION:
+                b.append("<w15:repeatingSection").append(W15_NS).append("/>");
+                break;
+            default:
+                b.append("<w:richText/>");
+                break;
+        }
+        b.append("</w:sdtPr><w:sdtContent>");
+        if (c.type == ContentControl.REPEATING_SECTION) {
+            for (int i = 0; i < c.itemCount(); i++) {
+                b.append("<w:sdt><w:sdtPr><w15:repeatingSectionItem").append(W15_NS)
+                        .append("/></w:sdtPr><w:sdtContent>");
+                run(b, c.item(i), plain);
+                b.append("</w:sdtContent></w:sdt>");
+            }
+        } else if (c.type == ContentControl.CHECK_BOX) {
+            run(b, c.checked ? "\u2612" : "\u2610", plain);
+        } else {
+            run(b, placeholder ? c.placeholder : c.text, plain);
+        }
+        b.append("</w:sdtContent></w:sdt>");
+        close(b, plain);
+    }
+
     private void inlineObject(StringBuilder b, Inline o, TextStyle style) {
         if (o instanceof Equation) {
             // m:oMath is a sibling of w:r inside the paragraph, never inside a run
             MathXml.omml(b, (Equation) o);
+        } else if (o instanceof ContentControl) {
+            contentControl(b, (ContentControl) o, style);
         } else if (o instanceof Field) {
             Field f = (Field) o;
             open(b, style.withLink(null));

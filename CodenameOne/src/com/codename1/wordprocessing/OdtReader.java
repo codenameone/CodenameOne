@@ -1222,6 +1222,16 @@ final class OdtReader {
                     }
                 }
                 x.skipElement();
+            } else if ("text-input".equals(n) && x.attr("cn1:control") != null) {
+                ContentControl c = new ContentControl(ContentControl.typeOf(x.attr("cn1:control")),
+                        x.attr("cn1:tag"), x.attr("description"), x.attr("cn1:text"),
+                        x.attr("cn1:placeholder"), ContentControl.splitItems(x.attr("cn1:items")),
+                        x.attr("cn1:date-format"), x.attr("cn1:gallery"),
+                        "true".equals(x.attr("cn1:checked")), "true".equals(x.attr("cn1:lock-content")),
+                        "true".equals(x.attr("cn1:lock-control")), false);
+                x.skipElement();
+                p.text.append(c, style(props, p.link, p.revision));
+                p.space = false;
             } else if (isField(n)) {
                 String instruction = x.attr("cn1:instruction");
                 if (instruction == null && "database-display".equals(n)) {

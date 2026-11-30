@@ -234,6 +234,17 @@ final class NativeFormat {
                         .attr("professional", String.valueOf(e.professional)).raw(">");
                 run(x, s, "");
                 x.raw("</equation>");
+            } else if (o instanceof ContentControl) {
+                ContentControl c = (ContentControl) o;
+                x.raw("<control").attr("type", c.typeName()).attr("tag", c.tag).attr("title", c.title)
+                        .attr("text", c.text).attr("placeholder", c.placeholder)
+                        .attr("items", ContentControl.joinItems(c.items()))
+                        .attr("dateFormat", c.dateFormat).attr("gallery", c.gallery)
+                        .attr("checked", String.valueOf(c.checked))
+                        .attr("lockContent", String.valueOf(c.lockContent))
+                        .attr("lockControl", String.valueOf(c.lockControl)).raw(">");
+                run(x, s, "");
+                x.raw("</control>");
             } else if (o instanceof Field) {
                 Field f = (Field) o;
                 x.raw("<field").attr("instruction", f.instruction).attr("result", f.result)
@@ -608,6 +619,13 @@ final class NativeFormat {
                     Equation e = new Equation(x.attr("linear"), x.boolAttr("display"),
                             !"false".equals(x.attr("professional")));
                     text.append(e, objectStyle(x));
+                } else if ("control".equals(x.name)) {
+                    ContentControl c = new ContentControl(ContentControl.typeOf(x.attr("type")),
+                            x.attr("tag"), x.attr("title"), x.attr("text"), x.attr("placeholder"),
+                            ContentControl.splitItems(x.attr("items")), x.attr("dateFormat"),
+                            x.attr("gallery"), x.boolAttr("checked"), x.boolAttr("lockContent"),
+                            x.boolAttr("lockControl"), false);
+                    text.append(c, objectStyle(x));
                 } else if ("field".equals(x.name)) {
                     Field f = new Field(x.attr("instruction"), x.attr("result"),
                             x.boolAttr("locked"));

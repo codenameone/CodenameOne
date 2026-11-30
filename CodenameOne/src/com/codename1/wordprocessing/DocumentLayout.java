@@ -381,6 +381,7 @@ public final class DocumentLayout {
         MathLayout.Box math;
         String field;
         Note note;
+        ContentControl control;
         char leader;
     }
 
@@ -554,6 +555,26 @@ public final class DocumentLayout {
         return out;
     }
 
+    private static final int PLACEHOLDER_COLOR = 0x808080;
+    private static final int BOUNDARY_COLOR = 0xa0a0a0;
+    private static final int DESIGN_COLOR = 0x2b579a;
+
+    /// A content control's boundary: a hairline box, blue in design mode, and
+    /// a light shade behind a placeholder.
+    private static void controlBoundary(List<LayoutItem> items, Piece q, float x, float w,
+            float baseline) {
+        float top = baseline - q.ascent;
+        float h = q.ascent + q.descent;
+        if (q.control.isShowingPlaceholder()) {
+            items.add(LayoutItem.fill(x, top, w, h, 0xf0f0f0));
+        }
+        int color = q.control.design ? DESIGN_COLOR : BOUNDARY_COLOR;
+        items.add(LayoutItem.line(x, top, w, 0, color));
+        items.add(LayoutItem.line(x, top + h, w, 0, color));
+        items.add(LayoutItem.line(x, top, 0, h, color));
+        items.add(LayoutItem.line(x + w, top, 0, h, color));
+    }
+
     private Piece objectPiece(Inline obj, TextStyle st, int at, float avail, float scale) {
         Piece p = new Piece();
         p.style = st;
@@ -595,6 +616,13 @@ public final class DocumentLayout {
             p.note = n;
             p.style = st.withScript(TextStyle.SUPERSCRIPT);
             p.text = n.mark != null && n.mark.length() > 0 ? n.mark : String.valueOf(++noteCounter);
+        } else if (obj instanceof ContentControl) {
+            ContentControl c = (ContentControl) obj;
+            p.control = c;
+            p.text = c.displayText();
+            if (c.isShowingPlaceholder()) {
+                p.style = p.style.withColor(PLACEHOLDER_COLOR);
+            }
         } else if (obj instanceof Field) {
             Field f = (Field) obj;
             String kind = f.showCode ? null : fieldKind(f.instruction);
@@ -967,6 +995,9 @@ public final class DocumentLayout {
                 float shift = TextStyle.SUPERSCRIPT.equals(q.style.script) ? -q.style.size * 0.35f
                         : TextStyle.SUBSCRIPT.equals(q.style.script) ? q.style.size * 0.15f
                         : -q.style.position;
+                if (q.control != null) {
+                    controlBoundary(s.items, q, x, w, baseline);
+                }
                 s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, w, height, baseline + shift,
                         q.kind == Piece.TAB ? "" : q.text, q.style, p.id, q.start, null, null, 0,
                         q.field));

@@ -1066,7 +1066,9 @@ final class DocxReader {
                 if (t != null) {
                     out.add(t);
                 }
-            } else if ("sdt".equals(n) || "sdtContent".equals(n) || "customXml".equals(n)
+            } else if ("sdt".equals(n)) {
+                blockSdt(x, out, body);
+            } else if ("sdtContent".equals(n) || "customXml".equals(n)
                     || "ins".equals(n) || "moveTo".equals(n)) {
                 content(x, out, body);
             } else if ("sectPr".equals(n) && body) {
@@ -1669,7 +1671,9 @@ final class DocxReader {
             st.fieldDepth = depth;
             st.fieldResult = wasResult;
             emitField(st, instr, result);
-        } else if ("smartTag".equals(n) || "customXml".equals(n) || "sdt".equals(n)
+        } else if ("sdt".equals(n)) {
+            inlineSdt(x, st);
+        } else if ("smartTag".equals(n) || "customXml".equals(n)
                 || "sdtContent".equals(n) || "dir".equals(n) || "bdo".equals(n)) {
             children(x, st);
         } else if ("commentRangeStart".equals(n)) {
@@ -1687,6 +1691,208 @@ final class DocxReader {
             x.skipElement();
         } else {
             x.skipElement();
+        }
+    }
+
+    /// What a w:sdtPr says: a control with no value yet and whether its placeholder shows.
+    /// `control` stays null for a structured document tag this reader keeps only as its content
+    /// (a citation, a bibliography, a repeating section's item, an untyped and unnamed one).
+    private static final class SdtSpec {
+        ContentControl control;
+        boolean placeholder;
+    }
+
+    private static SdtSpec sdtPr(XmlScanner x) throws IOException {
+        SdtSpec spec = new SdtSpec();
+        int type = -1;
+        boolean other = false;
+        boolean named = false;
+        String tag = null;
+        String title = null;
+        String gallery = null;
+        String format = null;
+        String lock = null;
+        boolean checked = false;
+        List<String> items = new ArrayList<String>();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String n = x.name;
+            if ("alias".equals(n)) {
+                title = x.attr("val");
+                named = true;
+            } else if ("tag".equals(n)) {
+                tag = x.attr("val");
+                named = true;
+            } else if ("lock".equals(n)) {
+                lock = x.attr("val");
+            } else if ("showingPlcHdr".equals(n)) {
+                spec.placeholder = !"0".equals(x.attr("val")) && !"false".equals(x.attr("val"));
+            } else if ("citation".equals(n) || "bibliography".equals(n) || "equation".equals(n)
+                    || "group".equals(n) || "docPartList".equals(n) || "repeatingSectionItem".equals(n)) {
+                other = true;
+            } else if (ContentControl.typeOf(n) >= 0) {
+                type = ContentControl.typeOf(n);
+                // the children of the type element carry its settings
+                for (int c = x.next(); c != XmlScanner.END; c = x.next()) {
+                    if (c == XmlScanner.EOF) {
+                        throw new IOException("The Word document is truncated");
+                    }
+                    if (c != XmlScanner.START) {
+                        continue;
+                    }
+                    String k = x.name;
+                    if ("listItem".equals(k)) {
+                        String d = x.attr("displayText");
+                        String v = x.attr("value");
+                        items.add(d != null ? d : v == null ? "" : v);
+                    } else if ("checked".equals(k)) {
+                        String v = x.attr("val");
+                        checked = "1".equals(v) || "true".equals(v);
+                    } else if ("dateFormat".equals(k)) {
+                        format = x.attr("val");
+                    } else if ("docPartGallery".equals(k)) {
+                        gallery = x.attr("val");
+                    }
+                    x.skipElement();
+                }
+                continue;
+            }
+            x.skipElement();
+        }
+        if (other || type < 0 && !named) {
+            return spec;
+        }
+        boolean lockContent = "contentLocked".equals(lock) || "sdtContentLocked".equals(lock);
+        boolean lockControl = "sdtLocked".equals(lock) || "sdtContentLocked".equals(lock);
+        spec.control = new ContentControl(type < 0 ? ContentControl.RICH_TEXT : type, tag, title, null,
+                null, items.toArray(new String[items.size()]), format, gallery, checked,
+                lockContent, lockControl, false);
+        return spec;
+    }
+
+    /// Reads the current element's content, or the element itself, as plain text, the way a
+    /// field's result is read.
+    private String capture(XmlScanner x, ParaState st, boolean whole) throws IOException {
+        RichText.Builder saved = st.result;
+        int depth = st.fieldDepth;
+        boolean wasResult = st.fieldResult;
+        TextStyle savedStyle = st.fieldStyle;
+        st.fieldDepth = depth + 1;
+        st.fieldResult = true;
+        st.result = new RichText.Builder();
+        if (whole) {
+            inline(x, st);
+        } else {
+            children(x, st);
+        }
+        String t = st.result.build().displayText();
+        st.result = saved;
+        st.fieldDepth = depth;
+        st.fieldResult = wasResult;
+        st.fieldStyle = savedStyle;
+        return t;
+    }
+
+    private void inlineSdt(XmlScanner x, ParaState st) throws IOException {
+        SdtSpec spec = null;
+        String value = "";
+        List<String> items = new ArrayList<String>();
+        TextStyle style = style(st.base, st.link, st.revision);
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("sdtPr".equals(x.name)) {
+                spec = sdtPr(x);
+            } else if ("sdtContent".equals(x.name)) {
+                if (spec == null || spec.control == null) {
+                    children(x, st);
+                } else if (spec.control.type == ContentControl.REPEATING_SECTION) {
+                    for (int c = x.next(); c != XmlScanner.END; c = x.next()) {
+                        if (c == XmlScanner.EOF) {
+                            throw new IOException("The Word document is truncated");
+                        }
+                        if (c == XmlScanner.START) {
+                            items.add(capture(x, st, true));
+                        }
+                    }
+                } else {
+                    value = capture(x, st, false);
+                }
+            } else {
+                x.skipElement();
+            }
+        }
+        if (spec == null || spec.control == null) {
+            return;
+        }
+        ContentControl c = spec.control;
+        if (c.type == ContentControl.REPEATING_SECTION) {
+            c = c.withItems(items.toArray(new String[items.size()]));
+        } else if (spec.placeholder) {
+            c = c.withProperties(c.tag, c.title, value);
+        } else if (c.type != ContentControl.CHECK_BOX) {
+            c = c.withText(value);
+        }
+        st.append(c, style);
+    }
+
+    /// A body-level w:sdt. A repeating section becomes a paragraph holding the control, one item
+    /// per nested w15:repeatingSectionItem; any other keeps only its content, as before.
+    private void blockSdt(XmlScanner x, List<Block> out, boolean body) throws IOException {
+        SdtSpec spec = null;
+        List<String> items = null;
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("sdtPr".equals(x.name)) {
+                spec = sdtPr(x);
+            } else if ("sdtContent".equals(x.name) && spec != null && spec.control != null
+                    && spec.control.type == ContentControl.REPEATING_SECTION) {
+                items = new ArrayList<String>();
+                for (int c = x.next(); c != XmlScanner.END; c = x.next()) {
+                    if (c == XmlScanner.EOF) {
+                        throw new IOException("The Word document is truncated");
+                    }
+                    if (c != XmlScanner.START) {
+                        continue;
+                    }
+                    List<Block> tmp = new ArrayList<Block>();
+                    content(x, tmp, body);
+                    StringBuilder t = new StringBuilder();
+                    for (Block blk : tmp) {
+                        if (blk instanceof Paragraph) {
+                            if (t.length() > 0) {
+                                t.append(' ');
+                            }
+                            t.append(((Paragraph) blk).text.plainText());
+                        }
+                    }
+                    items.add(t.toString());
+                }
+            } else if ("sdtContent".equals(x.name)) {
+                content(x, out, body);
+            } else {
+                x.skipElement();
+            }
+        }
+        if (items != null && spec != null) {
+            ContentControl c = spec.control.withItems(items.toArray(new String[items.size()]));
+            RichText.Builder t = new RichText.Builder();
+            t.append(c, TextStyle.DEFAULT);
+            out.add(new Paragraph(ids.next('p'), t.build()));
         }
     }
 

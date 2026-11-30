@@ -1307,6 +1307,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // ------------------------------------------------------------------ pointer
 
+<<<<<<< HEAD
     /// Receives the strokes drawn while an ink tool is active.
     public interface InkListener {
         /// A stroke was drawn: a drag, or a tap as a single point.
@@ -1397,6 +1398,61 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             System.arraycopy(pts, 0, exact, 0, inkCount);
             inkListener.inkStroke(inkPage, exact);
         }
+=======
+    /// Receives a tap on a content control whose value is picked rather than typed: a drop-down
+    /// list, a combo box, a date, a picture or a building block. A check box needs no listener;
+    /// a tap toggles it.
+    public interface ControlListener {
+        /// The user tapped a content control.
+        ///
+        /// #### Parameters
+        ///
+        /// - `at`: the control's position in its paragraph
+        ///
+        /// - `control`: the control
+        void controlTapped(TextPosition at, ContentControl control);
+    }
+
+    private ControlListener controlListener;
+
+    /// Sets the listener told when a content control is tapped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null for none
+    public void setControlListener(ControlListener l) {
+        controlListener = l;
+    }
+
+    /// Toggles a tapped check box, or hands another tapped control to the listener.
+    private boolean tapControl(TextPosition p) {
+        Paragraph para = model.findParagraph(p.paragraphId);
+        if (para == null) {
+            return false;
+        }
+        int at = -1;
+        if (p.offset < para.text.length() && para.text.objectAt(p.offset) instanceof ContentControl) {
+            at = p.offset;
+        } else if (p.offset > 0 && para.text.objectAt(p.offset - 1) instanceof ContentControl) {
+            at = p.offset - 1;
+        }
+        if (at < 0) {
+            return false;
+        }
+        ContentControl c = (ContentControl) para.text.objectAt(at);
+        if (c.type == ContentControl.CHECK_BOX) {
+            if (!c.lockContent) {
+                model.replaceParagraph(para.withText(para.text.withObject(at, c.withChecked(!c.checked))));
+            }
+            return true;
+        }
+        if (controlListener != null && c.type != ContentControl.RICH_TEXT
+                && c.type != ContentControl.PLAIN_TEXT && c.type != ContentControl.REPEATING_SECTION) {
+            controlListener.controlTapped(new TextPosition(p.paragraphId, at), c);
+            return true;
+        }
+        return false;
+>>>>>>> 0b705f747a (Word processing: content controls (rich/plain text, picture, building block, check box, combo, drop-down, date, repeating section) with layout boundary, design mode and DOCX/ODT/native round trip)
     }
 
     /// Receives a double click on an embedded component, so an application can open
@@ -1501,6 +1557,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         TextPosition p = positionAt(x, y);
         if (p == null) {
+            return;
+        }
+        if (!doubleTap && editable && tapControl(p)) {
+            setCaret(p);
             return;
         }
         if (doubleTap) {

@@ -1038,6 +1038,25 @@ final class OdtWriter {
             DocxWriter.esc(b, e.linear);
             b.append("</math:annotation></math:semantics></math:math></draw:object></draw:frame>");
             lastSpace = false;
+        } else if (o instanceof ContentControl) {
+            // an ODF text input field, the control's settings kept in cn1: attributes
+            ContentControl c = (ContentControl) o;
+            b.append("<text:span text:style-name=\"").append(textStyleName(style))
+                    .append("\"><text:text-input text:description=\"");
+            DocxWriter.esc(b, c.title);
+            String[] attrs = {"control", c.typeName(), "tag", c.tag, "text", c.text,
+                "placeholder", c.placeholder, "items", ContentControl.joinItems(c.items()),
+                "date-format", c.dateFormat, "gallery", c.gallery,
+                "checked", String.valueOf(c.checked), "lock-content", String.valueOf(c.lockContent),
+                "lock-control", String.valueOf(c.lockControl)};
+            for (int i = 0; i < attrs.length; i += 2) {
+                b.append("\" cn1:").append(attrs[i]).append("=\"");
+                DocxWriter.esc(b, attrs[i + 1]);
+            }
+            b.append("\">");
+            DocxWriter.esc(b, c.valueText());
+            b.append("</text:text-input></text:span>");
+            lastSpace = false;
         } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
         } else if (o instanceof Field) {
