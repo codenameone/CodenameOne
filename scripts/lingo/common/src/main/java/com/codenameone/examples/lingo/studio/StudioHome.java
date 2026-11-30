@@ -141,7 +141,7 @@ public final class StudioHome implements Nav.Home {
         earnings.setName("earnings");
         Container words = new Container(BoxLayout.y());
         words.add(new Label(Lang.tr("YOUR EARNINGS"), "LnHeroKicker"));
-        words.add(new Label(Kit.money(studio.earningsCents()), "LnDashTitle"));
+        words.add(new Label(Kit.amount(studio.earningsCents()), "LnDashTitle"));
         words.add(new Label(Lang.tr("{0} learners in your courses", "" + studio.learners()),
                 "LnDashText"));
         earnings.add(BorderLayout.CENTER, words);
@@ -154,7 +154,7 @@ public final class StudioHome implements Nav.Home {
         }
         Container stats = new Container(new GridLayout(1, 3));
         stats.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-        stats.getAllStyles().setPadding(0, 0, 8, 8);
+        stats.getAllStyles().setPadding(0, 0, 5, 5);
         stats.add(stat("" + published, Lang.tr("Published")));
         stats.add(stat("" + (studio.courses().size() - published), Lang.tr("Drafts")));
         stats.add(stat("" + studio.sessions().size(), Lang.tr("Live classes")));
@@ -170,7 +170,10 @@ public final class StudioHome implements Nav.Home {
             row.setUIID("LnLiveCard");
             Label cover = new Label(com.codenameone.examples.lingo.api.Languages.code(
                     c.language()), Kit.cover(c.accent()));
-            row.add(BorderLayout.WEST, BorderLayout.centerAbsolute(cover));
+            Container coverBox = BorderLayout.centerAbsolute(cover);
+            coverBox.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+            coverBox.getAllStyles().setPaddingRight(3);
+            row.add(BorderLayout.WEST, coverBox);
             Container text = new Container(BoxLayout.y());
             Container tags = new Container(BoxLayout.x());
             tags.add(new Label(c.published() ? Lang.tr("Published") : Lang.tr("Draft"),

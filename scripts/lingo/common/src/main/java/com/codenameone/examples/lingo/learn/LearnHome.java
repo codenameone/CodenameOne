@@ -61,7 +61,9 @@ public final class LearnHome implements Nav.Home {
 
     private Form form;
     private final Button[] tabs = new Button[TABS.length];
-    private String tab = TODAY;
+    /// Kept across a rebuild: a change of theme or language builds the home
+    /// screen again, and should not move the learner off the tab they were on.
+    private static String tab = TODAY;
     private Component shown;
 
     /// The newest numbers, for the screens that show them.
@@ -98,7 +100,7 @@ public final class LearnHome implements Nav.Home {
                 }
             }
         });
-        select(TODAY);
+        select(tab);
     }
 
     @Override
@@ -115,6 +117,14 @@ public final class LearnHome implements Nav.Home {
         }
         current.select(tab);
         current.form.showBack();
+    }
+
+    /// Signing out: the next person starts on Today, with nothing of the
+    /// last one's numbers.
+    public static void forget() {
+        tab = TODAY;
+        stats = null;
+        courses = new ArrayList<CourseDto>();
     }
 
     public static Form homeForm() {
@@ -174,7 +184,7 @@ public final class LearnHome implements Nav.Home {
         Container top = new Container(new BorderLayout());
         top.setUIID("LnHomeTop");
         Container words = new Container(BoxLayout.y());
-        words.add(new Label(Lang.tr(greeting()) + (name.length() > 0 ? ", " + name : ""),
+        words.add(Ui.text(Lang.tr(greeting()) + (name.length() > 0 ? ", " + name : ""),
                 "LnHello"));
         words.add(new Label(Lang.tr("Ready for today's practice?"), "LnHelloSub"));
         top.add(BorderLayout.CENTER, words);
@@ -191,7 +201,9 @@ public final class LearnHome implements Nav.Home {
         streak.setName("streak");
         chips.add(streak);
         chips.add(Kit.pill(FontImage.MATERIAL_BOLT, "" + s.xp(), "LnXpChip"));
-        top.add(BorderLayout.EAST, BorderLayout.centerAbsolute(chips));
+        // Above the greeting, not beside it: a name and two numbers do not
+        // share a phone's width without one of them being cut.
+        top.add(BorderLayout.NORTH, BorderLayout.east(chips));
         page.add(top);
         page.add(hero(s, list));
         page.add(week(s));
@@ -263,8 +275,12 @@ public final class LearnHome implements Nav.Home {
         }
         FontImage.setMaterialIcon(go, FontImage.MATERIAL_PLAY_ARROW, 3.4f);
         go.setName("practice");
-        words.add(BorderLayout.west(go));
         card.add(BorderLayout.CENTER, words);
+        // Under both columns, so the label never competes with the ring.
+        Container foot = BorderLayout.west(go);
+        foot.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        foot.getAllStyles().setPaddingTop(3);
+        card.add(BorderLayout.SOUTH, foot);
         int goal = Math.max(1, s.dailyGoal());
         Kit.Ring ring = new Kit.Ring("LnGoalRing", "LnGoalTrack", 17,
                 Math.min(1f, s.todayXp() / (float) goal), s.todayXp() + "/" + goal);

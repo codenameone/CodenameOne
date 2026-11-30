@@ -732,6 +732,7 @@
         "scripts/pulse/**",
         "scripts/slate/**",
         "scripts/fieldline/**",
+        "scripts/lingo/**",
         "scripts/splat/**",
         "scripts/skirmish/**",
         "scripts/papercut/**",

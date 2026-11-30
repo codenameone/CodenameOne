@@ -49,8 +49,9 @@ final class RewardForm {
         LearnHome.stats = progress.stats();
         final Form form = Ui.form("", "Reward");
         form.getToolbar().hideToolbar();
-        form.setUIID("LnReward");
-        form.getContentPane().setUIID("LnReward");
+        // The body carries the padding; the form only the colour.
+        form.setUIID("LnLessonForm");
+        form.getContentPane().setUIID("LnLessonForm");
         Container body = new Container(BoxLayout.y());
         body.setUIID("LnReward");
         body.setScrollableY(true);

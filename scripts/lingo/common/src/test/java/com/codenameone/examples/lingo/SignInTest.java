@@ -45,7 +45,7 @@ public class SignInTest extends E2e {
         assertEqual(LEARNER, Session.user().username());
         assertTrue(Session.user().learner() && !Session.user().creator()
                 && !Session.user().admin(), "the demo learner has that role and no other");
-        until(() -> has("hero"), 20000, "today's dashboard");
+        until(() -> findByName("hero") != null, 20000, "today's dashboard");
         shot("today");
 
         // Asking for the studio without the role keeps the learner home.
@@ -61,7 +61,7 @@ public class SignInTest extends E2e {
 
         // A creator lands in the studio.
         signIn(CREATOR, "StudioHome");
-        until(() -> has("earnings"), 20000, "the studio dashboard");
+        until(() -> findByName("earnings") != null, 20000, "the studio dashboard");
         shot("studio");
         signOut();
         return true;

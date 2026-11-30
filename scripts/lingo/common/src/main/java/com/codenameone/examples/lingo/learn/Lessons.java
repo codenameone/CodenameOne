@@ -89,8 +89,10 @@ public final class Lessons {
 
     static Form form(String name) {
         Form form = Ui.form("", name);
-        form.setUIID("LnLessonBody");
-        form.getContentPane().setUIID("LnLessonBody");
+        // The column inside carries the padding; the form and its content
+        // pane only the colour, or the margins add up three times over.
+        form.setUIID("LnLessonForm");
+        form.getContentPane().setUIID("LnLessonForm");
         form.getToolbar().hideToolbar();
         return form;
     }

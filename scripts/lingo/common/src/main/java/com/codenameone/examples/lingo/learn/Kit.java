@@ -194,6 +194,12 @@ public final class Kit {
         if (cents <= 0) {
             return Lang.tr("Free");
         }
+        return amount(cents);
+    }
+
+    /// An amount as money even when it is nothing: `$0.00` of earnings is
+    /// not "Free".
+    public static String amount(int cents) {
         int c = cents % 100;
         return "$" + (cents / 100) + "." + (c < 10 ? "0" : "") + c;
     }
@@ -251,14 +257,21 @@ public final class Kit {
     /// A label with only an icon.
     public static Label glyph(char icon, String uiid, float mm) {
         Label l = new Label("", uiid);
-        FontImage.setMaterialIcon(l, icon, mm);
+        // On a transparent ground, for the reason [#pill] gives.
+        com.codename1.ui.plaf.Style glyph = new com.codename1.ui.plaf.Style(l.getUnselectedStyle());
+        glyph.setBgTransparency(0);
+        l.setIcon(FontImage.createMaterial(icon, glyph, mm));
         return l;
     }
 
     /// A pill with an icon and words.
     public static Label pill(char icon, String text, String uiid) {
         Label l = new Label(text, uiid);
-        Ui.icon(l, icon, 3);
+        // Drawn on a transparent ground: a pill's colour is its border image,
+        // and an icon taking the style's background paints a square over it.
+        com.codename1.ui.plaf.Style glyph = new com.codename1.ui.plaf.Style(l.getUnselectedStyle());
+        glyph.setBgTransparency(0);
+        l.setIcon(FontImage.createMaterial(icon, glyph, 3));
         l.setGap(CN.convertToPixels(0.8f));
         return l;
     }

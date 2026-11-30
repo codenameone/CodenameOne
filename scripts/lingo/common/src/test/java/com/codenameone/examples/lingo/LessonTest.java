@@ -35,8 +35,8 @@ public class LessonTest extends E2e {
         shot("phrase");
         boolean first = true;
         for (int iter = 0; iter < 12 && !"Reward".equals(currentForm()); iter++) {
-            until(() -> has("typed") || has("next"), 20000, "a phrase to say");
-            if (has("typed")) {
+            until(() -> findByName("typed") != null || has("next"), 20000, "a phrase to say");
+            if (findByName("typed") != null) {
                 String phrase = text("phrase");
                 // The first is said with a word missing, to see the scoring.
                 type("typed", first ? phrase.substring(0, phrase.lastIndexOf(' ') + 1)
@@ -52,11 +52,11 @@ public class LessonTest extends E2e {
             waitFor(800);
         }
         waitForForm("Reward");
-        until(() -> has("xp-earned"), 20000, "the reward");
+        until(() -> findByName("xp-earned") != null, 20000, "the reward");
         shot("reward");
         Map<String, Object> after = learner.get("/api/me/stats");
-        assertTrue(Integer.parseInt(String.valueOf(after.get("xp")))
-                > Integer.parseInt(String.valueOf(before)), "the lesson earned XP");
+        assertTrue(Double.parseDouble(String.valueOf(after.get("xp")))
+                > Double.parseDouble(String.valueOf(before)), "the lesson earned XP");
         click("continue");
         waitFor(1000);
         signOut();

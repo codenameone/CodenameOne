@@ -73,7 +73,7 @@ public final class SettingsForm {
         if (user.learner()) {
             Ui.section(page, "Learning");
             Container work = group();
-            work.add(Ui.row(FontImage.MATERIAL_WIFI, "Download the tutor on Wi-Fi only",
+            work.add(Ui.row(FontImage.MATERIAL_WIFI, "Wait for Wi-Fi",
                     "The on-device language model is large; wait for Wi-Fi to fetch it",
                     Ui.toggle("wifiOnlyModel", Prefs.wifiOnlyModel(), Prefs::setWifiOnlyModel)));
             work.add(Ui.row(FontImage.MATERIAL_CLOUD, "Cloud tutor",

@@ -191,6 +191,7 @@ public final class Nav {
     }
 
     private static void leave(final String reason, boolean forgetDevice) {
+        com.codenameone.examples.lingo.learn.LearnHome.forget();
         Account.flush();
         LiveChannel.stop();
         homeForm = null;

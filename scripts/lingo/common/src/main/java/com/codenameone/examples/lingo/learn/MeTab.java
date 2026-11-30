@@ -69,8 +69,10 @@ final class MeTab {
         page.add(head);
         if (s != null) {
             Container grid = new Container(new GridLayout(2, 2));
+            // Lined up with the panels below, whose margin is 4 mm: the
+            // tiles bring 1.2 mm of their own, so about 2.8 mm more.
             grid.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
-            grid.getAllStyles().setPadding(4, 4, 8, 8);
+            grid.getAllStyles().setPadding(3, 3, 3, 3);
             grid.add(tile(FontImage.MATERIAL_LOCAL_FIRE_DEPARTMENT, "" + s.streak(),
                     "Day streak", "me-streak", null));
             grid.add(tile(FontImage.MATERIAL_BOLT, "" + s.xp(), "Total XP", "me-xp", null));
