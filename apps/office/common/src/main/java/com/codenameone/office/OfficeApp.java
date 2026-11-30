@@ -802,7 +802,7 @@ public class OfficeApp extends Lifecycle {
                     })
                     .item("Delete Slide", () -> ToolStrips.deleteSlide(slides, slides.getModel()))
                     .separator()
-                    .item("Present", '\n', AppMenus.CMD, () -> ToolStrips.present(slides.getModel()));
+                    .item("Present", '\n', AppMenus.CMD, () -> ToolStrips.present(slides.getModel(), slides.getSlideIndex()));
         }
         final com.codename1.ui.table.DataGrid grid = EditorTools.grid(editor);
         if (grid != null) {

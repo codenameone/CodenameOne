@@ -1,0 +1,430 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.presentation.Fill;
+import com.codename1.presentation.LineStyle;
+import com.codename1.presentation.PresentationModel;
+import com.codename1.presentation.ShapeElement;
+import com.codename1.presentation.Slide;
+import com.codename1.presentation.SlideElement;
+import com.codename1.presentation.SlideView;
+import com.codename1.presentation.Transition;
+import com.codename1.ui.Component;
+import com.codename1.ui.FontImage;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+
+/// The deck's commands beyond adding slides and shapes: ordering and hiding slides, their
+/// backgrounds and transitions, and the selected element's clipboard, look and place. Every
+/// change is one step of the deck's undo.
+final class DeckCommands {
+    private static final String SLIDES = "Slides";
+    private static final String SHAPE = "Shape";
+    private static final String ARRANGE = "Arrange";
+    private static final String NO_SHAPE = "Select a shape first";
+
+    // the copied element, kept for paste across slides and decks of this app
+    private static SlideElement clipboard;
+
+    private final SlideView view;
+    private final PresentationModel model;
+
+    private DeckCommands(SlideView view, PresentationModel model) {
+        this.view = view;
+        this.model = model;
+    }
+
+    /// Adds the commands to a set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the deck's commands
+    /// - `view`: the deck's view
+    /// - `model`: the deck
+    static void register(CommandSet set, SlideView view, PresentationModel model) {
+        new DeckCommands(view, model).add(set);
+    }
+
+    private void add(CommandSet set) {
+        OfficeCommand.Check shape = () -> selected() != null;
+        set.add(new OfficeCommand("slide.moveUp", SLIDES, SLIDES, "Move slide up", FontImage.MATERIAL_ARROW_UPWARD,
+                a -> moveSlide(-1)).enabledWhen(() -> view.getSlideIndex() > 0, "This is the first slide"));
+        set.add(new OfficeCommand("slide.moveDown", SLIDES, SLIDES, "Move slide down",
+                FontImage.MATERIAL_ARROW_DOWNWARD, a -> moveSlide(1))
+                .enabledWhen(() -> view.getSlideIndex() < model.getSlideCount() - 1, "This is the last slide"));
+        set.add(new OfficeCommand("slide.hide", SLIDES, SLIDES, "Hide slide", FontImage.MATERIAL_VISIBILITY_OFF,
+                a -> model.setSlide(view.getSlideIndex(), slide().withHidden(!slide().hidden)))
+                .on(() -> slide() != null && slide().hidden).keywords("skip show"));
+        set.add(new OfficeCommand("slide.presentFromStart", SLIDES, "Show", "Present from the start",
+                FontImage.MATERIAL_SLIDESHOW, a -> ToolStrips.present(model)));
+        set.add(new OfficeCommand("slide.background", "Design", "Slide", "Background",
+                FontImage.MATERIAL_FORMAT_COLOR_FILL, a -> palette(a, "Background", c -> model.setSlide(
+                        view.getSlideIndex(), slide().withBackground(c < 0 ? null : Fill.solid(c)))))
+                .arg("a colour name or #rrggbb", v -> colorArg(v, c -> model.setSlide(view.getSlideIndex(),
+                        slide().withBackground(c < 0 ? null : Fill.solid(c))))));
+        set.add(new OfficeCommand("slide.transition", "Transitions", "Transition", "Transition",
+                FontImage.MATERIAL_MOVIE, a -> chooseTransition(a))
+                .arg("none, fade, push, cover, uncover, wipe or zoom", this::transitionArg));
+        set.add(new OfficeCommand("slide.notes", SLIDES, "Notes", "Speaker notes", FontImage.MATERIAL_SPEAKER_NOTES,
+                a -> {
+                    String v = Ask.value("Speaker notes", "Notes for this slide", notesText());
+                    if (v != null) {
+                        setNotes(v);
+                    }
+                }).arg("the notes", v -> {
+                    setNotes(v);
+                    return null;
+                }));
+
+        set.add(new OfficeCommand("edit.copy", "Home", "Clipboard", "Copy", FontImage.MATERIAL_CONTENT_COPY,
+                a -> copy(selected())).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("edit.cut", "Home", "Clipboard", "Cut", FontImage.MATERIAL_CONTENT_CUT,
+                a -> {
+                    copy(selected());
+                    view.deleteSelection();
+                }).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("edit.paste", "Home", "Clipboard", "Paste", FontImage.MATERIAL_CONTENT_PASTE,
+                a -> paste(clipboard, 0)).enabledWhen(() -> clipboard != null, "Nothing is copied"));
+        set.add(new OfficeCommand("edit.duplicate", "Home", "Clipboard", "Duplicate", FontImage.MATERIAL_LIBRARY_ADD,
+                a -> paste(selected(), 12)).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("edit.delete", "Home", "Clipboard", "Delete", FontImage.MATERIAL_DELETE,
+                a -> view.deleteSelection()).enabledWhen(shape, NO_SHAPE));
+
+        set.add(new OfficeCommand("insert.line", "Insert", "Shapes", "Line", FontImage.MATERIAL_HORIZONTAL_RULE,
+                a -> addLine(false)));
+        set.add(new OfficeCommand("insert.arrow", "Insert", "Shapes", "Arrow", FontImage.MATERIAL_ARROW_RIGHT_ALT,
+                a -> addLine(true)));
+
+        set.add(new OfficeCommand("shape.fill", SHAPE, "Style", "Fill", FontImage.MATERIAL_FORMAT_COLOR_FILL,
+                a -> palette(a, "Fill", c -> fill(c)))
+                .arg("a colour name or #rrggbb", v -> colorArg(v, this::fill)).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.outline", SHAPE, "Style", "Outline", FontImage.MATERIAL_BORDER_COLOR,
+                a -> palette(a, "Outline", c -> outline(c)))
+                .arg("a colour name or #rrggbb", v -> colorArg(v, this::outline)).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.opacity", SHAPE, "Style", "Opacity", FontImage.MATERIAL_OPACITY,
+                a -> choose(a, "Opacity", OPACITY_NAMES, i -> opacity(OPACITY[i])))
+                .arg("a percentage such as 50", this::opacityArg).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.rotate", ARRANGE, "Rotate", "Rotate right 90 degrees",
+                FontImage.MATERIAL_ROTATE_RIGHT, a -> rotate(90))
+                .arg("degrees, such as 45", this::rotateArg).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.flip", ARRANGE, "Rotate", "Flip horizontally", FontImage.MATERIAL_FLIP,
+                a -> flip()).enabledWhen(shape, NO_SHAPE));
+
+        set.add(new OfficeCommand("arrange.forward", ARRANGE, "Order", "Bring forward",
+                FontImage.MATERIAL_ARROW_UPWARD, a -> step(1)).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("arrange.backward", ARRANGE, "Order", "Send backward",
+                FontImage.MATERIAL_ARROW_DOWNWARD, a -> step(-1)).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("arrange.align", ARRANGE, "Align", "Align on the slide",
+                FontImage.MATERIAL_ALIGN_HORIZONTAL_CENTER, a -> choose(a, "Align", ALIGN_NAMES, this::align))
+                .arg("left, center, right, top, middle or bottom", this::alignArg).enabledWhen(shape, NO_SHAPE));
+    }
+
+    private static void copy(SlideElement e) {
+        clipboard = e;
+    }
+
+    private interface Pick {
+        void at(int index);
+    }
+
+    private interface Color {
+        void set(int color);
+    }
+
+    private static void choose(Component anchor, String title, String[] names, final Pick pick) {
+        Runnable[] acts = new Runnable[names.length];
+        for (int i = 0; i < names.length; i++) {
+            final int at = i;
+            acts[i] = () -> pick.at(at);
+        }
+        Ask.choose(anchor, title, names, -1, acts);
+    }
+
+    // "None" first, then the document colours; -1 is none
+    private static final String[] COLOR_NAMES;
+
+    static {
+        COLOR_NAMES = new String[DocHome.COLOR_NAMES.length];
+        COLOR_NAMES[0] = "None";
+        System.arraycopy(DocHome.COLOR_NAMES, 1, COLOR_NAMES, 1, COLOR_NAMES.length - 1);
+    }
+
+    private static void palette(Component anchor, String title, final Color color) {
+        choose(anchor, title, COLOR_NAMES, i -> color.set(i == 0 ? -1 : DocHome.COLORS[i]));
+    }
+
+    private static String colorArg(String v, Color color) {
+        String t = v == null ? "" : v.trim();
+        for (int i = 0; i < COLOR_NAMES.length; i++) {
+            if (COLOR_NAMES[i].equalsIgnoreCase(t)) {
+                color.set(i == 0 ? -1 : DocHome.COLORS[i]);
+                return null;
+            }
+        }
+        int c = DocHome.parseColor(t);
+        if (c < 0) {
+            return "Not a colour: " + v;
+        }
+        color.set(c);
+        return null;
+    }
+
+    private Slide slide() {
+        int i = view.getSlideIndex();
+        return i < 0 || i >= model.getSlideCount() ? null : model.getSlide(i);
+    }
+
+    private SlideElement selected() {
+        Slide s = slide();
+        String id = view.getSelection();
+        return s == null || id == null ? null : s.find(id);
+    }
+
+    private void moveSlide(int delta) {
+        int from = view.getSlideIndex();
+        int to = from + delta;
+        if (to < 0 || to >= model.getSlideCount()) {
+            return;
+        }
+        model.moveSlide(from, to);
+        view.setSlideIndex(to);
+    }
+
+    private static final String[] TRANSITIONS = {Transition.NONE, Transition.FADE, Transition.PUSH, Transition.COVER,
+        Transition.UNCOVER, Transition.WIPE, Transition.ZOOM};
+    private static final String[] TRANSITION_NAMES = {"None", "Fade", "Push", "Cover", "Uncover", "Wipe", "Zoom"};
+
+    private void chooseTransition(Component anchor) {
+        choose(anchor, "Transition", TRANSITION_NAMES, i -> transition(TRANSITIONS[i]));
+    }
+
+    private String transitionArg(String v) {
+        for (String t : TRANSITIONS) {
+            if (t.equalsIgnoreCase(v == null ? "" : v.trim())) {
+                transition(t);
+                return null;
+            }
+        }
+        return "A transition is none, fade, push, cover, uncover, wipe or zoom";
+    }
+
+    private void transition(String type) {
+        model.setTransition(view.getSlideIndex(),
+                Transition.NONE.equals(type) ? Transition.DEFAULT : Transition.of(type, 500));
+    }
+
+    private String notesText() {
+        Slide s = slide();
+        if (s == null || s.notes == null) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder();
+        for (com.codename1.wordprocessing.Block block : s.notes) {
+            if (block instanceof com.codename1.wordprocessing.Paragraph) {
+                if (b.length() > 0) {
+                    b.append('\n');
+                }
+                b.append(((com.codename1.wordprocessing.Paragraph) block).plainText());
+            }
+        }
+        return b.toString();
+    }
+
+    private void setNotes(String text) {
+        java.util.ArrayList<com.codename1.wordprocessing.Block> blocks =
+                new java.util.ArrayList<com.codename1.wordprocessing.Block>();
+        int start = 0;
+        String t = text == null ? "" : text;
+        while (true) {
+            int nl = t.indexOf('\n', start);
+            blocks.add(new com.codename1.wordprocessing.Paragraph(model.newId('n'),
+                    com.codename1.wordprocessing.RichText.of(nl < 0 ? t.substring(start) : t.substring(start, nl))));
+            if (nl < 0) {
+                break;
+            }
+            start = nl + 1;
+        }
+        model.setNotes(view.getSlideIndex(), blocks);
+    }
+
+    // a copy with an id of its own, offset so it does not hide the original
+    private void paste(SlideElement e, float offset) {
+        if (e == null || slide() == null) {
+            return;
+        }
+        SlideElement copy = e.withId(model.newId('e')).withBounds(e.x + offset, e.y + offset, e.width, e.height);
+        model.addElement(view.getSlideIndex(), copy);
+        view.setSelection(copy.id);
+    }
+
+    private void addLine(boolean arrow) {
+        float w = model.getPresentation().width;
+        float h = model.getPresentation().height;
+        ShapeElement line = ShapeElement.line(model.newId('e'), w * 0.3f, h / 2, w * 0.7f, h / 2,
+                arrow ? new LineStyle(0x202833, 2).withArrows(LineStyle.ARROW_NONE, LineStyle.ARROW_TRIANGLE)
+                        : new LineStyle(0x202833, 2));
+        model.addElement(view.getSlideIndex(), line);
+        view.setSelection(line.id);
+    }
+
+    private void replace(SlideElement e) {
+        model.replaceElement(view.getSlideIndex(), e);
+    }
+
+    private void fill(int c) {
+        SlideElement e = selected();
+        if (e instanceof ShapeElement) {
+            replace(((ShapeElement) e).withFill(c < 0 ? Fill.NO_FILL : Fill.solid(c)));
+        }
+    }
+
+    private void outline(int c) {
+        SlideElement e = selected();
+        if (e instanceof ShapeElement) {
+            ShapeElement s = (ShapeElement) e;
+            float width = s.line != null && s.line.isVisible() ? s.line.width : 1.5f;
+            replace(s.withLine(c < 0 ? LineStyle.NONE : new LineStyle(c, width)
+                    .withArrows(s.line == null ? LineStyle.ARROW_NONE : s.line.head,
+                            s.line == null ? LineStyle.ARROW_NONE : s.line.tail)));
+        }
+    }
+
+    private static final float[] OPACITY = {1f, 0.75f, 0.5f, 0.25f};
+    private static final String[] OPACITY_NAMES = {"100%", "75%", "50%", "25%"};
+
+    private String opacityArg(String v) {
+        String t = v == null ? "" : v.trim();
+        if (t.endsWith("%")) {
+            t = t.substring(0, t.length() - 1);
+        }
+        try {
+            double p = Double.parseDouble(t);
+            if (p < 0 || p > 100) {
+                return "Opacity is between 0 and 100";
+            }
+            opacity((float) (p / 100));
+            return null;
+        } catch (NumberFormatException bad) {
+            return "Not a percentage: " + v;
+        }
+    }
+
+    private void opacity(float alpha) {
+        SlideElement e = selected();
+        if (e instanceof ShapeElement) {
+            ShapeElement s = (ShapeElement) e;
+            Fill f = s.fill == null || !s.fill.isVisible() ? s.fill : s.fill.withAlpha(alpha);
+            if (f != null) {
+                replace(s.withFill(f));
+            }
+        }
+    }
+
+    private void rotate(float degrees) {
+        SlideElement e = selected();
+        if (e != null) {
+            float r = (e.rotation + degrees) % 360;
+            model.setRotation(view.getSlideIndex(), e.id, r < 0 ? r + 360 : r);
+        }
+    }
+
+    private String rotateArg(String v) {
+        try {
+            SlideElement e = selected();
+            if (e == null) {
+                return NO_SHAPE;
+            }
+            float r = (float) Double.parseDouble(v.trim()) % 360;
+            model.setRotation(view.getSlideIndex(), e.id, r < 0 ? r + 360 : r);
+            return null;
+        } catch (NumberFormatException bad) {
+            return "Not an angle: " + v;
+        }
+    }
+
+    private void flip() {
+        SlideElement e = selected();
+        if (e != null) {
+            replace(e.withTransform(e.x, e.y, e.width, e.height, e.rotation, !e.flipH, e.flipV));
+        }
+    }
+
+    private void step(int delta) {
+        SlideElement e = selected();
+        Slide s = slide();
+        if (e == null || s == null) {
+            return;
+        }
+        int at = s.indexOf(e.id) + delta;
+        if (at >= 0 && at < s.elements.size()) {
+            model.moveElement(view.getSlideIndex(), e.id, at);
+        }
+    }
+
+    private static final String[] ALIGN_NAMES = {"Left", "Center", "Right", "Top", "Middle", "Bottom"};
+
+    private String alignArg(String v) {
+        for (int i = 0; i < ALIGN_NAMES.length; i++) {
+            if (ALIGN_NAMES[i].equalsIgnoreCase(v == null ? "" : v.trim())) {
+                align(i);
+                return null;
+            }
+        }
+        return "Align is left, center, right, top, middle or bottom";
+    }
+
+    // to the slide's edges or centre
+    private void align(int how) {
+        SlideElement e = selected();
+        if (e == null) {
+            return;
+        }
+        float w = model.getPresentation().width;
+        float h = model.getPresentation().height;
+        float x = e.x;
+        float y = e.y;
+        switch (how) {
+            case 0:
+                x = 0;
+                break;
+            case 1:
+                x = (w - e.width) / 2;
+                break;
+            case 2:
+                x = w - e.width;
+                break;
+            case 3:
+                y = 0;
+                break;
+            case 4:
+                y = (h - e.height) / 2;
+                break;
+            default:
+                y = h - e.height;
+                break;
+        }
+        model.setBounds(view.getSlideIndex(), e.id, x, y, e.width, e.height);
+    }
+}

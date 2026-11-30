@@ -356,7 +356,8 @@ public final class ToolStrips {
         set.add(new OfficeCommand("arrange.back", "Arrange", "Order", "Send to back",
                 FontImage.MATERIAL_FLIP_TO_BACK, a -> view.sendToBack()));
         set.add(new OfficeCommand("slide.present", "Slides", "Show", "Present", FontImage.MATERIAL_PLAY_ARROW,
-                a -> present(model)));
+                a -> present(model, view.getSlideIndex())));
+        DeckCommands.register(set, view, model);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
         CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),
@@ -506,7 +507,17 @@ public final class ToolStrips {
     /// #### Parameters
     ///
     /// - `model`: the deck
-    public static void present(PresentationModel model) {
+    static void present(PresentationModel model) {
+        present(model, 0);
+    }
+
+    /// Plays the deck full screen from a slide; Escape or the back command returns to the editor.
+    ///
+    /// #### Parameters
+    ///
+    /// - `model`: the deck
+    /// - `from`: the slide to start from
+    public static void present(PresentationModel model, int from) {
         final Form editorForm = CN.getCurrentForm();
         final Form show = new Form("Presenting", new BorderLayout());
         show.setUIID("SlideShowForm");
@@ -521,6 +532,9 @@ public final class ToolStrips {
             }
         });
         show.show();
+        if (from > 0) {
+            s.goTo(from);
+        }
         s.requestFocus();
     }
 

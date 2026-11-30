@@ -134,4 +134,64 @@ public class SheetDeckCommandsTest {
         assertTrue(set.get("insert.part.DECK") == null, "a deck does not offer itself as a live part");
         assertTrue(set.get("insert.part.SHEET") != null);
     }
+
+    @Test
+    public void deckCommandsArrangeStyleAndCopyShapes() throws Exception {
+        PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+        ToolStrips s = new ToolStrips(ed);
+        s.build(ed::undo, ed::redo, k -> { });
+        CommandSet set = s.getCommands();
+        com.codename1.presentation.PresentationModel m = ed.getModel();
+        com.codename1.presentation.SlideView v = ed.getView();
+        assertNull(set.run("slide.new", null));
+        int at = v.getSlideIndex();
+        String first = m.getSlide(0).id;
+        assertNull(set.run("slide.moveUp", null));
+        assertEquals(at - 1, v.getSlideIndex(), "the view follows the moved slide");
+        assertEquals(first, m.getSlide(at).id);
+        assertNull(set.run("slide.moveDown", null));
+        assertNull(set.run("slide.hide", null));
+        assertTrue(m.getSlide(v.getSlideIndex()).hidden);
+        assertTrue(set.get("slide.hide").isOn());
+        assertNull(set.run("slide.transition", "fade"));
+        assertEquals("fade", m.getSlide(v.getSlideIndex()).transition.type);
+        assertNull(set.run("slide.notes", "Say hello\nthen leave"));
+        assertEquals(2, m.getSlide(v.getSlideIndex()).notes.size());
+        assertNull(set.run("slide.background", "Blue"));
+        assertTrue(m.getSlide(v.getSlideIndex()).background.isVisible());
+
+        assertFalse(set.get("shape.fill").isEnabled(), "nothing is selected yet");
+        assertNull(set.run("insert.rect", null));
+        String id = v.getSelection();
+        assertNull(set.run("shape.fill", "#ff0000"));
+        com.codename1.presentation.ShapeElement e =
+                (com.codename1.presentation.ShapeElement) m.getSlide(v.getSlideIndex()).find(id);
+        assertEquals(com.codename1.presentation.Fill.solid(0xff0000), e.fill);
+        assertNull(set.run("shape.opacity", "50"));
+        assertNull(set.run("shape.rotate", null));
+        assertNull(set.run("shape.flip", null));
+        assertNull(set.run("arrange.align", "left"));
+        e = (com.codename1.presentation.ShapeElement) m.getSlide(v.getSlideIndex()).find(id);
+        assertEquals(90f, e.rotation, 0.01f);
+        assertTrue(e.flipH);
+        assertEquals(0f, e.x, 0.01f);
+        int count = m.getSlide(v.getSlideIndex()).elements.size();
+        assertNull(set.run("edit.duplicate", null));
+        assertEquals(count + 1, m.getSlide(v.getSlideIndex()).elements.size());
+        assertNull(set.run("arrange.backward", null));
+        assertEquals(count - 1, m.getSlide(v.getSlideIndex()).indexOf(v.getSelection()));
+        assertNull(set.run("edit.cut", null));
+        assertEquals(count, m.getSlide(v.getSlideIndex()).elements.size());
+        assertNull(set.run("edit.paste", null));
+        assertEquals(count + 1, m.getSlide(v.getSlideIndex()).elements.size());
+        assertNull(set.run("edit.delete", null));
+        assertEquals(count, m.getSlide(v.getSlideIndex()).elements.size());
+        assertNull(set.run("insert.arrow", null));
+        com.codename1.presentation.ShapeElement arrow = (com.codename1.presentation.ShapeElement)
+                m.getSlide(v.getSlideIndex()).find(v.getSelection());
+        assertTrue(arrow.isLine());
+        assertEquals(com.codename1.presentation.LineStyle.ARROW_TRIANGLE, arrow.line.tail);
+        assertNull(set.run("edit.undo", null));
+        assertNull(m.getSlide(v.getSlideIndex()).find(arrow.id), "undo takes the arrow back");
+    }
 }
