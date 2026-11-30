@@ -54,6 +54,7 @@ final class OdtReader {
     private int cells;
     private final Map<String, Style> styles = new HashMap<String, Style>();
     private final Map<String, String[]> listStyles = new HashMap<String, String[]>();
+    private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
     private final Map<String, RichText> deletions = new HashMap<String, RichText>();
     private final Map<String, Comment> openComments = new HashMap<String, Comment>();
@@ -324,6 +325,7 @@ final class OdtReader {
             } else if ("list-style".equals(n)) {
                 String name = x.attr("name");
                 String[] kinds = new String[10];
+                String[] formats = new String[10];
                 for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
                     if (f == XmlScanner.EOF) {
                         throw new IOException("The OpenDocument file is truncated");
@@ -335,16 +337,28 @@ final class OdtReader {
                     if (level >= 1 && level <= 10) {
                         if ("list-level-style-bullet".equals(x.name)) {
                             kinds[level - 1] = Paragraph.BULLET;
+                            formats[level - 1] = bulletFormat(x.attr("bullet-char"), level - 1);
                         } else if ("list-level-style-number".equals(x.name)) {
                             String fmt = x.attr("num-format");
                             kinds[level - 1] = fmt == null || fmt.length() == 0
                                     ? Paragraph.NO_LIST : Paragraph.NUMBERED;
+                            formats[level - 1] = numberFormat(fmt, x.intAttr("display-levels", 1), level - 1);
                         }
                     }
                     x.skipElement();
                 }
                 if (name != null) {
                     listStyles.put(name, kinds);
+                    boolean multi = false;
+                    for (String f : formats) {
+                        multi |= Paragraph.FORMAT_MULTILEVEL.equals(f);
+                    }
+                    for (int k = 0; multi && k < formats.length; k++) {
+                        if (Paragraph.NUMBERED.equals(kinds[k])) {
+                            formats[k] = Paragraph.FORMAT_MULTILEVEL;
+                        }
+                    }
+                    listStyleFormats.put(name, formats);
                 }
             } else if ("page-layout".equals(n)) {
                 String name = x.attr("name");
@@ -493,7 +507,79 @@ final class OdtReader {
         }
     }
 
+    private static String bulletFormat(String c, int level) {
+        String[] defaults = {"\u2022", "\u25e6", "\u25aa"};
+        if (c == null || c.length() != 1 || c.equals(defaults[level % 3])) {
+            return "";
+        }
+        return c.charAt(0) >= 0xf000 && c.charAt(0) <= 0xf0ff ? "" : c;
+    }
+
+    private static String numberFormat(String fmt, int displayLevels, int level) {
+        if (displayLevels > 1) {
+            return Paragraph.FORMAT_MULTILEVEL;
+        }
+        String[] defaults = {"1", "a", "i"};
+        if (fmt == null || fmt.equals(defaults[level % 3])) {
+            return "";
+        }
+        return "1".equals(fmt) ? Paragraph.FORMAT_DECIMAL : "a".equals(fmt) ? Paragraph.FORMAT_LOWER_LETTER
+                : "A".equals(fmt) ? Paragraph.FORMAT_UPPER_LETTER : "i".equals(fmt) ? Paragraph.FORMAT_LOWER_ROMAN
+                : "I".equals(fmt) ? Paragraph.FORMAT_UPPER_ROMAN : "";
+    }
+
+    // "0.5pt solid #ff0000" as {width in eighths of a point, colour}, or null for none.
+    private static int[] border(String v) {
+        if (v == null || v.length() == 0 || "none".equals(v)) {
+            return null;
+        }
+        int[] out = {4, 0};
+        int sp = v.indexOf(' ');
+        out[0] = Math.max(2, Math.min(96, Math.round(length(sp < 0 ? v : v.substring(0, sp), 0.5f) * 8)));
+        int hash = v.indexOf('#');
+        if (hash >= 0 && v.length() >= hash + 7) {
+            out[1] = DocxReader.hex(v.substring(hash + 1, hash + 7), 0);
+        }
+        return out;
+    }
+
     private static void paraProps(XmlScanner x, DocxReader.Para p) {
+        paraPropsBase(x, p);
+        if ("justify".equals(x.attr("fo:text-align-last")) && "justify".equals(x.attr("fo:text-align"))) {
+            p.align = Paragraph.DISTRIBUTE;
+        }
+        if (x.attr("fo:keep-together") != null) {
+            p.keepLines = Boolean.valueOf("always".equals(x.attr("fo:keep-together")));
+        }
+        if (x.attr("fo:widows") != null) {
+            p.widow = Boolean.valueOf(!"0".equals(x.attr("fo:widows")));
+        }
+        String mode = x.attr("style:writing-mode");
+        if (mode != null) {
+            p.rtl = Boolean.valueOf(mode.startsWith("rl"));
+        }
+        String bg = x.attr("fo:background-color");
+        if (bg != null) {
+            p.shading = Integer.valueOf(bg.startsWith("#") && bg.length() == 7 ? DocxReader.hex(bg.substring(1), -1)
+                    : -1);
+        }
+        String[] sides = {"top", "bottom", "left", "right"};
+        String all = x.attr("fo:border");
+        for (int i = 0; i < 4; i++) {
+            String v = x.attr("fo:border-" + sides[i]);
+            int[] b = border(v != null ? v : all);
+            if (b != null) {
+                if (p.border == null) {
+                    p.border = new int[] {0, 0, 4};
+                }
+                p.border[0] |= 1 << i;
+                p.border[1] = b[1];
+                p.border[2] = b[0];
+            }
+        }
+    }
+
+    private static void paraPropsBase(XmlScanner x, DocxReader.Para p) {
         String align = x.attr("fo:text-align");
         if (align != null) {
             p.align = "center".equals(align) ? Paragraph.CENTER : "end".equals(align)
@@ -816,6 +902,7 @@ final class OdtReader {
         spans(x, p, base);
         DocxReader.Para props = paraOf(styleName);
         String kind = Paragraph.NO_LIST;
+        String listFormat = "";
         int listLevel = 0;
         int start = 0;
         if (list != null) {
@@ -825,6 +912,8 @@ final class OdtReader {
             kind = kinds == null || kinds[list.level] == null ? Paragraph.BULLET
                     : kinds[list.level];
             listLevel = list.level;
+            String[] fs = ls == null ? null : listStyleFormats.get(ls);
+            listFormat = fs == null || fs[list.level] == null ? "" : fs[list.level];
             start = Paragraph.NUMBERED.equals(kind) ? list.start : 0;
         }
         RichText text = trimEnd(p.text.build());
@@ -844,7 +933,24 @@ final class OdtReader {
                         props.firstLine == null ? 0 : props.firstLine.floatValue(),
                         props.rightIndent == null ? 0 : Math.max(0,
                         props.rightIndent.floatValue()))
-                .withTabs(props.tabs));
+                .withTabs(props.tabs).withListFormat(listFormat)
+                .withKeepLines(props.keepLines != null && props.keepLines.booleanValue())
+                .withWidowControl(props.widow == null || props.widow.booleanValue())
+                .withRtl(props.rtl != null && props.rtl.booleanValue())
+                .withShading(props.shading == null ? -1 : props.shading.intValue())
+                .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
+                        props.border == null ? 0.5f : props.border[2] / 8f)
+                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)));
+    }
+
+    // The outline level the paragraph's style chain declares, for a paragraph that is not a heading.
+    private int outlineOf(String name) {
+        Integer[] outline = new Integer[1];
+        namedStyle(name, outline);
+        if (outline[0] == null || styleName(name, 0).startsWith("Heading")) {
+            return 0;
+        }
+        return Math.max(0, Math.min(9, outline[0].intValue()));
     }
 
     private static RichText trimEnd(RichText t) {

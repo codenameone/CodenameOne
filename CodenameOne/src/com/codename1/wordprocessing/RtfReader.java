@@ -174,6 +174,9 @@ final class RtfReader {
         float spacing = 1;
         boolean pageBreak;
         boolean keepNext;
+        boolean keepLines;
+        boolean widow = true;
+        boolean rtl;
         int ls;
         int level;
         String legacyList;
@@ -194,6 +197,9 @@ final class RtfReader {
             spacing = 1;
             pageBreak = false;
             keepNext = false;
+            keepLines = false;
+            widow = true;
+            rtl = false;
             ls = 0;
             level = 0;
             legacyList = null;
@@ -257,6 +263,9 @@ final class RtfReader {
                 }
                 if (!p.tabs.isEmpty()) {
                     b = ((Paragraph) b).withTabs(new ArrayList<TabStop>(p.tabs));
+                }
+                if (p.keepLines || !p.widow || p.rtl) {
+                    b = ((Paragraph) b).withKeepLines(p.keepLines).withWidowControl(p.widow).withRtl(p.rtl);
                 }
             }
             pendingBreak = false;
@@ -799,8 +808,20 @@ final class RtfReader {
             p.align = Paragraph.CENTER;
         } else if ("qr".equals(w)) {
             p.align = Paragraph.RIGHT;
-        } else if ("qj".equals(w) || "qd".equals(w)) {
+        } else if ("qj".equals(w)) {
             p.align = Paragraph.JUSTIFY;
+        } else if ("qd".equals(w)) {
+            p.align = Paragraph.DISTRIBUTE;
+        } else if ("keep".equals(w)) {
+            p.keepLines = on;
+        } else if ("nowidctlpar".equals(w)) {
+            p.widow = false;
+        } else if ("widctlpar".equals(w)) {
+            p.widow = true;
+        } else if ("rtlpar".equals(w)) {
+            p.rtl = true;
+        } else if ("ltrpar".equals(w)) {
+            p.rtl = false;
         } else if ("sb".equals(w)) {
             p.before = Math.max(0, v / 20f);
         } else if ("sa".equals(w)) {

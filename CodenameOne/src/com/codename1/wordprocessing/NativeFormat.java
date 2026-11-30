@@ -114,7 +114,31 @@ final class NativeFormat {
                 .attr("pageBreak", String.valueOf(p.pageBreak))
                 .attr("keepNext", String.valueOf(p.keepNext))
                 .attr("firstLine", Ids.fmt(p.firstLine))
-                .attr("rightIndent", Ids.fmt(p.rightIndent)).raw(">");
+                .attr("rightIndent", Ids.fmt(p.rightIndent));
+        // the later attributes are written only when set, so older files read the same
+        if (p.keepLines) {
+            x.attr("keepLines", "true");
+        }
+        if (!p.widowControl) {
+            x.attr("widowControl", "false");
+        }
+        if (p.outlineLevel > 0) {
+            x.attr("outlineLevel", p.outlineLevel);
+        }
+        if (p.rtl) {
+            x.attr("rtl", "true");
+        }
+        if (p.shading >= 0) {
+            x.attr("shading", p.shading);
+        }
+        if (p.borders != 0) {
+            x.attr("borders", p.borders).attr("borderColor", p.borderColor)
+                    .attr("borderWidth", Ids.fmt(p.borderWidth));
+        }
+        if (p.listFormat.length() > 0) {
+            x.attr("listFormat", p.listFormat);
+        }
+        x.raw(">");
         for (TabStop tab : p.tabs) {
             x.raw("<tab").attr("pos", Ids.fmt(tab.position)).attr("align", tab.alignment)
                     .attr("leader", tab.leader == 0 ? "" : String.valueOf(tab.leader)).raw("/>");
@@ -420,6 +444,15 @@ final class NativeFormat {
         boolean keepNext = x.boolAttr("keepNext");
         float firstLine = (float) x.doubleAttr("firstLine", 0);
         float rightIndent = (float) x.doubleAttr("rightIndent", 0);
+        boolean keepLines = x.boolAttr("keepLines");
+        boolean widow = !"false".equals(x.attr("widowControl"));
+        int outline = x.intAttr("outlineLevel", 0);
+        boolean rtl = x.boolAttr("rtl");
+        int shading = x.intAttr("shading", -1);
+        int borders = x.intAttr("borders", 0);
+        int borderColor = x.intAttr("borderColor", 0);
+        float borderWidth = (float) x.doubleAttr("borderWidth", 0.5);
+        String listFormat = x.attr("listFormat");
         List<TabStop> tabs = new ArrayList<TabStop>();
         RichText.Builder text = new RichText.Builder();
         int depth = 0;
@@ -473,7 +506,9 @@ final class NativeFormat {
         }
         return new Paragraph(id, style, align, list, level, start, before, after, indent, spacing,
                 pageBreak, keepNext, text.build()).withIndents(indent, firstLine, rightIndent)
-                .withTabs(tabs);
+                .withTabs(tabs).withKeepLines(keepLines).withWidowControl(widow).withOutlineLevel(outline)
+                .withRtl(rtl).withShading(shading).withBorders(borders, borderColor, borderWidth)
+                .withListFormat(listFormat);
     }
 
     /// Reads to the end of a field and answers the style of the run inside it.

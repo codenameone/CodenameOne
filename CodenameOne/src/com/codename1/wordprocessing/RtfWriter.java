@@ -192,6 +192,17 @@ final class RtfWriter {
             b.append("\\qr");
         } else if (Paragraph.JUSTIFY.equals(p.align)) {
             b.append("\\qj");
+        } else if (Paragraph.DISTRIBUTE.equals(p.align)) {
+            b.append("\\qd");
+        }
+        if (p.rtl) {
+            b.append("\\rtlpar");
+        }
+        if (p.keepLines) {
+            b.append("\\keep");
+        }
+        if (!p.widowControl) {
+            b.append("\\nowidctlpar");
         }
         if (p.before > 0) {
             b.append("\\sb").append(tw(p.before));

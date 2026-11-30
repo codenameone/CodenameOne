@@ -575,6 +575,21 @@ public final class MarkupProfile implements BlockFilter {
             out.add(issue(o.id, -1, -1, Feature.PAGE_FEATURES));
             p = p.withPageBreak(r.pageBreak).withKeepNext(r.keepNext).withTabs(r.tabs);
         }
+        if (!o.listFormat.equals(r.listFormat)) {
+            out.add(issue(o.id, -1, -1, Feature.LISTS));
+            p = p.withListFormat(r.listFormat);
+        }
+        if (o.rtl != r.rtl) {
+            out.add(issue(o.id, -1, -1, Feature.ALIGNMENT));
+            p = p.withRtl(r.rtl);
+        }
+        if (o.keepLines != r.keepLines || o.widowControl != r.widowControl || o.outlineLevel != r.outlineLevel
+                || o.shading != r.shading || o.borders != r.borders
+                || o.borders != 0 && (o.borderColor != r.borderColor || ne(o.borderWidth, r.borderWidth))) {
+            out.add(issue(o.id, -1, -1, Feature.PAGE_FEATURES));
+            p = p.withKeepLines(r.keepLines).withWidowControl(r.widowControl).withOutlineLevel(r.outlineLevel)
+                    .withShading(r.shading).withBorders(r.borders, r.borderColor, r.borderWidth);
+        }
         RichText t = inline(o, r, out);
         if (t != o.text) { //NOPMD CompareObjectsWithEquals - identity says whether conform made a copy
             p = p.withText(t);

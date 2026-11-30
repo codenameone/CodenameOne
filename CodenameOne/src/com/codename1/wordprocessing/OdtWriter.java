@@ -146,8 +146,14 @@ final class OdtWriter {
         for (Map.Entry<TextStyle, String> e : textStyles.entrySet()) {
             textStyle(content, e.getValue(), e.getKey());
         }
-        listStyle(content, "L1", true);
-        listStyle(content, "L2", false);
+        listStyle(content, "L1", true, "");
+        listStyle(content, "L2", false, "");
+        for (int i = 0; i < listFormats.size(); i++) {
+            String k = listFormats.get(i);
+            int colon = k.indexOf(':');
+            listStyle(content, "LF" + (i + 1), Paragraph.BULLET.equals(k.substring(0, colon)),
+                    k.substring(colon + 1));
+        }
         for (Map.Entry<String, String> g : graphicStyles.entrySet()) {
             content.append("<style:style style:name=\"").append(g.getValue()).append('"')
                     .append(g.getKey());
@@ -346,18 +352,46 @@ final class OdtWriter {
         return b.append("</office:document-styles>").toString();
     }
 
-    private static void listStyle(StringBuilder b, String name, boolean bullet) {
+    private final List<String> listFormats = new ArrayList<String>();
+
+    // The list style a list of this kind and format is written with.
+    private String listName(String kind, String format) {
+        if (format.length() == 0) {
+            return Paragraph.BULLET.equals(kind) ? "L1" : "L2";
+        }
+        String key = kind + ":" + format;
+        int i = listFormats.indexOf(key);
+        if (i < 0) {
+            i = listFormats.size();
+            listFormats.add(key);
+        }
+        return "LF" + (i + 1);
+    }
+
+    private static String odfNumFormat(String format) {
+        return Paragraph.FORMAT_LOWER_LETTER.equals(format) ? "a" : Paragraph.FORMAT_UPPER_LETTER.equals(format)
+                ? "A" : Paragraph.FORMAT_LOWER_ROMAN.equals(format) ? "i" : Paragraph.FORMAT_UPPER_ROMAN.equals(format)
+                ? "I" : "1";
+    }
+
+    private static void listStyle(StringBuilder b, String name, boolean bullet, String format) {
         String[] bullets = {"\u2022", "\u25e6", "\u25aa"};
         String[] formats = {"1", "a", "i"};
+        boolean multi = Paragraph.FORMAT_MULTILEVEL.equals(format);
         b.append("<text:list-style style:name=\"").append(name).append("\">");
         for (int l = 1; l <= 10; l++) {
             if (bullet) {
                 b.append("<text:list-level-style-bullet text:level=\"").append(l)
-                        .append("\" text:bullet-char=\"").append(bullets[(l - 1) % 3]).append('"');
+                        .append("\" text:bullet-char=\"");
+                DocxWriter.esc(b, format.length() > 0 ? format : bullets[(l - 1) % 3]);
+                b.append('"');
             } else {
                 b.append("<text:list-level-style-number text:level=\"").append(l)
                         .append("\" style:num-suffix=\".\" style:num-format=\"")
-                        .append(formats[(l - 1) % 3]).append('"');
+                        .append(format.length() == 0 ? formats[(l - 1) % 3] : odfNumFormat(format)).append('"');
+                if (multi && l > 1) {
+                    b.append(" text:display-levels=\"").append(l).append('"');
+                }
             }
             b.append("><style:list-level-properties text:list-level-position-and-space-mode=")
                     .append("\"label-alignment\"><style:list-level-label-alignment ")
@@ -434,8 +468,31 @@ final class OdtWriter {
                 .append("\" fo:line-height=\"").append(Math.round(p.lineSpacing * 100))
                 .append("%\" fo:text-align=\"")
                 .append(Paragraph.CENTER.equals(p.align) ? "center" : Paragraph.RIGHT.equals(p.align)
-                        ? "end" : Paragraph.JUSTIFY.equals(p.align) ? "justify" : "start")
+                        ? "end" : Paragraph.JUSTIFY.equals(p.align) || Paragraph.DISTRIBUTE.equals(p.align)
+                        ? "justify" : "start")
                 .append('"');
+        if (Paragraph.DISTRIBUTE.equals(p.align)) {
+            key.append(" fo:text-align-last=\"justify\"");
+        }
+        if (p.keepLines) {
+            key.append(" fo:keep-together=\"always\"");
+        }
+        if (!p.widowControl) {
+            key.append(" fo:widows=\"0\" fo:orphans=\"0\"");
+        }
+        if (p.rtl) {
+            key.append(" style:writing-mode=\"rl-tb\"");
+        }
+        if (p.shading >= 0) {
+            key.append(" fo:background-color=\"#").append(hex6(p.shading)).append('"');
+        }
+        String[] sides = {"top", "bottom", "left", "right"};
+        for (int i = 0; i < 4; i++) {
+            if ((p.borders & 1 << i) != 0) {
+                key.append(" fo:border-").append(sides[i]).append("=\"").append(pt(p.borderWidth))
+                        .append(" solid #").append(hex6(p.borderColor)).append('"');
+            }
+        }
         if (p.pageBreak) {
             key.append(" fo:break-before=\"page\"");
         }
@@ -464,6 +521,9 @@ final class OdtWriter {
         }
         if (master != null) {
             key.insert(0, " style:master-page-name=\"" + master + "\"");
+        }
+        if (p.outlineLevel > 0 && !p.isHeading()) {
+            key.insert(0, " style:default-outline-level=\"" + p.outlineLevel + "\"");
         }
         String k = key.toString();
         String name = null;
@@ -496,7 +556,8 @@ final class OdtWriter {
             } else {
                 int level = p.listLevel;
                 closeLists(b, open, level + 1);
-                if (open.size() == level + 1 && (!open.get(level).equals(p.list)
+                String key = p.list + ":" + p.listFormat;
+                if (open.size() == level + 1 && (!open.get(level).equals(key)
                         || p.listStart > 0)) {
                     closeLists(b, open, level);
                 }
@@ -507,7 +568,7 @@ final class OdtWriter {
                         boolean last = open.size() == level;
                         String kind = last ? p.list : Paragraph.BULLET;
                         b.append("<text:list text:style-name=\"")
-                                .append(Paragraph.BULLET.equals(kind) ? "L1" : "L2").append('"');
+                                .append(listName(kind, last ? p.listFormat : "")).append('"');
                         if (last && Paragraph.NUMBERED.equals(kind) && p.listStart == 0) {
                             b.append(" text:continue-numbering=\"true\"");
                         }
@@ -516,7 +577,7 @@ final class OdtWriter {
                             b.append(" text:start-value=\"").append(p.listStart).append('"');
                         }
                         b.append('>');
-                        open.add(kind);
+                        open.add(kind + ":" + (last ? p.listFormat : ""));
                     }
                 }
             }
@@ -537,6 +598,14 @@ final class OdtWriter {
             b.append("</text:list-item></text:list>");
             open.remove(open.size() - 1);
         }
+    }
+
+    private static String hex6(int rgb) {
+        String h = Integer.toHexString(rgb & 0xffffff);
+        while (h.length() < 6) {
+            h = "0" + h;
+        }
+        return h;
     }
 
     private void paragraph(StringBuilder b, Paragraph p) {

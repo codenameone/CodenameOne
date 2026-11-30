@@ -166,6 +166,8 @@ public final class ToolStrips {
         new DocHome(view, doc.getProfile()).register(set);
         new DocCaret(view).register(set);
         new DocTabs(view, doc.getProfile(), insert).register(set);
+        new DocParagraphs(view, doc.getProfile()).register(set);
+        new DocOutline(view).register(set);
         final MarkupPane pane = doc.getPane();
         if (pane != null) {
             char[] icons = {FontImage.MATERIAL_ARTICLE, FontImage.MATERIAL_VERTICAL_SPLIT, FontImage.MATERIAL_CODE};

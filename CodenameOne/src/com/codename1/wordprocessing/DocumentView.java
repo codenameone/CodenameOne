@@ -90,6 +90,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean listening;
     private Measurer measurer = new ScreenMeasurer();
     private DocumentLayout layout;
+    private DocumentOutline outline;
     private float zoom = 1;
     private boolean fitWidth = true;
     private boolean editable = true;
@@ -270,14 +271,56 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             layout = null;
         }
         if (layout == null) {
+            Document shown = outline == null ? model.getDocument() : outline.apply(model.getDocument());
             if (reflow && getWidth() > 0) {
                 reflowWidth = getWidth();
-                layout = new DocumentLayout(model.getDocument(), measurer, reflowPage());
+                layout = new DocumentLayout(shown, measurer, reflowPage());
             } else {
-                layout = new DocumentLayout(model.getDocument(), measurer);
+                layout = new DocumentLayout(shown, measurer);
             }
         }
         return layout;
+    }
+
+    /// Shows the document as an outline, or as itself. The outline changes only what is shown:
+    /// the caret and every edit still address the model, and a caret in a paragraph the outline
+    /// hides moves to the nearest shown paragraph before it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the outline, or null for the document's own layout
+    public void setOutline(DocumentOutline value) {
+        outline = value;
+        if (value != null && caret != null) {
+            Document doc = model.getDocument();
+            int at = doc.indexOf(caret.paragraphId);
+            if (at >= 0 && !value.isShown(doc, caret.paragraphId)) {
+                Document shown = value.apply(doc);
+                String target = null;
+                for (int i = at; i >= 0 && target == null; i--) {
+                    if (shown.indexOf(doc.get(i).id()) >= 0) {
+                        target = doc.get(i).id();
+                    }
+                }
+                if (target == null && shown.size() > 0 && model.findParagraph(shown.get(0).id()) != null) {
+                    target = shown.get(0).id();
+                }
+                if (target != null) {
+                    caret = new TextPosition(target, 0);
+                    anchor = caret;
+                }
+            }
+        }
+        relayout();
+    }
+
+    /// The outline the view shows.
+    ///
+    /// #### Returns
+    ///
+    /// the outline, or null when the document is laid out as itself
+    public DocumentOutline getOutline() {
+        return outline;
     }
 
     /// Whether the user may edit the document.

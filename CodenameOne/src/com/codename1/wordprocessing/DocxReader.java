@@ -61,6 +61,7 @@ final class DocxReader {
     private String defaultParagraphStyle;
     private final Map<String, String[]> abstractFormats = new HashMap<String, String[]>();
     private final Map<String, int[]> abstractStarts = new HashMap<String, int[]>();
+    private final Map<String, String[]> abstractTexts = new HashMap<String, String[]>();
     private final Map<String, String> numToAbstract = new HashMap<String, String>();
     private final Map<String, int[]> numOverrides = new HashMap<String, int[]>();
     private final Set<String> seenAbstracts = new HashSet<String>();
@@ -173,6 +174,11 @@ final class DocxReader {
         Float firstLine;
         Float rightIndent;
         List<TabStop> tabs;
+        Boolean keepLines;
+        Boolean widow;
+        Boolean rtl;
+        Integer shading;
+        int[] border;
 
         void overlay(Para p) {
             if (p == null) {
@@ -191,6 +197,11 @@ final class DocxReader {
             firstLine = p.firstLine != null ? p.firstLine : firstLine;
             rightIndent = p.rightIndent != null ? p.rightIndent : rightIndent;
             tabs = p.tabs != null ? p.tabs : tabs;
+            keepLines = p.keepLines != null ? p.keepLines : keepLines;
+            widow = p.widow != null ? p.widow : widow;
+            rtl = p.rtl != null ? p.rtl : rtl;
+            shading = p.shading != null ? p.shading : shading;
+            border = p.border != null ? p.border : border;
         }
     }
 
@@ -536,6 +547,7 @@ final class DocxReader {
             if ("abstractNum".equals(x.name)) {
                 String id = x.attr("abstractNumId");
                 String[] formats = new String[9];
+                String[] texts = new String[9];
                 int[] starts = new int[9];
                 int level = -1;
                 int depth = 1;
@@ -556,6 +568,8 @@ final class DocxReader {
                         level = x.intAttr("ilvl", -1);
                     } else if (level >= 0 && level < 9 && "numFmt".equals(x.name)) {
                         formats[level] = x.attr("val");
+                    } else if (level >= 0 && level < 9 && "lvlText".equals(x.name)) {
+                        texts[level] = x.attr("val");
                     } else if (level >= 0 && level < 9 && "start".equals(x.name)) {
                         starts[level] = x.intAttr("val", 1);
                     } else if (id != null && "numStyleLink".equals(x.name) && x.attr("val") != null) {
@@ -566,6 +580,7 @@ final class DocxReader {
                 }
                 if (id != null) {
                     abstractFormats.put(id, formats);
+                    abstractTexts.put(id, texts);
                     abstractStarts.put(id, starts);
                 }
             } else if ("num".equals(x.name)) {
@@ -868,8 +883,10 @@ final class DocxReader {
             pendingField = st;
         }
         Para p = stylePara(styleId != null ? styleId : defaultParagraphStyle);
+        Integer styleOutline = p.outline;
         p.overlay(direct);
         String list = Paragraph.NO_LIST;
+        String listFormat = "";
         int level = p.level == null ? 0 : Math.max(0, Math.min(8, p.level.intValue()));
         int start = 0;
         if (p.numId != null && !"0".equals(p.numId)) {
@@ -878,6 +895,11 @@ final class DocxReader {
             String fmt = formats == null ? null : formats[level];
             if (fmt != null && !"none".equals(fmt)) {
                 list = "bullet".equals(fmt) ? Paragraph.BULLET : Paragraph.NUMBERED;
+                String[] texts = abstractTexts.get(abs);
+                listFormat = listFormat(list, fmt, texts == null ? null : texts[level], level);
+                if (Paragraph.NUMBERED.equals(list) && multilevel(texts)) {
+                    listFormat = Paragraph.FORMAT_MULTILEVEL;
+                }
                 if (Paragraph.NUMBERED.equals(list)) {
                     int[] over = numOverrides.get(p.numId);
                     boolean firstNum = seenNums.add(p.numId + ":" + level);
@@ -891,7 +913,7 @@ final class DocxReader {
                 }
             }
         }
-        String style = styleName(styleId != null ? styleId : defaultParagraphStyle, p.outline);
+        String style = styleName(styleId != null ? styleId : defaultParagraphStyle, styleOutline);
         RichText built = st.text.build();
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
@@ -909,7 +931,55 @@ final class DocxReader {
                 .withIndents(p.indent == null ? 0 : Math.max(0, p.indent.floatValue()),
                         p.firstLine == null ? 0 : p.firstLine.floatValue(),
                         p.rightIndent == null ? 0 : Math.max(0, p.rightIndent.floatValue()))
-                .withTabs(p.tabs));
+                .withTabs(p.tabs).withListFormat(listFormat)
+                .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
+                .withWidowControl(p.widow == null || p.widow.booleanValue())
+                .withRtl(p.rtl != null && p.rtl.booleanValue())
+                .withShading(p.shading == null ? -1 : p.shading.intValue())
+                .withBorders(p.border == null ? 0 : p.border[0], p.border == null ? 0 : p.border[1],
+                        p.border == null ? 0.5f : p.border[2] / 8f)
+                .withOutlineLevel(p.outline != null && p.outline.intValue() >= 0 && p.outline.intValue() < 9
+                        && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0));
+    }
+
+    // A definition whose levels show their parents' numbers, as 1.2, is a multilevel list at
+    // every level, the first included.
+    private static boolean multilevel(String[] texts) {
+        if (texts == null) {
+            return false;
+        }
+        for (String t : texts) {
+            if (t != null && t.indexOf('%') != t.lastIndexOf('%')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The format a paragraph's list level defines, when it is not the default for the level.
+    private static String listFormat(String list, String fmt, String text, int level) {
+        if (Paragraph.BULLET.equals(list)) {
+            String[] defaults = {"\u2022", "o", "\u25aa"};
+            if (text == null || text.length() != 1 || text.equals(defaults[level % 3])) {
+                return "";
+            }
+            char c = text.charAt(0);
+            // a Symbol or Wingdings glyph means nothing without its font
+            return c >= 0xf000 && c <= 0xf0ff ? "" : text;
+        }
+        if (text != null && text.indexOf('%') != text.lastIndexOf('%')) {
+            return Paragraph.FORMAT_MULTILEVEL;
+        }
+        String[] defaults = {"decimal", "lowerLetter", "lowerRoman"};
+        if (fmt.equals(defaults[level % 3])) {
+            return "";
+        }
+        if (Paragraph.FORMAT_DECIMAL.equals(fmt) || Paragraph.FORMAT_LOWER_LETTER.equals(fmt)
+                || Paragraph.FORMAT_UPPER_LETTER.equals(fmt) || Paragraph.FORMAT_LOWER_ROMAN.equals(fmt)
+                || Paragraph.FORMAT_UPPER_ROMAN.equals(fmt)) {
+            return fmt;
+        }
+        return "";
     }
 
     /// A field still open when its paragraph ended; its result continues as ordinary text.
@@ -936,7 +1006,7 @@ final class DocxReader {
                 String v = x.attr("val");
                 p.align = "center".equals(v) ? Paragraph.CENTER : "right".equals(v)
                         || "end".equals(v) ? Paragraph.RIGHT : "both".equals(v)
-                        || "distribute".equals(v) ? Paragraph.JUSTIFY : Paragraph.LEFT;
+                        ? Paragraph.JUSTIFY : "distribute".equals(v) ? Paragraph.DISTRIBUTE : Paragraph.LEFT;
             } else if ("spacing".equals(n)) {
                 if (x.attr("before") != null) {
                     p.before = Float.valueOf(twips(x.attr("before"), 0));
@@ -974,6 +1044,18 @@ final class DocxReader {
                 p.pageBreak = Boolean.valueOf(onOff(x));
             } else if ("keepNext".equals(n)) {
                 p.keepNext = Boolean.valueOf(onOff(x));
+            } else if ("keepLines".equals(n)) {
+                p.keepLines = Boolean.valueOf(onOff(x));
+            } else if ("widowControl".equals(n)) {
+                p.widow = Boolean.valueOf(onOff(x));
+            } else if ("bidi".equals(n)) {
+                p.rtl = Boolean.valueOf(onOff(x));
+            } else if ("shd".equals(n)) {
+                String fill = x.attr("fill");
+                p.shading = Integer.valueOf(fill == null || "auto".equals(fill) ? -1 : hex(fill, -1));
+            } else if ("pBdr".equals(n)) {
+                p.border = borders(x);
+                continue;
             } else if ("outlineLvl".equals(n)) {
                 p.outline = Integer.valueOf(x.intAttr("val", 9));
             } else if ("numPr".equals(n)) {
@@ -1491,6 +1573,34 @@ final class DocxReader {
     }
 
     // ------------------------------------------------------------------ pictures
+
+    // A paragraph's pBdr as {sides, colour, width in eighths of a point}.
+    private static int[] borders(XmlScanner x) throws IOException {
+        int[] out = {0, 0, 4};
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String n = x.name;
+            String v = x.attr("val");
+            int bit = "top".equals(n) ? Paragraph.BORDER_TOP : "bottom".equals(n) ? Paragraph.BORDER_BOTTOM
+                    : "left".equals(n) || "start".equals(n) ? Paragraph.BORDER_LEFT
+                    : "right".equals(n) || "end".equals(n) ? Paragraph.BORDER_RIGHT : 0;
+            if (bit != 0 && v != null && !"none".equals(v) && !"nil".equals(v)) {
+                out[0] |= bit;
+                String c = x.attr("color");
+                if (c != null && !"auto".equals(c)) {
+                    out[1] = hex(c, 0);
+                }
+                out[2] = Math.max(2, Math.min(96, x.intAttr("sz", 4)));
+            }
+            x.skipElement();
+        }
+        return out;
+    }
 
     private List<TabStop> tabs(XmlScanner x) throws IOException {
         List<TabStop> out = new ArrayList<TabStop>();

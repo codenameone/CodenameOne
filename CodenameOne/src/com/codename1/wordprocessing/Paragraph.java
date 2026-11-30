@@ -105,6 +105,69 @@ public final class Paragraph implements Block {
     /// The tab stops, ordered by position; empty for the default stops every half inch.
     public final List<TabStop> tabs;
 
+    /// Distributed alignment: every line, the last included, is spread to both margins.
+    public static final String DISTRIBUTE = "distribute";
+
+    /// The top border bit.
+    public static final int BORDER_TOP = 1;
+
+    /// The bottom border bit.
+    public static final int BORDER_BOTTOM = 2;
+
+    /// The left border bit.
+    public static final int BORDER_LEFT = 4;
+
+    /// The right border bit.
+    public static final int BORDER_RIGHT = 8;
+
+    /// Every border bit.
+    public static final int BORDER_ALL = 15;
+
+    /// Numbers as 1, 2, 3.
+    public static final String FORMAT_DECIMAL = "decimal";
+
+    /// Numbers as a, b, c.
+    public static final String FORMAT_LOWER_LETTER = "lowerLetter";
+
+    /// Numbers as A, B, C.
+    public static final String FORMAT_UPPER_LETTER = "upperLetter";
+
+    /// Numbers as i, ii, iii.
+    public static final String FORMAT_LOWER_ROMAN = "lowerRoman";
+
+    /// Numbers as I, II, III.
+    public static final String FORMAT_UPPER_ROMAN = "upperRoman";
+
+    /// A multilevel list: each level shows its parents' numbers, as 1.2.3.
+    public static final String FORMAT_MULTILEVEL = "multilevel";
+
+    /// Keep the paragraph's lines on one page.
+    public final boolean keepLines;
+
+    /// Never leave one line of the paragraph alone at the top or bottom of a page.
+    public final boolean widowControl;
+
+    /// The explicit outline level, 1 to 9, or 0 for body text.
+    public final int outlineLevel;
+
+    /// Right to left text.
+    public final boolean rtl;
+
+    /// The background shade as 0xRRGGBB, or -1 for none.
+    public final int shading;
+
+    /// The bordered sides, as `BORDER_` bits.
+    public final int borders;
+
+    /// The border colour as 0xRRGGBB.
+    public final int borderColor;
+
+    /// The border width in points.
+    public final float borderWidth;
+
+    /// The list format: a bullet character, a `FORMAT_` constant, or empty for the default.
+    public final String listFormat;
+
     // The markup this paragraph was read from (with the blank lines before it), so an unedited
     // paragraph is written back byte for byte. Every copy but withId starts without it, which is
     // what makes an edit fall back to the canonical form. Not part of equals.
@@ -154,20 +217,20 @@ public final class Paragraph implements Block {
             int listStart, float before, float after, float indent, float lineSpacing,
             boolean pageBreak, boolean keepNext, RichText text) {
         this(id, style, align, list, listLevel, listStart, before, after, indent, lineSpacing,
-                pageBreak, keepNext, text, 0, 0, null);
+                pageBreak, keepNext, text, 0, 0, null, null);
     }
 
     private Paragraph(String id, String style, String align, String list, int listLevel,
             int listStart, float before, float after, float indent, float lineSpacing,
             boolean pageBreak, boolean keepNext, RichText text, float firstLine,
-            float rightIndent, List<TabStop> tabs) {
+            float rightIndent, List<TabStop> tabs, Ext e) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Paragraph id is required");
         }
         this.id = id;
         this.style = style == null || style.length() == 0 ? "Normal" : style;
         this.align = CENTER.equals(align) || RIGHT.equals(align) || JUSTIFY.equals(align)
-                ? align : LEFT;
+                || DISTRIBUTE.equals(align) ? align : LEFT;
         this.list = BULLET.equals(list) || NUMBERED.equals(list) ? list : NO_LIST;
         this.listLevel = Math.max(0, Math.min(8, listLevel));
         this.listStart = Math.max(0, listStart);
@@ -198,6 +261,173 @@ public final class Paragraph implements Block {
             }
         }
         this.tabs = Collections.unmodifiableList(t);
+        Ext x = e == null ? new Ext() : e;
+        this.keepLines = x.keepLines;
+        this.widowControl = x.widowControl;
+        this.outlineLevel = Math.max(0, Math.min(9, x.outlineLevel));
+        this.rtl = x.rtl;
+        this.shading = x.shading < 0 ? -1 : x.shading & 0xffffff;
+        this.borders = x.borders & BORDER_ALL;
+        this.borderColor = x.borderColor & 0xffffff;
+        float w = finite(x.borderWidth);
+        this.borderWidth = w <= 0 ? 0.5f : Math.min(12, w);
+        this.listFormat = x.listFormat == null ? "" : x.listFormat;
+    }
+
+    // The attributes added after the public constructors were fixed, carried as one value so a
+    // copy changes one of them without a constructor per combination.
+    private static final class Ext {
+        boolean keepLines;
+        boolean widowControl = true;
+        int outlineLevel;
+        boolean rtl;
+        int shading = -1;
+        int borders;
+        int borderColor;
+        float borderWidth = 0.5f;
+        String listFormat = "";
+    }
+
+    private Ext ext() {
+        Ext x = new Ext();
+        x.keepLines = keepLines;
+        x.widowControl = widowControl;
+        x.outlineLevel = outlineLevel;
+        x.rtl = rtl;
+        x.shading = shading;
+        x.borders = borders;
+        x.borderColor = borderColor;
+        x.borderWidth = borderWidth;
+        x.listFormat = listFormat;
+        return x;
+    }
+
+    private Paragraph with(Ext x) {
+        return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, x);
+    }
+
+    /// A copy that keeps, or does not keep, its lines on one page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: keep the lines together
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withKeepLines(boolean value) {
+        Ext x = ext();
+        x.keepLines = value;
+        return with(x);
+    }
+
+    /// A copy with widow and orphan control switched.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to never leave a single line at the top or bottom of a page
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withWidowControl(boolean value) {
+        Ext x = ext();
+        x.widowControl = value;
+        return with(x);
+    }
+
+    /// A copy with an explicit outline level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: 1 to 9, or 0 for body text (a heading style still gives its own level)
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withOutlineLevel(int value) {
+        Ext x = ext();
+        x.outlineLevel = value;
+        return with(x);
+    }
+
+    /// A copy whose text runs right to left, or left to right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for right to left
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withRtl(boolean value) {
+        Ext x = ext();
+        x.rtl = value;
+        return with(x);
+    }
+
+    /// A copy with a background shade.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rgb`: the colour as 0xRRGGBB, or -1 for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withShading(int rgb) {
+        Ext x = ext();
+        x.shading = rgb;
+        return with(x);
+    }
+
+    /// A copy with borders.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sides`: the sides as `BORDER_TOP`, `BORDER_BOTTOM`, `BORDER_LEFT` and `BORDER_RIGHT` bits
+    ///
+    /// - `rgb`: the line colour as 0xRRGGBB
+    ///
+    /// - `width`: the line width in points
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withBorders(int sides, int rgb, float width) {
+        Ext x = ext();
+        x.borders = sides;
+        x.borderColor = rgb;
+        x.borderWidth = width;
+        return with(x);
+    }
+
+    /// A copy with a list format: for a bullet list the bullet character, for a numbered list
+    /// one of the `FORMAT_` constants. Empty is the default for the kind and level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the format
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withListFormat(String value) {
+        Ext x = ext();
+        x.listFormat = value;
+        return with(x);
+    }
+
+    /// The paragraph's level in the outline: the heading level for a heading style, otherwise
+    /// the explicit outline level.
+    ///
+    /// #### Returns
+    ///
+    /// 1 to 9, or 0 for body text
+    public int outline() {
+        int h = headingLevel();
+        return h > 0 ? h : outlineLevel;
     }
 
     private static float finite(float v) {
@@ -219,7 +449,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withIndents(float left, float first, float right) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, left,
-                lineSpacing, pageBreak, keepNext, text, first, right, tabs);
+                lineSpacing, pageBreak, keepNext, text, first, right, tabs, ext());
     }
 
     /// A copy with different tab stops.
@@ -234,7 +464,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withTabs(List<TabStop> value) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, value);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, value, ext());
     }
 
     /// The block id.
@@ -295,7 +525,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withText(RichText value) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, value, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, value, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with a different named style.
@@ -309,7 +539,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withStyle(String value) {
         return new Paragraph(id, value, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with a different alignment.
@@ -323,7 +553,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withAlign(String value) {
         return new Paragraph(id, style, value, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with different list membership.
@@ -339,7 +569,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withList(String kind, int level) {
         return new Paragraph(id, style, align, kind, level, listStart, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy whose numbered list restarts.
@@ -353,7 +583,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withListStart(int value) {
         return new Paragraph(id, style, align, list, listLevel, value, before, after, indent,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with different spacing.
@@ -371,7 +601,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withSpacing(float spaceBefore, float spaceAfter, float lines) {
         return new Paragraph(id, style, align, list, listLevel, listStart, spaceBefore, spaceAfter,
-                indent, lines, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                indent, lines, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with a different left indent.
@@ -385,7 +615,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withIndent(float value) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, value,
-                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with the page break switched.
@@ -399,7 +629,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withPageBreak(boolean value) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, value, keepNext, text, firstLine, rightIndent, tabs);
+                lineSpacing, value, keepNext, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with keep-with-next switched.
@@ -413,7 +643,7 @@ public final class Paragraph implements Block {
     /// the copy
     public Paragraph withKeepNext(boolean value) {
         return new Paragraph(id, style, align, list, listLevel, listStart, before, after, indent,
-                lineSpacing, pageBreak, value, text, firstLine, rightIndent, tabs);
+                lineSpacing, pageBreak, value, text, firstLine, rightIndent, tabs, ext());
     }
 
     /// A copy with another id, used when a paragraph is duplicated.
@@ -428,7 +658,7 @@ public final class Paragraph implements Block {
     @Override
     public Paragraph withId(String value) {
         Paragraph p = new Paragraph(value, style, align, list, listLevel, listStart, before, after,
-                indent, lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs);
+                indent, lineSpacing, pageBreak, keepNext, text, firstLine, rightIndent, tabs, ext());
         p.markup = markup;
         return p;
     }
@@ -460,7 +690,11 @@ public final class Paragraph implements Block {
                 && pageBreak == p.pageBreak && keepNext == p.keepNext && text.equals(p.text)
                 && Float.floatToIntBits(firstLine) == Float.floatToIntBits(p.firstLine)
                 && Float.floatToIntBits(rightIndent) == Float.floatToIntBits(p.rightIndent)
-                && tabs.equals(p.tabs);
+                && tabs.equals(p.tabs) && keepLines == p.keepLines
+                && widowControl == p.widowControl && outlineLevel == p.outlineLevel && rtl == p.rtl
+                && shading == p.shading && borders == p.borders && borderColor == p.borderColor
+                && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
+                && listFormat.equals(p.listFormat);
     }
 
     /// A hash consistent with `equals`.

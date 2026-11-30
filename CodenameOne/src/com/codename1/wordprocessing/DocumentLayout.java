@@ -66,6 +66,9 @@ public final class DocumentLayout {
     private PageSpec cur;
     private final List<LayoutPage> pages = new ArrayList<LayoutPage>();
     private final int[] listCounters = new int[9];
+    // the format each level last counted in: a list of another format is another list, and
+    // starts again, as the separate list definitions it is written with do in Word
+    private final String[] listFormats = new String[9];
     private int noteCounter;
     private int fieldDigits = 1;
     private boolean hasFields;
@@ -116,6 +119,7 @@ public final class DocumentLayout {
         pages.clear();
         for (int i = 0; i < listCounters.length; i++) {
             listCounters[i] = 0;
+            listFormats[i] = null;
         }
         noteCounter = 0;
         List<Note> endnotes = new ArrayList<Note>();
@@ -389,17 +393,46 @@ public final class DocumentLayout {
         }
         int level = Math.max(0, Math.min(8, p.listLevel));
         if (Paragraph.BULLET.equals(p.list)) {
+            if (p.listFormat.length() > 0) {
+                return p.listFormat;
+            }
             return level % 3 == 0 ? "\u2022" : level % 3 == 1 ? "o" : "-";
         }
         if (p.listStart > 0) {
             listCounters[level] = p.listStart;
+        } else if (listFormats[level] != null && !listFormats[level].equals(p.listFormat)) {
+            listCounters[level] = 1;
         } else {
             listCounters[level]++;
         }
+        listFormats[level] = p.listFormat;
         for (int i = level + 1; i < listCounters.length; i++) {
             listCounters[i] = 0;
         }
         int n = listCounters[level];
+        String f = p.listFormat;
+        if (Paragraph.FORMAT_MULTILEVEL.equals(f)) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i <= level; i++) {
+                b.append(Math.max(1, listCounters[i])).append('.');
+            }
+            return b.toString();
+        }
+        if (Paragraph.FORMAT_DECIMAL.equals(f)) {
+            return n + ".";
+        }
+        if (Paragraph.FORMAT_LOWER_LETTER.equals(f)) {
+            return alpha(n) + ".";
+        }
+        if (Paragraph.FORMAT_UPPER_LETTER.equals(f)) {
+            return Ids.asciiUpper(alpha(n)) + ".";
+        }
+        if (Paragraph.FORMAT_LOWER_ROMAN.equals(f)) {
+            return roman(n) + ".";
+        }
+        if (Paragraph.FORMAT_UPPER_ROMAN.equals(f)) {
+            return Ids.asciiUpper(roman(n)) + ".";
+        }
         switch (level % 3) {
             case 1:
                 return alpha(n) + ".";
@@ -606,6 +639,7 @@ public final class DocumentLayout {
         int i = 0;
         boolean first = true;
         float carry = 0;
+        List<Float> pres = new ArrayList<Float>();
         do {
             float lineLeft = left;
             if (first) {
@@ -685,6 +719,7 @@ public final class DocumentLayout {
             }
             y += s.height - pre;
             out.add(s);
+            pres.add(Float.valueOf(Math.max(0, pre)));
             first = false;
         } while (i < pieces.size());
         Slice firstSlice = out.get(0);
@@ -694,14 +729,62 @@ public final class DocumentLayout {
         firstSlice.extent = Math.max(firstSlice.extent, floatHolder.extent);
         firstSlice.breakBefore = p.pageBreak;
         Slice lastSlice = out.get(out.size() - 1);
+        decorate(p, out, pres, Math.min(left, Math.max(0, left + p.firstLine * scale)), width - right);
         lastSlice.height += Math.min(p.after * scale, bodyHeight());
         lastSlice.keepNext = p.keepNext;
+        int n = out.size();
+        if (p.keepLines) {
+            for (int k = 0; k < n - 1; k++) {
+                out.get(k).keepNext = true;
+            }
+        } else if (p.widowControl && n >= 2) {
+            // no orphan (a first line alone at a page's foot) and no widow (a last line alone
+            // at the top of the next)
+            out.get(0).keepNext = true;
+            out.get(n - 2).keepNext = true;
+        }
         float total = 0;
         for (Slice s : out) {
             total += s.height;
         }
         flow.y = paraTop + total;
         return out;
+    }
+
+    // The paragraph's shading and borders, under and around its lines; `pres` is the space each
+    // slice carries above its line.
+    private static void decorate(Paragraph p, List<Slice> out, List<Float> pres, float x0, float x1) {
+        if (p.shading < 0 && p.borders == 0) {
+            return;
+        }
+        float pad = 2;
+        float bw = p.borderWidth;
+        int n = out.size();
+        for (int k = 0; k < n; k++) {
+            Slice s = out.get(k);
+            float top = pres.get(k).floatValue();
+            float bottom = s.height;
+            if (k == 0) {
+                top = Math.max(0, top - pad);
+            }
+            List<LayoutItem> under = new ArrayList<LayoutItem>();
+            if (p.shading >= 0) {
+                under.add(LayoutItem.fill(x0 - pad, top, x1 - x0 + 2 * pad, bottom - top, p.shading));
+            }
+            if ((p.borders & Paragraph.BORDER_LEFT) != 0) {
+                under.add(LayoutItem.fill(x0 - pad - bw, top, bw, bottom - top, p.borderColor));
+            }
+            if ((p.borders & Paragraph.BORDER_RIGHT) != 0) {
+                under.add(LayoutItem.fill(x1 + pad, top, bw, bottom - top, p.borderColor));
+            }
+            if (k == 0 && (p.borders & Paragraph.BORDER_TOP) != 0) {
+                under.add(LayoutItem.fill(x0 - pad - bw, top - bw, x1 - x0 + 2 * pad + 2 * bw, bw, p.borderColor));
+            }
+            if (k == n - 1 && (p.borders & Paragraph.BORDER_BOTTOM) != 0) {
+                under.add(LayoutItem.fill(x0 - pad - bw, bottom, x1 - x0 + 2 * pad + 2 * bw, bw, p.borderColor));
+            }
+            s.items.addAll(0, under);
+        }
     }
 
     /// The width a tab takes: up to the next stop past `at`, less the text the stop aligns.
@@ -799,8 +882,11 @@ public final class DocumentLayout {
             x += extra / 2;
         } else if (Paragraph.RIGHT.equals(p.align)) {
             x += extra;
-        } else if (Paragraph.JUSTIFY.equals(p.align) && !lastLine && gaps > 0) {
+        } else if (Paragraph.JUSTIFY.equals(p.align) && !lastLine && gaps > 0
+                || Paragraph.DISTRIBUTE.equals(p.align) && gaps > 0) {
             gapExtra = extra / gaps;
+        } else if (Paragraph.DISTRIBUTE.equals(p.align)) {
+            x += extra / 2;
         }
         float natural = ascent + descent;
         float height = natural * Math.max(0.5f, p.lineSpacing);
@@ -861,6 +947,14 @@ public final class DocumentLayout {
             // vanished after every Enter
             s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, 0, height, baseline, "", base,
                     p.id, 0, null, null, 0, null));
+        }
+        if (p.rtl) {
+            // right to left: the line reads from its right edge, so every item is mirrored
+            // within the line's box, the alignment with it
+            for (int k = 0; k < s.items.size(); k++) {
+                LayoutItem it = s.items.get(k);
+                s.items.set(k, it.moved(2 * x0 + avail - 2 * it.x - it.width, 0));
+            }
         }
         return s;
     }

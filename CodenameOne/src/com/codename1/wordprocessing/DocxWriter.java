@@ -28,6 +28,7 @@ import com.codename1.io.zip.ZipArchiveOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -69,7 +70,8 @@ final class DocxWriter {
     private int endnoteCount;
     private int drawingCount;
     private int revisionCount = 1000000;
-    private int currentNumbered = 2;
+    private final Map<String, Integer> currentNum = new HashMap<String, Integer>();
+    private final List<String> formatKeys = new ArrayList<String>();
 
     private DocxWriter(Document doc) {
         this.doc = doc;
@@ -372,12 +374,21 @@ final class DocxWriter {
         abstractNum(b, 1, false);
         b.append("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>")
                 .append("<w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num>");
-        for (int i = 0; i < restarts.size(); i += 2) {
-            int level = restarts.get(i + 1).intValue() >> 16;
-            int start = restarts.get(i + 1).intValue() & 0xffff;
+        for (int i = 0; i < formatKeys.size(); i++) {
+            String k = formatKeys.get(i);
+            int colon = k.indexOf(':');
+            customNum(b, 2 + i, k.substring(0, colon), k.substring(colon + 1));
+        }
+        for (int i = 0; i < formatKeys.size(); i++) {
+            b.append("<w:num w:numId=\"").append(1000 + i).append("\"><w:abstractNumId w:val=\"")
+                    .append(2 + i).append("\"/></w:num>");
+        }
+        for (int i = 0; i < restarts.size(); i += 3) {
+            int level = restarts.get(i + 2).intValue() >> 16;
+            int start = restarts.get(i + 2).intValue() & 0xffff;
             b.append("<w:num w:numId=\"").append(restarts.get(i)).append("\"><w:abstractNumId ")
-                    .append("w:val=\"1\"/><w:lvlOverride w:ilvl=\"").append(level)
-                    .append("\"><w:startOverride w:val=\"").append(start)
+                    .append("w:val=\"").append(restarts.get(i + 1)).append("\"/><w:lvlOverride w:ilvl=\"")
+                    .append(level).append("\"><w:startOverride w:val=\"").append(start)
                     .append("\"/></w:lvlOverride></w:num>");
         }
         return b.append("</w:numbering>").toString();
@@ -397,6 +408,39 @@ final class DocxWriter {
                     .append(720 * (l + 1)).append("\" w:hanging=\"360\"/></w:pPr></w:lvl>");
         }
         b.append("</w:abstractNum>");
+    }
+
+    // A list definition for a defined bullet or number format; a multilevel list's level shows
+    // its parents' numbers.
+    private static void customNum(StringBuilder b, int id, String kind, String format) {
+        boolean bullet = Paragraph.BULLET.equals(kind);
+        boolean multi = Paragraph.FORMAT_MULTILEVEL.equals(format);
+        b.append("<w:abstractNum w:abstractNumId=\"").append(id).append("\"><w:multiLevelType w:val=\"")
+                .append(multi ? "multilevel" : "hybridMultilevel").append("\"/>");
+        for (int l = 0; l < 9; l++) {
+            b.append("<w:lvl w:ilvl=\"").append(l).append("\"><w:start w:val=\"1\"/><w:numFmt w:val=\"")
+                    .append(bullet ? "bullet" : multi ? "decimal" : format).append("\"/><w:lvlText w:val=\"");
+            if (bullet) {
+                esc(b, format);
+            } else if (multi) {
+                for (int k = 0; k <= l; k++) {
+                    b.append('%').append(k + 1).append('.');
+                }
+            } else {
+                b.append('%').append(l + 1).append('.');
+            }
+            b.append("\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"").append(720 * (l + 1))
+                    .append("\" w:hanging=\"360\"/></w:pPr></w:lvl>");
+        }
+        b.append("</w:abstractNum>");
+    }
+
+    private static String hex6(int rgb) {
+        String h = Integer.toHexString(rgb & 0xffffff);
+        while (h.length() < 6) {
+            h = "0" + h;
+        }
+        return h;
     }
 
     private String notesPart(String root, String element, StringBuilder notes) {
@@ -477,20 +521,62 @@ final class DocxWriter {
         if (p.pageBreak) {
             b.append("<w:pageBreakBefore/>");
         }
+        if (p.keepLines) {
+            b.append("<w:keepLines/>");
+        }
+        if (!p.widowControl) {
+            b.append("<w:widowControl w:val=\"0\"/>");
+        }
         if (!Paragraph.NO_LIST.equals(p.list)) {
-            int num;
-            if (Paragraph.BULLET.equals(p.list)) {
-                num = 1;
+            boolean bullet = Paragraph.BULLET.equals(p.list);
+            String key = p.list + ":" + p.listFormat;
+            int abs;
+            int base;
+            if (p.listFormat.length() == 0) {
+                abs = bullet ? 0 : 1;
+                base = bullet ? 1 : 2;
             } else {
-                if (p.listStart > 0) {
-                    currentNumbered = 3 + restarts.size() / 2;
-                    restarts.add(Integer.valueOf(currentNumbered));
-                    restarts.add(Integer.valueOf(p.listLevel << 16 | Math.min(0xffff, p.listStart)));
+                int i = formatKeys.indexOf(key);
+                if (i < 0) {
+                    i = formatKeys.size();
+                    formatKeys.add(key);
                 }
-                num = currentNumbered;
+                abs = 2 + i;
+                base = 1000 + i;
+            }
+            int num = base;
+            if (!bullet) {
+                Integer cur = currentNum.get(key);
+                num = cur == null ? base : cur.intValue();
+                if (p.listStart > 0) {
+                    num = 3 + restarts.size() / 3;
+                    restarts.add(Integer.valueOf(num));
+                    restarts.add(Integer.valueOf(abs));
+                    restarts.add(Integer.valueOf(p.listLevel << 16 | Math.min(0xffff, p.listStart)));
+                    currentNum.put(key, Integer.valueOf(num));
+                }
             }
             b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel).append("\"/><w:numId w:val=\"")
                     .append(num).append("\"/></w:numPr>");
+        }
+        if (p.borders != 0) {
+            b.append("<w:pBdr>");
+            String[] sides = {"top", "left", "bottom", "right"};
+            int[] bits = {Paragraph.BORDER_TOP, Paragraph.BORDER_LEFT, Paragraph.BORDER_BOTTOM,
+                Paragraph.BORDER_RIGHT};
+            for (int i = 0; i < 4; i++) {
+                if ((p.borders & bits[i]) != 0) {
+                    b.append("<w:").append(sides[i]).append(" w:val=\"single\" w:sz=\"")
+                            .append(Math.max(2, Math.round(p.borderWidth * 8)))
+                            .append("\" w:space=\"1\" w:color=\"").append(hex6(p.borderColor))
+                            .append("\"/>");
+                }
+            }
+            b.append("</w:pBdr>");
+        }
+        if (p.shading >= 0) {
+            b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(hex6(p.shading))
+                    .append("\"/>");
         }
         b.append("<w:spacing w:before=\"").append(tw(p.before)).append("\" w:after=\"")
                 .append(tw(p.after)).append("\" w:line=\"").append(Math.round(p.lineSpacing * 240))
@@ -519,9 +605,15 @@ final class DocxWriter {
             }
             b.append("/>");
         }
+        if (p.rtl) {
+            b.append("<w:bidi/>");
+        }
         if (!Paragraph.LEFT.equals(p.align)) {
             b.append("<w:jc w:val=\"").append(Paragraph.JUSTIFY.equals(p.align) ? "both"
                     : p.align).append("\"/>");
+        }
+        if (p.outlineLevel > 0 && !p.isHeading()) {
+            b.append("<w:outlineLvl w:val=\"").append(p.outlineLevel - 1).append("\"/>");
         }
         b.append("</w:pPr>");
         runs(b, p.id, p.text);

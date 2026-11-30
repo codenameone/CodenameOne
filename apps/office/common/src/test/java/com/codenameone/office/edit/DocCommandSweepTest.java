@@ -75,6 +75,17 @@ public class DocCommandSweepTest {
             m.insertText(new TextPosition(p.id, 0), "x", TextStyle.DEFAULT);
             m.undo();
         }
+        // closing the outline needs it open, expanding a heading needs it collapsed, and
+        // left-to-right needs a paragraph that runs right to left
+        if ("outline.close".equals(id)) {
+            d.set.run("view.outline", null);
+        }
+        if ("outline.expand".equals(id)) {
+            d.set.run("outline.collapse", null);
+        }
+        if ("para.ltr".equals(id)) {
+            d.set.run("para.rtl", null);
+        }
     }
 
     @AfterEach
@@ -236,6 +247,7 @@ public class DocCommandSweepTest {
                     d.view.setZoom(zoom);
                 }
                 d.view.setEditable(true);
+                d.view.setOutline(null);
                 place(d, where);
                 prepare(d, id);
                 OfficeCommand cmd = d.set.get(id);
