@@ -88,7 +88,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-purchase-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-purchase-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-purchase-
             ${{ runner.os }}-m2-
@@ -150,9 +150,13 @@ jobs:
             runner: xcode-27
             xcode_major: '27'
             xcode_pin: '27.1'
+          # macos-15 has no Xcode 27, and xcode.sh reads an empty major as 27,
+          # so this leg names the Xcode it has always run on there (26, the old
+          # default). A step-level CN1_XCODE_MAJOR would override the matrix for
+          # the StoreKit 2 leg too.
           - storekit: 1
             runner: macos-15
-            xcode_major: ''
+            xcode_major: '26'
             xcode_pin: ''
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -207,7 +211,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-
 
@@ -289,7 +293,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-android-purchase-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-android-purchase-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-android-purchase-
             ${{ runner.os }}-m2-

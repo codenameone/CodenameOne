@@ -3181,9 +3181,9 @@ public final class HttpServer {
         // may be sitting inside SSL_read or nghttp2 on this very connection, and
         // freeing the session under it is a native use-after-free -- a crash during
         // shutdown, which is exactly when the remaining work is least recoverable.
-        // Closing the socket instead unblocks that worker: its next read fails, and
-        // it takes its own connection down through drop(), which frees the session on
-        // the thread that was using it.
+        // Shutting the socket down instead unblocks that worker: its next read fails,
+        // and it takes its own connection down through drop(), which frees the
+        // session and closes the descriptor on the thread that was using it.
         retireWebSocketsForShutdown();
         java.util.Iterator live = new ArrayList(liveConnections.keySet()).iterator();
         while (live.hasNext()) {
@@ -3202,7 +3202,19 @@ public final class HttpServer {
                 // closes it when the writer leaves.
                 continue;
             }
-            ServerSocket.closeFd(fd);
+            // shutdown(2), never close(2). The number stays in liveConnections, so
+            // whoever ends this connection -- the worker this wakes, through drop(),
+            // or releaseStranded(), also through drop() -- closes it.
+            // A close here made that a SECOND close of a number the kernel may
+            // already have handed to an unrelated socket: an accept, a curl
+            // connection, another server's listener. The late worker could also
+            // read the stranger's request off that number and write its own
+            // server's answer into it (an outbound Web call to a peer answering
+            // "pong" came back "ok", the body of a server stopped checks earlier).
+            // shutdown breaks the connection in both directions, so a worker blocked
+            // on it wakes exactly as before, but frees no number; drop() is the only
+            // place a connection's descriptor is closed, and it closes it once.
+            ServerSocket.shutdown(fd);
         }
         // Then give those workers a moment to notice and unwind. Freeing a session
         // while one is still inside it is the thing being avoided, so the sweep below
@@ -3230,8 +3242,53 @@ public final class HttpServer {
                 fullyStopped = true;
                 stopped.notifyAll();
             }
+            // The sweep above only SHUT the connections down; their descriptors
+            // are closed by drop(), once. A connection with a worker drops itself
+            // when that worker wakes, but an idle one in reactor mode has nobody:
+            // the poll loop is gone. Returned here with nothing more, those stayed
+            // open and registered for the life of the process, one set per
+            // stop/start cycle. So the release this path skips still happens,
+            // later, on a thread of its own, once the last handler has left --
+            // the point at which it is safe, for the reason given above.
+            Thread reaper = new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    long giveUpAt = System.currentTimeMillis() + STRANDED_RELEASE_WAIT_MILLIS;
+                    while (workOutstanding()) {
+                        if (System.currentTimeMillis() > giveUpAt) {
+                            // A handler that never returns keeps its sessions in
+                            // use; freeing them under it is the crash this path
+                            // exists to avoid, so they are left, as before.
+                            return;
+                        }
+                        try {
+                            Thread.sleep(50);
+                        } catch (InterruptedException err) {
+                            return;
+                        }
+                    }
+                    releaseStranded();
+                }
+            });
+            reaper.setDaemon(true);
+            reaper.start();
             return;
         }
+        releaseStranded();
+        releaseVirtualThreadSlot();
+        synchronized (stopped) {
+            fullyStopped = true;
+            stopped.notifyAll();
+        }
+    }
+
+    /// How long a stop() that returned with handlers still running keeps waiting,
+    /// on its own thread, to release the connections and sessions it left.
+    private static final long STRANDED_RELEASE_WAIT_MILLIS = 600000L;
+
+    /// Releases what no worker will: idle connections, parked virtual threads, the
+    /// sessions and pollers. Only once nothing is inside a request.
+    private void releaseStranded() {
         // Anything still registered had no worker to take it down -- an idle
         // connection in reactor mode, where nothing runs for it once its descriptor
         // is gone. With no request in flight there is no one left to race, so these
@@ -3291,11 +3348,6 @@ public final class HttpServer {
         // to exit can afford a descriptor, and cannot afford a crash.
         if (pollLoopsEnded(POLL_LOOP_JOIN_MILLIS)) {
             closePollers();
-        }
-        releaseVirtualThreadSlot();
-        synchronized (stopped) {
-            fullyStopped = true;
-            stopped.notifyAll();
         }
     }
 
