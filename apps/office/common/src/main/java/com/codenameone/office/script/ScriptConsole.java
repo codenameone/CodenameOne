@@ -22,28 +22,41 @@
  */
 package com.codenameone.office.script;
 
-import com.codename1.components.MultiButton;
+import com.codename1.components.SpanLabel;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
+import com.codename1.ui.CodeCompletion;
+import com.codename1.ui.CodeDiagnostic;
+import com.codename1.ui.CodeEditor;
+import com.codename1.ui.Command;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
-import com.codename1.ui.TextArea;
+import com.codename1.ui.Label;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.GridLayout;
+import com.codename1.ui.layouts.FlowLayout;
 import com.codenameone.office.edit.MacroRecorder;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.model.OfficeFile;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
-/// The macro editor: the file's macros, a source editor, Run, Save, and Record for
-/// spreadsheets. Saved macros go into the file and travel with it.
+/// The macro editor: the file's macros as tabs, a code editor with highlighting, line
+/// numbers, completion of the `office` functions and the failing line marked, an output
+/// pane, and Run, Save, Record and Delete. Saved macros go into the file and travel with it.
 public final class ScriptConsole {
     /// The recording in progress, if any; EDT only.
     private static final MacroRecorder[] RECORDING = new MacroRecorder[1];
+    private static final String STARTER_JS = "// Type office. to see what a script can do\n"
+            + "office.setCell(\"A1\", \"=1+1\");\nprint(office.cell(\"A1\"));\n";
+    private static final String STARTER_PY = "# Type office. to see what a script can do\n"
+            + "office.setCell(\"A1\", \"=1+1\")\nprint(office.cell(\"A1\"))\n";
 
     private ScriptConsole() {
     }
@@ -57,10 +70,35 @@ public final class ScriptConsole {
         return RECORDING[0] != null;
     }
 
-    private static void stopInto(TextField name, TextArea source) {
-        source.setText(RECORDING[0].stop());
-        RECORDING[0] = null;
-        name.setText("recorded.js");
+    /// The language a macro name is highlighted as.
+    static String language(String name) {
+        return name != null && name.endsWith(".py") ? "python" : "javascript";
+    }
+
+    /// A starter for a new macro, in the language its name picks.
+    static String starter(String name) {
+        return "python".equals(language(name)) ? STARTER_PY : STARTER_JS;
+    }
+
+    /// The `office` functions whose name starts with what was typed after `office.`.
+    static List<CodeCompletion> complete(String code, int cursor) {
+        int end = Math.max(0, Math.min(cursor, code.length()));
+        int start = end;
+        while (start > 0 && Character.isLetterOrDigit(code.charAt(start - 1))) {
+            start--;
+        }
+        if (start < 7 || !code.startsWith("office.", start - 7)) {
+            return Collections.emptyList();
+        }
+        String prefix = code.substring(start, end);
+        List<CodeCompletion> out = new ArrayList<CodeCompletion>();
+        for (String[] f : OfficeScripting.API) {
+            if (f[0].startsWith(prefix)) {
+                String call = f[0].substring(0, f[0].indexOf('('));
+                out.add(new CodeCompletion(f[0] + "  \u2014  " + f[1], call + "("));
+            }
+        }
+        return out;
     }
 
     /// Shows the console for the open file, returning to `back`.
@@ -74,64 +112,151 @@ public final class ScriptConsole {
     /// - `afterRun`: runs after each run, so the app can install sheet functions
     public static void show(final Form back, final OfficeFile file, final PartEditor editor,
             final OfficeScripting host, final Runnable afterRun) {
+        Map<String, String> macros = file.getMacros();
+        if (macros.isEmpty()) {
+            show(back, file, editor, host, afterRun, "macro.js", starter("macro.js"));
+            return;
+        }
+        Map.Entry<String, String> first = macros.entrySet().iterator().next();
+        show(back, file, editor, host, afterRun, first.getKey(), first.getValue());
+    }
+
+    private static void show(final Form back, final OfficeFile file, final PartEditor editor,
+            final OfficeScripting host, final Runnable afterRun, String current, String text) {
         final Form f = new Form("Scripts", new BorderLayout());
         f.getToolbar().setBackCommand("", e -> back.showBack());
-        final TextField name = new TextField("macro.js", "Name (.js or .py)", 20, TextField.ANY);
-        final TextArea source = new TextArea("", 12, 40);
-        source.setHint("office.setCell(\"A1\", \"=1+1\");");
-        final TextArea out = new TextArea("", 4, 40);
-        out.setEditable(false);
-        Container list = new Container(BoxLayout.y());
-        for (final Map.Entry<String, String> m : file.getMacros().entrySet()) {
-            MultiButton b = new MultiButton(m.getKey());
-            b.addActionListener(e -> {
-                name.setText(m.getKey());
-                source.setText(m.getValue());
-                f.revalidate();
-            });
-            list.add(b);
+        final TextField name = new TextField(current, "Name, ending .js or .py", 20, TextField.ANY);
+        name.setUIID("SearchInput");
+        final CodeEditor source = new CodeEditor(language(current), text);
+        source.setUIID("ScriptSource");
+        source.setShowLineNumbers(true);
+        source.setFontSizeDips(3);
+        source.setTheme(Boolean.TRUE.equals(CN.isDarkMode()) ? "dark" : "light");
+        source.setCompletionProvider((ed, code, cursor, results) -> results.onSucess(complete(code, cursor)));
+        name.addDataChangedListener((type, index) -> source.setLanguage(language(name.getText())));
+
+        // the file's macros, one tab each, the open one marked; + starts a new one
+        Container tabs = new Container(new FlowLayout());
+        tabs.setUIID("Segmented");
+        tabs.setScrollableX(true);
+        for (final String m : file.getMacros().keySet()) {
+            Button b = new Button(m, m.equals(current) ? "SegmentSelected" : "Segment");
+            b.addActionListener(e -> show(back, file, editor, host, afterRun, m, file.getMacros().get(m)));
+            tabs.add(b);
         }
-        Button run = new Button("Run");
-        run.setMaterialIcon(FontImage.MATERIAL_PLAY_ARROW);
-        run.addActionListener(e -> {
-            out.setText(host.run(name.getText(), source.getText()));
-            if (afterRun != null) {
-                afterRun.run();
-            }
+        Button add = new Button("", "Segment");
+        add.setMaterialIcon(FontImage.MATERIAL_ADD);
+        add.setAccessibilityText("New macro");
+        add.addActionListener(e -> {
+            String n = freeName(file);
+            show(back, file, editor, host, afterRun, n, starter(n));
         });
-        Button save = new Button("Save");
-        save.addActionListener(e -> {
-            if (!OfficeFile.isMacroName(name.getText())) {
-                Dialog.show("Name", "Use letters, digits, _ or -, then .js or .py", "OK", null);
-                return;
+        tabs.add(add);
+
+        final Label status = new Label("Output", "PanelTitle");
+        final SpanLabel out = new SpanLabel(" ");
+        out.setTextUIID("SecondaryLabel");
+        Container output = BorderLayout.north(status).add(BorderLayout.CENTER, out);
+        output.setUIID("SidePanel");
+
+        f.getToolbar().addCommandToRightBar(command("Run", FontImage.MATERIAL_PLAY_ARROW, () ->
+                source.getText(code -> {
+                    String said = host.run(name.getText(), code);
+                    List<CodeDiagnostic> marks = new ArrayList<CodeDiagnostic>();
+                    if (host.getErrorMessage() != null) {
+                        status.setText("Failed");
+                        if (host.getErrorLine() > 0) {
+                            marks.add(new CodeDiagnostic(host.getErrorLine(), 1, host.getErrorMessage()));
+                        }
+                    } else {
+                        status.setText("Ran");
+                    }
+                    source.setDiagnostics(marks);
+                    out.setText(said.length() == 0 ? "Finished, nothing printed." : said);
+                    if (afterRun != null) {
+                        afterRun.run();
+                    }
+                    f.revalidate();
+                })));
+        f.getToolbar().addCommandToOverflowMenu(command("Save", FontImage.MATERIAL_SAVE, () ->
+                source.getText(code -> {
+                    String n = name.getText();
+                    if (!OfficeFile.isMacroName(n)) {
+                        Dialog.show("Name", "Use letters, digits, _ or -, then .js or .py", "OK", null);
+                        return;
+                    }
+                    file.putMacro(n, code);
+                    show(back, file, editor, host, afterRun, n, code);
+                })));
+        f.getToolbar().addCommandToOverflowMenu(command(RECORDING[0] == null ? "Record actions" : "Stop recording",
+                FontImage.MATERIAL_FIBER_MANUAL_RECORD, () -> {
+                    if (RECORDING[0] == null) {
+                        RECORDING[0] = MacroRecorder.start(editor);
+                        if (RECORDING[0] == null) {
+                            Dialog.show("Record", "Recording works in spreadsheets", "OK", null);
+                            return;
+                        }
+                        back.showBack();
+                    } else {
+                        stopAndShow(back, file, editor, host, afterRun);
+                    }
+                }));
+        f.getToolbar().addCommandToOverflowMenu(command("Delete", FontImage.MATERIAL_DELETE, () -> {
+            String n = name.getText();
+            if (file.getMacros().containsKey(n)
+                    && Dialog.show("Delete", "Delete " + n + " from this file?", "Delete", "Cancel")) {
+                file.putMacro(n, null);
+                show(back, file, editor, host, afterRun);
             }
-            file.putMacro(name.getText(), source.getText());
-            show(back, file, editor, host, afterRun);
-        });
-        // a recording outlives this form: the user edits the sheet, then comes back here
-        final Button record = new Button(RECORDING[0] == null ? "Record" : "Stop");
-        record.addActionListener(e -> {
-            if (RECORDING[0] == null) {
-                RECORDING[0] = MacroRecorder.start(editor);
-                if (RECORDING[0] == null) {
-                    Dialog.show("Record", "Recording works in spreadsheets", "OK", null);
-                    return;
-                }
-                back.showBack();
-            } else {
-                stopInto(name, source);
-                record.setText("Record");
-                f.revalidate();
-            }
-        });
-        if (RECORDING[0] != null) {
-            stopInto(name, source);
-            record.setText("Record");
-        }
-        Container top = BoxLayout.encloseY(list, name);
-        f.add(BorderLayout.NORTH, top);
+        }));
+        f.getToolbar().addCommandToOverflowMenu(command("Reference", FontImage.MATERIAL_HELP_OUTLINE,
+                () -> reference()));
+
+        f.add(BorderLayout.NORTH, BoxLayout.encloseY(tabs, name));
         f.add(BorderLayout.CENTER, source);
-        f.add(BorderLayout.SOUTH, BoxLayout.encloseY(GridLayout.encloseIn(3, run, save, record), out));
+        f.add(BorderLayout.SOUTH, output);
+        if (RECORDING[0] != null) {
+            // back from the sheet with a recording running: stopping it is the next step
+            stopAndShow(back, file, editor, host, afterRun);
+            return;
+        }
         f.show();
+    }
+
+    private static void stopAndShow(Form back, OfficeFile file, PartEditor editor, OfficeScripting host,
+            Runnable afterRun) {
+        String recorded = RECORDING[0].stop();
+        RECORDING[0] = null;
+        show(back, file, editor, host, afterRun, freeName(file, "recorded"), recorded);
+    }
+
+    private static void reference() {
+        Container c = new Container(BoxLayout.y());
+        for (String[] fn : OfficeScripting.API) {
+            Label l = new Label("office." + fn[0], "MenuItem");
+            SpanLabel d = new SpanLabel(fn[1]);
+            d.setTextUIID("MenuHint");
+            c.add(l).add(d);
+        }
+        c.add(new SpanLabel("print(...) writes to the output. A .py name runs Python, anything else "
+                + "JavaScript. A run stops after " + OfficeScripting.MAX_STEPS + " steps."));
+        Dialog.show("Scripting reference", c, new Command("Close"));
+    }
+
+    static String freeName(OfficeFile file) {
+        return freeName(file, "macro");
+    }
+
+    static String freeName(OfficeFile file, String base) {
+        Map<String, String> m = file.getMacros();
+        String n = base + ".js";
+        for (int i = 2; m.containsKey(n); i++) {
+            n = base + i + ".js";
+        }
+        return n;
+    }
+
+    private static Command command(String label, char icon, final Runnable r) {
+        return Command.createMaterial(label, icon, e -> r.run());
     }
 }

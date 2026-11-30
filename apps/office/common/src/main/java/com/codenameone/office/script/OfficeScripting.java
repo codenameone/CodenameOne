@@ -47,6 +47,7 @@ import java.util.Map;
 /// office.setCell("B1", "=SUM(A1:A9)");
 /// office.append("Total: " + office.cell("B1"));
 /// office.defineFunction("DOUBLE", x => x * 2);   // =DOUBLE(A1) in any cell
+/// office.run("cell.bold");                        // any command, by its id
 /// ```
 ///
 /// Each run is limited in steps, so a loop that never ends stops with an error rather
@@ -54,6 +55,8 @@ import java.util.Map;
 public final class OfficeScripting {
     /// Steps a run may take.
     public static final long MAX_STEPS = 2000000L;
+    private int errorLine;
+    private String errorMessage;
 
     private final List<Tool> tools;
     private final Map<String, ScriptFunction> functions = new LinkedHashMap<String, ScriptFunction>();
@@ -80,6 +83,8 @@ public final class OfficeScripting {
     /// what it printed, then the error if it failed
     public String run(String name, String source) {
         output.setLength(0);
+        errorLine = 0;
+        errorMessage = null;
         ScriptEngine e = name != null && name.endsWith(".py") ? ScriptEngine.python() : ScriptEngine.javascript();
         e.setMaxSteps(MAX_STEPS);
         e.setOutput((line, partial) -> {
@@ -92,9 +97,42 @@ public final class OfficeScripting {
         try {
             e.eval(source);
         } catch (ScriptException ex) {
+            errorLine = ex.getLine();
+            errorMessage = ex.getMessage();
             output.append("Error on line ").append(ex.getLine()).append(": ").append(ex.getMessage()).append('\n');
         }
         return output.toString();
+    }
+
+    /// What a script can call on `office`, each with how it is called and what it does,
+    /// for the editor's completion and its reference.
+    static final String[][] API = {
+        {"cell(ref)", "A cell's value: a number, or its text"},
+        {"setCell(ref, value)", "Writes a cell; a value starting with = is a formula"},
+        {"read()", "The open document as Markdown"},
+        {"append(text)", "Adds a paragraph at the end of the document"},
+        {"addSlide()", "Adds a slide at the end of the presentation"},
+        {"run(id, value)", "Runs a command by its id, as the menus do"},
+        {"commands()", "Lists the open file's commands and their ids"},
+        {"defineFunction(name, fn)", "A sheet function: =NAME(...) in any cell"},
+    };
+
+    /// The line the last run failed on, 1 based.
+    ///
+    /// #### Returns
+    ///
+    /// the line, or 0 when the last run succeeded or the error has no line
+    public int getErrorLine() {
+        return errorLine;
+    }
+
+    /// The error the last run failed with.
+    ///
+    /// #### Returns
+    ///
+    /// the message, or null when the last run succeeded
+    public String getErrorMessage() {
+        return errorMessage;
     }
 
     /// The sheet functions scripts defined with `office.defineFunction`, for
@@ -226,8 +264,8 @@ public final class OfficeScripting {
         public Object getMember(final String n) {
             if ("cell".equals(n)) {
                 return (ScriptFunction) a -> {
-                    String cells = (String) member(tool("sheet_read", "{\"values\":true,\"range\":" + q(text(a, 0)) + "}"), "cells");
-                    String v = cells == null ? "" : cells.trim();
+                    Object cells = member(tool("sheet_read", "{\"values\":true,\"range\":" + q(text(a, 0)) + "}"), "cells");
+                    String v = cells instanceof String ? ((String) cells).trim() : "";
                     try {
                         return Double.valueOf(Double.parseDouble(v));
                     } catch (NumberFormatException ex) {
@@ -252,6 +290,14 @@ public final class OfficeScripting {
             }
             if ("addSlide".equals(n)) {
                 return (ScriptFunction) a -> member(tool("deck_add_slide", "{}"), "slide");
+            }
+            if ("run".equals(n)) {
+                // any command of the open file, as the menus and the palette run it
+                return (ScriptFunction) a -> tool("office_run_command", "{\"id\":" + q(text(a, 0))
+                        + (a.length > 1 && a[1] != null ? ",\"value\":" + q(fmt(a[1])) : "") + "}");
+            }
+            if ("commands".equals(n)) {
+                return (ScriptFunction) a -> tool("office_list_commands", "{}");
             }
             if ("defineFunction".equals(n)) {
                 return (ScriptFunction) a -> {

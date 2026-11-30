@@ -21,7 +21,6 @@
  * need additional information or have any questions.
  */
 
-
 /* Generated from one rule table (tokens below); every colour has a light and a
    dark value, and the dark block repeats only the colour properties.
    Light tokens: canvas #f4f5f7, surface #ffffff, sunken #eceef2, hover #eef0f4, press #e3e6ec, border #e2e5ea, strong #cfd4dc, text #1a1d23, muted #5f6673, faint #8a919e, accent #4f5bd5, accentText #ffffff, accentSoft #eceefd, accentInk #3a45b8, desk #eef0f3, page #ffffff, danger #d64545, doc #2f6bff, sheet #14a35a, deck #f08a24, drawing #a052f0.
@@ -1308,6 +1307,26 @@ MarkupSource {
     margin: 0;
 }
 
+MarkupSource.selected {
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+ScriptSource {
+    background-color: #ffffff;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
+ScriptSource.selected {
+    background-color: #ffffff;
+    border: none;
+    padding: 0;
+    margin: 0;
+}
+
 @media (prefers-color-scheme: dark) {
 
     Form {
@@ -1971,6 +1990,14 @@ MarkupSource {
         color: #e8eaef;
         background-color: #171a20;
         border: 2px solid #8b93ff;
+    }
+
+    ScriptSource {
+        background-color: #171a20;
+    }
+
+    ScriptSource.selected {
+        background-color: #171a20;
     }
 
 }

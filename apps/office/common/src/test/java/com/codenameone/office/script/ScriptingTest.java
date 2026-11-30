@@ -110,4 +110,37 @@ public class ScriptingTest {
         assertEquals("print(1)", back.getMacros().get("totals.py"));
         assertEquals(false, OfficeFile.isMacroName("../x.js"));
     }
+
+    @Test
+    public void aFailingRunNamesItsLineAndASuccessfulOneClearsIt() throws Exception {
+        OfficeScripting h = host();
+        h.run("bad.js", "var a = 1;\nvar b = 2;\nnope();");
+        assertEquals(3, h.getErrorLine());
+        assertTrue(h.getErrorMessage() != null);
+        h.run("good.js", "var a = 1;");
+        assertEquals(0, h.getErrorLine());
+        assertEquals(null, h.getErrorMessage());
+    }
+
+    @Test
+    public void runReachesTheCommandsTool() throws Exception {
+        OfficeScripting h = host();
+        // no command set is attached here, so the tool answers that nothing is open
+        assertTrue(h.run("r.js", "print(office.run('edit.undo'));").startsWith("No file is open"));
+    }
+
+    @Test
+    public void theConsoleCompletesOfficeFunctionsAndPicksTheLanguage() {
+        List<com.codename1.ui.CodeCompletion> c = ScriptConsole.complete("office.set", 10);
+        assertEquals(1, c.size());
+        assertEquals("setCell(", c.get(0).getInsertText());
+        assertEquals(OfficeScripting.API.length, ScriptConsole.complete("x = office.", 11).size());
+        assertTrue(ScriptConsole.complete("offic", 5).isEmpty());
+        assertEquals("python", ScriptConsole.language("a.py"));
+        assertEquals("javascript", ScriptConsole.language("a.js"));
+        assertTrue(ScriptConsole.starter("a.py").contains("print(office.cell"));
+        com.codenameone.office.model.OfficeFile f = new com.codenameone.office.model.OfficeFile(PartKind.SHEET, "t");
+        f.putMacro("macro.js", "1");
+        assertEquals("macro2.js", ScriptConsole.freeName(f));
+    }
 }
