@@ -6,7 +6,7 @@ file.saveAs	yes
 file.print	yes
 file.printMarkup	todo
 file.close	yes
-file.info	todo
+file.info	yes
 file.properties	todo
 file.exportPdf	yes
 file.exportPng	todo
@@ -14,15 +14,15 @@ file.options	todo
 view.numeral	todo
 file.share	yes
 file.protect	todo
-file.inspect	todo
-file.accessibility	todo
-file.compatibility	todo
+file.inspect	yes
+file.accessibility	yes
+file.compatibility	yes
 file.versions	todo
 file.recover	todo
 file.newFromTemplate	todo
 file.saveTemplate	todo
 edit.undo	yes
-edit.undoTo	todo
+edit.undoTo	yes
 edit.redo	yes
 edit.repeat	yes
 file.autosave	todo
@@ -92,7 +92,7 @@ para.addSpaceBefore	yes
 para.removeSpaceAfter	yes
 para.shading	yes
 para.borders	yes
-insert.horizontalLine	todo
+insert.horizontalLine	yes
 para.dialog	yes
 para.tabs	yes
 para.keepNext	yes

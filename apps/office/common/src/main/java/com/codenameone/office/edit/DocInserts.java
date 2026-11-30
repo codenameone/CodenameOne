@@ -215,7 +215,7 @@ public final class DocInserts {
         view.setCaret(at);
     }
 
-    private static TextPosition caret(DocumentView view) {
+    static TextPosition caret(DocumentView view) {
         TextPosition[] sel = view.getSelection();
         if (sel != null) {
             return sel[0];
@@ -234,7 +234,7 @@ public final class DocInserts {
         throw new IllegalStateException("A document without a paragraph");
     }
 
-    private static int blockIndex(DocumentModel m, String paragraphId) {
+    static int blockIndex(DocumentModel m, String paragraphId) {
         for (int i = 0; i < m.size(); i++) {
             Block b = m.getBlock(i);
             if (b instanceof Paragraph && ((Paragraph) b).id.equals(paragraphId)) {

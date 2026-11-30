@@ -100,6 +100,7 @@ final class DocTabs {
         new DocReferences(view).register(set);
         review(set);
         new DocReview(view).register(set);
+        new DocExtras(view).register(set);
         viewTab(set);
         tableTab(set);
     }
