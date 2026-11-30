@@ -598,10 +598,12 @@ public class OfficeApp extends Lifecycle {
             writeExport(ext);
         }
 
-        private void writeExport(final String ext) {
+        private void writeExport(final String format) {
+            // slide images download as one zip of PNGs
+            final String ext = "images".equals(format) ? "zip" : format;
             final byte[] data;
             try {
-                data = Imports.export(editor, ext);
+                data = Imports.export(editor, format);
             } catch (IOException ex) {
                 Dialog.show("Cannot export", ex.getMessage(), "OK", null);
                 return;

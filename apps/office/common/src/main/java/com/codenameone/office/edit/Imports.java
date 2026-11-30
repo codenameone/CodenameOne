@@ -26,6 +26,11 @@ import com.codename1.art.ArtFormats;
 import com.codename1.art.NativeFormat;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.presentation.Presentation;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import java.util.zip.ZipEntry;
+import com.codename1.presentation.SlideRenderer;
+import com.codename1.ui.Image;
+import com.codename1.ui.util.ImageIO;
 import com.codename1.spreadsheet.SheetPdfExport;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
@@ -188,10 +193,27 @@ public final class Imports {
                 return new String[][]{{"Excel workbook", "xlsx"}, {"OpenDocument spreadsheet", "ods"},
                     {"PDF", "pdf"}, {"Comma-separated values", "csv"}};
             case DECK:
-                return new String[][]{{"PowerPoint", "pptx"}, {"PDF", "pdf"}, {"OpenDocument presentation", "odp"}};
+                return new String[][]{{"PowerPoint", "pptx"}, {"PDF", "pdf"}, {"OpenDocument presentation", "odp"},
+                    {"Slide images", "images"}};
             default:
                 return new String[][]{{"SVG image", "svg"}, {"PNG image", "png"}, {"Photoshop", "psd"}};
         }
+    }
+
+    /// The width slide images are drawn at, in pixels.
+    static final int SLIDE_IMAGE_WIDTH = 1920;
+
+    // each slide as Slide<n>.png, in a zip
+    private static void slideImages(Presentation p, ByteArrayOutputStream out) throws IOException {
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
+        SlideRenderer r = new SlideRenderer();
+        for (int i = 0; i < p.slides.size(); i++) {
+            Image img = r.toImage(p, p.slides.get(i), SLIDE_IMAGE_WIDTH);
+            zip.putNextEntry(new ZipEntry("Slide" + (i + 1) + ".png"));
+            ImageIO.getImageIO().save(img, zip, ImageIO.FORMAT_PNG, 1);
+            zip.closeEntry();
+        }
+        zip.finish();
     }
 
     /// Writes an editor's content in another format.
@@ -224,6 +246,10 @@ public final class Imports {
                 ((PartEditors.SheetEditor) editor).getWorkbook().write(out, f);
             }
         } else if (editor instanceof PartEditors.DeckEditor) {
+            if ("images".equals(ext)) {
+                slideImages(((PartEditors.DeckEditor) editor).getModel().getPresentation(), out);
+                return out.toByteArray();
+            }
             Presentation.Format f = Presentation.Format.forFileName("x." + ext);
             ((PartEditors.DeckEditor) editor).getModel().getPresentation().write(out,
                     f == null ? Presentation.Format.PPTX : f);

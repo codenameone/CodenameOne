@@ -44,6 +44,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @CodenameOneTest
 public class DeckRoundTripTest {
     @Test
+    public void slideImagesExportAsAZipOfPngs() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+            byte[] zip = Imports.export(ed, "images");
+            java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip));
+            java.util.zip.ZipEntry e = in.getNextEntry();
+            org.junit.jupiter.api.Assertions.assertNotNull(e);
+            org.junit.jupiter.api.Assertions.assertEquals("Slide1.png", e.getName());
+            byte[] head = new byte[4];
+            org.junit.jupiter.api.Assertions.assertEquals(4, in.read(head));
+            org.junit.jupiter.api.Assertions.assertEquals((byte) 0x89, head[0]);
+            org.junit.jupiter.api.Assertions.assertEquals((byte) 'P', head[1]);
+        });
+    }
+
+    @Test
     public void deckCommandsSurviveBothFormats() throws Throwable {
         DocCommandsTest.onEdt(() -> {
             PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());

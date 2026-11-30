@@ -5,7 +5,7 @@ file.save	yes
 file.exportPptx	yes
 file.exportOdp	yes
 file.exportPdf	yes
-file.exportImages	todo
+file.exportImages	yes
 file.print	yes
 file.share	yes
 edit.undo	yes
