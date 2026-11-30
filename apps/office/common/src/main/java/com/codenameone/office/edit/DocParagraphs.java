@@ -158,7 +158,7 @@ final class DocParagraphs {
                 FontImage.MATERIAL_FORMAT_LIST_NUMBERED_RTL, a -> {
                     String[] labels = {"1. a. i.", "1. 1.1. 1.1.1.", "Bullets by level"};
                     Runnable[] acts = {() -> list(Paragraph.NUMBERED, ""),
-                        () -> list(Paragraph.NUMBERED, Paragraph.FORMAT_MULTILEVEL), () -> list(Paragraph.BULLET, "")};
+                            () -> list(Paragraph.NUMBERED, Paragraph.FORMAT_MULTILEVEL), () -> list(Paragraph.BULLET, "")};
                     Paragraph p = caret();
                     int checked = p == null || p.list.length() == 0 ? -1 : Paragraph.BULLET.equals(p.list) ? 2
                             : Paragraph.FORMAT_MULTILEVEL.equals(p.listFormat) ? 1 : 0;
@@ -393,23 +393,23 @@ final class DocParagraphs {
         String[] labels = {"Indents and spacing...", "Outline level...", "Keep with next", "Keep lines together",
             "Widow/Orphan control", "Page break before", "Right-to-left"};
         Runnable[] acts = {
-            () -> {
-                String v = Ask.value("Indents and spacing", "settings", spec(p));
-                if (v != null) {
-                    tell("Paragraph", dialogArg(v));
-                }
-            },
-            () -> {
-                String v = Ask.value("Outline level", "1 to 9, or 0 for body text", String.valueOf(p.outlineLevel));
-                if (v != null) {
-                    tell("Paragraph", dialogArg("outline=" + v));
-                }
-            },
-            () -> view.formatParagraphs(q -> q.withKeepNext(!p.keepNext)),
-            () -> view.formatParagraphs(q -> q.withKeepLines(!p.keepLines)),
-            () -> view.formatParagraphs(q -> q.withWidowControl(!p.widowControl)),
-            () -> view.formatParagraphs(q -> q.withPageBreak(!p.pageBreak)),
-            () -> view.formatParagraphs(q -> q.withRtl(!p.rtl))};
+                () -> {
+                    String v = Ask.value("Indents and spacing", "settings", spec(p));
+                    if (v != null) {
+                        tell("Paragraph", dialogArg(v));
+                    }
+                },
+                () -> {
+                    String v = Ask.value("Outline level", "1 to 9, or 0 for body text", String.valueOf(p.outlineLevel));
+                    if (v != null) {
+                        tell("Paragraph", dialogArg("outline=" + v));
+                    }
+                },
+                () -> view.formatParagraphs(q -> q.withKeepNext(!p.keepNext)),
+                () -> view.formatParagraphs(q -> q.withKeepLines(!p.keepLines)),
+                () -> view.formatParagraphs(q -> q.withWidowControl(!p.widowControl)),
+                () -> view.formatParagraphs(q -> q.withPageBreak(!p.pageBreak)),
+                () -> view.formatParagraphs(q -> q.withRtl(!p.rtl))};
         Ask.choose(anchor, "Paragraph", labels, -1, acts);
     }
 

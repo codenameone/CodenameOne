@@ -119,7 +119,11 @@ public class DocCommandSweepTest {
         List<Table.Merge> merged = new ArrayList<Table.Merge>();
         merged.add(new Table.Merge(1, 0, 1, 2));
         m.insertBlock(4, Table.ofText(m.newId('t'), new String[][] {{"b", "a"}, {"d", "c"}}).withMerges(merged));
-        m.insertBlock(5, new Paragraph(m.newId('p'), RichText.of("After the table.", TextStyle.DEFAULT)));
+        Paragraph after = new Paragraph(m.newId('p'), RichText.of("After the table.", TextStyle.DEFAULT));
+        m.insertBlock(5, after);
+        // a picture, for the picture and arrange commands
+        m.insertObject(new TextPosition(after.id, after.text.length()),
+                com.codename1.wordprocessing.Picture.linked(m.newId('i'), "https://example.com/a.png", 40, 30, null));
         List<Block> note = new ArrayList<Block>();
         note.add(new Paragraph(m.newId('p'), RichText.of("A note.", TextStyle.DEFAULT)));
         m.insertObject(new TextPosition(body.id, body.text.length()), new Note(m.newId('n'), Note.FOOTNOTE, null, note));
