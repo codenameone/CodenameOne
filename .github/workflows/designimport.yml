@@ -123,7 +123,9 @@ jobs:
           set -euo pipefail
           export JAVA_HOME="${JAVA_HOME_8}"
           export PATH="${JAVA_HOME}/bin:${PATH}"
-          MAVEN_REPO_LOCAL="${HOME}/.m2/repository" DESIGNIMPORT_MVN_OFFLINE= DESIGNIMPORT_SKIP_BUILD=1 \
+          # Maven's own answer: in this container HOME is /github/home, while Maven writes to /root/.m2.
+          REPO=$(cd maven && mvn -B -q help:evaluate -Dexpression=settings.localRepository -DforceStdout)
+          MAVEN_REPO_LOCAL="$REPO" DESIGNIMPORT_MVN_OFFLINE= DESIGNIMPORT_SKIP_BUILD=1 \
             scripts/designimport/design-import.sh --mcp-smoke
 
       - name: Upload reports and the regenerated gallery
