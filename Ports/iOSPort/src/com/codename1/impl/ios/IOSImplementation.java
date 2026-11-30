@@ -3150,9 +3150,8 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     /// Which generation of the MODERN theme this build ships. "26" or "27",
     /// emitted into the generated stub by IPhoneBuilder from the
-    /// ios.themeGeneration hint. Defaults to 26 so a build that says nothing --
-    /// including one produced before the hint existed -- keeps the theme it had.
-    private static String iosThemeGeneration = "26";
+    /// ios.themeGeneration hint. Defaults to 27, the builder's own default.
+    private static String iosThemeGeneration = "27";
 
     /// Invoked from the generated stub (do not rename).
     public static void setIosThemeGeneration(String g) {
@@ -14227,6 +14226,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(main instanceof RestoreCallback) {
             restoreCallback = (RestoreCallback)main;
         }
+        ZoozPurchase.startStoreKit2Events();
         if (main instanceof LocalNotificationCallback) {
             setLocalNotificationCallback((LocalNotificationCallback) main);
         }
@@ -15591,6 +15591,21 @@ public class IOSImplementation extends CodenameOneImplementation {
         });
     }
     
+    /// Ask to Buy or Strong Customer Authentication: the purchase waits for
+    /// approval and its transaction arrives later through itemPurchased.
+    /// Reported to a PendingPurchaseCallback, as Android reports a cash
+    /// payment, so an app can stop showing its "buying" state.
+    static void itemPurchasePending(final String sku) {
+        safeCallSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (purchaseCallback instanceof com.codename1.payment.PendingPurchaseCallback) {
+                    ((com.codename1.payment.PendingPurchaseCallback) purchaseCallback).itemPurchasePending(sku);
+                }
+            }
+        });
+    }
+
     static void itemRestored(final String sku) {
         safeCallSerially(new Runnable() {
             @Override

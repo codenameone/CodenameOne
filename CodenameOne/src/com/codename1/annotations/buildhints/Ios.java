@@ -134,7 +134,7 @@ public @interface Ios {
     String plistInject() default "";
 
     /// A comma separated list of https://cocoapods.org/[Cocoa Pods] that should be
-    /// linked to the app to build it. For example, `AFNetworking ~> 2.6,
+    /// linked to the app to build it. For example, `MBProgressHUD ~> 1.2,
     /// ORStackView ~> 3.0, SwiftyJSON ~> 2.3`
     @Hint(appendable = true, separator = ",")
     String[] pods() default {};
@@ -167,6 +167,15 @@ public @interface Ios {
     /// identity|url|requirement.
     @Hint(appendable = true, name = "ios.spm.packages", separator = ";")
     String[] spmPackages() default {};
+
+    /// `true` makes in-app purchase use StoreKit 2; off by default, which
+    /// keeps StoreKit 1 on every iOS version. What changes is the order data
+    /// of a `Receipt`: under StoreKit 2 it's the signed transaction (a JWS),
+    /// under StoreKit 1 the base64 app receipt, which is what a server posting
+    /// it to Apple's deprecated `verifyReceipt` expects. Codename One Commerce
+    /// accepts both. StoreKit 2 needs iOS 15; below that StoreKit 1 is used
+    /// whatever this says.
+    Toggle storeKit2() default Toggle.DEFAULT;
 
     /// Specifies the team ID associated with the iOS provisioning profile and
     /// certificate. Use `ios.debug.teamId` and `ios.release.teamId` to specify

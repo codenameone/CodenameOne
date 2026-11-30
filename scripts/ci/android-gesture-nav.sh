@@ -38,11 +38,26 @@ navbar_height() {
     | sed -E 's/frame=\[-?[0-9]+,(-?[0-9]+)\]\[-?[0-9]+,(-?[0-9]+)\]/\1 \2/' \
     | awk '$2 > $1 { print $2 - $1 }'
 }
+# The screen density, or empty when it cannot be read.
+density="$(adb shell wm density 2>/dev/null | tr -d '\r' | grep -oE '[0-9]+' | tail -n 1)"
+# The 3-button bar is 48dp and the gestural one far less (a 24dp handle area at
+# most), whatever the density. Judging the inset in dp needs no "before"
+# reading: measured against one, a bar that was ALREADY gestural when first
+# read could never shrink below itself, and the check restarted SystemUI until
+# it gave up on a correct emulator (seen as "before the switch: 24px").
+is_gestural_height() {
+  [ -n "$1" ] || return 1
+  if [ -n "$density" ] && [ "$density" -gt 0 ]; then
+    [ $(( $1 * 160 / density )) -lt 40 ]
+  else
+    [ "$1" -lt "$buttons_height" ]
+  fi
+}
 # The bar is laid out a moment after the mode changes; give it that moment.
 navbar_shrank() {
   for _ in $(seq 1 20); do
     now="$(navbar_height)"
-    if [ -n "$now" ] && [ "$now" -lt "$buttons_height" ]; then
+    if is_gestural_height "$now"; then
       return 0
     fi
     sleep 1
@@ -50,6 +65,11 @@ navbar_shrank() {
   return 1
 }
 buttons_height="$(navbar_height)"
+if [ -n "$buttons_height" ] && [ -n "$density" ] && is_gestural_height "$buttons_height" \
+    && [ "$(adb shell settings get secure navigation_mode 2>/dev/null | tr -d '\r')" = 2 ]; then
+  echo "Gesture navigation already active: inset ${buttons_height}px at density ${density}."
+  exit 0
+fi
 # The suite re-applies this setup right before it starts (run-android-
 # instrumentation-tests.sh), when the first run has already switched the bar.
 # Measured then, the "before" height is the gestural one, nothing can shrink
