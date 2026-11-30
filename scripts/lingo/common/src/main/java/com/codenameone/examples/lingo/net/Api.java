@@ -19,6 +19,7 @@
 package com.codenameone.examples.lingo.net;
 
 import com.codenameone.examples.lingo.api.AccountApi;
+import com.codenameone.examples.lingo.api.AdminApi;
 import com.codenameone.examples.lingo.api.CommunityApi;
 import com.codenameone.examples.lingo.api.LearnApi;
 import com.codenameone.examples.lingo.api.StudioApi;
@@ -35,6 +36,7 @@ public final class Api {
     private static LearnApi learn;
     private static CommunityApi community;
     private static StudioApi studio;
+    private static AdminApi admin;
     private static String base = "";
 
     private Api() {
@@ -45,6 +47,7 @@ public final class Api {
         learn = RestClients.create(LearnApi.class, baseUrl);
         community = RestClients.create(CommunityApi.class, baseUrl);
         studio = RestClients.create(StudioApi.class, baseUrl);
+        admin = RestClients.create(AdminApi.class, baseUrl);
         base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
@@ -65,6 +68,10 @@ public final class Api {
     /// A creator's courses, recordings and live sessions.
     public static StudioApi studio() {
         return studio;
+    }
+
+    public static AdminApi admin() {
+        return admin;
     }
 
     /// `path` -- a recorded lesson's `/media/...` -- as an address a media

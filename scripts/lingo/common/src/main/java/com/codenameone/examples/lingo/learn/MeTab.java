@@ -106,6 +106,11 @@ final class MeTab {
                     "Your courses, classes and earnings", "me-studio",
                     () -> Nav.switchTo(Nav.STUDIO));
         }
+        if (user != null && user.admin()) {
+            add(account, FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, "Accounts",
+                    "Who can sign in, and who teaches", "me-accounts",
+                    () -> AccountsForm.show(home));
+        }
         add(account, FontImage.MATERIAL_PERSON, "Profile", "Your name and language", "me-profile",
                 () -> ProfileForm.show(home, () -> LearnHome.showTab(LearnHome.ME)));
         add(account, FontImage.MATERIAL_SETTINGS, "Settings", "Reminders, theme, privacy",

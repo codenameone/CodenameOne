@@ -165,7 +165,17 @@ public enum Template {
             "com.codenameone.examples.fieldline", "Fieldline", "/fieldline-preview.jpg",
             "The field service template is an app, a server and the module they share, "
                     + "which holds the contract and the scheduling engine; an Initializr Gradle project is a single project.",
-            new String[0], "/fieldline-modules.zip", "/fieldline-settings.properties");
+            new String[0], "/fieldline-modules.zip", "/fieldline-settings.properties"),
+    // The same kind of template as WAYLINE: language learning (learners and
+    // the creators who publish courses and run live classes) and its server,
+    // with the contract in the `shared` module both halves depend on. It is the
+    // project in scripts/lingo, and its resources come from
+    // `scripts/sync-initializr-template.py lingo`.
+    LINGO(false, "/lingo-src.zip", "/lingo-css.zip", "/lingo-pom.xml",
+            "com.codenameone.examples.lingo", "Lingo", "/lingo-preview.jpg",
+            "The language learning template is an app, a server and the contract module they share; "
+                    + "an Initializr Gradle project is a single project.",
+            new String[0], "/lingo-modules.zip", "/lingo-settings.properties");
 
     /// The resource holding the picture shown for a template that has no live
     /// preview, or null for one that has.

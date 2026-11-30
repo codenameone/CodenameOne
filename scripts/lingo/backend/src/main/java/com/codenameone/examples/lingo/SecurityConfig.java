@@ -143,6 +143,7 @@ public class SecurityConfig {
                     .requestMatchers(AntPathRequestMatcher.antMatcher("GET",
                             "/api/verify/*")).permitAll()
                     .requestMatchers("/api/studio/**").hasRole(Roles.CREATOR)
+                    .requestMatchers("/api/admin/**").hasRole(Roles.ADMIN)
                     .anyRequest().authenticated())
             // end::lingo-api-rules[]
             .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(

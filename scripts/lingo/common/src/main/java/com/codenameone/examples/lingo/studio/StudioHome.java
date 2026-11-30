@@ -117,19 +117,30 @@ public final class StudioHome implements Nav.Home {
         words.add(new Label(Lang.tr("Studio"), "LnHello"));
         words.add(new Label(user == null ? "" : user.displayName(), "LnHelloSub"));
         top.add(BorderLayout.CENTER, words);
+        Container east = new Container(BoxLayout.x());
+        if (user != null && user.admin()) {
+            // Where a deployment makes its creators: registering makes a learner.
+            Button people = new Button("", "LnClose");
+            people.setName("accounts");
+            FontImage.setMaterialIcon(people, FontImage.MATERIAL_ADMIN_PANEL_SETTINGS, 4);
+            people.addActionListener(e -> com.codenameone.examples.lingo.learn.AccountsForm.show(
+                    people.getComponentForm()));
+            east.add(people);
+        }
         if (user != null && user.learner()) {
             Button learn = new Button(Lang.tr("Learn"), "LnKindTag");
             learn.setName("to-learn");
             FontImage.setMaterialIcon(learn, FontImage.MATERIAL_SCHOOL, 3);
             learn.addActionListener(e -> Nav.switchTo(Nav.LEARN));
-            top.add(BorderLayout.EAST, BorderLayout.centerAbsolute(learn));
+            east.add(learn);
         } else {
             Button out = new Button("", "LnClose");
             out.setName("sign-out");
             FontImage.setMaterialIcon(out, FontImage.MATERIAL_LOGOUT, 4);
             out.addActionListener(e -> Nav.signOut());
-            top.add(BorderLayout.EAST, BorderLayout.centerAbsolute(out));
+            east.add(out);
         }
+        top.add(BorderLayout.EAST, BorderLayout.centerAbsolute(east));
         return top;
     }
 
@@ -180,7 +191,7 @@ public final class StudioHome implements Nav.Home {
                     c.published() ? "LnKindTag" : "LnDraftTag"));
             text.add(tags);
             text.add(Ui.text(c.title(), "LnStepTitle"));
-            text.add(new Label(Lang.tr("{0} lessons", "" + c.lessons()) + Ui.DOT
+            text.add(Ui.text(Lang.tr("{0} lessons", "" + c.lessons()) + Ui.DOT
                     + Lang.tr("{0} learners", "" + c.learners()) + Ui.DOT
                     + Kit.money(c.priceCents()), "LnStepMeta"));
             row.add(BorderLayout.CENTER, text);

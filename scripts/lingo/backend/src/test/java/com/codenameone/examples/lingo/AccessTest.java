@@ -51,15 +51,15 @@ class AccessTest {
 
     @Test
     void eachRoleReachesItsOwnPartOfTheApi() throws Exception {
-        String tech = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
+        String learner = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
         String creator = SignIn.token(mvc, DemoAccounts.CREATOR, DemoAccounts.PASSWORD);
 
-        mvc.perform(as(get("/api/me"), tech)).andExpect(status().isOk())
+        mvc.perform(as(get("/api/me"), learner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.learner").value(true))
                 .andExpect(jsonPath("$.creator").value(false));
-        mvc.perform(as(get("/api/me/stats"), tech)).andExpect(status().isOk())
+        mvc.perform(as(get("/api/me/stats"), learner)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.dailyGoal").value(50));
-        mvc.perform(as(get("/api/studio"), tech)).andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/studio"), learner)).andExpect(status().isForbidden());
 
         mvc.perform(as(get("/api/studio"), creator)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.courses.length()").value(2))
@@ -84,9 +84,9 @@ class AccessTest {
 
     @Test
     void aLiveTicketIsGoodOnce() throws Exception {
-        String tech = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
+        String learner = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
         mvc.perform(post("/api/live/ticket")).andExpect(status().isUnauthorized());
-        String body = mvc.perform(as(post("/api/live/ticket"), tech))
+        String body = mvc.perform(as(post("/api/live/ticket"), learner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.expiresInSeconds").value(30))
                 .andReturn().getResponse().getContentAsString();
@@ -94,5 +94,33 @@ class AccessTest {
         assertEquals(DemoAccounts.LEARNER, tickets.redeem(ticket));
         assertNull(tickets.redeem(ticket));
         assertNull(tickets.redeem("not-a-ticket"));
+    }
+
+    @Test
+    void onlyAnAdminMakesACreator() throws Exception {
+        String username = People.learner(accounts, "teacher");
+        String learner = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
+        String creator = SignIn.token(mvc, DemoAccounts.CREATOR, DemoAccounts.PASSWORD);
+        String admin = SignIn.token(mvc, DemoAccounts.ADMIN, DemoAccounts.PASSWORD);
+        String change = "{\"username\":\"" + username
+                + "\",\"learner\":true,\"creator\":true,\"admin\":false,\"suspended\":false}";
+
+        mvc.perform(as(get("/api/admin/accounts"), learner)).andExpect(status().isForbidden());
+        mvc.perform(Http.body(as(post("/api/admin/accounts"), creator), change))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(as(get("/api/admin/accounts"), admin)).andExpect(status().isOk());
+        mvc.perform(Http.body(as(post("/api/admin/accounts"), admin), change))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creator").value(true))
+                .andExpect(jsonPath("$.learner").value(true));
+        String teacher = SignIn.token(mvc, username, People.PASSWORD);
+        mvc.perform(as(get("/api/studio"), teacher)).andExpect(status().isOk());
+
+        // An admin cannot take away their own admin role.
+        mvc.perform(Http.body(as(post("/api/admin/accounts"), admin), "{\"username\":\""
+                + DemoAccounts.ADMIN + "\",\"learner\":false,\"creator\":true,"
+                + "\"admin\":false,\"suspended\":false}"))
+                .andExpect(status().isBadRequest());
     }
 }
