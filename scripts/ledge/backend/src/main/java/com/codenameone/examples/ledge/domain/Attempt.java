@@ -31,6 +31,9 @@ public class Attempt {
     @Column(nullable = false, type = "VARCHAR(32)")
     private String id = "";
 
+    @Column(nullable = false, type = "VARCHAR(190)")
+    private String username = "";
+
     @Column(nullable = false, type = "VARCHAR(16)")
     private String level = "";
 
@@ -52,6 +55,14 @@ public class Attempt {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
     }
 
     public String getLevel() {

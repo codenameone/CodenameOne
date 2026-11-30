@@ -56,6 +56,10 @@ public interface ScoreRunRepository extends CrudRepository<ScoreRun, String> {
             + "order by r.createdAt desc, r.id desc")
     List<ScoreRun> recent(@Param("level") String level, PageRequest page);
 
+    /// How many daily runs a player has stored on `day`.
+    @Query("select count(r) from ScoreRun r where r.username = :u and r.daily = true and r.day = :day")
+    Long dailiesOn(@Param("u") String username, @Param("day") long day);
+
     @Query("select count(r) from ScoreRun r where r.createdAt >= :since")
     Long since(@Param("since") Instant since);
 }

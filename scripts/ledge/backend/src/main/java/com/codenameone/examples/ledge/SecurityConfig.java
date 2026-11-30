@@ -364,6 +364,11 @@ public class SecurityConfig {
             .rateLimit("/api/shop/ad-reward",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(30, 3600))
+            // Every finished run is replayed in full on the server.
+            .rateLimit("/api/runs/start", RateLimitKeys.principal(),
+                    new InMemoryRateLimiter(240, 3600))
+            .rateLimit("/api/runs", RateLimitKeys.principal(),
+                    new InMemoryRateLimiter(240, 3600))
             // A generated level is a model call and a solver search: each
             // player gets a handful an hour.
             .rateLimit("/api/levels/generate", RateLimitKeys.principal(),

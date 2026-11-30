@@ -60,6 +60,12 @@ public class Runs {
     public static final long TICKET_MILLIS = 2L * 60 * 60 * 1000;
     /// Coins per run: the coins collected in it, at most this many.
     public static final int MAX_COINS = 100;
+
+    /// How many failed runs a player may leave on one level an hour.
+    static final int ATTEMPTS_PER_HOUR = 6;
+
+    /// How long a failed run is kept for the death map.
+    static final long ATTEMPT_DAYS = 30;
     /// Extra coins for playing the daily.
     public static final int DAILY_BONUS = 5;
     /// A run this much faster than the shipped solver's is held for review.
@@ -144,6 +150,12 @@ public class Runs {
             throw new ResponseStatusException(409, "That ticket was already used");
         }
         int index = LevelPack.indexOf(t.getLevel());
+        long issued = t.getExpiresAt().toEpochMilli() - TICKET_MILLIS;
+        if (t.isDaily() && Clock.dayOf(issued) != Clock.dayOf(Clock.now())) {
+            // A daily's level and seed are the day it was issued on; finished
+            // after midnight it would count towards the next day's board.
+            return refused(username, index, "That daily challenge has ended");
+        }
         String log = run.log();
         Replay.Result r = log == null || log.length() > MAX_STORED_LOG ? null
                 : Scoring.replay(index, t.getSeed(), log);
@@ -151,15 +163,22 @@ public class Runs {
             return refused(username, index, "That run could not be replayed");
         }
         if (!r.isComplete()) {
-            attempt(index, t.getSeed(), log, r, Clock.now());
+            attempt(username, index, t.getSeed(), log, r, Clock.now());
             return refused(username, index, "That run does not reach the exit");
         }
         if (r.getTicks() != run.ticks() || r.getHash() != run.hash()) {
             return refused(username, index, "That run does not replay to the result it claims");
         }
+        // Ledge's levels draw nothing from the world's Rng, so a run replays
+        // the same on any seed and a ghost's log could be submitted again on
+        // a fresh ticket. Refusing an exact copy would not help -- one idle
+        // tick more makes it a different log -- so the defence is the board
+        // itself: a copy scores exactly what the original did, never more, a
+        // tie ranks the earlier run first, and it pays no coins unless it is
+        // the submitter's own new best. A level that wants copies to fail
+        // draws on the seed (AIBrain.Chance, a hazard's phase).
         // Game time cannot run ahead of the wall clock: the run cannot have
         // lasted longer than the ticket has existed.
-        long issued = t.getExpiresAt().toEpochMilli() - TICKET_MILLIS;
         long elapsed = (Clock.now() - issued) / 1000 + 5;
         long seconds = r.getTicks() / Scoring.TICKS_PER_SECOND;
         if (seconds > elapsed) {
@@ -170,13 +189,21 @@ public class Runs {
     }
 
     /// Keeps a run that died short of the exit, for the death map. One that
-    /// never died tells the map nothing and is not kept.
-    public void attempt(int index, long seed, String log, Replay.Result result, long when) throws IOException {
+    /// never died tells the map nothing and is not kept, and a player leaves
+    /// at most [#ATTEMPTS_PER_HOUR] an hour on a level, so neither the table
+    /// nor the map can be filled by one account dying on purpose.
+    public void attempt(String username, int index, long seed, String log, Replay.Result result, long when)
+            throws IOException {
         if (result == null || result.getDeaths() == 0) {
+            return;
+        }
+        if (attempts.countSince(username, LevelPack.IDS[index],
+                Instant.ofEpochMilli(when - 3600000L)).longValue() >= ATTEMPTS_PER_HOUR) {
             return;
         }
         Attempt a = new Attempt();
         a.setId(Ids.next());
+        a.setUsername(username);
         a.setLevel(LevelPack.IDS[index]);
         a.setSeed(seed);
         a.setLog(log);
@@ -213,9 +240,14 @@ public class Runs {
         r.setLog(log);
         r.setDay(Clock.dayOf(when));
         r.setCreatedAt(Instant.ofEpochMilli(when));
+        boolean firstDaily = daily && runs.dailiesOn(username, r.getDay()).longValue() == 0;
         runs.insert(r);
         boolean newBest = !daily && score > before;
-        int coins = Math.min(MAX_COINS, Math.max(0, result.getCoins())) + (daily ? DAILY_BONUS : 0);
+        // Coins are paid for a new best of a level and for the first daily of
+        // the day, never for replaying a level already beaten: the economy is
+        // bounded, as the shop's ad rewards are.
+        int coins = (newBest || firstDaily ? Math.min(MAX_COINS, Math.max(0, result.getCoins())) : 0)
+                + (firstDaily ? DAILY_BONUS : 0);
         p.setCoins(p.getCoins() + coins);
         p.setProgress(Progress.raise(p.getProgress(), index, stars));
         if (daily && score > p.getBestDaily()) {
@@ -275,6 +307,7 @@ public class Runs {
     @Transactional
     public void sweep() throws IOException {
         tickets.deleteByExpiresAtLessThan(Instant.ofEpochMilli(Clock.now() - Clock.DAY));
+        attempts.prune(Instant.ofEpochMilli(Clock.now() - ATTEMPT_DAYS * Clock.DAY));
     }
 
     /// The player's best standing score on level `index`, 0 for none.

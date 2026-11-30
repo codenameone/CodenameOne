@@ -154,7 +154,7 @@ public class DemoAccounts {
                 String encoded = log.encode();
                 Replay.Result r = Scoring.replay(i, SEED, encoded);
                 if (r != null && !r.isComplete()) {
-                    runs.attempt(i, SEED, encoded, r, now - k * 60000L);
+                    runs.attempt("demo-" + k, i, SEED, encoded, r, now - k * 60000L);
                 }
             }
         }

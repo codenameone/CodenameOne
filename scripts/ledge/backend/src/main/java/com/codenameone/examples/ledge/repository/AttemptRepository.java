@@ -19,11 +19,13 @@
 package com.codenameone.examples.ledge.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.ledge.domain.Attempt;
+import java.time.Instant;
 import java.util.List;
 
 /// Runs that died short of the exit.
@@ -32,4 +34,13 @@ public interface AttemptRepository extends CrudRepository<Attempt, String> {
     /// A level's latest attempts, newest first.
     @Query("select a from Attempt a where a.level = :level order by a.createdAt desc, a.id desc")
     List<Attempt> recent(@Param("level") String level, PageRequest page);
+
+    /// How many attempts a player left on a level since `since`.
+    @Query("select count(a) from Attempt a where a.username = :u and a.level = :level and a.createdAt >= :since")
+    Long countSince(@Param("u") String username, @Param("level") String level, @Param("since") Instant since);
+
+    /// Drops attempts older than `before`.
+    @Modifying
+    @Query("delete from Attempt a where a.createdAt < :before")
+    int prune(@Param("before") Instant before);
 }
