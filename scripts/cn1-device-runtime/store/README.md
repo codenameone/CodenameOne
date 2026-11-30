@@ -38,9 +38,11 @@ would recreate the "wrong shape" this note is here to prevent.
 
 ## Listing text and privacy
 
-`listing/apple` and `listing/google` hold the store listing text as plain files,
-one per field, to paste into App Store Connect and Play Console. Nothing reads
-them automatically; keep them in step with the consoles.
+The store listing text is `common/cn1-metadata` (`apple/en-US`, `google/en-US`,
+one file per field), the layout `mvn cn1:metadata-push` uploads to both
+consoles over the build cloud. Edit it there, not in the consoles. The App
+Review notes are not a listing field: `review-notes.txt` is pasted into App
+Store Connect's App Review Information and Play Console's App access.
 
 The privacy policy is `docs/website/content/instant-privacy.md`, published at
 <https://www.codenameone.com/instant-privacy/>. The listings, the About screen

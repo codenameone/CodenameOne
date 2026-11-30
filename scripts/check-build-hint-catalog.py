@@ -174,6 +174,13 @@ def main():
             continue
         if any(fnmatch.fnmatch(key, p) for p in patterns):
             continue
+        # A trailing-dot key is a prefix, not a placeholder: code that scans every
+        # "codename1.arg.android." hint (StoreAudit) names the family, and the family
+        # exists as long as some catalogued hint or pattern lives under it.
+        if key.endswith(".*"):
+            prefix = key[:-1]
+            if any(n.startswith(prefix) for n in known) or any(p.startswith(prefix) for p in patterns):
+                continue
         doc_bad.append(f"{key}  named in {where}")
     if doc_bad:
         print("check-build-hint-catalog: our own documentation names build hints that do "

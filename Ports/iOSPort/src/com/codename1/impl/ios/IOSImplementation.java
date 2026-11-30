@@ -416,7 +416,19 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     public boolean isTablet() {
-        return isDesktop() || nativeInstance.isTablet();
+        // An open foldable phone reports the phone idiom, but its inner display
+        // is tablet sized, so layouts that branch on isTablet() should treat it
+        // as one. DevicePosture#isOpenFoldable() tells it apart from an iPad.
+        return isDesktop() || nativeInstance.isTablet() || isOpenFoldable();
+    }
+
+    @Override
+    public boolean isOpenFoldable() {
+        // Reads only the pushed hinge state, never IOSFoldablePosture.isFoldable():
+        // that probe hops to the main queue and can wait up to 300ms on a phone
+        // with no hinge, and isTablet() is called by every app, early and often.
+        // Only a real hinge ever reports an open status, so this needs no probe.
+        return IOSFoldablePosture.isOpenFromPushedState();
     }
 
     @Override
@@ -3144,9 +3156,8 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     /// Which generation of the MODERN theme this build ships. "26" or "27",
     /// emitted into the generated stub by IPhoneBuilder from the
-    /// ios.themeGeneration hint. Defaults to 26 so a build that says nothing --
-    /// including one produced before the hint existed -- keeps the theme it had.
-    private static String iosThemeGeneration = "26";
+    /// ios.themeGeneration hint. Defaults to 27, the builder's own default.
+    private static String iosThemeGeneration = "27";
 
     /// Invoked from the generated stub (do not rename).
     public static void setIosThemeGeneration(String g) {
@@ -9968,8 +9979,10 @@ public class IOSImplementation extends CodenameOneImplementation {
             }
             int dispWidth = getDisplayWidth();
             int dispHeight = getDisplayHeight();
-            // ipad mini is ignored, there is no sensible way to detect it
-            if(isTablet()) {
+            // ipad mini is ignored, there is no sensible way to detect it.
+            // The iPad idiom, not isTablet(): an open foldable phone is a
+            // tablet for layout, but its pixel density is a phone's.
+            if(nativeInstance.isTablet()) {
                 if(dispWidth < 1100) {
                     dDensity = Display.DENSITY_MEDIUM;
                     return dDensity;
@@ -10099,7 +10112,8 @@ public class IOSImplementation extends CodenameOneImplementation {
         // ipad mini is ignored, there is no sensible way to detect it
         if(ppi == 0) {
             int dispWidth = getDisplayWidth();
-            if(isTablet()) {
+            // iPad idiom only, for the same reason as getDeviceDensity().
+            if(nativeInstance.isTablet()) {
                 if(dispWidth < 1100) {
                     ppi = 5.1975051975052;
                 } else {
@@ -13727,7 +13741,10 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(isTV()) {
             return new String[] {"tv", "ios", "appletv"};
         }
-        if(isTablet()) {
+        // The iPad idiom rather than isTablet(): overrides pick resources once,
+        // and an open foldable phone must not switch to iPad resources when it
+        // happens to be unfolded at launch.
+        if(nativeInstance.isTablet()) {
             return new String[] {"tablet", "ios", "ipad"};
         } else {
             return new String[] {"phone", "ios", "iphone"};
@@ -14221,6 +14238,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(main instanceof RestoreCallback) {
             restoreCallback = (RestoreCallback)main;
         }
+        ZoozPurchase.startStoreKit2Events();
         if (main instanceof LocalNotificationCallback) {
             setLocalNotificationCallback((LocalNotificationCallback) main);
         }
@@ -15585,6 +15603,21 @@ public class IOSImplementation extends CodenameOneImplementation {
         });
     }
     
+    /// Ask to Buy or Strong Customer Authentication: the purchase waits for
+    /// approval and its transaction arrives later through itemPurchased.
+    /// Reported to a PendingPurchaseCallback, as Android reports a cash
+    /// payment, so an app can stop showing its "buying" state.
+    static void itemPurchasePending(final String sku) {
+        safeCallSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (purchaseCallback instanceof com.codename1.payment.PendingPurchaseCallback) {
+                    ((com.codename1.payment.PendingPurchaseCallback) purchaseCallback).itemPurchasePending(sku);
+                }
+            }
+        });
+    }
+
     static void itemRestored(final String sku) {
         safeCallSerially(new Runnable() {
             @Override

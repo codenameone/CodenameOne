@@ -107,6 +107,14 @@ if [ -z "$SIM_UDID" ]; then
   iv_log "No exact device match -- picking the newest available iPhone"
   while IFS=$'\t' read -r runtime name udid; do
     case "$name" in
+      # Never the iPhone Duo. It sorts after every numbered iPhone, so on an
+      # Xcode 27 runner it was always the device picked, and XCUITest's typeKey
+      # never reaches the app on it: the WKWebView input and the CN1 TextField
+      # both had focus (focusin logged, software keyboard up) and no key
+      # arrived, so browserkeytype and keytype timed out while tap, drag and
+      # longpress passed. The same build passes both on an iPhone 17 Pro with
+      # the iOS 27.0 runtime.
+      *Duo*) ;;
       iPhone*) SIM_UDID="$udid"; DEVICE_NAME="$name"; DEVICE_RUNTIME="$runtime" ;;
     esac
   done < <(read_devices)

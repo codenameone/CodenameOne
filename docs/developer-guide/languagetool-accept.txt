@@ -102,6 +102,7 @@ popover
 popovers
 # Acronyms and product / framework names
 AFNetworking
+MBProgressHUD
 AVKit
 AWT
 Appcompat

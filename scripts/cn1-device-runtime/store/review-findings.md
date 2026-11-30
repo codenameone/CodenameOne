@@ -2,7 +2,7 @@
 
 Every finding a pre-submission audit or a store reviewer raised against this
 app that turned out wrong, why, and what the reviewer notes
-(`listing/apple/review_information/notes.txt`) say about it. Add to it whenever
+(`review-notes.txt`) say about it. Add to it whenever
 a check or a rejection gets this app wrong, so the next submission answers it
 up front instead of after a rejection.
 
