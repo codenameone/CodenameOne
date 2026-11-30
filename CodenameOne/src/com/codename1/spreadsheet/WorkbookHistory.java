@@ -40,7 +40,8 @@ import java.util.Set;
 /// Each public `Sheet` call is one step unless calls are grouped with
 /// `beginGroup` and `endGroup`. Removing rows or columns is undone exactly,
 /// including the formulas elsewhere that the removal turned into `#REF!`.
-/// Column widths, outline levels and merged regions are not part of a step.
+/// Column widths are part of a step, as is the width of a removed column; outline levels
+/// and merged regions are not.
 public final class WorkbookHistory {
     private static final int CELL = 0;
     private static final int INSERT_ROWS = 1;
@@ -48,6 +49,7 @@ public final class WorkbookHistory {
     private static final int INSERT_COLUMNS = 3;
     private static final int REMOVE_COLUMNS = 4;
     private static final int CHARTS = 5;
+    private static final int WIDTH = 6;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -274,6 +276,15 @@ public final class WorkbookHistory {
         step.add(new Change(CHARTS, s, 0, 0, 0, s.getCharts(), null, null, null, null));
     }
 
+    // a column's width before a change to it, or before the column is removed: recorded
+    // ahead of the removal, so undo puts the column back first and then its width
+    void width(Sheet s, int column) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(WIDTH, s, 0, column, 0, Double.valueOf(s.getColumnWidth(column)), null, null, null, null));
+    }
+
     private void replay(List<Change> s) {
         beginGroup();
         try {
@@ -300,6 +311,11 @@ public final class WorkbookHistory {
             case REMOVE_COLUMNS:
                 ch.sheet.insertColumns(ch.col, ch.count);
                 restoreAll(ch.cells);
+                break;
+            case WIDTH:
+                if (ch.value instanceof Double) {
+                    ch.sheet.setColumnWidth(ch.col, ((Double) ch.value).doubleValue());
+                }
                 break;
             case CHARTS:
                 if (ch.value instanceof List) {

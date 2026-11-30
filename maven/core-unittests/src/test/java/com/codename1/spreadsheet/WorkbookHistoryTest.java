@@ -131,4 +131,46 @@ class WorkbookHistoryTest {
         assertNull(s.getValueAt(1, 0), "the value is undone");
         assertFalse(h.canUndo());
     }
+
+    @Test
+    void columnWidthsUndoRedoAndAreTold() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        final int[] told = new int[2];
+        book.addLayoutListener((sheet, column) -> {
+            told[0]++;
+            told[1] = column;
+        });
+        s.setColumnWidth(2, 20);
+        assertEquals(1, told[0]);
+        assertEquals(2, told[1]);
+        s.setColumnWidth(2, 20);
+        assertEquals(1, told[0], "the same width again is no change");
+        h.undo();
+        assertEquals(0, s.getColumnWidth(2), 0);
+        assertEquals(2, told[0], "undo is told too");
+        h.redo();
+        assertEquals(20, s.getColumnWidth(2), 0);
+        assertFalse(h.canRedo());
+    }
+
+    @Test
+    void aRemovedColumnGetsItsWidthBackOnUndo() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.setCellValue("B1", "x");
+        s.setColumnWidth(1, 30);
+        s.setColumnWidth(3, 12);
+        WorkbookHistory h = book.getHistory();
+        s.removeColumns(1, 1);
+        assertEquals(12, s.getColumnWidth(2), 0, "the columns after it move left");
+        assertEquals(0, s.getColumnWidth(1), 0);
+        h.undo();
+        assertEquals(30, s.getColumnWidth(1), 0);
+        assertEquals(12, s.getColumnWidth(3), 0);
+        assertEquals("x", s.getCellValue(0, 1));
+        h.redo();
+        assertEquals(12, s.getColumnWidth(2), 0);
+    }
 }

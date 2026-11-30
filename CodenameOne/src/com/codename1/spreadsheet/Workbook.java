@@ -293,6 +293,7 @@ public final class Workbook {
     boolean silent;
     private java.util.List<WorkbookListener> listeners;
     private java.util.List<SheetChartListener> chartListeners;
+    private java.util.List<SheetLayoutListener> layoutListeners;
 
     // Which formulas read which cells. Entries are only ever added: one left behind by a
     // formula that changed marks a cell stale that need not be, which costs a calculation
@@ -575,6 +576,37 @@ public final class Workbook {
     public void removeChartListener(SheetChartListener l) {
         if (chartListeners != null) {
             chartListeners.remove(l);
+        }
+    }
+
+    /// Starts telling `l` when a column of a sheet is given a width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addLayoutListener(SheetLayoutListener l) {
+        if (layoutListeners == null) {
+            layoutListeners = new ArrayList<SheetLayoutListener>();
+        }
+        layoutListeners.add(l);
+    }
+
+    /// Stops telling `l` about layout changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeLayoutListener(SheetLayoutListener l) {
+        if (layoutListeners != null) {
+            layoutListeners.remove(l);
+        }
+    }
+
+    void columnWidthChanged(Sheet sheet, int column) {
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.columnWidthChanged(sheet, column);
+            }
         }
     }
 

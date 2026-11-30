@@ -26,6 +26,7 @@ import com.codename1.charts.ChartComponent;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
+import com.codename1.spreadsheet.SheetLayoutListener;
 import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Component;
 import com.codename1.ui.Graphics;
@@ -71,8 +72,30 @@ public class ChartGrid extends DataGrid {
                 changed(s);
             }
         };
+        final SheetLayoutListener widths = (s, column) -> {
+            if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                widthChanged(column);
+            }
+        };
         sheet.getWorkbook().addChartListener(charts);
         sheet.getWorkbook().addWorkbookListener(cells);
+        sheet.getWorkbook().addLayoutListener(widths);
+    }
+
+    /// A width that changed under the grid -- undo, a co-editor, a script --
+    /// moves the one column, in place: rebuilding the columns would end an
+    /// edit the user has open in another cell.
+    private void widthChanged(int column) {
+        float mm = sheet.getColumnWidthMM(column);
+        for (GridColumn c : getColumns()) {
+            if (c.getModelColumn() == column) {
+                if (Math.abs(c.getWidthMM() - mm) > 0.01f) {
+                    c.setWidthMM(mm);
+                    refreshColumns();
+                }
+                return;
+            }
+        }
     }
 
     /// Shows the sheet's own columns: they paint each cell in its own style

@@ -32,6 +32,7 @@ import com.codename1.spreadsheet.CellStyle;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
+import com.codename1.spreadsheet.SheetLayoutListener;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookListener;
 
@@ -63,6 +64,7 @@ public final class SheetSync implements PartSync {
     private final Mirror mirror = new Mirror();
     private final Listener listener = new Listener();
     private final SheetChartListener chartMirror = this::publishCharts;
+    private final SheetLayoutListener widthMirror = this::publishWidth;
     private boolean applying;
     private boolean issuing;
     private int nextId;
@@ -82,6 +84,7 @@ public final class SheetSync implements PartSync {
         this.prefix = prefix;
         workbook.addWorkbookListener(mirror);
         workbook.addChartListener(chartMirror);
+        workbook.addLayoutListener(widthMirror);
         doc.addListener(listener);
     }
 
@@ -90,6 +93,52 @@ public final class SheetSync implements PartSync {
     /// chart published here lands on the same data on a replica that inserted rows above it.
     private SharedMap charts(Sheet s) {
         return doc.getMap(prefix + s.getName() + "/charts");
+    }
+
+    /// The sheet's column widths, keyed by column id like the cells, in the characters the
+    /// sheet keeps them in: a width follows its column through inserts on any replica, and two
+    /// people sizing one column settle on one width.
+    private SharedMap widths(Sheet s) {
+        return doc.getMap(prefix + s.getName() + "/widths");
+    }
+
+    private void publishWidth(Sheet s, int column) {
+        if (applying) {
+            return;
+        }
+        issuing = true;
+        doc.beginGroup();
+        try {
+            pad(s, false, column + 1);
+            putChanged(widths(s), view(cols(s)).get(column), encodeWidth(s.getColumnWidth(column)));
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    private static String encodeWidth(double characters) {
+        return characters > 0 ? Double.toString(characters) : null;
+    }
+
+    private static void applyWidth(Sheet s, List<String> cs, String id, String value) {
+        int c = cs.indexOf(id);
+        if (c < 0) {
+            return;
+        }
+        double w = 0;
+        if (value != null) {
+            try {
+                w = Double.parseDouble(value);
+            } catch (NumberFormatException ex) {
+                // a width another version wrote and this one cannot read: the default
+                w = 0;
+            }
+        }
+        if (Double.isNaN(w) || Double.isInfinite(w) || w < 0) {
+            w = 0;
+        }
+        s.setColumnWidth(c, w);
     }
 
     private void publishCharts(Sheet s) {
@@ -331,6 +380,9 @@ public final class SheetSync implements PartSync {
 
     /// Drops the cells and styles of a deleted row or column.
     private void forget(Sheet s, String id, boolean row) {
+        if (!row) {
+            widths(s).remove(id);
+        }
         SharedMap[] maps = {cells(s), styles(s)};
         for (SharedMap map : maps) {
             for (String key : new ArrayList<String>(map.keys())) {
@@ -373,6 +425,14 @@ public final class SheetSync implements PartSync {
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
                 putChanged(charts(s), "list", encodeCharts(s));
+                int extent = s.getWidthExtent();
+                if (extent > 0) {
+                    pad(s, false, extent);
+                    List<String> cs = view(cols(s));
+                    for (int c = 0; c < extent; c++) {
+                        putChanged(widths(s), cs.get(c), encodeWidth(s.getColumnWidth(c)));
+                    }
+                }
             }
         } finally {
             doc.endGroup();
@@ -406,6 +466,13 @@ public final class SheetSync implements PartSync {
                     applyStyle(s, rs, cs, key, looks.get(key));
                 }
                 applyCharts(s, charts(s).get("list"));
+                for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
+                    s.setColumnWidth(c, 0);
+                }
+                SharedMap sizes = widths(s);
+                for (String id : sizes.keys()) {
+                    applyWidth(s, cs, id, sizes.get(id));
+                }
             }
         } finally {
             applying = false;
@@ -416,6 +483,7 @@ public final class SheetSync implements PartSync {
     public void detach() {
         workbook.removeWorkbookListener(mirror);
         workbook.removeChartListener(chartMirror);
+        workbook.removeLayoutListener(widthMirror);
         doc.removeListener(listener);
     }
 
@@ -571,7 +639,13 @@ public final class SheetSync implements PartSync {
             if (part.equals(id)) {
                 applyStyle(s, rs, cs, key, looks.get(key));
             }
-        }        // a chart can name the row before the row arrives, and was left out then
+        }        if (!row) {
+            String w = widths(s).get(id);
+            if (w != null) {
+                applyWidth(s, cs, id, w);
+            }
+        }
+        // a chart can name the row before the row arrives, and was left out then
         String list = charts(s).get("list");
         if (list != null && !list.equals(encodeCharts(s))) {
             applyCharts(s, list);
@@ -748,6 +822,8 @@ public final class SheetSync implements PartSync {
                     return;
                 } else if (map.getName().endsWith("/charts")) {
                     applyCharts(s, newValue);
+                } else if (map.getName().endsWith("/widths")) {
+                    applyWidth(s, view(cols(s)), key, newValue);
                 } else if (map.getName().endsWith("/styles")) {
                     applyStyle(s, key, newValue);
                 } else {

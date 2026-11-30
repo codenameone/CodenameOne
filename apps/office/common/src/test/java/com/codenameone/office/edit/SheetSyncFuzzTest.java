@@ -101,12 +101,17 @@ public class SheetSyncFuzzTest {
                 }
             }
         }
+        for (int c = 0; c < Math.max(8, s.getWidthExtent()); c++) {
+            if (s.getColumnWidth(c) > 0) {
+                b.append(" w").append(c).append('=').append(s.getColumnWidth(c));
+            }
+        }
         return b.toString();
     }
 
     private static String edit(Random rnd, Sheet s, String tag) {
         int rows = s.getUsedRowCount();
-        int op = rnd.nextInt(10);
+        int op = rnd.nextInt(13);
         if (op < 5) {
             int r = rnd.nextInt(rows + 3);
             int c = rnd.nextInt(4);
@@ -122,10 +127,23 @@ public class SheetSyncFuzzTest {
             int r = rnd.nextInt(rows + 1);
             s.insertRows(r, 1);
             return "insert " + r;
-        } else if (rows > 0) {
+        } else if (op == 9 && rows > 0) {
             int r = rnd.nextInt(rows);
             s.removeRows(r, 1);
             return "remove " + r;
+        } else if (op == 10) {
+            int c = rnd.nextInt(4);
+            double w = new double[] {0, 12, 20}[rnd.nextInt(3)];
+            s.setColumnWidth(c, w);
+            return "width " + c + "=" + w;
+        } else if (op == 11) {
+            int c = rnd.nextInt(4);
+            s.insertColumns(c, 1);
+            return "insert column " + c;
+        } else if (op == 12 && s.getUsedColumnCount() > 1) {
+            int c = rnd.nextInt(s.getUsedColumnCount());
+            s.removeColumns(c, 1);
+            return "remove column " + c;
         }
         return "nothing";
     }
@@ -199,6 +217,28 @@ public class SheetSyncFuzzTest {
         a.removeRows(2, 1);
         a.setCellValue(2, 0, "again");
         round(rs);
+        assertEquals(dump(a), dump(b));
+    }
+
+    /// A width one person drags reaches the others on the same column, even when another
+    /// replica inserted a column before it meanwhile, and undo takes it back everywhere.
+    @Test
+    public void aColumnWidthFollowsItsColumnAcrossReplicas() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        Sheet a = sheet(rs[0]);
+        Sheet b = sheet(rs[1]);
+        a.setCellValue(0, 2, "wide");
+        round(rs);
+        a.setColumnWidth(2, 25);
+        b.insertColumns(0, 1);
+        round(rs);
+        assertEquals(25, a.getColumnWidth(3), 0);
+        assertEquals(25, b.getColumnWidth(3), 0);
+        assertEquals("wide", b.getCellValue(0, 3));
+        assertEquals(0, b.getColumnWidth(2), 0);
+        a.getWorkbook().getHistory().undo();
+        round(rs);
+        assertEquals(0, b.getColumnWidth(3), 0);
         assertEquals(dump(a), dump(b));
     }
 

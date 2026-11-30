@@ -1421,6 +1421,14 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (count > 0 && column >= 0) {
+                    for (Integer c : columnWidths.keySet()) {
+                        int at = c.intValue();
+                        if (at >= column && at - column < count) {
+                            history.width(this, at);
+                        }
+                    }
+                }
                 history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), false);
             }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {
@@ -1598,14 +1606,9 @@ public final class Sheet extends AbstractTableModel {
             column.setRenderer(new SheetCells.Renderer(this));
             column.setEditor(new SheetCells.Editor(this));
             column.setStyler(styler);
-            Double width = columnWidths.get(Integer.valueOf(col));
-            if (width != null && width.doubleValue() > 0) {
-                column.setWidthMM((float) (width.doubleValue() * MM_PER_CHARACTER));
-            } else {
-                float mm = defaultColumnMM();
-                if (mm > 0) {
-                    column.setWidthMM(mm);
-                }
+            float mm = getColumnWidthMM(col);
+            if (mm > 0) {
+                column.setWidthMM(mm);
             }
             out[col] = column;
         }
@@ -1687,11 +1690,44 @@ public final class Sheet extends AbstractTableModel {
         if (column < 0 || column > Node.MAX_COL) {
             throw new IllegalArgumentException("No such column: " + column);
         }
-        if (characters > 0) {
-            columnWidths.put(Integer.valueOf(column), Double.valueOf(characters));
-        } else {
-            columnWidths.remove(Integer.valueOf(column));
+        if (characters == getColumnWidth(column)) {
+            return;
         }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.width(this, column);
+            }
+            if (characters > 0) {
+                columnWidths.put(Integer.valueOf(column), Double.valueOf(characters));
+            } else {
+                columnWidths.remove(Integer.valueOf(column));
+            }
+            workbook.columnWidthChanged(this, column);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// The width of a column in millimetres, as a grid shows it: the width the column was
+    /// given, or the default width of a spreadsheet column in the grid's font.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// the width in millimetres; 0 when there is no width and no display to measure one with
+    public float getColumnWidthMM(int column) {
+        Double width = columnWidths.get(Integer.valueOf(column));
+        if (width != null && width.doubleValue() > 0) {
+            return (float) (width.doubleValue() * MM_PER_CHARACTER);
+        }
+        return defaultColumnMM();
     }
 
     /// Sets the width of a column in millimetres, as a grid measures it, kept in the
@@ -1755,6 +1791,16 @@ public final class Sheet extends AbstractTableModel {
             last = Math.max(last, row.intValue() + 1);
         }
         return last;
+    }
+
+    /// One past the last column with a width of its own: how far a copy of the sheet's
+    /// layout has to look.
+    ///
+    /// #### Returns
+    ///
+    /// the column after the last one with a width, 0 when none has one
+    public int getWidthExtent() {
+        return widthExtent();
     }
 
     /// One past the last column with a width of its own.
