@@ -75,8 +75,8 @@ view.freezeRows	yes
 view.unfreeze	yes
 view.gridlines	yes
 view.formulas	yes
-view.zoomIn	todo
-view.zoomOut	todo
+view.zoomIn	yes
+view.zoomOut	yes
 sheet.new	yes
 sheet.delete	yes
 sheet.rename	yes

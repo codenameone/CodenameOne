@@ -163,7 +163,7 @@ public class SheetCommandSweepTest {
     private static String fingerprint(Fixture x) throws Exception {
         return Arrays.hashCode(x.ed.save()) + "|" + x.grid.getSelectedRow() + ":" + x.grid.getSelectedColumn()
                 + "|" + x.grid.getSelectedRowCount() + "|" + x.sheet.getCharts()
-                + "|" + ((ChartGrid) x.grid).getSelectedChart();
+                + "|" + ((ChartGrid) x.grid).getSelectedChart() + "|" + x.grid.getZoom();
     }
 
     // A command that opens a modal window waits for a person, and inside a serial call nothing

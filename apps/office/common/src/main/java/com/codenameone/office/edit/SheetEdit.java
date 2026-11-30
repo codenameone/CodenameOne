@@ -80,6 +80,12 @@ public final class SheetEdit {
         set.add(new OfficeCommand("edit.goTo", "Edit", "Find", "Go to cell",
                 FontImage.MATERIAL_NEAR_ME, a -> told("Go to cell", goTo(Ask.value("Go to cell", "A cell such as B7", null))))
                 .arg("A cell such as B7", this::goTo));
+        set.add(new OfficeCommand("view.zoomIn", "View", "Zoom", "Zoom in",
+                FontImage.MATERIAL_ZOOM_IN, a -> zoom(1.25f))
+                .enabledWhen(() -> grid.getZoom() < 3.99f, "The sheet is as large as it goes").keywords("bigger magnify"));
+        set.add(new OfficeCommand("view.zoomOut", "View", "Zoom", "Zoom out",
+                FontImage.MATERIAL_ZOOM_OUT, a -> zoom(0.8f))
+                .enabledWhen(() -> grid.getZoom() > 0.26f, "The sheet is as small as it goes").keywords("smaller"));
         set.add(new OfficeCommand("view.gridlines", "View", "Show", "Gridlines",
                 FontImage.MATERIAL_GRID_ON, a -> view(true)).on(() -> sheet().isGridLinesShown())
                 .keywords("grid lines borders"));
@@ -308,6 +314,11 @@ public final class SheetEdit {
         }
         sheet().setCellLink(r[0], r[1], t);
         return null;
+    }
+
+    // steps a spreadsheet's zoom offers, kept on whole percents
+    private void zoom(float by) {
+        grid.setZoom(Math.round(grid.getZoom() * by * 20) / 20f);
     }
 
     private String heightText() {
