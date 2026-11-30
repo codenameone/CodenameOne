@@ -177,6 +177,12 @@ public class DataGrid extends ScrollSurface {
     private int rowHi = Integer.MAX_VALUE;
     private int scrollW;
     private int rowH = 1;
+    // The zoom: every length and font the grid draws is scaled by it.
+    private float zoom = 1f;
+    // Styles copied at the current zoom, keyed by the theme's own style.
+    private final java.util.IdentityHashMap<Style, Style> zoomedStyles = new java.util.IdentityHashMap<Style, Style>();
+    // Fonts derived at the current zoom, keyed by the unscaled font.
+    private final java.util.IdentityHashMap<Font, Font> zoomedFonts = new java.util.IdentityHashMap<Font, Font>();
     // Per-row heights: view row -> millimetres, empty on the uniform path.
     private final java.util.HashMap<Integer, Float> rowHeightsMM = new java.util.HashMap<Integer, Float>();
     // Derived from rowHeightsMM for rowH = ovFor: the overridden rows sorted,
@@ -1189,6 +1195,112 @@ public class DataGrid extends ScrollSurface {
         repaint();
     }
 
+    /// The zoom factor, 1 for the normal size.
+    public float getZoom() {
+        return zoom;
+    }
+
+    /// Sets the zoom factor, as a spreadsheet's zoom: row heights, column
+    /// widths, the header, the row-number gutter, padding and fonts are all
+    /// scaled by it. Clamped to 0.25..4; 1 is the normal size. Widths and
+    /// heights in millimetres (`GridColumn.getWidthMM`,
+    /// `getRowHeightMM(int)`) are unzoomed and do not change. The cell at the
+    /// top left stays roughly in place. A font that cannot be scaled (a
+    /// system bitmap font) is drawn at its own size.
+    public void setZoom(float zoom) {
+        applyZoom(zoom, 0, 0);
+    }
+
+    @Override
+    protected boolean zoomBy(float factor, int x, int y) {
+        if (factor <= 0) {
+            return false;
+        }
+        applyZoom(zoom * factor, Math.max(0, x - getBodyX()), Math.max(0, y - headerH));
+        return true;
+    }
+
+    // Zooms keeping the content under (ax, ay), relative to the scrolling body, in place.
+    private void applyZoom(float z, int ax, int ay) {
+        float nz = Math.max(0.25f, Math.min(4f, z));
+        if (Math.abs(nz - zoom) < 0.0001f) {
+            return;
+        }
+        float ratio = nz / zoom;
+        int ox = getOffsetX();
+        int oy = getOffsetY();
+        zoom = nz;
+        zoomedStyles.clear();
+        zoomedFonts.clear();
+        for (GridColumn c : columns) {
+            c.width(-1);
+        }
+        ovFor = -1;
+        dirty = true;
+        refreshLayout();
+        scrollTo(Math.max(0, Math.round((ox + ax) * ratio) - ax), Math.max(0, Math.round((oy + ay) * ratio) - ay));
+        if (editor != null) {
+            zoomEditor(editor);
+            if (editorHolder != null) {
+                editorHolder.revalidate();
+            }
+        }
+        repaint();
+    }
+
+    // A length in millimetres, in pixels at the current zoom.
+    private int px(float mm) {
+        return GridLook.mm(mm * zoom);
+    }
+
+    private Style zstyle(String uiid) {
+        return zs(GridLook.style(uiid));
+    }
+
+    private Style zselected(String uiid) {
+        return zs(GridLook.selected(uiid));
+    }
+
+    // A style at the current zoom: a copy with its font derived and its padding
+    // scaled, made once per style and zoom so painting does not allocate.
+    private Style zs(Style st) {
+        if (zoom == 1f || st == null) {
+            return st;
+        }
+        Style z = zoomedStyles.get(st);
+        if (z == null) {
+            z = new Style(st);
+            z.setPaddingUnit(new byte[]{Style.UNIT_TYPE_PIXELS, Style.UNIT_TYPE_PIXELS,
+                    Style.UNIT_TYPE_PIXELS, Style.UNIT_TYPE_PIXELS});
+            z.setPadding(Math.round(st.getPaddingTop() * zoom), Math.round(st.getPaddingBottom() * zoom),
+                    Math.round(st.getPaddingLeftNoRTL() * zoom), Math.round(st.getPaddingRightNoRTL() * zoom));
+            z.setFont(zfont(st.getFont()));
+            zoomedStyles.put(st, z);
+        }
+        return z;
+    }
+
+    // A font at the current zoom; one that cannot be scaled is returned as it is.
+    private Font zfont(Font f) {
+        if (zoom == 1f || f == null || !f.isTTFNativeFont()) {
+            return f;
+        }
+        Font z = zoomedFonts.get(f);
+        if (z == null) {
+            z = f.derive(Math.max(1f, f.getPixelSize() * zoom), f.getStyle());
+            zoomedFonts.put(f, z);
+        }
+        return z;
+    }
+
+    // Gives the in-place editor the font of the zoomed grid.
+    private void zoomEditor(Component cmp) {
+        Font base = GridLook.style("DataGridRow").getFont();
+        Font f = zfont(base);
+        cmp.getUnselectedStyle().setFont(f);
+        cmp.getSelectedStyle().setFont(f);
+    }
+
     /// The height of a row, in pixels, as last laid out.
     public int getRowHeight() {
         refreshLayout();
@@ -1289,7 +1401,7 @@ public class DataGrid extends ScrollSurface {
         int[] h = new int[k];
         long[] d = new long[k + 1];
         for (i = 0; i < k; i++) {
-            h[i] = Math.max(1, GridLook.mm(rowHeightsMM.get(Integer.valueOf(r[i])).floatValue()));
+            h[i] = Math.max(1, px(rowHeightsMM.get(Integer.valueOf(r[i])).floatValue()));
             d[i + 1] = d[i] + h[i] - rowH;
         }
         ovRows = r;
@@ -1364,7 +1476,7 @@ public class DataGrid extends ScrollSurface {
         if (x < gx || x >= gx + gutterW) {
             return -1;
         }
-        int slop = GridLook.mm(1.2f);
+        int slop = px(1.2f);
         int r = rowAt(y);
         if (r < 0) {
             return -1;
@@ -1530,19 +1642,19 @@ public class DataGrid extends ScrollSurface {
         }
         vis = new GridColumn[v.size()];
         v.toArray(vis);
-        Style rowSt = GridLook.style("DataGridRow");
-        Style headSt = GridLook.style("DataGridHeader");
+        Style rowSt = zstyle("DataGridRow");
+        Style headSt = zstyle("DataGridHeader");
         int fontH = rowSt.getFont().getHeight();
         if (rowHeightMM > 0) {
-            rowH = GridLook.mm(rowHeightMM);
+            rowH = px(rowHeightMM);
         } else {
-            rowH = Math.max(GridLook.mm(6), fontH + Math.max(GridLook.mm(2.4f),
+            rowH = Math.max(px(6), fontH + Math.max(px(2.4f),
                     rowSt.getPaddingTop() + rowSt.getPaddingBottom()));
         }
-        headerH = headerVisible ? Math.max(GridLook.mm(6.5f), headSt.getFont().getHeight()
-                + Math.max(GridLook.mm(2.8f), headSt.getPaddingTop() + headSt.getPaddingBottom())) : 0;
-        indentW = GridLook.mm(4);
-        arrowW = hasArrows() ? GridLook.mm(4) : 0;
+        headerH = headerVisible ? Math.max(px(6.5f), headSt.getFont().getHeight()
+                + Math.max(px(2.8f), headSt.getPaddingTop() + headSt.getPaddingBottom())) : 0;
+        indentW = px(4);
+        arrowW = hasArrows() ? px(4) : 0;
         int n = vis.length;
         colW = new int[n];
         colX = new int[n];
@@ -1553,7 +1665,7 @@ public class DataGrid extends ScrollSurface {
             GridColumn c = vis[i];
             int w = c.width();
             if (w < 0) {
-                w = c.getWidthMM() > 0 ? GridLook.mm(c.getWidthMM()) : measure(c, c == tc); //NOPMD CompareObjectsWithEquals - a column is an identity
+                w = c.getWidthMM() > 0 ? px(c.getWidthMM()) : measure(c, c == tc); //NOPMD CompareObjectsWithEquals - a column is an identity
                 c.width(w);
             }
             colW[i] = w;
@@ -1580,9 +1692,9 @@ public class DataGrid extends ScrollSurface {
         frozenCount = Math.min(frozen, n);
         gutterW = 0;
         if (rowNumbers) {
-            Font hf = GridLook.style("DataGridHeader").getFont();
-            gutterW = Math.max(GridLook.mm(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
-                    + GridLook.mm(4));
+            Font hf = zstyle("DataGridHeader").getFont();
+            gutterW = Math.max(px(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
+                    + px(4));
         }
         int x = gutterW;
         for (int i = 0; i < frozenCount; i++) {
@@ -1654,21 +1766,21 @@ public class DataGrid extends ScrollSurface {
 
     // The width a column needs for its title and the first rows.
     private int measure(GridColumn c, boolean isTree) {
-        Style head = GridLook.style("DataGridHeader");
-        int w = head.getFont().stringWidth(c.getTitle()) + GridLook.mm(3) + GridLook.mm(4);
-        Style rowSt = GridLook.style("DataGridRow");
+        Style head = zstyle("DataGridHeader");
+        int w = head.getFont().stringWidth(c.getTitle()) + px(3) + px(4);
+        Style rowSt = zstyle("DataGridRow");
         GridCellRenderer r = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;
         int n = Math.min(rows.size(), 60);
         for (int i = 0; i < n; i++) {
             fillCell(i, c, rowSt);
             int cw = r.getPreferredWidth(cell);
             if (isTree) {
-                cw += rows.depth(i) * GridLook.mm(4) + GridLook.mm(4);
+                cw += rows.depth(i) * px(4) + px(4);
             }
             w = Math.max(w, cw);
         }
-        int min = GridLook.mm(c.getMinWidthMM());
-        int max = GridLook.mm(c.getMaxWidthMM());
+        int min = px(c.getMinWidthMM());
+        int max = px(c.getMaxWidthMM());
         return Math.max(min, Math.min(max, w));
     }
 
@@ -1701,26 +1813,26 @@ public class DataGrid extends ScrollSurface {
 
     @Override
     protected void paintContent(Graphics g, int x, int y) {
-        Style bg = GridLook.style("DataGrid");
+        Style bg = zstyle("DataGrid");
         GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
         // the body holds the rows after the frozen ones, the first of them at y
         rowWindow(frozenRowCount, Integer.MAX_VALUE);
         paintRows(g, x, y - frozenRowsH, frozenCount, vis.length);
         rowWindow(0, Integer.MAX_VALUE);
         if (rows.size() == 0 && emptyText.length() > 0) {
-            Style st = GridLook.style("DataGridRow");
+            Style st = zstyle("DataGridRow");
             Font f = st.getFont();
             g.setFont(f);
             g.setColor(GridLook.mix(GridLook.under(st), st.getFgColor(), 140));
             int bw = getBodyWidth();
-            String t = GridLook.fit(emptyText, f, bw - GridLook.mm(4));
-            g.drawString(t, getX() + getBodyX() + (bw - f.stringWidth(t)) / 2, y + GridLook.mm(4));
+            String t = GridLook.fit(emptyText, f, bw - px(4));
+            g.drawString(t, getX() + getBodyX() + (bw - f.stringWidth(t)) / 2, y + px(4));
         }
     }
 
     @Override
     protected void paintLeftHeader(Graphics g, int x, int y) {
-        Style bg = GridLook.style("DataGrid");
+        Style bg = zstyle("DataGrid");
         GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
         rowWindow(frozenRowCount, Integer.MAX_VALUE);
         paintRows(g, x, y - frozenRowsH, 0, frozenCount);
@@ -1740,8 +1852,8 @@ public class DataGrid extends ScrollSurface {
         if (gutterW == 0 || rows.size() == 0) {
             return;
         }
-        Style head = GridLook.style("DataGridHeader");
-        Style headSel = GridLook.selected("DataGridHeader");
+        Style head = zstyle("DataGridHeader");
+        Style headSel = zselected("DataGridHeader");
         int gx = gutterX(x);
         int cy = g.getClipY();
         int ch = g.getClipHeight();
@@ -1802,7 +1914,7 @@ public class DataGrid extends ScrollSurface {
         paintHeaders(g, x, y, 0, frozenCount);
         if (gutterW > 0 && headerH > 0) {
             int gx = gutterX(x);
-            GridLook.fill(g, GridLook.style("DataGridHeader"), gx, y, gutterW, headerH);
+            GridLook.fill(g, zstyle("DataGridHeader"), gx, y, gutterW, headerH);
             g.setColor(lineColor(110));
             g.drawLine(gx, y + headerH - 1, gx + gutterW, y + headerH - 1);
         }
@@ -1820,8 +1932,8 @@ public class DataGrid extends ScrollSurface {
     }
 
     private int lineColor(int amount) {
-        Style line = GridLook.style("DataGridLine");
-        return GridLook.mix(GridLook.under(GridLook.style("DataGridRow")), line.getFgColor(), amount);
+        Style line = zstyle("DataGridLine");
+        return GridLook.mix(GridLook.under(zstyle("DataGridRow")), line.getFgColor(), amount);
     }
 
     private void paintRows(Graphics g, int x, int y, int from, int to) {
@@ -1838,10 +1950,10 @@ public class DataGrid extends ScrollSurface {
         if (first > last) {
             return;
         }
-        Style rowSt = GridLook.style("DataGridRow");
-        Style rowSel = GridLook.selected("DataGridRow");
-        Style alt = GridLook.style("DataGridRowAlt");
-        Style groupSt = GridLook.style("DataGridGroupRow");
+        Style rowSt = zstyle("DataGridRow");
+        Style rowSel = zselected("DataGridRow");
+        Style alt = zstyle("DataGridRowAlt");
+        Style groupSt = zstyle("DataGridGroupRow");
         int hline = lineColor(60);
         int left = x + colX[from];
         int right = x + colX[to - 1] + colW[to - 1];
@@ -1920,7 +2032,7 @@ public class DataGrid extends ScrollSurface {
             if (r == lead && focused && leadColumn >= from && leadColumn < to
                     && (outlinesLead() || editRow < 0)) {
                 if (outlinesLead()) {
-                    g.setColor(GridLook.style("DataGridCheck").getBgColor());
+                    g.setColor(zstyle("DataGridCheck").getBgColor());
                     int lx = x + colX[leadColumn];
                     g.drawRect(lx, ry, colW[leadColumn] - 1, rh - 1);
                     g.drawRect(lx + 1, ry + 1, colW[leadColumn] - 3, rh - 3);
@@ -1965,7 +2077,7 @@ public class DataGrid extends ScrollSurface {
                 paintCell(g, m[0], m[1], mx, my, iw, ih, st, sel);
             }
             if (m[0] == lead && m[1] == leadColumn && m[0] >= rowLo && focused && outlinesLead()) {
-                g.setColor(GridLook.style("DataGridCheck").getBgColor());
+                g.setColor(zstyle("DataGridCheck").getBgColor());
                 g.drawRect(mx, my, mw - 1, mh - 1);
                 g.drawRect(mx + 1, my + 1, mw - 3, mh - 3);
             }
@@ -2029,7 +2141,7 @@ public class DataGrid extends ScrollSurface {
         cell.lead = r == lead && c == (leadColumn < vis.length ? vis[leadColumn] : null); //NOPMD CompareObjectsWithEquals - a column is an identity
         cell.editable = !cell.group && c.isEditable() && rows.isEditable(r, c.getModelColumn());
         cell.depth = rows.depth(r);
-        cell.style = st;
+        cell.style = zs(st);
     }
 
     /// Paints the styler's fill of one cell, if it has one. In a selected row
@@ -2098,8 +2210,8 @@ public class DataGrid extends ScrollSurface {
             int sx = rtl ? cx + cw - span : cx;
             g.setClip(ox, oy, ow, oh);
             g.clipRect(sx, ry, span, h);
-            String shown = GridLook.fit(label, f, span - GridLook.mm(1.5f));
-            int lx = rtl ? sx + span - GridLook.mm(1) - f.stringWidth(shown) : sx + GridLook.mm(1);
+            String shown = GridLook.fit(label, f, span - px(1.5f));
+            int lx = rtl ? sx + span - px(1) - f.stringWidth(shown) : sx + px(1);
             g.drawString(shown, lx, ry + (h - f.getHeight()) / 2);
         } else if (!cell.group || c.getAggregate() != null) {
             GridCellRenderer rend = c.getRenderer() != null ? c.getRenderer() : defaultRenderer;
@@ -2114,14 +2226,14 @@ public class DataGrid extends ScrollSurface {
         if (headerH == 0 || from >= to) {
             return;
         }
-        Style head = GridLook.style("DataGridHeader");
+        Style head = zstyle("DataGridHeader");
         int cx = g.getClipX();
         int cw = g.getClipWidth();
         GridLook.fill(g, head, cx, y, cw, headerH);
         Font f = head.getFont();
         g.setFont(f);
-        int pad = Math.max(GridLook.mm(1.5f), head.getPaddingLeftNoRTL());
-        int arrow = GridLook.mm(2.6f);
+        int pad = Math.max(px(1.5f), head.getPaddingLeftNoRTL());
+        int arrow = px(2.6f);
         int line = lineColor(110);
         for (int i = from; i < to; i++) {
             int x0 = x + colX[i];
@@ -2131,10 +2243,10 @@ public class DataGrid extends ScrollSurface {
             }
             GridColumn c = vis[i];
             if (gesture == GESTURE_MOVE && i == dragColumn) {
-                GridLook.fill(g, GridLook.selected("DataGridRow"), x0, y, w, headerH);
+                GridLook.fill(g, zselected("DataGridRow"), x0, y, w, headerH);
             }
             int dir = getSortDirection(c);
-            int textW = w - pad * 2 - (dir != 0 ? arrow + GridLook.mm(1) : 0);
+            int textW = w - pad * 2 - (dir != 0 ? arrow + px(1) : 0);
             String t = GridLook.fit(c.getTitle(), f, textW);
             g.setColor(head.getFgColor());
             int align = c.resolveAlignment(null);
@@ -2149,7 +2261,7 @@ public class DataGrid extends ScrollSurface {
             int tw = f.stringWidth(t);
             // The sort arrow is at the column's end: its right, or its left
             // right to left, where the title then starts after it.
-            int textX = rtl && dir != 0 ? x0 + pad + arrow + GridLook.mm(1) : x0 + pad;
+            int textX = rtl && dir != 0 ? x0 + pad + arrow + px(1) : x0 + pad;
             int tx = DefaultGridCellRenderer.place(align, textX, textW, tw);
             g.drawString(t, tx, y + (headerH - f.getHeight()) / 2);
             if (dir != 0) {
@@ -2179,23 +2291,23 @@ public class DataGrid extends ScrollSurface {
     protected void paintOverlay(Graphics g, int x, int y) {
         if (gesture == GESTURE_MOVE && moveTarget >= 0 && dragColumn >= 0) {
             int tx = columnScreenX(moveTarget, moveTarget > dragColumn);
-            g.setColor(GridLook.style("DataGridCheck").getBgColor());
+            g.setColor(zstyle("DataGridCheck").getBgColor());
             g.fillRect(x + tx - 1, y, 3, headerH);
-            Style head = GridLook.selected("DataGridRow");
+            Style head = zselected("DataGridRow");
             int w = colW[dragColumn];
             int a = g.getAlpha();
             g.setAlpha(a * 3 / 4);
             GridLook.fill(g, head, x + dragX - w / 2, y, w, headerH);
             g.setAlpha(a);
             g.setColor(head.getFgColor());
-            Font f = GridLook.style("DataGridHeader").getFont();
+            Font f = zstyle("DataGridHeader").getFont();
             g.setFont(f);
-            g.drawString(GridLook.fit(vis[dragColumn].getTitle(), f, w - GridLook.mm(3)),
-                    x + dragX - w / 2 + GridLook.mm(1.5f), y + (headerH - f.getHeight()) / 2);
+            g.drawString(GridLook.fit(vis[dragColumn].getTitle(), f, w - px(3)),
+                    x + dragX - w / 2 + px(1.5f), y + (headerH - f.getHeight()) / 2);
         }
         if (gesture == GESTURE_RESIZE && dragColumn >= 0) {
             int ex = columnScreenX(dragColumn, true);
-            g.setColor(GridLook.style("DataGridCheck").getBgColor());
+            g.setColor(zstyle("DataGridCheck").getBgColor());
             g.drawLine(x + ex - 1, y, x + ex - 1, y + getHeight());
         }
         if (overlayPainter != null) {
@@ -2344,7 +2456,7 @@ public class DataGrid extends ScrollSurface {
         if (y >= headerH) {
             return -1;
         }
-        int slop = GridLook.mm(1.2f);
+        int slop = px(1.2f);
         for (int i = 0; i < vis.length; i++) {
             int e = columnScreenX(i, true);
             if (Math.abs(x - e) <= slop && vis[i].isResizable()
@@ -2361,7 +2473,7 @@ public class DataGrid extends ScrollSurface {
         }
         int left = isRTL() ? columnScreenX(col, false) - rows.depth(row) * indentW - arrowW
                 : columnScreenX(col, false) + rows.depth(row) * indentW;
-        return x >= left - GridLook.mm(1) && x < left + arrowW + GridLook.mm(1);
+        return x >= left - px(1) && x < left + arrowW + px(1);
     }
 
     // ------------------------------------------------------------- input
@@ -2574,14 +2686,15 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected void editMoved(int x, int y) {
         if (gesture == GESTURE_ROW_RESIZE) {
-            int h = Math.max(GridLook.mm(3), dragStartH + y - dragStartY);
+            int h = Math.max(px(3), dragStartH + y - dragStartY);
             float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);
-            rowHeightsMM.put(Integer.valueOf(dragRow), Float.valueOf(h / ppmm));
+            // stored unzoomed, so the height in millimetres is the same at every zoom
+            rowHeightsMM.put(Integer.valueOf(dragRow), Float.valueOf(h / ppmm / zoom));
             ovFor = -1;
             dirty = true;
         } else if (gesture == GESTURE_RESIZE) {
             GridColumn c = vis[dragColumn];
-            int w = Math.max(GridLook.mm(c.getMinWidthMM()), dragStartW + (isRTL() ? dragStartX - x : x - dragStartX));
+            int w = Math.max(px(c.getMinWidthMM()), dragStartW + (isRTL() ? dragStartX - x : x - dragStartX));
             c.resizedTo(w);
             dirty = true;
         } else if (gesture == GESTURE_MOVE) {
@@ -2631,7 +2744,7 @@ public class DataGrid extends ScrollSurface {
             GridColumn c = vis[dragColumn];
             int px = c.width();
             float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);
-            c.setWidthMM(px / ppmm);
+            c.setWidthMM(px / ppmm / zoom);
             c.width(px);
             dirty = true;
             columnResized(c);
@@ -2883,7 +2996,7 @@ public class DataGrid extends ScrollSurface {
         }
         scrollToCell(row, column);
         stopFling();
-        fillCell(row, c, GridLook.selected("DataGridRow"));
+        fillCell(row, c, zselected("DataGridRow"));
         GridCellEditor source = c.getEditor() != null ? c.getEditor() : defaultEditor;
         Component cmp = source.createEditor(this, cell);
         if (cmp == null) {
@@ -2894,6 +3007,9 @@ public class DataGrid extends ScrollSurface {
         editKey = rows.key(row);
         editorSource = source;
         editor = cmp;
+        if (zoom != 1f) {
+            zoomEditor(cmp);
+        }
         leadColumn = column;
         final int col = column;
         final Component ed = cmp;
@@ -2939,7 +3055,7 @@ public class DataGrid extends ScrollSurface {
         try {
             int row = rows.find(editKey);
             if (row >= 0) {
-                fillCell(row, editColumn, GridLook.style("DataGridRow"));
+                fillCell(row, editColumn, zstyle("DataGridRow"));
                 Object v = editorSource.getEditorValue(editor, cell);
                 Object before = cell.getValue();
                 if (v == null ? before != null : !v.equals(before)) {
