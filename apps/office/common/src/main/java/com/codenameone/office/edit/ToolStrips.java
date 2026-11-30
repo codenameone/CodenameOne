@@ -165,6 +165,7 @@ public final class ToolStrips {
         set.addRepeat();
         new DocHome(view, doc.getProfile()).register(set);
         new DocCaret(view).register(set);
+        new DocNavigate(view).register(set);
         new DocTabs(view, doc.getProfile(), insert).register(set);
         new DocParagraphs(view, doc.getProfile()).register(set);
         new DocOutline(view).register(set);

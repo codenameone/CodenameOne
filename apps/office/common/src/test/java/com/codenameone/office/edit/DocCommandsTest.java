@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 172;
+    static final int TODO_CEILING = 163;
 
     @AfterEach
     public void reset() {
@@ -262,6 +262,52 @@ public class DocCommandsTest {
         }
         // a ratchet: lower it as rows are implemented; parity is reached when it is zero
         assertTrue(todo <= TODO_CEILING, todo + " rows are still todo; the ceiling is " + TODO_CEILING);
+    }
+
+    /// Line edges, soft breaks, Alt+X, F8 and Shift+F5 act on the text as the keys do.
+    @Test
+    public void navigateCommandsBreakConvertExtendAndGoBack() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            d.run("text.insert", "Ab cd. Ef");
+            d.run("caret.home", null);
+            assertEquals(0, d.view.getCaret().offset);
+            d.run("caret.end", null);
+            assertEquals(9, d.view.getCaret().offset);
+            d.run("caret.pageDown", null);
+            assertEquals(9, d.view.getCaret().offset, "a one page document's end");
+            d.run("caret.pageUp", null);
+            assertEquals(0, d.view.getCaret().offset);
+            d.run("caret.docEnd", null);
+            d.run("text.lineBreak", null);
+            d.run("text.insert", "U+00e9");
+            d.run("text.toggleUnicode", null);
+            Paragraph p = (Paragraph) d.view.getModel().getBlock(0);
+            assertEquals("Ab cd. Ef\n\u00e9", p.text.plainText());
+            d.run("text.toggleUnicode", null);
+            assertEquals("Ab cd. Ef\n00E9", p(d).text.plainText());
+            d.view.setCaret(new TextPosition(p(d).id, 1));
+            d.run("select.extend", null);
+            TextPosition[] sel = d.view.getSelection();
+            assertEquals(0, Math.min(sel[0].offset, sel[1].offset));
+            assertEquals(2, Math.max(sel[0].offset, sel[1].offset));
+            d.run("select.extend", null);
+            sel = d.view.getSelection();
+            assertEquals(6, Math.max(sel[0].offset, sel[1].offset), "the sentence");
+            d.run("select.extend", null);
+            sel = d.view.getSelection();
+            assertEquals(14, Math.max(sel[0].offset, sel[1].offset), "the paragraph");
+            d.view.setCaret(new TextPosition(p(d).id, 3));
+            d.run("edit.goBack", null);
+            assertEquals(11, d.view.getCaret().offset, "where the last edit began");
+            boolean grid = d.view.isShowGridlines();
+            d.run("view.gridlines", null);
+            assertEquals(!grid, d.view.isShowGridlines());
+        });
+    }
+
+    private static Paragraph p(Doc d) {
+        return (Paragraph) d.view.getModel().getBlock(0);
     }
 
     /// The keyboard's verbs as commands move, delete and select exactly as the keys do.
