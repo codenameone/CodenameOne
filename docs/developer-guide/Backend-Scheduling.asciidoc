@@ -269,7 +269,7 @@ doesn't look like a job that's always somebody else's turn.
 
 ==== Turning every job off
 
-`cn1.scheduler.enabled=false` keeps every scheduled job from starting. It is meant
+`cn1.scheduler.enabled=false` keeps every scheduled job from starting. It's meant
 for a server pointed at a copy of production data for a read-only preview, where
 push dispatch, billing polls and exports must not run. The jobs are still listed
 under `/manage/jobs`, and starting one by hand with `backend_run_job` still runs it.

@@ -1502,7 +1502,7 @@ It also carries `nonce`, `auth_time`, `azp` and `at_hash`. Without a
 is an address.
 
 Authorizing a client or approving a device requires a browser sign-in: one
-stored in the current HTTP session, or one restored from a remember-me cookie, as
+stored in the current HTTP session, or one restored from a remembered sign-in, as
 Spring Authorization Server accepts. A silent refresh (`prompt=none` in a hidden
 frame) therefore keeps working for a remembered user after the session is gone.
 API keys, bearer tokens and HTTP Basic credentials don't satisfy this check. Sign
