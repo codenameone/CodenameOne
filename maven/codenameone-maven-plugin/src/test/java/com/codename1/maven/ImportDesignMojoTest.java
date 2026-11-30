@@ -30,21 +30,31 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImportDesignMojoTest {
     @Test
     void passesOnlyWhatWasGiven() {
         File p = new File("/p").getAbsoluteFile();
-        File d = new File("/d.fig").getAbsoluteFile();
+        String d = new File("/d.fig").getAbsolutePath();
         File out = new File("/p/target/design-import").getAbsoluteFile();
         List<String> a = ImportDesignMojo.toolArguments(false, p, d, null, "com.acme", "", out);
-        assertEquals(Arrays.asList("--project", p.getPath(), "--design", d.getPath(), "--package", "com.acme",
+        assertEquals(Arrays.asList("--project", p.getPath(), "--design", d, "--package", "com.acme",
                 "--preview", out.getPath()), a);
         List<String> b = ImportDesignMojo.toolArguments(false, p, d, "LoginForm", null, "Page 1/Login", out);
-        assertEquals(Arrays.asList("--project", p.getPath(), "--design", d.getPath(), "--class", "LoginForm",
+        assertEquals(Arrays.asList("--project", p.getPath(), "--design", d, "--class", "LoginForm",
                 "--frame", "Page 1/Login", "--preview", out.getPath()), b);
         // The wizard can start with nothing chosen, and renders nothing.
         assertEquals(Arrays.asList("--gui", "--project", p.getPath()),
                 ImportDesignMojo.toolArguments(true, p, null, null, null, null, out));
+    }
+
+    @Test
+    void aFigmaLinkIsNotAFile() {
+        assertTrue(ImportDesignMojo.isFigmaLink("https://www.figma.com/design/AbC123/Shop?node-id=0-1"));
+        assertTrue(ImportDesignMojo.isFigmaLink("figma.com/file/AbC123/Shop"));
+        assertFalse(ImportDesignMojo.isFigmaLink("designs/figma.com/login.fig"));
+        assertFalse(ImportDesignMojo.isFigmaLink("/d.fig"));
     }
 }

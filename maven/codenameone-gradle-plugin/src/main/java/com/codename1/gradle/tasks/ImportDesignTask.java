@@ -77,14 +77,22 @@ public abstract class ImportDesignTask extends Cn1Task {
         File dir = getProjectDirectory().get().getAsFile();
         boolean named = getDesign().isPresent() && getDesign().get().length() > 0;
         final boolean window = !named || "true".equals(getGui().getOrNull());
-        File design = null;
+        String design = null;
         if (named) {
-            design = new File(getDesign().get());
-            if (!design.isAbsolute()) {
-                design = new File(dir, design.getPath());
-            }
-            if (!design.isFile()) {
-                throw new GradleException("No design at " + design);
+            String d = getDesign().get().trim();
+            if (d.startsWith("https://") && d.contains("figma.com/") || d.startsWith("figma.com/")
+                    || d.startsWith("www.figma.com/")) {
+                // A Figma link, passed on as written; the token comes from FIGMA_TOKEN.
+                design = d;
+            } else {
+                File f = new File(d);
+                if (!f.isAbsolute()) {
+                    f = new File(dir, d);
+                }
+                if (!f.isFile()) {
+                    throw new GradleException("No design at " + f);
+                }
+                design = f.getAbsolutePath();
             }
         }
         String pkg = getPackageName().getOrNull();
@@ -100,7 +108,7 @@ public abstract class ImportDesignTask extends Cn1Task {
         args.add(dir.getAbsolutePath());
         if (design != null) {
             args.add("--design");
-            args.add(design.getAbsolutePath());
+            args.add(design);
         }
         add(args, "--class", getClassName().getOrNull());
         add(args, "--package", pkg);

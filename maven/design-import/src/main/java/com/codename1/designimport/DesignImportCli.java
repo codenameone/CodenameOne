@@ -65,7 +65,7 @@ public final class DesignImportCli {
                 if ("--project".equals(args[i])) {
                     c.project = new File(v).getAbsolutePath();
                 } else if ("--design".equals(args[i])) {
-                    c.design = new File(v).getAbsolutePath();
+                    c.design = designPath(v);
                 } else if ("--class".equals(args[i])) {
                     c.className = v;
                 } else if ("--package".equals(args[i])) {
@@ -120,6 +120,11 @@ public final class DesignImportCli {
     }
 
     /// The build tools' mode. Returns the exit status.
+    /// A design file as an absolute path; a Figma link is not a path and stays as written.
+    static String designPath(String v) {
+        return DesignImportService.figmaKey(v) != null ? v : new File(v).getAbsolutePath();
+    }
+
     private static int project(DesignImportService s, String[] args, java.io.PrintStream out) {
         Map<String, String> o = new LinkedHashMap<String, String>();
         for (int i = 0; i + 1 < args.length; i += 2) {
@@ -137,9 +142,10 @@ public final class DesignImportCli {
             return 2;
         }
         long start = System.currentTimeMillis();
-        progress("reading " + new File(design).getName());
+        boolean link = DesignImportService.figmaKey(design) != null;
+        progress(link ? "reading the design from Figma" : "reading " + new File(design).getName());
         Map<String, Object> a = new LinkedHashMap<String, Object>();
-        a.put("path", new File(design).getAbsolutePath());
+        a.put("path", designPath(design));
         Map<String, Object> opts = new LinkedHashMap<String, Object>();
         if (o.get("class") != null) {
             opts.put("className", o.get("class"));

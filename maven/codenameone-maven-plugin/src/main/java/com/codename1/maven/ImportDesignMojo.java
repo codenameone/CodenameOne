@@ -67,9 +67,9 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
     /// DesignImportWindow.CLOSED_WITHOUT_IMPORT: the tool is forked, not linked.
     static final int CLOSED_WITHOUT_IMPORT = 4;
 
-    /// The design file.
+    /// The design file, or a Figma link (the token comes from `FIGMA_TOKEN`).
     @Parameter(property = "cn1.design")
-    private File design;
+    private String design;
 
     /// The form's class name; defaults to one made from the frame's name.
     @Parameter(property = "cn1.design.class")
@@ -92,12 +92,21 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
     @Override
     protected void executeImpl() throws MojoExecutionException, MojoFailureException {
         boolean window = gui || design == null;
-        File file = null;
-        if (design != null) {
-            file = design.isAbsolute() ? design : new File(project.getBasedir(), design.getPath());
-            if (!file.isFile()) {
-                throw new MojoFailureException("No design at " + file);
+        String file = null;
+        if (design != null && design.length() > 0) {
+            if (isFigmaLink(design)) {
+                // Passed on as written: the tool reads it from Figma's API.
+                file = design;
+            } else {
+                File f = new File(design);
+                f = f.isAbsolute() ? f : new File(project.getBasedir(), design);
+                if (!f.isFile()) {
+                    throw new MojoFailureException("No design at " + f);
+                }
+                file = f.getAbsolutePath();
             }
+        } else {
+            window = true;
         }
         File common = getCN1ProjectDir();
         if (common == null) {
@@ -158,7 +167,7 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
 
     /// The command line DesignImportCli takes: its project mode, or its wizard (`--gui`),
     /// which may start without a design and writes no renders.
-    static List<String> toolArguments(boolean gui, File project, File design, String className, String pkg,
+    static List<String> toolArguments(boolean gui, File project, String design, String className, String pkg,
                                       String frame, File previewDir) {
         List<String> a = new ArrayList<String>();
         if (gui) {
@@ -168,7 +177,7 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
         a.add(project.getAbsolutePath());
         if (design != null) {
             a.add("--design");
-            a.add(design.getAbsolutePath());
+            a.add(design);
         }
         if (className != null && className.length() > 0) {
             a.add("--class");
@@ -187,6 +196,13 @@ public class ImportDesignMojo extends AbstractCN1Mojo {
             a.add(previewDir.getAbsolutePath());
         }
         return a;
+    }
+
+    /// A Figma link (`figma.com/design/...`, `/file/`, `/proto/`), which is not a file path.
+    static boolean isFigmaLink(String s) {
+        String t = s.trim();
+        return t.startsWith("https://") && t.contains("figma.com/") || t.startsWith("figma.com/")
+                || t.startsWith("www.figma.com/");
     }
 
     /// Passes the tool's output on line by line, as it comes: its standard error carries

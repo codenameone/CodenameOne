@@ -1,8 +1,9 @@
 [[design-import]]
 == Design Import
 
-Design Import turns a design file into a Codename One form. Point it at a Figma (`.fig`),
-Sketch (`.sketch`), Photoshop (`.psd`) or SVG file and it writes three things:
+Design Import turns a design into a Codename One form. Point it at a Figma file, by its link or
+as a `.fig` file, or at a Sketch (`.sketch`), Photoshop (`.psd`) or SVG file, and it writes three
+things:
 
 * a `Form` subclass that builds the screen, split into a generated base class and a subclass
   that's yours to edit;
@@ -13,7 +14,7 @@ Sketch (`.sketch`), Photoshop (`.psd`) or SVG file and it writes three things:
 The tool doesn't pretend the result is finished. Every guess it makes and every effect
 that CSS can't express is recorded as an issue, with the layer it applies to and how to fix it.
 
-image::img/design-import/workbench.png[The Design Import window: layers on the left, the design and the live form side by side, the inspector and the issue checklist on the right,role="text-center"]
+image::img/design-import/workbench.png[The review step: layers on the left, the design and the live form side by side, the selected text field outlined in both, the issue guide and the inspector on the right,role="text-center"]
 
 === Importing a design into your project
 
@@ -27,7 +28,7 @@ mvn cn1:import-design            # Maven
 
 This opens the import wizard. It takes four steps:
 
-. *Design*: choose the file.
+. *Design*: choose the file, or paste a Figma link (see <<design-import-figma>>).
 . *Screens*: when the file holds several screens, choose the ones to import. Every screen is
   chosen to begin with, and each becomes a form of its own. A phone frame and a tablet frame
   of the same screen, such as `Login / Phone` and `Login / Tablet`, are one screen and become
@@ -38,9 +39,18 @@ This opens the import wizard. It takes four steps:
 
 image::img/design-import/wizard.png[The wizard's screens step: a card for each screen of the design with its thumbnail, all of them chosen,role="text-center"]
 
+The screens shown here and below come from the Laza E-commerce UI Kit, a Figma Community file
+published under CC BY 4.0.
+
 The *A-* and *A+* buttons in the title bar make the text of the tool smaller or larger, and the
-tool remembers the size. The *?* button replays the tour of the review step, which plays by
-itself the first time.
+tool remembers the size.
+
+Every step has a short tour: coach marks that point at each part of the page in turn and say
+what it's for. Press *?* in the title bar to play the tour of the step you're on, *Next* to move
+through it and *Skip* to close it. The review step's tour plays by itself the first time you
+reach it.
+
+image::img/design-import/tour.png[The review step's tour: the design pane is outlined and a bubble explains it, with Skip and Next buttons and a step count,role="text-center"]
 
 Name the design to skip the window and import it as it comes:
 
@@ -69,6 +79,45 @@ leaves the subclass alone.
 The tool isn't part of the build plugin. The first import downloads it, as
 `com.codenameone:codenameone-design-import` at the plugin's version, and later imports read it from the
 local repository. An import takes a second or two.
+
+[[design-import-figma]]
+=== Importing from a Figma link
+
+You don't need to export anything from Figma. Open the file in Figma, choose *Share* and then
+*Copy link*, and paste the link into the wizard's first step. Links to a design, a file or a
+prototype all work, and so does a Figma Community file once you have duplicated it into your
+own account.
+
+image::img/design-import/wizard-design.png[The wizard's first step with a Figma link pasted and the access token field filled in,role="text-center"]
+
+Figma reads the file only for someone it knows, so the tool also needs a personal access token:
+
+. In Figma, open the account menu (your name, top left) and choose *Settings*, then *Security*.
+. Under *Personal access tokens*, choose *Generate new token*.
+. Give it read access to *File content* and create it.
+. Copy the token. Figma shows it only once.
+
+Paste the token into the field under the link, or set the `FIGMA_TOKEN` environment variable
+before you start the import, and the field fills itself in. The token goes only to Figma's
+API, to read the file, and is never saved or written to a log.
+
+A link works without the wizard too. The token then has to come from `FIGMA_TOKEN`:
+
+[source,bash]
+----
+export FIGMA_TOKEN=figd_...
+mvn cn1:import-design -Dcn1.design="https://www.figma.com/design/KEY/Shop?node-id=0-1"
+----
+
+Reading a large file takes Figma half a minute or so, and the wizard says so while it waits.
+
+Figma limits how often a token can read a whole file, and on the Starter plan a handful of reads
+in a short time can lock the token out for days. The tool therefore keeps a copy of each file
+it reads, the design and its images but never the token, under
+`design-import/figma/<file key>` in its home directory. When Figma refuses a read, the import
+opens that copy, and a note at the bottom of the window says so and how long Figma asked to
+wait. With no copy, the error says how long the wait is. To read a file again after changing
+it in Figma, wait until the limit lifts.
 
 === Importing a React or HTML prototype
 
@@ -157,7 +206,8 @@ found inside the bezel and imported without it.
 Detect and classify:: Decides what each layer is: a button, a text field, a check box, a
 label, an image, a title bar. Layer names help when they mean something, but the shapes
 decide: a filled box with one centred line of text is a button whether it's called
-`Button` or `Rectangle 9`.
+`Button` or `Rectangle 9`, and a tall box with one grey line at its top left is a text field
+that takes several lines.
 Structure and layout:: Groups layers into rows and columns and picks a layout for each
 container. Figma auto layout carries over unchanged.
 Popups and long screens:: A layer that dims the whole screen and holds a smaller panel is a

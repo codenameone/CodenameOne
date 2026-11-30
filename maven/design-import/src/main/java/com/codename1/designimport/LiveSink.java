@@ -104,6 +104,7 @@ final class LiveSink implements Sink {
                         f.setSingleLineTextArea(false);
                         f.setRows(rows(n));
                         f.setGrowByContent(false);
+                        f.setVerticalAlignment(com.codename1.ui.Component.TOP);
                     }
                     if (n.uiid != null && f.getHintLabel() != null) {
                         f.getHintLabel().setUIID(n.uiid + "Hint");

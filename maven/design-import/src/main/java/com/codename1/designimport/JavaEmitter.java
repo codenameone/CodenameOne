@@ -276,6 +276,8 @@ final class JavaEmitter {
             create.append("        ").append(f).append(".setSingleLineTextArea(false);\n");
             create.append("        ").append(f).append(".setRows(").append(LiveSink.rows(n)).append(");\n");
             create.append("        ").append(f).append(".setGrowByContent(false);\n");
+            // The text, and with it the hint, starts at the top as the design draws it.
+            create.append("        ").append(f).append(".setVerticalAlignment(Component.TOP);\n");
         }
         if ("RadioButton".equals(type)) {
             picture = null;
