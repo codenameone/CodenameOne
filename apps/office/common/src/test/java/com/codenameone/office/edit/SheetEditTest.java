@@ -194,6 +194,10 @@ public class SheetEditTest {
         com.codename1.spreadsheet.Workbook w = ed.getWorkbook();
         w.getSheet(0).setCellValue(0, 0, Double.valueOf(3));
         w.getSheet(0).setCellFormula(0, 1, "=A1*2");
+        assertNotNull(set.run("cell.insertFunction", "NOSUCHFN"));
+        assertNull(set.run("cell.insertFunction", "sum"));
+        assertEquals("=SUM(", ed.getFormulaBar().getText(), "the function is started in the bar");
+        ed.getFormulaBar().setText("");
         assertNull(set.run("sheet.new", null));
         assertEquals(2, w.getSheetCount());
         assertEquals(1, ed.getSheetIndex(), "the new sheet is shown");

@@ -72,9 +72,60 @@ final class SheetTabs {
                 FontImage.MATERIAL_ARROW_BACK, a -> move(-1))
                 .enabledWhen(() -> editor.getSheetIndex() > 0, "This is the first sheet")
                 .keywords("reorder order"));
+        set.add(new OfficeCommand("cell.insertFunction", "Formulas", "Functions", "Insert function",
+                FontImage.MATERIAL_FUNCTIONS, a -> chooseFunction(a))
+                .arg("a function name such as SUM", this::insertFunction)
+                .keywords("formula sum average fx"));
         set.add(new OfficeCommand("sheet.delete", "Sheet", "Sheets", "Delete sheet",
                 FontImage.MATERIAL_DELETE, a -> delete())
                 .enabledWhen(several, "A workbook keeps at least one sheet"));
+    }
+
+    // the functions people reach for first, then every other one in order
+    private static final String[] COMMON = {"SUM", "AVERAGE", "COUNT", "MAX", "MIN", "IF", "VLOOKUP", "XLOOKUP",
+        "ROUND", "CONCAT", "TODAY"};
+
+    private void chooseFunction(com.codename1.ui.Component anchor) {
+        java.util.ArrayList<String> names = new java.util.ArrayList<String>();
+        String[] all = Workbook.getSupportedFunctions();
+        for (String c : COMMON) {
+            if (java.util.Arrays.asList(all).contains(c)) {
+                names.add(c);
+            }
+        }
+        for (String n : all) {
+            if (!names.contains(n)) {
+                names.add(n);
+            }
+        }
+        String[] labels = names.toArray(new String[names.size()]);
+        Runnable[] acts = new Runnable[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final String name = labels[i];
+            acts[i] = () -> insertFunction(name);
+        }
+        Ask.choose(anchor, "Insert function", labels, -1, acts);
+    }
+
+    // starts "=NAME(" in the formula bar, to be finished and entered as typing it would be
+    private String insertFunction(String name) {
+        String n = name == null ? "" : name.trim();
+        String found = null;
+        for (String f : Workbook.getSupportedFunctions()) {
+            if (f.equalsIgnoreCase(n)) {
+                found = f;
+            }
+        }
+        if (found == null) {
+            return "No function is called " + n;
+        }
+        com.codename1.spreadsheet.FormulaBar bar = editor.getFormulaBar();
+        if (bar == null) {
+            return "No cell is being edited";
+        }
+        String text = bar.getText();
+        bar.setText(text != null && text.startsWith("=") ? text + found + "(" : "=" + found + "(");
+        return null;
     }
 
     private Sheet shown() {

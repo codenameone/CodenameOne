@@ -52,7 +52,7 @@ cell.merge	yes
 cell.unmerge	yes
 cell.rotate	todo
 cell.autoSum	yes
-cell.insertFunction	todo
+cell.insertFunction	yes
 cell.comment	todo
 cell.link	todo
 cell.validation	todo

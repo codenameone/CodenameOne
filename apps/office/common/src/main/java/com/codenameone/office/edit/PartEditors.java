@@ -549,6 +549,16 @@ public final class PartEditors {
             root.revalidate();
         }
 
+        /// The formula bar over the sheet shown.
+        ///
+        /// #### Returns
+        ///
+        /// the bar, or null before the editor is built
+        FormulaBar getFormulaBar() {
+            Object north = ((BorderLayout) root.getLayout()).getNorth();
+            return north instanceof FormulaBar ? (FormulaBar) north : null;
+        }
+
         /// The index of the sheet shown.
         int getSheetIndex() {
             for (int i = 0; i < workbook.getSheetCount(); i++) {

@@ -55,7 +55,9 @@ public class SheetCommandSweepTest {
             "edit.pasteValues",
             "tools.search",
             // asks to confirm, which the sweep answers no; SheetEditTest deletes a sheet
-            "sheet.delete"));
+            "sheet.delete",
+            // starts a formula in the bar, not in the sheet; SheetEditTest reads the bar
+            "cell.insertFunction"));
 
     private final List<String> told = new ArrayList<String>();
 
