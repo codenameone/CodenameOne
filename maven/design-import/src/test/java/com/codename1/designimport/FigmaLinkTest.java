@@ -24,6 +24,7 @@
 package com.codename1.designimport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,5 +58,30 @@ class FigmaLinkTest {
         a.put("path", "https://www.figma.com/design/AbC/Kit");
         Object err = new DesignImportService().call("open", a).get("error");
         assertTrue(String.valueOf(err).contains("Personal access tokens"), String.valueOf(err));
+    }
+
+    @Test
+    void aKeyIsAsciiOnly() {
+        assertEquals("Ab", DesignImportService.figmaKey("https://www.figma.com/design/Ab\u00e9cd/Kit"));
+    }
+
+    @Test
+    void classAndPackageNamesMustBeJava() {
+        assertTrue(ImportSession.javaName("LoginForm", false));
+        assertTrue(ImportSession.javaName("com.acme.app", true));
+        assertFalse(ImportSession.javaName("../../tmp/x", false));
+        assertFalse(ImportSession.javaName("Login Form", false));
+        assertFalse(ImportSession.javaName("com.My-App", true));
+        assertFalse(ImportSession.javaName("com..acme", true));
+        assertFalse(ImportSession.javaName("com.class", true));
+        assertFalse(ImportSession.javaName("a.b", false));
+        java.util.Map<String, Object> o = new java.util.LinkedHashMap<String, Object>();
+        o.put("className", "../evil");
+        try {
+            new ImportSession(null, "x").applyOptions(o);
+            org.junit.jupiter.api.Assertions.fail("accepted a path as a class name");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("../evil"));
+        }
     }
 }

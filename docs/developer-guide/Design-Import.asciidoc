@@ -61,7 +61,7 @@ mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginFor
 ----
 
 `-Dcn1.design.gui=true` (`-Pcn1.design.gui=true` with Gradle) opens the wizard on a named
-design, starting at its second step.
+design, starting at its screens step, or at the review step when the design holds one screen.
 
 The form goes into the package of your application, unless `cn1.design.package` names
 another. `cn1.design.frame` picks the frame when the file holds several: give a layer id, a
@@ -248,8 +248,8 @@ against the design and emit the sources:
 
 |`designimport_open` |Opens a design from a path or from base64 data.
 |`designimport_frames` |Lists the frames that look like screens.
-|`designimport_options` |Reads or sets the responsive options.
-|`designimport_run` |Runs the stages, optionally for a chosen scope.
+|`designimport_options` |Reads or sets the import options: the class and package names, the frames to import and the responsive settings.
+|`designimport_run` |Runs the stages, all of them or up to a named one (`scope`, `detect`, `structure`, `classify`, `layout`, `responsive`, `style`, `emit`).
 |`designimport_tree` |Returns the classified layer tree.
 |`designimport_issues` |Returns the open issues.
 |`designimport_set` |Overrides a layer's role, layout, alignment or UIID.
@@ -271,8 +271,8 @@ for every case below, with the generated sources and the issues each import rais
 The tool's tests rebuild the twelve GUI Builder demo forms, export each to SVG with every layer
 renamed the way design tools name layers nobody named, and import them again. Because the
 answer is known, the result can be scored: 71 of 74 components come back as the right kind of
-component. The five Sketch files in this guide are imported too, and are never used to tune
-the rules.
+component. The five Sketch files that illustrate the GUI Builder chapter of this guide are imported too,
+and are never used to tune the rules.
 
 image::img/design-import/grid-before.png[A grid of buttons as designed,role="text-center"]
 

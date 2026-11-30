@@ -122,7 +122,24 @@ public final class DesignImportService {
             name = figmaName(path, figmaKey);
         } else if (data == null && path != null && HtmlPrototypeReader.handles(path)) {
             // A prototype is a program, not a file format: it is run in Chrome, not parsed.
-            doc = HtmlPrototypeReader.read(path);
+            // Chrome runs for up to a minute per viewport; on the EDT that waits in
+            // invokeAndBlock so the wizard keeps painting its status.
+            if (com.codename1.ui.CN.isEdt()) {
+                Object[] out = new Object[1];
+                com.codename1.ui.CN.invokeAndBlock(new HtmlRead(path, out));
+                if (out[0] instanceof IOException) {
+                    throw (IOException) out[0];
+                }
+                if (out[0] instanceof RuntimeException) {
+                    throw (RuntimeException) out[0];
+                }
+                if (out[0] instanceof Exception) {
+                    throw new IOException(((Exception) out[0]).getMessage(), (Exception) out[0]);
+                }
+                doc = out[0] instanceof ArtDocument ? (ArtDocument) out[0] : null;
+            } else {
+                doc = HtmlPrototypeReader.read(path);
+            }
             int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
             name = path.substring(slash + 1);
         } else if (data != null) {
@@ -167,6 +184,13 @@ public final class DesignImportService {
         try {
             json = new com.codename1.art.FigmaClient(token).fetchJson(key, images);
         } catch (IOException e) {
+            // Only a refusal to serve (the rate limit) or no connection opens the copy. A
+            // token Figma rejects (403) or a file it no longer has (404) must not quietly
+            // import an old design; FigmaClient names those statuses in its message.
+            String m = String.valueOf(e.getMessage());
+            if (m.contains("(403)") || m.contains("(404)")) {
+                throw e;
+            }
             if (dir == null || !exists(join(dir, "file.json"))) {
                 throw new IOException(e.getMessage() + (dir == null ? "" : "; no copy of this file is kept at " + dir), e);
             }
@@ -244,8 +268,10 @@ public final class DesignImportService {
             if (rest.startsWith(kinds[i])) {
                 String k = rest.substring(kinds[i].length());
                 int end = 0;
-                while (end < k.length() && (Character.isLetterOrDigit(k.charAt(end)) || k.charAt(end) == '-'
-                        || k.charAt(end) == '_')) {
+                // ASCII only, the same test FigmaClient and the cache apply to a key.
+                while (end < k.length() && (k.charAt(end) >= 'a' && k.charAt(end) <= 'z'
+                        || k.charAt(end) >= 'A' && k.charAt(end) <= 'Z' || k.charAt(end) >= '0' && k.charAt(end) <= '9'
+                        || k.charAt(end) == '-' || k.charAt(end) == '_')) {
                     end++;
                 }
                 return end == 0 ? null : k.substring(0, end);
@@ -537,8 +563,16 @@ public final class DesignImportService {
         if (theme.indexOf(line) >= 0) {
             return false;
         }
-        // An @import must precede every rule, so it goes first.
-        write(themePath, (line + "\n" + theme).getBytes("UTF-8"));
+        // An @import must precede every rule, so it goes first; only a leading @charset,
+        // which must stay the very first thing in the file, comes before it.
+        String out;
+        if (theme.startsWith("@charset")) {
+            int nl = theme.indexOf('\n');
+            out = nl < 0 ? theme + "\n" + line + "\n" : theme.substring(0, nl + 1) + line + "\n" + theme.substring(nl + 1);
+        } else {
+            out = line + "\n" + theme;
+        }
+        write(themePath, out.getBytes("UTF-8"));
         return true;
     }
 
@@ -630,5 +664,25 @@ public final class DesignImportService {
         m.put("success", Boolean.FALSE);
         m.put("error", message);
         return m;
+    }
+
+    /// Runs Chrome off the EDT; the document, or what it threw, lands in `out[0]`.
+    private static final class HtmlRead implements Runnable {
+        private final String path;
+        private final Object[] out;
+
+        HtmlRead(String path, Object[] out) {
+            this.path = path;
+            this.out = out;
+        }
+
+        @Override
+        public void run() {
+            try {
+                out[0] = HtmlPrototypeReader.read(path);
+            } catch (Exception ex) {
+                out[0] = ex;
+            }
+        }
     }
 }

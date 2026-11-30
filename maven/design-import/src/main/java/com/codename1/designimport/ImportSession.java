@@ -301,16 +301,63 @@ public final class ImportSession {
         }
     }
 
+    private static final String[] KEYWORDS = {"abstract", "assert", "boolean", "break", "byte", "case", "catch",
+        "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final",
+        "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long",
+        "native", "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp",
+        "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile",
+        "while", "true", "false", "null", "var", "record", "yield"};
+
+    /// An ASCII Java identifier that is not a keyword, or with `dotted` a dot-separated list
+    /// of them (a package name).
+    static boolean javaName(String s, boolean dotted) {
+        int start = 0;
+        while (true) {
+            int dot = dotted ? s.indexOf('.', start) : -1;
+            String part = dot < 0 ? s.substring(start) : s.substring(start, dot);
+            if (part.length() == 0) {
+                return false;
+            }
+            for (int i = 0; i < part.length(); i++) {
+                char c = part.charAt(i);
+                boolean letter = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c == '$';
+                if (!letter && !(i > 0 && c >= '0' && c <= '9')) {
+                    return false;
+                }
+            }
+            for (int i = 0; i < KEYWORDS.length; i++) {
+                if (KEYWORDS[i].equals(part)) {
+                    return false;
+                }
+            }
+            if (dot < 0) {
+                return true;
+            }
+            start = dot + 1;
+        }
+    }
+
     /// Applies choices read back from [#optionsToMap()]; keys that are absent keep their value.
     public void applyOptions(Map<String, Object> m) {
         if (m == null) {
             return;
         }
         if (m.get("packageName") instanceof String) {
-            packageName = (String) m.get("packageName");
+            String p = ((String) m.get("packageName")).trim();
+            // Both end up in file paths and in Java source, so anything that is not a Java
+            // name is refused here rather than written outside the sources or left to the
+            // next build to reject.
+            if (p.length() > 0 && !javaName(p, true)) {
+                throw new IllegalArgumentException("Not a Java package name: " + p);
+            }
+            packageName = p;
         }
         if (m.get("className") instanceof String) {
-            className = (String) m.get("className");
+            String c = ((String) m.get("className")).trim();
+            if (c.length() > 0 && !javaName(c, false)) {
+                throw new IllegalArgumentException("Not a Java class name: " + c);
+            }
+            className = c;
         }
         designScale = dbl(m.get("designScale"), designScale);
         if (m.get("variants") instanceof List) {
