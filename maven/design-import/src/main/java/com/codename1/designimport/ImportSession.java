@@ -347,17 +347,23 @@ public final class ImportSession {
             // Both end up in file paths and in Java source, so anything that is not a Java
             // name is refused here rather than written outside the sources or left to the
             // next build to reject.
-            if (p.length() > 0 && !javaName(p, true)) {
-                throw new IllegalArgumentException("Not a Java package name: " + p);
+            // An empty package would emit "package ;", so it is refused like any other.
+            if (!javaName(p, true)) {
+                throw new IllegalArgumentException("Not a Java package name: \"" + p + "\"");
             }
-            packageName = p;
         }
         if (m.get("className") instanceof String) {
             String c = ((String) m.get("className")).trim();
             if (c.length() > 0 && !javaName(c, false)) {
                 throw new IllegalArgumentException("Not a Java class name: " + c);
             }
-            className = c;
+        }
+        // Both checked before either is kept, so a refusal changes nothing.
+        if (m.get("packageName") instanceof String) {
+            packageName = ((String) m.get("packageName")).trim();
+        }
+        if (m.get("className") instanceof String) {
+            className = ((String) m.get("className")).trim();
         }
         designScale = dbl(m.get("designScale"), designScale);
         if (m.get("variants") instanceof List) {

@@ -95,6 +95,9 @@ public final class DesignImportService {
             return error("Unknown operation " + op);
         } catch (IOException ex) {
             return error(ex.getMessage() == null ? ex.toString() : ex.getMessage());
+        } catch (IllegalArgumentException ex) {
+            // A refused value: the message is meant for the user as it is.
+            return error(ex.getMessage() == null ? ex.toString() : ex.getMessage());
         } catch (RuntimeException ex) {
             return error(ex.toString());
         }
@@ -155,10 +158,12 @@ public final class DesignImportService {
         if (doc == null) {
             doc = ArtFormats.read(bytes);
         }
-        session = new ImportSession(doc, name);
+        ImportSession opened = new ImportSession(doc, name);
         if (a.get("options") instanceof Map) {
-            session.applyOptions(cast(a.get("options")));
+            // Before the session is kept, so a refused option leaves the last one open.
+            opened.applyOptions(cast(a.get("options")));
         }
+        session = opened;
         Map<String, Object> r = ok();
         if (figmaNote != null) {
             r.put("note", figmaNote);

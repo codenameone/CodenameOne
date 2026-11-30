@@ -75,6 +75,8 @@ class FigmaLinkTest {
         assertFalse(ImportSession.javaName("com..acme", true));
         assertFalse(ImportSession.javaName("com.class", true));
         assertFalse(ImportSession.javaName("a.b", false));
+        assertFalse(ImportSession.javaName("", true));
+        assertEquals("C: users P gina", JavaEmitter.comment("C:\\users\nP\u00e1gina"));
         java.util.Map<String, Object> o = new java.util.LinkedHashMap<String, Object>();
         o.put("className", "../evil");
         try {

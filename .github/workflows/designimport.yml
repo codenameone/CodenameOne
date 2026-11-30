@@ -20,6 +20,9 @@ on:
       - 'scripts/designimport/**'
       - 'maven/design-import/**'
       - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/ImportDesignMojo.java'
+      - 'maven/codenameone-gradle-plugin/src/main/java/com/codename1/gradle/tasks/ImportDesignTask.java'
+      - 'maven/codenameone-gradle-plugin/src/main/java/com/codename1/gradle/AppSupport.java'
+      - 'CodenameOne/src/com/codename1/components/CoachMarks.java'
       - '!scripts/designimport/**/*.md'
       - 'scripts/guibuilder/demo-project/**'
       - 'docs/developer-guide/sketch/**'
@@ -92,7 +95,8 @@ jobs:
           (cd maven && mvn -B test -pl design-import \
             -Ddesignimport.argLine="-Ddesignimport.examples=${GITHUB_WORKSPACE}/scripts/designimport/target/examples")
           cd scripts/designimport
-          mvn -B clean install -Dcodename1.platform=javase -DargLine="-Djava.awt.headless=true"
+          # No clean: the gallery the tests above wrote lives in this target and is uploaded below.
+          mvn -B install -Dcodename1.platform=javase -DargLine="-Djava.awt.headless=true"
 
       - name: cn1:import-design in a new application
         # The goal resolves the tool at the plugin's version and forks it; the form it writes

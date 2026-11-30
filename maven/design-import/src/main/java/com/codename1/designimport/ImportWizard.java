@@ -939,7 +939,9 @@ public final class ImportWizard {
                 set.put("className", className.getText().trim());
                 Map<String, Object> a = new LinkedHashMap<String, Object>();
                 a.put("set", set);
-                ok(service.call("options", a));
+                if (!ok(service.call("options", a))) {
+                    return;
+                }
             } else {
                 c.get(0).className = className.getText().trim();
             }

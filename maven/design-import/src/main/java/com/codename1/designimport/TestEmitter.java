@@ -39,7 +39,10 @@ final class TestEmitter {
     }
 
     String emit(String className, java.util.Map<String, String> fieldTypes) {
-        ImportSession.Variant v = session.primary();
+        // The narrowest arrangement: the one the form uses on the phone-width simulator the
+        // test runs on, whichever frame was chosen first.
+        java.util.List<ImportSession.Variant> vs = session.byWidth();
+        ImportSession.Variant v = vs.isEmpty() ? session.primary() : vs.get(0);
         if (v != null && v.root != null) {
             visit(v.root, null, fieldTypes);
         }
