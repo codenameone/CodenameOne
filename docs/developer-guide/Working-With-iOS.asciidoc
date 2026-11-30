@@ -219,7 +219,7 @@ Include the https://github.com/jdg/MBProgressHUD[MBProgressHUD] version 1.2.x li
 ios.pods=MBProgressHUD ~> 1.2
 ----
 
-Pods are compiled with Clang modules enabled. A pod that is no longer maintained may not build against a newer iOS SDK. AFNetworking, for example, includes `netinet6/in6.h` directly, which the iOS 27 SDK rejects when modules are enabled. Prefer a maintained alternative when a pod fails in its own sources.
+Pods are compiled with Clang modules enabled. An unmaintained pod may not build against a newer iOS SDK. AFNetworking, for example, includes `netinet6/in6.h` directly, which the iOS 27 SDK rejects when modules are enabled. Prefer a maintained alternative when a pod fails in its own sources.
 
 For full versioning syntax specifying pods see the https://guides.cocoapods.org/syntax/podfile.html#pod[Podfile spec for the "pod" directive].
 
