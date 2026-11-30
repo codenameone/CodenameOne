@@ -16,8 +16,8 @@ edit.paste	yes
 edit.duplicate	yes
 edit.delete	yes
 edit.selectAll	yes
-edit.find	todo
-edit.replace	todo
+edit.find	yes
+edit.replace	yes
 slide.new	yes
 slide.duplicate	yes
 slide.delete	yes
@@ -38,11 +38,11 @@ insert.ellipse	yes
 insert.triangle	yes
 insert.line	yes
 insert.arrow	yes
-insert.image	todo
-insert.table	todo
+insert.image	yes
+insert.table	yes
 insert.chart	todo
 insert.video	todo
-insert.link	todo
+insert.link	yes
 insert.part.DOCUMENT	yes
 insert.part.SHEET	yes
 insert.part.DRAWING	yes

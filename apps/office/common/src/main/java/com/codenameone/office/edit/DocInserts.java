@@ -252,7 +252,7 @@ public final class DocInserts {
         }
     }
 
-    private static String mime(String name) {
+    static String mime(String name) {
         String n = name == null ? "" : name;
         if (n.regionMatches(true, n.length() - 4, ".png", 0, 4)) {
             return "image/png";
@@ -263,7 +263,7 @@ public final class DocInserts {
         return "image/jpeg";
     }
 
-    private static byte[] read(String path) throws IOException {
+    static byte[] read(String path) throws IOException {
         InputStream in = FileSystemStorage.getInstance().openInputStream(path);
         try {
             return Util.readInputStream(in);

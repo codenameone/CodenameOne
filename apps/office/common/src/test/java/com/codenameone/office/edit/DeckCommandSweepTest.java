@@ -51,7 +51,7 @@ public class DeckCommandSweepTest {
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "slide.present", "slide.presentFromStart",
             // fills the app's own clipboard and nothing a person sees; edit.paste is swept after it
-            "edit.copy"));
+            "edit.copy", "insert.image"));
 
     private final List<String> told = new ArrayList<String>();
     private static final List<Object> INSERTED = new ArrayList<Object>();

@@ -110,6 +110,71 @@ public class DeckRoundTripTest {
         });
     }
 
+    @Test
+    public void deckInsertsSurviveEveryFormat() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            PartEditors.DeckEditor ed = (PartEditors.DeckEditor) PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
+            ToolStrips s = new ToolStrips(ed);
+            s.build(ed::undo, ed::redo, k -> { });
+            CommandSet set = s.getCommands();
+            set.run("slide.new", null);
+            int at = ed.getView().getSlideIndex();
+            set.run("insert.rect", null);
+            String rect = ed.getView().getSelection();
+            assertEquals(null, set.run("insert.link", "https://www.example.com/"));
+            assertEquals(null, set.run("insert.table", "2x3"));
+            com.codename1.ui.Image img = com.codename1.ui.Image.createImage(8, 6, 0xff2f6bff);
+            java.io.OutputStream o = com.codename1.io.Storage.getInstance().createOutputStream("deck-insert.png");
+            com.codename1.ui.util.ImageIO.getImageIO().save(img, o, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+            o.close();
+            assertEquals(null, set.run("insert.image", "deck-insert.png"));
+            assertEquals("Not found: nowhere", set.run("edit.find", "nowhere"));
+            ed.getView().setSlideIndex(0);
+            assertEquals(null, set.run("edit.find", "EXAMPLE"));
+            assertEquals(at, ed.getView().getSlideIndex(), "find moves to the hit's slide");
+            assertEquals(rect, ed.getView().getSelection(), "find selects the hit");
+            assertEquals(null, set.run("edit.replace", "example=>sample"));
+            assertEquals("https://www.sample.com/", ed.getModel().getSlide(at).find(rect).plainText().trim());
+            ed.undo();
+            assertEquals("https://www.example.com/", ed.getModel().getSlide(at).find(rect).plainText().trim(),
+                    "replace is one undo step");
+            set.run("edit.replace", "example=>sample");
+            Slide want = ed.getModel().getSlide(at);
+            for (Presentation.Format f : new Presentation.Format[] {Presentation.Format.PPTX, Presentation.Format.ODP,
+                Presentation.Format.NATIVE}) {
+                Presentation back = Presentation.read(new java.io.ByteArrayInputStream(
+                        ed.getModel().getPresentation().toBytes(f)), f);
+                Slide got = back.slides.get(at);
+                String n = f + ": ";
+                assertEquals(want.elements.size(), got.elements.size(), n + "elements");
+                String link = null;
+                boolean table = false;
+                boolean picture = false;
+                for (SlideElement e : got.elements) {
+                    if (e instanceof ShapeElement && link == null) {
+                        link = linkOf((ShapeElement) e);
+                    }
+                    if (e instanceof com.codename1.presentation.TableElement) {
+                        com.codename1.wordprocessing.Table t = ((com.codename1.presentation.TableElement) e).table;
+                        table = t.rows() == 2 && t.columns() == 3;
+                    }
+                    picture |= e instanceof com.codename1.presentation.PictureElement;
+                }
+                assertEquals("https://www.example.com/", link, n + "link");
+                assertTrue(table, n + "table");
+                assertTrue(picture, n + "picture");
+            }
+        });
+    }
+
+    // the first link in a shape's text, as a tap in a show finds it on a slide of its own
+    private static String linkOf(ShapeElement e) {
+        List<SlideElement> one = new ArrayList<SlideElement>();
+        one.add(e);
+        Slide alone = new Slide("x", null, null, one, null, null, null, false);
+        return com.codename1.presentation.SlideShow.linkAt(alone, e.x + 1, e.y + 1);
+    }
+
     private static List<ShapeElement> shapes(Slide s) {
         List<ShapeElement> l = new ArrayList<ShapeElement>();
         for (SlideElement e : s.elements) {

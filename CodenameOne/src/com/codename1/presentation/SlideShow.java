@@ -656,11 +656,63 @@ public class SlideShow extends Container {
                 previous();
             }
         } else if (Math.abs(dx) <= threshold && Math.abs(dy) <= threshold) {
+            float[] a = slideArea();
+            String link = linkAt(current(), (x - getAbsoluteX() - a[0]) / a[4], (y - getAbsoluteY() - a[1]) / a[4]);
+            if (link != null) {
+                Display.getInstance().execute(link);
+                return;
+            }
             if (x - getAbsoluteX() < getWidth() / 3) {
                 previous();
             } else {
                 next();
             }
         }
+    }
+
+    /// The hyperlink a tap at a point of a slide follows: the first link in the text of the
+    /// topmost shape under the point, or null when that shape's text carries none. Rotation is
+    /// ignored; the point is in slide points.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide, or null
+    ///
+    /// - `x`: the point's x in slide points
+    ///
+    /// - `y`: the point's y in slide points
+    ///
+    /// #### Returns
+    ///
+    /// the link's address, or null
+    public static String linkAt(Slide slide, float x, float y) {
+        if (slide == null) {
+            return null;
+        }
+        for (int i = slide.elements.size() - 1; i >= 0; i--) {
+            SlideElement e = slide.elements.get(i);
+            if (x >= e.x && y >= e.y && x <= e.x + e.width && y <= e.y + e.height) {
+                return e instanceof ShapeElement ? firstLink((ShapeElement) e) : null;
+            }
+        }
+        return null;
+    }
+
+    private static String firstLink(ShapeElement e) {
+        if (e.text == null) {
+            return null;
+        }
+        for (com.codename1.wordprocessing.Block b : e.text.blocks) {
+            if (b instanceof com.codename1.wordprocessing.Paragraph) {
+                com.codename1.wordprocessing.RichText t = ((com.codename1.wordprocessing.Paragraph) b).text;
+                for (int r = 0; r < t.runCount(); r++) {
+                    String l = t.runStyle(r).link;
+                    if (l != null && l.length() > 0) {
+                        return l;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

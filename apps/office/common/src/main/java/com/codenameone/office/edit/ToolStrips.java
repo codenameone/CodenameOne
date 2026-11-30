@@ -360,6 +360,7 @@ public final class ToolStrips {
         set.add(new OfficeCommand("slide.present", "Slides", "Show", "Present", FontImage.MATERIAL_PLAY_ARROW,
                 a -> present(model, view.getSlideIndex())));
         DeckCommands.register(set, view, model);
+        DeckInserts.register(set, view, model);
         embedCommands(set, insert, PartKind.DECK);
         commands = set;
         CommandBar bar = new CommandBar(set, lead, DECK_ESSENTIALS, java.util.Arrays.asList("Insert"),
