@@ -398,8 +398,35 @@ public final class PresentationModel {
     ///
     /// #### Returns
     ///
-    /// false when the slide has no element with that id
+    /// false when the slide has no element with that id. A locked element stays locked:
+    /// only `setLocked` unlocks one.
     public boolean replaceElement(int slide, SlideElement element) {
+        SlideElement old = getSlide(slide).find(element.id);
+        if (old != null && old.isLocked()) {
+            element = element.withLocked(true);
+        }
+        return putElement(slide, element);
+    }
+
+    /// Locks or unlocks an element, as one undo step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementId`: the element, inside a group too
+    ///
+    /// - `locked`: true to lock
+    ///
+    /// #### Returns
+    ///
+    /// false when there is no such element
+    public boolean setLocked(int slide, String elementId, boolean locked) {
+        SlideElement e = getSlide(slide).find(elementId);
+        return e != null && putElement(slide, e.withLocked(locked));
+    }
+
+    private boolean putElement(int slide, SlideElement element) {
         Slide s = getSlide(slide);
         // inside groups too: find() looks there, so every edit that finds an element must
         // be able to put it back
@@ -446,11 +473,11 @@ public final class PresentationModel {
     ///
     /// #### Returns
     ///
-    /// false when there is no such element
+    /// false when there is no such element, or it is locked
     public boolean removeElement(int slide, String elementId) {
         Slide s = getSlide(slide);
         int i = s.indexOf(elementId);
-        if (i < 0) {
+        if (i < 0 || s.elements.get(i).isLocked()) {
             return false;
         }
         setSlide(slide, s.remove(i));
@@ -501,11 +528,11 @@ public final class PresentationModel {
     ///
     /// #### Returns
     ///
-    /// false when there is no such element
+    /// false when there is no such element, or it is locked
     public boolean setBounds(int slide, String elementId, float x, float y, float width,
             float height) {
         SlideElement e = getSlide(slide).find(elementId);
-        return e != null && replaceElement(slide, e.withBounds(x, y, width, height));
+        return e != null && !e.isLocked() && replaceElement(slide, e.withBounds(x, y, width, height));
     }
 
     /// Rotates an element.
@@ -520,10 +547,10 @@ public final class PresentationModel {
     ///
     /// #### Returns
     ///
-    /// false when there is no such element
+    /// false when there is no such element, or it is locked
     public boolean setRotation(int slide, String elementId, float degrees) {
         SlideElement e = getSlide(slide).find(elementId);
-        return e != null && replaceElement(slide, e.withRotation(degrees));
+        return e != null && !e.isLocked() && replaceElement(slide, e.withRotation(degrees));
     }
 
     /// Replaces a shape's text.
@@ -583,5 +610,152 @@ public final class PresentationModel {
         List<Build> l = new ArrayList<Build>(s.builds);
         l.add(build);
         setSlide(slide, s.withBuilds(l));
+    }
+
+    /// Gathers elements of a slide into one group, as one undo step. Each keeps its place;
+    /// the group goes where the frontmost of them was in the painting order.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementIds`: the top level elements, two or more, none locked
+    ///
+    /// - `groupId`: the new group's id
+    ///
+    /// #### Returns
+    ///
+    /// false when fewer than two of them are on the slide, or one is locked
+    public boolean group(int slide, List<String> elementIds, String groupId) {
+        Slide s = getSlide(slide);
+        List<SlideElement> kids = new ArrayList<SlideElement>();
+        List<SlideElement> rest = new ArrayList<SlideElement>();
+        int at = -1;
+        for (SlideElement e : s.elements) {
+            if (elementIds.contains(e.id)) {
+                if (e.isLocked()) {
+                    return false;
+                }
+                kids.add(e);
+                at = rest.size();
+            } else {
+                rest.add(e);
+            }
+        }
+        if (kids.size() < 2) {
+            return false;
+        }
+        rest.add(at, GroupElement.of(groupId, kids));
+        setSlide(slide, s.withElements(rest));
+        return true;
+    }
+
+    /// Replaces a group by its elements, in its place in the painting order, as one undo
+    /// step. A rotated group's rotation goes to each element, about the group's centre.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `groupId`: a top level, unlocked `GroupElement`
+    ///
+    /// #### Returns
+    ///
+    /// the ids of its elements, or null when there is no such group
+    public List<String> ungroup(int slide, String groupId) {
+        Slide s = getSlide(slide);
+        int i = s.indexOf(groupId);
+        SlideElement found = i < 0 ? null : s.elements.get(i);
+        if (!(found instanceof GroupElement) || found.isLocked()) {
+            return null;
+        }
+        GroupElement g = (GroupElement) found;
+        List<SlideElement> out = new ArrayList<SlideElement>(s.elements);
+        out.remove(i);
+        List<String> ids = new ArrayList<String>();
+        double a = Math.toRadians(g.rotation);
+        float gcx = g.x + g.width / 2;
+        float gcy = g.y + g.height / 2;
+        for (SlideElement c : g.children) {
+            SlideElement placed = c;
+            if (g.rotation != 0) {
+                double dx = c.x + c.width / 2 - gcx;
+                double dy = c.y + c.height / 2 - gcy;
+                float cx = (float) (gcx + dx * Math.cos(a) - dy * Math.sin(a));
+                float cy = (float) (gcy + dx * Math.sin(a) + dy * Math.cos(a));
+                placed = c.withTransform(cx - c.width / 2, cy - c.height / 2, c.width, c.height,
+                        c.rotation + g.rotation, c.flipH, c.flipV);
+            }
+            out.add(i++, placed);
+            ids.add(c.id);
+        }
+        setSlide(slide, s.withElements(out));
+        return ids;
+    }
+
+    /// Spaces three or more elements evenly between the two outermost, as one undo step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `slide`: the slide index
+    ///
+    /// - `elementIds`: top level elements, none locked
+    ///
+    /// - `horizontal`: true to space them left to right, false top to bottom
+    ///
+    /// #### Returns
+    ///
+    /// false when fewer than three are on the slide, or one is locked
+    public boolean distribute(int slide, List<String> elementIds, boolean horizontal) {
+        Slide s = getSlide(slide);
+        List<SlideElement> sel = new ArrayList<SlideElement>();
+        for (SlideElement e : s.elements) {
+            if (elementIds.contains(e.id)) {
+                if (e.isLocked()) {
+                    return false;
+                }
+                sel.add(e);
+            }
+        }
+        int n = sel.size();
+        if (n < 3) {
+            return false;
+        }
+        // insertion sort by leading edge; selections are small
+        for (int i = 1; i < n; i++) {
+            SlideElement e = sel.get(i);
+            int j = i;
+            while (j > 0 && lead(sel.get(j - 1), horizontal) > lead(e, horizontal)) {
+                sel.set(j, sel.get(j - 1));
+                j--;
+            }
+            sel.set(j, e);
+        }
+        float start = lead(sel.get(0), horizontal);
+        float end = 0;
+        float sizes = 0;
+        for (SlideElement e : sel) {
+            end = Math.max(end, lead(e, horizontal) + size(e, horizontal));
+            sizes += size(e, horizontal);
+        }
+        float gap = (end - start - sizes) / (n - 1);
+        List<SlideElement> out = new ArrayList<SlideElement>(s.elements);
+        float pos = start;
+        for (SlideElement e : sel) {
+            SlideElement moved = horizontal ? e.withBounds(pos, e.y, e.width, e.height)
+                    : e.withBounds(e.x, pos, e.width, e.height);
+            out.set(out.indexOf(e), moved);
+            pos += size(e, horizontal) + gap;
+        }
+        setSlide(slide, s.withElements(out));
+        return true;
+    }
+
+    private static float lead(SlideElement e, boolean horizontal) {
+        return horizontal ? e.x : e.y;
+    }
+
+    private static float size(SlideElement e, boolean horizontal) {
+        return horizontal ? e.width : e.height;
     }
 }

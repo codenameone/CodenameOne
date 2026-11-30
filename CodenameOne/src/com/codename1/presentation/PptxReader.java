@@ -429,6 +429,32 @@ final class PptxReader {
     }
 
     private SlideElement shape(PptxNode s, Context c, double[] xf, int depth) {
+        SlideElement e = shapeUnlocked(s, c, xf, depth);
+        return e != null && isLocked(s) ? e.withLocked(true) : e;
+    }
+
+    // spLocks, picLocks, grpSpLocks or cxnSpLocks with noMove under the non-visual properties
+    private static boolean isLocked(PptxNode s) {
+        for (PptxNode nv : s.children) {
+            if (!nv.name.startsWith("nv")) {
+                continue;
+            }
+            for (PptxNode cnv : nv.children) {
+                if (!cnv.name.startsWith("cNv") || "cNvPr".equals(cnv.name)) {
+                    continue;
+                }
+                for (PptxNode l : cnv.children) {
+                    if (l.name.endsWith("Locks") && ("1".equals(l.attr("noMove"))
+                            || "true".equals(l.attr("noMove")))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private SlideElement shapeUnlocked(PptxNode s, Context c, double[] xf, int depth) {
         String n = s.name;
         if ("sp".equals(n) || "cxnSp".equals(n)) {
             return sp(s, c, xf);

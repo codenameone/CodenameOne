@@ -1037,6 +1037,14 @@ final class OdpReader {
 
     /// Reads the drawing element `x` is at, to its end tag; null when it has no equivalent.
     private SlideElement element(XmlScanner x, int depth) throws IOException {
+        // read before the element is consumed; "position" alone is a lock too
+        String protect = x.attr("draw:protect");
+        SlideElement e = elementUnlocked(x, depth);
+        return e != null && protect != null && protect.indexOf("position") >= 0
+                ? e.withLocked(true) : e;
+    }
+
+    private SlideElement elementUnlocked(XmlScanner x, int depth) throws IOException {
         if (depth > MAX_DEPTH) {
             warn(where() + "shapes nested deeper than " + MAX_DEPTH + " levels were skipped");
             x.skipElement();

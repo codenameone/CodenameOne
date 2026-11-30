@@ -579,7 +579,9 @@ final class PptxWriter {
         int id = register(original, false);
         x.raw("<p:grpSp><p:nvGrpSpPr>");
         nv(x, id, original, "Group");
-        x.raw("<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr>");
+        x.raw(original.isLocked() ? "<p:cNvGrpSpPr><a:grpSpLocks noGrp=\"1\" noUngrp=\"1\""
+                + " noMove=\"1\" noResize=\"1\" noRot=\"1\"/></p:cNvGrpSpPr>" : "<p:cNvGrpSpPr/>");
+        x.raw("<p:nvPr/></p:nvGrpSpPr><p:grpSpPr>");
         xfrm(x, "a:xfrm", g, true);
         x.raw("</p:grpSpPr>");
         for (SlideElement c : g.children) {
@@ -592,7 +594,10 @@ final class PptxWriter {
         int id = register(s, s.text != null);
         x.raw("<p:sp><p:nvSpPr>");
         nv(x, id, s, s.placeholder != null ? "Placeholder" : "Shape");
-        x.raw("<p:cNvSpPr/><p:nvPr>");
+        // a lock is PowerPoint's: no moving, resizing, rotating or grouping it
+        x.raw(s.isLocked() ? "<p:cNvSpPr><a:spLocks noGrp=\"1\" noMove=\"1\" noResize=\"1\""
+                + " noRot=\"1\"/></p:cNvSpPr>" : "<p:cNvSpPr/>");
+        x.raw("<p:nvPr>");
         if (s.placeholder != null && s.placeholder.length() > 0) {
             x.raw("<p:ph").attr("type", s.placeholder)
                     .attr("idx", ShapeElement.TITLE.equals(s.placeholder) ? null : "1").raw("/>");
@@ -624,8 +629,10 @@ final class PptxWriter {
         int id = register(p, false);
         x.raw("<p:pic><p:nvPicPr>");
         nv(x, id, p, "Picture");
-        x.raw("<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>"
-                + "<p:blipFill>");
+        x.raw(p.isLocked() ? "<p:cNvPicPr><a:picLocks noGrp=\"1\" noMove=\"1\" noResize=\"1\""
+                + " noRot=\"1\" noChangeAspect=\"1\"/></p:cNvPicPr>"
+                : "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr>");
+        x.raw("<p:nvPr/></p:nvPicPr><p:blipFill>");
         blip(x, p.picture);
         if (p.isCropped()) {
             x.raw("<a:srcRect").attr("l", pct(p.cropLeft)).attr("t", pct(p.cropTop))

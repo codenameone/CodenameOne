@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.presentation.Build;
 import com.codename1.presentation.Fill;
+import com.codename1.presentation.GroupElement;
 import com.codename1.presentation.LineStyle;
 import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.ShapeElement;
@@ -153,6 +154,7 @@ final class DeckCommands {
         set.add(new OfficeCommand("arrange.align", ARRANGE, "Align", "Align on the slide",
                 FontImage.MATERIAL_ALIGN_HORIZONTAL_CENTER, a -> choose(a, "Align", ALIGN_NAMES, this::align))
                 .arg("left, center, right, top, middle or bottom", this::alignArg).enabledWhen(shape, NO_SHAPE));
+        addArrange(set);
         addText(set);
         addAnimation(set, shape);
         set.add(new OfficeCommand("slide.size", "Design", "Customize", "Slide size", FontImage.MATERIAL_ASPECT_RATIO,
@@ -624,6 +626,73 @@ final class DeckCommands {
         int at = s.indexOf(e.id) + delta;
         if (at >= 0 && at < s.elements.size()) {
             model.moveElement(view.getSlideIndex(), e.id, at);
+        }
+    }
+
+    private void addArrange(CommandSet set) {
+        set.add(new OfficeCommand("edit.selectAll", "Home", "Editing", "Select all", FontImage.MATERIAL_SELECT_ALL,
+                a -> view.selectAll()).enabledWhen(() -> slide() != null && !slide().elements.isEmpty(),
+                "The slide is empty").keywords("select everything"));
+        set.add(new OfficeCommand("arrange.distribute", ARRANGE, "Align", "Distribute",
+                FontImage.MATERIAL_VIEW_WEEK, a -> choose(a, "Distribute", DISTRIBUTE_NAMES, i -> distribute(i == 0)))
+                .arg("horizontally or vertically", this::distributeArg)
+                .enabledWhen(() -> view.getSelectedIds().size() >= 3, "Select three or more shapes")
+                .keywords("space evenly"));
+        set.add(new OfficeCommand("arrange.group", ARRANGE, "Group", "Group", FontImage.MATERIAL_GROUP_WORK,
+                a -> group()).enabledWhen(() -> view.getSelectedIds().size() >= 2, "Select two or more shapes"));
+        set.add(new OfficeCommand("arrange.ungroup", ARRANGE, "Group", "Ungroup", FontImage.MATERIAL_LAYERS_CLEAR,
+                a -> ungroup()).enabledWhen(() -> selected() instanceof GroupElement, "Select a group"));
+        set.add(new OfficeCommand("arrange.lock", ARRANGE, "Group", "Lock", FontImage.MATERIAL_LOCK,
+                a -> toggleLock()).on(() -> selected() != null && selected().isLocked())
+                .enabledWhen(() -> selected() != null, NO_SHAPE).keywords("unlock pin protect"));
+    }
+
+    private static final String[] DISTRIBUTE_NAMES = {"Horizontally", "Vertically"};
+
+    private String distributeArg(String v) {
+        String t = v == null ? "" : v.trim();
+        for (int i = 0; i < DISTRIBUTE_NAMES.length; i++) {
+            if (DISTRIBUTE_NAMES[i].equalsIgnoreCase(t)) {
+                return distribute(i == 0) ? null : "Select three or more unlocked shapes";
+            }
+        }
+        return "Distribute is horizontally or vertically";
+    }
+
+    private boolean distribute(boolean horizontal) {
+        return model.distribute(view.getSlideIndex(), view.getSelectedIds(), horizontal);
+    }
+
+    private void group() {
+        String id = model.newId('g');
+        if (model.group(view.getSlideIndex(), view.getSelectedIds(), id)) {
+            view.setSelection(id);
+        }
+    }
+
+    private void ungroup() {
+        SlideElement e = selected();
+        java.util.List<String> kids = e == null ? null : model.ungroup(view.getSlideIndex(), e.id);
+        if (kids != null) {
+            view.setSelectedIds(kids);
+        }
+    }
+
+    // locks or unlocks every selected element together, as one undo step
+    private void toggleLock() {
+        SlideElement e = selected();
+        if (e == null) {
+            return;
+        }
+        boolean lock = !e.isLocked();
+        int at = view.getSlideIndex();
+        model.beginGroup();
+        try {
+            for (String id : view.getSelectedIds()) {
+                model.setLocked(at, id, lock);
+            }
+        } finally {
+            model.endGroup();
         }
     }
 

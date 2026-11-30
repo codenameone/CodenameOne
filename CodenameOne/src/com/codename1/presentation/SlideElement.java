@@ -92,6 +92,37 @@ public abstract class SlideElement {
         this.flipV = flipV;
     }
 
+    // set only on a fresh copy by withLocked, before anyone else holds it
+    private boolean locked;
+
+    /// True when the element is locked: pointer and command edits may not move, resize,
+    /// rotate or delete it until it is unlocked. Saved with the deck.
+    ///
+    /// #### Returns
+    ///
+    /// true when locked
+    public boolean isLocked() {
+        return locked;
+    }
+
+    /// This element locked or unlocked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to lock
+    ///
+    /// #### Returns
+    ///
+    /// the element, this one when it already is so
+    public SlideElement withLocked(boolean value) {
+        if (value == locked) {
+            return this;
+        }
+        SlideElement c = withId(id);
+        c.locked = value;
+        return c;
+    }
+
     private static float finite(float f) {
         return Float.isNaN(f) || Float.isInfinite(f) ? 0 : f;
     }
@@ -206,7 +237,8 @@ public abstract class SlideElement {
     protected final boolean sameFrame(SlideElement e) {
         return id.equals(e.id) && (name == null ? e.name == null : name.equals(e.name))
                 && Float.floatToIntBits(x) == Float.floatToIntBits(e.x) && Float.floatToIntBits(y) == Float.floatToIntBits(e.y) && Float.floatToIntBits(width) == Float.floatToIntBits(e.width) && Float.floatToIntBits(height) == Float.floatToIntBits(e.height)
-                && Float.floatToIntBits(rotation) == Float.floatToIntBits(e.rotation) && flipH == e.flipH && flipV == e.flipV;
+                && Float.floatToIntBits(rotation) == Float.floatToIntBits(e.rotation) && flipH == e.flipH && flipV == e.flipV
+                && locked == e.locked;
     }
 
     /// A hash of the base fields.

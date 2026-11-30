@@ -597,6 +597,9 @@ final class OdpWriter {
         if (e.name != null && e.name.length() > 0) {
             x.attr("draw:name", e.name);
         }
+        if (e.isLocked()) {
+            x.attr("draw:protect", "position size");
+        }
     }
 
     /// Position and size, as a transform when the element is rotated about its centre.

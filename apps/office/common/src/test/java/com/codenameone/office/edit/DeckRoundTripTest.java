@@ -63,6 +63,17 @@ public class DeckRoundTripTest {
             set.run("shape.flip", null);
             set.run("animate.add", "fade");
             set.run("insert.arrow", null);
+            // two more shapes, grouped and locked, and the arrow locked on its own
+            set.run("arrange.lock", null);
+            String arrowId = ed.getView().getSelection();
+            set.run("insert.ellipse", null);
+            String one = ed.getView().getSelection();
+            set.run("insert.ellipse", null);
+            String two = ed.getView().getSelection();
+            ed.getView().setSelectedIds(java.util.Arrays.asList(one, two));
+            set.run("arrange.group", null);
+            String groupId = ed.getView().getSelection();
+            set.run("arrange.lock", null);
             Slide want = ed.getModel().getSlide(at);
             for (Presentation.Format f : new Presentation.Format[] {Presentation.Format.PPTX, Presentation.Format.ODP,
                 Presentation.Format.NATIVE}) {
@@ -84,6 +95,13 @@ public class DeckRoundTripTest {
                 assertEquals(90f, rect.rotation, 0.5f, n + "rotation");
                 assertTrue(rect.flipH, n + "flip");
                 ShapeElement arrow = shapes.get(shapes.size() - 1);
+                assertTrue(arrow.isLocked(), n + "the arrow's lock");
+                assertEquals(arrowId == null, false, n + "arrow id");
+                SlideElement g = got.elements.get(got.elements.size() - 1);
+                assertTrue(g instanceof com.codename1.presentation.GroupElement, n + "group");
+                assertTrue(g.isLocked(), n + "the group's lock");
+                assertEquals(2, ((com.codename1.presentation.GroupElement) g).children.size(), n + "grouped");
+                assertEquals(groupId == null, false, n + "group id");
                 assertEquals(LineStyle.ARROW_TRIANGLE, arrow.line.tail, n + "arrow head");
                 assertEquals(1, got.builds.size(), n + "animation");
                 assertEquals(Build.FADE, got.builds.get(0).effect, n + "animation effect");

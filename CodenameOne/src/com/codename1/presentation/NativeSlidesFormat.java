@@ -175,6 +175,9 @@ final class NativeSlidesFormat {
         if (e.flipV) {
             x.attr("flipV", "true");
         }
+        if (e.isLocked()) {
+            x.attr("locked", "true");
+        }
     }
 
     private static void element(XmlOut x, SlideElement e) throws IOException {
@@ -471,6 +474,13 @@ final class NativeSlidesFormat {
     }
 
     private static SlideElement readElement(XmlScanner x, Set<String> ids, Set<String> blockIds,
+            int depth) throws IOException {
+        boolean locked = x.boolAttr("locked");
+        SlideElement e = readUnlocked(x, ids, blockIds, depth);
+        return e != null && locked ? e.withLocked(true) : e;
+    }
+
+    private static SlideElement readUnlocked(XmlScanner x, Set<String> ids, Set<String> blockIds,
             int depth) throws IOException {
         String n = x.name;
         if (depth > MAX_DEPTH) {

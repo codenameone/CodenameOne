@@ -84,10 +84,7 @@ public class SlideView extends Container {
             if (slide >= after.slides.size()) {
                 slide = Math.max(0, after.slides.size() - 1);
             }
-            if (selection != null && (after.slides.isEmpty()
-                    || after.slides.get(slide).find(selection) == null)) {
-                selection = null;
-            }
+            pruneSelection(after);
             if (!syncingNotes) {
                 loadNotes();
             }
@@ -98,6 +95,8 @@ public class SlideView extends Container {
     };
     private int slide;
     private String selection;
+    // every selected id, the primary `selection` last
+    private final List<String> selectedIds = new ArrayList<String>();
     private boolean syncingNotes;
     private TextEdit textEdit;
 
@@ -221,7 +220,7 @@ public class SlideView extends Container {
         }
         endTextEdit();
         slide = index;
-        selection = null;
+        clearSelection();
         loadNotes();
         fireSelection();
         repaint();
@@ -249,9 +248,89 @@ public class SlideView extends Container {
         if (textEdit != null && !textEdit.id.equals(elementId)) {
             endTextEdit();
         }
-        selection = elementId;
+        clearSelection();
+        if (elementId != null) {
+            selectedIds.add(elementId);
+            selection = elementId;
+        }
         fireSelection();
         canvas.repaint();
+    }
+
+    /// The ids of every selected element, the primary one (`getSelection()`) last.
+    ///
+    /// #### Returns
+    ///
+    /// a copy, empty when nothing is selected
+    public List<String> getSelectedIds() {
+        return new ArrayList<String>(selectedIds);
+    }
+
+    /// Selects several elements of the current slide; the last becomes the primary one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ids`: the ids, or null or empty for nothing
+    public void setSelectedIds(List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            setSelection(null);
+            return;
+        }
+        for (String id : ids) {
+            if (getSlideCount() == 0 || model.getSlide(slide).find(id) == null) {
+                throw new IllegalArgumentException("No element " + id);
+            }
+        }
+        String last = ids.get(ids.size() - 1);
+        if (textEdit != null && (ids.size() > 1 || !textEdit.id.equals(last))) {
+            endTextEdit();
+        }
+        clearSelection();
+        for (String id : ids) {
+            if (!selectedIds.contains(id)) {
+                selectedIds.add(id);
+            }
+        }
+        selectedIds.remove(last);
+        selectedIds.add(last);
+        selection = last;
+        fireSelection();
+        canvas.repaint();
+    }
+
+    /// Selects every element of the current slide.
+    public void selectAll() {
+        Slide s = currentSlide();
+        List<String> ids = new ArrayList<String>();
+        if (s != null) {
+            for (SlideElement e : s.elements) {
+                ids.add(e.id);
+            }
+        }
+        setSelectedIds(ids);
+    }
+
+    private void clearSelection() {
+        selectedIds.clear();
+        selection = null;
+    }
+
+    private void toggleSelected(String id) {
+        List<String> ids = getSelectedIds();
+        if (!ids.remove(id)) {
+            ids.add(id);
+        }
+        setSelectedIds(ids);
+    }
+
+    private void pruneSelection(Presentation after) {
+        Slide s = after.slides.isEmpty() ? null : after.slides.get(slide);
+        for (int i = selectedIds.size() - 1; i >= 0; i--) {
+            if (s == null || s.find(selectedIds.get(i)) == null) {
+                selectedIds.remove(i);
+            }
+        }
+        selection = selectedIds.isEmpty() ? null : selectedIds.get(selectedIds.size() - 1);
     }
 
     /// Adds a listener told when the selection or the slide changes.
@@ -359,19 +438,28 @@ public class SlideView extends Container {
         return e.id;
     }
 
-    /// Removes the selected element.
+    /// Removes the selected elements that are not locked, as one undo step.
     ///
     /// #### Returns
     ///
-    /// false when nothing was selected
+    /// false when nothing was removed
     public boolean deleteSelection() {
         if (selection == null) {
             return false;
         }
         endTextEdit();
-        String id = selection;
-        selection = null;
-        boolean done = model.removeElement(slide, id);
+        List<String> ids = getSelectedIds();
+        boolean done = false;
+        model.beginGroup();
+        try {
+            for (String id : ids) {
+                done |= model.removeElement(slide, id);
+            }
+        } finally {
+            model.endGroup();
+        }
+        // the model listener is only attached while the view is showing
+        pruneSelection(model.getPresentation());
         fireSelection();
         return done;
     }
@@ -408,6 +496,8 @@ public class SlideView extends Container {
             return false;
         }
         endTextEdit();
+        clearSelection();
+        selectedIds.add(elementId);
         selection = elementId;
         ShapeElement shape = (ShapeElement) e;
         TextFrame frame = shape.text == null ? new TextFrame(placeholderNotes()) : shape.text;
@@ -572,6 +662,11 @@ public class SlideView extends Container {
         private float[] pressAt;
         private SlideElement pressed;
         private boolean grouped;
+        // the selected elements as the press found them, for moving them together
+        private final List<SlideElement> pressedAll = new ArrayList<SlideElement>();
+        // the rubber band: its start, then start and far corner, while one is dragged
+        private float[] band;
+        private boolean bandAdds;
         private long lastTap;
         private String lastTapId;
 
@@ -608,9 +703,17 @@ public class SlideView extends Container {
             // while text is edited the editor draws it; the shape itself stays
             renderer.paint(g, p, textEdit != null ? withoutText(s, textEdit.id) : s, sx, sy,
                     a[2]);
-            SlideElement e = selected();
-            if (e != null) {
-                paintSelection(g, e, sx, sy, a[2]);
+            for (String id : selectedIds) {
+                SlideElement e = s.find(id);
+                if (e != null) {
+                    paintSelection(g, e, sx, sy, a[2]);
+                }
+            }
+            if (band != null && band.length == 4) {
+                g.setColor(ACCENT);
+                float[] b = bandRect();
+                g.drawRect(sx + Math.round(b[0] * a[2]), sy + Math.round(b[1] * a[2]),
+                        Math.round(b[2] * a[2]), Math.round(b[3] * a[2]));
             }
             super.paint(g);
         }
@@ -644,6 +747,10 @@ public class SlideView extends Container {
             int rp = Math.max(3, Math.round(r * scale));
             if (g.isShapeSupported()) {
                 g.drawShape(box, new Stroke(1, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 1));
+            }
+            if (e.isLocked()) {
+                // a locked element shows its box and no handles, since none would work
+                return;
             }
             g.drawLine(Math.round(sx + h[1][0] * scale), Math.round(sy + h[1][1] * scale),
                     Math.round(sx + h[8][0] * scale), Math.round(sy + h[8][1] * scale));
@@ -702,29 +809,80 @@ public class SlideView extends Container {
                 }
                 endTextEdit();
             }
-            if (h != NONE) {
+            Display d = Display.getInstance();
+            boolean adding = d.isShiftKeyDown() || d.isControlKeyDown() || d.isMetaKeyDown();
+            if (h != NONE && !adding) {
                 mode = h;
                 pressed = sel;
             } else {
                 SlideElement hit = elementAt(pt[0], pt[1]);
+                if (adding || hit == null) {
+                    if (hit != null) {
+                        toggleSelected(hit.id);
+                    } else {
+                        if (!adding) {
+                            setSelection(null);
+                        }
+                        band = new float[] {pt[0], pt[1], pt[0], pt[1]};
+                        bandAdds = adding;
+                    }
+                    mode = NONE;
+                    pressed = null;
+                    pressAt = pt;
+                    requestFocus();
+                    return;
+                }
+                if (selectedIds.size() > 1 && selectedIds.contains(hit.id)) {
+                    // pressing one of several selected keeps them all, to move together
+                    mode = MOVE;
+                    pressed = hit;
+                    snapshotSelection();
+                    pressAt = pt;
+                    requestFocus();
+                    return;
+                }
                 long now = System.currentTimeMillis();
-                if (hit != null && hit.id.equals(lastTapId) && now - lastTap < 400) {
+                if (hit.id.equals(lastTapId) && now - lastTap < 400) {
                     beginTextEdit(hit.id);
                     mode = NONE;
                     return;
                 }
                 lastTap = now;
-                lastTapId = hit == null ? null : hit.id;
-                setSelection(hit == null ? null : hit.id);
-                mode = hit == null ? NONE : MOVE;
+                lastTapId = hit.id;
+                setSelection(hit.id);
+                mode = MOVE;
                 pressed = hit;
             }
+            snapshotSelection();
             pressAt = pt;
             requestFocus();
         }
 
+        private void snapshotSelection() {
+            pressedAll.clear();
+            Slide s = currentSlide();
+            for (String id : selectedIds) {
+                SlideElement e = s == null ? null : s.find(id);
+                if (e != null) {
+                    pressedAll.add(e);
+                }
+            }
+        }
+
+        private float[] bandRect() {
+            float l = Math.min(band[0], band[2]);
+            float t = Math.min(band[1], band[3]);
+            return new float[] {l, t, Math.abs(band[2] - band[0]), Math.abs(band[3] - band[1])};
+        }
+
         @Override
         public void pointerDragged(int x, int y) {
+            if (band != null) {
+                float[] pt = toSlide(x, y);
+                band = new float[] {band[0], band[1], pt[0], pt[1]};
+                repaint();
+                return;
+            }
             if (mode == NONE || pressed == null) {
                 super.pointerDragged(x, y);
                 return;
@@ -737,8 +895,13 @@ public class SlideView extends Container {
             float dx = pt[0] - pressAt[0];
             float dy = pt[1] - pressAt[1];
             if (mode == MOVE) {
-                model.setBounds(slide, pressed.id, pressed.x + dx, pressed.y + dy,
-                        pressed.width, pressed.height);
+                for (SlideElement e : pressedAll) {
+                    model.setBounds(slide, e.id, e.x + dx, e.y + dy, e.width, e.height);
+                }
+                if (!pressedAll.contains(pressed)) {
+                    model.setBounds(slide, pressed.id, pressed.x + dx, pressed.y + dy,
+                            pressed.width, pressed.height);
+                }
             } else if (mode == ROTATE) {
                 model.setRotation(slide, pressed.id, rotationTo(pressed, pt[0], pt[1]));
             } else {
@@ -749,6 +912,9 @@ public class SlideView extends Container {
 
         @Override
         public void pointerReleased(int x, int y) {
+            if (band != null) {
+                selectInBand();
+            }
             endDrag();
             super.pointerReleased(x, y);
         }
@@ -761,6 +927,30 @@ public class SlideView extends Container {
             }
             mode = NONE;
             pressed = null;
+            pressedAll.clear();
+            if (band != null) {
+                band = null;
+                repaint();
+            }
+        }
+
+        // selects what lies wholly inside the band, adding to the selection with a modifier
+        private void selectInBand() {
+            float[] b = bandRect();
+            if (b[2] < 1 && b[3] < 1) {
+                return;
+            }
+            Slide s = currentSlide();
+            List<String> ids = bandAdds ? getSelectedIds() : new ArrayList<String>();
+            if (s != null) {
+                for (SlideElement e : s.elements) {
+                    if (e.x >= b[0] && e.y >= b[1] && e.x + e.width <= b[0] + b[2]
+                            && e.y + e.height <= b[1] + b[3] && !ids.contains(e.id)) {
+                        ids.add(e.id);
+                    }
+                }
+            }
+            setSelectedIds(ids);
         }
 
         @Override

@@ -15,7 +15,7 @@ edit.copy	yes
 edit.paste	yes
 edit.duplicate	yes
 edit.delete	yes
-edit.selectAll	todo
+edit.selectAll	yes
 edit.find	todo
 edit.replace	todo
 slide.new	yes
@@ -70,10 +70,10 @@ arrange.back	yes
 arrange.forward	yes
 arrange.backward	yes
 arrange.align	yes
-arrange.distribute	todo
-arrange.group	todo
-arrange.ungroup	todo
-arrange.lock	todo
+arrange.distribute	yes
+arrange.group	yes
+arrange.ungroup	yes
+arrange.lock	yes
 animate.add	yes
 animate.remove	yes
 animate.order	yes

@@ -105,6 +105,17 @@ public class DeckCommandSweepTest {
             x.set.run("edit.copy", null);
         } else if ("arrange.forward".equals(id) || "arrange.front".equals(id)) {
             x.view.setSelection(x.below);
+        } else if ("arrange.distribute".equals(id)) {
+            x.set.run("insert.rect", null);
+            String third = x.view.getSelection();
+            com.codename1.presentation.SlideElement e = x.model.getSlide(1).find(third);
+            x.model.setBounds(1, third, e.x + 200, e.y + 150, e.width, e.height);
+            x.view.setSelectedIds(Arrays.asList(x.below, x.top, third));
+        } else if ("arrange.group".equals(id)) {
+            x.view.setSelectedIds(Arrays.asList(x.below, x.top));
+        } else if ("arrange.ungroup".equals(id)) {
+            x.view.setSelectedIds(Arrays.asList(x.below, x.top));
+            x.set.run("arrange.group", null);
         } else if ("format.alignLeft".equals(id)) {
             x.set.run("format.alignCenter", null);
         } else if ("animate.remove".equals(id)) {
@@ -123,6 +134,7 @@ public class DeckCommandSweepTest {
         List<Object> l = new ArrayList<Object>(x.model.getPresentation().slides);
         l.add(x.view.getSlideIndex());
         l.add(String.valueOf(x.view.getSelection()));
+        l.add(x.view.getSelectedIds());
         l.add(x.view.getTextEditor() != null);
         l.add(x.view.getNotesView().isVisible());
         return l;
