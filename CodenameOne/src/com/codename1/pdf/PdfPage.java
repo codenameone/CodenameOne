@@ -41,6 +41,9 @@ public final class PdfPage {
     private final List<PdfImage> images = new ArrayList<PdfImage>();
     private final List<Object[]> links = new ArrayList<Object[]>();
     int objectNumber;
+    /// The object number of the signature field's widget on this page while
+    /// a signed document is being saved, otherwise 0.
+    int signatureWidget;
 
     PdfPage(PdfDocument document, float width, float height) {
         this.document = document;
@@ -137,10 +140,13 @@ public final class PdfPage {
     }
 
     String annotations() {
-        if (links.isEmpty()) {
+        if (links.isEmpty() && signatureWidget == 0) {
             return "";
         }
         StringBuilder sb = new StringBuilder(" /Annots [");
+        if (signatureWidget > 0) {
+            sb.append(signatureWidget).append(" 0 R ");
+        }
         for (int i = 0; i < links.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
             Object[] link = links.get(i);
             float[] r = (float[]) link[0];
