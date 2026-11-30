@@ -1106,6 +1106,10 @@ final class OdtReader {
                 x.skipElement();
             } else if (isField(n)) {
                 String instruction = x.attr("cn1:instruction");
+                if (instruction == null && "database-display".equals(n)) {
+                    String column = x.attr("column-name");
+                    instruction = "MERGEFIELD \"" + (column == null ? "" : column) + "\"";
+                }
                 boolean fixed = "true".equals(x.attr("fixed"));
                 String shown = x.elementText();
                 p.text.append(new Field(instruction != null ? instruction : fieldInstruction(n),
@@ -1191,7 +1195,8 @@ final class OdtReader {
     private static final String[] FIELDS = {"page-number", "PAGE", "page-count", "NUMPAGES",
         "date", "DATE", "time", "TIME", "title", "TITLE", "author-name", "AUTHOR",
         "initial-creator", "AUTHOR", "file-name", "FILENAME", "word-count", "NUMWORDS",
-        "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF"};
+        "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF",
+        "database-display", "MERGEFIELD"};
 
     private static boolean isField(String n) {
         for (int i = 0; i < FIELDS.length; i += 2) {

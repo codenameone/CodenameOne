@@ -35,6 +35,10 @@ public final class Field implements Inline {
     /// Whether the result is frozen against updates.
     public final boolean locked;
 
+    /// Whether the field shows its code, `{ PAGE }`, in place of its result. A view setting
+    /// that no file format stores.
+    public final boolean showCode;
+
     /// Creates a field.
     ///
     /// #### Parameters
@@ -45,9 +49,64 @@ public final class Field implements Inline {
     ///
     /// - `locked`: whether updates leave it alone
     public Field(String instruction, String result, boolean locked) {
+        this(instruction, result, locked, false);
+    }
+
+    /// Creates a field that may show its code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `instruction`: the instruction
+    ///
+    /// - `result`: the cached result, or null for none
+    ///
+    /// - `locked`: whether updates leave it alone
+    ///
+    /// - `showCode`: whether it displays its instruction instead of its result
+    public Field(String instruction, String result, boolean locked, boolean showCode) {
         this.instruction = instruction == null ? "" : instruction.trim();
         this.result = result == null ? "" : result;
         this.locked = locked;
+        this.showCode = showCode;
+    }
+
+    /// A copy locked or unlocked against updates.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: whether it is locked
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public Field withLocked(boolean value) {
+        return new Field(instruction, result, value, showCode);
+    }
+
+    /// A copy that shows its code, or its result.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: whether the code shows
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public Field withShowCode(boolean value) {
+        return new Field(instruction, result, locked, value);
+    }
+
+    /// A copy with a new instruction, keeping the result until the next update.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the instruction
+    ///
+    /// #### Returns
+    ///
+    /// the field
+    public Field withInstruction(String value) {
+        return new Field(value, result, locked, showCode);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -83,11 +142,14 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withResult(String value) {
-        return new Field(instruction, value, locked);
+        return new Field(instruction, value, locked, showCode);
     }
 
     @Override
     public String displayText() {
+        if (showCode) {
+            return "{ " + instruction + " }";
+        }
         return result;
     }
 
@@ -97,12 +159,13 @@ public final class Field implements Inline {
             return false;
         }
         Field f = (Field) o;
-        return instruction.equals(f.instruction) && result.equals(f.result) && locked == f.locked;
+        return instruction.equals(f.instruction) && result.equals(f.result) && locked == f.locked
+                && showCode == f.showCode;
     }
 
     @Override
     public int hashCode() {
-        return instruction.hashCode() * 31 + result.hashCode() + (locked ? 1 : 0);
+        return instruction.hashCode() * 31 + result.hashCode() + (locked ? 1 : 0) + (showCode ? 2 : 0);
     }
 
     @Override

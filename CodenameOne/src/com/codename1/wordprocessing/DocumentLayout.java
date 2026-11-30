@@ -579,7 +579,7 @@ public final class DocumentLayout {
             p.text = n.mark != null && n.mark.length() > 0 ? n.mark : String.valueOf(++noteCounter);
         } else if (obj instanceof Field) {
             Field f = (Field) obj;
-            String kind = fieldKind(f.instruction);
+            String kind = f.showCode ? null : fieldKind(f.instruction);
             p.field = kind;
             if (kind != null) {
                 hasFields = true;
@@ -589,7 +589,7 @@ public final class DocumentLayout {
                 }
                 p.text = room.toString();
             } else {
-                p.text = f.result;
+                p.text = f.displayText();
             }
         } else {
             p.text = obj.displayText();

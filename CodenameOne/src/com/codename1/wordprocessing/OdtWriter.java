@@ -59,7 +59,9 @@ final class OdtWriter {
 
     private static final String[] FIELDS = {"PAGE", "page-number", "NUMPAGES", "page-count",
         "DATE", "date", "TIME", "time", "TITLE", "title", "AUTHOR", "author-name",
-        "FILENAME", "file-name", "NUMWORDS", "word-count", "SUBJECT", "subject"};
+        "FILENAME", "file-name", "NUMWORDS", "word-count", "SUBJECT", "subject",
+        "MERGEFIELD", "database-display", "ADDRESSBLOCK", "database-display", "GREETINGLINE", "database-display",
+        "SKIPIF", "database-display"};
 
     private final Document doc;
     private final Map<TextStyle, String> textStyles = new LinkedHashMap<TextStyle, String>();
@@ -978,6 +980,12 @@ final class OdtWriter {
                     .append("\"><text:").append(element);
             if (f.locked) {
                 b.append(" text:fixed=\"true\"");
+            }
+            if ("database-display".equals(element)) {
+                // a mail merge column, which LibreOffice reads from its own data source
+                b.append(" text:table-name=\"\" text:table-type=\"table\" text:column-name=\"");
+                DocxWriter.esc(b, fieldArgument(f.instruction));
+                b.append('"');
             }
             if (!f.instruction.equals(type)) {
                 // ODF has no place for Word's switches; keep them for our own reader

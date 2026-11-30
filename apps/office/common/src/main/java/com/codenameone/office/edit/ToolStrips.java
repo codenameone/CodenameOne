@@ -187,7 +187,7 @@ public final class ToolStrips {
         commands = set;
         CommandBar ribbon = new CommandBar(set, lead,
                 DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
-                java.util.Arrays.asList("Layout", "References", "Review", "View", "Home"));
+                java.util.Arrays.asList("Layout", "References", "Mailings", "Review", "View", "Home"));
         refreshers.add(ribbon::refresh);
         quickBars = DocQuickBars.install(view, set, ribbon);
         view.addCaretListener(e -> refresh());
