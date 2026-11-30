@@ -29,6 +29,8 @@ import com.codename1.collab.SharedMap;
 import com.codename1.collab.SharedObject;
 import com.codename1.spreadsheet.CellError;
 import com.codename1.spreadsheet.CellStyle;
+import com.codename1.spreadsheet.ConditionalFormat;
+import com.codename1.spreadsheet.DataValidation;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
@@ -283,6 +285,181 @@ public final class SheetSync implements PartSync {
     // top row, bottom row, left column and right column, so it follows its cells through
     // inserts on any replica; the list is one last-writer-wins value, as the charts are
     private static final String MERGES = "merges";
+    private static final String RULES = "rules";
+
+    // One line per rule, tab separated: "v" for a validation rule, "c" for a conditional format,
+    // then the rows and columns it covers by id, then its own fields. A rule over cells another
+    // replica deleted is left out when it arrives, as a merge is.
+    private String encodeRules(Sheet s) {
+        List<DataValidation> vs = s.getDataValidations();
+        List<ConditionalFormat> cfs = s.getConditionalFormats();
+        if (vs.isEmpty() && cfs.isEmpty()) {
+            return null;
+        }
+        int rowsNeeded = 0;
+        int colsNeeded = 0;
+        for (DataValidation v : vs) {
+            rowsNeeded = Math.max(rowsNeeded, v.getLastRow() + 1);
+            colsNeeded = Math.max(colsNeeded, v.getLastColumn() + 1);
+        }
+        for (ConditionalFormat f : cfs) {
+            rowsNeeded = Math.max(rowsNeeded, f.getLastRow() + 1);
+            colsNeeded = Math.max(colsNeeded, f.getLastColumn() + 1);
+        }
+        pad(s, true, rowsNeeded);
+        pad(s, false, colsNeeded);
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
+        StringBuilder b = new StringBuilder();
+        for (DataValidation v : vs) {
+            b.append('v');
+            range(b, rs, cs, v.getFirstRow(), v.getLastRow(), v.getFirstColumn(), v.getLastColumn());
+            field(b, String.valueOf(v.getType()));
+            field(b, String.valueOf(v.getMinimum()));
+            field(b, String.valueOf(v.getMaximum()));
+            field(b, v.getSource());
+            field(b, v.getMessage());
+            b.append('\n');
+        }
+        for (ConditionalFormat f : cfs) {
+            b.append('c');
+            range(b, rs, cs, f.getFirstRow(), f.getLastRow(), f.getFirstColumn(), f.getLastColumn());
+            field(b, String.valueOf(f.getType()));
+            field(b, String.valueOf(f.getValue()));
+            field(b, String.valueOf(f.getUpperValue()));
+            field(b, f.getText());
+            field(b, f.getFormat() == null ? null : encodeStyle(f.getFormat()));
+            field(b, String.valueOf(f.getLowColor()));
+            field(b, String.valueOf(f.getHighColor()));
+            b.append('\n');
+        }
+        return b.toString();
+    }
+
+    private static void range(StringBuilder b, List<String> rs, List<String> cs, int r1, int r2, int c1, int c2) {
+        field(b, rs.get(r1));
+        field(b, rs.get(r2));
+        field(b, cs.get(c1));
+        field(b, cs.get(c2));
+    }
+
+    // a tab, then the value with backslash, tab and newline escaped; null is a lone backslash
+    private static void field(StringBuilder b, String v) {
+        b.append('\t');
+        if (v == null) {
+            b.append('\\');
+            return;
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char ch = v.charAt(i);
+            if (ch == '\\') {
+                b.append("\\\\");
+            } else if (ch == '\t') {
+                b.append("\\t");
+            } else if (ch == '\n') {
+                b.append("\\n");
+            } else {
+                b.append(ch);
+            }
+        }
+    }
+
+    // the fields of one line, unescaped; a field that was null comes back null
+    private static List<String> fields(String line) {
+        List<String> out = new ArrayList<String>();
+        StringBuilder f = new StringBuilder();
+        for (int i = 0; i <= line.length(); i++) {
+            char ch = i < line.length() ? line.charAt(i) : '\t';
+            if (ch == '\t') {
+                String v = f.toString();
+                out.add("\\".equals(v) ? null : unescape(v));
+                f.setLength(0);
+            } else {
+                f.append(ch);
+            }
+        }
+        return out;
+    }
+
+    private static String unescape(String v) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char ch = v.charAt(i);
+            if (ch == '\\' && i + 1 < v.length()) {
+                char n = v.charAt(++i);
+                b.append(n == 't' ? '\t' : n == 'n' ? '\n' : n);
+            } else {
+                b.append(ch);
+            }
+        }
+        return b.toString();
+    }
+
+    private void applyRules(Sheet s, String value) {
+        List<DataValidation> vs = new ArrayList<DataValidation>();
+        List<ConditionalFormat> cfs = new ArrayList<ConditionalFormat>();
+        if (value != null) {
+            List<String> rs = view(rows(s));
+            List<String> cs = view(cols(s));
+            int start = 0;
+            while (start < value.length()) {
+                int end = value.indexOf('\n', start);
+                if (end < 0) {
+                    end = value.length();
+                }
+                List<String> f = fields(value.substring(start, end));
+                start = end + 1;
+                try {
+                    rule(f, rs, cs, vs, cfs);
+                } catch (IllegalArgumentException bad) {
+                    // a line this version cannot read is left out
+                }
+            }
+        }
+        s.setDataValidations(vs);
+        s.setConditionalFormats(cfs);
+    }
+
+    private static void rule(List<String> f, List<String> rs, List<String> cs, List<DataValidation> vs,
+            List<ConditionalFormat> cfs) {
+        if (f.size() < 6) {
+            return;
+        }
+        int r1 = rs.indexOf(f.get(1));
+        int r2 = rs.indexOf(f.get(2));
+        int c1 = cs.indexOf(f.get(3));
+        int c2 = cs.indexOf(f.get(4));
+        if (r1 < 0 || r2 < r1 || c1 < 0 || c2 < c1) {
+            return;
+        }
+        int type = (int) number(f.get(5));
+        if ("v".equals(f.get(0)) && f.size() >= 10) {
+            DataValidation v = type == DataValidation.LIST ? DataValidation.list(r1, c1, r2, c2, f.get(8))
+                    : DataValidation.between(type, r1, c1, r2, c2, number(f.get(6)), number(f.get(7)));
+            vs.add(f.get(9) == null ? v : v.withMessage(f.get(9)));
+        } else if ("c".equals(f.get(0)) && f.size() >= 11) {
+            CellStyle look = f.get(9) == null ? null : decodeStyle(f.get(9));
+            if (type == ConditionalFormat.COLOR_SCALE) {
+                cfs.add(ConditionalFormat.colorScale(r1, c1, r2, c2, (int) number(f.get(10)),
+                        (int) number(f.size() > 11 ? f.get(11) : "0")));
+            } else if (type == ConditionalFormat.CONTAINS) {
+                cfs.add(ConditionalFormat.contains(r1, c1, r2, c2, f.get(8), look));
+            } else {
+                cfs.add(ConditionalFormat.compare(type, r1, c1, r2, c2, number(f.get(6)), number(f.get(7)), look));
+            }
+        }
+    }
+
+    private static double number(String v) {
+        if (v == null) {
+            throw new IllegalArgumentException("no number");
+        }
+        try {
+            return Double.parseDouble(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(v, e);
+        }
+    }
 
     private String encodeMerges(Sheet s) {
         int n = s.getMergedRegionCount();
@@ -653,6 +830,7 @@ public final class SheetSync implements PartSync {
                 putChanged(charts(s), "list", encodeCharts(s));
                 putChanged(charts(s), MERGES, encodeMerges(s));
                 putChanged(charts(s), HIDDEN, encodeHidden(s));
+                putChanged(charts(s), RULES, encodeRules(s));
                 int extent = s.getWidthExtent();
                 if (extent > 0) {
                     pad(s, false, extent);
@@ -703,6 +881,7 @@ public final class SheetSync implements PartSync {
             applyCharts(s, charts(s).get("list"));
             applyMerges(s, charts(s).get(MERGES));
             applyHidden(s, charts(s).get(HIDDEN));
+            applyRules(s, charts(s).get(RULES));
             for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
                 s.setColumnWidth(c, 0);
             }
@@ -965,6 +1144,11 @@ public final class SheetSync implements PartSync {
                 }
             }
             order(want);
+            // validation rules and conditional formats announce themselves as a sheets change
+            for (int i = 0; i < workbook.getSheetCount(); i++) {
+                Sheet sh = workbook.getSheet(i);
+                putChanged(charts(sh), RULES, encodeRules(sh));
+            }
         } finally {
             doc.endGroup();
             issuing = false;
@@ -1194,6 +1378,10 @@ public final class SheetSync implements PartSync {
         if (hidden != null && !hidden.equals(encodeHidden(s))) {
             applyHidden(s, hidden);
         }
+        String rules = charts(s).get(RULES);
+        if (rules != null && !rules.equals(encodeRules(s))) {
+            applyRules(s, rules);
+        }
     }
 
     /// Puts `value` under `key`, or removes the entry for null, when the map holds something
@@ -1390,6 +1578,8 @@ public final class SheetSync implements PartSync {
                         applyMerges(s, newValue);
                     } else if (HIDDEN.equals(key)) {
                         applyHidden(s, newValue);
+                    } else if (RULES.equals(key)) {
+                        applyRules(s, newValue);
                     } else {
                         applyCharts(s, newValue);
                     }

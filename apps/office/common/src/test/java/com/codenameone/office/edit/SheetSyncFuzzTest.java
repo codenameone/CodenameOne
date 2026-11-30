@@ -373,6 +373,30 @@ public class SheetSyncFuzzTest {
     /// A width one person drags reaches the others on the same column, even when another
     /// replica inserted a column before it meanwhile, and undo takes it back everywhere.
     @Test
+    public void validationAndConditionalRulesFollowTheirCells() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        Sheet a = sheet(rs[0]);
+        Sheet b = sheet(rs[1]);
+        a.setCellValue(3, 1, "x");
+        round(rs);
+        a.addDataValidation(com.codename1.spreadsheet.DataValidation.list(1, 1, 3, 1, "Yes,No\tMaybe")
+                .withMessage("Pick one\nplease"));
+        a.addConditionalFormat(com.codename1.spreadsheet.ConditionalFormat.compare(
+                com.codename1.spreadsheet.ConditionalFormat.GREATER, 0, 0, 4, 0, 10, 0,
+                com.codename1.spreadsheet.CellStyle.DEFAULT.withBold(true)));
+        round(rs);
+        assertEquals(a.getDataValidations(), b.getDataValidations(), "the rule arrives");
+        assertEquals(a.getConditionalFormats(), b.getConditionalFormats(), "the format arrives");
+        b.insertRows(0, 2);
+        round(rs);
+        assertEquals(3, a.getDataValidations().get(0).getFirstRow(), "the rule moved with its rows");
+        assertEquals(a.getDataValidations(), b.getDataValidations());
+        b.setDataValidations(null);
+        round(rs);
+        assertTrue(a.getDataValidations().isEmpty(), "clearing it clears it everywhere");
+    }
+
+    @Test
     public void aColumnWidthFollowsItsColumnAcrossReplicas() throws Exception {
         CollaborationTest.Replica[] rs = replicas(2);
         Sheet a = sheet(rs[0]);
