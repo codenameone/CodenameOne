@@ -1224,6 +1224,7 @@ public final class Workbook {
     void restructured(Sheet edited, boolean rows, int at, int delta) {
         restructureFormulas(edited, rows, at, delta);
         edited.shiftCharts(rows, at, delta);
+        edited.shiftConditionalFormats(rows, at, delta);
         if (listeners != null && !silent) {
             for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
                 l.structureChanged(edited, rows, at, delta);

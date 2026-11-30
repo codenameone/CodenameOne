@@ -31,6 +31,7 @@ import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.GridFormatter;
 import com.codename1.ui.util.EventDispatcher;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -79,6 +80,7 @@ public final class Sheet extends AbstractTableModel {
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
     private boolean chartsTouched;
+    private List<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
     private boolean headerRow;
     private boolean editable = true;
     private int frozenRows;
@@ -1113,6 +1115,9 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (!conditionals.isEmpty()) {
+                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), true);
             }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
@@ -1211,6 +1216,140 @@ public final class Sheet extends AbstractTableModel {
         List<SheetChart> next = getCharts();
         next.add(chart);
         setCharts(next);
+    }
+
+    /// The sheet's conditional formats, in the order they apply: where two rules give a cell
+    /// the same property, the earlier one's wins.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list; changing it changes nothing
+    public List<ConditionalFormat> getConditionalFormats() {
+        return new ArrayList<ConditionalFormat>(conditionals);
+    }
+
+    /// Adds a conditional format after the ones the sheet has. The change is a step of the
+    /// workbook's history.
+    ///
+    /// #### Parameters
+    ///
+    /// - `format`: the rule
+    public void addConditionalFormat(ConditionalFormat format) {
+        List<ConditionalFormat> next = getConditionalFormats();
+        next.add(format);
+        setConditionalFormats(next);
+    }
+
+    /// Replaces the sheet's conditional formats. The change is a step of the workbook's
+    /// history, and a grid showing the sheet paints again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `formats`: the rules in the order they apply; empty or null for none
+    public void setConditionalFormats(List<ConditionalFormat> formats) {
+        ArrayList<ConditionalFormat> next = new ArrayList<ConditionalFormat>();
+        if (formats != null) {
+            for (ConditionalFormat f : formats) {
+                if (f != null) {
+                    next.add(f);
+                }
+            }
+        }
+        if (next.equals(conditionals)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+            }
+            conditionals = next;
+            workbook.sheetsChanged();
+            fireAll();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    // a reader's rules: no step to undo and nobody told
+    void loadConditionalFormats(List<ConditionalFormat> list) {
+        conditionals = new ArrayList<ConditionalFormat>(list);
+    }
+
+    // rows or columns moved under the rules; the history recorded the list before
+    void shiftConditionalFormats(boolean byRows, int at, int delta) {
+        if (conditionals.isEmpty() || delta == 0) {
+            return;
+        }
+        ArrayList<ConditionalFormat> next = new ArrayList<ConditionalFormat>(conditionals.size());
+        for (ConditionalFormat f : conditionals) {
+            ConditionalFormat moved = f.shifted(byRows, at, delta);
+            if (moved != null) {
+                next.add(moved);
+            }
+        }
+        conditionals = next;
+    }
+
+    /// The style a cell is painted in: its own style with the conditional formats that match
+    /// its value applied. The cell's own style is not changed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the style to paint; never null
+    public CellStyle getEffectiveCellStyle(int row, int column) {
+        CellStyle base = getCellStyle(row, column);
+        if (conditionals.isEmpty()) {
+            return base;
+        }
+        Object value = null;
+        String shown = null;
+        boolean read = false;
+        // the last rule first, so that what an earlier one sets is laid over it
+        for (int i = conditionals.size() - 1; i >= 0; i--) {
+            ConditionalFormat f = conditionals.get(i);
+            if (!f.covers(row, column)) {
+                continue;
+            }
+            if (!read) {
+                value = getCellValue(row, column);
+                shown = getCellText(row, column);
+                read = true;
+            }
+            CellStyle s = f.apply(base, value, shown, f.needsRange() ? numbersOf(f) : null);
+            if (s != null) {
+                base = s;
+            }
+        }
+        return base;
+    }
+
+    // the numbers of a rule's rectangle, sorted ascending; only the rows and columns in use
+    private double[] numbersOf(ConditionalFormat f) {
+        int lastRow = Math.min(f.getLastRow(), rows.size() - 1);
+        int lastCol = Math.min(f.getLastColumn(), usedColumns - 1);
+        DoubleList out = new DoubleList();
+        for (int r = f.getFirstRow(); r <= lastRow; r++) {
+            for (int c = f.getFirstColumn(); c <= lastCol; c++) {
+                Object v = getCellValue(r, c);
+                if (v instanceof Number) {
+                    out.add(((Number) v).doubleValue());
+                }
+            }
+        }
+        double[] a = new double[out.size];
+        System.arraycopy(out.data, 0, a, 0, out.size);
+        Arrays.sort(a);
+        return a;
     }
 
     // whether this sheet ever had a chart: one with none now may need its last one back
@@ -1411,6 +1550,9 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (!conditionals.isEmpty()) {
+                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
                 if (count > 0 && row >= 0) {
                     // a hidden row that goes is hidden again when the removal is undone
                     for (Integer h : hiddenRows.keySet()) {
@@ -1479,6 +1621,9 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (!conditionals.isEmpty()) {
+                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
                 history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), true);
             }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {
@@ -1548,6 +1693,9 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (history != null) {
                 history.charts(this);
+                if (!conditionals.isEmpty()) {
+                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
                 if (count > 0 && column >= 0) {
                     for (Integer c : columnWidths.keySet()) {
                         int at = c.intValue();
@@ -2346,6 +2494,7 @@ public final class Sheet extends AbstractTableModel {
     static final int PROP_ROW_HEIGHT = 2;
     static final int PROP_COMMENT = 3;
     static final int PROP_LINK = 4;
+    static final int PROP_CONDITIONAL = 5;
     private static final double MAX_ROW_POINTS = 409;
 
     // undo putting a property back as it was
@@ -2360,6 +2509,14 @@ public final class Sheet extends AbstractTableModel {
             setProtected(((Boolean) value).booleanValue());
         } else if (kind == PROP_ROW_HEIGHT && value instanceof Double) {
             setRowHeight(index, ((Double) value).doubleValue());
+        } else if (kind == PROP_CONDITIONAL && value instanceof List) {
+            ArrayList<ConditionalFormat> next = new ArrayList<ConditionalFormat>();
+            for (Object o : (List<?>) value) {
+                if (o instanceof ConditionalFormat) {
+                    next.add((ConditionalFormat) o);
+                }
+            }
+            setConditionalFormats(next);
         }
     }
 
@@ -2521,7 +2678,7 @@ public final class Sheet extends AbstractTableModel {
             return false;
         }
         for (int i = 0; i < a.size(); i++) {
-            if (!java.util.Arrays.equals(a.get(i), b.get(i))) {
+            if (!Arrays.equals(a.get(i), b.get(i))) {
                 return false;
             }
         }

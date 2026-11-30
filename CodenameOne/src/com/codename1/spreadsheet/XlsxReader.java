@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -48,6 +49,11 @@ final class XlsxReader {
     /// The style of every cell format, in the same order.
     private final ArrayList<CellStyle> styleLooks = new ArrayList<CellStyle>();
     private final ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
+    // the differential formats conditional formats lay over a cell
+    private final ArrayList<CellStyle> dxfs = new ArrayList<CellStyle>();
+    // each sheet's rules with the dxf each names, resolved once the styles part is read,
+    // which may come after the sheets in the archive
+    private final ArrayList<Object[]> pendingConditionals = new ArrayList<Object[]>();
     private final ArrayList<Integer> fills = new ArrayList<Integer>();
     private final ArrayList<Integer> borders = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
@@ -268,7 +274,9 @@ final class XlsxReader {
                 if (code != null && id >= 0) {
                     formatCodes.put(Integer.valueOf(id), code);
                 }
-            } else if ("cellStyleXfs".equals(x.name) || "dxfs".equals(x.name) || "cellStyles".equals(x.name)
+            } else if ("dxfs".equals(x.name)) {
+                readDxfs(x);
+            } else if ("cellStyleXfs".equals(x.name) || "cellStyles".equals(x.name)
                     || "extLst".equals(x.name)) {
                 // these have xf and numFmt elements of their own that are not cell styles
                 x.skipElement();
@@ -303,6 +311,197 @@ final class XlsxReader {
                 }
             }
         }
+    }
+
+    private void readDxfs(XmlScanner x) throws IOException {
+        CellStyle s = null;
+        boolean inFill = false;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("dxfs".equals(x.name)) {
+                    return;
+                }
+                if ("dxf".equals(x.name) && s != null) {
+                    dxfs.add(s);
+                    s = null;
+                } else if ("fill".equals(x.name)) {
+                    inFill = false;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            String n = x.name;
+            if ("dxf".equals(n)) {
+                s = CellStyle.DEFAULT;
+            } else if (s == null) {
+                continue;
+            } else if ("fill".equals(n)) {
+                inFill = true;
+            } else if ("b".equals(n)) {
+                s = s.withBold(on(x));
+            } else if ("i".equals(n)) {
+                s = s.withItalic(on(x));
+            } else if ("u".equals(n)) {
+                s = s.withUnderline(on(x));
+            } else if ("strike".equals(n)) {
+                s = s.withStrikethrough(on(x));
+            } else if ("color".equals(n) && !inFill) {
+                s = s.withTextColor(rgb(x));
+            } else if (inFill && ("bgColor".equals(n) || "fgColor".equals(n) && s.getFillColor() == CellStyle.NO_COLOR)) {
+                int c = rgb(x);
+                if (c != CellStyle.NO_COLOR) {
+                    s = s.withFillColor(c);
+                }
+            }
+        }
+    }
+
+    // a conditionalFormatting element: each rule it has that this model can hold, over each
+    // rectangle of its sqref; others are dropped
+    private void readConditional(XmlScanner x, List<ConditionalFormat> out, List<Integer> looks) throws IOException {
+        ArrayList<int[]> ranges = new ArrayList<int[]>();
+        String sqref = x.attr("sqref");
+        if (sqref != null) {
+            int start = 0;
+            for (int i = 0; i <= sqref.length(); i++) {
+                if (i == sqref.length() || sqref.charAt(i) == ' ') {
+                    if (i > start) {
+                        int[] r = range(sqref.substring(start, i));
+                        if (r != null && r[0] <= r[2] && r[1] <= r[3]) {
+                            ranges.add(r);
+                        }
+                    }
+                    start = i + 1;
+                }
+            }
+        }
+        String type = null;
+        String op = null;
+        String text = null;
+        int dxf = -1;
+        int rank = 0;
+        boolean bottom = false;
+        ArrayList<String> formulas = new ArrayList<String>();
+        ArrayList<Integer> colors = new ArrayList<Integer>();
+        int cfvos = 0;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("conditionalFormatting".equals(x.name)) {
+                    return;
+                }
+                if ("cfRule".equals(x.name) && type != null) {
+                    ConditionalFormat f = rule(type, op, text, rank, bottom, formulas, colors, cfvos);
+                    if (f != null) {
+                        for (int[] r : ranges) {
+                            out.add(f.withRange(r[0], r[1], r[2], r[3]));
+                            looks.add(Integer.valueOf(dxf));
+                        }
+                    }
+                    type = null;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("cfRule".equals(x.name)) {
+                type = x.attr("type");
+                op = x.attr("operator");
+                text = x.attr("text");
+                dxf = x.intAttr("dxfId", -1);
+                rank = x.intAttr("rank", 10);
+                bottom = x.boolAttr("bottom") && !x.boolAttr("percent");
+                formulas.clear();
+                colors.clear();
+                cfvos = 0;
+                if (x.boolAttr("percent")) {
+                    // a top percent has no count of its own here
+                    type = "unsupported";
+                }
+            } else if ("formula".equals(x.name)) {
+                formulas.add(x.elementText());
+            } else if ("cfvo".equals(x.name)) {
+                cfvos++;
+            } else if ("color".equals(x.name)) {
+                colors.add(Integer.valueOf(rgb(x)));
+            } else if ("extLst".equals(x.name)) {
+                x.skipElement();
+            }
+        }
+    }
+
+    // gives each sheet its rules, now that the dxf records they name are known
+    private void resolveConditionals() {
+        for (Object[] p : pendingConditionals) {
+            if (!(p[0] instanceof Sheet) || !(p[1] instanceof List) || !(p[2] instanceof List)) {
+                continue;
+            }
+            List<?> rules = (List<?>) p[1];
+            List<?> looks = (List<?>) p[2];
+            ArrayList<ConditionalFormat> out = new ArrayList<ConditionalFormat>(rules.size());
+            for (int i = 0; i < rules.size(); i++) {
+                Object r = rules.get(i);
+                Object l = looks.get(i);
+                if (!(r instanceof ConditionalFormat)) {
+                    continue;
+                }
+                ConditionalFormat f = (ConditionalFormat) r;
+                int d = l instanceof Integer ? ((Integer) l).intValue() : -1;
+                if (f.getType() != ConditionalFormat.COLOR_SCALE && d >= 0 && d < dxfs.size()) {
+                    f = f.withFormat(dxfs.get(d));
+                }
+                out.add(f);
+            }
+            ((Sheet) p[0]).loadConditionalFormats(out);
+        }
+        pendingConditionals.clear();
+    }
+
+    private ConditionalFormat rule(String type, String op, String text, int rank, boolean bottom,
+            List<String> formulas, List<Integer> colors, int cfvos) {
+        CellStyle look = CellStyle.DEFAULT;
+        if ("colorScale".equals(type)) {
+            if (cfvos != 2 || colors.size() != 2) {
+                return null;
+            }
+            return ConditionalFormat.colorScale(0, 0, 0, 0, colors.get(0).intValue(), colors.get(1).intValue());
+        }
+        if ("containsText".equals(type) && text != null && "containsText".equals(op)) {
+            return ConditionalFormat.contains(0, 0, 0, 0, text, look);
+        }
+        if ("top10".equals(type)) {
+            return ConditionalFormat.compare(bottom ? ConditionalFormat.BOTTOM : ConditionalFormat.TOP, 0, 0, 0, 0,
+                    Math.max(1, rank), 0, look);
+        }
+        if (!"cellIs".equals(type) || formulas.isEmpty()) {
+            return null;
+        }
+        int t;
+        if ("greaterThan".equals(op)) {
+            t = ConditionalFormat.GREATER;
+        } else if ("lessThan".equals(op)) {
+            t = ConditionalFormat.LESS;
+        } else if ("equal".equals(op)) {
+            t = ConditionalFormat.EQUAL;
+        } else if ("between".equals(op) && formulas.size() == 2) {
+            t = ConditionalFormat.BETWEEN;
+        } else {
+            return null;
+        }
+        double a;
+        double b = 0;
+        try {
+            // only a constant: a rule over a formula is dropped rather than evaluated wrongly
+            a = Double.parseDouble(formulas.get(0).trim());
+            if (t == ConditionalFormat.BETWEEN) {
+                b = Double.parseDouble(formulas.get(1).trim());
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return ConditionalFormat.compare(t, 0, 0, 0, 0, a, b, look);
     }
 
     /// An element such as `<b/>` that is on unless its value says otherwise.
@@ -442,6 +641,15 @@ final class XlsxReader {
                     s = s.withVerticalAlignment(CellStyle.VALIGN_MIDDLE);
                 }
                 s = s.withWrap(x.boolAttr("wrapText"));
+                String rot = x.attr("textRotation");
+                if (rot != null) {
+                    try {
+                        int r = Integer.parseInt(rot.trim());
+                        s = s.withRotation(r > 90 && r <= 180 ? 90 - r : r);
+                    } catch (NumberFormatException ex) {
+                        // an angle that is not a number leaves the text level
+                    }
+                }
             }
         }
         return s;
@@ -459,6 +667,8 @@ final class XlsxReader {
         HashMap<Integer, Node> sharedFormulas = new HashMap<Integer, Node>();
         HashMap<Integer, int[]> sharedOrigins = new HashMap<Integer, int[]>();
         StringBuilder sb = new StringBuilder();
+        ArrayList<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
+        ArrayList<Integer> conditionalLooks = new ArrayList<Integer>();
         int row = -1;
         int col = -1;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
@@ -599,9 +809,14 @@ final class XlsxReader {
                 if ("frozen".equals(state) || "frozenSplit".equals(state)) {
                     sheet.setFrozenPanes(split(x, "ySplit", Node.MAX_ROW), split(x, "xSplit", Node.MAX_COL));
                 }
-            } else if ("extLst".equals(tag) || "conditionalFormatting".equals(tag) || "dataValidations".equals(tag)) {
+            } else if ("conditionalFormatting".equals(tag)) {
+                readConditional(x, conditionals, conditionalLooks);
+            } else if ("extLst".equals(tag) || "dataValidations".equals(tag)) {
                 x.skipElement();
             }
+        }
+        if (!conditionals.isEmpty()) {
+            pendingConditionals.add(new Object[] {sheet, conditionals, conditionalLooks});
         }
     }
 
@@ -820,6 +1035,7 @@ final class XlsxReader {
     /// Gives every cell the text and the format its indices stand for, and the sheets their
     /// names and their order.
     private void finish() {
+        resolveConditionals();
         int[] formats = new int[styleFormats.size()];
         for (int i = 0; i < formats.length; i++) {
             int id = styleFormats.get(i).intValue();

@@ -50,13 +50,13 @@ cell.alignBottom	yes
 cell.wrap	yes
 cell.merge	yes
 cell.unmerge	yes
-cell.rotate	todo
+cell.rotate	yes
 cell.autoSum	yes
 cell.insertFunction	yes
 cell.comment	yes
 cell.link	yes
 cell.validation	todo
-cell.conditional	todo
+cell.conditional	yes
 row.insertAbove	yes
 row.insertBelow	yes
 row.delete	yes

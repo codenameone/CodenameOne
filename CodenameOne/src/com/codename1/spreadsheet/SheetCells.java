@@ -25,6 +25,7 @@ package com.codename1.spreadsheet;
 import com.codename1.ui.Component;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.Transform;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.DefaultGridCellEditor;
 import com.codename1.ui.table.DefaultGridCellRenderer;
@@ -74,7 +75,7 @@ final class SheetCells {
 
         private CellStyle look(GridCell cell) {
             int row = cell.isGroupRow() ? -1 : sheetRow(sheet, cell);
-            return row < 0 ? CellStyle.DEFAULT : sheet.getCellStyle(row, cell.getColumn().getModelColumn());
+            return row < 0 ? CellStyle.DEFAULT : sheet.getEffectiveCellStyle(row, cell.getColumn().getModelColumn());
         }
 
         // A size is drawn relative to the theme's font, which stands for the workbook's
@@ -94,8 +95,11 @@ final class SheetCells {
 
         @Override
         public void paint(Graphics g, GridCell cell, int x, int y, int width, int height) {
-            super.paint(g, cell, x, y, width, height);
-            int sides = look(cell).getBorders();
+            CellStyle look = look(cell);
+            if (look.getRotation() == 0 || cell.isGroupRow() || !paintTurned(g, cell, look, x, y, width, height)) {
+                super.paint(g, cell, x, y, width, height);
+            }
+            int sides = look.getBorders();
             if (sides == 0) {
                 return;
             }
@@ -115,6 +119,52 @@ final class SheetCells {
                 g.drawLine(x + width - 1, y, x + width - 1, y + height - 1);
             }
             g.setColor(color);
+        }
+
+        // Turned or stacked text, centred in the cell. Answers false where the device cannot
+        // turn what it draws, so the text is painted level rather than not at all.
+        private boolean paintTurned(Graphics g, GridCell cell, CellStyle look, int x, int y, int width, int height) {
+            String text = text(cell);
+            if (text == null || text.length() == 0) {
+                return true;
+            }
+            int bits = (look.isBold() ? GridCellStyler.BOLD : 0) | (look.isItalic() ? GridCellStyler.ITALIC : 0);
+            Font f = styledFont(font(cell), bits);
+            int color = cell.getStyle().getFgColor();
+            GridCellStyler styler = cell.getColumn().getStyler();
+            if (styler != null) {
+                int c = styler.getTextColor(cell.getGrid(), cell.getRow(), cell.getColumn());
+                color = c < 0 ? color : c;
+            }
+            int oldColor = g.getColor();
+            g.setFont(f);
+            g.setColor(color);
+            int lineH = f.getHeight();
+            if (look.getRotation() == CellStyle.ROTATION_STACKED) {
+                int lines = Math.max(1, Math.min(text.length(), height / Math.max(1, lineH)));
+                int ty = y + (height - lines * lineH) / 2;
+                for (int i = 0; i < lines; i++) {
+                    String ch = text.substring(i, i + 1);
+                    g.drawString(ch, x + (width - f.stringWidth(ch)) / 2, ty + i * lineH);
+                }
+                g.setColor(oldColor);
+                return true;
+            }
+            if (!g.isTransformSupported()) {
+                g.setColor(oldColor);
+                return false;
+            }
+            Transform saved = g.getTransform();
+            Transform t = saved.copy();
+            float cx = x + width / 2f;
+            float cy = y + height / 2f;
+            // positive angles turn counter-clockwise, which is negative on a y-down screen
+            t.rotate((float) (-look.getRotation() * Math.PI / 180), cx, cy);
+            g.setTransform(t);
+            g.drawString(text, (int) (cx - f.stringWidth(text) / 2f), (int) (cy - lineH / 2f));
+            g.setTransform(saved);
+            g.setColor(oldColor);
+            return true;
         }
 
         @Override
@@ -141,7 +191,7 @@ final class SheetCells {
 
         private CellStyle look(DataGrid grid, int viewRow, GridColumn column) {
             int row = sheetRow(sheet, grid, viewRow);
-            return row < 0 ? CellStyle.DEFAULT : sheet.getCellStyle(row, column.getModelColumn());
+            return row < 0 ? CellStyle.DEFAULT : sheet.getEffectiveCellStyle(row, column.getModelColumn());
         }
 
         @Override

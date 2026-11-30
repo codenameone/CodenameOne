@@ -65,6 +65,9 @@ public final class CellStyle {
     /// Thin lines all around the cell.
     public static final int BORDER_ALL = 15;
 
+    /// The rotation of text stacked vertically, one letter under the next, for `withRotation`.
+    public static final int ROTATION_STACKED = 255;
+
     /// The largest font size a style keeps, in points; Excel's own limit.
     public static final int MAX_FONT_SIZE = 409;
 
@@ -85,13 +88,15 @@ public final class CellStyle {
     private final String fontName;
     private final int fontSize;
     private final int borders;
+    private final int rotation;
 
     private CellStyle(int flags, int textColor, int fillColor, int alignment, int verticalAlignment) {
-        this(flags, textColor, fillColor, alignment, verticalAlignment, null, 0, 0);
+        this(flags, textColor, fillColor, alignment, verticalAlignment, null, 0, 0, 0);
     }
 
     private CellStyle(int flags, int textColor, int fillColor, int alignment, int verticalAlignment,
-            String fontName, int fontSize, int borders) {
+            String fontName, int fontSize, int borders, int rotation) {
+        this.rotation = rotation == ROTATION_STACKED || rotation >= -90 && rotation <= 90 ? rotation : 0;
         this.fontName = fontName == null || fontName.length() == 0 ? null : fontName;
         this.fontSize = fontSize < 1 || fontSize > MAX_FONT_SIZE ? 0 : fontSize;
         this.borders = borders & BORDER_ALL;
@@ -105,7 +110,7 @@ public final class CellStyle {
 
     private CellStyle flag(int bit, boolean on) {
         int f = on ? flags | bit : flags & ~bit;
-        return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
+        return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
     }
 
     /// Whether the text is bold.
@@ -264,7 +269,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withTextColor(int rgb) {
-        return new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
+        return new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
     }
 
     /// A copy with another background colour.
@@ -277,7 +282,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFillColor(int rgb) {
-        return new CellStyle(flags, textColor, rgb, alignment, verticalAlignment, fontName, fontSize, borders);
+        return new CellStyle(flags, textColor, rgb, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
     }
 
     /// A copy with another horizontal alignment.
@@ -290,7 +295,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withAlignment(int alignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
     }
 
     /// A copy with another vertical alignment.
@@ -303,7 +308,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withVerticalAlignment(int verticalAlignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
     }
 
     /// The name of the font, such as `Arial`, or null for the workbook's default font.
@@ -344,7 +349,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFontName(String name) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, name, fontSize, borders);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, name, fontSize, borders, rotation);
     }
 
     /// A copy with text of another size.
@@ -357,7 +362,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFontSize(int points) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, points, borders);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, points, borders, rotation);
     }
 
     /// A copy with thin borders on the given sides and none on the others.
@@ -370,7 +375,30 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withBorders(int sides) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, sides);
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, sides, rotation);
+    }
+
+    /// The angle the text is turned by, in degrees counter-clockwise from -90 to 90, or
+    /// `ROTATION_STACKED` for letters stacked one under the next.
+    ///
+    /// #### Returns
+    ///
+    /// the angle, 0 for level text
+    public int getRotation() {
+        return rotation;
+    }
+
+    /// A copy with the text turned by another angle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `degrees`: from -90 to 90 counter-clockwise, or `ROTATION_STACKED`; anything else is level text
+    ///
+    /// #### Returns
+    ///
+    /// the changed style
+    public CellStyle withRotation(int degrees) {
+        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, degrees);
     }
 
     /// Whether this is the plain style.
@@ -390,7 +418,7 @@ public final class CellStyle {
         CellStyle s = (CellStyle) o;
         return s.flags == flags && s.textColor == textColor && s.fillColor == fillColor
                 && s.alignment == alignment && s.verticalAlignment == verticalAlignment
-                && s.fontSize == fontSize && s.borders == borders
+                && s.fontSize == fontSize && s.borders == borders && s.rotation == rotation
                 && (s.fontName == null ? fontName == null : s.fontName.equals(fontName));
     }
 
@@ -403,6 +431,7 @@ public final class CellStyle {
         h = h * 31 + verticalAlignment;
         h = h * 31 + fontSize;
         h = h * 31 + borders;
+        h = h * 31 + rotation;
         return h * 31 + (fontName == null ? 0 : fontName.hashCode());
     }
 
@@ -410,6 +439,6 @@ public final class CellStyle {
     public String toString() {
         return "CellStyle[flags=" + flags + ", text=" + textColor + ", fill=" + fillColor + ", align=" + alignment
                 + ", valign=" + verticalAlignment + ", font=" + fontName + ", size=" + fontSize
-                + ", borders=" + borders + "]";
+                + ", borders=" + borders + ", rotation=" + rotation + "]";
     }
 }

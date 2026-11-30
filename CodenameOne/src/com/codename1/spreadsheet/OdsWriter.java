@@ -222,6 +222,18 @@ final class OdsWriter {
             writeLook(x, look);
             x.raw("</style:style>");
         }
+        // the looks conditional formats apply, one style per rule
+        for (int s = 0; s < book.getSheetCount(); s++) {
+            java.util.List<ConditionalFormat> rules = book.getSheet(s).getConditionalFormats();
+            for (int i = 0; i < rules.size(); i++) {
+                if (rules.get(i).getType() != ConditionalFormat.COLOR_SCALE) {
+                    x.raw("<style:style").attr("style:name", "cf" + s + "_" + i)
+                            .raw(" style:family=\"table-cell\" style:parent-style-name=\"Default\">");
+                    writeLook(x, rules.get(i).getFormat());
+                    x.raw("</style:style>");
+                }
+            }
+        }
         x.raw("</office:automatic-styles><office:body><office:spreadsheet>");
         // The formulas are written with the meaning they have here, which is Excel's: a
         // criterion is a wildcard pattern for the whole cell. An OpenDocument file that does not
@@ -381,7 +393,54 @@ final class OdsWriter {
         if (rows == 0) {
             x.raw("<table:table-row><table:table-cell/></table:table-row>");
         }
+        writeConditionalFormats(x, sheet, index);
         x.raw("</table:table>");
+    }
+
+    // LibreOffice's own extension, which it reads and writes for conditional formats
+    private static void writeConditionalFormats(XmlOut x, Sheet sheet, int index) throws IOException {
+        java.util.List<ConditionalFormat> rules = sheet.getConditionalFormats();
+        if (rules.isEmpty()) {
+            return;
+        }
+        String quoted = "'" + sheet.getName().replace("'", "''") + "'.";
+        x.raw("<calcext:conditional-formats>");
+        for (int i = 0; i < rules.size(); i++) {
+            ConditionalFormat f = rules.get(i);
+            String first = quoted + XlsxWriter.cellRef(f.getFirstRow(), f.getFirstColumn());
+            x.raw("<calcext:conditional-format").attr("calcext:target-range-address",
+                    first + ":" + quoted + XlsxWriter.cellRef(f.getLastRow(), f.getLastColumn())).raw(">");
+            if (f.getType() == ConditionalFormat.COLOR_SCALE) {
+                x.raw("<calcext:color-scale><calcext:color-scale-entry calcext:value=\"0\" calcext:type=\"minimum\"")
+                        .attr("calcext:color", hex(f.getLowColor()))
+                        .raw("/><calcext:color-scale-entry calcext:value=\"0\" calcext:type=\"maximum\"")
+                        .attr("calcext:color", hex(f.getHighColor())).raw("/></calcext:color-scale>");
+            } else {
+                x.raw("<calcext:condition").attr("calcext:apply-style-name", "cf" + index + "_" + i)
+                        .attr("calcext:value", conditionValue(f)).attr("calcext:base-cell-address", first).raw("/>");
+            }
+            x.raw("</calcext:conditional-format>");
+        }
+        x.raw("</calcext:conditional-formats>");
+    }
+
+    private static String conditionValue(ConditionalFormat f) {
+        switch (f.getType()) {
+            case ConditionalFormat.GREATER:
+                return ">" + XlsxWriter.num(f.getValue());
+            case ConditionalFormat.LESS:
+                return "<" + XlsxWriter.num(f.getValue());
+            case ConditionalFormat.BETWEEN:
+                return "between(" + XlsxWriter.num(f.getValue()) + "," + XlsxWriter.num(f.getUpperValue()) + ")";
+            case ConditionalFormat.CONTAINS:
+                return "contains-text(\"" + f.getText().replace("\"", "\"\"") + "\")";
+            case ConditionalFormat.TOP:
+                return "top-elements(" + (int) f.getValue() + ")";
+            case ConditionalFormat.BOTTOM:
+                return "bottom-elements(" + (int) f.getValue() + ")";
+            default:
+                return "=" + XlsxWriter.num(f.getValue());
+        }
     }
 
     private static int flushEmptyRows(XmlOut x, int count) throws IOException {
@@ -442,7 +501,8 @@ final class OdsWriter {
     /// The properties of a style, in the order the schema wants them.
     private static void writeLook(XmlOut x, CellStyle s) throws IOException {
         boolean cellProps = s.getFillColor() != CellStyle.NO_COLOR || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM
-                || s.isWrap() || s.getAlignment() != CellStyle.ALIGN_GENERAL || s.getBorders() != 0;
+                || s.isWrap() || s.getAlignment() != CellStyle.ALIGN_GENERAL || s.getBorders() != 0
+                || s.getRotation() != 0;
         if (cellProps) {
             x.raw("<style:table-cell-properties");
             if (s.getFillColor() != CellStyle.NO_COLOR) {
@@ -455,6 +515,11 @@ final class OdsWriter {
             }
             if (s.isWrap()) {
                 x.raw(" fo:wrap-option=\"wrap\"");
+            }
+            if (s.getRotation() == CellStyle.ROTATION_STACKED) {
+                x.raw(" style:direction=\"ttb\"");
+            } else if (s.getRotation() != 0) {
+                x.attr("style:rotation-angle", s.getRotation() < 0 ? 360 + s.getRotation() : s.getRotation());
             }
             int b = s.getBorders();
             if (b == CellStyle.BORDER_ALL) {

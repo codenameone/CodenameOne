@@ -55,6 +55,8 @@ final class XlsxWriter {
     private final ArrayList<CellStyle> xfStyles = new ArrayList<CellStyle>();
     private final HashMap<String, Integer> xfIndex = new HashMap<String, Integer>();
     private boolean formulas;
+    // the looks of the conditional formats of every sheet, the dxf records of the styles
+    private ArrayList<CellStyle> dxfs;
 
     XlsxWriter(Workbook book) {
         this.book = book;
@@ -361,6 +363,112 @@ final class XlsxWriter {
                 : "<" + name + " style=\"thin\"><color indexed=\"64\"/></" + name + ">";
     }
 
+    private ArrayList<CellStyle> dxfs() {
+        if (dxfs == null) {
+            dxfs = new ArrayList<CellStyle>();
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                for (ConditionalFormat f : book.getSheet(i).getConditionalFormats()) {
+                    if (f.getType() != ConditionalFormat.COLOR_SCALE && !dxfs.contains(f.getFormat())) {
+                        dxfs.add(f.getFormat());
+                    }
+                }
+            }
+        }
+        return dxfs;
+    }
+
+    // a differential format: only what a conditional format lays over a cell's own look
+    private static void writeDxf(XmlOut x, CellStyle s) throws IOException {
+        x.raw("<dxf>");
+        if (s.isBold() || s.isItalic() || s.isStrikethrough() || s.isUnderline() || s.getTextColor() != CellStyle.NO_COLOR) {
+            x.raw("<font>");
+            if (s.isBold()) {
+                x.raw("<b/>");
+            }
+            if (s.isItalic()) {
+                x.raw("<i/>");
+            }
+            if (s.isStrikethrough()) {
+                x.raw("<strike/>");
+            }
+            if (s.isUnderline()) {
+                x.raw("<u/>");
+            }
+            if (s.getTextColor() != CellStyle.NO_COLOR) {
+                x.raw("<color").attr("rgb", argb(s.getTextColor())).raw("/>");
+            }
+            x.raw("</font>");
+        }
+        if (s.getFillColor() != CellStyle.NO_COLOR) {
+            // a dxf's solid fill takes its colour from bgColor, unlike a cell format's
+            x.raw("<fill><patternFill patternType=\"solid\"><bgColor").attr("rgb", argb(s.getFillColor()))
+                    .raw("/></patternFill></fill>");
+        }
+        x.raw("</dxf>");
+    }
+
+    private void writeConditionalFormats(XmlOut x, Sheet sheet) throws IOException {
+        List<ConditionalFormat> list = sheet.getConditionalFormats();
+        int priority = 1;
+        for (ConditionalFormat f : list) {
+            String range = ref(f.getFirstRow(), f.getFirstColumn()) + ":" + ref(f.getLastRow(), f.getLastColumn());
+            x.raw("<conditionalFormatting").attr("sqref", range).raw("><cfRule");
+            int type = f.getType();
+            if (type == ConditionalFormat.COLOR_SCALE) {
+                x.raw(" type=\"colorScale\"").attr("priority", priority++).raw("><colorScale>")
+                        .raw("<cfvo type=\"min\"/><cfvo type=\"max\"/><color").attr("rgb", argb(f.getLowColor()))
+                        .raw("/><color").attr("rgb", argb(f.getHighColor())).raw("/></colorScale></cfRule>");
+            } else {
+                int dxf = dxfs().indexOf(f.getFormat());
+                if (type == ConditionalFormat.CONTAINS) {
+                    x.raw(" type=\"containsText\"").attr("dxfId", dxf).attr("priority", priority++)
+                            .raw(" operator=\"containsText\"").attr("text", f.getText()).raw("><formula>")
+                            .text("NOT(ISERROR(SEARCH(\"" + quoteFormula(f.getText()) + "\","
+                                    + ref(f.getFirstRow(), f.getFirstColumn()) + ")))", false)
+                            .raw("</formula></cfRule>");
+                } else if (type == ConditionalFormat.TOP || type == ConditionalFormat.BOTTOM) {
+                    x.raw(" type=\"top10\"").attr("dxfId", dxf).attr("priority", priority++)
+                            .attr("rank", (int) f.getValue());
+                    if (type == ConditionalFormat.BOTTOM) {
+                        x.raw(" bottom=\"1\"");
+                    }
+                    x.raw("/>");
+                } else {
+                    String op = type == ConditionalFormat.GREATER ? "greaterThan"
+                            : type == ConditionalFormat.LESS ? "lessThan"
+                            : type == ConditionalFormat.BETWEEN ? "between" : "equal";
+                    x.raw(" type=\"cellIs\"").attr("dxfId", dxf).attr("priority", priority++).attr("operator", op)
+                            .raw("><formula>").text(num(f.getValue()), false).raw("</formula>");
+                    if (type == ConditionalFormat.BETWEEN) {
+                        x.raw("<formula>").text(num(f.getUpperValue()), false).raw("</formula>");
+                    }
+                    x.raw("</cfRule>");
+                }
+            }
+            x.raw("</conditionalFormatting>");
+        }
+    }
+
+    private static String quoteFormula(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"') {
+                b.append('"');
+            }
+            b.append(c);
+        }
+        return b.toString();
+    }
+
+    // a number as a formula writes it, whole numbers without a fraction
+    static String num(double d) {
+        if (d == Math.floor(d) && Math.abs(d) < 1e15) {
+            return Long.toString((long) d);
+        }
+        return Double.toString(d);
+    }
+
     private static void writeFont(XmlOut x, CellStyle s) throws IOException {
         x.raw("<font>");
         if (s.isBold()) {
@@ -484,7 +592,7 @@ final class XlsxWriter {
                 x.raw(" applyFill=\"1\"");
             }
             boolean aligned = s.getAlignment() != CellStyle.ALIGN_GENERAL
-                    || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap();
+                    || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap() || s.getRotation() != 0;
             if (!aligned) {
                 x.raw("/>");
                 continue;
@@ -511,10 +619,23 @@ final class XlsxWriter {
             if (s.isWrap()) {
                 x.raw(" wrapText=\"1\"");
             }
+            int r = s.getRotation();
+            if (r != 0) {
+                // 1 to 90 turns counter-clockwise, 91 to 180 clockwise by the excess over 90
+                x.attr("textRotation", r == CellStyle.ROTATION_STACKED || r > 0 ? r : 90 - r);
+            }
             x.raw("/></xf>");
         }
-        x.raw("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>")
-                .raw("</styleSheet>");
+        x.raw("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>");
+        ArrayList<CellStyle> looks = dxfs();
+        if (!looks.isEmpty()) {
+            x.raw("<dxfs").attr("count", looks.size()).raw(">");
+            for (CellStyle d : looks) {
+                writeDxf(x, d);
+            }
+            x.raw("</dxfs>");
+        }
+        x.raw("</styleSheet>");
     }
 
     // the cells with a comment or a link, in order
@@ -596,6 +717,11 @@ final class XlsxWriter {
         }
         x.raw("</xml>");
         end(zip, x);
+    }
+
+    // a cell's A1 address, for the other writers of this package
+    static String cellRef(int row, int col) {
+        return ref(row, col);
     }
 
     private static String ref(int row, int col) {
@@ -735,6 +861,7 @@ final class XlsxWriter {
             }
             x.raw("</mergeCells>");
         }
+        writeConditionalFormats(x, sheet);
         boolean links = false;
         boolean comments = false;
         for (Cell c : notes) {

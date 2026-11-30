@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.spreadsheet.CellStyle;
+import com.codename1.spreadsheet.ConditionalFormat;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
@@ -106,6 +107,15 @@ public final class SheetFormat {
                 a -> pick(a, "Borders", BORDER_NAMES, this::borders))
                 .arg("all, outside, bottom or none", this::bordersArg)
                 .keywords("lines box outline grid").enabledWhen(cell, NO_CELL));
+        set.add(new OfficeCommand("cell.rotate", TAB, "Alignment", "Text direction", FontImage.MATERIAL_TEXT_ROTATION_ANGLEUP,
+                a -> pick(a, "Text direction", ROTATION_NAMES, i -> rotate(ROTATIONS[i])))
+                .arg("degrees from -90 to 90, or vertical", this::rotateArg)
+                .keywords("rotate orientation angle turn vertical").enabledWhen(cell, NO_CELL));
+        set.add(new OfficeCommand("cell.conditional", TAB, "Font", "Conditional formatting", FontImage.MATERIAL_RULE,
+                a -> pick(a, "Conditional formatting", RULE_NAMES, this::conditionalPicked))
+                .arg("greater N, less N, between A B, equal N, contains TEXT, top N, bottom N, scale or clear",
+                        this::conditionalArg)
+                .keywords("highlight rule color scale top bottom").enabledWhen(cell, NO_CELL));
         align(set, cell, "cell.alignLeft", "Align left", FontImage.MATERIAL_FORMAT_ALIGN_LEFT,
                 CellStyle.ALIGN_LEFT, false);
         align(set, cell, "cell.alignCenter", "Center", FontImage.MATERIAL_FORMAT_ALIGN_CENTER,
@@ -148,6 +158,133 @@ public final class SheetFormat {
     private static final int[] SIZES = {0, 8, 9, 10, 11, 12, 14, 18, 24, 36};
     private static final String[] SIZE_NAMES = {"Default", "8", "9", "10", "11", "12", "14", "18", "24", "36"};
     private static final String[] BORDER_NAMES = {"All borders", "Outside borders", "No borders", "Bottom border"};
+
+    private static final String[] ROTATION_NAMES = {"Level", "Angle up", "Angle down", "Rotate up", "Rotate down",
+        "Vertical"};
+    private static final int[] ROTATIONS = {0, 45, -45, 90, -90, CellStyle.ROTATION_STACKED};
+
+    private void rotate(final int degrees) {
+        change(st -> st.withRotation(degrees));
+    }
+
+    private String rotateArg(String v) {
+        String t = v == null ? "" : v.trim();
+        for (int i = 0; i < ROTATION_NAMES.length; i++) {
+            if (ROTATION_NAMES[i].equalsIgnoreCase(t)) {
+                rotate(ROTATIONS[i]);
+                return null;
+            }
+        }
+        int d;
+        try {
+            d = Integer.parseInt(t);
+        } catch (NumberFormatException bad) {
+            return "Not an angle: " + v;
+        }
+        if (d < -90 || d > 90) {
+            return "An angle is between -90 and 90 degrees";
+        }
+        rotate(d);
+        return null;
+    }
+
+    // the last entries ask for a value; the sweep and a person both reach a rule that adds
+    private static final String[] RULE_NAMES = {"Clear rules", "Top 10", "Bottom 10", "Color scale",
+        "Text contains...", "Less than...", "Greater than..."};
+    // Excel's default highlight: light red fill with dark red text
+    private static final CellStyle HIGHLIGHT = CellStyle.DEFAULT.withFillColor(0xffc7ce).withTextColor(0x9c0006);
+
+    private void conditionalPicked(int index) {
+        switch (index) {
+            case 0:
+                conditionalArg("clear");
+                break;
+            case 1:
+                conditionalArg("top 10");
+                break;
+            case 2:
+                conditionalArg("bottom 10");
+                break;
+            case 3:
+                conditionalArg("scale");
+                break;
+            default:
+                String kind = index == 4 ? "contains" : index == 5 ? "less" : "greater";
+                String v = Ask.value(RULE_NAMES[index], index == 4 ? "text" : "a number", "");
+                if (v != null && v.trim().length() > 0) {
+                    String err = conditionalArg(kind + " " + v.trim());
+                    if (err != null) {
+                        Ask.tell("Conditional formatting", err);
+                    }
+                }
+                break;
+        }
+    }
+
+    // "greater 5", "between 1 5", "contains abc", "top 3", "scale", "clear": a rule over the selection
+    private String conditionalArg(String v) {
+        int[] r = SheetData.selection(grid);
+        if (r.length < 4) {
+            return "Select the cells first";
+        }
+        String t = v == null ? "" : v.trim();
+        int space = t.indexOf(' ');
+        String kind = space < 0 ? t : t.substring(0, space);
+        String rest = space < 0 ? "" : t.substring(space + 1).trim();
+        Sheet sh = sheet();
+        if ("clear".equalsIgnoreCase(kind)) {
+            java.util.List<ConditionalFormat> keep = new java.util.ArrayList<ConditionalFormat>();
+            for (ConditionalFormat f : sh.getConditionalFormats()) {
+                if (f.getLastRow() < r[0] || f.getFirstRow() > r[2] || f.getLastColumn() < r[1] || f.getFirstColumn() > r[3]) {
+                    keep.add(f);
+                }
+            }
+            sh.setConditionalFormats(keep);
+            grid.repaint();
+            return null;
+        }
+        if ("contains".equalsIgnoreCase(kind)) {
+            if (rest.length() == 0) {
+                return "Contains what text?";
+            }
+            return add(ConditionalFormat.contains(r[0], r[1], r[2], r[3], rest, HIGHLIGHT));
+        }
+        if ("scale".equalsIgnoreCase(kind)) {
+            return add(ConditionalFormat.colorScale(r[0], r[1], r[2], r[3], 0xf8696b, 0x63be7b));
+        }
+        String[] kinds = {"greater", "less", "between", "equal", "top", "bottom"};
+        int[] types = {ConditionalFormat.GREATER, ConditionalFormat.LESS, ConditionalFormat.BETWEEN,
+            ConditionalFormat.EQUAL, ConditionalFormat.TOP, ConditionalFormat.BOTTOM};
+        for (int i = 0; i < kinds.length; i++) {
+            if (!kinds[i].equalsIgnoreCase(kind)) {
+                continue;
+            }
+            int gap = rest.indexOf(' ');
+            try {
+                double a = Double.parseDouble(gap < 0 ? rest : rest.substring(0, gap));
+                double b = 0;
+                if (types[i] == ConditionalFormat.BETWEEN) {
+                    if (gap < 0) {
+                        return "Between takes two numbers";
+                    }
+                    b = Double.parseDouble(rest.substring(gap + 1).trim());
+                }
+                if ((types[i] == ConditionalFormat.TOP || types[i] == ConditionalFormat.BOTTOM) && a < 1) {
+                    return "A count is 1 or more";
+                }
+                return add(ConditionalFormat.compare(types[i], r[0], r[1], r[2], r[3], a, b, HIGHLIGHT));
+            } catch (NumberFormatException bad) {
+                return "Not a number: " + rest;
+            }
+        }
+        return "A rule is greater, less, between, equal, contains, top, bottom, scale or clear";
+    }
+
+    private String add(ConditionalFormat f) {
+        sheet().addConditionalFormat(f);
+        grid.repaint();
+        return null;
+    }
 
     private interface Pick {
         void at(int index);

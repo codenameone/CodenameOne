@@ -54,6 +54,10 @@ final class OdsReader {
     private final HashMap<String, Integer> tabColors = new HashMap<String, Integer>();
     private final HashMap<String, Double> rowStyleHeights = new HashMap<String, Double>();
     private String currentRowStyle;
+    // the conditional formats of the table being read, and the range of the one being read
+    private final ArrayList<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
+    private int[] conditionalRange;
+    private final ArrayList<Integer> scaleColors = new ArrayList<Integer>();
     private final ArrayList<String[]> names = new ArrayList<String[]>();
     private final StringBuilder text = new StringBuilder(); //NOPMD AvoidStringBufferField - one buffer for every token of one file
 
@@ -203,7 +207,19 @@ final class OdsReader {
                     endRow();
                 } else if ("table-row-group".equals(tag)) {
                     groupDepth--;
+                } else if ("color-scale".equals(tag) && conditionalRange != null) {
+                    int[] r = conditionalRange;
+                    if (scaleColors.size() == 2) {
+                        conditionals.add(ConditionalFormat.colorScale(r[0], r[1], r[2], r[3],
+                                scaleColors.get(0).intValue(), scaleColors.get(1).intValue()));
+                    }
+                } else if ("conditional-format".equals(tag)) {
+                    conditionalRange = null;
                 } else if ("table".equals(tag) && sheet != null) {
+                    if (!conditionals.isEmpty()) {
+                        sheet.loadConditionalFormats(conditionals);
+                        conditionals.clear();
+                    }
                     book.attach(sheet, sheetName);
                     sheet = null;
                 }
@@ -271,6 +287,18 @@ final class OdsReader {
                 }
             } else if ("table-row-group".equals(tag)) {
                 groupDepth++;
+            } else if ("conditional-format".equals(tag) && sheet != null) {
+                conditionalRange = odsRange(x.attr("calcext:target-range-address"));
+                scaleColors.clear();
+            } else if ("color-scale-entry".equals(tag) && conditionalRange != null) {
+                String c = x.attr("calcext:color");
+                scaleColors.add(Integer.valueOf(c == null ? 0 : Math.max(0, color(c))));
+            } else if ("condition".equals(tag) && conditionalRange != null) {
+                ConditionalFormat f = condition(x.attr("calcext:value"), x.attr("calcext:apply-style-name"));
+                if (f != null) {
+                    int[] r = conditionalRange;
+                    conditionals.add(f.withRange(r[0], r[1], r[2], r[3]));
+                }
             } else if ("style".equals(tag)) {
                 String family = x.attr("style:family");
                 String name = x.attr("style:name");
@@ -524,6 +552,101 @@ final class OdsReader {
         return t;
     }
 
+    // a range address such as 'Sheet 1'.A1:'Sheet 1'.B3, without its sheet
+    private static int[] odsRange(String address) {
+        if (address == null) {
+            return null;
+        }
+        int colon = address.lastIndexOf(':');
+        String a = colon < 0 ? address : address.substring(0, colon);
+        String b = colon < 0 ? address : address.substring(colon + 1);
+        a = a.substring(a.lastIndexOf('.') + 1).replace("$", "");
+        b = b.substring(b.lastIndexOf('.') + 1).replace("$", "");
+        int[] r = XlsxReader.range(a + ":" + b);
+        return r == null || r[0] > r[2] || r[1] > r[3] ? null : r;
+    }
+
+    // a condition this model can hold, or null for one it cannot
+    private ConditionalFormat condition(String value, String styleName) {
+        if (value == null) {
+            return null;
+        }
+        CellStyle look = styleName == null ? null : cellLooks.get(styleName);
+        if (look == null) {
+            look = CellStyle.DEFAULT;
+        }
+        String v = value.trim();
+        try {
+            if (v.startsWith("between(") && v.endsWith(")")) {
+                String inner = v.substring(8, v.length() - 1);
+                int comma = inner.indexOf(',');
+                if (comma < 0) {
+                    return null;
+                }
+                return ConditionalFormat.compare(ConditionalFormat.BETWEEN, 0, 0, 0, 0,
+                        Double.parseDouble(inner.substring(0, comma).trim()),
+                        Double.parseDouble(inner.substring(comma + 1).trim()), look);
+            }
+            if (v.startsWith("contains-text(") && v.endsWith(")")) {
+                String t = v.substring(14, v.length() - 1).trim();
+                if (t.length() < 2 || t.charAt(0) != '"' || t.charAt(t.length() - 1) != '"') {
+                    return null;
+                }
+                return ConditionalFormat.contains(0, 0, 0, 0, t.substring(1, t.length() - 1).replace("\"\"", "\""), look);
+            }
+            if (v.startsWith("top-elements(") && v.endsWith(")")) {
+                return ConditionalFormat.compare(ConditionalFormat.TOP, 0, 0, 0, 0,
+                        Integer.parseInt(v.substring(13, v.length() - 1).trim()), 0, look);
+            }
+            if (v.startsWith("bottom-elements(") && v.endsWith(")")) {
+                return ConditionalFormat.compare(ConditionalFormat.BOTTOM, 0, 0, 0, 0,
+                        Integer.parseInt(v.substring(16, v.length() - 1).trim()), 0, look);
+            }
+            if (v.startsWith(">=") || v.startsWith("<=") || v.startsWith("!=")) {
+                return null;
+            }
+            int type;
+            if (v.startsWith(">")) {
+                type = ConditionalFormat.GREATER;
+            } else if (v.startsWith("<")) {
+                type = ConditionalFormat.LESS;
+            } else if (v.startsWith("=")) {
+                type = ConditionalFormat.EQUAL;
+            } else {
+                return null;
+            }
+            // only a constant: a condition over a formula is dropped rather than evaluated wrongly
+            return ConditionalFormat.compare(type, 0, 0, 0, 0, Double.parseDouble(v.substring(1).trim()), 0, look);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /// An ODF rotation angle, 0 to 360 counter-clockwise with an optional `deg` unit, as -90 to 90.
+    private static int odsAngle(String v) {
+        String n = v.trim();
+        if (n.endsWith("deg")) {
+            n = n.substring(0, n.length() - 3).trim();
+        }
+        double d;
+        try {
+            d = Double.parseDouble(n);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+        int a = ((int) Math.floor(d + 0.5) % 360 + 360) % 360;
+        if (a > 180) {
+            a -= 360;
+        }
+        // text upside down reads as the same line turned the other way
+        if (a > 90) {
+            a -= 180;
+        } else if (a < -90) {
+            a += 180;
+        }
+        return a;
+    }
+
     private static boolean lined(String v) {
         return v != null && !"none".equals(v);
     }
@@ -588,6 +711,13 @@ final class OdsReader {
                 s = s.withVerticalAlignment(CellStyle.VALIGN_MIDDLE);
             } else if ("bottom".equals(v)) {
                 s = s.withVerticalAlignment(CellStyle.VALIGN_BOTTOM);
+            }
+            if ("ttb".equals(x.attr("style:direction"))) {
+                s = s.withRotation(CellStyle.ROTATION_STACKED);
+            }
+            String angle = x.attr("style:rotation-angle");
+            if (angle != null) {
+                s = s.withRotation(odsAngle(angle));
             }
             String wrap = x.attr("fo:wrap-option");
             if (wrap != null) {

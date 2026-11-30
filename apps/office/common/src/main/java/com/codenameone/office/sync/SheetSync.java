@@ -768,12 +768,15 @@ public final class SheetSync implements PartSync {
                 | (st.isStrikethrough() ? 8 : 0) | (st.isWrap() ? 16 : 0);
         String out = flags + "," + st.getTextColor() + "," + st.getFillColor() + "," + st.getAlignment() + ","
                 + st.getVerticalAlignment();
-        if (st.getFontSize() == 0 && st.getBorders() == 0 && st.getFontName() == null) {
+        if (st.getFontSize() == 0 && st.getBorders() == 0 && st.getFontName() == null && st.getRotation() == 0) {
             // the five fields a style had before fonts and borders, which every replica reads
             return out;
         }
         // the font's name last: it is the one field that may hold a comma
-        return out + "," + st.getFontSize() + "," + st.getBorders() + "," + (st.getFontName() == null ? "" : st.getFontName());
+        // a turned text's angle rides on the borders field as "sides:degrees", so a style
+        // without one is stored exactly as before
+        String sides = st.getRotation() == 0 ? String.valueOf(st.getBorders()) : st.getBorders() + ":" + st.getRotation();
+        return out + "," + st.getFontSize() + "," + sides + "," + (st.getFontName() == null ? "" : st.getFontName());
     }
 
     /// The style `encodeStyle` wrote; the plain style for null or anything unreadable.
@@ -814,8 +817,13 @@ public final class SheetSync implements PartSync {
                     .withTextColor(Integer.parseInt(p[1])).withFillColor(Integer.parseInt(p[2]))
                     .withAlignment(Integer.parseInt(p[3])).withVerticalAlignment(Integer.parseInt(p[4]));
             if (p[7] != null) {
-                st = st.withFontSize(Integer.parseInt(p[5])).withBorders(Integer.parseInt(p[6]))
+                int colon = p[6].indexOf(':');
+                String sides = colon < 0 ? p[6] : p[6].substring(0, colon);
+                st = st.withFontSize(Integer.parseInt(p[5])).withBorders(Integer.parseInt(sides))
                         .withFontName(p[7].length() == 0 ? null : p[7]);
+                if (colon >= 0) {
+                    st = st.withRotation(Integer.parseInt(p[6].substring(colon + 1)));
+                }
             }
             return st;
         } catch (NumberFormatException e) {

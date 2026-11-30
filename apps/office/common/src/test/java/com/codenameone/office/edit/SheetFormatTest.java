@@ -130,5 +130,33 @@ public class SheetFormatTest {
                 com.codenameone.office.sync.SheetSync.encodeStyle(old)));
         assertEquals("2,-1,-1,0,0", com.codenameone.office.sync.SheetSync.encodeStyle(old),
                 "a style without the new fields keeps the five-field form");
+        CellStyle turned = rich.withRotation(-45);
+        assertEquals(turned, com.codenameone.office.sync.SheetSync.decodeStyle(
+                com.codenameone.office.sync.SheetSync.encodeStyle(turned)));
+        CellStyle stacked = CellStyle.DEFAULT.withRotation(CellStyle.ROTATION_STACKED);
+        assertEquals(stacked, com.codenameone.office.sync.SheetSync.decodeStyle(
+                com.codenameone.office.sync.SheetSync.encodeStyle(stacked)));
+
+        // text direction and conditional formats over the range
+        assertNull(set.run("cell.rotate", "45"));
+        assertEquals(45, sheet.getCellStyle(3, 1).getRotation());
+        assertNull(set.run("cell.rotate", "Vertical"));
+        assertEquals(CellStyle.ROTATION_STACKED, sheet.getCellStyle(2, 0).getRotation());
+        assertNotNull(set.run("cell.rotate", "120"));
+        assertNull(set.run("cell.conditional", "greater 0"));
+        assertEquals(1, sheet.getConditionalFormats().size());
+        com.codename1.spreadsheet.ConditionalFormat rule = sheet.getConditionalFormats().get(0);
+        assertEquals(2, rule.getFirstRow());
+        assertEquals(4, rule.getLastRow());
+        assertEquals(2, rule.getLastColumn());
+        assertNull(set.run("cell.conditional", "between 1 5"));
+        assertNull(set.run("cell.conditional", "scale"));
+        assertNotNull(set.run("cell.conditional", "between 1"));
+        assertNotNull(set.run("cell.conditional", "sideways 3"));
+        assertEquals(3, sheet.getConditionalFormats().size());
+        assertNull(set.run("edit.undo", null));
+        assertEquals(2, sheet.getConditionalFormats().size());
+        assertNull(set.run("cell.conditional", "clear"));
+        assertTrue(sheet.getConditionalFormats().isEmpty());
     }
 }
