@@ -247,14 +247,16 @@ public final class SheetClipboard {
     }
 
     private void copyOne(Sheet src, int sr, int sc, int tr, int tc, boolean values, boolean formats) {
-        if (values && formats && src == sheet) { //NOPMD CompareObjectsWithEquals - identity
+        // a cut moves its cells: their references stay as written, as a spreadsheet's do; a
+        // copy's relative references follow it
+        if (values && formats && src == sheet && !COPIED.cut) { //NOPMD CompareObjectsWithEquals - identity
             sheet.copyCell(sr, sc, tr, tc);
             return;
         }
         if (values) {
             String f = src.getCellFormula(sr, sc);
             Object v = src.getCellValue(sr, sc);
-            if (f != null && formats) {
+            if (f != null && (formats || COPIED.cut)) {
                 // from another sheet the formula is kept as written: its references name cells
                 // of that sheet's layout, and moving them would point at different data
                 sheet.setCellInput(tr, tc, f);

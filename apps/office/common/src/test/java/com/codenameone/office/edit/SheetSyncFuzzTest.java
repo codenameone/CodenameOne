@@ -239,6 +239,19 @@ public class SheetSyncFuzzTest {
         b.removeMergedRegion(0);
         round(rs);
         assertEquals(0, a.getMergedRegionCount());
+
+        // a merge that arrived from another replica is not this one's to undo
+        a.setCellValue(0, 0, "mine");
+        round(rs);
+        b.addMergedRegion(5, 0, 5, 1);
+        round(rs);
+        assertEquals(1, a.getMergedRegionCount());
+        // a collaborative file undoes through the session, as the app does
+        assertTrue(rs[0].session.undo());
+        round(rs);
+        assertEquals(1, a.getMergedRegionCount(), "undo took back the remote merge");
+        assertEquals(null, a.getCellValue(0, 0), "undo took back this replica's own edit");
+        assertEquals(1, b.getMergedRegionCount());
     }
 
     /// A width one person drags reaches the others on the same column, even when another

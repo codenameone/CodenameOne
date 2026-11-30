@@ -131,6 +131,12 @@ public class SheetEditTest {
             assertNull(set.run("edit.paste", null));
             assertEquals(3.0, ((Number) sheet.getCellValue(6, 2)).doubleValue(), 0);
             assertNull(sheet.getCellValue(1, 0), "a cut empties its cells on paste");
+            sheet.setCellFormula(2, 3, "C7*2");
+            grid.selectCells(SheetData.viewRow(grid, 2), 3, SheetData.viewRow(grid, 2), 3);
+            assertNull(set.run("edit.cut", null));
+            grid.setSelectedCell(SheetData.viewRow(grid, 4), 3);
+            assertNull(set.run("edit.paste", null));
+            assertEquals("=C7*2", sheet.getCellFormula(4, 3), "a cut cell keeps its references");
 
             sheet.setCellValue(8, 1, "Quarterly total");
             assertNull(set.run("edit.find", "QUARTERLY"));

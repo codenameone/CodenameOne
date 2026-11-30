@@ -64,9 +64,9 @@ public class ChartGrid extends DataGrid {
             @Override
             public void cellEdited(Sheet s, int row, int column) {
                 if (s == ChartGrid.this.sheet && column >= getColumns().size()) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
-                    // a paste or a script wrote past the columns shown: show the new ones
-                    useSheetColumns();
-                    showMerges();
+                    // a paste or a script wrote past the columns shown: add the new ones, keeping
+                    // the shown columns (and the sort and filter that belong to them)
+                    growColumns();
                 }
                 changed(s);
             }
@@ -157,6 +157,15 @@ public class ChartGrid extends DataGrid {
     /// Shows the sheet's own columns: they paint each cell in its own style
     /// and number format, edit it as a spreadsheet does and keep the widths
     /// the file gave them. The letters are centred over the cells.
+    private void growColumns() {
+        GridColumn[] cols = sheet.createColumns();
+        for (int i = getColumns().size(); i < cols.length; i++) {
+            cols[i].setHeaderAlignment(Component.CENTER);
+            addColumn(cols[i]);
+        }
+        showMerges();
+    }
+
     private void useSheetColumns() {
         GridColumn[] cols = sheet.createColumns();
         for (GridColumn c : cols) {
