@@ -17,7 +17,11 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 REPO="${MAVEN_REPO_LOCAL:-$ROOT/maven/.m2-repo}"
 export MAVEN_OPTS="${MAVEN_OPTS:-} -Dmaven.repo.local=$REPO"
 # shellcheck disable=SC1091
-source "$ROOT/tools/env.sh" >/dev/null 2>&1 || true
+# Only when no working JDK is set: env.sh names a workstation's own JDK paths, and on a CI
+# runner it would replace a valid JAVA_HOME with one that does not exist there.
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/java" ]; then
+  source "$ROOT/tools/env.sh" >/dev/null 2>&1 || true
+fi
 
 # The project the forms go into: where the script was started, unless DESIGNIMPORT_PROJECT says.
 PROJECT="${DESIGNIMPORT_PROJECT:-$PWD}"
