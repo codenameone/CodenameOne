@@ -88,7 +88,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-purchase-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-purchase-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-purchase-
             ${{ runner.os }}-m2-
@@ -211,7 +211,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-
 
@@ -293,7 +293,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-android-purchase-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-android-purchase-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-android-purchase-
             ${{ runner.os }}-m2-

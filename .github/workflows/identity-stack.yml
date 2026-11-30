@@ -90,7 +90,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-identity-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-identity-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-identity-
             ${{ runner.os }}-m2-

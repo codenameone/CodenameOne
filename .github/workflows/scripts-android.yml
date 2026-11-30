@@ -119,7 +119,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-android-${{ matrix.id }}-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-android-${{ matrix.id }}-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-android-${{ matrix.id }}-
             ${{ runner.os }}-m2-

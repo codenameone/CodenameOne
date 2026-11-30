@@ -2463,7 +2463,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-screenshot-${{ hashFiles('**/pom.xml') }}
+          key: maven-${{ runner.os }}-screenshot-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             maven-${{ runner.os }}-screenshot-
 
