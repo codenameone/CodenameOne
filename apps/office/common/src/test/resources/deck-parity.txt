@@ -74,9 +74,9 @@ arrange.distribute	todo
 arrange.group	todo
 arrange.ungroup	todo
 arrange.lock	todo
-animate.add	todo
-animate.remove	todo
-animate.order	todo
+animate.add	yes
+animate.remove	yes
+animate.order	yes
 view.grid	todo
 view.guides	todo
 view.zoomIn	todo

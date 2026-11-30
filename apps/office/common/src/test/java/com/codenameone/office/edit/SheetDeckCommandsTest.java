@@ -183,6 +183,13 @@ public class SheetDeckCommandsTest {
         com.codename1.wordprocessing.Paragraph para = (com.codename1.wordprocessing.Paragraph) e.text.blocks.get(0);
         assertEquals(com.codename1.wordprocessing.Paragraph.CENTER, para.align);
         assertEquals(id, v.getSelection(), "the shape stays selected");
+        assertFalse(set.get("animate.remove").isEnabled());
+        assertNull(set.run("animate.add", "fade"));
+        assertNull(set.run("animate.add", "zoom"));
+        assertEquals(1, m.getSlide(v.getSlideIndex()).builds.size(), "a second choice replaces the first");
+        assertEquals("zoom", m.getSlide(v.getSlideIndex()).builds.get(0).effect);
+        assertNull(set.run("animate.remove", null));
+        assertTrue(m.getSlide(v.getSlideIndex()).builds.isEmpty());
         int count = m.getSlide(v.getSlideIndex()).elements.size();
         assertNull(set.run("edit.duplicate", null));
         assertEquals(count + 1, m.getSlide(v.getSlideIndex()).elements.size());

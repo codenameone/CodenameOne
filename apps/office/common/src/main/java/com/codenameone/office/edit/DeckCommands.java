@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.presentation.Build;
 import com.codename1.presentation.Fill;
 import com.codename1.presentation.LineStyle;
 import com.codename1.presentation.PresentationModel;
@@ -142,6 +143,79 @@ final class DeckCommands {
                 FontImage.MATERIAL_ALIGN_HORIZONTAL_CENTER, a -> choose(a, "Align", ALIGN_NAMES, this::align))
                 .arg("left, center, right, top, middle or bottom", this::alignArg).enabledWhen(shape, NO_SHAPE));
         addText(set);
+        addAnimation(set, shape);
+    }
+
+    private static final String[] EFFECTS = {Build.APPEAR, Build.FADE, Build.FLY, Build.ZOOM, Build.WIPE};
+    private static final String[] EFFECT_NAMES = {"Appear", "Fade", "Fly in", "Zoom", "Wipe"};
+
+    private void addAnimation(CommandSet set, OfficeCommand.Check shape) {
+        set.add(new OfficeCommand("animate.add", "Animations", "Animation", "Add animation",
+                FontImage.MATERIAL_AUTO_AWESOME, a -> choose(a, "Animation", EFFECT_NAMES, i -> animate(EFFECTS[i])))
+                .arg("appear, fade, fly, zoom or wipe", v -> {
+                    for (String e : EFFECTS) {
+                        if (e.equalsIgnoreCase(v == null ? "" : v.trim())) {
+                            animate(e);
+                            return null;
+                        }
+                    }
+                    return "An animation is appear, fade, fly, zoom or wipe";
+                }).enabledWhen(shape, NO_SHAPE).keywords("build effect entrance"));
+        set.add(new OfficeCommand("animate.remove", "Animations", "Animation", "Remove animation",
+                FontImage.MATERIAL_CLEAR, a -> unanimate()).enabledWhen(() -> buildAt() >= 0, "It has no animation"));
+        set.add(new OfficeCommand("animate.order", "Animations", "Timing", "Animate earlier",
+                FontImage.MATERIAL_ARROW_UPWARD, a -> earlier()).enabledWhen(() -> buildAt() > 0,
+                        "It already animates first"));
+    }
+
+    // the selected element's entrance in the slide's builds, or -1
+    private int buildAt() {
+        SlideElement e = selected();
+        Slide s = slide();
+        if (e == null || s == null) {
+            return -1;
+        }
+        for (int i = 0; i < s.builds.size(); i++) {
+            if (e.id.equals(s.builds.get(i).elementId)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // one entrance per element: a second choice replaces the first in its place
+    private void animate(String effect) {
+        SlideElement e = selected();
+        if (e == null) {
+            return;
+        }
+        Build b = new Build(e.id, Build.ENTRANCE, effect, Build.ON_CLICK, 500, 0, Transition.FROM_BOTTOM);
+        java.util.List<Build> l = new java.util.ArrayList<Build>(slide().builds);
+        int at = buildAt();
+        if (at < 0) {
+            l.add(b);
+        } else {
+            l.set(at, b);
+        }
+        model.setSlide(view.getSlideIndex(), slide().withBuilds(l));
+    }
+
+    private void unanimate() {
+        int at = buildAt();
+        if (at >= 0) {
+            java.util.List<Build> l = new java.util.ArrayList<Build>(slide().builds);
+            l.remove(at);
+            model.setSlide(view.getSlideIndex(), slide().withBuilds(l));
+        }
+    }
+
+    private void earlier() {
+        int at = buildAt();
+        if (at > 0) {
+            java.util.List<Build> l = new java.util.ArrayList<Build>(slide().builds);
+            l.add(at - 1, l.remove(at));
+            model.setSlide(view.getSlideIndex(), slide().withBuilds(l));
+        }
     }
 
     private static void copy(SlideElement e) {
