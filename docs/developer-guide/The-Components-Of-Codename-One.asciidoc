@@ -3569,7 +3569,7 @@ The UIIDs are `ExpandableText`, `ExpandableTextBody` and `ExpandableTextLink`.
 [[activity-timeline-section]]
 === ActivityTimeline
 
-https://www.codenameone.com/javadoc/com/codename1/components/ActivityTimeline.html[ActivityTimeline] is a vertical list of steps joined by a line: order tracking, a delivery status or an activity log. Each step has a title, optional text and a time, and is done, current, or pending.
+https://www.codenameone.com/javadoc/com/codename1/components/ActivityTimeline.html[ActivityTimeline] is a list of steps joined by a line: order tracking, a delivery status or an activity log. Each step has a title, optional text and a time, and is done, current, or pending.
 
 [source,java]
 ----
@@ -3580,6 +3580,13 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 image::img/generated/components-activity-timeline.png["An order timeline with done, current and pending steps",scaledwidth=30%]
 
 Done steps show a filled dot, the current step a ring, and pending steps a faint dot. The UIIDs are `ActivityTimeline`, `ActivityTimelineTitle`, `ActivityTimelineText`, `ActivityTimelineTime` and `ActivityTimelineMarker`.
+
+Pass `true` to the constructor for a horizontal timeline, the step indicator of a checkout or a sign-up wizard. The steps share the width equally, the line runs through the markers along the top, and each step's texts are centered under its marker:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
+----
 
 [[emoji-picker-section]]
 === EmojiPicker
