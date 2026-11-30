@@ -22,6 +22,8 @@
  */
 package com.codenameone.office.edit;
 
+import com.codenameone.office.commands.Ask;
+
 import com.codename1.art.ArtEditor;
 import com.codename1.collab.CollabDocument;
 import com.codename1.collab.SharedText;
@@ -555,6 +557,8 @@ public final class PartEditors {
                 s.setMinimumSize(MINIMUM_ROWS, MINIMUM_COLUMNS);
             }
             grid.setSheet(s);
+            // an entry a data validation rule refuses is not written; say why
+            s.setValidationListener((sheet, row, column, message) -> Ask.tell("Not allowed here", message));
             // the bar reads one sheet; a new one for the sheet shown
             root.replace(((BorderLayout) root.getLayout()).getNorth(), new FormulaBar(s, grid), null);
             buildTabs();

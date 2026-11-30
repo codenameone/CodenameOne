@@ -82,6 +82,21 @@ public final class Sheet extends AbstractTableModel {
     private List<SheetPicture> pictures = new ArrayList<SheetPicture>();
     private boolean chartsTouched;
     private List<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
+    private List<DataValidation> validations = new ArrayList<DataValidation>();
+    private ValidationListener validationListener;
+
+    /// Told when a typed entry is refused by a data validation rule.
+    public interface ValidationListener {
+        /// An entry was refused and not written.
+        ///
+        /// #### Parameters
+        ///
+        /// - `sheet`: the sheet
+        /// - `row`: the cell's row
+        /// - `column`: the cell's column
+        /// - `message`: why, to show the person who typed it
+        void refused(Sheet sheet, int row, int column, String message);
+    }
     private boolean headerRow;
     private boolean editable = true;
     private int frozenRows;
@@ -978,6 +993,13 @@ public final class Sheet extends AbstractTableModel {
     @Override
     public void setValueAt(int row, int column, Object o) {
         if (o instanceof String) {
+            String why = refusal(row + offset(), column, (String) o);
+            if (why != null) {
+                if (validationListener != null) {
+                    validationListener.refused(this, row + offset(), column, why);
+                }
+                return;
+            }
             input(row + offset(), column, (String) o);
         } else {
             setCellValue(row + offset(), column, o);
@@ -1118,6 +1140,9 @@ public final class Sheet extends AbstractTableModel {
                 history.charts(this);
                 if (!conditionals.isEmpty()) {
                     history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
+                if (!validations.isEmpty()) {
+                    history.property(this, PROP_VALIDATION, -1, -1, validations);
                 }
                 history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), true);
             }
@@ -1331,6 +1356,179 @@ public final class Sheet extends AbstractTableModel {
     }
 
     // rows or columns moved under the rules; the history recorded the list before
+    /// The sheet's data validation rules. Where two cover a cell, the later one applies.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<DataValidation> getDataValidations() {
+        return new ArrayList<DataValidation>(validations);
+    }
+
+    /// Adds a rule after the ones the sheet has. The change is a step of the workbook's
+    /// history. Cells already holding values the rule refuses keep them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rule`: the rule
+    public void addDataValidation(DataValidation rule) {
+        List<DataValidation> next = getDataValidations();
+        next.add(rule);
+        setDataValidations(next);
+    }
+
+    /// Replaces the sheet's rules. The change is a step of the workbook's history.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rules`: the rules, null or empty for none
+    public void setDataValidations(List<DataValidation> rules) {
+        ArrayList<DataValidation> next = new ArrayList<DataValidation>();
+        if (rules != null) {
+            for (DataValidation d : rules) {
+                if (d != null) {
+                    next.add(d);
+                }
+            }
+        }
+        if (next.equals(validations)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_VALIDATION, -1, -1, validations);
+            }
+            validations = next;
+            // no cell shows differently, so the table is not refreshed: a refresh drops the
+            // selection the rule was just given to
+            workbook.sheetsChanged();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// The rule that applies to a cell, null for none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the cell's row
+    /// - `column`: the cell's column
+    ///
+    /// #### Returns
+    ///
+    /// the rule
+    public DataValidation getDataValidation(int row, int column) {
+        for (int i = validations.size() - 1; i >= 0; i--) {
+            if (validations.get(i).covers(row, column)) {
+                return validations.get(i);
+            }
+        }
+        return null;
+    }
+
+    /// The choices a list rule offers for a cell, read from its range when it names one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the cell's row
+    /// - `column`: the cell's column
+    ///
+    /// #### Returns
+    ///
+    /// the choices, empty when the cell has no list rule
+    public List<String> getValidationChoices(int row, int column) {
+        DataValidation d = getDataValidation(row, column);
+        if (d == null || d.getType() != DataValidation.LIST) {
+            return new ArrayList<String>();
+        }
+        if (!d.isRangeSource()) {
+            return d.getInlineChoices();
+        }
+        ArrayList<String> out = new ArrayList<String>();
+        String src = d.getSource();
+        if (src.startsWith("=")) {
+            src = src.substring(1);
+        }
+        int colon = src.indexOf(':');
+        int[] a = parseAddress(src.substring(0, colon));
+        int[] b = parseAddress(src.substring(colon + 1));
+        if (a.length < 2 || b.length < 2) {
+            return out;
+        }
+        for (int r = Math.min(a[0], b[0]); r <= Math.max(a[0], b[0]) && out.size() < 1000; r++) {
+            for (int c = Math.min(a[1], b[1]); c <= Math.max(a[1], b[1]); c++) {
+                Object v = getCellValue(r, c);
+                if (v != null && String.valueOf(v).length() > 0) {
+                    out.add(v instanceof Double ? DataValidation.fmt(((Double) v).doubleValue()) : String.valueOf(v));
+                }
+            }
+        }
+        return out;
+    }
+
+    /// Why a typed entry would be refused by the cell's rule, null when it would be written.
+    /// An empty entry and a formula are always accepted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the cell's row
+    /// - `column`: the cell's column
+    /// - `typed`: the entry as typed
+    ///
+    /// #### Returns
+    ///
+    /// the reason, or null
+    public String refusal(int row, int column, String typed) {
+        if (validations.isEmpty() || typed == null || typed.length() == 0 || typed.startsWith("=")) {
+            return null;
+        }
+        DataValidation d = getDataValidation(row, column);
+        if (d == null) {
+            return null;
+        }
+        if (d.getType() != DataValidation.LIST) {
+            return d.refuseBounded(typed);
+        }
+        String t = typed.trim();
+        for (String choice : getValidationChoices(row, column)) {
+            if (choice.equalsIgnoreCase(t)) {
+                return null;
+            }
+        }
+        return d.refusal("Choose one of the cell's choices");
+    }
+
+    /// Sets the listener told when a typed entry is refused, replacing any earlier one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null
+    public void setValidationListener(ValidationListener l) {
+        validationListener = l;
+    }
+
+    void loadDataValidations(List<DataValidation> list) {
+        validations = new ArrayList<DataValidation>(list);
+    }
+
+    void shiftDataValidations(boolean byRows, int at, int delta) {
+        if (validations.isEmpty() || delta == 0) {
+            return;
+        }
+        ArrayList<DataValidation> next = new ArrayList<DataValidation>(validations.size());
+        for (DataValidation d : validations) {
+            DataValidation moved = d.shifted(byRows, at, delta);
+            if (moved != null) {
+                next.add(moved);
+            }
+        }
+        validations = next;
+    }
+
     void shiftConditionalFormats(boolean byRows, int at, int delta) {
         if (conditionals.isEmpty() || delta == 0) {
             return;
@@ -1618,6 +1816,9 @@ public final class Sheet extends AbstractTableModel {
                 if (!conditionals.isEmpty()) {
                     history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
                 }
+                if (!validations.isEmpty()) {
+                    history.property(this, PROP_VALIDATION, -1, -1, validations);
+                }
                 if (count > 0 && row >= 0) {
                     // a hidden row that goes is hidden again when the removal is undone
                     for (Integer h : hiddenRows.keySet()) {
@@ -1688,6 +1889,9 @@ public final class Sheet extends AbstractTableModel {
                 history.charts(this);
                 if (!conditionals.isEmpty()) {
                     history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
+                if (!validations.isEmpty()) {
+                    history.property(this, PROP_VALIDATION, -1, -1, validations);
                 }
                 history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), true);
             }
@@ -1760,6 +1964,9 @@ public final class Sheet extends AbstractTableModel {
                 history.charts(this);
                 if (!conditionals.isEmpty()) {
                     history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+                }
+                if (!validations.isEmpty()) {
+                    history.property(this, PROP_VALIDATION, -1, -1, validations);
                 }
                 if (count > 0 && column >= 0) {
                     for (Integer c : columnWidths.keySet()) {
@@ -2560,6 +2767,7 @@ public final class Sheet extends AbstractTableModel {
     static final int PROP_COMMENT = 3;
     static final int PROP_LINK = 4;
     static final int PROP_CONDITIONAL = 5;
+    static final int PROP_VALIDATION = 6;
     private static final double MAX_ROW_POINTS = 409;
 
     // undo putting a property back as it was
@@ -2582,6 +2790,14 @@ public final class Sheet extends AbstractTableModel {
                 }
             }
             setConditionalFormats(next);
+        } else if (kind == PROP_VALIDATION && value instanceof List) {
+            ArrayList<DataValidation> next = new ArrayList<DataValidation>();
+            for (Object o : (List<?>) value) {
+                if (o instanceof DataValidation) {
+                    next.add((DataValidation) o);
+                }
+            }
+            setDataValidations(next);
         }
     }
 

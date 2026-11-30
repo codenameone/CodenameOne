@@ -307,6 +307,9 @@ final class OdsReader {
     private String sheetName;
     private int row;
     private int col;
+    // content validations by name, and the cells of the table being read that name one
+    private final HashMap<String, DataValidation> validationRules = new HashMap<String, DataValidation>();
+    private final java.util.LinkedHashMap<String, int[]> validationBoxes = new java.util.LinkedHashMap<String, int[]>();
     private int rowRepeat;
     private int groupDepth;
     private boolean rowHasContent;
@@ -336,6 +339,7 @@ final class OdsReader {
                         sheet.loadConditionalFormats(conditionals);
                         conditionals.clear();
                     }
+                    loadValidations();
                     book.attach(sheet, sheetName);
                     sheet = null;
                 }
@@ -480,7 +484,9 @@ final class OdsReader {
                 if (name != null && expression != null) {
                     names.add(new String[] {name, stripFormulaPrefix(expression), x.attr("table:base-cell-address")});
                 }
-            } else if ("shapes".equals(tag) || "forms".equals(tag) || "content-validations".equals(tag)
+            } else if ("content-validation".equals(tag)) {
+                readValidation(x);
+            } else if ("shapes".equals(tag) || "forms".equals(tag)
                     || "tracked-changes".equals(tag) || "database-ranges".equals(tag)
                     || "data-pilot-tables".equals(tag) || "annotation".equals(tag)) {
                 x.skipElement();
@@ -893,6 +899,39 @@ final class OdsReader {
         return (int) Math.min((long) col + repeat, (long) Node.MAX_COL + 1);
     }
 
+    // one rule per validation name, over the box of the cells naming it
+    private void loadValidations() {
+        if (validationBoxes.isEmpty()) {
+            return;
+        }
+        ArrayList<DataValidation> out = new ArrayList<DataValidation>();
+        for (java.util.Map.Entry<String, int[]> en : validationBoxes.entrySet()) {
+            int[] b = en.getValue();
+            out.add(validationRules.get(en.getKey()).moved(b[0], b[1], b[2], b[3]));
+        }
+        validationBoxes.clear();
+        sheet.loadDataValidations(out);
+    }
+
+    // a content validation whose condition is one this model has; others are dropped
+    private void readValidation(XmlScanner x) throws IOException {
+        String name = x.attr("table:name");
+        String cond = x.attr("table:condition");
+        String message = null;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "content-validation".equals(x.name)) {
+                break;
+            }
+            if (e == XmlScanner.START && "p".equals(x.name) && message == null) {
+                message = x.elementText();
+            }
+        }
+        DataValidation d = name == null || cond == null ? null : OdsWriter.parseValidation(cond);
+        if (d != null) {
+            validationRules.put(name, d.withMessage(message));
+        }
+    }
+
     private void readCell(XmlScanner x, boolean covered) throws IOException {
         int repeat = x.count("table:number-columns-repeated", 1, 1, Integer.MAX_VALUE);
         String type = x.attr("office:value-type");
@@ -903,6 +942,19 @@ final class OdsReader {
         String string = x.attr("office:string-value");
         String formula = x.attr("table:formula");
         String style = x.attr("table:style-name");
+        String validation = x.attr("table:content-validation-name");
+        if (validation != null && validationRules.containsKey(validation)) {
+            int[] box = validationBoxes.get(validation);
+            int lastCol = col + Math.min(repeat, Node.MAX_COL + 1) - 1;
+            if (box == null) {
+                validationBoxes.put(validation, new int[] {row, col, row, lastCol});
+            } else {
+                box[0] = Math.min(box[0], row);
+                box[1] = Math.min(box[1], col);
+                box[2] = Math.max(box[2], row);
+                box[3] = Math.max(box[3], lastCol);
+            }
+        }
         boolean error = "error".equals(x.attr("calcext:value-type"));
         int spanColumns = x.count("table:number-columns-spanned", 1, 1, Node.MAX_COL + 1);
         int spanRows = x.count("table:number-rows-spanned", 1, 1, Node.MAX_ROW + 1);

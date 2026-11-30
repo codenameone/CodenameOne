@@ -113,6 +113,9 @@ public class SheetCommandSweepTest {
     /// frozen, and a cell that is not already what a command sets it to (the first number
     /// format and bottom alignment are a new cell's own).
     private static void prepare(Fixture x, String id) {
+        if ("cell.pickFromList".equals(id)) {
+            x.set.run("cell.validation", "list Alpha,Beta");
+        }
         if ("edit.repeat".equals(id)) {
             x.set.run("cell.bold", null);
         }

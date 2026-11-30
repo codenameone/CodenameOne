@@ -28,6 +28,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
@@ -133,14 +134,14 @@ final class OdsWriter {
 
     // the pictures held to each cell of the sheet being written, by cell, as their number in
     // the workbook; and the number of the first picture of that sheet
-    private final java.util.HashMap<Long, java.util.List<Integer>> frames =
-            new java.util.HashMap<Long, java.util.List<Integer>>();
-    private java.util.List<SheetPicture> sheetPictures;
+    private final java.util.HashMap<Long, List<Integer>> frames =
+            new java.util.HashMap<Long, List<Integer>>();
+    private List<SheetPicture> sheetPictures;
     private int firstPicture;
     private String framedSheet;
     private Sheet framed;
     // the pictures of the cell writeCell is writing, or null
-    private java.util.List<Integer> cellFrames;
+    private List<Integer> cellFrames;
 
     /// A picture held to a cell: a frame inside the cell, reaching to the cell past its
     /// last one, which is how LibreOffice anchors a picture to a cell.
@@ -293,7 +294,7 @@ final class OdsWriter {
         }
         // the looks conditional formats apply, one style per rule
         for (int s = 0; s < book.getSheetCount(); s++) {
-            java.util.List<ConditionalFormat> rules = book.getSheet(s).getConditionalFormats();
+            List<ConditionalFormat> rules = book.getSheet(s).getConditionalFormats();
             for (int i = 0; i < rules.size(); i++) {
                 if (rules.get(i).getType() != ConditionalFormat.COLOR_SCALE) {
                     x.raw("<style:style").attr("style:name", "cf" + s + "_" + i)
@@ -316,6 +317,7 @@ final class OdsWriter {
         } else {
             x.raw("/>");
         }
+        writeValidations(x);
         int pictures = 0;
         for (int s = 0; s < book.getSheetCount(); s++) {
             firstPicture = pictures + 1;
@@ -378,6 +380,7 @@ final class OdsWriter {
         }
         int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
                 sheet.rowHeightExtent());
+        rows = Math.max(rows, validatedRows(sheet));
         anchors.clear();
         int[] lastAnchor = new int[0];
         for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
@@ -401,7 +404,7 @@ final class OdsWriter {
         for (int k = 0; k < sheetPictures.size(); k++) {
             SheetPicture p = sheetPictures.get(k);
             Long at = key(p.getRow(), p.getColumn());
-            java.util.List<Integer> list = frames.get(at);
+            List<Integer> list = frames.get(at);
             if (list == null) {
                 list = new ArrayList<Integer>();
                 frames.put(at, list);
@@ -437,6 +440,7 @@ final class OdsWriter {
                 // a merged region starts at a cell even when the cell is empty
                 last = Math.max(last, lastAnchor[r]);
             }
+            last = Math.max(last, lastValidated(sheet, r));
             boolean hidden = sheet.isRowHidden(r);
             boolean tall = sheet.getRowHeight(r) > 0;
             if (last < 0 && level == depth && !hidden && !tall) {
@@ -472,9 +476,10 @@ final class OdsWriter {
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
                 cellFrames = frames.isEmpty() ? null : frames.get(key(r, c));
+                cellValidation = validationName(sheet, index, r, c);
                 boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0
                         && cell.comment == null && cell.link == null;
-                if (empty && region == null && cellFrames == null) {
+                if (empty && region == null && cellFrames == null && cellValidation == null) {
                     emptyCells++;
                     continue;
                 }
@@ -497,7 +502,7 @@ final class OdsWriter {
 
     // LibreOffice's own extension, which it reads and writes for conditional formats
     private static void writeConditionalFormats(XmlOut x, Sheet sheet, int index) throws IOException {
-        java.util.List<ConditionalFormat> rules = sheet.getConditionalFormats();
+        List<ConditionalFormat> rules = sheet.getConditionalFormats();
         if (rules.isEmpty()) {
             return;
         }
@@ -538,6 +543,153 @@ final class OdsWriter {
                 return "bottom-elements(" + (int) f.getValue() + ")";
             default:
                 return "=" + XlsxWriter.num(f.getValue());
+        }
+    }
+
+    // the validation the cell being written names, null for none
+    private String cellValidation;
+
+    /// The furthest row a validated range is written to. A rule over a whole column names
+    /// each of its cells in OpenDocument, so ranges are cut here rather than writing a
+    /// million rows; the rows past it lose the rule.
+    static final int MAX_VALIDATED_ROW = 9999;
+
+    private void validationAttr(XmlOut x) throws IOException {
+        if (cellValidation != null) {
+            x.attr("table:content-validation-name", cellValidation);
+            cellValidation = null;
+        }
+    }
+
+    private static String validationName(Sheet sheet, int index, int r, int c) {
+        List<DataValidation> list = sheet.getDataValidations();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            if (list.get(i).covers(r, c)) {
+                return "val" + index + "_" + i;
+            }
+        }
+        return null;
+    }
+
+    private static int lastValidated(Sheet sheet, int r) {
+        int last = -1;
+        for (DataValidation d : sheet.getDataValidations()) {
+            if (r >= d.getFirstRow() && r <= d.getLastRow()) {
+                last = Math.max(last, d.getLastColumn());
+            }
+        }
+        return last;
+    }
+
+    // the rows a sheet's validated ranges reach, written even when empty
+    static int validatedRows(Sheet sheet) {
+        int rows = 0;
+        for (DataValidation d : sheet.getDataValidations()) {
+            rows = Math.max(rows, Math.min(d.getLastRow(), MAX_VALIDATED_ROW) + 1);
+        }
+        return rows;
+    }
+
+    private void writeValidations(XmlOut x) throws IOException {
+        boolean any = false;
+        for (int s = 0; s < book.getSheetCount(); s++) {
+            List<DataValidation> list = book.getSheet(s).getDataValidations();
+            for (int i = 0; i < list.size(); i++) {
+                if (!any) {
+                    x.raw("<table:content-validations>");
+                    any = true;
+                }
+                DataValidation d = list.get(i);
+                x.raw("<table:content-validation").attr("table:name", "val" + s + "_" + i)
+                        .attr("table:condition", condition(d)).attr("table:allow-empty-cell", "true")
+                        .raw("><table:error-message table:display=\"true\" table:message-type=\"stop\">");
+                if (d.getMessage() != null) {
+                    x.raw("<text:p>").text(d.getMessage(), false).raw("</text:p>");
+                }
+                x.raw("</table:error-message></table:content-validation>");
+            }
+        }
+        if (any) {
+            x.raw("</table:content-validations>");
+        }
+    }
+
+    static String condition(DataValidation d) {
+        String lo = DataValidation.fmt(d.getMinimum());
+        String hi = DataValidation.fmt(d.getMaximum());
+        switch (d.getType()) {
+            case DataValidation.WHOLE:
+                return "of:cell-content-is-whole-number() and cell-content-is-between(" + lo + ";" + hi + ")";
+            case DataValidation.DECIMAL:
+                return "of:cell-content-is-decimal-number() and cell-content-is-between(" + lo + ";" + hi + ")";
+            case DataValidation.TEXT_LENGTH:
+                return "of:cell-content-text-length-is-between(" + lo + ";" + hi + ")";
+            default:
+                break;
+        }
+        if (d.isRangeSource()) {
+            String src = d.getSource();
+            int colon = src.indexOf(':');
+            return "of:cell-content-is-in-list([." + src.substring(0, colon) + ":." + src.substring(colon + 1) + "])";
+        }
+        StringBuilder b = new StringBuilder("of:cell-content-is-in-list(");
+        List<String> items = d.getInlineChoices();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                b.append(';');
+            }
+            b.append('"').append(items.get(i).replace("\"", "\"\"")).append('"');
+        }
+        return b.append(')').toString();
+    }
+
+    // the rule a condition written by `condition` (or by an office suite in the same forms)
+    // states, over a placeholder range; null for a condition this model has no rule for
+    static DataValidation parseValidation(String cond) {
+        String c = cond.startsWith("of:") ? cond.substring(3) : cond;
+        String list = "cell-content-is-in-list(";
+        if (c.startsWith(list) && c.endsWith(")")) {
+            String body = c.substring(list.length(), c.length() - 1).trim();
+            if (body.startsWith("[")) {
+                String range = body.substring(1, body.length() - 1).replace(".", "");
+                return DataValidation.list(0, 0, 0, 0, range);
+            }
+            StringBuilder items = new StringBuilder();
+            boolean quoted = false;
+            for (int i = 0; i < body.length(); i++) {
+                char ch = body.charAt(i);
+                if (ch == '"') {
+                    if (quoted && i + 1 < body.length() && body.charAt(i + 1) == '"') {
+                        items.append('"');
+                        i++;
+                    } else {
+                        quoted = !quoted;
+                    }
+                } else if (ch == ';' && !quoted) {
+                    items.append(',');
+                } else if (quoted) {
+                    items.append(ch);
+                }
+            }
+            return DataValidation.list(0, 0, 0, 0, items.toString());
+        }
+        int type = c.startsWith("cell-content-is-whole-number()") ? DataValidation.WHOLE
+                : c.startsWith("cell-content-is-decimal-number()") ? DataValidation.DECIMAL
+                : c.startsWith("cell-content-text-length-is-between(") ? DataValidation.TEXT_LENGTH : -1;
+        int open = c.lastIndexOf("between(");
+        if (type < 0 || open < 0 || !c.endsWith(")")) {
+            return null;
+        }
+        String args = c.substring(open + 8, c.length() - 1);
+        int semi = args.indexOf(';') >= 0 ? args.indexOf(';') : args.indexOf(',');
+        if (semi < 0) {
+            return null;
+        }
+        try {
+            return DataValidation.between(type, 0, 0, 0, 0, Double.parseDouble(args.substring(0, semi).trim()),
+                    Double.parseDouble(args.substring(semi + 1).trim()));
+        } catch (NumberFormatException bad) {
+            return null;
         }
     }
 
@@ -685,6 +837,7 @@ final class OdsWriter {
     private void writeCell(XmlOut x, Cell cell, boolean bold, int[] region) throws IOException {
         if (cell == null) {
             x.raw("<table:table-cell");
+            validationAttr(x);
             spans(x, region);
             closeCell(x);
             return;
@@ -697,6 +850,7 @@ final class OdsWriter {
             }
         }
         x.raw("<table:table-cell");
+        validationAttr(x);
         String styleName = cellStyleName(cell.format, cell.style, bold);
         if (styleName != null) {
             x.attr("table:style-name", styleName);

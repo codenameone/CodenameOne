@@ -55,7 +55,8 @@ cell.autoSum	yes
 cell.insertFunction	yes
 cell.comment	yes
 cell.link	yes
-cell.validation	todo
+cell.validation	yes
+cell.pickFromList	yes
 cell.conditional	yes
 row.insertAbove	yes
 row.insertBelow	yes

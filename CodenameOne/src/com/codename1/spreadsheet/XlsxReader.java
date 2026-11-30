@@ -835,12 +835,86 @@ final class XlsxReader {
                 }
             } else if ("conditionalFormatting".equals(tag)) {
                 readConditional(x, conditionals, conditionalLooks);
-            } else if ("extLst".equals(tag) || "dataValidations".equals(tag)) {
+            } else if ("dataValidations".equals(tag)) {
+                readValidations(x, sheet);
+            } else if ("extLst".equals(tag)) {
                 x.skipElement();
             }
         }
         if (!conditionals.isEmpty()) {
             pendingConditionals.add(new Object[] {sheet, conditionals, conditionalLooks});
+        }
+    }
+
+    // list, whole, decimal and textLength rules between two bounds (or a list); one rule per
+    // rectangle of the sqref, other kinds dropped
+    private static void readValidations(XmlScanner x, Sheet sheet) throws IOException {
+        ArrayList<DataValidation> out = new ArrayList<DataValidation>();
+        String type = null;
+        String sqref = null;
+        String error = null;
+        String op = null;
+        ArrayList<String> formulas = new ArrayList<String>();
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("dataValidations".equals(x.name)) {
+                    break;
+                }
+                if ("dataValidation".equals(x.name) && type != null && sqref != null) {
+                    validation(type, op, sqref, error, formulas, out);
+                    type = null;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("dataValidation".equals(x.name)) {
+                type = x.attr("type");
+                op = x.attr("operator");
+                sqref = x.attr("sqref");
+                error = x.attr("error");
+                formulas.clear();
+            } else if ("formula1".equals(x.name) || "formula2".equals(x.name)) {
+                formulas.add(x.elementText());
+            }
+        }
+        sheet.loadDataValidations(out);
+    }
+
+    private static void validation(String type, String op, String sqref, String error, List<String> formulas,
+            List<DataValidation> out) {
+        if (formulas.isEmpty()) {
+            return;
+        }
+        int kind = "list".equals(type) ? DataValidation.LIST : "whole".equals(type) ? DataValidation.WHOLE
+                : "decimal".equals(type) ? DataValidation.DECIMAL
+                : "textLength".equals(type) ? DataValidation.TEXT_LENGTH : -1;
+        if (kind < 0 || kind != DataValidation.LIST && op != null && !"between".equals(op)) {
+            return;
+        }
+        double lo = 0;
+        double hi = 0;
+        if (kind != DataValidation.LIST) {
+            try {
+                lo = Double.parseDouble(formulas.get(0).trim());
+                hi = formulas.size() > 1 ? Double.parseDouble(formulas.get(1).trim()) : lo;
+            } catch (NumberFormatException bad) {
+                return;
+            }
+        }
+        int start = 0;
+        for (int i = 0; i <= sqref.length(); i++) {
+            if (i == sqref.length() || sqref.charAt(i) == ' ') {
+                int[] r = i > start ? range(sqref.substring(start, i)) : null;
+                if (r != null && r[0] <= r[2] && r[1] <= r[3]) {
+                    DataValidation d = kind == DataValidation.LIST
+                            ? DataValidation.list(r[0], r[1], r[2], r[3], formulas.get(0))
+                            : DataValidation.between(kind, r[0], r[1], r[2], r[3], lo, hi);
+                    out.add(d.withMessage(error));
+                }
+                start = i + 1;
+            }
         }
     }
 

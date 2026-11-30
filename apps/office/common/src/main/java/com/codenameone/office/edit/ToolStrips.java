@@ -249,6 +249,7 @@ public final class ToolStrips {
         set.add(new OfficeCommand("cell.autoSum", "Format", "Formulas", "Sum the numbers above",
                 FontImage.MATERIAL_FUNCTIONS, a -> autoSum(grid, SheetData.sheetOf(grid))).enabledWhen(cell, noCell));
         SheetFormat.register(set, grid);
+        SheetValidation.register(set, grid);
         SheetData.register(set, grid);
         SheetEdit.register(set, grid);
         SheetClipboard.register(set, grid);

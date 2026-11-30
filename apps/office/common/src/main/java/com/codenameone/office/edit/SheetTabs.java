@@ -247,6 +247,8 @@ final class SheetTabs {
                     to.setRowHeight(r, from.getRowHeight(r));
                 }
             }
+            to.setDataValidations(from.getDataValidations());
+            to.setConditionalFormats(from.getConditionalFormats());
             to.setGridLinesShown(from.isGridLinesShown());
             to.setFormulasShown(from.isFormulasShown());
             for (int r = Math.max(from.getRowCount(), from.getUsedRowCount()) - 1; r >= 0; r--) {

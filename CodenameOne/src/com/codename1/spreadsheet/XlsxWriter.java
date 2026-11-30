@@ -432,6 +432,38 @@ final class XlsxWriter {
         x.raw("</dxf>");
     }
 
+    private static final String[] VALIDATION_TYPES = {"list", "whole", "decimal", "textLength"};
+
+    private static void writeValidations(XmlOut x, Sheet sheet) throws IOException {
+        List<DataValidation> list = sheet.getDataValidations();
+        if (list.isEmpty()) {
+            return;
+        }
+        x.raw("<dataValidations").attr("count", String.valueOf(list.size())).raw(">");
+        for (DataValidation d : list) {
+            x.raw("<dataValidation").attr("type", VALIDATION_TYPES[d.getType()]);
+            if (d.getType() != DataValidation.LIST) {
+                x.attr("operator", "between");
+            }
+            x.attr("allowBlank", "1").attr("showErrorMessage", "1");
+            if (d.getMessage() != null) {
+                x.attr("error", d.getMessage());
+            }
+            x.attr("sqref", ref(d.getFirstRow(), d.getFirstColumn()) + ":" + ref(d.getLastRow(), d.getLastColumn()))
+                    .raw("><formula1>");
+            if (d.getType() == DataValidation.LIST) {
+                String src = d.getSource();
+                x.text(d.isRangeSource() || src.startsWith("\"") ? src : "\"" + src + "\"", true);
+                x.raw("</formula1>");
+            } else {
+                x.text(DataValidation.fmt(d.getMinimum()), true).raw("</formula1><formula2>")
+                        .text(DataValidation.fmt(d.getMaximum()), true).raw("</formula2>");
+            }
+            x.raw("</dataValidation>");
+        }
+        x.raw("</dataValidations>");
+    }
+
     private void writeConditionalFormats(XmlOut x, Sheet sheet) throws IOException {
         List<ConditionalFormat> list = sheet.getConditionalFormats();
         int priority = 1;
@@ -887,6 +919,7 @@ final class XlsxWriter {
             x.raw("</mergeCells>");
         }
         writeConditionalFormats(x, sheet);
+        writeValidations(x, sheet);
         boolean links = false;
         boolean comments = false;
         for (Cell c : notes) {
