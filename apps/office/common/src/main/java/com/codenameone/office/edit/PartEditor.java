@@ -94,6 +94,15 @@ public interface PartEditor {
     /// the sync, or null when this kind does not collaborate
     PartSync collaborate(CollabDocument doc, String prefix);
 
+    /// Calls `r` after every change to the part's content -- the person's own edit, an
+    /// undo, a collaborator's edit, a script's -- and never for a selection or a scroll.
+    /// The host shows the file as edited and saves it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: what to call
+    void addEditListener(Runnable r);
+
     /// Who is where in this part while it is shared: null when the editor does not
     /// show other people's positions.
     ///

@@ -38,6 +38,13 @@
     <Method name="setCommands"/>
     <Bug pattern="EI_EXPOSE_REP2"/>
   </Match>
+  <!-- The tool holder acts on the open editor itself, which now takes listeners;
+       a copy would be an editor nobody sees. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.EditorTools$Current"/>
+    <Method name="set"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- Live editing drives the editor's own form and fills in the caller's session
        holder; the caller's objects, not copies, are what it is given them for. -->
   <Match>

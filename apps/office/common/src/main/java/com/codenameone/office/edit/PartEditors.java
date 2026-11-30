@@ -36,6 +36,7 @@ import com.codename1.spreadsheet.FormulaBar;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookHistory;
+import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.layouts.BorderLayout;
@@ -302,6 +303,11 @@ public final class PartEditors {
 
 
         @Override
+        public void addEditListener(final Runnable r) {
+            model.addDocumentListener((m, before, after) -> r.run());
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.DOCUMENT;
         }
@@ -411,6 +417,25 @@ public final class PartEditors {
         }
     }
 
+    /// Any edit of a workbook's cells or rows, as one call.
+    private static final class EditsOf implements WorkbookListener {
+        private final Runnable r;
+
+        EditsOf(Runnable r) {
+            this.r = r;
+        }
+
+        @Override
+        public void cellEdited(Sheet sheet, int row, int column) {
+            r.run();
+        }
+
+        @Override
+        public void structureChanged(Sheet sheet, boolean rows, int at, int delta) {
+            r.run();
+        }
+    }
+
     static final class SheetEditor implements PartEditor {
         private static final int MINIMUM_ROWS = 100;
         private static final int MINIMUM_COLUMNS = 26;
@@ -456,6 +481,13 @@ public final class PartEditors {
             grid.addSelectionListener((was, now) -> p.localChanged());
             grid.addPointerReleasedListener(e -> p.localChanged());
             return p;
+        }
+
+        @Override
+        public void addEditListener(final Runnable r) {
+            workbook.addWorkbookListener(new EditsOf(r));
+            workbook.addChartListener(sheet -> r.run());
+            workbook.addLayoutListener((sheet, column) -> r.run());
         }
 
         @Override
@@ -525,6 +557,11 @@ public final class PartEditors {
         }
 
         @Override
+        public void addEditListener(final Runnable r) {
+            model.addPresentationListener((m, before, after) -> r.run());
+        }
+
+        @Override
         public PartKind getKind() {
             return PartKind.DECK;
         }
@@ -580,6 +617,15 @@ public final class PartEditors {
         @Override
         public PartSync collaborate(CollabDocument doc, String prefix) {
             return new DrawingSync(model, doc, prefix);
+        }
+
+        @Override
+        public void addEditListener(final Runnable r) {
+            model.addArtListener((m, contentChanged) -> {
+                if (contentChanged) {
+                    r.run();
+                }
+            });
         }
 
         @Override

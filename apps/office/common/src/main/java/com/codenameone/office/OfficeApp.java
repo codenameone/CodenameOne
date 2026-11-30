@@ -75,7 +75,20 @@ public class OfficeApp extends Lifecycle {
     // starts, and local storage asks the platform for the app's home directory
     private StorageProvider storage;
     private final EditorTools.Current current = new EditorTools.Current();
+    // how long after the last change an open file is written
+    private static final int AUTOSAVE_DELAY = 1500;
+    // the file open in an editor, written before the app goes to the background
+    private OpenDoc openDoc;
     private final List<com.codename1.ai.Tool> tools = EditorTools.create(current);
+
+    @Override
+    public void stop() {
+        // the app may be killed in the background: what was typed is written now
+        if (openDoc != null && openDoc.edited) {
+            openDoc.autosaveNow();
+        }
+        super.stop();
+    }
 
     @Override
     public void runApp() {
@@ -401,14 +414,16 @@ public class OfficeApp extends Lifecycle {
         CommandSet commands = new CommandSet();
         LiveEditing live;
         RelayTransport relay;
-        boolean saved;
+        // content changed since it was last written, and the timer that writes it
+        boolean edited;
+        private boolean closed;
+        private com.codename1.ui.util.UITimer pending;
 
         OpenDoc(String id, OfficeFile file, PartEditor editor, Form form) {
             this.file = file;
             this.form = form;
             this.editor = editor;
             this.fileId = new String[]{id};
-            this.saved = id != null;
         }
 
         DocumentView documentView() {
@@ -433,41 +448,105 @@ public class OfficeApp extends Lifecycle {
             }
         }
 
-        void save() {
+        /// The content changed. The file says so and is written a moment after the
+        /// last change, as a modern editor saves without being asked; a live file is the
+        /// server's to keep, and its edits reach it as they are made.
+        void edited() {
+            if (closed || live != null) {
+                return;
+            }
+            edited = true;
+            if (shell != null) {
+                shell.setSaveStatus("Edited");
+            }
+            if (pending != null) {
+                pending.cancel();
+            }
+            pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
+        }
+
+        void autosaveNow() {
+            if (pending != null) {
+                pending.cancel();
+            }
+            autosave();
+        }
+
+        private void autosave() {
+            pending = null;
+            if (!closed && edited) {
+                try {
+                    write();
+                } catch (IOException ex) {
+                    // no dialog for a save nobody asked for: the status says it, the edit is
+                    // kept and the next change or Save tries again
+                    shell.setSaveStatus("Not saved: " + ex.getMessage());
+                }
+            }
+        }
+
+        /// Writes what is not written yet, before the file is closed or the app goes to
+        /// the background. A failure is reported here, where the person can still act.
+        boolean flush() {
+            if (pending != null) {
+                pending.cancel();
+                pending = null;
+            }
+            if (!edited || live != null) {
+                return true;
+            }
             try {
-                String t = shell.getTitle();
-                if (t.length() > 0) {
-                    file.setTitle(t);
-                }
-                byte[] content = editor.save();
-                file.setPartData(file.getRoot().getId(), content);
-                byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
-                if (thumb.length > 0) {
-                    file.setThumbnail(thumb);
-                }
-                String source = sourcePaths.get(file);
-                if (source != null) {
-                    java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(source);
-                    try {
-                        out.write(content);
-                    } finally {
-                        out.close();
-                    }
-                }
-                if (session[0] != null) {
-                    session[0].prepareSave();
-                }
-                fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
-                // a live document's edits are safe only once the relay confirms them
-                // (RelayTransport's ack); saving the content does not reach the peers
-                if (session[0] != null && relay == null) {
-                    session[0].saved();
-                }
-                saved = true;
-                shell.setSaveStatus("Saved to " + storage.getName());
+                write();
+                return true;
+            } catch (IOException ex) {
+                return Dialog.show("Cannot save", ex.getMessage() + "\n\nLeave without the latest changes?",
+                        "Leave", "Keep editing");
+            }
+        }
+
+        void save() {
+            if (pending != null) {
+                pending.cancel();
+                pending = null;
+            }
+            try {
+                write();
             } catch (IOException ex) {
                 Dialog.show("Cannot save", ex.getMessage(), "OK", null);
             }
+        }
+
+        private void write() throws IOException {
+            String t = shell.getTitle();
+            if (t.length() > 0) {
+                file.setTitle(t);
+            }
+            byte[] content = editor.save();
+            file.setPartData(file.getRoot().getId(), content);
+            byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
+            if (thumb.length > 0) {
+                file.setThumbnail(thumb);
+            }
+            String source = sourcePaths.get(file);
+            if (source != null) {
+                java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(source);
+                try {
+                    out.write(content);
+                } finally {
+                    out.close();
+                }
+            }
+            if (session[0] != null) {
+                session[0].prepareSave();
+            }
+            fileId[0] = storage.save(fileId[0], file.getTitle(), file.toBytes());
+            // a live document's edits are safe only once the relay confirms them
+            // (RelayTransport's ack); saving the content does not reach the peers
+            if (session[0] != null && relay == null) {
+                session[0].saved();
+            }
+            edited = false;
+            shell.setSaveStatus("Saved to " + storage.getName());
         }
 
         void export(final String ext) {
@@ -519,6 +598,10 @@ public class OfficeApp extends Lifecycle {
         }
 
         void close() {
+            if (!flush()) {
+                return;
+            }
+            closed = true;
             Runnable leave = () -> {
                 if (relay != null) {
                     relay.stop();
@@ -527,6 +610,9 @@ public class OfficeApp extends Lifecycle {
                     session[0].close();
                 }
                 Embeds.bind(null);
+                if (openDoc == this) { //NOPMD CompareObjectsWithEquals - an open file is an identity
+                    openDoc = null;
+                }
                 sourcePaths.remove(file);
                 current.set(null, null);
                 showFiles();
@@ -554,6 +640,7 @@ public class OfficeApp extends Lifecycle {
         current.set(editor, file.getTitle());
         final Form f = new Form(file.getTitle(), new BorderLayout());
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
+        openDoc = doc;
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
         final OfficeScripting scripting = new OfficeScripting(tools);
@@ -614,7 +701,7 @@ public class OfficeApp extends Lifecycle {
                         file.setTitle(title);
                         f.setTitle(title);
                         current.set(editor, title);
-                        doc.shell.setSaveStatus(doc.saved ? "Renamed, not saved" : "Not saved yet");
+                        doc.edited();
                     }
 
                     @Override
@@ -628,6 +715,7 @@ public class OfficeApp extends Lifecycle {
                     }
                 });
         doc.shell.setSaveStatus(id == null ? "Not saved yet" : "Saved to " + storage.getName());
+        editor.addEditListener(doc::edited);
         strips.setStatusChanged(() -> doc.shell.setStatus(strips.status()));
         Appearance.decorate(editor.getComponent());
         DocumentView view = doc.documentView();
@@ -816,7 +904,7 @@ public class OfficeApp extends Lifecycle {
                 return;
             }
             page.refreshEmbeds();
-            doc.shell.setSaveStatus(doc.saved ? "Edited, not saved" : "Not saved yet");
+            doc.edited();
             doc.form.showBack();
             CN.callSerially(page::requestFocus);
         };

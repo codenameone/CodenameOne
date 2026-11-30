@@ -236,9 +236,14 @@ public class SheetSyncFuzzTest {
         assertEquals(25, b.getColumnWidth(3), 0);
         assertEquals("wide", b.getCellValue(0, 3));
         assertEquals(0, b.getColumnWidth(2), 0);
-        a.getWorkbook().getHistory().undo();
+        // a collaborative file undoes through the session, as the app does: only this
+        // replica's own step, never the other's insert
+        assertTrue(rs[0].session.undo());
         round(rs);
-        assertEquals(0, b.getColumnWidth(3), 0);
+        assertEquals(0, a.getColumnWidth(3), 0, "undo took the width back");
+        assertEquals(0, b.getColumnWidth(3), 0, "and everywhere");
+        assertEquals("wide", a.getCellValue(0, 3), "not the other replica's insert");
+        assertEquals("wide", b.getCellValue(0, 3));
         assertEquals(dump(a), dump(b));
     }
 
