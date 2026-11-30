@@ -110,24 +110,49 @@
     --urgent-dark: #ff6b9a;
     --urgent-tint-dark: #3a1626;
     --canvas-dark: #0c0f14;
+    /* Learning: gold for XP, flame for a streak, coral for live and for
+       the microphone while it listens. */
+    --gold: #f5a524;
+    --gold-tint: #fff4dc;
+    --flame: #ff7a1a;
+    --flame-tint: #fff0e3;
+    --coral: #f0524f;
+    --coral-tint: #ffe9e8;
+    --hero-text: #ffffff;
+    --hero-muted: #d9dbff;
+    --gold-dark: #ffc24d;
+    --gold-tint-dark: #3a2c0c;
+    --flame-dark: #ff9a4d;
+    --flame-tint-dark: #3a230f;
+    --coral-dark: #ff7a77;
+    --coral-tint-dark: #3a1b1b;
+    --hero-text-dark: #ffffff;
+    --hero-muted-dark: #c7c9ff;
+    /* A course's colour, chosen by its creator. */
+    --c-indigo: #5b5bd6;
+    --c-coral: #f0645a;
+    --c-teal: #0f9d8a;
+    --c-amber: #e29a12;
+    --c-rose: #d6457a;
+    --c-sky: #2f8fe0;
 }
 
 /* ---------------------------------------------------------------- surfaces */
 
-WlForm {
+LnForm {
     background-color: var(--surface);
     padding: 0;
     margin: 0;
 }
 
-WlPage {
+LnPage {
     background-color: var(--surface);
     padding: 3mm 3.6mm 4mm 3.6mm;
     margin: 0;
 }
 
 /* The coloured top of the welcome screen. */
-WlHero {
+LnHero {
     background-color: var(--brand);
     /* Room for the logo, the name and three feature lines on a phone: the
        old 14mm top left the last line zero pixels high. */
@@ -135,7 +160,7 @@ WlHero {
     margin: 0;
 }
 
-WlHeroTitle {
+LnHeroTitle {
     color: var(--brand-contrast);
     font-family: "native:MainBold";
     font-size: 7mm;
@@ -144,7 +169,7 @@ WlHeroTitle {
     background-color: transparent;
 }
 
-WlHeroText {
+LnHeroText {
     color: var(--brand-contrast);
     font-family: "native:MainRegular";
     font-size: 2.9mm;
@@ -153,20 +178,20 @@ WlHeroText {
     background-color: transparent;
 }
 
-WlHeroIcon {
+LnHeroIcon {
     color: var(--brand-contrast);
     padding: 0;
     margin: 0;
     background-color: transparent;
 }
 
-WlHeroFeature {
+LnHeroFeature {
     padding: 1.6mm 0 0 0;
     margin: 0;
     background-color: transparent;
 }
 
-WlHeroFeatureIcon {
+LnHeroFeatureIcon {
     color: var(--brand-contrast);
     padding: 0 2.4mm 0 0;
     margin: 0;
@@ -174,7 +199,7 @@ WlHeroFeatureIcon {
 }
 
 /* The panel that rises over the map. */
-WlCard {
+LnCard {
     background-color: var(--surface);
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding: 3.6mm 3.6mm 4mm 3.6mm;
@@ -182,21 +207,21 @@ WlCard {
 }
 
 /* A panel that floats over the map with a gap around it. */
-WlFloat {
+LnFloat {
     background-color: var(--surface);
     border-radius: var(--radius);
     padding: 2.4mm 3.2mm 2.4mm 3.2mm;
     margin: 2.4mm;
 }
 
-WlPanel {
+LnPanel {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 2.8mm 3mm 2.8mm 3mm;
     margin: 1.2mm 0 1.2mm 0;
 }
 
-WlDivider {
+LnDivider {
     background-color: var(--line);
     padding: 0;
     margin: 2mm 0 2mm 0;
@@ -204,7 +229,7 @@ WlDivider {
 
 /* -------------------------------------------------------------------- text */
 
-WlTitle {
+LnTitle {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 4.4mm;
@@ -213,7 +238,7 @@ WlTitle {
     background-color: transparent;
 }
 
-WlHeading {
+LnHeading {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 3.5mm;
@@ -222,7 +247,7 @@ WlHeading {
     background-color: transparent;
 }
 
-WlText {
+LnText {
     color: var(--text);
     font-family: "native:MainRegular";
     font-size: 2.75mm;
@@ -231,7 +256,7 @@ WlText {
     background-color: transparent;
 }
 
-WlMuted {
+LnMuted {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
@@ -240,7 +265,7 @@ WlMuted {
     background-color: transparent;
 }
 
-WlLabel {
+LnLabel {
     color: var(--text-muted);
     font-family: "native:MainBold";
     font-size: 2.1mm;
@@ -249,7 +274,7 @@ WlLabel {
     background-color: transparent;
 }
 
-WlError {
+LnError {
     color: var(--danger);
     font-family: "native:MainRegular";
     font-size: 2.5mm;
@@ -258,7 +283,7 @@ WlError {
     background-color: transparent;
 }
 
-WlNotice {
+LnNotice {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -270,7 +295,7 @@ WlNotice {
 
 /* ----------------------------------------------------------------- buttons */
 
-WlPrimary {
+LnPrimary {
     color: var(--brand-contrast);
     background-color: var(--brand);
     border-radius: var(--radius);
@@ -281,16 +306,16 @@ WlPrimary {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlPrimary.pressed {
+LnPrimary.pressed {
     background-color: var(--brand-pressed);
 }
 
-WlPrimary.disabled {
+LnPrimary.disabled {
     color: var(--text-muted);
     background-color: var(--surface-press);
 }
 
-WlSecondary {
+LnSecondary {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -301,11 +326,11 @@ WlSecondary {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlSecondary.pressed {
+LnSecondary.pressed {
     background-color: var(--surface-press);
 }
 
-WlDanger {
+LnDanger {
     color: var(--danger);
     background-color: var(--danger-tint);
     border-radius: var(--radius);
@@ -316,11 +341,11 @@ WlDanger {
     margin: 1.6mm 0 0.8mm 0;
 }
 
-WlDanger.pressed {
+LnDanger.pressed {
     background-color: var(--surface-press);
 }
 
-WlLink {
+LnLink {
     color: var(--brand);
     background-color: transparent;
     border-radius: var(--radius);
@@ -331,17 +356,17 @@ WlLink {
     margin: 0;
 }
 
-WlSecondary.disabled, WlDanger.disabled, WlLink.disabled {
+LnSecondary.disabled, LnDanger.disabled, LnLink.disabled {
     color: var(--line-strong);
 }
 
-WlLink.pressed {
+LnLink.pressed {
     color: var(--brand-pressed);
     background-color: var(--brand-tint);
 }
 
 /* The round buttons that sit on the map. */
-WlMapButton {
+LnMapButton {
     color: var(--text);
     background: cn1-round-border;
     background-color: var(--surface);
@@ -354,12 +379,12 @@ WlMapButton {
     margin: 1.2mm 2.4mm 1.2mm 2.4mm;
 }
 
-WlMapButton.pressed {
+LnMapButton.pressed {
     background-color: var(--surface-alt);
 }
 
 /* The same button on a bar: flat, because nothing on a bar floats. */
-WlBarButton {
+LnBarButton {
     color: var(--text);
     background: cn1-round-border;
     background-color: var(--surface);
@@ -367,12 +392,12 @@ WlBarButton {
     margin: 0.6mm 0.6mm 0.6mm 1.2mm;
 }
 
-WlBarButton.pressed {
+LnBarButton.pressed {
     background-color: var(--surface-alt);
 }
 
 /* "Where to?" -- looks like a field, behaves like a button. */
-WlSearchBar {
+LnSearchBar {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -383,13 +408,13 @@ WlSearchBar {
     margin: 0.8mm 0 0.8mm 0;
 }
 
-WlSearchBar.pressed {
+LnSearchBar.pressed {
     background-color: var(--surface-press);
 }
 
 /* ------------------------------------------------------------------ fields */
 
-WlField {
+LnField {
     color: var(--text);
     background-color: var(--surface-alt);
     border-radius: var(--radius);
@@ -400,15 +425,15 @@ WlField {
 }
 
 /* The field being typed in says so. */
-WlField.selected {
+LnField.selected {
     background-color: var(--brand-tint);
 }
 
-WlField.disabled {
+LnField.disabled {
     color: var(--text-muted);
 }
 
-WlFieldHint {
+LnFieldHint {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.9mm;
@@ -419,25 +444,25 @@ WlFieldHint {
 
 /* ------------------------------------------------------------------- lists */
 
-WlRow {
+LnRow {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 2.6mm 0 2.6mm 0;
     margin: 0;
 }
 
-WlRow.pressed {
+LnRow.pressed {
     background-color: var(--surface-alt);
 }
 
-WlRowIcon {
+LnRowIcon {
     color: var(--text-muted);
     padding: 0 3mm 0 0.4mm;
     margin: 0;
     background-color: transparent;
 }
 
-WlRowTitle {
+LnRowTitle {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 2.75mm;
@@ -446,7 +471,7 @@ WlRowTitle {
     background-color: transparent;
 }
 
-WlRowDetail {
+LnRowDetail {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.4mm;
@@ -455,7 +480,7 @@ WlRowDetail {
     background-color: transparent;
 }
 
-WlRowValue {
+LnRowValue {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 2.75mm;
@@ -467,7 +492,7 @@ WlRowValue {
 
 /* ------------------------------------------------------------------ badges */
 
-WlBadge {
+LnBadge {
     color: var(--text-muted);
     background: cn1-pill-border;
     background-color: var(--surface-alt);
@@ -477,34 +502,34 @@ WlBadge {
     margin: 0 0 0 2mm;
 }
 
-WlBadgeGood {
-    cn1-derive: WlBadge;
+LnBadgeGood {
+    cn1-derive: LnBadge;
     color: var(--success);
     background-color: var(--success-tint);
 }
 
-WlBadgeWarn {
-    cn1-derive: WlBadge;
+LnBadgeWarn {
+    cn1-derive: LnBadge;
     color: var(--warning);
     background-color: var(--warning-tint);
 }
 
-WlBadgeBad {
-    cn1-derive: WlBadge;
+LnBadgeBad {
+    cn1-derive: LnBadge;
     color: var(--danger);
     background-color: var(--danger-tint);
 }
 
 /* ------------------------------------------------------------------- admin */
 
-WlStat {
+LnStat {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 2.6mm 2.6mm 2.6mm 2.6mm;
     margin: 0.8mm;
 }
 
-WlStatValue {
+LnStatValue {
     color: var(--text);
     font-family: "native:MainBold";
     font-size: 3.9mm;
@@ -513,7 +538,7 @@ WlStatValue {
     background-color: transparent;
 }
 
-WlStatLabel {
+LnStatLabel {
     color: var(--text-muted);
     font-family: "native:MainRegular";
     font-size: 2.3mm;
@@ -555,7 +580,7 @@ BackCommand {
     background-color: transparent;
 }
 
-WlRoute {
+LnRoute {
     color: var(--brand);
     background-color: var(--map-edge);
 }
@@ -585,20 +610,20 @@ Switch.disabled {
  * runs under, the bar of floating controls,
  * the sheet at the bottom and what goes in each.
  */
-WlStatusShade {
+LnStatusShade {
     background-color: transparent;
     padding: 0;
     margin: 0;
 }
 
-WlMapBar {
+LnMapBar {
     background-color: transparent;
     padding: 1.2mm 2.4mm 0 0;
     margin: 0;
 }
 
 /* A card that floats over the map and behaves like a button. */
-WlSearchCard {
+LnSearchCard {
     color: var(--text);
     background-color: var(--surface);
     border-radius: var(--radius);
@@ -614,12 +639,12 @@ WlSearchCard {
     margin: 0.5mm 0 0.5mm 0;
 }
 
-WlSearchCard.pressed {
+LnSearchCard.pressed {
     background-color: var(--surface-alt);
 }
 
 /* One short fact, in a pill under the bar. */
-WlChip {
+LnChip {
     color: var(--text);
     background: cn1-pill-border;
     background-color: var(--surface);
@@ -634,7 +659,7 @@ WlChip {
     margin: 1.2mm 2mm 1mm 2mm;
 }
 
-WlSheet {
+LnSheet {
     background-color: var(--surface);
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding: 0.4mm 3.6mm 3.2mm 3.6mm;
@@ -642,7 +667,7 @@ WlSheet {
 }
 
 /* The handle of the sheet: the colour is the bar's. */
-WlGrip {
+LnGrip {
     color: var(--line-strong);
     background-color: transparent;
     padding: 1.6mm 0 1.8mm 0;
@@ -650,12 +675,12 @@ WlGrip {
 }
 
 /* The countdown: the colour is the time left, the background the time gone. */
-WlRingTrack {
+LnRingTrack {
     color: var(--line);
     background-color: transparent;
 }
 
-WlRing {
+LnRing {
     color: var(--brand);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -664,14 +689,14 @@ WlRing {
     margin: 0 0 0 2.4mm;
 }
 
-WlPulse {
+LnPulse {
     color: var(--brand);
     background-color: transparent;
     padding: 0.8mm;
     margin: 0.8mm 0 0.8mm 0;
 }
 
-WlAvatar {
+LnAvatar {
     color: var(--brand-contrast);
     background: cn1-round-border;
     background-color: var(--brand);
@@ -682,14 +707,14 @@ WlAvatar {
     margin: 0 3mm 0 0;
 }
 
-WlActions {
+LnActions {
     background-color: transparent;
     padding: 0;
     margin: 0.8mm 0 0 0;
 }
 
 /* Call, message, share: an icon with a word under it. */
-WlAction {
+LnAction {
     color: var(--text);
     background-color: transparent;
     border-radius: var(--radius);
@@ -700,17 +725,17 @@ WlAction {
     margin: 0;
 }
 
-WlAction.pressed {
+LnAction.pressed {
     color: var(--brand);
     background-color: var(--surface-alt);
 }
 
-WlActionDanger {
-    cn1-derive: WlAction;
+LnActionDanger {
+    cn1-derive: LnAction;
     color: var(--danger);
 }
 
-WlActionDanger.pressed {
+LnActionDanger.pressed {
     color: var(--danger);
     background-color: var(--danger-tint);
 }
@@ -719,18 +744,18 @@ WlActionDanger.pressed {
 
 /* A list that fills a screen: rows from edge to edge, each with the page's
    margin inside it. */
-WlList {
+LnList {
     background-color: var(--surface);
     padding: 0 3.6mm 3.2mm 3.6mm;
     margin: 0;
 }
 /* One line of a receipt: what, and how much. */
-WlFact {
+LnFact {
     background-color: transparent;
     padding: 1.1mm 0 1.1mm 0;
     margin: 0;
 }
-WlFactLabel {
+LnFactLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -739,7 +764,7 @@ WlFactLabel {
     padding: 0;
     margin: 0;
 }
-WlFactValue {
+LnFactValue {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -749,40 +774,40 @@ WlFactValue {
     margin: 0;
 }
 /* The line the others add up to. */
-WlFactTotal {
-    cn1-derive: WlFactValue;
+LnFactTotal {
+    cn1-derive: LnFactValue;
     font-family: "native:MainBold";
     font-size: 3.3mm;
 }
 /* The one thing a screen is about, said large at its top. */
-WlBanner {
+LnBanner {
     background-color: transparent;
     padding: 5mm 3mm 3mm 3mm;
     margin: 0;
 }
-WlBannerIcon {
+LnBannerIcon {
     color: var(--brand);
     background: cn1-round-border;
     background-color: var(--brand-tint);
     padding: 3.4mm;
     margin: 0 0 2.4mm 0;
 }
-WlBannerIconGood {
-    cn1-derive: WlBannerIcon;
+LnBannerIconGood {
+    cn1-derive: LnBannerIcon;
     color: var(--success);
     background-color: var(--success-tint);
 }
-WlBannerIconWarn {
-    cn1-derive: WlBannerIcon;
+LnBannerIconWarn {
+    cn1-derive: LnBannerIcon;
     color: var(--warning);
     background-color: var(--warning-tint);
 }
-WlBannerIconBad {
-    cn1-derive: WlBannerIcon;
+LnBannerIconBad {
+    cn1-derive: LnBannerIcon;
     color: var(--danger);
     background-color: var(--danger-tint);
 }
-WlBannerTitle {
+LnBannerTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -791,7 +816,7 @@ WlBannerTitle {
     padding: 0.4mm 0 0.4mm 0;
     margin: 0;
 }
-WlBannerText {
+LnBannerText {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -801,7 +826,7 @@ WlBannerText {
     margin: 0;
 }
 /* The amount a receipt is for. */
-WlAmount {
+LnAmount {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -811,13 +836,13 @@ WlAmount {
     margin: 0;
 }
 /* A group of rows under one heading. */
-WlGroup {
+LnGroup {
     background-color: transparent;
     padding: 0;
     margin: 0 0 0.8mm 0;
 }
 /* A chart or a breakdown, boxed with its title. */
-WlTile {
+LnTile {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -825,13 +850,13 @@ WlTile {
     margin: 0.8mm 0.8mm 1.6mm 0.8mm;
 }
 /* A bar chart: the colour is the bars'. */
-WlChart {
+LnChart {
     color: var(--brand);
     background-color: transparent;
     padding: 1.6mm 0 0 0;
     margin: 0;
 }
-WlChartAxis {
+LnChartAxis {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -840,7 +865,7 @@ WlChartAxis {
     margin: 0;
 }
 /* The number a chart adds up to, over the chart. */
-WlChartValue {
+LnChartValue {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -851,7 +876,7 @@ WlChartValue {
 }
 
 /* Something waiting for the admin, at the top of the dashboard. */
-WlAlert {
+LnAlert {
     color: var(--warning);
     background-color: var(--warning-tint);
     border-radius: var(--radius);
@@ -861,26 +886,26 @@ WlAlert {
     padding: 2.6mm 3mm 2.6mm 3mm;
     margin: 0.8mm;
 }
-WlAlert.pressed {
+LnAlert.pressed {
     background-color: var(--surface-press);
 }
 
 /* ----------------------------------------------------------------- choosing */
 
 /* One of several things to pick from, of which one is picked. */
-WlOption {
+LnOption {
     background-color: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     padding: 2.4mm 3mm 2.4mm 3mm;
     margin: 0.8mm 0 0.8mm 0;
 }
-WlOption.pressed {
+LnOption.pressed {
     background-color: var(--surface-alt);
 }
 
 /* What is fixed to the foot of a form of several steps. */
-WlFooter {
+LnFooter {
     background-color: var(--surface);
     border-top: 1px solid var(--line);
     padding: 1mm 3.6mm 1.6mm 3.6mm;
@@ -893,26 +918,26 @@ WlFooter {
    opacity fades what a component draws over its background, and the
    background itself is filled at the background's transparency -- so an opaque
    black with an opacity is still a black screen. */
-WlScrim {
+LnScrim {
     background-color: rgba(0, 0, 0, 0.45);
     padding: 0;
     margin: 0;
 }
 
-WlMenu {
+LnMenu {
     background-color: var(--surface);
     padding: 0;
     margin: 0;
 }
 
-WlMenuTop {
+LnMenuTop {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 5mm 4mm 3.6mm 4mm;
     margin: 0;
 }
 
-WlMenuName {
+LnMenuName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -922,7 +947,7 @@ WlMenuName {
     margin: 0;
 }
 
-WlMenuDetail {
+LnMenuDetail {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -933,7 +958,7 @@ WlMenuDetail {
 }
 
 /* Which of the three apps this is. */
-WlModeBadge {
+LnModeBadge {
     color: var(--brand);
     background: cn1-pill-border;
     background-color: var(--brand-tint);
@@ -944,7 +969,7 @@ WlModeBadge {
     margin: 2.4mm 0 0 0;
 }
 
-WlMenuLabel {
+LnMenuLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -954,7 +979,7 @@ WlMenuLabel {
     margin: 0;
 }
 
-WlMenuItem {
+LnMenuItem {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -964,11 +989,11 @@ WlMenuItem {
     margin: 0;
 }
 
-WlMenuItem.pressed {
+LnMenuItem.pressed {
     background-color: var(--surface-alt);
 }
 
-WlMenuBottom {
+LnMenuBottom {
     background-color: transparent;
     border-top: 1px solid var(--line);
     padding: 0.8mm 0 1.6mm 0;
@@ -976,7 +1001,7 @@ WlMenuBottom {
 }
 
 /* The top of a home screen that has no map: the menu, and what this is. */
-WlHomeBar {
+LnHomeBar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 0.6mm 3.6mm 0.6mm 0;
@@ -985,7 +1010,7 @@ WlHomeBar {
 
 /* ---------------------------------------------------------------- settings */
 
-WlSection {
+LnSection {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -996,14 +1021,14 @@ WlSection {
 }
 
 /* A few options side by side, one of them chosen. */
-WlSegments {
+LnSegments {
     background-color: var(--surface-alt);
     border-radius: var(--radius);
     padding: 0.5mm;
     margin: 0.8mm 0 1.6mm 0;
 }
 
-WlSegment {
+LnSegment {
     color: var(--text-muted);
     background-color: transparent;
     border-radius: 1.9mm;
@@ -1014,23 +1039,23 @@ WlSegment {
     margin: 0.3mm;
 }
 
-WlSegment.selected {
+LnSegment.selected {
     color: var(--text);
     background-color: var(--surface);
 }
 
 /* A toggle that is on wears the pressed style, so the two say the same. */
-WlSegment.pressed {
+LnSegment.pressed {
     color: var(--text);
     background-color: var(--surface);
 }
 
-WlSegment.disabled {
+LnSegment.disabled {
     color: var(--line-strong);
 }
 
 /* The outline of rows that are on their way: the colour is the bars'. */
-WlSkeleton {
+LnSkeleton {
     color: var(--surface-alt);
     background-color: transparent;
     padding: 1mm 0 0 0;
@@ -1069,14 +1094,14 @@ ToastBarMessage {
 
 /* On a tablet on its side, a desktop or a browser the console is three
    columns: where to go, a list, and what was picked from it. */
-WlSide {
+LnSide {
     background-color: var(--surface-alt);
     border-right: 1px solid var(--line);
     padding: 2.4mm 1.6mm 2.4mm 1.6mm;
     margin: 0;
 }
 
-WlSideName {
+LnSideName {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1085,7 +1110,7 @@ WlSideName {
     margin: 0;
 }
 
-WlSideDetail {
+LnSideDetail {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainRegular";
@@ -1094,7 +1119,7 @@ WlSideDetail {
     margin: 0;
 }
 
-WlSideLabel {
+LnSideLabel {
     color: var(--text-muted);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1103,7 +1128,7 @@ WlSideLabel {
     margin: 0;
 }
 
-WlSideItem {
+LnSideItem {
     color: var(--text);
     background-color: transparent;
     border-radius: var(--radius-small);
@@ -1114,32 +1139,32 @@ WlSideItem {
     margin: 0.2mm 0 0.2mm 0;
 }
 
-WlSideItem.pressed {
+LnSideItem.pressed {
     background-color: var(--line);
 }
 
-WlSidePicked {
-    cn1-derive: WlSideItem;
+LnSidePicked {
+    cn1-derive: LnSideItem;
     color: var(--brand-contrast);
     background-color: var(--brand);
     font-family: "native:MainBold";
 }
 
-WlMaster {
+LnMaster {
     background-color: var(--surface);
     border-right: 1px solid var(--line);
     padding: 0;
     margin: 0;
 }
 
-WlPaneBar {
+LnPaneBar {
     background-color: var(--surface);
     border-bottom: 1px solid var(--line);
     padding: 1.2mm 4mm 1.2mm 4mm;
     margin: 0;
 }
 
-WlPaneTitle {
+LnPaneTitle {
     color: var(--text);
     background-color: transparent;
     font-family: "native:MainBold";
@@ -1149,8 +1174,8 @@ WlPaneTitle {
 }
 
 /* The row of a list whose detail is open beside it. */
-WlRowPicked {
-    cn1-derive: WlRow;
+LnRowPicked {
+    cn1-derive: LnRow;
     background-color: var(--surface-alt);
 }
 
@@ -1158,18 +1183,18 @@ WlRowPicked {
  * THE DESKTOP'S OWN LOOK. On macOS, Windows and Linux, and in a desktop
  * browser, the platform's theme is under this one (the nativeTheme=native build
  * hint), and the admin console wears it: Layouts.dress() gives each component
- * the WlDesk twin of its style. A twin derives from the platform's control
+ * the LnDesk twin of its style. A twin derives from the platform's control
  * where there is one -- a button, a field, a segmented control, a group box --
  * and takes its colours from the palette every desktop theme declares, so the
  * same rules are Aqua on a Mac, Fluent on Windows and Adwaita on Linux. Nothing
  * here names the brand; the accent is the platform's.
  *
- * The values in WlDeskPalette are only what the compiler needs to resolve
+ * The values in LnDeskPalette are only what the compiler needs to resolve
  * var(): each use is bound to the name, and the installed theme's own value
  * replaces it when the app runs. They are declared outside #Constants so that
  * they are not exported over the theme's.
  */
-WlDeskPalette {
+LnDeskPalette {
     --window-bg-color: #ececec;
     --window-bg-color-dark: #1e1e1e;
     --view-bg-color: #ffffff;
@@ -1193,740 +1218,568 @@ WlDeskPalette {
     margin: 0;
 }
 
-WlDeskForm { background-color: var(--window-bg-color); padding: 0; margin: 0; }
-WlDeskPage { background-color: var(--window-bg-color); padding: 3mm 5mm 4mm 5mm; margin: 0; }
-WlDeskList { background-color: var(--view-bg-color); padding: 0 3mm 2mm 3mm; margin: 0; }
-WlDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #c6c6c8; padding: 0; margin: 0; }
-WlDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
-WlDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
-WlDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
-WlDeskBarButton { cn1-derive: Button; padding: 1.2mm; margin: 0 2mm 0 0; }
+LnDeskForm { background-color: var(--window-bg-color); padding: 0; margin: 0; }
+LnDeskPage { background-color: var(--window-bg-color); padding: 3mm 5mm 4mm 5mm; margin: 0; }
+LnDeskList { background-color: var(--view-bg-color); padding: 0 3mm 2mm 3mm; margin: 0; }
+LnDeskMaster { background-color: var(--view-bg-color); border-right: 1px solid #c6c6c8; padding: 0; margin: 0; }
+LnDeskHomeBar { background-color: var(--headerbar-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 4mm 1mm 0; margin: 0; }
+LnDeskPaneBar { background-color: var(--window-bg-color); border-bottom: 1px solid #c6c6c8; padding: 1mm 5mm 1mm 5mm; margin: 0; }
+LnDeskPaneTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1.6mm 0 1.6mm 0; margin: 0; }
+LnDeskBarButton { cn1-derive: Button; padding: 1.2mm; margin: 0 2mm 0 0; }
 
-WlDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
-WlDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
-WlDeskSideDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.25mm; padding: 0 2.6mm 2mm 2.6mm; margin: 0; }
-WlDeskSideLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.15mm; padding: 3mm 2.6mm 1mm 2.6mm; margin: 0; }
-WlDeskSideItem { color: var(--text-color); background-color: transparent; border-radius: 1.4mm; font-family: "native:MainRegular"; font-size: 2.65mm; text-align: left; padding: 1.6mm 2.6mm 1.6mm 2.6mm; margin: 0.2mm 0 0.2mm 0; }
-WlDeskSideItem.pressed { background-color: var(--separator-color); }
-WlDeskSidePicked { cn1-derive: WlDeskSideItem; color: var(--accent-fg-color); background-color: var(--accent-color); }
+LnDeskSide { background-color: var(--headerbar-bg-color); border-right: 1px solid #c6c6c8; padding: 2.5mm 2mm 2.5mm 2mm; margin: 0; }
+LnDeskSideName { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; padding: 1mm 2.6mm 0 2.6mm; margin: 0; }
+LnDeskSideDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.25mm; padding: 0 2.6mm 2mm 2.6mm; margin: 0; }
+LnDeskSideLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.15mm; padding: 3mm 2.6mm 1mm 2.6mm; margin: 0; }
+LnDeskSideItem { color: var(--text-color); background-color: transparent; border-radius: 1.4mm; font-family: "native:MainRegular"; font-size: 2.65mm; text-align: left; padding: 1.6mm 2.6mm 1.6mm 2.6mm; margin: 0.2mm 0 0.2mm 0; }
+LnDeskSideItem.pressed { background-color: var(--separator-color); }
+LnDeskSidePicked { cn1-derive: LnDeskSideItem; color: var(--accent-fg-color); background-color: var(--accent-color); }
 
-WlDeskPrimary { cn1-derive: RaisedButton; text-align: center; margin: 2mm 0 1mm 0; }
-WlDeskSecondary { cn1-derive: Button; text-align: center; margin: 1.5mm 0 1mm 0; }
-WlDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; margin: 1.5mm 0 1mm 0; }
-WlDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
-WlDeskField { cn1-derive: TextField; margin: 0; }
-WlDeskFieldHint { cn1-derive: TextHint; }
-WlDeskSegments { cn1-derive: TabsContainer; border-radius: 1.6mm; padding: 0.4mm; margin: 1mm 0 2mm 0; }
+LnDeskPrimary { cn1-derive: RaisedButton; text-align: center; margin: 2mm 0 1mm 0; }
+LnDeskSecondary { cn1-derive: Button; text-align: center; margin: 1.5mm 0 1mm 0; }
+LnDeskDanger { cn1-derive: Button; color: var(--danger); text-align: center; margin: 1.5mm 0 1mm 0; }
+LnDeskLink { cn1-derive: Link; padding: 1.6mm 0 1.6mm 0; }
+LnDeskField { cn1-derive: TextField; margin: 0; }
+LnDeskFieldHint { cn1-derive: TextHint; }
+LnDeskSegments { cn1-derive: TabsContainer; border-radius: 1.6mm; padding: 0.4mm; margin: 1mm 0 2mm 0; }
 /* Four of these share the master pane of the console, which is narrow: the
    platform's own tab padding leaves "Cancelled" no room and it was drawn cut
    off at both ends. */
-WlDeskSegment { cn1-derive: Tab; text-align: center; padding: 1.4mm 0.4mm 1.4mm 0.4mm; margin: 0; }
+LnDeskSegment { cn1-derive: Tab; text-align: center; padding: 1.4mm 0.4mm 1.4mm 0.4mm; margin: 0; }
 /* Something waiting is the one thing on the console that is not the
    platform's grey: it wears the warning tint the phone's does. */
-WlDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
-WlDeskAlert.pressed { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+LnDeskAlert { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
+LnDeskAlert.pressed { color: var(--warning); background-color: var(--warning-tint); border-radius: 1.6mm; font-family: "native:MainBold"; font-size: 2.6mm; text-align: left; padding: 2mm 3mm 2mm 3mm; margin: 1mm 0 1mm 0; }
 
-WlDeskRow { background-color: transparent; border-bottom: 1px solid #d8d8d8; padding: 2mm 1mm 2mm 1mm; margin: 0; }
-WlDeskRow.pressed { background-color: var(--separator-color); }
-WlDeskRowPicked { background-color: var(--separator-color); border-bottom: 1px solid #d8d8d8; border-radius: 1.4mm; padding: 2mm 1mm 2mm 1mm; margin: 0; }
-WlDeskRowIcon { color: var(--text-secondary-color); background-color: transparent; padding: 0 2.6mm 0 0; margin: 0; }
-WlDeskRowTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0; margin: 0; }
-WlDeskRowDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.4mm 0 0 0; margin: 0; }
-WlDeskRowValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.65mm; text-align: right; padding: 0; margin: 0; }
+LnDeskRow { background-color: transparent; border-bottom: 1px solid #d8d8d8; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+LnDeskRow.pressed { background-color: var(--separator-color); }
+LnDeskRowPicked { background-color: var(--separator-color); border-bottom: 1px solid #d8d8d8; border-radius: 1.4mm; padding: 2mm 1mm 2mm 1mm; margin: 0; }
+LnDeskRowIcon { color: var(--text-secondary-color); background-color: transparent; padding: 0 2.6mm 0 0; margin: 0; }
+LnDeskRowTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0; margin: 0; }
+LnDeskRowDetail { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.4mm 0 0 0; margin: 0; }
+LnDeskRowValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.65mm; text-align: right; padding: 0; margin: 0; }
 
-WlDeskSection { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.8mm; text-align: left; padding: 4mm 0 1.2mm 0; margin: 0; }
-WlDeskTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0 0 2mm 0; margin: 0; }
-WlDeskHeading { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
-WlDeskText { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.65mm; padding: 1mm 0 1mm 0; margin: 0; }
-WlDeskMuted { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.5mm 0 0.5mm 0; margin: 0; }
-WlDeskLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 0 0.8mm 0; margin: 0; }
-WlDeskError { color: var(--danger); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 1mm 0 1mm 0; margin: 0; }
-WlDeskNotice { cn1-derive: GroupBox; color: var(--text-color); font-family: "native:MainRegular"; font-size: 2.55mm; padding: 2.4mm; margin: 2mm 0 1mm 0; }
-WlDeskPanel { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
-WlDeskFact { background-color: transparent; padding: 1.2mm 0 1.2mm 0; margin: 0; }
-WlDeskFactLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; padding: 0; margin: 0; }
-WlDeskFactValue { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; text-align: right; padding: 0; margin: 0; }
-WlDeskFactTotal { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; text-align: right; padding: 0; margin: 0; }
-WlDeskAmount { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 6.4mm; text-align: center; padding: 2mm 0 1mm 0; margin: 0; }
-WlDeskBannerIcon { color: var(--text-secondary-color); background-color: transparent; padding: 6mm 0 2mm 0; margin: 0; }
-WlDeskBannerTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.05mm; text-align: center; padding: 0; margin: 0; }
-WlDeskBannerText { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
+LnDeskSection { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.8mm; text-align: left; padding: 4mm 0 1.2mm 0; margin: 0; }
+LnDeskTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0 0 2mm 0; margin: 0; }
+LnDeskHeading { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
+LnDeskText { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.65mm; padding: 1mm 0 1mm 0; margin: 0; }
+LnDeskMuted { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.5mm 0 0.5mm 0; margin: 0; }
+LnDeskLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 0 0.8mm 0; margin: 0; }
+LnDeskError { color: var(--danger); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 1mm 0 1mm 0; margin: 0; }
+LnDeskNotice { cn1-derive: GroupBox; color: var(--text-color); font-family: "native:MainRegular"; font-size: 2.55mm; padding: 2.4mm; margin: 2mm 0 1mm 0; }
+LnDeskPanel { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
+LnDeskFact { background-color: transparent; padding: 1.2mm 0 1.2mm 0; margin: 0; }
+LnDeskFactLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; padding: 0; margin: 0; }
+LnDeskFactValue { color: var(--text-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.55mm; text-align: right; padding: 0; margin: 0; }
+LnDeskFactTotal { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 2.7mm; text-align: right; padding: 0; margin: 0; }
+LnDeskAmount { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 6.4mm; text-align: center; padding: 2mm 0 1mm 0; margin: 0; }
+LnDeskBannerIcon { color: var(--text-secondary-color); background-color: transparent; padding: 6mm 0 2mm 0; margin: 0; }
+LnDeskBannerTitle { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 3.05mm; text-align: center; padding: 0; margin: 0; }
+LnDeskBannerText { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
 
 /* The numbers and the charts have no control on any desktop: they keep their
    shape, in a group box, in the platform's colours. */
-WlDeskTile { cn1-derive: GroupBox; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
-WlDeskStat { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1.2mm; }
-WlDeskStatValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0; margin: 0; }
-WlDeskStatLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
-WlDeskChartValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0.6mm 0 0 0; margin: 0; }
-WlDeskChartAxis { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnDeskTile { cn1-derive: GroupBox; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
+LnDeskStat { cn1-derive: GroupBox; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1.2mm; }
+LnDeskStatValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0; margin: 0; }
+LnDeskStatLabel { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnDeskChartValue { color: var(--text-color); background-color: transparent; font-family: "native:MainBold"; font-size: 4.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnDeskChartAxis { color: var(--text-secondary-color); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; padding: 0.6mm 0 0 0; margin: 0; }
 
 /* =============================================================== Lingo
- * The field service screens. Cards float on a soft canvas, the one action
- * that matters is always a full-width brand button, and status reads from
- * colour before words: indigo planned, green live, rose urgent, grey done.
+ * The learning screens. Cards float on a soft canvas; the one thing to do
+ * next is a full-width brand button; progress is always a ring or a bar,
+ * never only a number. Gold is XP, flame is the streak, coral is live.
  */
 
-/* ------------------------------------------------------------ badges */
-FlBadge {
-    color: var(--text-muted);
-    background: cn1-pill-border;
-    background-color: var(--surface-alt);
-    font-family: "native:MainBold";
-    font-size: 2.05mm;
-    padding: 0.7mm 2.2mm 0.7mm 2.2mm;
-    margin: 0 1.2mm 0.8mm 0;
-}
-FlBadgeDone { cn1-derive: FlBadge; color: var(--success); background-color: var(--success-tint); }
-FlBadgeLive { cn1-derive: FlBadge; color: var(--live); background-color: var(--live-tint); }
-FlBadgeWarn { cn1-derive: FlBadge; color: var(--warning); background-color: var(--warning-tint); }
-FlBadgeUrgent { cn1-derive: FlBadge; color: var(--urgent); background-color: var(--urgent-tint); }
-FlBadgeHigh { cn1-derive: FlBadge; color: var(--danger); background-color: var(--danger-tint); }
-FlBadgeMedium { cn1-derive: FlBadge; color: var(--warning); background-color: var(--warning-tint); }
-FlBadgeLow { cn1-derive: FlBadge; color: var(--success); background-color: var(--success-tint); }
-FlBadgeKind { cn1-derive: FlBadge; color: var(--brand); background-color: var(--brand-tint); }
+/* ------------------------------------------------------------ home */
+LnCanvas { background-color: var(--canvas); padding: 0; margin: 0; }
+LnHomeTop { background-color: transparent; padding: 3mm 4mm 1mm 4mm; margin: 0; }
+LnHello { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 5.2mm; padding: 0; margin: 0; }
+LnHelloSub { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnStreakChip { color: var(--flame); background: cn1-pill-border; background-color: var(--flame-tint); font-family: "native:MainBold"; font-size: 2.8mm; padding: 1.2mm 2.6mm 1.2mm 2.2mm; margin: 0 0 0 1.6mm; }
+LnXpChip { color: var(--gold); background: cn1-pill-border; background-color: var(--gold-tint); font-family: "native:MainBold"; font-size: 2.8mm; padding: 1.2mm 2.6mm 1.2mm 2.2mm; margin: 0 0 0 1.6mm; }
+LnProChip { color: var(--brand-contrast); background: cn1-pill-border; background-color: var(--brand); font-family: "native:MainBold"; font-size: 2.2mm; padding: 0.8mm 2mm 0.8mm 2mm; margin: 0 0 0 1.6mm; }
 
-/* ------------------------------------------------------------- cards */
-FlCard {
-    background-color: var(--surface);
-    border-radius: var(--radius-sheet);
-    cn1-box-shadow-spread: 0.2mm;
-    cn1-box-shadow-blur: 2mm;
-    cn1-box-shadow-v: 0.6;
-    cn1-box-shadow-color: var(--shadow);
-    padding: 3.2mm;
-    margin: 0 0 2.6mm 0;
-}
-FlCardTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.5mm; padding: 0; margin: 0 0 0.6mm 0; }
-FlCardCaption { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.1mm; padding: 1.4mm 0 0.6mm 0; margin: 0; }
-FlCardText { color: var(--text); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.75mm; padding: 0 0 0.8mm 0; margin: 0; }
-FlCardDetail { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 0.4mm 0 0 0; margin: 0; }
-FlSectionTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; padding: 3mm 0 1.6mm 0; margin: 0; }
-FlSpacer { background-color: transparent; padding: 6mm 0 0 0; margin: 0; }
+LnHeroCard { background-color: var(--brand); border-radius: 4.4mm; padding: 4mm 4mm 3.6mm 4mm; margin: 2.4mm 4mm 1.6mm 4mm; }
+LnHeroKicker { color: var(--hero-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.2mm; padding: 0; margin: 0; }
+LnHeroTitle { color: var(--hero-text); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 1mm 0 0 0; margin: 0; }
+LnHeroText { color: var(--hero-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0.8mm 0 0 0; margin: 0; }
+LnHeroButton { color: var(--brand); background: cn1-pill-border; background-color: var(--hero-text); font-family: "native:MainBold"; font-size: 2.9mm; text-align: center; padding: 2.4mm 5mm 2.4mm 4mm; margin: 2.6mm 0 0 0; }
+LnHeroButton.pressed { background-color: var(--brand-tint); }
+LnGoalRing { color: var(--hero-text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.6mm; padding: 0; margin: 0 0 0 3mm; }
+LnGoalTrack { color: var(--brand-pressed); background-color: transparent; }
+LnGoalCaption { color: var(--hero-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2mm; text-align: center; padding: 0.6mm 0 0 3mm; margin: 0; }
 
-FlBanner {
-    background-color: var(--warning-tint);
-    border-radius: var(--radius);
-    padding: 2mm 3mm 2mm 3mm;
-    margin: 1.4mm 3.6mm 0 3.6mm;
-}
-FlBanner.pressed { background-color: var(--surface-press); }
-FlBannerIcon { cn1-derive: WlBannerIcon; }
-FlBannerIconGood { cn1-derive: WlBannerIconGood; }
+LnSectionTop { background-color: transparent; padding: 3.6mm 4mm 1mm 4mm; margin: 0; }
+LnSectionTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.5mm; padding: 0; margin: 0; }
+LnSectionLink { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2.5mm; padding: 0.6mm 0 0 2mm; margin: 0; }
+LnSectionLink.pressed { color: var(--brand-pressed); }
 
-/* --------------------------------------------- the learner's sheet */
-FlSheetTop { background-color: transparent; padding: 1mm 0 2.4mm 0; margin: 0; }
-FlSheetTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 4mm; padding: 0; margin: 0; }
-FlSheetDetail { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnPanel { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm 4mm 1.2mm 4mm; }
+LnWeekDay { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2mm; text-align: center; padding: 0.8mm 0 0 0; margin: 0; }
+LnWeekDot { color: var(--line-strong); background-color: transparent; text-align: center; padding: 0; margin: 0; }
+LnWeekDotDone { color: var(--flame); background-color: transparent; text-align: center; padding: 0; margin: 0; }
+LnWeekDotToday { color: var(--brand); background-color: transparent; text-align: center; padding: 0; margin: 0; }
+LnWeekNote { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 1.6mm 0 0 0; margin: 0; }
 
-FlRing { color: var(--live); background-color: var(--surface); font-family: "native:MainBold"; padding: 0; margin: 0 0 0 2mm; }
-FlRingTrack { color: var(--surface-alt); background-color: transparent; }
-FlRingCaption { color: var(--text-muted); background-color: transparent; }
+/* ---------------------------------------------------------- courses */
+LnScrollX { background-color: transparent; padding: 0 2.6mm 0 2.6mm; margin: 0; }
+LnCourseCard { background-color: var(--surface); border-radius: 3.6mm; padding: 0; margin: 1.2mm 1.4mm 1.6mm 1.4mm; }
+LnCourseCard.pressed { background-color: var(--surface-press); }
+LnCourseBody { background-color: transparent; padding: 2.6mm 3mm 3mm 3mm; margin: 0; }
+LnCourseTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3mm; padding: 0; margin: 0; }
+LnCourseMeta { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnCourseBy { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.2mm; padding: 1mm 0 0 0; margin: 0; }
+LnPrice { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2.6mm; text-align: right; padding: 1mm 0 0 0; margin: 0; }
+LnPriceFree { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 2.6mm; text-align: right; padding: 1mm 0 0 0; margin: 0; }
+LnCover { color: #ffffff; background-color: var(--c-indigo); border-radius: 3.6mm 3.6mm 0 0; font-family: "native:MainBold"; font-size: 6mm; padding: 3mm 3mm 3mm 3mm; margin: 0; }
+LnCoverIndigo { cn1-derive: LnCover; background-color: var(--c-indigo); }
+LnCoverCoral { cn1-derive: LnCover; background-color: var(--c-coral); }
+LnCoverTeal { cn1-derive: LnCover; background-color: var(--c-teal); }
+LnCoverAmber { cn1-derive: LnCover; background-color: var(--c-amber); }
+LnCoverRose { cn1-derive: LnCover; background-color: var(--c-rose); }
+LnCoverSky { cn1-derive: LnCover; background-color: var(--c-sky); }
+LnCoverTag { color: #ffffff; background: cn1-pill-border; background-color: rgba(0, 0, 0, 0.22); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 1.8mm 0.6mm 1.8mm; margin: 0; }
+LnBar { color: var(--brand); background-color: var(--surface-alt); padding: 0; margin: 1.6mm 0 0 0; }
+LnBarGold { color: var(--gold); background-color: var(--surface-alt); padding: 0; margin: 1.6mm 0 0 0; }
+LnKindTag { color: var(--brand); background: cn1-pill-border; background-color: var(--brand-tint); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 1.8mm 0.6mm 1.8mm; margin: 0 1mm 0 0; }
+LnKindTagCommunity { color: var(--c-rose); background: cn1-pill-border; background-color: var(--urgent-tint); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 1.8mm 0.6mm 1.8mm; margin: 0 1mm 0 0; }
 
-FlNextCard {
-    background-color: var(--brand-tint);
-    border-radius: var(--radius-sheet);
-    padding: 3.2mm;
-    margin: 0 0 2.4mm 0;
-}
-FlNextWhen { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2.3mm; padding: 0; margin: 0; }
-FlNextTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.8mm; padding: 0.8mm 0 0 0; margin: 0; }
-FlNextDetail { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 0.4mm 0 1mm 0; margin: 0; }
-FlButtonRow { background-color: transparent; padding: 1.4mm 0 0 0; margin: 0; }
+/* The course screen: a coloured header, then the path of lessons. */
+LnCourseHead { color: #ffffff; background-color: var(--c-indigo); padding: 2mm 4mm 4.4mm 4mm; margin: 0; }
+LnCourseHeadTitle { color: #ffffff; background-color: transparent; font-family: "native:MainBold"; font-size: 5mm; padding: 1mm 0 0 0; margin: 0; }
+LnCourseHeadText { color: #ffffff; background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 1mm 0 0 0; margin: 0; }
+LnCourseHeadMeta { color: #ffffff; background-color: transparent; font-family: "native:MainBold"; font-size: 2.3mm; padding: 1.6mm 0 0 0; margin: 0; }
+LnStep { background-color: transparent; padding: 0.4mm 4mm 0.4mm 4mm; margin: 0; }
+LnStepNode { color: var(--brand-contrast); background: cn1-round-border; background-color: var(--brand); font-family: "native:MainBold"; font-size: 2.6mm; text-align: center; padding: 2mm; margin: 0 2.6mm 0 0; }
+LnStepNodeDone { color: #ffffff; background: cn1-round-border; background-color: var(--success); font-family: "native:MainBold"; font-size: 2.6mm; text-align: center; padding: 2mm; margin: 0 2.6mm 0 0; }
+LnStepNodeLocked { color: var(--text-muted); background: cn1-round-border; background-color: var(--surface-alt); font-family: "native:MainBold"; font-size: 2.6mm; text-align: center; padding: 2mm; margin: 0 2.6mm 0 0; }
+LnStepCard { background-color: var(--surface); border-radius: 3mm; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
+LnStepCard.pressed { background-color: var(--surface-press); }
+LnStepCardNext { background-color: var(--surface); border: 0.5mm solid var(--brand); border-radius: 3mm; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 0 1mm 0; }
+LnStepTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; padding: 0; margin: 0; }
+LnStepMeta { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.5mm 0 0 0; margin: 0; }
+LnStepRail { color: var(--line-strong); background-color: transparent; padding: 0; margin: 0; }
 
-/* The route, as a timeline: time on the left, a card per stop, the drive
-   between two stops as a chip on a dashed rail. */
-FlStop { background-color: transparent; padding: 0.6mm 0 0.6mm 0; margin: 0; }
-FlStopCurrent { cn1-derive: FlStop; }
-FlStopTime { background-color: transparent; padding: 1.8mm 2.4mm 0 0; margin: 0; }
-FlStopClock { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.6mm; text-align: right; padding: 0; margin: 0; }
-FlStopLength { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.05mm; text-align: right; padding: 0; margin: 0; }
-FlStopCard {
-    background-color: var(--surface-alt);
-    border-radius: var(--radius);
-    padding: 2.2mm 2.6mm 2.2mm 2mm;
-    margin: 0;
-}
-FlStopCard.pressed { background-color: var(--surface-press); }
-FlStopCardDone { cn1-derive: FlStopCard; background-color: var(--surface); border: 1px solid var(--line); }
-FlStopNumber {
-    color: var(--brand-contrast);
-    background: cn1-round-border;
-    background-color: var(--brand);
-    font-family: "native:MainBold";
-    font-size: 2.2mm;
-    text-align: center;
-    padding: 1mm 1.6mm 1mm 1.6mm;
-    margin: 0 2.2mm 0 0;
-}
-FlStopTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.75mm; padding: 0; margin: 0; }
-FlStopDetail { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 0.3mm 0 0 0; margin: 0; }
-FlTravel { background-color: transparent; padding: 0.4mm 0 0.4mm 10mm; margin: 0; }
-FlRailDashed { background-color: transparent; border-left: 0.4mm solid var(--line-strong); padding: 3mm 0 3mm 2mm; margin: 0 0 0 1.6mm; }
+/* -------------------------------------------------------- the lesson */
+LnLessonTop { background-color: var(--surface); padding: 2mm 3mm 2mm 2mm; margin: 0; }
+LnLessonBody { background-color: var(--surface); padding: 2mm 5mm 4mm 5mm; margin: 0; }
+LnClose { color: var(--text-muted); background-color: transparent; padding: 1mm; margin: 0; }
+LnPrompt { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2.5mm; text-align: center; padding: 6mm 0 2mm 0; margin: 0; }
+LnPhrase { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 6.4mm; text-align: center; padding: 1mm 0 1mm 0; margin: 0; }
+LnTranslation { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 3mm; text-align: center; padding: 1mm 0 3mm 0; margin: 0; }
+LnHint { color: var(--warning); background-color: var(--warning-tint); border-radius: var(--radius); font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 2mm 3mm 2mm 3mm; margin: 2mm 0 2mm 0; }
+LnListen { color: var(--brand); background: cn1-pill-border; background-color: var(--brand-tint); font-family: "native:MainBold"; font-size: 2.6mm; padding: 2mm 3.6mm 2mm 3mm; margin: 1mm; }
+LnListen.pressed { background-color: var(--surface-press); }
+LnMic { color: var(--brand-contrast); background: cn1-round-border; background-color: var(--brand); text-align: center; padding: 5mm; margin: 3mm; }
+LnMic.pressed { background-color: var(--brand-pressed); }
+LnMicLive { color: #ffffff; background: cn1-round-border; background-color: var(--coral); text-align: center; padding: 5mm; margin: 3mm; }
+LnMicCaption { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; text-align: center; padding: 0 0 2mm 0; margin: 0; }
+LnHeardGood { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 3.6mm; padding: 0.4mm 0.8mm 0.4mm 0.8mm; margin: 0; }
+LnHeardClose { color: var(--warning); background-color: transparent; font-family: "native:MainBold"; font-size: 3.6mm; padding: 0.4mm 0.8mm 0.4mm 0.8mm; margin: 0; }
+LnHeardMiss { color: var(--danger); background-color: transparent; font-family: "native:MainBold"; font-size: 3.6mm; padding: 0.4mm 0.8mm 0.4mm 0.8mm; margin: 0; }
+LnHeardRaw { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
+LnVerdict { background-color: var(--success-tint); border-radius: 3.4mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 2mm 0 0 0; }
+LnVerdictTry { background-color: var(--warning-tint); border-radius: 3.4mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 2mm 0 0 0; }
+LnVerdictTitle { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 3.4mm; padding: 0; margin: 0; }
+LnVerdictTitleTry { color: var(--warning); background-color: transparent; font-family: "native:MainBold"; font-size: 3.4mm; padding: 0; margin: 0; }
+LnVerdictScore { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 6mm; text-align: right; padding: 0; margin: 0; }
+LnLessonFoot { background-color: var(--surface); border-top: 1px solid var(--line); padding: 2mm 4mm 3mm 4mm; margin: 0; }
+LnTypeField { color: var(--text); background-color: var(--surface-alt); border-radius: var(--radius); font-family: "native:MainRegular"; font-size: 3mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 1mm 0 1mm 0; }
 
-/* ---------------------------------------------------------- job screen */
-FlHero {
-    background-color: var(--surface);
-    border-radius: var(--radius-sheet);
-    cn1-box-shadow-spread: 0.2mm;
-    cn1-box-shadow-blur: 2mm;
-    cn1-box-shadow-v: 0.6;
-    cn1-box-shadow-color: var(--shadow);
-    padding: 3.4mm;
-    margin: 0 0 2mm 0;
-}
-FlHeroTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 5mm; padding: 1mm 0 0.6mm 0; margin: 0; }
-FlHeroSite { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; padding: 0; margin: 0; }
-FlHeroDetail { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 0.4mm 0 0 0; margin: 0; }
-FlHeroActions { background-color: transparent; padding: 2.4mm 0 1mm 0; margin: 0; }
+/* The conversation. */
+LnThread { background-color: var(--canvas); padding: 2mm 3mm 2mm 3mm; margin: 0; }
+LnScene { color: var(--text-muted); background-color: var(--surface); border-radius: 3mm; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 1mm 1mm 2mm 1mm; }
+LnBubbleTutor { background-color: var(--surface); border-radius: 3.4mm 3.4mm 3.4mm 0.8mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 1mm 12mm 1mm 0; }
+LnBubbleMe { background-color: var(--brand); border-radius: 3.4mm 3.4mm 0.8mm 3.4mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 1mm 0 1mm 12mm; }
+LnBubbleText { color: var(--text); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.9mm; padding: 0; margin: 0; }
+LnBubbleTextMe { color: var(--brand-contrast); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.9mm; padding: 0; margin: 0; }
+LnBubbleSpeak { color: var(--brand); background-color: transparent; padding: 0.4mm 0 0 1.6mm; margin: 0; }
+LnFix { color: var(--warning); background-color: var(--warning-tint); border-radius: 2.4mm; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 1.8mm 2.6mm 1.8mm 2.6mm; margin: 0.4mm 0 1.4mm 12mm; }
+LnEngine { color: var(--text-muted); background: cn1-pill-border; background-color: var(--surface-alt); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 2mm 0.6mm 1.6mm; margin: 0; }
+LnTyping { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.4mm; padding: 1mm 0 1mm 1mm; margin: 0; }
 
-FlStepper { background-color: transparent; padding: 1.6mm 0 2.4mm 0; margin: 0; }
-FlStep { color: var(--line-strong); background-color: transparent; padding: 0; margin: 0; }
-FlStepNow { color: var(--live); background-color: transparent; padding: 0; margin: 0; }
-FlStepDone { color: var(--brand); background-color: transparent; padding: 0; margin: 0; }
-FlStepLabel { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.05mm; padding: 0.4mm 0 0 0; margin: 0; }
-FlStepLabelNow { cn1-derive: FlStepLabel; color: var(--text); font-family: "native:MainBold"; }
+/* Video. */
+LnVideo { background-color: #000000; padding: 0; margin: 0; }
 
-FlCheck { background-color: transparent; border-bottom: 1px solid var(--line); padding: 2.2mm 0 2.4mm 0; margin: 0; }
-FlCheckLabel { color: var(--text); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.75mm; padding: 0 0 1.4mm 0; margin: 0; }
+/* ----------------------------------------------------- the reward */
+LnReward { background-color: var(--surface); padding: 6mm 5mm 4mm 5mm; margin: 0; }
+LnRewardTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 5.6mm; text-align: center; padding: 3mm 0 0 0; margin: 0; }
+LnRewardText { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.8mm; text-align: center; padding: 1mm 0 0 0; margin: 0; }
+LnRewardXp { color: var(--gold); background-color: transparent; font-family: "native:MainBold"; font-size: 10mm; text-align: center; padding: 2mm 0 0 0; margin: 0; }
+LnRewardStat { background-color: var(--surface-alt); border-radius: 3mm; padding: 2.4mm; margin: 1mm; }
+LnRewardStatValue { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 4.2mm; text-align: center; padding: 0; margin: 0; }
+LnRewardStatLabel { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; text-align: center; padding: 0.4mm 0 0 0; margin: 0; }
+LnConfetti { color: var(--gold); background-color: transparent; padding: 0; margin: 0; }
 
-FlThumb {
-    background-color: var(--surface-alt);
-    border-radius: var(--radius);
-    color: var(--text-muted);
-    text-align: center;
-    padding: 0;
-    margin: 0 1.4mm 1.4mm 0;
-}
+/* --------------------------------------------------- achievements */
+LnBadgeTile { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm 2mm 3mm 2mm; margin: 1.2mm; }
+LnBadgeIcon { color: #ffffff; background: cn1-round-border; background-color: var(--gold); text-align: center; padding: 3mm; margin: 0 0 1.6mm 0; }
+LnBadgeIconLocked { color: var(--text-muted); background: cn1-round-border; background-color: var(--surface-alt); text-align: center; padding: 3mm; margin: 0 0 1.6mm 0; }
+LnBadgeName { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.5mm; text-align: center; padding: 0; margin: 0; }
+LnBadgeText { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.1mm; text-align: center; padding: 0.6mm 0 0 0; margin: 0; }
+LnUnlocked { background-color: var(--surface); border-radius: 4.4mm; padding: 5mm 5mm 4mm 5mm; margin: 0; }
+LnUnlockedIcon { color: #ffffff; background: cn1-round-border; background-color: var(--gold); text-align: center; padding: 5mm; margin: 0 0 2mm 0; }
 
-FlDiagnosis {
-    background-color: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 0 2.8mm 2.4mm 0;
-    margin: 1.6mm 0 1.6mm 0;
-}
-FlDiagnosisPending { cn1-derive: FlCard; background-color: var(--brand-tint); }
-FlDiagnosisIssue { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.1mm; padding: 2.4mm 0 0.6mm 0; margin: 0; }
-FlSeverityHigh { background-color: var(--danger); padding: 0 0.6mm 0 0.6mm; margin: 0 2.6mm 0 0; }
-FlSeverityMedium { cn1-derive: FlSeverityHigh; background-color: var(--warning); }
-FlSeverityLow { cn1-derive: FlSeverityHigh; background-color: var(--success); }
-FlSafety { background-color: var(--danger-tint); border-radius: var(--radius-small); padding: 1.6mm 2mm 1.6mm 2mm; margin: 1.4mm 0 0.6mm 0; }
-FlSafetyIcon { color: var(--danger); background-color: transparent; padding: 0 1.6mm 0 0; margin: 0; }
-FlSafetyText { color: var(--danger); background-color: transparent; font-family: "native:MainBold"; font-size: 2.5mm; padding: 0; margin: 0; }
-FlConfidenceRow { background-color: transparent; padding: 1.4mm 0 0 0; margin: 0; }
-FlConfidence { color: var(--brand); background-color: var(--surface-alt); padding: 0; margin: 0 2mm 0 0; }
+/* ---------------------------------------------------- leaderboard */
+LnRank { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 3mm; text-align: center; padding: 0 2.4mm 0 0; margin: 0; }
+LnRankTop { color: var(--gold); background-color: transparent; font-family: "native:MainBold"; font-size: 3mm; text-align: center; padding: 0 2.4mm 0 0; margin: 0; }
+LnLeader { background-color: var(--surface); border-radius: 3mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 0.8mm 4mm 0.8mm 4mm; }
+LnLeaderMe { background-color: var(--brand-tint); border: 0.4mm solid var(--brand); border-radius: 3mm; padding: 2.4mm 3mm 2.4mm 3mm; margin: 0.8mm 4mm 0.8mm 4mm; }
+LnLeaderXp { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; text-align: right; padding: 0; margin: 0; }
+LnPodium { background-color: transparent; padding: 2mm 4mm 2mm 4mm; margin: 0; }
 
-FlReport { background-color: var(--surface-alt); border-radius: var(--radius); padding: 2.6mm; margin: 1.6mm 0 0 0; }
+/* -------------------------------------------------- certificates */
+LnCert { background-color: #fdfbf6; border: 0.5mm solid var(--gold); border-radius: 3.4mm; padding: 3.4mm; margin: 1.2mm 4mm 1.2mm 4mm; }
+LnCert.pressed { background-color: var(--gold-tint); }
+LnCertKicker { color: #b07d10; background-color: transparent; font-family: "native:MainBold"; font-size: 2mm; padding: 0; margin: 0; }
+LnCertTitle { color: #1d2433; background-color: transparent; font-family: "native:MainBold"; font-size: 3.4mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnCertMeta { color: #667085; background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnCertSeal { color: var(--gold); background-color: transparent; padding: 0 0 0 2mm; margin: 0; }
+LnVerified { color: var(--success); background: cn1-pill-border; background-color: var(--success-tint); font-family: "native:MainBold"; font-size: 2.4mm; padding: 1mm 2.6mm 1mm 2mm; margin: 1mm 0 0 0; }
+LnPdf { background-color: var(--surface-alt); padding: 0; margin: 0; }
 
-FlSignaturePad {
-    background-color: var(--surface);
-    border: 0.3mm solid var(--line-strong);
-    border-radius: var(--radius);
-    padding: 1mm;
-    margin: 0 0 1.6mm 0;
-}
-FlSigned { background-color: var(--success-tint); border-radius: var(--radius-sheet); padding: 3mm; margin: 0 0 2mm 0; }
-FlSignedTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.1mm; padding: 0; margin: 0; }
-FlInk { background-color: #ffffff; border-radius: var(--radius-small); padding: 1mm; margin: 1.6mm 0 1mm 0; }
-FlHash { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 2.3mm; padding: 1mm 0 0.6mm 0; margin: 0; }
+/* ------------------------------------------------------- live */
+LnLiveBadge { color: #ffffff; background: cn1-pill-border; background-color: var(--coral); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 2mm 0.6mm 1.6mm; margin: 0; }
+LnSoonBadge { color: var(--brand); background: cn1-pill-border; background-color: var(--brand-tint); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 2mm 0.6mm 1.6mm; margin: 0; }
+LnLiveCard { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm 4mm 1.2mm 4mm; }
+LnLiveCard.pressed { background-color: var(--surface-press); }
+LnLiveWhen { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.4mm; text-align: center; padding: 0; margin: 0; }
+LnLiveDay { color: var(--coral); background-color: transparent; font-family: "native:MainBold"; font-size: 2mm; text-align: center; padding: 0; margin: 0; }
+LnLiveDate { background-color: var(--coral-tint); border-radius: 2.4mm; padding: 1.6mm 2mm 1.6mm 2mm; margin: 0 2.6mm 0 0; }
+LnRoom { background-color: #0b0e14; padding: 0; margin: 0; }
+LnRoomBar { background-color: transparent; padding: 3mm; margin: 0; }
+LnRoomTitle { color: #ffffff; background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 0; margin: 0; }
+LnRoomText { color: #c4c9d4; background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; text-align: center; padding: 1mm 4mm 1mm 4mm; margin: 0; }
+LnRoomButton { color: #ffffff; background: cn1-round-border; background-color: rgba(255, 255, 255, 0.16); padding: 3mm; margin: 2mm; }
+LnRoomHangUp { color: #ffffff; background: cn1-round-border; background-color: var(--coral); padding: 3mm; margin: 2mm; }
+LnSelfView { background-color: #222833; border-radius: 3mm; padding: 0; margin: 3mm; }
 
-FlActionBar {
-    background-color: var(--surface);
-    border-top: 1px solid var(--line);
-    padding: 1.6mm 3.6mm 2mm 3.6mm;
-    margin: 0;
-}
-FlBarHint { color: var(--warning); background-color: transparent; font-family: "native:MainBold"; font-size: 2.3mm; text-align: center; padding: 0 0 0.6mm 0; margin: 0; }
-FlBarDone { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; text-align: center; padding: 2mm 0 2mm 0; margin: 0; }
+/* ------------------------------------------------------ community */
+LnComment { background-color: var(--surface); border-radius: 3mm; padding: 2.6mm 3mm 2.6mm 3mm; margin: 1mm 4mm 0.6mm 4mm; }
+LnReply { background-color: var(--surface-alt); border-radius: 3mm; padding: 2.2mm 3mm 2.2mm 3mm; margin: 0.4mm 4mm 0.6mm 10mm; }
+LnCommentWho { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 2.5mm; padding: 0; margin: 0; }
+LnCommentText { color: var(--text); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.7mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnCreatorTag { color: var(--brand); background: cn1-pill-border; background-color: var(--brand-tint); font-family: "native:MainBold"; font-size: 1.9mm; padding: 0.4mm 1.6mm 0.4mm 1.6mm; margin: 0 0 0 1.4mm; }
+LnPlan { background-color: var(--surface); border: 0.5mm solid var(--line); border-radius: 3.4mm; padding: 3.4mm; margin: 1.2mm 4mm 1.2mm 4mm; }
+LnPlanPro { background-color: var(--brand-tint); border: 0.6mm solid var(--brand); border-radius: 3.4mm; padding: 3.4mm; margin: 1.2mm 4mm 1.2mm 4mm; }
+LnPlanPrice { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 5mm; padding: 0; margin: 0; }
+LnTick { color: var(--success); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0.6mm 0 0 0; margin: 0; }
+LnMoney { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 7mm; padding: 0; margin: 0; }
 
-FlDay { background-color: transparent; border-bottom: 1px solid var(--line); padding: 0 0 1.2mm 0; margin: 0; }
-FlTimePicker {
-    color: var(--text);
-    background-color: var(--surface-alt);
-    border-radius: var(--radius);
-    font-family: "native:MainBold";
-    font-size: 2.75mm;
-    text-align: center;
-    padding: 2mm;
-    margin: 0 1mm 1.2mm 0;
-}
-FlSlider { color: var(--brand); background-color: var(--surface-alt); padding: 1.4mm 0 1.4mm 0; margin: 0 0 2mm 0; }
-FlSliderValue { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2.9mm; padding: 0; margin: 0; }
+/* -------------------------------------------------------- tab bar */
+LnTabBar { background-color: var(--surface); border-top: 1px solid var(--line); padding: 1mm 0 1.4mm 0; margin: 0; }
+LnTab { color: var(--text-muted); background-color: transparent; font-family: "native:MainBold"; font-size: 2mm; text-align: center; padding: 1.2mm 0 0.6mm 0; margin: 0; }
+LnTab.pressed { color: var(--text); }
+LnTabOn { color: var(--brand); background-color: transparent; font-family: "native:MainBold"; font-size: 2mm; text-align: center; padding: 1.2mm 0 0.6mm 0; margin: 0; }
+LnScreenTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 5.2mm; padding: 3mm 4mm 1mm 4mm; margin: 0; }
+LnScreenText { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0 4mm 1.6mm 4mm; margin: 0; }
+LnProfileTile { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm; margin: 1.2mm; }
+LnProfileTile.pressed { background-color: var(--surface-press); }
+LnProfileIcon { color: var(--brand); background: cn1-round-border; background-color: var(--brand-tint); padding: 2.4mm; margin: 0 0 1.4mm 0; }
+LnProfileValue { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 4mm; padding: 0; margin: 0; }
+LnProfileLabel { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.2mm; padding: 0.4mm 0 0 0; margin: 0; }
 
-/* --------------------------------------------------------- assistant */
-FlThread { background-color: var(--canvas); padding: 2mm 3mm 2mm 3mm; margin: 0; }
-FlAssistantHello { background-color: transparent; padding: 6mm 4mm 4mm 4mm; margin: 0; }
-FlAssistantSpark {
-    color: var(--brand-contrast);
-    background: cn1-round-border;
-    background-color: var(--brand);
-    padding: 3mm;
-    margin: 0 0 2.4mm 0;
-}
-FlAssistantTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0; margin: 0 0 1mm 0; }
-FlAssistantText { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.6mm; text-align: center; padding: 0; margin: 0; }
-FlBubbleRow { background-color: transparent; padding: 0.8mm 0 0.8mm 0; margin: 0; }
-FlBubble {
-    background-color: var(--surface);
-    border-radius: var(--radius-sheet);
-    padding: 2.2mm 3mm 2.2mm 3mm;
-    margin: 0 8mm 0 0;
-}
-FlBubbleMine { cn1-derive: FlBubble; background-color: var(--brand); margin: 0 0 0 12mm; }
-FlBubbleText { color: var(--text); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.75mm; padding: 0; margin: 0; }
-FlBubbleTextMine { cn1-derive: FlBubbleText; color: var(--brand-contrast); }
-FlBubbleAvatar {
-    color: var(--brand);
-    background: cn1-round-border;
-    background-color: var(--brand-tint);
-    padding: 1.2mm;
-    margin: 0 1.6mm 0 0;
-}
-FlSuggestions { background-color: var(--canvas); padding: 0 3mm 0.6mm 3mm; margin: 0; }
-FlSuggestion {
-    color: var(--brand);
-    background: cn1-pill-border;
-    background-color: var(--brand-tint);
-    font-family: "native:MainBold";
-    font-size: 2.3mm;
-    padding: 1.4mm 2.8mm 1.4mm 2.8mm;
-    margin: 0 1.4mm 1.4mm 0;
-}
-FlSuggestion.pressed { background-color: var(--surface-press); }
-FlCompose { background-color: var(--surface); border-top: 1px solid var(--line); padding: 1.6mm 2.6mm 1.6mm 3.4mm; margin: 0; }
-FlComposeField {
-    color: var(--text);
-    background: cn1-pill-border;
-    background-color: var(--surface-alt);
-    font-family: "native:MainRegular";
-    font-size: 2.9mm;
-    padding: 2.2mm 3.4mm 2.2mm 3.4mm;
-    margin: 0 2mm 0 0;
-}
-FlSend { color: var(--brand-contrast); background: cn1-round-border; background-color: var(--brand); padding: 2mm; margin: 0; }
-FlSend.pressed { background-color: var(--brand-pressed); }
-FlDemoNote { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.05mm; padding: 1mm 0 1mm 0; margin: 0; }
-
-/* ------------------------------------------------------- dispatch board */
-FlBoardTop { background-color: var(--surface); border-bottom: 1px solid var(--line); padding: 0 3mm 2mm 3mm; margin: 0; }
-FlBoardBar { background-color: transparent; padding: 1.6mm 0 1.4mm 0; margin: 0; }
-FlBoardTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 4.4mm; padding: 0; margin: 0; }
-FlBoardDate { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.3mm; padding: 0; margin: 0; }
-FlBoardHint { color: var(--text-muted); background-color: var(--surface-alt); font-family: "native:MainRegular"; font-size: 2.2mm; padding: 1.2mm 3mm 1.2mm 3mm; margin: 0; }
-FlOptimize {
-    color: var(--brand-contrast);
-    background: cn1-pill-border;
-    background-color: var(--brand);
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.8mm 3.4mm 1.8mm 3.4mm;
-    margin: 0 0 0 1.4mm;
-}
-FlOptimize.pressed { background-color: var(--brand-pressed); }
-FlKpis { background-color: transparent; padding: 0.6mm 0 2mm 0; margin: 0; }
-FlKpi { background-color: var(--surface-alt); border-radius: var(--radius); padding: 1.6mm 1.4mm 1.6mm 1.6mm; margin: 0 0.7mm 0 0.7mm; }
-FlKpiWarn { cn1-derive: FlKpi; background-color: var(--warning-tint); }
-FlKpiValue { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3mm; padding: 0; margin: 0; }
-FlKpiCaption { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 1.8mm; padding: 0.2mm 0 0 0; margin: 0; }
-FlLegend { background-color: var(--surface); border-top: 1px solid var(--line); padding: 1.4mm 3mm 1.4mm 3mm; margin: 0; }
-
-FlMoveOk { color: var(--success); background-color: transparent; padding: 0 2.4mm 0 0; margin: 0; }
-FlMoveBad { color: var(--danger); background-color: transparent; padding: 0 2.4mm 0 0; margin: 0; }
-FlWarningRow { cn1-derive: WlRow; background-color: var(--warning-tint); border-bottom: 0px none; border-radius: var(--radius-small); padding: 1.6mm 2mm 1.6mm 2mm; margin: 0 0 1mm 0; }
-
-/* ------------------------------------------------- back-office console */
-FlDeskTop { background-color: var(--surface); border-bottom: 1px solid var(--line); padding: 1.4mm 4mm 1.4mm 4mm; margin: 0; }
-FlDeskKpis { background-color: transparent; padding: 0 3mm 0 6mm; margin: 0; }
-FlDeskAction {
-    color: var(--brand);
-    background: cn1-pill-border;
-    background-color: var(--brand-tint);
-    font-family: "native:MainBold";
-    font-size: 2.6mm;
-    padding: 1.8mm 3.4mm 1.8mm 3.4mm;
-    margin: 0 0 0 1.4mm;
-}
-FlDeskAction.pressed { background-color: var(--surface-press); }
-FlInspector { background-color: var(--surface); border-left: 1px solid var(--line); padding: 2mm 3mm 2mm 3mm; margin: 0; }
-FlInspectorTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.2mm; padding: 1mm 0 1.4mm 0; margin: 0; }
-FlInspectorHint { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.2mm; padding: 3mm 0 0 0; margin: 0; }
-FlFiltersBar { background-color: transparent; padding: 1.6mm 3mm 0 3mm; margin: 0; }
-FlSkillToggle {
-    color: var(--text-muted);
-    background: cn1-pill-border;
-    background-color: var(--surface-alt);
-    font-family: "native:MainBold";
-    font-size: 2.2mm;
-    padding: 1.4mm 2.6mm 1.4mm 2.6mm;
-    margin: 0 1.2mm 1.2mm 0;
-}
-FlSkillToggle.selected { color: var(--brand-contrast); background-color: var(--brand); }
-FlSkillToggle.pressed { color: var(--brand-contrast); background-color: var(--brand); }
-
-/* The scheduler and the Gantt chart read at the app's sizes, not the
-   platform theme's, which on a desktop are a phone's 2mm. */
-SchedulerHeader { font-family: "native:MainBold"; font-size: 2.4mm; }
-SchedulerHeaderToday { font-family: "native:MainBold"; font-size: 2.4mm; }
-SchedulerTimeLabel { font-family: "native:MainRegular"; font-size: 2.3mm; }
-SchedulerItem { font-family: "native:MainBold"; font-size: 2.3mm; }
-SchedulerTitle { font-family: "native:MainBold"; font-size: 3.2mm; }
-SchedulerToolbar { font-family: "native:MainRegular"; font-size: 2.5mm; }
-SchedulerViewButton { font-family: "native:MainRegular"; font-size: 2.5mm; }
-GanttHeader { font-family: "native:MainBold"; font-size: 2.3mm; }
-GanttRow { font-family: "native:MainRegular"; font-size: 2.4mm; }
-GanttSummaryRow { font-family: "native:MainBold"; font-size: 2.4mm; }
-GanttBar { font-family: "native:MainBold"; font-size: 2.2mm; }
-GanttSummaryBar { font-family: "native:MainBold"; font-size: 2.2mm; }
-FlViewSegments { cn1-derive: WlSegments; margin: 1mm 0 0 0; }
-FlViewSegment { cn1-derive: WlSegment; padding: 1.2mm 2.4mm 1.2mm 2.4mm; }
-
-/* ---------------------------------------------- the tablet's split day */
-FlSplitRoute { background-color: var(--surface); border-right: 1px solid var(--line); padding: 0; margin: 0; }
-FlSplitHeader { background-color: transparent; border-bottom: 1px solid var(--line); padding: 2.4mm 3mm 2.4mm 3.6mm; margin: 0; }
-FlSplitMap { background-color: var(--surface-alt); border-top: 1px solid var(--line); padding: 0; margin: 0; }
-FlSplitJob { background-color: var(--surface-alt); padding: 0; margin: 0; }
-FlSplitStop { background-color: transparent; border-bottom: 1px solid var(--line); padding: 2.2mm 3mm 2.2mm 2mm; margin: 0; }
-FlSplitStop.pressed { background-color: var(--surface-press); }
-FlSplitStopPicked { cn1-derive: FlSplitStop; background-color: var(--brand-tint); }
-FlJobColumns { background-color: transparent; padding: 0; margin: 0; }
-FlJobColumn { background-color: transparent; padding: 0 1.6mm 0 1.6mm; margin: 0; }
-
-FlRunCard {
-    background-color: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sheet);
-    padding: 3mm;
-    margin: 1mm 0 2mm 0;
-}
-FlRunIcon {
-    color: var(--brand-contrast);
-    background: cn1-round-border;
-    background-color: var(--brand);
-    padding: 2mm;
-    margin: 0 2.4mm 0 0;
-}
-FlRunTitle { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.3mm; padding: 0; margin: 0; }
-FlRunSummary { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.5mm; padding: 0.4mm 0 0 0; margin: 0; }
-FlRunFoot { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2.05mm; padding: 1.6mm 0 0 0; margin: 0; }
-FlDeltas { background-color: transparent; padding: 2.4mm 0 1.4mm 0; margin: 0; }
-FlDelta { background-color: var(--surface-alt); border-radius: var(--radius); padding: 1.6mm 1.6mm 1.6mm 1.6mm; margin: 0 0.6mm 0 0.6mm; }
-FlDeltaValue { color: var(--text); background-color: transparent; font-family: "native:MainBold"; font-size: 3.4mm; padding: 0; margin: 0; }
-FlDeltaGood { color: var(--success); background-color: transparent; font-family: "native:MainBold"; font-size: 2.3mm; padding: 0; margin: 0; }
-FlDeltaBad { cn1-derive: FlDeltaGood; color: var(--danger); }
-FlDeltaSame { cn1-derive: FlDeltaGood; color: var(--text-muted); }
-FlDeltaCaption { color: var(--text-muted); background-color: transparent; font-family: "native:MainRegular"; font-size: 2mm; padding: 0.2mm 0 0 0; margin: 0; }
+/* ------------------------------------------------------- studio */
+LnStudioStat { background-color: var(--surface); border-radius: 3.4mm; padding: 3mm 3.4mm 3mm 3.4mm; margin: 1.2mm; }
+LnDraftTag { color: var(--warning); background: cn1-pill-border; background-color: var(--warning-tint); font-family: "native:MainBold"; font-size: 2mm; padding: 0.6mm 1.8mm 0.6mm 1.8mm; margin: 0 1mm 0 0; }
+LnFab { color: var(--brand-contrast); background: cn1-round-border; background-color: var(--brand); padding: 3.6mm; margin: 4mm; }
+LnFab.pressed { background-color: var(--brand-pressed); }
 
 /*
  * DARK MODE. The same rules, with the second value of each colour. A rule added
  * above that names a colour needs its line here.
  */
 @media (prefers-color-scheme: dark) {
-    WlForm { background-color: var(--surface-dark); }
-    WlPage { background-color: var(--surface-dark); }
-    WlHero { background-color: var(--brand-dark); }
-    WlHeroTitle { color: var(--brand-contrast-dark); }
-    WlHeroText { color: var(--brand-contrast-dark); }
-    WlHeroIcon { color: var(--brand-contrast-dark); }
-    WlHeroFeatureIcon { color: var(--brand-contrast-dark); }
-    WlCard { background-color: var(--surface-dark); }
-    WlFloat { background-color: var(--surface-dark); }
-    WlPanel { background-color: var(--surface-alt-dark); }
-    WlDivider { background-color: var(--line-dark); }
-    WlTitle { color: var(--text-dark); }
-    WlHeading { color: var(--text-dark); }
-    WlText { color: var(--text-dark); }
-    WlMuted { color: var(--text-muted-dark); }
-    WlLabel { color: var(--text-muted-dark); }
-    WlError { color: var(--danger-dark); }
-    WlNotice { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlPrimary { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    WlPrimary.pressed { background-color: var(--brand-pressed-dark); }
-    WlPrimary.disabled { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
-    WlSecondary { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlSecondary.pressed { background-color: var(--surface-press-dark); }
-    WlDanger { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlDanger.pressed { background-color: var(--surface-press-dark); }
-    WlLink { color: var(--brand-dark); }
-    WlLink.pressed { color: var(--brand-pressed-dark); background-color: var(--brand-tint-dark); }
-    WlMapButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
-    WlMapButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
-    WlBarButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
-    WlBarButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
-    WlSearchBar { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlSearchBar.pressed { background-color: var(--surface-press-dark); }
-    WlField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlFieldHint { color: var(--text-muted-dark); }
-    WlRow { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlRow.pressed { background-color: var(--surface-alt-dark); }
-    WlRowIcon { color: var(--text-muted-dark); }
-    WlRowTitle { color: var(--text-dark); }
-    WlRowDetail { color: var(--text-muted-dark); }
-    WlRowValue { color: var(--text-dark); }
-    WlBadge { background: cn1-pill-border; color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
-    WlBadgeGood { background: cn1-pill-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
-    WlBadgeWarn { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlBadgeBad { background: cn1-pill-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlStat { background-color: var(--surface-alt-dark); }
-    WlStatValue { color: var(--text-dark); }
-    WlStatLabel { color: var(--text-muted-dark); }
+    LnForm { background-color: var(--surface-dark); }
+    LnPage { background-color: var(--surface-dark); }
+    LnHero { background-color: var(--brand-dark); }
+    LnHeroTitle { color: var(--brand-contrast-dark); }
+    LnHeroText { color: var(--brand-contrast-dark); }
+    LnHeroIcon { color: var(--brand-contrast-dark); }
+    LnHeroFeatureIcon { color: var(--brand-contrast-dark); }
+    LnCard { background-color: var(--surface-dark); }
+    LnFloat { background-color: var(--surface-dark); }
+    LnPanel { background-color: var(--surface-alt-dark); }
+    LnDivider { background-color: var(--line-dark); }
+    LnTitle { color: var(--text-dark); }
+    LnHeading { color: var(--text-dark); }
+    LnText { color: var(--text-dark); }
+    LnMuted { color: var(--text-muted-dark); }
+    LnLabel { color: var(--text-muted-dark); }
+    LnError { color: var(--danger-dark); }
+    LnNotice { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnPrimary { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnPrimary.pressed { background-color: var(--brand-pressed-dark); }
+    LnPrimary.disabled { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
+    LnSecondary { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnSecondary.pressed { background-color: var(--surface-press-dark); }
+    LnDanger { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    LnDanger.pressed { background-color: var(--surface-press-dark); }
+    LnLink { color: var(--brand-dark); }
+    LnLink.pressed { color: var(--brand-pressed-dark); background-color: var(--brand-tint-dark); }
+    LnMapButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    LnMapButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    LnBarButton { background: cn1-round-border; color: var(--text-dark); background-color: var(--surface-dark); }
+    LnBarButton.pressed { background: cn1-round-border; background-color: var(--surface-alt-dark); }
+    LnSearchBar { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnSearchBar.pressed { background-color: var(--surface-press-dark); }
+    LnField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnFieldHint { color: var(--text-muted-dark); }
+    LnRow { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    LnRow.pressed { background-color: var(--surface-alt-dark); }
+    LnRowIcon { color: var(--text-muted-dark); }
+    LnRowTitle { color: var(--text-dark); }
+    LnRowDetail { color: var(--text-muted-dark); }
+    LnRowValue { color: var(--text-dark); }
+    LnBadge { background: cn1-pill-border; color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    LnBadgeGood { background: cn1-pill-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
+    LnBadgeWarn { background: cn1-pill-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnBadgeBad { background: cn1-pill-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    LnStat { background-color: var(--surface-alt-dark); }
+    LnStatValue { color: var(--text-dark); }
+    LnStatLabel { color: var(--text-muted-dark); }
     StatusBar { background-color: var(--surface-dark); }
     Toolbar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
     Title { color: var(--text-dark); }
     TitleCommand { color: var(--text-dark); }
     BackCommand { color: var(--text-dark); }
-    WlRoute { color: var(--brand-dark); background-color: var(--map-edge-dark); }
-    WlSearchCard { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlSearchCard.pressed { background-color: var(--line-dark); }
-    WlChip { background: cn1-pill-border; color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    WlSheet { background-color: var(--surface-dark); }
-    WlGrip { color: var(--line-strong-dark); }
-    WlRing { color: var(--brand-dark); }
-    WlRingTrack { color: var(--line-dark); }
-    WlPulse { color: var(--brand-dark); }
-    WlAvatar { background: cn1-round-border; color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    WlAction { color: var(--text-dark); }
-    WlAction.pressed { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
-    WlActionDanger { color: var(--danger-dark); }
-    WlActionDanger.pressed { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlMenu { background-color: var(--surface-dark); }
-    WlMenuTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlMenuName { color: var(--text-dark); }
-    WlMenuDetail { color: var(--text-muted-dark); }
-    WlModeBadge { background: cn1-pill-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    WlMenuLabel { color: var(--text-muted-dark); }
-    WlMenuItem { color: var(--text-dark); }
-    WlMenuItem.pressed { background-color: var(--surface-alt-dark); }
-    WlMenuBottom { border-top: 1px solid var(--line-dark); }
-    WlHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlSection { color: var(--text-dark); }
-    WlSegments { background-color: var(--surface-alt-dark); }
-    WlSegment { color: var(--text-muted-dark); }
-    WlSegment.selected { color: var(--text-dark); background-color: var(--surface-press-dark); }
-    WlSegment.pressed { color: var(--text-dark); background-color: var(--surface-press-dark); }
-    WlList { background-color: var(--surface-dark); }
-    WlFactLabel { color: var(--text-muted-dark); }
-    WlFactValue { color: var(--text-dark); }
-    WlFactTotal { color: var(--text-dark); }
-    WlBannerIcon { background: cn1-round-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    WlBannerIconGood { background: cn1-round-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
-    WlBannerIconWarn { background: cn1-round-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlBannerIconBad { background: cn1-round-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    WlBannerTitle { color: var(--text-dark); }
-    WlBannerText { color: var(--text-muted-dark); }
-    WlAmount { color: var(--text-dark); }
-    WlTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    WlChart { color: var(--brand-dark); }
-    WlChartAxis { color: var(--text-muted-dark); }
-    WlChartValue { color: var(--text-dark); }
-    WlAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlAlert.pressed { background-color: var(--surface-press-dark); }
-    WlOption { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    WlOption.pressed { background-color: var(--surface-alt-dark); }
-    WlFooter { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
-    WlSide { background-color: var(--surface-alt-dark); border-right: 1px solid var(--line-dark); }
-    WlSideName { color: var(--text-dark); }
-    WlSideDetail { color: var(--text-muted-dark); }
-    WlSideLabel { color: var(--text-muted-dark); }
-    WlSideItem { color: var(--text-dark); }
-    WlSideItem.pressed { background-color: var(--line-dark); }
-    WlSidePicked { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    WlMaster { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
-    WlPaneBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    WlPaneTitle { color: var(--text-dark); }
-    WlRowPicked { background-color: var(--surface-alt-dark); }
-    WlSecondary.disabled, WlDanger.disabled, WlLink.disabled { color: var(--line-strong-dark); }
-    WlField.selected { background-color: var(--brand-tint-dark); }
-    WlField.disabled { color: var(--text-muted-dark); }
+    LnRoute { color: var(--brand-dark); background-color: var(--map-edge-dark); }
+    LnSearchCard { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnSearchCard.pressed { background-color: var(--line-dark); }
+    LnChip { background: cn1-pill-border; color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnSheet { background-color: var(--surface-dark); }
+    LnGrip { color: var(--line-strong-dark); }
+    LnRing { color: var(--brand-dark); }
+    LnRingTrack { color: var(--line-dark); }
+    LnPulse { color: var(--brand-dark); }
+    LnAvatar { background: cn1-round-border; color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnAction { color: var(--text-dark); }
+    LnAction.pressed { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
+    LnActionDanger { color: var(--danger-dark); }
+    LnActionDanger.pressed { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    LnMenu { background-color: var(--surface-dark); }
+    LnMenuTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    LnMenuName { color: var(--text-dark); }
+    LnMenuDetail { color: var(--text-muted-dark); }
+    LnModeBadge { background: cn1-pill-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnMenuLabel { color: var(--text-muted-dark); }
+    LnMenuItem { color: var(--text-dark); }
+    LnMenuItem.pressed { background-color: var(--surface-alt-dark); }
+    LnMenuBottom { border-top: 1px solid var(--line-dark); }
+    LnHomeBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    LnSection { color: var(--text-dark); }
+    LnSegments { background-color: var(--surface-alt-dark); }
+    LnSegment { color: var(--text-muted-dark); }
+    LnSegment.selected { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    LnSegment.pressed { color: var(--text-dark); background-color: var(--surface-press-dark); }
+    LnList { background-color: var(--surface-dark); }
+    LnFactLabel { color: var(--text-muted-dark); }
+    LnFactValue { color: var(--text-dark); }
+    LnFactTotal { color: var(--text-dark); }
+    LnBannerIcon { background: cn1-round-border; color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnBannerIconGood { background: cn1-round-border; color: var(--success-dark); background-color: var(--success-tint-dark); }
+    LnBannerIconWarn { background: cn1-round-border; color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnBannerIconBad { background: cn1-round-border; color: var(--danger-dark); background-color: var(--danger-tint-dark); }
+    LnBannerTitle { color: var(--text-dark); }
+    LnBannerText { color: var(--text-muted-dark); }
+    LnAmount { color: var(--text-dark); }
+    LnTile { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    LnChart { color: var(--brand-dark); }
+    LnChartAxis { color: var(--text-muted-dark); }
+    LnChartValue { color: var(--text-dark); }
+    LnAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnAlert.pressed { background-color: var(--surface-press-dark); }
+    LnOption { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
+    LnOption.pressed { background-color: var(--surface-alt-dark); }
+    LnFooter { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
+    LnSide { background-color: var(--surface-alt-dark); border-right: 1px solid var(--line-dark); }
+    LnSideName { color: var(--text-dark); }
+    LnSideDetail { color: var(--text-muted-dark); }
+    LnSideLabel { color: var(--text-muted-dark); }
+    LnSideItem { color: var(--text-dark); }
+    LnSideItem.pressed { background-color: var(--line-dark); }
+    LnSidePicked { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnMaster { background-color: var(--surface-dark); border-right: 1px solid var(--line-dark); }
+    LnPaneBar { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
+    LnPaneTitle { color: var(--text-dark); }
+    LnRowPicked { background-color: var(--surface-alt-dark); }
+    LnSecondary.disabled, LnDanger.disabled, LnLink.disabled { color: var(--line-strong-dark); }
+    LnField.selected { background-color: var(--brand-tint-dark); }
+    LnField.disabled { color: var(--text-muted-dark); }
     Switch { color: #ffffff; background-color: var(--line-strong-dark); }
     Switch.selected { color: #ffffff; background-color: var(--brand-dark); }
     Switch.disabled { color: var(--text-muted-dark); background-color: var(--line-dark); }
-    WlSegment.disabled { color: var(--line-strong-dark); }
-    WlSkeleton { color: var(--surface-alt-dark); }
+    LnSegment.disabled { color: var(--line-strong-dark); }
+    LnSkeleton { color: var(--surface-alt-dark); }
     PullToRefresh { color: var(--text-muted-dark); }
     ToastBar { background-color: var(--text-dark); }
     ToastBarMessage { color: var(--surface-dark); }
-    WlDeskForm { background-color: var(--window-bg-color-dark); }
-    WlDeskPage { background-color: var(--window-bg-color-dark); }
-    WlDeskList { background-color: var(--view-bg-color-dark); }
-    WlDeskMaster { background-color: var(--view-bg-color-dark); border-right: 1px solid #3a3a3a; }
-    WlDeskHomeBar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskPaneBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskPaneTitle { color: var(--text-color-dark); }
-    WlDeskSide { background-color: var(--headerbar-bg-color-dark); border-right: 1px solid #3a3a3a; }
-    WlDeskSideName { color: var(--text-color-dark); }
-    WlDeskSideDetail { color: var(--text-secondary-color-dark); }
-    WlDeskSideLabel { color: var(--text-secondary-color-dark); }
-    WlDeskSideItem { color: var(--text-color-dark); }
-    WlDeskSideItem.pressed { background-color: var(--separator-color-dark); }
-    WlDeskSidePicked { color: var(--accent-fg-color-dark); background-color: var(--accent-color-dark); }
-    WlDeskDanger { color: var(--danger-dark); }
-    WlDeskRow { border-bottom: 1px solid #3a3a3a; }
-    WlDeskRow.pressed { background-color: var(--separator-color-dark); }
-    WlDeskRowPicked { background-color: var(--separator-color-dark); border-bottom: 1px solid #3a3a3a; }
-    WlDeskAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlDeskAlert.pressed { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    WlDeskRowIcon { color: var(--text-secondary-color-dark); }
-    WlDeskRowTitle { color: var(--text-color-dark); }
-    WlDeskRowDetail { color: var(--text-secondary-color-dark); }
-    WlDeskRowValue { color: var(--text-color-dark); }
-    WlDeskSection { color: var(--text-color-dark); }
-    WlDeskTitle { color: var(--text-color-dark); }
-    WlDeskHeading { color: var(--text-color-dark); }
-    WlDeskText { color: var(--text-color-dark); }
-    WlDeskMuted { color: var(--text-secondary-color-dark); }
-    WlDeskLabel { color: var(--text-secondary-color-dark); }
-    WlDeskError { color: var(--danger-dark); }
-    WlDeskNotice { color: var(--text-color-dark); }
-    WlDeskFactLabel { color: var(--text-secondary-color-dark); }
-    WlDeskFactValue { color: var(--text-color-dark); }
-    WlDeskFactTotal { color: var(--text-color-dark); }
-    WlDeskAmount { color: var(--text-color-dark); }
-    WlDeskBannerIcon { color: var(--text-secondary-color-dark); }
-    WlDeskBannerTitle { color: var(--text-color-dark); }
-    WlDeskBannerText { color: var(--text-secondary-color-dark); }
-    WlDeskStatValue { color: var(--text-color-dark); }
-    WlDeskStatLabel { color: var(--text-secondary-color-dark); }
-    WlDeskChartValue { color: var(--text-color-dark); }
-    WlDeskChartAxis { color: var(--text-secondary-color-dark); }
+    LnDeskForm { background-color: var(--window-bg-color-dark); }
+    LnDeskPage { background-color: var(--window-bg-color-dark); }
+    LnDeskList { background-color: var(--view-bg-color-dark); }
+    LnDeskMaster { background-color: var(--view-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    LnDeskHomeBar { background-color: var(--headerbar-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    LnDeskPaneBar { background-color: var(--window-bg-color-dark); border-bottom: 1px solid #3a3a3a; }
+    LnDeskPaneTitle { color: var(--text-color-dark); }
+    LnDeskSide { background-color: var(--headerbar-bg-color-dark); border-right: 1px solid #3a3a3a; }
+    LnDeskSideName { color: var(--text-color-dark); }
+    LnDeskSideDetail { color: var(--text-secondary-color-dark); }
+    LnDeskSideLabel { color: var(--text-secondary-color-dark); }
+    LnDeskSideItem { color: var(--text-color-dark); }
+    LnDeskSideItem.pressed { background-color: var(--separator-color-dark); }
+    LnDeskSidePicked { color: var(--accent-fg-color-dark); background-color: var(--accent-color-dark); }
+    LnDeskDanger { color: var(--danger-dark); }
+    LnDeskRow { border-bottom: 1px solid #3a3a3a; }
+    LnDeskRow.pressed { background-color: var(--separator-color-dark); }
+    LnDeskRowPicked { background-color: var(--separator-color-dark); border-bottom: 1px solid #3a3a3a; }
+    LnDeskAlert { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnDeskAlert.pressed { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnDeskRowIcon { color: var(--text-secondary-color-dark); }
+    LnDeskRowTitle { color: var(--text-color-dark); }
+    LnDeskRowDetail { color: var(--text-secondary-color-dark); }
+    LnDeskRowValue { color: var(--text-color-dark); }
+    LnDeskSection { color: var(--text-color-dark); }
+    LnDeskTitle { color: var(--text-color-dark); }
+    LnDeskHeading { color: var(--text-color-dark); }
+    LnDeskText { color: var(--text-color-dark); }
+    LnDeskMuted { color: var(--text-secondary-color-dark); }
+    LnDeskLabel { color: var(--text-secondary-color-dark); }
+    LnDeskError { color: var(--danger-dark); }
+    LnDeskNotice { color: var(--text-color-dark); }
+    LnDeskFactLabel { color: var(--text-secondary-color-dark); }
+    LnDeskFactValue { color: var(--text-color-dark); }
+    LnDeskFactTotal { color: var(--text-color-dark); }
+    LnDeskAmount { color: var(--text-color-dark); }
+    LnDeskBannerIcon { color: var(--text-secondary-color-dark); }
+    LnDeskBannerTitle { color: var(--text-color-dark); }
+    LnDeskBannerText { color: var(--text-secondary-color-dark); }
+    LnDeskStatValue { color: var(--text-color-dark); }
+    LnDeskStatLabel { color: var(--text-secondary-color-dark); }
+    LnDeskChartValue { color: var(--text-color-dark); }
+    LnDeskChartAxis { color: var(--text-secondary-color-dark); }
 }
 
 /* Reports: charts read their colours from these rules, so the dark block can flip them. */
-FlFactBad { cn1-derive: WlFactValue; color: var(--danger); }
-FlChartBar { background-color: transparent; padding: 0; margin: 0; }
-FlChart { background-color: transparent; padding: 2mm 0 2mm 0; margin: 0; }
-FlChartAxis { background-color: transparent; color: var(--text-muted); font-family: "native:MainRegular"; font-size: 2.2mm; }
-FlChartTrack { color: var(--surface-alt); }
-FlChartShort { color: var(--danger); }
-FlChartFine { color: var(--brand); }
-FlChartIdle { color: var(--warning); }
-FlChartLegend { background-color: transparent; padding: 0 0 2mm 0; margin: 0; }
-FlChartKey { background-color: transparent; color: var(--text-muted); font-family: "native:MainRegular"; font-size: 2.6mm; padding: 0 4mm 0 1.2mm; margin: 0; }
-FlChartRow { background-color: transparent; padding: 1.4mm 0 1.4mm 0; margin: 0; }
-FlChartName { background-color: transparent; color: var(--text); font-family: "native:MainBold"; font-size: 3mm; padding: 0 0 0.8mm 0; margin: 0; }
-FlChartFigure { background-color: transparent; color: var(--text); font-family: "native:MainBold"; font-size: 3mm; padding: 0 0 0.8mm 0; margin: 0; }
-FlChartDetail { background-color: transparent; color: var(--text-muted); font-family: "native:MainRegular"; font-size: 2.5mm; padding: 0.8mm 0 0 0; margin: 0; }
 
 /* Lingo in the dark: the same rules, the dark half of every colour. */
-@media (prefers-color-scheme: dark) {
-    FlBadge { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
-    FlBadgeDone { color: var(--success-dark); background-color: var(--success-tint-dark); }
-    FlBadgeLive { color: var(--live-dark); background-color: var(--live-tint-dark); }
-    FlBadgeWarn { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    FlBadgeUrgent { color: var(--urgent-dark); background-color: var(--urgent-tint-dark); }
-    FlBadgeHigh { color: var(--danger-dark); background-color: var(--danger-tint-dark); }
-    FlBadgeMedium { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
-    FlBadgeLow { color: var(--success-dark); background-color: var(--success-tint-dark); }
-    FlBadgeKind { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    FlCard { background-color: var(--surface-alt-dark); }
-    FlCardTitle { color: var(--text-dark); }
-    FlCardCaption { color: var(--text-muted-dark); }
-    FlCardText { color: var(--text-dark); }
-    FlCardDetail { color: var(--text-muted-dark); }
-    FlSectionTitle { color: var(--text-dark); }
-    FlBanner { background-color: var(--warning-tint-dark); }
-    FlSheetTitle { color: var(--text-dark); }
-    FlSheetDetail { color: var(--text-muted-dark); }
-    FlRing { color: var(--live-dark); background-color: var(--surface-dark); }
-    FlRingTrack { color: var(--surface-alt-dark); }
-    FlRingCaption { color: var(--text-muted-dark); }
-    FlNextCard { background-color: var(--brand-tint-dark); }
-    FlNextWhen { color: var(--brand-dark); }
-    FlNextTitle { color: var(--text-dark); }
-    FlNextDetail { color: var(--text-muted-dark); }
-    FlStopClock { color: var(--text-dark); }
-    FlStopLength { color: var(--text-muted-dark); }
-    FlStopCard { background-color: var(--surface-alt-dark); }
-    FlStopCard.pressed { background-color: var(--surface-press-dark); }
-    FlStopCardDone { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    FlStopNumber { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlStopTitle { color: var(--text-dark); }
-    FlStopDetail { color: var(--text-muted-dark); }
-    FlRailDashed { border-left: 0.4mm solid var(--line-strong-dark); }
-    FlHero { background-color: var(--surface-alt-dark); }
-    FlHeroTitle { color: var(--text-dark); }
-    FlHeroSite { color: var(--text-dark); }
-    FlHeroDetail { color: var(--text-muted-dark); }
-    FlStep { color: var(--line-strong-dark); }
-    FlStepNow { color: var(--live-dark); }
-    FlStepDone { color: var(--brand-dark); }
-    FlStepLabel { color: var(--text-muted-dark); }
-    FlStepLabelNow { color: var(--text-dark); }
-    FlCheck { border-bottom: 1px solid var(--line-dark); }
-    FlCheckLabel { color: var(--text-dark); }
-    FlThumb { background-color: var(--surface-alt-dark); color: var(--text-muted-dark); }
-    FlDiagnosis { background-color: var(--surface-dark); border: 1px solid var(--line-dark); }
-    FlDiagnosisPending { background-color: var(--brand-tint-dark); }
-    FlDiagnosisIssue { color: var(--text-dark); }
-    FlSeverityHigh { background-color: var(--danger-dark); }
-    FlSeverityMedium { background-color: var(--warning-dark); }
-    FlSeverityLow { background-color: var(--success-dark); }
-    FlSafety { background-color: var(--danger-tint-dark); }
-    FlSafetyIcon { color: var(--danger-dark); }
-    FlSafetyText { color: var(--danger-dark); }
-    FlConfidence { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
-    FlReport { background-color: var(--surface-dark); }
-    FlSignaturePad { border: 0.3mm solid var(--line-strong-dark); }
-    FlSigned { background-color: var(--success-tint-dark); }
-    FlSignedTitle { color: var(--text-dark); }
-    FlHash { color: var(--success-dark); }
-    FlActionBar { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
-    FlBarHint { color: var(--warning-dark); }
-    FlBarDone { color: var(--success-dark); }
-    FlDay { border-bottom: 1px solid var(--line-dark); }
-    FlTimePicker { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    FlSlider { color: var(--brand-dark); background-color: var(--surface-alt-dark); }
-    FlSliderValue { color: var(--brand-dark); }
-    FlThread { background-color: var(--canvas-dark); }
-    FlAssistantSpark { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlAssistantTitle { color: var(--text-dark); }
-    FlAssistantText { color: var(--text-muted-dark); }
-    FlBubble { background-color: var(--surface-alt-dark); }
-    FlBubbleMine { background-color: var(--brand-dark); }
-    FlBubbleText { color: var(--text-dark); }
-    FlBubbleTextMine { color: var(--brand-contrast-dark); }
-    FlBubbleAvatar { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    FlSuggestions { background-color: var(--canvas-dark); }
-    FlSuggestion { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
-    FlCompose { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
-    FlComposeField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
-    FlSend { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlDemoNote { color: var(--text-muted-dark); }
-    FlBoardTop { background-color: var(--surface-dark); border-bottom: 1px solid var(--line-dark); }
-    FlBoardTitle { color: var(--text-dark); }
-    FlBoardDate { color: var(--text-muted-dark); }
-    FlBoardHint { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
-    FlOptimize { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlKpi { background-color: var(--surface-alt-dark); }
-    FlKpiWarn { background-color: var(--warning-tint-dark); }
-    FlKpiValue { color: var(--text-dark); }
-    FlKpiCaption { color: var(--text-muted-dark); }
-    FlLegend { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
-    FlMoveOk { color: var(--success-dark); }
-    FlMoveBad { color: var(--danger-dark); }
-    FlWarningRow { background-color: var(--warning-tint-dark); }
-    FlRunCard { background-color: var(--surface-alt-dark); border: 1px solid var(--line-dark); }
-    FlRunIcon { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
-    FlRunTitle { color: var(--text-dark); }
-    FlRunSummary { color: var(--text-muted-dark); }
-    FlRunFoot { color: var(--text-muted-dark); }
-    FlDelta { background-color: var(--surface-dark); }
-    FlDeltaValue { color: var(--text-dark); }
-    FlDeltaGood { color: var(--success-dark); }
-    FlDeltaBad { color: var(--danger-dark); }
-    FlDeltaSame { color: var(--text-muted-dark); }
-    FlDeltaCaption { color: var(--text-muted-dark); }
-}
 
+/* Lingo's learning screens, dark. */
 @media (prefers-color-scheme: dark) {
-    FlFactBad { color: var(--danger-dark); }
-    FlChartAxis { color: var(--text-muted-dark); }
-    FlChartTrack { color: var(--surface-alt-dark); }
-    FlChartShort { color: var(--danger-dark); }
-    FlChartFine { color: var(--brand-dark); }
-    FlChartIdle { color: var(--warning-dark); }
-    FlChartKey { color: var(--text-muted-dark); }
-    FlChartName { color: var(--text-dark); }
-    FlChartFigure { color: var(--text-dark); }
-    FlChartDetail { color: var(--text-muted-dark); }
+    LnCanvas { background-color: var(--canvas-dark); }
+    LnHello { color: var(--text-dark); }
+    LnHelloSub { color: var(--text-muted-dark); }
+    LnStreakChip { color: var(--flame-dark); background-color: var(--flame-tint-dark); }
+    LnXpChip { color: var(--gold-dark); background-color: var(--gold-tint-dark); }
+    LnProChip { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnHeroCard { background-color: #3b37b8; }
+    LnHeroButton { color: #3b37b8; }
+    LnGoalTrack { color: #2d2a8f; }
+    LnSectionTitle { color: var(--text-dark); }
+    LnSectionLink { color: var(--brand-dark); }
+    LnPanel { background-color: var(--surface-alt-dark); }
+    LnWeekDay { color: var(--text-muted-dark); }
+    LnWeekDot { color: var(--line-strong-dark); }
+    LnWeekDotDone { color: var(--flame-dark); }
+    LnWeekDotToday { color: var(--brand-dark); }
+    LnWeekNote { color: var(--text-muted-dark); }
+    LnCourseCard { background-color: var(--surface-alt-dark); }
+    LnCourseTitle { color: var(--text-dark); }
+    LnCourseMeta { color: var(--text-muted-dark); }
+    LnCourseBy { color: var(--text-muted-dark); }
+    LnPrice { color: var(--brand-dark); }
+    LnPriceFree { color: var(--success-dark); }
+    LnBar { color: var(--brand-dark); background-color: var(--surface-press-dark); }
+    LnBarGold { color: var(--gold-dark); background-color: var(--surface-press-dark); }
+    LnKindTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnKindTagCommunity { color: var(--urgent-dark); background-color: var(--urgent-tint-dark); }
+    LnStepCard { background-color: var(--surface-alt-dark); }
+    LnStepCardNext { background-color: var(--surface-alt-dark); border: 0.5mm solid var(--brand-dark); }
+    LnStepNode { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnStepNodeDone { background-color: var(--success-dark); }
+    LnStepNodeLocked { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    LnStepTitle { color: var(--text-dark); }
+    LnStepMeta { color: var(--text-muted-dark); }
+    LnStepRail { color: var(--line-strong-dark); }
+    LnLessonTop { background-color: var(--surface-dark); }
+    LnLessonBody { background-color: var(--surface-dark); }
+    LnLessonFoot { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
+    LnClose { color: var(--text-muted-dark); }
+    LnPrompt { color: var(--text-muted-dark); }
+    LnPhrase { color: var(--text-dark); }
+    LnTranslation { color: var(--text-muted-dark); }
+    LnHint { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnListen { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnMic { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
+    LnMicLive { background-color: var(--coral-dark); }
+    LnMicCaption { color: var(--text-muted-dark); }
+    LnHeardGood { color: var(--success-dark); }
+    LnHeardClose { color: var(--warning-dark); }
+    LnHeardMiss { color: var(--danger-dark); }
+    LnHeardRaw { color: var(--text-muted-dark); }
+    LnVerdict { background-color: var(--success-tint-dark); }
+    LnVerdictTry { background-color: var(--warning-tint-dark); }
+    LnVerdictTitle { color: var(--success-dark); }
+    LnVerdictTitleTry { color: var(--warning-dark); }
+    LnVerdictScore { color: var(--text-dark); }
+    LnTypeField { color: var(--text-dark); background-color: var(--surface-alt-dark); }
+    LnThread { background-color: var(--canvas-dark); }
+    LnScene { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    LnBubbleTutor { background-color: var(--surface-alt-dark); }
+    LnBubbleMe { background-color: var(--brand-dark); }
+    LnBubbleText { color: var(--text-dark); }
+    LnBubbleTextMe { color: var(--brand-contrast-dark); }
+    LnBubbleSpeak { color: var(--brand-dark); }
+    LnFix { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnEngine { color: var(--text-muted-dark); background-color: var(--surface-alt-dark); }
+    LnTyping { color: var(--text-muted-dark); }
+    LnReward { background-color: var(--surface-dark); }
+    LnRewardTitle { color: var(--text-dark); }
+    LnRewardText { color: var(--text-muted-dark); }
+    LnRewardXp { color: var(--gold-dark); }
+    LnRewardStat { background-color: var(--surface-alt-dark); }
+    LnRewardStatValue { color: var(--text-dark); }
+    LnRewardStatLabel { color: var(--text-muted-dark); }
+    LnBadgeTile { background-color: var(--surface-alt-dark); }
+    LnBadgeIcon { background-color: var(--gold-dark); }
+    LnBadgeIconLocked { color: var(--text-muted-dark); background-color: var(--surface-press-dark); }
+    LnBadgeName { color: var(--text-dark); }
+    LnBadgeText { color: var(--text-muted-dark); }
+    LnUnlocked { background-color: var(--surface-alt-dark); }
+    LnRank { color: var(--text-muted-dark); }
+    LnRankTop { color: var(--gold-dark); }
+    LnLeader { background-color: var(--surface-alt-dark); }
+    LnLeaderMe { background-color: var(--brand-tint-dark); border: 0.4mm solid var(--brand-dark); }
+    LnLeaderXp { color: var(--text-dark); }
+    LnVerified { color: var(--success-dark); background-color: var(--success-tint-dark); }
+    LnPdf { background-color: var(--surface-alt-dark); }
+    LnSoonBadge { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnLiveBadge { background-color: var(--coral-dark); }
+    LnLiveCard { background-color: var(--surface-alt-dark); }
+    LnLiveWhen { color: var(--text-dark); }
+    LnLiveDay { color: var(--coral-dark); }
+    LnLiveDate { background-color: var(--coral-tint-dark); }
+    LnComment { background-color: var(--surface-alt-dark); }
+    LnReply { background-color: var(--surface-press-dark); }
+    LnCommentWho { color: var(--text-dark); }
+    LnCommentText { color: var(--text-dark); }
+    LnCreatorTag { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnPlan { background-color: var(--surface-alt-dark); border: 0.5mm solid var(--line-dark); }
+    LnPlanPro { background-color: var(--brand-tint-dark); border: 0.6mm solid var(--brand-dark); }
+    LnPlanPrice { color: var(--text-dark); }
+    LnTick { color: var(--success-dark); }
+    LnMoney { color: var(--text-dark); }
+    LnTabBar { background-color: var(--surface-dark); border-top: 1px solid var(--line-dark); }
+    LnTab { color: var(--text-muted-dark); }
+    LnTabOn { color: var(--brand-dark); }
+    LnScreenTitle { color: var(--text-dark); }
+    LnScreenText { color: var(--text-muted-dark); }
+    LnProfileTile { background-color: var(--surface-alt-dark); }
+    LnProfileIcon { color: var(--brand-dark); background-color: var(--brand-tint-dark); }
+    LnProfileValue { color: var(--text-dark); }
+    LnProfileLabel { color: var(--text-muted-dark); }
+    LnStudioStat { background-color: var(--surface-alt-dark); }
+    LnDraftTag { color: var(--warning-dark); background-color: var(--warning-tint-dark); }
+    LnFab { color: var(--brand-contrast-dark); background-color: var(--brand-dark); }
 }

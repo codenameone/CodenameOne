@@ -63,14 +63,14 @@ public final class Menu {
                 return size;
             }
         };
-        panel.setUIID("WlMenu");
+        panel.setUIID("LnMenu");
         panel.setSafeArea(true);
         panel.setGrabsPointerEvents(true);
         panel.setName("menu");
         build();
         // What is left of the screen beside the menu: dimmed, and a tap on it
         // puts the menu away.
-        Button dim = new Button("", "WlScrim");
+        Button dim = new Button("", "LnScrim");
         dim.setName("menu-dim");
         dim.addActionListener(e -> close());
         layer.add(BorderLayout.WEST, panel);
@@ -128,17 +128,17 @@ public final class Menu {
     private void build() {
         UserDto user = Session.user();
         Container top = new Container(BoxLayout.y());
-        top.setUIID("WlMenuTop");
+        top.setUIID("LnMenuTop");
         Container who = new Container(new BorderLayout());
         Container names = new Container(BoxLayout.y());
-        names.add(Ui.label(user.displayName(), "WlMenuName"));
-        names.add(Ui.label(user.username(), "WlMenuDetail"));
+        names.add(Ui.label(user.displayName(), "LnMenuName"));
+        names.add(Ui.label(user.username(), "LnMenuDetail"));
         who.add(BorderLayout.WEST, Ui.avatar(user.displayName()));
         who.add(BorderLayout.CENTER, names);
         top.add(who);
         // Which of the three apps this is, said in words at the top of each.
         top.add(FlowLayout.encloseIn(Ui.badge(Nav.STUDIO.equals(mode) ? "Studio"
-                : "In the field", "WlModeBadge")));
+                : "In the field", "LnModeBadge")));
 
         Container list = new Container(BoxLayout.y());
         list.setScrollableY(true);
@@ -147,14 +147,14 @@ public final class Menu {
         // The other mode, for an account whose roles open both.
         boolean desk = user.creator() || user.admin();
         if (desk && user.learner()) {
-            list.add(Ui.label("Switch to", "WlMenuLabel"));
+            list.add(Ui.label("Switch to", "LnMenuLabel"));
             list.add(Nav.LEARN.equals(mode)
                     ? other(FontImage.MATERIAL_VIDEO_LIBRARY, "Course studio", Nav.STUDIO)
                     : other(FontImage.MATERIAL_SCHOOL, "Learn", Nav.LEARN));
         }
 
         Container bottom = new Container(BoxLayout.y());
-        bottom.setUIID("WlMenuBottom");
+        bottom.setUIID("LnMenuBottom");
         bottom.add(entry(FontImage.MATERIAL_SETTINGS, "Settings", "menu-settings",
                 () -> SettingsForm.show(form)));
         bottom.add(entry(FontImage.MATERIAL_LOGOUT, "Sign out", "menu-signOut", Nav::signOut));
@@ -169,7 +169,7 @@ public final class Menu {
     }
 
     private Button entry(char icon, String text, String name, final Runnable go) {
-        Button entry = new Button(text, "WlMenuItem");
+        Button entry = new Button(text, "LnMenuItem");
         entry.setName(name);
         Ui.icon(entry, icon, 3.8f);
         entry.addActionListener(e -> {

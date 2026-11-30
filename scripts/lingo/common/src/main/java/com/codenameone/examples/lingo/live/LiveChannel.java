@@ -38,7 +38,7 @@ import java.util.Timer;
 /// The WebSocket the server pushes changes down: a job moved on, a new plan
 /// was published, a learner moved.
 ///
-/// It only ever says *that* something changed. What the job or the plan now is, the app
+/// It mostly says *that* something changed. What a session now is, the app
 /// asks for over the REST API, which stays the one source of truth -- so a
 /// frame that is lost, or a socket that is down, costs a few seconds and
 /// nothing else. Every screen that listens here also polls, slowly while the
@@ -50,36 +50,50 @@ import java.util.Timer;
 public final class LiveChannel {
     /// What a screen wants to hear about. All of it arrives on the EDT.
     public interface Listener {
-        /// A job changed: its status, or (`PHOTO`) its evidence.
-        void jobChanged(String id, String status);
+        /// A live tutorial the user holds a seat in, or hosts, opened
+        /// (`live`) or closed (`ended`).
+        void sessionChanged(String id, String state);
 
-        /// The scheduler published a new plan.
-        void scheduleChanged(String runId, String summary);
-
-        /// A learner reported where they are. Dispatchers only.
-        void technicianMoved(String targetLanguage, double lat, double lng);
+        /// WebRTC signaling from someone in a live session: `kind` is
+        /// `hello`, `offer`, `answer`, `ice` or `bye`.
+        void signal(String room, String from, String fromName, boolean host, String kind,
+                String data);
     }
 
     /// A listener that ignores everything, to override the part a screen wants.
     public static class Adapter implements Listener {
         @Override
-        public void jobChanged(String id, String status) {
+        public void sessionChanged(String id, String state) {
         }
 
         @Override
-        public void scheduleChanged(String runId, String summary) {
+        public void signal(String room, String from, String fromName, boolean host, String kind,
+                String data) {
         }
+    }
 
-        @Override
-        public void technicianMoved(String targetLanguage, double lat, double lng) {
+    /// Sends signaling to the others in live session `room`, or to `to`
+    /// alone. The server relays it only while the session is live and only
+    /// between people in it. False when the channel is down.
+    public static boolean signal(String room, String to, String kind, String data) {
+        if (socket == null || !connected) {
+            return false;
         }
+        java.util.Map<String, Object> frame = new java.util.LinkedHashMap<String, Object>();
+        frame.put("type", "signal");
+        frame.put("room", room);
+        frame.put("to", to == null ? "" : to);
+        frame.put("kind", kind);
+        frame.put("data", data == null ? "" : data);
+        socket.send(com.codename1.io.JSONParser.mapToJson(frame));
+        return true;
     }
 
     private static final int PING_MILLIS = 25000;
 
     private static WebSocket socket;
     /// Every screen that is listening, by its owner: the home screen and, on
-    /// top of it, an open job. A LinkedHashMap so they hear news in the order
+    /// top of it, a live room. A LinkedHashMap so they hear news in the order
     /// they asked.
     private static final Map<Object, Listener> LISTENERS = new LinkedHashMap<Object, Listener>();
     private static final Object HOME = new Object();
@@ -241,13 +255,12 @@ public final class LiveChannel {
         // A copy: a listener may stop listening, or open a screen that starts.
         List<Listener> all = new ArrayList<Listener>(LISTENERS.values());
         for (Listener listener : all) {
-            if ("job".equals(type)) {
-                listener.jobChanged(text(json, "id"), text(json, "status"));
-            } else if ("schedule".equals(type)) {
-                listener.scheduleChanged(text(json, "run"), text(json, "summary"));
-            } else if ("tech".equals(type)) {
-                listener.technicianMoved(text(json, "id"), number(json, "lat"),
-                        number(json, "lng"));
+            if ("session".equals(type)) {
+                listener.sessionChanged(text(json, "id"), text(json, "state"));
+            } else if ("signal".equals(type)) {
+                listener.signal(text(json, "room"), text(json, "from"), text(json, "fromName"),
+                        Boolean.TRUE.equals(json.get("host")), text(json, "kind"),
+                        text(json, "data"));
             }
         }
     }
@@ -258,8 +271,4 @@ public final class LiveChannel {
         return value instanceof String ? (String) value : "";
     }
 
-    private static double number(Map<String, Object> json, String key) {
-        Object value = json.get(key);
-        return value instanceof Number ? ((Number) value).doubleValue() : 0;
-    }
 }

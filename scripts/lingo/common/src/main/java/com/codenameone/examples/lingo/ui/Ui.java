@@ -68,7 +68,7 @@ public final class Ui {
     /// @param name what a test waits for; the title is for people and changes
     public static Form form(String title, String name) {
         Form form = new Form(title, new BorderLayout());
-        form.setUIID("WlForm");
+        form.setUIID("LnForm");
         form.setName(name);
         watch(form);
         clearOfTheStatusBar(form);
@@ -133,7 +133,7 @@ public final class Ui {
     /// in over both.
     public static Form home(String name) {
         Form form = new Form("", new LayeredLayout());
-        form.setUIID("WlForm");
+        form.setUIID("LnForm");
         form.setName(name);
         watch(form);
         form.getToolbar().hideToolbar();
@@ -173,8 +173,8 @@ public final class Ui {
             }
             added[0] = true;
             Container bar = new Container(new BorderLayout());
-            bar.setUIID("WlPaneBar");
-            Button arrow = button("Back", "back-bar", "WlLink", e2 -> leave.run());
+            bar.setUIID("LnPaneBar");
+            Button arrow = button("Back", "back-bar", "LnLink", e2 -> leave.run());
             icon(arrow, FontImage.MATERIAL_ARROW_BACK, 3.4f);
             bar.add(BorderLayout.WEST, arrow);
             Component top = ((BorderLayout) form.getContentPane().getLayout()).getNorth();
@@ -194,7 +194,7 @@ public final class Ui {
     /// A column of content with the page's margins, that scrolls when it has to.
     public static Container page() {
         Container page = new Column();
-        page.setUIID("WlPage");
+        page.setUIID("LnPage");
         page.setScrollableY(true);
         page.setScrollVisible(false);
         page.setSafeArea(true);
@@ -203,7 +203,7 @@ public final class Ui {
 
     public static Container card() {
         Container card = new Container(BoxLayout.y());
-        card.setUIID("WlCard");
+        card.setUIID("LnCard");
         return card;
     }
 
@@ -249,24 +249,24 @@ public final class Ui {
     }
 
     public static Button primary(String text, String name, ActionListener<ActionEvent> onClick) {
-        return button(text, name, "WlPrimary", onClick);
+        return button(text, name, "LnPrimary", onClick);
     }
 
     public static Button secondary(String text, String name, ActionListener<ActionEvent> onClick) {
-        return button(text, name, "WlSecondary", onClick);
+        return button(text, name, "LnSecondary", onClick);
     }
 
     public static Button danger(String text, String name, ActionListener<ActionEvent> onClick) {
-        return button(text, name, "WlDanger", onClick);
+        return button(text, name, "LnDanger", onClick);
     }
 
     public static Button link(String text, String name, ActionListener<ActionEvent> onClick) {
-        return button(text, name, "WlLink", onClick);
+        return button(text, name, "LnLink", onClick);
     }
 
     /// A round button that floats over the map.
     public static Button round(char icon, String name, ActionListener<ActionEvent> onClick) {
-        Button button = button("", name, "WlMapButton", onClick);
+        Button button = button("", name, "LnMapButton", onClick);
         icon(button, icon, 4f);
         speak(button, name);
         return button;
@@ -295,7 +295,7 @@ public final class Ui {
     /// The same button for a bar that is a surface of its own: flat, since a
     /// shadow says "this floats", and on a bar nothing does.
     public static Button flat(char icon, String name, ActionListener<ActionEvent> onClick) {
-        Button button = button("", name, "WlBarButton", onClick);
+        Button button = button("", name, "LnBarButton", onClick);
         icon(button, icon, 4f);
         speak(button, name);
         return button;
@@ -304,7 +304,7 @@ public final class Ui {
     /// One of a row of things to do: an icon with a word under it.
     public static Button action(char icon, String text, String name,
             ActionListener<ActionEvent> onClick) {
-        Button button = button(text, name, "WlAction", onClick);
+        Button button = button(text, name, "LnAction", onClick);
         icon(button, icon, 4f);
         button.setTextPosition(Component.BOTTOM);
         button.setGap(CN.convertToPixels(0.6f));
@@ -313,7 +313,7 @@ public final class Ui {
 
     /// A short fact in a pill: how far, how long. The icon may be 0.
     public static Label chip(String text, char icon) {
-        Label chip = new Label(text == null ? "" : text, "WlChip");
+        Label chip = new Label(text == null ? "" : text, "LnChip");
         if (icon != 0) {
             icon(chip, icon, 2.7f);
         }
@@ -322,7 +322,7 @@ public final class Ui {
 
     /// A person, as the initials of their name in a circle.
     public static Label avatar(String name) {
-        Label avatar = new Label("", "WlAvatar");
+        Label avatar = new Label("", "LnAvatar");
         // Initials are not words: looking them up would translate "OK".
         avatar.setShouldLocalize(false);
         avatar.setText(initials(name));
@@ -373,12 +373,12 @@ public final class Ui {
             String current, final Chosen chosen, int columns) {
         Container row = new Container(new GridLayout((values.length + columns - 1) / columns,
                 columns));
-        row.setUIID("WlSegments");
+        row.setUIID("LnSegments");
         ButtonGroup group = new ButtonGroup();
         for (int iter = 0; iter < values.length; iter++) {
             final String value = values[iter];
             RadioButton option = RadioButton.createToggle(labels[iter], group);
-            option.setUIID("WlSegment");
+            option.setUIID("LnSegment");
             option.setName(name + "-" + value);
             option.setSelected(value.equals(current));
             option.addActionListener(e -> chosen.chosen(value));
@@ -396,21 +396,21 @@ public final class Ui {
     /// two people with the same name apart.
     public static Container person(String name, String username, Component value) {
         Container who = new Container(new BorderLayout());
-        who.setUIID("WlPanel");
+        who.setUIID("LnPanel");
         Container names = new Container(BoxLayout.y());
-        Label called = plain(name, "WlHeading");
+        Label called = plain(name, "LnHeading");
         shrink(called, 3f);
         String signsIn = username == null ? "" : username;
         Component address;
         if (signsIn.length() > LONG_ADDRESS) {
             // An address has no spaces to break at: a long one is broken
             // where the line ends, which keeps all of it readable.
-            SpanLabel wrapped = text("", "WlMuted");
+            SpanLabel wrapped = text("", "LnMuted");
             wrapped.setShouldLocalize(false);
             wrapped.setText(signsIn);
             address = wrapped;
         } else {
-            Label line = plain(signsIn, "WlMuted");
+            Label line = plain(signsIn, "LnMuted");
             shrink(line, 2f);
             address = line;
         }
@@ -446,7 +446,7 @@ public final class Ui {
 
     /// The heading over a group of settings or facts.
     public static void section(Container page, String title) {
-        page.add(label(title, "WlSection"));
+        page.add(label(title, "LnSection"));
     }
 
     /// A label for text that is a name or a number, not a word to translate.
@@ -460,13 +460,13 @@ public final class Ui {
     /// One line of a receipt or a record: what it is on one side, and its
     /// value, which is never translated, on the other.
     public static Container fact(String caption, String value) {
-        return fact(caption, value, "WlFactValue");
+        return fact(caption, value, "LnFactValue");
     }
 
     public static Container fact(String caption, String value, String valueUiid) {
         Container fact = new Container(new BorderLayout());
-        fact.setUIID("WlFact");
-        fact.add(BorderLayout.CENTER, label(caption, "WlFactLabel"));
+        fact.setUIID("LnFact");
+        fact.add(BorderLayout.CENTER, label(caption, "LnFactLabel"));
         fact.add(BorderLayout.EAST, plain(value, valueUiid));
         return fact;
     }
@@ -476,15 +476,15 @@ public final class Ui {
     /// words under it.
     public static Container banner(char icon, String title, String text, String iconUiid) {
         Container banner = new Container(BoxLayout.y());
-        banner.setUIID("WlBanner");
+        banner.setUIID("LnBanner");
         Label image = new Label("", iconUiid);
         icon(image, icon, 6f);
         banner.add(FlowLayout.encloseCenter(image));
-        SpanLabel heading = text(title, "WlBannerTitle");
+        SpanLabel heading = text(title, "LnBannerTitle");
         heading.getTextComponent().setAlignment(Component.CENTER);
         banner.add(heading);
         if (text != null && text.length() > 0) {
-            SpanLabel words = text(text, "WlBannerText");
+            SpanLabel words = text(text, "LnBannerText");
             words.getTextComponent().setAlignment(Component.CENTER);
             banner.add(words);
         }
@@ -492,18 +492,18 @@ public final class Ui {
     }
 
     public static Container empty(char icon, String title, String text) {
-        return banner(icon, title, text, "WlBannerIcon");
+        return banner(icon, title, text, "LnBannerIcon");
     }
 
     /// A list that fills a screen: rows from edge to edge, scrolling.
     public static Container list(String name) {
         Container list = new Column();
-        list.setUIID("WlList");
+        list.setUIID("LnList");
         list.setScrollableY(true);
         list.setScrollVisible(false);
         list.setName(name);
         // Until it is filled: every list is emptied by what fills it.
-        list.add(new Skeleton(5, "WlSkeleton"));
+        list.add(new Skeleton(5, "LnSkeleton"));
         return list;
     }
 
@@ -554,12 +554,12 @@ public final class Ui {
     public static TextField field(Container to, String caption, String name, String hint,
             int constraint) {
         TextField field = new TextField("", hint, 24, constraint);
-        field.setUIID("WlField");
-        field.getHintLabel().setUIID("WlFieldHint");
+        field.setUIID("LnField");
+        field.getHintLabel().setUIID("LnFieldHint");
         field.setName(name);
         // The caption above it is what a screen reader reads for the field.
         field.setAccessibilityText(Lang.tr(caption));
-        to.add(label(caption, "WlLabel")).add(field);
+        to.add(label(caption, "LnLabel")).add(field);
         return field;
     }
 
@@ -571,16 +571,16 @@ public final class Ui {
     /// The icon may be 0, and the last two null.
     public static Container row(char icon, String title, String detail, Component value) {
         Container row = new Container(new BorderLayout());
-        row.setUIID("WlRow");
+        row.setUIID("LnRow");
         if (icon != 0) {
-            Label image = new Label("", "WlRowIcon");
+            Label image = new Label("", "LnRowIcon");
             icon(image, icon, 4f);
             row.add(BorderLayout.WEST, image);
         }
         Container lines = new Container(BoxLayout.y());
-        lines.add(label(title, "WlRowTitle"));
+        lines.add(label(title, "LnRowTitle"));
         if (detail != null && detail.length() > 0) {
-            lines.add(text(detail, "WlRowDetail"));
+            lines.add(text(detail, "LnRowDetail"));
         }
         row.add(BorderLayout.CENTER, lines);
         if (value != null) {
@@ -654,7 +654,7 @@ public final class Ui {
             if (load != null) {
                 list.add(FlowLayout.encloseCenter(link("Try again", "retry", e -> {
                     list.removeAll();
-                    list.add(new Skeleton(5, "WlSkeleton"));
+                    list.add(new Skeleton(5, "LnSkeleton"));
                     list.revalidate();
                     load.run();
                 })));

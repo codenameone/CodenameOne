@@ -114,7 +114,9 @@ class CommunityTest {
 
     @Test
     void aCreatorWritesRecordsPublishesAndHosts() throws Exception {
-        String creator = DemoAccounts.CREATOR;
+        // A creator of its own: the demo creator's studio is what other
+        // tests count.
+        String creator = People.learner(accounts, "author");
         Map course = Http.json(mvc, People.asCreator(Http.body(post("/api/studio/courses"),
                 "{\"title\":\"Italian for food lovers\",\"language\":\"it-IT\",\"level\":\"A1\","
                 + "\"summary\":\"Menus and markets\",\"priceCents\":0,\"accent\":\"teal\"}"),
@@ -180,12 +182,17 @@ class CommunityTest {
         String who = People.learner(accounts, "seatless");
         mvc.perform(People.asLearner(post("/api/live/" + paid + "/join"), who))
                 .andExpect(status().is(402));
-        Map seat = (Map) sessions.get(sessions.size() - 1);
+        long price = 0;
+        for (Object s : sessions) {
+            if (paid.equals(((Map) s).get("id"))) {
+                price = Http.number((Map) s, "priceCents");
+            }
+        }
         mvc.perform(People.asLearner(Http.body(post("/api/purchases"),
-                "{\"kind\":\"live\",\"targetId\":\"" + seat.get("id") + "\",\"amountCents\":"
-                + seat.get("priceCents") + ",\"method\":\"card\"}"), who))
+                "{\"kind\":\"live\",\"targetId\":\"" + paid + "\",\"amountCents\":"
+                + price + ",\"method\":\"card\"}"), who))
                 .andExpect(status().isOk());
-        mvc.perform(People.asLearner(post("/api/live/" + seat.get("id") + "/join"), who))
+        mvc.perform(People.asLearner(post("/api/live/" + paid + "/join"), who))
                 .andExpect(status().isOk());
     }
 }

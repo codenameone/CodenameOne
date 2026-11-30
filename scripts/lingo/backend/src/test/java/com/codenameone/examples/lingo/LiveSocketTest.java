@@ -23,6 +23,7 @@ import com.codename1.backend.Tcp;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.LocalServerPort;
+import com.codenameone.examples.lingo.account.Accounts;
 import com.codenameone.examples.lingo.account.DemoAccounts;
 import com.codenameone.examples.lingo.api.LiveDraftDto;
 import com.codenameone.examples.lingo.api.LiveSessionDto;
@@ -54,6 +55,8 @@ class LiveSocketTest {
     private Studio studio;
     @Autowired
     private Community community;
+    @Autowired
+    private Accounts accounts;
 
     /// The last frame read: its opcode, and its payload as text.
     private int opcode;
@@ -115,13 +118,17 @@ class LiveSocketTest {
 
     @Test
     void signalingIsRelayedOnlyBetweenPeopleInALiveSession() throws Exception {
-        LiveSessionDto session = studio.schedule(DemoAccounts.CREATOR, new LiveDraftDto(
+        // People of its own: the demo creator's sessions are what other
+        // tests count.
+        String hostName = People.learner(accounts, "host");
+        String learnerName = People.learner(accounts, "seated");
+        String outsiderName = People.learner(accounts, "outsider");
+        LiveSessionDto session = studio.schedule(hostName, new LiveDraftDto(
                 "Signal check", "es-ES", "A1", 0, 30, 0, 4));
-        community.join(DemoAccounts.LEARNER, session.id());
-        Tcp host = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.CREATOR).ticket());
-        Tcp learner = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.LEARNER).ticket());
-        Tcp outsider = open("/ws/live?ticket="
-                + tickets.issue(DemoAccounts.SECOND_LEARNER).ticket());
+        community.join(learnerName, session.id());
+        Tcp host = open("/ws/live?ticket=" + tickets.issue(hostName).ticket());
+        Tcp learner = open("/ws/live?ticket=" + tickets.issue(learnerName).ticket());
+        Tcp outsider = open("/ws/live?ticket=" + tickets.issue(outsiderName).ticket());
         try {
             readFrame(host);
             readFrame(learner);
@@ -131,7 +138,7 @@ class LiveSocketTest {
             // Not live yet: nothing is relayed, so the next frame the learner
             // reads is the session opening.
             writeText(host, hello);
-            studio.start(DemoAccounts.CREATOR, session.id());
+            studio.start(hostName, session.id());
             readFrame(learner);
             assertTrue(text().startsWith("{\"type\":\"session\""), text());
             readFrame(host);
@@ -141,7 +148,7 @@ class LiveSocketTest {
             writeText(outsider, hello);
             writeText(host, hello);
             readFrame(learner);
-            assertTrue(text().indexOf("\"from\":\"" + DemoAccounts.CREATOR + "\"") > 0, text());
+            assertTrue(text().indexOf("\"from\":\"" + hostName + "\"") > 0, text());
             assertTrue(text().indexOf("\"host\":true") > 0, text());
             assertTrue(text().indexOf("\"kind\":\"hello\"") > 0, text());
 

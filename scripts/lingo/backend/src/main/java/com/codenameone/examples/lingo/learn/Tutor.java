@@ -23,7 +23,7 @@ import com.codenameone.examples.lingo.ai.ClaudeClient;
 import com.codenameone.examples.lingo.api.TutorReplyDto;
 import com.codenameone.examples.lingo.api.TutorRequestDto;
 import com.codenameone.examples.lingo.api.TutorTurnDto;
-import com.codenameone.examples.lingo.cert.Languages;
+import com.codenameone.examples.lingo.api.TutorPrompt;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,10 +51,10 @@ public class Tutor {
         if (!claude.isLive() || request == null) {
             return new TutorReplyDto("", "", false);
         }
-        String language = Languages.name(request.language());
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("max_tokens", Integer.valueOf(300));
-        body.put("system", system(language, request.level(), request.scenario()));
+        body.put("system", TutorPrompt.system(request.language(), request.level(),
+                request.scenario()));
         List<Map<String, Object>> messages = new ArrayList<Map<String, Object>>();
         List<TutorTurnDto> turns = request.turns() == null ? new ArrayList<TutorTurnDto>()
                 : request.turns();
@@ -70,7 +70,7 @@ public class Tutor {
         if (messages.isEmpty()) {
             Map<String, Object> start = new LinkedHashMap<String, Object>();
             start.put("role", "user");
-            start.put("content", "(The learner is ready. Open the conversation.)");
+            start.put("content", TutorPrompt.OPENING);
             messages.add(start);
         }
         body.put("messages", messages);
@@ -86,22 +86,7 @@ public class Tutor {
     /// The model is asked to put a correction, when there is one, on a last
     /// line of its own that starts `FIX:`.
     static TutorReplyDto split(String text) {
-        int at = text.lastIndexOf("FIX:");
-        if (at < 0) {
-            return new TutorReplyDto(text, "", true);
-        }
-        return new TutorReplyDto(text.substring(0, at).trim(), text.substring(at + 4).trim(),
-                true);
-    }
-
-    static String system(String language, String level, String scenario) {
-        return "You are a friendly " + language + " conversation partner for a learner at CEFR "
-                + "level " + (level == null || level.length() == 0 ? "A1" : level) + ". "
-                + "Role-play this scenario: " + (scenario == null ? "small talk" : scenario)
-                + ". Reply only in " + language + ", in one or two short sentences the learner "
-                + "can say back, and end with a question that keeps the conversation going. "
-                + "If the learner's last message had a mistake, add a final line starting "
-                + "with FIX: giving the corrected sentence and a five-word reason in English. "
-                + "Never discuss anything unrelated to practising the language.";
+        String[] parts = TutorPrompt.split(text);
+        return new TutorReplyDto(parts[0], parts[1], true);
     }
 }

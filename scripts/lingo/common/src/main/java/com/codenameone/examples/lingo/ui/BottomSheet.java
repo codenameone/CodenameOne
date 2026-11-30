@@ -48,7 +48,7 @@ public final class BottomSheet extends Container {
 
     public BottomSheet() {
         super(new BorderLayout());
-        setUIID("WlSheet");
+        setUIID("LnSheet");
         setName("panel");
         setSafeArea(true);
         // A touch on the sheet is the sheet's, and does not reach through to
@@ -182,7 +182,7 @@ public final class BottomSheet extends Container {
         }
 
         Grip() {
-            setUIID("WlGrip");
+            setUIID("LnGrip");
             setGrabsPointerEvents(true);
         }
 

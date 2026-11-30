@@ -62,17 +62,17 @@ public final class Layouts {
     private static final Map<String, String> DESKTOP = new HashMap<String, String>();
 
     static {
-        String[] dressed = {"WlForm", "WlPage", "WlList", "WlPrimary", "WlSecondary", "WlDanger",
-            "WlLink", "WlField", "WlFieldHint", "WlRow", "WlRowPicked", "WlRowIcon", "WlRowTitle",
-            "WlRowDetail", "WlRowValue", "WlSection", "WlHeading", "WlText", "WlMuted", "WlLabel",
-            "WlTitle", "WlError", "WlNotice", "WlPanel", "WlFact", "WlFactLabel", "WlFactValue",
-            "WlFactTotal", "WlSegments", "WlSegment", "WlTile", "WlStat", "WlStatValue",
-            "WlStatLabel", "WlChartValue", "WlChartAxis", "WlAmount", "WlBannerIcon",
-            "WlBannerTitle", "WlBannerText", "WlAlert", "WlSide", "WlSideItem", "WlSidePicked",
-            "WlSideLabel", "WlSideName", "WlSideDetail", "WlPaneBar", "WlPaneTitle", "WlMaster",
-            "WlBarButton", "WlHomeBar"};
+        String[] dressed = {"LnForm", "LnPage", "LnList", "LnPrimary", "LnSecondary", "LnDanger",
+            "LnLink", "LnField", "LnFieldHint", "LnRow", "LnRowPicked", "LnRowIcon", "LnRowTitle",
+            "LnRowDetail", "LnRowValue", "LnSection", "LnHeading", "LnText", "LnMuted", "LnLabel",
+            "LnTitle", "LnError", "LnNotice", "LnPanel", "LnFact", "LnFactLabel", "LnFactValue",
+            "LnFactTotal", "LnSegments", "LnSegment", "LnTile", "LnStat", "LnStatValue",
+            "LnStatLabel", "LnChartValue", "LnChartAxis", "LnAmount", "LnBannerIcon",
+            "LnBannerTitle", "LnBannerText", "LnAlert", "LnSide", "LnSideItem", "LnSidePicked",
+            "LnSideLabel", "LnSideName", "LnSideDetail", "LnPaneBar", "LnPaneTitle", "LnMaster",
+            "LnBarButton", "LnHomeBar"};
         for (int iter = 0; iter < dressed.length; iter++) {
-            DESKTOP.put(dressed[iter], "WlDesk" + dressed[iter].substring(2));
+            DESKTOP.put(dressed[iter], "LnDesk" + dressed[iter].substring(2));
         }
     }
 

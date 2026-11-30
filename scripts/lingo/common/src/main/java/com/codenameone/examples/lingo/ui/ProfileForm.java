@@ -50,9 +50,9 @@ public final class ProfileForm {
                 TextArea.PHONENUMBER);
         phone.setText(profile == null ? user.phone() : profile.phone());
         page.add(Ui.text("Dispatch calls this number when a job changes while you are "
-                + "on the road.", "WlMuted"));
+                + "on the road.", "LnMuted"));
 
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "LnError");
         error.setName("error");
         final Button save = Ui.primary("Save", "submit", null);
         save.addActionListener(e -> {

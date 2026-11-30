@@ -19,6 +19,9 @@
 package com.codenameone.examples.lingo.net;
 
 import com.codenameone.examples.lingo.api.AccountApi;
+import com.codenameone.examples.lingo.api.CommunityApi;
+import com.codenameone.examples.lingo.api.LearnApi;
+import com.codenameone.examples.lingo.api.StudioApi;
 import com.codename1.io.rest.RestClients;
 
 /// The server, as the app calls it.
@@ -29,19 +32,48 @@ import com.codename1.io.rest.RestClients;
 /// from compiling.
 public final class Api {
     private static AccountApi account;
+    private static LearnApi learn;
+    private static CommunityApi community;
+    private static StudioApi studio;
+    private static String base = "";
 
     private Api() {
     }
 
     static void connect(String baseUrl) {
         account = RestClients.create(AccountApi.class, baseUrl);
+        learn = RestClients.create(LearnApi.class, baseUrl);
+        community = RestClients.create(CommunityApi.class, baseUrl);
+        studio = RestClients.create(StudioApi.class, baseUrl);
+        base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     }
 
     public static AccountApi account() {
         return account;
     }
 
-    /// The learner's calls: the day, each job, availability, the assistant.
-    /// The creator's calls: the board and the scheduler.
-    /// The admin's calls: accounts and the crew's limits.
+    /// Courses, lessons, progress, badges, certificates and the tutor.
+    public static LearnApi learn() {
+        return learn;
+    }
+
+    /// Questions, live tutorials and paying creators.
+    public static CommunityApi community() {
+        return community;
+    }
+
+    /// A creator's courses, recordings and live sessions.
+    public static StudioApi studio() {
+        return studio;
+    }
+
+    /// `path` -- a recorded lesson's `/media/...` -- as an address a media
+    /// player can open. One already absolute is left as it is.
+    public static String absolute(String path) {
+        if (path == null || path.length() == 0 || path.startsWith("http://")
+                || path.startsWith("https://")) {
+            return path;
+        }
+        return base + (path.startsWith("/") ? path : "/" + path);
+    }
 }

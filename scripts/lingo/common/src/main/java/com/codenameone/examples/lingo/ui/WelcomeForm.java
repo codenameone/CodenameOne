@@ -32,11 +32,11 @@ public final class WelcomeForm {
     }
 
     private static Container feature(char glyph, String text) {
-        Container row = new Container(new BorderLayout(), "WlHeroFeature");
-        Label icon = new Label("", "WlHeroFeatureIcon");
+        Container row = new Container(new BorderLayout(), "LnHeroFeature");
+        Label icon = new Label("", "LnHeroFeatureIcon");
         Ui.icon(icon, glyph, 3.6f);
         row.add(BorderLayout.WEST, icon);
-        row.add(BorderLayout.CENTER, Ui.text(text, "WlHeroText"));
+        row.add(BorderLayout.CENTER, Ui.text(text, "LnHeroText"));
         return row;
     }
 
@@ -45,13 +45,13 @@ public final class WelcomeForm {
         form.getToolbar().hideToolbar();
 
         Container hero = new Container(BoxLayout.y());
-        hero.setUIID("WlHero");
+        hero.setUIID("LnHero");
         hero.setSafeArea(true);
-        Label icon = new Label("", "WlHeroIcon");
+        Label icon = new Label("", "LnHeroIcon");
         Ui.icon(icon, FontImage.MATERIAL_HANDYMAN, 10f);
         hero.add(icon);
-        hero.add(Ui.label("Lingo", "WlHeroTitle"));
-        hero.add(Ui.text("The day planned around your crew, the job done right on site.", "WlHeroText"));
+        hero.add(Ui.label("Lingo", "LnHeroTitle"));
+        hero.add(Ui.text("The day planned around your crew, the job done right on site.", "LnHeroText"));
         // What the app does, as Slate and Pulse say it: the hero was a logo
         // and one line over an empty field of color.
         hero.add(feature(FontImage.MATERIAL_ROUTE, "Your route, planned around skills, hours and travel"));

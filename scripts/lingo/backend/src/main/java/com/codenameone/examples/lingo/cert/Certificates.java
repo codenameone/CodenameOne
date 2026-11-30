@@ -33,6 +33,7 @@ import com.codename1.pdf.PdfSignatureInfo;
 import com.codename1.qrcode.QrCode;
 import com.codenameone.examples.lingo.Ids;
 import com.codenameone.examples.lingo.api.CertificateDto;
+import com.codenameone.examples.lingo.api.Languages;
 import com.codenameone.examples.lingo.api.CertificatePdfDto;
 import com.codenameone.examples.lingo.api.VerificationDto;
 import com.codenameone.examples.lingo.domain.Certificate;

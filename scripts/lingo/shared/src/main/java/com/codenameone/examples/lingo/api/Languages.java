@@ -16,7 +16,7 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
  * IN THE SOFTWARE.
  */
-package com.codenameone.examples.lingo.cert;
+package com.codenameone.examples.lingo.api;
 
 /// The names of the languages courses are taught in, by BCP 47 tag.
 public final class Languages {
@@ -41,5 +41,17 @@ public final class Languages {
             }
         }
         return tag == null ? "" : tag;
+    }
+
+    /// The flag-free short label a course card shows: `ES` for `es-ES`.
+    /// Folded by hand: a tag is ASCII, and `toUpperCase()` follows the
+    /// device's locale.
+    public static String code(String tag) {
+        StringBuilder out = new StringBuilder();
+        for (int iter = 0; tag != null && iter < tag.length() && tag.charAt(iter) != '-'; iter++) {
+            char c = tag.charAt(iter);
+            out.append(c >= 'a' && c <= 'z' ? (char) (c - ('a' - 'A')) : c);
+        }
+        return out.toString();
     }
 }

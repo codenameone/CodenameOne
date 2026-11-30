@@ -48,7 +48,7 @@ public final class RegisterForm {
         Container page = Ui.page();
         page.add(Ui.banner(FontImage.MATERIAL_HANDYMAN, "Your day, planned for you",
                 "Lingo routes your jobs around the hours you set, the skills you have "
-                + "and the time you take off.", "WlBannerIcon"));
+                + "and the time you take off.", "LnBannerIcon"));
         final TextField name = Ui.field(page, "Name", "name", "As the customer will see it");
         final TextField email = Ui.field(page, "Work e-mail", "email", "you@example.com",
                 TextArea.EMAILADDR);
@@ -57,7 +57,7 @@ public final class RegisterForm {
         final TextField password = Ui.field(page, "Password", "password",
                 "At least 8 characters", TextArea.PASSWORD);
 
-        final SpanLabel error = Ui.text("", "WlError");
+        final SpanLabel error = Ui.text("", "LnError");
         error.setName("error");
         final Button create = Ui.primary("Create account", "submit", null);
         create.addActionListener(e -> {
