@@ -114,6 +114,11 @@ class SpreadsheetModelTest extends UITestBase {
         assertEquals(0xffffff, columns[0].getStyler().getTextColor(grid, 1, columns[0]));
         s.setCellStyle(0, 0, CellStyle.DEFAULT.withFillColor(0xfde68a).withTextColor(0xff0000));
         assertEquals(0xff0000, columns[0].getStyler().getTextColor(grid, 0, columns[0]), "a colour the cell names wins");
+
+        // a width given in millimetres is kept in characters and comes back
+        s.setColumnWidthMM(2, 37f);
+        assertEquals(37f, s.createColumns()[2].getWidthMM(), 0.01f);
+        assertEquals(37 / Sheet.MM_PER_CHARACTER, s.getColumnWidth(2), 0.001);
     }
 
     @FormTest

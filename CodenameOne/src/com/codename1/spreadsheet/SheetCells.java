@@ -170,6 +170,9 @@ final class SheetCells {
             }
             String text = sheet.editText(row, column);
             FormulaEditing.CellEditor ed = new FormulaEditing.CellEditor();
+            // the theme's cell editor look, as every other cell editor of the grid has,
+            // rather than the code editor's own light one
+            ed.setUIID("DataGridEditor");
             ed.setText(text);
             ed.setCursorPosition(text.length());
             ed.putClientProperty(SHOWN, text);

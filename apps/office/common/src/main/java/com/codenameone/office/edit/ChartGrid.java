@@ -86,6 +86,13 @@ public class ChartGrid extends DataGrid {
         setColumns(cols);
     }
 
+    /// A width the user drags is the sheet's: it is saved with the file and
+    /// survives a column inserted or removed.
+    @Override
+    protected void columnResized(GridColumn column) {
+        sheet.setColumnWidthMM(column.getModelColumn(), column.getWidthMM());
+    }
+
     private void changed(Sheet s) {
         if (s == sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
             stale = true;

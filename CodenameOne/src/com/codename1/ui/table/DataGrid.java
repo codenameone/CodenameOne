@@ -1569,6 +1569,10 @@ public class DataGrid extends ScrollSurface {
                 if (i <= spanEnd) {
                     continue;
                 }
+                if (!isRTL() && x0 > cx + cw) {
+                    // past the right of the view: nothing more of the row shows
+                    break;
+                }
                 int extra = overflowSpan(r, i, to, st);
                 int w = colW[i];
                 for (int k = 1; k <= extra; k++) {
@@ -2173,11 +2177,22 @@ public class DataGrid extends ScrollSurface {
             c.setWidthMM(px / ppmm);
             c.width(px);
             dirty = true;
+            columnResized(c);
         }
         gesture = GESTURE_NONE;
         dragColumn = -1;
         moveTarget = -1;
         repaint();
+    }
+
+    /// Called when the user has dragged a column to a new width, already kept
+    /// in the column's `GridColumn.getWidthMM`. A subclass that shows a model
+    /// with widths of its own writes it back there. Does nothing by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column that was resized
+    protected void columnResized(GridColumn column) {
     }
 
     @Override

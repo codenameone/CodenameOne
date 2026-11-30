@@ -1694,6 +1694,18 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
+    /// Sets the width of a column in millimetres, as a grid measures it, kept in the
+    /// characters spreadsheet files use.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column
+    ///
+    /// - `mm`: the width in millimetres; 0 for the default width
+    public void setColumnWidthMM(int column, float mm) {
+        setColumnWidth(column, Math.max(0, mm) / MM_PER_CHARACTER);
+    }
+
     /// The outline level of a row: how deep it is nested in the groups a spreadsheet can
     /// collapse.
     ///
