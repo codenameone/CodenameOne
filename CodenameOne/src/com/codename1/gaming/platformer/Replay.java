@@ -47,7 +47,14 @@ public final class Replay {
         private final int coins;
         private final int secrets;
 
-        Result(PlatformWorld w) {
+        /// Snapshots a world's outcome as it stands, so a client can score the
+        /// run it just watched with the same rules the server applies to the
+        /// replay.
+        ///
+        /// #### Parameters
+        ///
+        /// - `w`: the world, usually finished
+        public Result(PlatformWorld w) {
             this.complete = w.isComplete();
             this.ticks = w.getTick();
             this.deaths = w.getDeaths();

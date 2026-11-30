@@ -20,7 +20,17 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// A run worth a person's look: past `ScoreBounds#suspicious`, or a player reported.
+/// A run filed for a moderator.
+///
+/// - `id`: the flag
+/// - `username`: the account
+/// - `displayName`: the name shown
+/// - `level`: the level id
+/// - `score`: the replayed score
+/// - `ticks`: the replayed time
+/// - `reason`: why it was filed
+/// - `createdAt`: epoch milliseconds
+/// - `open`: not yet resolved
 @Mapped
-public record FlagDto(String id, String username, String displayName, String mode, long score, int kills, int seconds, String reason, long createdAt, boolean open) {
+public record FlagDto(String id, String username, String displayName, String level, long score, int ticks, String reason, long createdAt, boolean open) {
 }

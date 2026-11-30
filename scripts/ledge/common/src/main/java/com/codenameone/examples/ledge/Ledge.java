@@ -28,16 +28,19 @@ import com.codenameone.examples.ledge.play.Sfx;
 import com.codenameone.examples.ledge.ui.Nav;
 import com.codenameone.examples.ledge.ui.Ui;
 
-/// A twin-stick arena shooter on a sheet of notebook paper.
+/// A platformer: five worlds of hand-built levels, a daily challenge, and
+/// boards the server checks by replaying every run.
 ///
 /// Where things are:
 ///
-/// - `play` -- the game: [com.codenameone.examples.ledge.play.Arena] is the
-///   whole simulation, with no UI in it, and
-///   [com.codenameone.examples.ledge.play.ArenaView] draws it as cut paper
-///   with `com.codename1.gaming` and reads the thumbs, keys and gamepad.
+/// - `play` -- the game on screen: [com.codenameone.examples.ledge.play.LedgeView]
+///   is a `com.codename1.gaming.platformer.view.PlatformView` over the core
+///   simulation, [com.codenameone.examples.ledge.play.LedgeArt] maps the
+///   generated art onto it, and the HUD and sound sit beside them. The rules
+///   are not here: they are the core `com.codename1.gaming.platformer`
+///   package, which the server runs too.
 /// - `ui` -- every other screen, ordinary widgets that `src/main/css/theme.css`
-///   dresses as paper on a desk.
+///   dresses as the game.
 /// - `net` -- the session and the REST clients generated from `shared`.
 /// - `engage` -- the store, ads and push.
 /// - `admin` -- the console, for an account with the ADMIN role.

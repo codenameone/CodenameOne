@@ -17,6 +17,6 @@
  * IN THE SOFTWARE.
  */
 /// The REST contract between the app and its server: every route as a `@RestClient`
-/// interface and every object it carries as a `@Mapped` record, plus `ScoreBounds`, the
-/// arithmetic both sides hold a run to.
+/// interface and every object it carries as a `@Mapped` record. How a run is scored is
+/// not here but in `com.codenameone.examples.ledge.levels.Scoring`, which both sides run.
 package com.codenameone.examples.ledge.api;

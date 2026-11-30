@@ -21,18 +21,15 @@ package com.codenameone.examples.ledge.progress;
 import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
-import com.codenameone.examples.ledge.account.Lists;
 import com.codenameone.examples.ledge.api.AchievementDto;
 import com.codenameone.examples.ledge.api.ProgressApiServer;
 import com.codenameone.examples.ledge.domain.Profile;
 import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
-import com.codenameone.examples.ledge.run.Modes;
+import com.codenameone.examples.ledge.levels.LevelPack;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /// Achievements, and `ProgressApi` on the server. Nothing is stored: each is
 /// worked out from the player's standing runs whenever asked, so an admin
@@ -55,38 +52,49 @@ public class Achievements implements ProgressApiServer {
 
     @Transactional(readOnly = true)
     public List<AchievementDto> of(String username) {
-        long played = 0;
-        long bestClassic = 0;
-        long bestGates = 0;
-        long longest = 0;
-        long bestMultiplier = 0;
-        Set<Long> dailyDays = new HashSet<Long>();
+        long coins = 0;
+        long dailies = 0;
         for (ScoreRun r : runs.of(username)) {
-            played++;
-            if (Modes.CLASSIC.equals(r.getMode())) {
-                bestClassic = Math.max(bestClassic, r.getScore());
+            if (r.isDaily()) {
+                dailies++;
             }
-            if (Modes.FOLD.equals(r.getMode())) {
-                bestGates = Math.max(bestGates, r.getGates());
-            }
-            if (Modes.DAILY.equals(r.getMode())) {
-                dailyDays.add(r.getDay());
-            }
-            longest = Math.max(longest, r.getSeconds());
-            bestMultiplier = Math.max(bestMultiplier, r.getPeakMultiplier());
         }
         Profile p = profiles.findById(username);
-        long papers = p == null ? 0 : Lists.split(p.getOwned()).size();
+        String progress = p == null ? Progress.EMPTY : p.getProgress();
+        if (p != null) {
+            coins = p.getCoins();
+        }
         List<AchievementDto> out = new ArrayList<AchievementDto>();
-        out.add(goal("first-cut", "First Cut", "Finish a run", played, 1));
-        out.add(goal("classic-100k", "Sharp", "Score 100,000 in a classic run", bestClassic, 100000));
-        out.add(goal("classic-500k", "Razor", "Score 500,000 in a classic run", bestClassic, 500000));
-        out.add(goal("fold-25", "Origamist", "Pass 25 gates in one fold run", bestGates, 25));
-        out.add(goal("survive-3m", "Tough Paper", "Survive 3 minutes", longest, 180));
-        out.add(goal("daily-10", "Regular", "Play 10 dailies", dailyDays.size(), 10));
-        out.add(goal("multiplier-20", "In the Margin", "Reach the x20 multiplier", bestMultiplier, 20));
-        out.add(goal("papers-3", "Stationer", "Own 3 papers", papers, 3));
+        out.add(goal("first-clear", "First Light", "Reach the exit of any level", Progress.cleared(progress), 1));
+        out.add(goal("clear-10", "Climber", "Clear 10 levels", Progress.cleared(progress), 10));
+        out.add(goal("world-1-3star", "Meadow Master", "Earn three stars on every level of world 1",
+                worldStars(progress, "1-"), worldGoal("1-")));
+        out.add(goal("stars-all", "Star Collector", "Earn every star", Progress.stars(progress),
+                3L * LevelPack.IDS.length));
+        out.add(goal("coins-100", "Pocket Money", "Hold 100 coins", coins, 100));
+        out.add(goal("daily-1", "Daily Climber", "Play a daily challenge", dailies, 1));
         return out;
+    }
+
+    /// Stars earned in the world whose level ids start with `prefix`.
+    private static long worldStars(String progress, String prefix) {
+        long total = 0;
+        for (int i = 0; i < LevelPack.IDS.length; i++) {
+            if (LevelPack.IDS[i].startsWith(prefix)) {
+                total += Progress.at(progress, i);
+            }
+        }
+        return total;
+    }
+
+    private static long worldGoal(String prefix) {
+        long total = 0;
+        for (String id : LevelPack.IDS) {
+            if (id.startsWith(prefix)) {
+                total += 3;
+            }
+        }
+        return total;
     }
 
     private static AchievementDto goal(String id, String name, String description, long progress, long goal) {

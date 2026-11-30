@@ -22,6 +22,7 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.ledge.account.Accounts;
+import com.codenameone.examples.ledge.repository.RunTicketRepository;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,33 +33,32 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Achievements, worked out from accepted runs.
+/// Achievements, worked out from replayed runs and level progress.
 @BackendTest
 class ProgressTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private RunTicketRepository tickets;
 
     @Test
     void achievementsFollowTheRunsAPlayerHasHad() throws Exception {
         String who = Api.player(accounts, "achiever");
         Map before = byId(Api.list(mvc, Api.as(get("/api/achievements"), who)));
-        assertFalse((Boolean) ((Map) before.get("first-cut")).get("unlocked"));
-        assertEquals(1L, Api.number((Map) before.get("papers-3"), "progress"));
-        Api.submit(mvc, who, "CLASSIC", 150000, 200);
-        Api.played(mvc, who, "FOLD", 30000, 30, 27, 190, 20);
+        assertFalse((Boolean) ((Map) before.get("first-clear")).get("unlocked"));
+        assertEquals(0L, Api.number((Map) before.get("clear-10"), "progress"));
+        Api.play(mvc, tickets, who, 0);
+        Api.play(mvc, tickets, who, 1);
         Map after = byId(Api.list(mvc, Api.as(get("/api/achievements"), who)));
-        assertTrue((Boolean) ((Map) after.get("first-cut")).get("unlocked"));
-        assertTrue((Boolean) ((Map) after.get("classic-100k")).get("unlocked"));
-        Map razor = (Map) after.get("classic-500k");
-        assertFalse((Boolean) razor.get("unlocked"));
-        assertEquals(150000L, Api.number(razor, "progress"));
-        assertEquals(500000L, Api.number(razor, "goal"));
-        assertTrue((Boolean) ((Map) after.get("fold-25")).get("unlocked"));
-        assertTrue((Boolean) ((Map) after.get("survive-3m")).get("unlocked"));
-        assertTrue((Boolean) ((Map) after.get("multiplier-20")).get("unlocked"));
-        assertEquals(0L, Api.number((Map) after.get("daily-10"), "progress"));
+        assertTrue((Boolean) ((Map) after.get("first-clear")).get("unlocked"));
+        Map climber = (Map) after.get("clear-10");
+        assertFalse((Boolean) climber.get("unlocked"));
+        assertEquals(2L, Api.number(climber, "progress"));
+        assertEquals(10L, Api.number(climber, "goal"));
+        assertEquals(12L, Api.number((Map) after.get("world-1-3star"), "goal"));
+        assertEquals(0L, Api.number((Map) after.get("daily-1"), "progress"));
     }
 
     private static Map byId(List achievements) {

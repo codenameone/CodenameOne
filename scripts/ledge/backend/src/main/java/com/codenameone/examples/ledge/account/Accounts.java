@@ -32,6 +32,7 @@ import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.api.ProfileDto;
 import com.codenameone.examples.ledge.api.RegisterDto;
 import com.codenameone.examples.ledge.domain.Profile;
+import com.codenameone.examples.ledge.progress.Progress;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.shop.Catalog;
 import java.io.IOException;
@@ -42,8 +43,7 @@ import java.util.Iterator;
 /// layer) plus the [Profile] row that holds everything the game knows.
 @Component
 public class Accounts {
-    /// What a new player's wallet starts with: enough for a spare eraser pack
-    /// on day one, not enough for a paper.
+    /// What a new player's wallet starts with: a taste, not enough for a scarf.
     public static final int START_COINS = 50;
 
     private final ProfileRepository profiles;
@@ -87,9 +87,10 @@ public class Accounts {
         Profile p = new Profile();
         p.setUsername(username);
         p.setDisplayName(name);
-        p.setInkCoins(START_COINS);
-        p.setQuill(Catalog.FREE_QUILL);
-        p.setOwned(Catalog.FREE_QUILL);
+        p.setCoins(START_COINS);
+        p.setProgress(Progress.EMPTY);
+        p.setScarf(Catalog.FREE_SCARF);
+        p.setOwned(Catalog.FREE_SCARF);
         p.setCreatedAt(Instant.now());
         p.setLastSeen(Instant.now());
         profiles.insert(p);
@@ -97,6 +98,24 @@ public class Accounts {
 
     public boolean exists(String username) {
         return users.userExists(username);
+    }
+
+    /// Adds coins to a player, as the demo seeding does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `username`: the player
+    /// - `coins`: how many
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the store fails
+    public void grant(String username, int coins) throws IOException {
+        Profile p = profiles.findById(username);
+        if (p != null) {
+            p.setCoins(p.getCoins() + coins);
+            profiles.save(p);
+        }
     }
 
     /// The signed-in player, which also counts as being seen today: the
@@ -120,13 +139,13 @@ public class Accounts {
 
     public PlayerDto toDto(Profile p) {
         UserDetails signIn = users.loadUserByUsername(p.getUsername());
-        return new PlayerDto(p.getUsername(), p.getDisplayName(), p.getInkCoins(), p.getBestClassic(),
-                p.getBestFold(), p.getBestDaily(), p.getRuns(), isAdmin(signIn),
-                !signIn.isEnabled() || isBenched(p), p.isFlagged(), p.getQuill(),
+        return new PlayerDto(p.getUsername(), p.getDisplayName(), p.getCoins(),
+                Progress.of(p.getProgress()), p.getBestDaily(), p.getRuns(), isAdmin(signIn),
+                !signIn.isEnabled() || isBenched(p), p.isFlagged(), p.getScarf(),
                 Lists.split(p.getOwned()));
     }
 
-    /// Changes the name and, when given, the equipped paper (which must be owned).
+    /// Changes the name and, when given, the equipped scarf (which must be owned).
     @Transactional(rollbackFor = IOException.class)
     public PlayerDto saveProfile(String username, ProfileDto profile) throws IOException {
         if (profile == null) {
@@ -136,11 +155,11 @@ public class Accounts {
         if (profile.displayName() != null) {
             p.setDisplayName(displayName(profile.displayName()));
         }
-        if (profile.quill() != null && profile.quill().length() > 0) {
-            if (!Lists.contains(p.getOwned(), profile.quill())) {
-                throw new ResponseStatusException(403, "You do not own that paper");
+        if (profile.scarf() != null && profile.scarf().length() > 0) {
+            if (!Lists.contains(p.getOwned(), profile.scarf())) {
+                throw new ResponseStatusException(403, "You do not own that scarf");
             }
-            p.setQuill(profile.quill());
+            p.setScarf(profile.scarf());
         }
         profiles.save(p);
         return toDto(p);

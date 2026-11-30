@@ -20,8 +20,8 @@ package com.codenameone.examples.ledge;
 
 import com.codenameone.examples.ledge.net.Session;
 
-/// The demo player buys a paper for the quill with ink, uses it, and buys
-/// ink coins through the simulated store.
+/// The demo player buys a scarf for the hero with coins, wears it, and buys
+/// coins through the simulated store.
 public class ShopTest extends E2e {
     @Override
     protected boolean run() throws Exception {
@@ -31,14 +31,14 @@ public class ShopTest extends E2e {
         waitForForm("home");
         click("shop");
         waitForForm("shop");
-        until(() -> has("buy-quill-kraft") || has("equip-quill-kraft"), 15000, "the shop");
+        until(() -> has("buy-scarf-teal") || has("equip-scarf-teal"), 15000, "the shop");
         shot("shop");
-        if (has("buy-quill-kraft")) {
-            click("buy-quill-kraft");
-            until(() -> has("equip-quill-kraft"), 15000, "the kraft paper to be owned");
+        if (has("buy-scarf-teal")) {
+            click("buy-scarf-teal");
+            until(() -> has("equip-scarf-teal"), 15000, "the teal scarf to be owned");
         }
-        click("equip-quill-kraft");
-        until(() -> "quill-kraft".equals(Session.user().quill()), 15000, "the kraft paper in use");
+        click("equip-scarf-teal");
+        until(() -> "scarf-teal".equals(Session.user().scarf()), 15000, "the teal scarf worn");
         click("buy-coins-small");
         waitFor(1500);
         shot("shop-after");

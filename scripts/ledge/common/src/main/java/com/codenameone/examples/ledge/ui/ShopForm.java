@@ -36,8 +36,9 @@ import com.codenameone.examples.ledge.net.Api;
 import com.codenameone.examples.ledge.net.Session;
 import java.util.List;
 
-/// The shop: papers to cut the quill from, spare erasers for the next run,
-/// ink coins for real money, and coins for watching an ad. Everything is
+/// The shop: scarves for the hero, coins for real money, and coins for
+/// watching an ad. Nothing here changes how the game plays -- a run is
+/// replayed by the server, so it could not anyway. Everything is
 /// granted by the server; this screen only asks.
 public final class ShopForm {
     private ShopForm() {
@@ -65,10 +66,9 @@ public final class ShopForm {
     private static void fill(final Container body, WalletDto w, List<ShopItemDto> items) {
         body.removeAll();
         Container top = new Container(new BorderLayout(), "Card");
-        top.add(BorderLayout.WEST, Ui.wallet(w.inkCoins()));
-        top.add(BorderLayout.EAST, new Label(w.erasers() + " spare erasers", "Muted"));
+        top.add(BorderLayout.WEST, Ui.wallet(w.coins()));
         body.add(top);
-        body.add(Ui.button("Watch an ad for 15 ink", "Secondary", "adReward", e -> Ads.rewarded(
+        body.add(Ui.button("Watch an ad for 15 coins", "Secondary", "adReward", e -> Ads.rewarded(
                 () -> Api.shop().adReward(new AdRewardDto("ad-" + System.currentTimeMillis()),
                         Net.to(after -> Ui.later(() -> reload(body)), Ui::failed)),
                 () -> Ui.toast("No ad right now. Try again later."))));
@@ -77,9 +77,9 @@ public final class ShopForm {
             Label name = new Label(item.name());
             if (item.colour() != null && item.colour().startsWith("#")) {
                 int c = Integer.parseInt(item.colour().substring(1), 16);
-                // The paper's own colour, unless it is too pale to read on the card.
+                // The scarf's own colour, unless it is too dark to read on the card.
                 int lum = ((c >> 16) & 0xff) * 3 + ((c >> 8) & 0xff) * 6 + (c & 0xff);
-                if (lum < 2000) {
+                if (lum > 600) {
                     name.getAllStyles().setFgColor(c);
                 }
             }
@@ -96,8 +96,8 @@ public final class ShopForm {
             return Ui.primary(price == null ? "Buy" : price, "buy-" + item.id(), e -> Store.buy(item.sku()));
         }
         boolean owned = w.owned() != null && w.owned().contains(item.id());
-        if ("QUILL".equals(item.kind()) && owned) {
-            boolean on = item.id().equals(w.quill());
+        if ("scarf".equalsIgnoreCase(item.kind()) && owned) {
+            boolean on = item.id().equals(w.scarf());
             Button b = Ui.secondary(on ? "In use" : "Use", "equip-" + item.id(), e -> Api.shop().equip(
                     new EquipDto(item.id()), Net.to(after -> Ui.later(() -> {
                         Session.refreshUser(() -> { }, Ui::failed);
@@ -106,9 +106,9 @@ public final class ShopForm {
             b.setEnabled(!on);
             return b;
         }
-        Button b = Ui.primary(item.priceCoins() + " ink", "buy-" + item.id(), e -> Api.shop().buy(
+        Button b = Ui.primary(item.priceCoins() + " coins", "buy-" + item.id(), e -> Api.shop().buy(
                 new BuyDto(item.id()), Net.to(after -> Ui.later(() -> reload(body)), Ui::failed)));
-        b.setEnabled(w.inkCoins() >= item.priceCoins());
+        b.setEnabled(w.coins() >= item.priceCoins());
         return b;
     }
 }

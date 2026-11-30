@@ -20,7 +20,9 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Asks for a ticket to play `mode` (CLASSIC, FOLD or DAILY).
+/// Asks for a ticket to play a level.
+///
+/// - `level`: a level id such as `1-1`, or `daily` for today's challenge
 @Mapped
-public record StartRunDto(String mode) {
+public record StartRunDto(String level) {
 }

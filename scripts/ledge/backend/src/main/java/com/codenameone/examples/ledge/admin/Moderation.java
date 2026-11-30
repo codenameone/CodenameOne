@@ -34,6 +34,7 @@ import com.codenameone.examples.ledge.domain.AdminAction;
 import com.codenameone.examples.ledge.domain.Profile;
 import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.repository.AdminActionRepository;
+import com.codenameone.examples.ledge.progress.Progress;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
 import java.io.IOException;
@@ -88,8 +89,7 @@ public class Moderation {
                 r.setStruck(true);
                 runs.save(r);
             }
-            p.setBestClassic(0);
-            p.setBestFold(0);
+            p.setProgress(Progress.EMPTY);
             p.setBestDaily(0);
         }
         profiles.save(p);

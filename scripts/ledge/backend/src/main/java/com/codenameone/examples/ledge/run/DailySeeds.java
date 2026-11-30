@@ -48,11 +48,15 @@ public class DailySeeds {
         return picked != null ? picked.getSeed() : hashed(date);
     }
 
-    /// The seed a date gets when nobody picked one: the first 60 bits of the
+    /// Every seed fits in 52 bits, so it survives a JSON parser that reads
+    /// numbers as doubles exactly.
+    public static final long SEED_MASK = (1L << 52) - 1;
+
+    /// The seed a date gets when nobody picked one: the first 52 bits of the
     /// SHA-256 of `ledge-daily:` and the date. Positive, so it reads the
     /// same in every log.
     public static long hashed(String date) throws IOException {
-        return Long.parseLong(Ids.sha256("ledge-daily:" + date).substring(0, 15), 16);
+        return Long.parseLong(Ids.sha256("ledge-daily:" + date).substring(0, 13), 16);
     }
 
     /// Overrides today's seed.

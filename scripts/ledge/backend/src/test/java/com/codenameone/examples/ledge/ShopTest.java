@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Spending ink coins, store receipts and rewarded ads. The test profile
+/// Spending coins, store receipts and rewarded ads. The test profile
 /// checks receipts with the simulated store, which accepts any of them.
 @BackendTest
 class ShopTest {
@@ -42,36 +42,41 @@ class ShopTest {
     private Accounts accounts;
 
     @Test
-    void papersAreBoughtOnceAndEquippedOnlyWhenOwned() throws Exception {
+    void scarvesAreBoughtOnceAndEquippedOnlyWhenOwned() throws Exception {
         String who = Api.player(accounts, "shopper");
         List items = Api.list(mvc, Api.as(get("/api/shop"), who));
         assertEquals(9, items.size());
         assertEquals(402, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/buy"),
-                "{\"itemId\":\"quill-kraft\"}"), who)));
-        // A coin pack costs real money and is never sold for coins.
+                "{\"itemId\":\"scarf-teal\"}"), who)));
+        // Coin packs and ad-free cost real money and are never sold for coins.
         assertEquals(404, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/buy"),
                 "{\"itemId\":\"coins-small\"}"), who)));
+        assertEquals(404, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/buy"),
+                "{\"itemId\":\"adfree\"}"), who)));
         assertEquals(403, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/equip"),
-                "{\"quill\":\"quill-kraft\"}"), who)));
+                "{\"scarf\":\"scarf-teal\"}"), who)));
         Api.json(mvc, Api.as(Api.body(post("/api/shop/receipt"), "{\"store\":\"play\",\"sku\":"
                 + "\"ledge.coins.small\",\"transactionId\":\"tx-shopper\",\"receipt\":\"r\"}"), who));
-        Map wallet = Api.json(mvc, Api.as(Api.body(post("/api/shop/buy"), "{\"itemId\":\"quill-kraft\"}"), who));
-        assertEquals(Accounts.START_COINS + 500L - 150, Api.number(wallet, "inkCoins"));
-        assertTrue(((List) wallet.get("owned")).contains("quill-kraft"));
+        Map wallet = Api.json(mvc, Api.as(Api.body(post("/api/shop/buy"), "{\"itemId\":\"scarf-teal\"}"), who));
+        assertEquals(Accounts.START_COINS + 500L - 150, Api.number(wallet, "coins"));
+        assertTrue(((List) wallet.get("owned")).contains("scarf-teal"));
+        assertEquals("scarf-ember", wallet.get("scarf"));
         assertEquals(409, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/buy"),
-                "{\"itemId\":\"quill-kraft\"}"), who)));
-        Map equipped = Api.json(mvc, Api.as(Api.body(post("/api/shop/equip"), "{\"quill\":\"quill-kraft\"}"), who));
-        assertEquals("quill-kraft", equipped.get("quill"));
+                "{\"itemId\":\"scarf-teal\"}"), who)));
+        Map equipped = Api.json(mvc, Api.as(Api.body(post("/api/shop/equip"), "{\"scarf\":\"scarf-teal\"}"), who));
+        assertEquals("scarf-teal", equipped.get("scarf"));
     }
 
     @Test
-    void spareErasersAreBoughtInPairsAndSpentTogether() throws Exception {
-        String who = Api.player(accounts, "eraser");
-        Map wallet = Api.json(mvc, Api.as(Api.body(post("/api/shop/buy"), "{\"itemId\":\"erasers-2\"}"), who));
-        assertEquals(2L, Api.number(wallet, "erasers"));
-        assertEquals(Accounts.START_COINS - 40L, Api.number(wallet, "inkCoins"));
-        Map used = Api.json(mvc, Api.as(post("/api/shop/use-erasers"), who));
-        assertEquals(0L, Api.number(used, "erasers"));
+    void adFreeIsOwnedOnceBought() throws Exception {
+        String who = Api.player(accounts, "adhater");
+        Map wallet = Api.json(mvc, Api.as(Api.body(post("/api/shop/receipt"), "{\"store\":\"play\",\"sku\":"
+                + "\"ledge.adfree\",\"transactionId\":\"tx-adfree\",\"receipt\":\"r\"}"), who));
+        assertTrue(((List) wallet.get("owned")).contains("adfree"));
+        assertEquals((long) Accounts.START_COINS, Api.number(wallet, "coins"));
+        // It is not a scarf to wear.
+        assertEquals(403, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/equip"),
+                "{\"scarf\":\"adfree\"}"), who)));
     }
 
     @Test
@@ -81,10 +86,10 @@ class ShopTest {
         String receipt = "{\"store\":\"itunes\",\"sku\":\"ledge.coins.large\","
                 + "\"transactionId\":\"tx-1001\",\"receipt\":\"opaque\"}";
         Map first = Api.json(mvc, Api.as(Api.body(post("/api/shop/receipt"), receipt), who));
-        assertEquals(Accounts.START_COINS + 3000L, Api.number(first, "inkCoins"));
+        assertEquals(Accounts.START_COINS + 3000L, Api.number(first, "coins"));
         // The app retries after a lost answer: the same purchase, granted once.
         Map again = Api.json(mvc, Api.as(Api.body(post("/api/shop/receipt"), receipt), who));
-        assertEquals(Accounts.START_COINS + 3000L, Api.number(again, "inkCoins"));
+        assertEquals(Accounts.START_COINS + 3000L, Api.number(again, "coins"));
         assertEquals(409, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/receipt"), receipt), thief)));
         assertEquals(404, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/receipt"),
                 "{\"store\":\"itunes\",\"sku\":\"ledge.coins.huge\",\"transactionId\":\"tx-2\","
@@ -95,7 +100,7 @@ class ShopTest {
     void anAdNoncePaysOnce() throws Exception {
         String who = Api.player(accounts, "watcher");
         Map paid = Api.json(mvc, Api.as(Api.body(post("/api/shop/ad-reward"), "{\"nonce\":\"ad-77\"}"), who));
-        assertEquals(Accounts.START_COINS + 15L, Api.number(paid, "inkCoins"));
+        assertEquals(Accounts.START_COINS + 15L, Api.number(paid, "coins"));
         assertEquals(409, Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/ad-reward"),
                 "{\"nonce\":\"ad-77\"}"), who)));
         assertFalse(Api.statusOf(mvc, Api.as(Api.body(post("/api/shop/ad-reward"), "{}"), who)) == 200);

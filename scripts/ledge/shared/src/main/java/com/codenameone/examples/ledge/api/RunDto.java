@@ -20,7 +20,14 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// A finished run, as the app reports it. The server holds it to `ScoreBounds`.
+/// A finished run. The server ignores any score the client might think it
+/// earned: it replays `log` against the level with the ticket's seed and scores
+/// that.
+///
+/// - `token`: the ticket the run was played under
+/// - `log`: every tick's input, in `InputLog` encoding
+/// - `ticks`: how many ticks the client simulated, checked against the replay
+/// - `hash`: the client's final world hash, checked against the replay
 @Mapped
-public record RunDto(String token, String mode, long score, int kills, int gates, int seconds, int peakMultiplier) {
+public record RunDto(String token, String log, int ticks, long hash) {
 }

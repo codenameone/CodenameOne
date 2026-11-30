@@ -36,11 +36,13 @@ import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.api.ResolveDto;
 import com.codenameone.examples.ledge.domain.Flag;
 import com.codenameone.examples.ledge.domain.Profile;
+import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.push.Broadcasts;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
 import com.codenameone.examples.ledge.repository.StorePurchaseRepository;
 import com.codenameone.examples.ledge.run.Boards;
+import com.codename1.backend.ResponseStatusException;
 import com.codenameone.examples.ledge.run.DailySeeds;
 import com.codenameone.examples.ledge.run.Runs;
 import java.io.IOException;
@@ -84,10 +86,10 @@ public class AdminEndpoint implements AdminApiServer {
     public AdminStatsDto stats() throws Exception {
         long now = Clock.now();
         Instant today = Instant.ofEpochMilli(Clock.dayOf(now));
-        List<Profile> top = profiles.byBestClassic(new PageRequest(0, 1));
+        List<ScoreRun> top = runs.top(new PageRequest(0, 1));
         return new AdminStatsDto((int) profiles.count(), profiles.seenSince(today).intValue(),
                 runs.since(today).intValue(), (int) flags.open(),
-                top.isEmpty() ? 0 : top.get(0).getBestClassic(), seeds.seedOf(now), (int) purchases.count());
+                top.isEmpty() ? 0 : top.get(0).getScore(), seeds.seedOf(now), (int) purchases.count());
     }
 
     @Override
@@ -127,6 +129,9 @@ public class AdminEndpoint implements AdminApiServer {
     @Transactional(rollbackFor = IOException.class)
     public DailyDto setDaily(DailySeedDto seed) throws Exception {
         long value = seed == null ? 0 : seed.seed();
+        if (value < 0 || value > DailySeeds.SEED_MASK) {
+            throw new ResponseStatusException(400, "A seed is a whole number from 0 to " + DailySeeds.SEED_MASK);
+        }
         seeds.pick(Caller.name(), value);
         moderation.record(Caller.name(), "", "SET_DAILY", Long.toString(value));
         return boards.daily(Caller.name());

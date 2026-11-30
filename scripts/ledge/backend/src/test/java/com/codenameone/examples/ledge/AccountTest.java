@@ -41,19 +41,20 @@ class AccountTest {
     private Accounts accounts;
 
     @Test
-    void aNewPlayerStartsWithTheFreePaperAndCanRenameThemselves() throws Exception {
+    void aNewPlayerStartsWithTheFreeScarfAndCanRenameThemselves() throws Exception {
         String who = Api.player(accounts, "newcomer");
         Map me = Api.json(mvc, Api.as(get("/api/me"), who));
         assertEquals("newcomer", me.get("displayName"));
-        assertEquals((long) Accounts.START_COINS, Api.number(me, "inkCoins"));
-        assertEquals("quill-white", me.get("quill"));
+        assertEquals((long) Accounts.START_COINS, Api.number(me, "coins"));
+        assertEquals("scarf-ember", me.get("scarf"));
+        assertEquals("0000000000000", me.get("progress"));
         assertFalse((Boolean) me.get("admin"));
         Map renamed = Api.json(mvc, Api.as(Api.body(post("/api/me/profile"),
                 "{\"displayName\":\"Fresh Sheet\"}"), who));
         assertEquals("Fresh Sheet", renamed.get("displayName"));
-        // A paper nobody bought cannot be equipped through the profile either.
+        // A scarf nobody bought cannot be equipped through the profile either.
         assertEquals(403, Api.statusOf(mvc, Api.as(Api.body(post("/api/me/profile"),
-                "{\"quill\":\"quill-gold-foil\"}"), who)));
+                "{\"scarf\":\"scarf-gold\"}"), who)));
     }
 
     @Test
@@ -74,8 +75,12 @@ class AccountTest {
         assertTrue(accounts.isAdmin("admin@ledge.example"));
         Map trouble = Api.json(mvc, Api.as(get("/api/me"), "trouble@ledge.example"));
         assertTrue((Boolean) trouble.get("flagged"));
-        List board = Api.list(mvc, Api.as(get("/api/leaderboard?mode=FOLD&period=TODAY"),
+        List board = Api.list(mvc, Api.as(get("/api/leaderboard?level=1-1&period=ALL"),
                 "player@ledge.example"));
         assertFalse(board.isEmpty());
+        Map ghost = Api.json(mvc, Api.as(get("/api/ghost?level=1-1"), "player@ledge.example"));
+        assertTrue(((String) ghost.get("log")).length() > 0);
+        Map player = Api.json(mvc, Api.as(get("/api/me"), "player@ledge.example"));
+        assertTrue(((String) player.get("progress")).charAt(0) > '0');
     }
 }

@@ -20,8 +20,18 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// What became of a submitted run. `rank` is on the all-time board of its mode, 0 when
-/// it was refused; `coinsEarned` went into the wallet.
+/// What the server made of a run.
+///
+/// - `accepted`: false if the replay disagreed with the client or did not finish
+/// - `flagged`: the run was filed for a moderator to look at
+/// - `newBest`: the score beat the player's best on this level
+/// - `score`: the replayed score
+/// - `ticks`: the replayed time
+/// - `stars`: 0 to 3
+/// - `best`: the player's best on the level after this run
+/// - `rank`: the player's place on the level's all-time board, 0 if unranked
+/// - `coinsEarned`: coins added to the wallet
+/// - `message`: a line for the result screen
 @Mapped
-public record RunResultDto(boolean accepted, boolean flagged, boolean newBest, long best, int rank, int coinsEarned, String message) {
+public record RunResultDto(boolean accepted, boolean flagged, boolean newBest, long score, int ticks, int stars, long best, int rank, int coinsEarned, String message) {
 }

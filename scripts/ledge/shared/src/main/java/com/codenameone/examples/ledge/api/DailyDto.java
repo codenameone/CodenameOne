@@ -20,7 +20,15 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Today's sheet: the date, the seed every player is dealt, the asker's best and the day's top.
+/// Today's challenge.
+///
+/// - `date`: the day, `yyyy-mm-dd`
+/// - `level`: the level it is played on
+/// - `seed`: the seed every player gets
+/// - `myBest`: the caller's best today, 0 if none
+/// - `topScore`: the best score today
+/// - `topName`: who holds it
+/// - `players`: how many have played today
 @Mapped
-public record DailyDto(String date, long seed, long myBest, long topScore, String topName, int players) {
+public record DailyDto(String date, String level, long seed, long myBest, long topScore, String topName, int players) {
 }

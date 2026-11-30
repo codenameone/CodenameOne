@@ -70,50 +70,37 @@ public class Shop {
         return toDto(profile(username));
     }
 
-    /// Buys a paper (once) or a pack of spare erasers (any number of times).
+    /// Buys a scarf, once. Coin packs and ad-free cost real money and only
+    /// come through a receipt.
     @Transactional(rollbackFor = IOException.class)
     public WalletDto buy(String username, String itemId) throws IOException {
         ShopItemDto item = Catalog.byId(itemId == null ? "" : itemId);
-        if (item == null || Catalog.COINS.equals(item.kind())) {
-            // Coin packs cost real money and only come through a receipt.
+        if (item == null || !Catalog.SCARF.equals(item.kind())) {
             throw new ResponseStatusException(404, "No such item");
         }
         hold(username);
         Profile p = profile(username);
-        if (Catalog.QUILL.equals(item.kind()) && Lists.contains(p.getOwned(), item.id())) {
-            throw new ResponseStatusException(409, "You already own that paper");
+        if (Lists.contains(p.getOwned(), item.id())) {
+            throw new ResponseStatusException(409, "You already own that scarf");
         }
-        if (p.getInkCoins() < item.priceCoins()) {
-            throw new ResponseStatusException(402, "Not enough ink coins");
+        if (p.getCoins() < item.priceCoins()) {
+            throw new ResponseStatusException(402, "Not enough coins");
         }
-        p.setInkCoins(p.getInkCoins() - item.priceCoins());
-        if (Catalog.QUILL.equals(item.kind())) {
-            p.setOwned(p.getOwned().length() == 0 ? item.id() : p.getOwned() + "," + item.id());
-        } else {
-            p.setErasers(p.getErasers() + Catalog.ERASERS_PER_PACK);
-        }
+        p.setCoins(p.getCoins() - item.priceCoins());
+        p.setOwned(own(p.getOwned(), item.id()));
         profiles.save(p);
         return toDto(p);
     }
 
     @Transactional(rollbackFor = IOException.class)
-    public WalletDto equip(String username, String quill) throws IOException {
+    public WalletDto equip(String username, String scarf) throws IOException {
         hold(username);
         Profile p = profile(username);
-        if (quill == null || !Lists.contains(p.getOwned(), quill)) {
-            throw new ResponseStatusException(403, "You do not own that paper");
+        ShopItemDto item = Catalog.byId(scarf == null ? "" : scarf);
+        if (item == null || !Catalog.SCARF.equals(item.kind()) || !Lists.contains(p.getOwned(), scarf)) {
+            throw new ResponseStatusException(403, "You do not own that scarf");
         }
-        p.setQuill(quill);
-        profiles.save(p);
-        return toDto(p);
-    }
-
-    /// Spends every spare eraser, at the start of a run that takes them.
-    @Transactional(rollbackFor = IOException.class)
-    public WalletDto useErasers(String username) throws IOException {
-        hold(username);
-        Profile p = profile(username);
-        p.setErasers(0);
+        p.setScarf(scarf);
         profiles.save(p);
         return toDto(p);
     }
@@ -160,9 +147,19 @@ public class Shop {
         row.setCoins(coins);
         row.setCreatedAt(Instant.now());
         purchases.insert(row);
-        p.setInkCoins(p.getInkCoins() + coins);
+        p.setCoins(p.getCoins() + coins);
+        if (Catalog.ADFREE.equals(item.kind())) {
+            p.setOwned(own(p.getOwned(), item.id()));
+        }
         profiles.save(p);
         return toDto(p);
+    }
+
+    private static String own(String owned, String id) {
+        if (Lists.contains(owned, id)) {
+            return owned;
+        }
+        return owned.length() == 0 ? id : owned + "," + id;
     }
 
     /// Pays for a watched rewarded ad: each nonce once, and at most
@@ -186,14 +183,14 @@ public class Shop {
         row.setUsername(username);
         row.setCreatedAt(Instant.now());
         nonces.insert(row);
-        p.setInkCoins(p.getInkCoins() + AD_REWARD);
+        p.setCoins(p.getCoins() + AD_REWARD);
         profiles.save(p);
         return toDto(p);
     }
 
     /// The wallet as the app sees it.
     public static WalletDto toDto(Profile p) {
-        return new WalletDto(p.getInkCoins(), p.getErasers(), Lists.split(p.getOwned()), p.getQuill());
+        return new WalletDto(p.getCoins(), Lists.split(p.getOwned()), p.getScarf());
     }
 
     private void hold(String username) {

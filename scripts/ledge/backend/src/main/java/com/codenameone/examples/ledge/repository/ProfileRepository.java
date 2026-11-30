@@ -43,9 +43,6 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
     @Query("select p from Profile p where p.displayName = :name order by p.username asc")
     List<Profile> named(@Param("name") String displayName, PageRequest page);
 
-    @Query("select p from Profile p order by p.bestClassic desc, p.username asc")
-    List<Profile> byBestClassic(PageRequest page);
-
     @Query("select count(p) from Profile p where p.lastSeen >= :since")
     Long seenSince(@Param("since") Instant since);
 

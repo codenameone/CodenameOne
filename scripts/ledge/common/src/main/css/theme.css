@@ -2,21 +2,18 @@
  * The whole look of Ledge.
  *
  * Every screen is built from ordinary Codename One widgets, and this file
- * makes them read like things cut out of paper and laid on a desk: kraft
- * brown behind, cream cards with a soft shadow under them, hand lettering,
- * felt-pen red for whatever you should press next and ballpoint blue for
- * everything secondary. Change the palette below to re-skin the game.
+ * dresses them as the game: a twilight sky behind, chunky warm cards with a
+ * hard drop under them like a block standing on the ground, one rounded
+ * display face, ember orange (the hero's scarf) for whatever you should
+ * press next, teal for everything secondary and gold for stars. Change the
+ * palette below to re-skin the game.
  *
- * The page itself is not styled here: play/ArenaView.java draws it with
- * com.codename1.gaming, and play/Hud.java writes over it.
+ * The level itself is not styled here: play/LedgeView.java draws it with
+ * com.codename1.gaming.platformer, and play/Hud.java writes over it.
  */
 @font-face {
-    font-family: "Gochi Hand";
-    src: url("fonts/GochiHand-Regular.ttf");
-}
-@font-face {
-    font-family: "Patrick Hand";
-    src: url("fonts/PatrickHand-Regular.ttf");
+    font-family: "Lilita One";
+    src: url("fonts/LilitaOne-Regular.ttf");
 }
 #Constants {
     includeNativeBool: true;
@@ -31,28 +28,29 @@
     tabsSelectionCapsuleBool: false;
     tabsAnimatedIndicatorBool: false;
     /* tag::ledge-palette[] */
-    --desk: #8f6e4c;
-    --desk-dark: #6e5238;
-    --card: #fbf7ec;
-    --card-edge: #e8dfc8;
-    --ink: #262c42;
-    --ink-muted: #6b6f7c;
-    --pen: #d4483c;
-    --pen-dark: #a8322a;
-    --ballpoint: #2f6fa0;
-    --rule: #6f9fd8;
-    --good: #3f8f5a;
+    --sky: #241f45;
+    --sky-dark: #17132f;
+    --card: #fff8ee;
+    --card-edge: #f0dfc6;
+    --ink: #2a1e30;
+    --ink-muted: #7a6b78;
+    --pen: #ff7648;
+    --pen-dark: #d9542a;
+    --ballpoint: #1f9e95;
+    --rule: #f0dfc6;
+    --good: #4fbf6a;
+    --gold: #ffc93c;
     /* end::ledge-palette[] */
 }
 
 Default {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.4mm;
     color: var(--ink);
 }
 
 Form {
-    background-color: var(--desk);
+    background-color: var(--sky);
 }
 Container {
     background-color: transparent;
@@ -61,25 +59,25 @@ ContentPane {
     background-color: transparent;
 }
 Toolbar {
-    background-color: var(--desk-dark);
+    background-color: var(--sky-dark);
     padding: 1mm 2mm 1mm 2mm;
     border: none;
 }
 Title {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 4.6mm;
     color: var(--card);
     background-color: transparent;
 }
 TitleCommand, BackCommand {
     color: var(--card);
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.6mm;
     background-color: transparent;
 }
 
 Label {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 4mm;
     color: var(--ink);
     background-color: transparent;
@@ -89,32 +87,33 @@ SpanLabel, SpanLabelText {
     background-color: transparent;
 }
 
-/* The game's name on the home screen, felt pen on the desk. */
+/* The game's name on the home screen. */
 Logo {
-    font-family: "Gochi Hand";
-    font-size: 13mm;
-    color: var(--card);
+    font-family: "Lilita One";
+    font-size: 14mm;
+    color: var(--pen);
     text-align: center;
     background-color: transparent;
+    text-shadow: 0 0.8mm 0 var(--pen-dark);
 }
 Tagline {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.6mm;
-    color: #f0e6cf;
+    color: #d9d2f0;
     text-align: center;
     background-color: transparent;
 }
 
-/* A cut-out card: cream paper with a shadow, for groups of content. */
+/* A card: a warm block with a hard drop under it, for groups of content. */
 Card {
     background-color: var(--card);
-    border-radius: 1.2mm;
-    box-shadow: 0.4mm 0.8mm 1.2mm 0 rgba(40, 25, 10, 0.45);
-    padding: 2.5mm;
+    border-radius: 2.5mm;
+    box-shadow: 0 1mm 0 0 rgba(10, 6, 30, 0.55);
+    padding: 3mm;
     margin: 1.5mm 2mm 1.5mm 2mm;
 }
 CardTitle {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 5mm;
     color: var(--ink);
     background-color: transparent;
@@ -124,41 +123,41 @@ CardText {
     background-color: transparent;
 }
 
-/* The main action: a red paper tab. */
+/* The main action: an ember-orange pill. */
 Button, RaisedButton {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 4.6mm;
     color: #ffffff;
     background-color: var(--pen);
-    border-radius: 1mm;
-    box-shadow: 0.3mm 0.7mm 0.8mm 0 rgba(40, 25, 10, 0.5);
+    border-radius: 3mm;
+    box-shadow: 0.3mm 0.7mm 0.8mm 0 rgba(10, 6, 30, 0.6);
     padding: 1.8mm 4mm 1.8mm 4mm;
     margin: 1mm;
     text-align: center;
 }
 Button.pressed, RaisedButton.pressed {
     background-color: var(--pen-dark);
-    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(40, 25, 10, 0.35);
+    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(10, 6, 30, 0.4);
 }
-/* Everything secondary: cream paper, ballpoint lettering. */
+/* Everything secondary: a card-coloured pill with teal lettering. */
 Secondary {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.8mm;
     color: var(--ballpoint);
     background-color: var(--card);
-    border-radius: 1mm;
-    box-shadow: 0.3mm 0.6mm 0.7mm 0 rgba(40, 25, 10, 0.45);
+    border-radius: 3mm;
+    box-shadow: 0.3mm 0.6mm 0.7mm 0 rgba(10, 6, 30, 0.55);
     padding: 1.4mm 3mm 1.4mm 3mm;
     margin: 1mm;
     text-align: center;
 }
 Secondary.pressed {
     background-color: var(--card-edge);
-    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(40, 25, 10, 0.35);
+    box-shadow: 0.1mm 0.2mm 0.3mm 0 rgba(10, 6, 30, 0.4);
 }
-/* A link-like button: just ink. */
+/* A link-like button: just the lettering. */
 Plain {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.6mm;
     color: var(--ballpoint);
     background-color: transparent;
@@ -169,11 +168,11 @@ Plain {
 Plain.pressed {
     color: var(--pen);
 }
-/* The small round paper buttons over the game: pause. */
+/* The small round buttons over the game: pause, the menu tools. */
 HudButton {
     font-size: 4.2mm;
     color: var(--ink);
-    background-color: rgba(251, 247, 236, 0.85);
+    background-color: rgba(255, 248, 238, 0.9);
     border-radius: 50%;
     padding: 1.4mm;
     margin: 1.5mm;
@@ -181,23 +180,23 @@ HudButton {
 
 /* The overlay when a run ends or the game is paused. */
 Scrim {
-    background-color: rgba(38, 30, 20, 0.62);
+    background-color: rgba(16, 12, 36, 0.66);
 }
 BigScore {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 11mm;
     color: var(--ink);
     text-align: center;
     background-color: transparent;
 }
 Accent {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 4mm;
     color: var(--pen);
     background-color: transparent;
 }
 Muted {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.4mm;
     color: var(--ink-muted);
     background-color: transparent;
@@ -208,7 +207,7 @@ OnDesk {
 }
 
 TextField, TextHint {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 4mm;
     color: var(--ink);
     background-color: #ffffff;
@@ -229,7 +228,7 @@ Dialog {
     padding: 3mm;
 }
 DialogTitle {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 5mm;
     color: var(--ink);
     background-color: transparent;
@@ -239,16 +238,16 @@ DialogBody {
     background-color: transparent;
 }
 DialogAction {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 4.2mm;
     color: var(--pen);
     background-color: transparent;
     padding: 1.5mm 3mm 1.5mm 3mm;
 }
 
-/* Tabs are a strip of the card, so their ink reads on any page. */
+/* Tabs are a strip of the card, so they read on any backdrop. */
 Tab, TabSelected {
-    font-family: "Patrick Hand";
+    font-family: "Lilita One";
     font-size: 3.4mm;
     color: var(--ink-muted);
     background-color: var(--card);
@@ -265,21 +264,84 @@ TabsContainer {
     background-color: var(--card);
 }
 
-/* List rows (boards, shop, console): ruled lines on a strip of paper,
-   so the ink reads on the desk. */
+/* List rows (boards, shop, console): strips of card, so they read on the
+   sky. */
 Row {
     background-color: var(--card);
     border-bottom: 0.2mm solid var(--rule);
     padding: 1.4mm 2mm 1.4mm 2mm;
 }
 RowMe {
-    background-color: #f7dcd6;
+    background-color: #ffe2d4;
     border-bottom: 0.2mm solid var(--rule);
     padding: 1.4mm 2mm 1.4mm 2mm;
 }
 Rank {
-    font-family: "Gochi Hand";
+    font-family: "Lilita One";
     font-size: 4.2mm;
     color: var(--pen);
     background-color: transparent;
+}
+
+/* The play screen and the home screen: the level fills them, so no sky. */
+PlayForm {
+    background-color: var(--sky-dark);
+}
+Hud {
+    background-color: transparent;
+}
+
+/* Stars on the result card and the map. */
+StarOn {
+    color: var(--gold);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
+StarOff {
+    color: rgba(42, 30, 48, 0.25);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
+
+/* The map: one card per world, painted with its backdrop. */
+WorldCard {
+    background-color: var(--sky-dark);
+    border-radius: 3mm;
+    box-shadow: 0 1mm 0 0 rgba(10, 6, 30, 0.55);
+    padding: 2.5mm;
+    margin: 1.5mm 2mm 1.5mm 2mm;
+}
+WorldTitle {
+    font-family: "Lilita One";
+    font-size: 5.5mm;
+    color: #ffffff;
+    background-color: transparent;
+    text-shadow: 0 0.4mm 0 rgba(10, 6, 30, 0.7);
+}
+LevelCell {
+    background-color: transparent;
+    padding: 1mm;
+}
+LevelTile {
+    font-family: "Lilita One";
+    font-size: 5mm;
+    color: var(--ink);
+    background-color: var(--card);
+    border-radius: 2.5mm;
+    box-shadow: 0 0.8mm 0 0 var(--pen-dark);
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0 0 0.6mm 0;
+    text-align: center;
+}
+LevelTile.pressed {
+    background-color: var(--card-edge);
+    box-shadow: 0 0.2mm 0 0 var(--pen-dark);
+}
+LevelTileLocked {
+    color: rgba(255, 255, 255, 0.7);
+    background-color: rgba(16, 12, 36, 0.55);
+    border-radius: 2.5mm;
+    padding: 3mm 1mm 3mm 1mm;
+    margin: 0 0 0.6mm 0;
+    text-align: center;
 }

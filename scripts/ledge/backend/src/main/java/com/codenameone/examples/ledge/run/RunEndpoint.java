@@ -21,6 +21,7 @@ package com.codenameone.examples.ledge.run;
 import com.codename1.appkit.server.Caller;
 import com.codename1.backend.annotations.Component;
 import com.codenameone.examples.ledge.api.DailyDto;
+import com.codenameone.examples.ledge.api.GhostDto;
 import com.codenameone.examples.ledge.api.LeaderDto;
 import com.codenameone.examples.ledge.api.RunApiServer;
 import com.codenameone.examples.ledge.api.RunDto;
@@ -42,7 +43,7 @@ public class RunEndpoint implements RunApiServer {
 
     @Override
     public RunTicketDto start(StartRunDto request) throws Exception {
-        return runs.start(Caller.name(), request == null ? null : request.mode());
+        return runs.start(Caller.name(), request == null ? null : request.level());
     }
 
     @Override
@@ -51,8 +52,13 @@ public class RunEndpoint implements RunApiServer {
     }
 
     @Override
-    public List<LeaderDto> leaderboard(String mode, String period) throws Exception {
-        return boards.leaderboard(Caller.name(), mode, period);
+    public List<LeaderDto> leaderboard(String level, String period) throws Exception {
+        return boards.leaderboard(Caller.name(), level, period);
+    }
+
+    @Override
+    public GhostDto ghost(String level, String username) throws Exception {
+        return boards.ghost(Caller.name(), level, username);
     }
 
     @Override

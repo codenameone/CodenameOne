@@ -27,6 +27,9 @@ WORK="${1:-$HERE/target/template-check}"
 log() { echo "[ledge-template] $*" >&2; }
 
 python3 "$ROOT/scripts/sync-initializr-template.py" ledge
+# LevelPack.java is generated from levels/*.json and levels/demo/*.log; a level
+# edited without re-packing would ship the old one.
+python3 "$HERE/tools/pack-levels.py" --check
 
 # The version this checkout installs, which the generated poms are pointed at:
 # the release the Initializr generates against does not have this project's

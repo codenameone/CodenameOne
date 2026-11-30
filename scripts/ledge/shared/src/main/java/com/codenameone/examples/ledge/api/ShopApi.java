@@ -39,14 +39,11 @@ public interface ShopApi {
     void buy(@Body BuyDto item, OnComplete<Response<WalletDto>> callback);
 
     @POST("/api/shop/equip")
-    void equip(@Body EquipDto quill, OnComplete<Response<WalletDto>> callback);
+    void equip(@Body EquipDto scarf, OnComplete<Response<WalletDto>> callback);
 
     @POST("/api/shop/receipt")
     void receipt(@Body ReceiptDto receipt, OnComplete<Response<WalletDto>> callback);
 
     @POST("/api/shop/ad-reward")
     void adReward(@Body AdRewardDto reward, OnComplete<Response<WalletDto>> callback);
-
-    @POST("/api/shop/use-erasers")
-    void useErasers(OnComplete<Response<WalletDto>> callback);
 }

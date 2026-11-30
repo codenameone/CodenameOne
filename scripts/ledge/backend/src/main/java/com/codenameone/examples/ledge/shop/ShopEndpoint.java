@@ -54,8 +54,8 @@ public class ShopEndpoint implements ShopApiServer {
     }
 
     @Override
-    public WalletDto equip(EquipDto quill) throws Exception {
-        return shop.equip(Caller.name(), quill == null ? null : quill.quill());
+    public WalletDto equip(EquipDto scarf) throws Exception {
+        return shop.equip(Caller.name(), scarf == null ? null : scarf.scarf());
     }
 
     @Override
@@ -66,10 +66,5 @@ public class ShopEndpoint implements ShopApiServer {
     @Override
     public WalletDto adReward(AdRewardDto reward) throws Exception {
         return shop.adReward(Caller.name(), reward);
-    }
-
-    @Override
-    public WalletDto useErasers() throws Exception {
-        return shop.useErasers(Caller.name());
     }
 }

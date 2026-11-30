@@ -20,7 +20,15 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// One row of a leaderboard. `me` marks the player asking.
+/// One row of a level's board.
+///
+/// - `rank`: the place, from 1
+/// - `username`: the account
+/// - `displayName`: the name shown
+/// - `score`: the best score
+/// - `ticks`: that run's time
+/// - `scarf`: the scarf the player wears, for the row's avatar
+/// - `me`: the row is the caller's
 @Mapped
-public record LeaderDto(int rank, String username, String displayName, long score, String quill, boolean me) {
+public record LeaderDto(int rank, String username, String displayName, long score, int ticks, String scarf, boolean me) {
 }

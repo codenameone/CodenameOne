@@ -24,6 +24,8 @@ import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
@@ -31,48 +33,44 @@ import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.layouts.LayeredLayout;
 import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.engage.Ads;
+import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.net.Session;
-import com.codenameone.examples.ledge.play.Arena;
-import com.codenameone.examples.ledge.play.ArenaView;
-import com.codenameone.examples.ledge.play.Bot;
-import com.codenameone.examples.ledge.play.Hud;
+import com.codenameone.examples.ledge.play.LedgeView;
 
-/// The first screen: a run the [Bot] plays on the page behind the menu, the
-/// name, the three ways to play, and -- for a player who signed in -- their
-/// bests, their ink and the way to everything else.
+/// The first screen: a shipped level playing itself behind the menu (the
+/// solver's own run, replayed), the name, the way into the map and today's
+/// challenge, and the way to everything else.
 public final class HomeForm extends Form {
-    private final ArenaView attract;
+    private final Container layers;
+    private LedgeView attract;
+    private int demo;
 
     public HomeForm() {
         super(new BorderLayout());
         setName("home");
+        setUIID("PlayForm");
         setScrollable(false);
         getToolbar().setVisible(false);
-        attract = new ArenaView(new Arena(Arena.CLASSIC, System.currentTimeMillis()));
-        attract.setAutopilot(new Bot(0.8f));
-        attract.setHost(new ArenaView.Host() {
-            @Override
-            public void runOver(Arena arena) {
-                attract.setArena(new Arena(Arena.CLASSIC, System.currentTimeMillis()));
-            }
-
-            @Override
-            public void hudChanged() {
-                // The menu shows no score.
-            }
-        });
+        layers = new Container(new LayeredLayout());
+        demo = (int) (System.currentTimeMillis() / 1000 % LevelPack.IDS.length);
+        attract = attract(demo);
+        layers.add(attract);
 
         PlayerDto me = Session.user();
         Container menu = new Container(BoxLayout.y(), "Card");
         menu.setName("menu");
-        menu.add(new Label("Ledge", "CardTitle"));
-        menu.add(new Label(me == null ? "Cut, fold, survive." : "Hello, " + me.displayName(), "CardText"));
-        menu.add(play("Classic", Arena.CLASSIC, "Button", "playClassic"));
-        menu.add(play("Today's sheet", Arena.DAILY, "Secondary", "playDaily"));
-        menu.add(play("Fold", Arena.FOLD, "Secondary", "playFold"));
-        if (me != null) {
-            menu.add(new Label("Best " + Hud.format(me.bestClassic()) + "   ink " + me.inkCoins(), "Muted"));
-        }
+        Label title = new Label("LEDGE", "Logo");
+        menu.add(FlowLayout.encloseCenter(title));
+        menu.add(FlowLayout.encloseCenter(new Label(me == null ? "Run. Jump. Climb higher."
+                : "Hello, " + me.displayName(), "CardText")));
+        menu.add(go("Play", "Button", "play", e -> WorldMapForm.show()));
+        menu.add(go("Daily challenge", "Secondary", "playDaily", e -> Runs.play(Runs.DAILY)));
+        Label stars = new Label(Runs.totalStars() + " / " + LevelPack.IDS.length * 3, "Muted");
+        stars.setName("totalStars");
+        FontImage.setMaterialIcon(stars, FontImage.MATERIAL_STAR, 3);
+        String coins = me == null ? "" : "    " + me.coins() + " coins";
+        stars.setText(stars.getText() + coins);
+        menu.add(FlowLayout.encloseCenter(stars));
 
         Container tools = new Container(new GridLayout(1, 5), "Container");
         tools.add(tool(FontImage.MATERIAL_LEADERBOARD, "boards", e -> LeaderboardForm.show()));
@@ -93,23 +91,55 @@ public final class HomeForm extends Form {
         if (banner != null) {
             front.add(BorderLayout.SOUTH, FlowLayout.encloseCenter(banner));
         }
-        Container layers = new Container(new LayeredLayout());
-        layers.add(attract).add(front);
+        layers.add(front);
         add(BorderLayout.CENTER, layers);
         addShowListener(e -> attract.start());
     }
 
-    private Button play(String name, int mode, String uiid, String id) {
-        Button b = new Button(name, uiid);
-        b.setName(id);
+    /// The level behind the menu. It replays the solver's log with the seed
+    /// the log was recorded under, then moves on to the next level.
+    private LedgeView attract(int index) {
+        LedgeView v = new LedgeView(index, 1);
+        v.setName("attract");
+        v.setFocusable(false);
+        v.setAutopilot(LevelPack.demo(index));
+        v.setHost(new LedgeView.Host() {
+            @Override
+            public void hudChanged(LedgeView view) {
+                // The menu shows no HUD.
+            }
+
+            @Override
+            public void finished(LedgeView view) {
+                next();
+            }
+        });
+        return v;
+    }
+
+    private void next() {
+        if (getComponentForm() == null || attract.getParent() == null) {
+            return;
+        }
+        attract.stop();
+        demo = (demo + 1) % LevelPack.IDS.length;
+        LedgeView fresh = attract(demo);
+        layers.replace(attract, fresh, null);
+        attract = fresh;
+        attract.start();
+    }
+
+    private Button go(String text, String uiid, String name, final ActionListener<ActionEvent> action) {
+        Button b = new Button(text, uiid);
+        b.setName(name);
         b.addActionListener(e -> {
             attract.stop();
-            Runs.play(mode);
+            action.actionPerformed(e);
         });
         return b;
     }
 
-    private Button tool(char icon, String name, com.codename1.ui.events.ActionListener<com.codename1.ui.events.ActionEvent> go) {
+    private Button tool(char icon, final String name, final ActionListener<ActionEvent> go) {
         Button b = new Button("", "HudButton");
         b.setName(name);
         FontImage.setMaterialIcon(b, icon, 4.5f);
@@ -122,11 +152,5 @@ public final class HomeForm extends Form {
             }
         });
         return b;
-    }
-
-    /// The day's seed for a guest, the same for everyone on the same UTC day.
-    /// A signed-in player gets the server's, which an admin can override.
-    static long dailySeed() {
-        return System.currentTimeMillis() / 86400000L * 2654435761L + 17;
     }
 }

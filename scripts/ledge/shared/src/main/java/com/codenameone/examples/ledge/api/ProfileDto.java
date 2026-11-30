@@ -20,7 +20,10 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// What a player may change about themselves.
+/// The parts of a profile a player may change.
+///
+/// - `displayName`: the name shown
+/// - `scarf`: the scarf to wear
 @Mapped
-public record ProfileDto(String displayName, String quill) {
+public record ProfileDto(String displayName, String scarf) {
 }

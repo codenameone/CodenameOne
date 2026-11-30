@@ -24,7 +24,6 @@ import com.codenameone.examples.ledge.admin.AdminConsole;
 import com.codenameone.examples.ledge.engage.Notifications;
 import com.codenameone.examples.ledge.engage.Store;
 import com.codenameone.examples.ledge.net.Session;
-import com.codenameone.examples.ledge.play.Arena;
 
 /// Where the game goes between screens, in one place.
 public final class Nav {
@@ -71,10 +70,10 @@ public final class Nav {
         new HomeForm().show();
     }
 
-    /// Today's sheet: the server deals the seed when it can, so every player
-    /// meets the same creatures.
+    /// Today's challenge: the server deals the level and seed, so every player
+    /// races the same run.
     public static void daily() {
-        Runs.play(Arena.DAILY);
+        Runs.play(Runs.DAILY);
     }
 
     public static void adminConsole() {

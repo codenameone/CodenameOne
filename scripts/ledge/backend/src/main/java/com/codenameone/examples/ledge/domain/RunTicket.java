@@ -34,7 +34,10 @@ public class RunTicket {
     private String username = "";
 
     @Column(nullable = false, type = "VARCHAR(16)")
-    private String mode = "";
+    private String level = "";
+
+    @Column(nullable = false)
+    private boolean daily;
 
     @Column(nullable = false)
     private long seed;
@@ -64,12 +67,12 @@ public class RunTicket {
         this.username = username;
     }
 
-    public String getMode() {
-        return mode;
+    public String getLevel() {
+        return level;
     }
 
-    public void setMode(String mode) {
-        this.mode = mode;
+    public void setLevel(String level) {
+        this.level = level;
     }
 
     public long getSeed() {
@@ -94,5 +97,13 @@ public class RunTicket {
 
     public void setUsed(boolean used) {
         this.used = used;
+    }
+
+    public boolean isDaily() {
+        return daily;
+    }
+
+    public void setDaily(boolean daily) {
+        this.daily = daily;
     }
 }

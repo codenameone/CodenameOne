@@ -22,6 +22,9 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.ledge.account.Accounts;
+import com.codenameone.examples.ledge.admin.Flags;
+import com.codenameone.examples.ledge.repository.RunTicketRepository;
+import com.codenameone.examples.ledge.repository.ScoreRunRepository;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -42,6 +45,12 @@ class AdminTest {
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private RunTicketRepository tickets;
+    @Autowired
+    private ScoreRunRepository runs;
+    @Autowired
+    private Flags flags;
 
     @Test
     void everyRouteNeedsTheAdminRole() throws Exception {
@@ -60,29 +69,32 @@ class AdminTest {
     @Test
     void aBanTakesAPlayerOffTheBoardsAndIsAudited() throws Exception {
         String who = Api.player(accounts, "banned");
-        Api.submit(mvc, who, "CLASSIC", 12345678, 3600);
-        assertEquals(who, top("CLASSIC", "TODAY", who));
+        Api.play(mvc, tickets, who, 0);
+        Api.stored(runs, who, "1-3", 12345678, 3000, System.currentTimeMillis());
+        assertEquals(who, top("1-3", "TODAY", who));
         Map banned = Api.json(mvc, Api.asAdmin(Api.body(post("/api/admin/players/" + who + "/action"),
                 "{\"action\":\"BAN\",\"reason\":\"test ban\",\"days\":0}"), ADMIN));
         assertTrue((Boolean) banned.get("suspended"));
-        assertFalse(who.equals(top("CLASSIC", "TODAY", "player@ledge.example")));
+        assertFalse(who.equals(top("1-3", "TODAY", "player@ledge.example")));
         assertTrue(audited(who, "BAN"));
         Api.json(mvc, Api.asAdmin(Api.body(post("/api/admin/players/" + who + "/action"),
                 "{\"action\":\"UNBAN\",\"reason\":\"appeal\",\"days\":0}"), ADMIN));
-        assertEquals(who, top("CLASSIC", "TODAY", "player@ledge.example"));
+        assertEquals(who, top("1-3", "TODAY", "player@ledge.example"));
         Map reset = Api.json(mvc, Api.asAdmin(Api.body(post("/api/admin/players/" + who + "/action"),
                 "{\"action\":\"RESET_SCORES\",\"reason\":\"start over\",\"days\":0}"), ADMIN));
-        assertEquals(0L, Api.number(reset, "bestClassic"));
-        assertFalse(who.equals(top("CLASSIC", "TODAY", "player@ledge.example")));
+        assertEquals("0000000000000", reset.get("progress"));
+        assertFalse(who.equals(top("1-3", "TODAY", "player@ledge.example")));
         assertTrue(audited(who, "RESET_SCORES"));
     }
 
     @Test
     void removingAFlaggedRunStrikesItAndRecomputesTheBest() throws Exception {
         String who = Api.player(accounts, "suspect");
-        Api.submit(mvc, who, "FOLD", 4000, 60);
-        Map odd = Api.played(mvc, who, "FOLD", 900000, 300, 10, 60, 20);
-        assertTrue((Boolean) odd.get("flagged"));
+        Map first = Api.play(mvc, tickets, who, 0);
+        assertTrue((Boolean) first.get("accepted"));
+        Api.play(mvc, tickets, who, 1);
+        flags.report(who, "test report");
+        assertTrue((Boolean) Api.json(mvc, Api.as(get("/api/me"), who)).get("flagged"));
         String flag = null;
         for (Object f : Api.list(mvc, Api.asAdmin(get("/api/admin/flags?open=true"), ADMIN))) {
             if (who.equals(((Map) f).get("username"))) {
@@ -94,12 +106,12 @@ class AdminTest {
                 "{\"verdict\":\"REMOVE\"}"), ADMIN));
         assertFalse((Boolean) closed.get("open"));
         Map me = Api.json(mvc, Api.as(get("/api/me"), who));
-        assertEquals(4000L, Api.number(me, "bestFold"));
+        String progress = (String) me.get("progress");
+        assertTrue(progress.charAt(0) > '0');
+        assertEquals('0', progress.charAt(1));
         assertFalse((Boolean) me.get("flagged"));
-        for (Object row : Api.list(mvc, Api.as(get("/api/leaderboard?mode=FOLD&period=ALL"), who))) {
-            if (who.equals(((Map) row).get("username"))) {
-                assertEquals(4000L, Api.number((Map) row, "score"));
-            }
+        for (Object row : Api.list(mvc, Api.as(get("/api/leaderboard?level=1-2&period=ALL"), who))) {
+            assertFalse(who.equals(((Map) row).get("username")));
         }
         assertEquals(409, Api.statusOf(mvc, Api.asAdmin(Api.body(post("/api/admin/flags/" + flag + "/resolve"),
                 "{\"verdict\":\"KEEP\"}"), ADMIN)));
@@ -112,13 +124,13 @@ class AdminTest {
         Api.json(mvc, Api.as(Api.body(post("/api/account/push"),
                 "{\"provider\":\"fcm\",\"token\":\"device-token-for-listener-0001\",\"platform\":\"ios\"}"), who));
         Map sent = Api.json(mvc, Api.asAdmin(Api.body(post("/api/admin/broadcast"),
-                "{\"title\":\"New paper\",\"body\":\"Gold foil is in the shop\",\"days\":0}"), ADMIN));
+                "{\"title\":\"New scarf\",\"body\":\"Gold is in the shop\",\"days\":0}"), ADMIN));
         assertTrue(Api.number(sent, "targets") >= 1);
         assertTrue(audited("", "BROADCAST"));
     }
 
-    private String top(String mode, String period, String asker) throws Exception {
-        List board = Api.list(mvc, Api.as(get("/api/leaderboard?mode=" + mode + "&period=" + period), asker));
+    private String top(String level, String period, String asker) throws Exception {
+        List board = Api.list(mvc, Api.as(get("/api/leaderboard?level=" + level + "&period=" + period), asker));
         return board.isEmpty() ? null : (String) ((Map) board.get(0)).get("username");
     }
 

@@ -23,16 +23,22 @@ import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.PostConstruct;
 import com.codename1.backend.annotations.Value;
 import com.codenameone.examples.ledge.Clock;
-import com.codenameone.examples.ledge.api.RunDto;
+import com.codename1.gaming.platformer.Replay;
+import com.codenameone.examples.ledge.admin.Flags;
 import com.codenameone.examples.ledge.friends.Friends;
-import com.codenameone.examples.ledge.run.Modes;
+import com.codenameone.examples.ledge.levels.LevelPack;
+import com.codenameone.examples.ledge.levels.Scoring;
 import com.codenameone.examples.ledge.run.Runs;
 import java.io.IOException;
 
 /// The accounts a development server starts with: a player and a rival to
 /// compare scores, a player with a flagged run for the console to find, an
-/// admin, and a field of rivals with runs spread over all three modes, this
-/// week and today, so every board and the daily sheet have something on them.
+/// admin, and a field of rivals who have cleared different stretches of the
+/// level pack, some this week and some today, so every board, every ghost and
+/// the daily have something on them.
+///
+/// Every run is real: the level's shipped solver input (`LevelPack.demo`),
+/// replayed through `Scoring` on seed 1 exactly as a submitted run is.
 /// Anywhere else only the admin is made, and only when `ledge.admin.email`
 /// and `ledge.admin.password` say who.
 @Component
@@ -43,24 +49,29 @@ public class DemoAccounts {
     public static final String ADMIN = "admin@ledge.example";
     public static final String PASSWORD = "ledge-demo";
 
+    /// The seed the shipped solver inputs finish every level on.
+    private static final long SEED = 1;
+
     private static final String[] FIELD = {
-        "Snips", "Dog Ear", "Crease", "Paper Tiger", "Staple", "Quire", "Foolscap", "Vellum",
-        "Deckle", "Ream Queen", "Tissue", "Cardstock", "Onion Skin", "Letterhead", "Watermark"
+        "Hopper", "Wren", "Cinder", "Moss", "Pip", "Bramble", "Skye", "Flint",
+        "Juniper", "Rook", "Tumble", "Sorrel", "Kestrel", "Nettle", "Ash"
     };
 
     private final Accounts accounts;
     private final Runs runs;
     private final Friends friends;
+    private final Flags flags;
     private final Config config;
     private final String adminEmail;
     private final String adminPassword;
 
-    public DemoAccounts(Accounts accounts, Runs runs, Friends friends, Config config,
+    public DemoAccounts(Accounts accounts, Runs runs, Friends friends, Flags flags, Config config,
             @Value("${ledge.admin.email:}") String adminEmail,
             @Value("${ledge.admin.password:}") String adminPassword) {
         this.accounts = accounts;
         this.runs = runs;
         this.friends = friends;
+        this.flags = flags;
         this.config = config;
         this.adminEmail = adminEmail;
         this.adminPassword = adminPassword;
@@ -84,43 +95,37 @@ public class DemoAccounts {
         accounts.create(RIVAL, PASSWORD, "Morgan", false);
         accounts.create(ADMIN, PASSWORD, "Editor in Chief", true);
         accounts.create(TROUBLE, PASSWORD, "Too Sharp", false);
-        run(PLAYER, Modes.CLASSIC, 182000, 240, now - 3 * Clock.DAY);
-        run(PLAYER, Modes.FOLD, 96000, 150, now - Clock.DAY);
-        run(RIVAL, Modes.CLASSIC, 214000, 260, now - 2 * 60 * 60 * 1000L);
-        run(RIVAL, Modes.DAILY, 121000, 190, now - 60 * 60 * 1000L);
-        // Ten thousand points a second: possible, so kept, but past the
-        // suspicious line, so it waits in the console's flag queue.
-        runs.accept(TROUBLE, Modes.CLASSIC, new RunDto(null, Modes.CLASSIC, 600000, 200, 0, 60, 20),
-                now - 30 * 60 * 1000L);
-        long state = 20261120L;
+        Replay.Result[] solved = new Replay.Result[LevelPack.IDS.length];
+        for (int i = 0; i < solved.length; i++) {
+            String demo = LevelPack.demo(i);
+            Replay.Result r = demo.length() == 0 ? null : Scoring.replay(i, SEED, demo);
+            solved[i] = r != null && r.isComplete() ? r : null;
+        }
+        clear(solved, PLAYER, 5, now - 3 * Clock.DAY);
+        // Enough for a first scarf, so the shop can be tried straight away.
+        accounts.grant(PLAYER, 300);
+        clear(solved, RIVAL, 7, now - 2 * 60 * 60 * 1000L);
+        clear(solved, TROUBLE, 2, now - 30 * 60 * 1000L);
+        flags.report(TROUBLE, "Reported by other players");
         for (int i = 0; i < FIELD.length; i++) {
             String who = "rival" + (i + 1) + "@ledge.example";
             accounts.create(who, PASSWORD, FIELD[i], false);
-            String[] modes = {Modes.CLASSIC, Modes.FOLD, Modes.DAILY};
-            for (String mode : modes) {
-                // An old run, one this week and, for most, one today.
-                long[] ages = {20 * Clock.DAY, 2 * Clock.DAY, 60 * 60 * 1000L};
-                for (int a = 0; a < ages.length; a++) {
-                    state = state * 6364136223846793005L + 1442695040888963407L;
-                    if (a == 2 && ((state >>> 33) % 4) == 0) {
-                        continue;
-                    }
-                    int seconds = 90 + (int) ((state >>> 20) % 420);
-                    long score = seconds * (400L + (state >>> 40) % 1800);
-                    run(who, mode, score, seconds, now - ages[a] - (state >>> 45) % 3600000L);
-                }
-            }
+            // An old player, one active this week, or one who played today.
+            long[] ages = {20 * Clock.DAY, 2 * Clock.DAY, 60 * 60 * 1000L};
+            clear(solved, who, 1 + i % solved.length, now - ages[i % ages.length] - i * 60000L);
         }
         friends.add(PLAYER, RIVAL);
         friends.add(PLAYER, "rival1@ledge.example");
         friends.add(PLAYER, "rival2@ledge.example");
     }
 
-    /// A believable run: enough cuts for the score, well inside `ScoreBounds`.
-    private void run(String who, String mode, long score, int seconds, long when) throws IOException {
-        int kills = (int) (score / 2000) + 10;
-        int gates = Modes.FOLD.equals(mode) ? Math.max(1, seconds / 12) : 0;
-        int multiplier = (int) Math.min(20, 2 + score / 25000);
-        runs.accept(who, mode, new RunDto(null, mode, score, kills, gates, seconds, multiplier), when);
+    /// Plays the first `levels` levels as `who`, the shipped solver's input on
+    /// seed 1, all of them at `when`.
+    private void clear(Replay.Result[] solved, String who, int levels, long when) throws IOException {
+        for (int i = 0; i < levels && i < solved.length; i++) {
+            if (solved[i] != null) {
+                runs.record(who, i, false, SEED, LevelPack.demo(i), solved[i], when + i * 1000L);
+            }
+        }
     }
 }

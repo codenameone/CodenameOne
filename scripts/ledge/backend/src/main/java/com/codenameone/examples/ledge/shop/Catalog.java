@@ -27,29 +27,27 @@ import java.util.List;
 /// of a release, and a catalogue the console could edit is a feature this
 /// sample does not need.
 public final class Catalog {
-    public static final String QUILL = "QUILL";
-    public static final String ERASERS = "ERASERS";
-    public static final String COINS = "COINS";
-
-    /// The paper every player owns from the start.
-    public static final String FREE_QUILL = "quill-white";
-    /// The consumable: two spare erasers for the next run.
-    public static final String ERASERS_ITEM = "erasers-2";
-    public static final int ERASERS_PER_PACK = 2;
+    public static final String SCARF = "scarf";
+    public static final String COINS = "coins";
+    public static final String ADFREE = "adfree";
+    /// The scarf every player owns from the start.
+    public static final String FREE_SCARF = "scarf-ember";
+    /// The store product that turns the ads off, kept in `owned` once bought.
+    public static final String ADFREE_ITEM = "adfree";
 
     private static final List<ShopItemDto> ITEMS;
 
     static {
         List<ShopItemDto> items = new ArrayList<ShopItemDto>();
-        items.add(new ShopItemDto(FREE_QUILL, "White Bond", QUILL, 0, null, "#f7f4ec"));
-        items.add(new ShopItemDto("quill-kraft", "Kraft", QUILL, 150, null, "#c49a6c"));
-        items.add(new ShopItemDto("quill-newsprint", "Newsprint", QUILL, 250, null, "#d9d6cf"));
-        items.add(new ShopItemDto("quill-origami-red", "Origami Red", QUILL, 400, null, "#d7263d"));
-        items.add(new ShopItemDto("quill-blueprint", "Blueprint", QUILL, 600, null, "#1f4e8c"));
-        items.add(new ShopItemDto("quill-gold-foil", "Gold Foil", QUILL, 1200, null, "#d4af37"));
-        items.add(new ShopItemDto(ERASERS_ITEM, "Two Spare Erasers", ERASERS, 40, null, null));
-        items.add(new ShopItemDto("coins-small", "Pocket of Ink", COINS, 0, "ledge.coins.small", null));
-        items.add(new ShopItemDto("coins-large", "Inkwell", COINS, 0, "ledge.coins.large", null));
+        items.add(new ShopItemDto(FREE_SCARF, "Ember", SCARF, 0, null, "#ff7648"));
+        items.add(new ShopItemDto("scarf-teal", "Teal", SCARF, 150, null, "#2bb3a3"));
+        items.add(new ShopItemDto("scarf-mint", "Mint", SCARF, 250, null, "#8fe3b0"));
+        items.add(new ShopItemDto("scarf-violet", "Violet", SCARF, 400, null, "#8a5cf6"));
+        items.add(new ShopItemDto("scarf-midnight", "Midnight", SCARF, 600, null, "#22305a"));
+        items.add(new ShopItemDto("scarf-gold", "Gold", SCARF, 1200, null, "#f2c14e"));
+        items.add(new ShopItemDto("coins-small", "Pouch of Coins", COINS, 0, "ledge.coins.small", null));
+        items.add(new ShopItemDto("coins-large", "Chest of Coins", COINS, 0, "ledge.coins.large", null));
+        items.add(new ShopItemDto(ADFREE_ITEM, "No Ads", ADFREE, 0, "ledge.adfree", null));
         ITEMS = Collections.unmodifiableList(items);
     }
 
@@ -78,7 +76,7 @@ public final class Catalog {
         return null;
     }
 
-    /// The ink coins a store pack grants.
+    /// The coins a store pack grants.
     public static int coins(ShopItemDto item) {
         if ("ledge.coins.small".equals(item.sku())) {
             return 500;

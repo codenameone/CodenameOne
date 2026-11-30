@@ -37,16 +37,13 @@ public class Flag {
     private String runId = "";
 
     @Column(nullable = false, type = "VARCHAR(16)")
-    private String mode = "";
+    private String level = "";
 
     @Column(nullable = false)
     private long score;
 
     @Column(nullable = false)
-    private int kills;
-
-    @Column(nullable = false)
-    private int seconds;
+    private int ticks;
 
     @Column(nullable = false, type = "VARCHAR(255)")
     private String reason = "";
@@ -87,12 +84,12 @@ public class Flag {
         this.runId = runId;
     }
 
-    public String getMode() {
-        return mode;
+    public String getLevel() {
+        return level;
     }
 
-    public void setMode(String mode) {
-        this.mode = mode;
+    public void setLevel(String level) {
+        this.level = level;
     }
 
     public long getScore() {
@@ -103,20 +100,12 @@ public class Flag {
         this.score = score;
     }
 
-    public int getKills() {
-        return kills;
+    public int getTicks() {
+        return ticks;
     }
 
-    public void setKills(int kills) {
-        this.kills = kills;
-    }
-
-    public int getSeconds() {
-        return seconds;
-    }
-
-    public void setSeconds(int seconds) {
-        this.seconds = seconds;
+    public void setTicks(int ticks) {
+        this.ticks = ticks;
     }
 
     public String getReason() {

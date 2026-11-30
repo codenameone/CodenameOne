@@ -28,7 +28,6 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.examples.ledge.api.FriendAddDto;
 import com.codenameone.examples.ledge.api.FriendDto;
 import com.codenameone.examples.ledge.net.Api;
-import com.codenameone.examples.ledge.play.Hud;
 import java.util.List;
 
 /// The people on the Friends board. Adding someone is one way: they appear on
@@ -62,7 +61,7 @@ public final class FriendsForm {
         for (final FriendDto fr : rows) {
             Container row = new Container(new BorderLayout(), "Row");
             row.add(BorderLayout.CENTER, BoxLayout.encloseY(new Label(fr.displayName()),
-                    new Label("best " + Hud.format(fr.bestClassic()), "Muted")));
+                    new Label(fr.stars() + " stars", "Muted")));
             row.add(BorderLayout.EAST, Ui.button("Remove", "Plain", "remove-" + fr.username(),
                     e -> Api.friends().remove(new FriendAddDto(fr.username()),
                             Net.to(after -> Ui.later(() -> fill(list, after)), Ui::failed))));

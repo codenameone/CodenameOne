@@ -30,6 +30,7 @@ import com.codenameone.examples.ledge.api.FriendsApiServer;
 import com.codenameone.examples.ledge.domain.Friend;
 import com.codenameone.examples.ledge.domain.Profile;
 import com.codenameone.examples.ledge.repository.FriendRepository;
+import com.codenameone.examples.ledge.progress.Progress;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codename1.orm.repository.PageRequest;
 import java.io.IOException;
@@ -71,7 +72,7 @@ public class Friends implements FriendsApiServer {
         for (Friend f : friends.findByUsername(username)) {
             Profile p = profiles.findById(f.getFriend());
             if (p != null) {
-                out.add(new FriendDto(p.getUsername(), p.getDisplayName(), p.getBestClassic(), p.getQuill()));
+                out.add(new FriendDto(p.getUsername(), p.getDisplayName(), Progress.stars(p.getProgress()), p.getScarf()));
             }
         }
         return out;

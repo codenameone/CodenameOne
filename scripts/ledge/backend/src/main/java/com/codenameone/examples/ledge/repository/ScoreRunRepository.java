@@ -31,14 +31,25 @@ import com.codenameone.examples.ledge.domain.ScoreRun;
 /// Accepted runs.
 @Repository(entity = ScoreRun.class, key = String.class)
 public interface ScoreRunRepository extends CrudRepository<ScoreRun, String> {
-    /// Every standing run of a mode since `since`, best first. A board keeps the
-    /// first row it meets per player.
-    @Query("select r from ScoreRun r where r.mode = :mode and r.struck = false and r.createdAt >= :since "
-            + "order by r.score desc, r.createdAt asc, r.id asc")
-    List<ScoreRun> board(@Param("mode") String mode, @Param("since") Instant since);
+    /// Every standing run of a level since `since`, best first: the daily's
+    /// runs or the ordinary ones. A board keeps the first row it meets per
+    /// player.
+    @Query("select r from ScoreRun r where r.level = :level and r.daily = :daily and r.struck = false "
+            + "and r.createdAt >= :since order by r.score desc, r.ticks asc, r.createdAt asc, r.id asc")
+    List<ScoreRun> board(@Param("level") String level, @Param("daily") boolean daily,
+            @Param("since") Instant since);
+
+    /// One player's standing runs of a level, best first.
+    @Query("select r from ScoreRun r where r.username = :u and r.level = :level and r.daily = false "
+            + "and r.struck = false order by r.score desc, r.ticks asc, r.createdAt asc, r.id asc")
+    List<ScoreRun> bestOf(@Param("u") String username, @Param("level") String level, PageRequest page);
 
     @Query("select r from ScoreRun r where r.username = :u and r.struck = false order by r.createdAt asc, r.id asc")
     List<ScoreRun> of(@Param("u") String username);
+
+    /// The highest standing scores of any level, for the console.
+    @Query("select r from ScoreRun r where r.struck = false order by r.score desc, r.id asc")
+    List<ScoreRun> top(PageRequest page);
 
     @Query("select count(r) from ScoreRun r where r.createdAt >= :since")
     Long since(@Param("since") Instant since);

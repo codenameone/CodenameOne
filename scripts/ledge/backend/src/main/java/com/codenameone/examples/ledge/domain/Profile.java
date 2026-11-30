@@ -23,7 +23,7 @@ import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
 import java.time.Instant;
 
-/// A player's game data beyond the sign-in record: wallet, bests per mode, papers and moderation state.
+/// A player's game data beyond the sign-in record: wallet, level progress, scarves and moderation state.
 @Entity
 public class Profile {
     @Id(autoIncrement = false)
@@ -34,16 +34,11 @@ public class Profile {
     private String displayName = "";
 
     @Column(nullable = false)
-    private int inkCoins;
+    private int coins;
 
-    @Column(nullable = false)
-    private int erasers;
-
-    @Column(nullable = false)
-    private long bestClassic;
-
-    @Column(nullable = false)
-    private long bestFold;
+    /// Stars per level, one digit per `LevelPack` index.
+    @Column(nullable = false, type = "VARCHAR(64)")
+    private String progress = "";
 
     @Column(nullable = false)
     private long bestDaily;
@@ -52,7 +47,7 @@ public class Profile {
     private int runs;
 
     @Column(nullable = false, type = "VARCHAR(40)")
-    private String quill = "";
+    private String scarf = "";
 
     @Column(nullable = false, type = "VARCHAR(1000)")
     private String owned = "";
@@ -91,36 +86,12 @@ public class Profile {
         this.displayName = displayName;
     }
 
-    public int getInkCoins() {
-        return inkCoins;
+    public int getCoins() {
+        return coins;
     }
 
-    public void setInkCoins(int inkCoins) {
-        this.inkCoins = inkCoins;
-    }
-
-    public int getErasers() {
-        return erasers;
-    }
-
-    public void setErasers(int erasers) {
-        this.erasers = erasers;
-    }
-
-    public long getBestClassic() {
-        return bestClassic;
-    }
-
-    public void setBestClassic(long bestClassic) {
-        this.bestClassic = bestClassic;
-    }
-
-    public long getBestFold() {
-        return bestFold;
-    }
-
-    public void setBestFold(long bestFold) {
-        this.bestFold = bestFold;
+    public void setCoins(int coins) {
+        this.coins = coins;
     }
 
     public long getBestDaily() {
@@ -139,12 +110,20 @@ public class Profile {
         this.runs = runs;
     }
 
-    public String getQuill() {
-        return quill;
+    public String getScarf() {
+        return scarf;
     }
 
-    public void setQuill(String quill) {
-        this.quill = quill;
+    public void setScarf(String scarf) {
+        this.scarf = scarf;
+    }
+
+    public String getProgress() {
+        return progress;
+    }
+
+    public void setProgress(String progress) {
+        this.progress = progress;
     }
 
     public String getOwned() {

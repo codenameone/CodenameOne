@@ -37,6 +37,7 @@ import com.codenameone.examples.ledge.api.FlagDto;
 import com.codenameone.examples.ledge.api.PlayerDto;
 import com.codenameone.examples.ledge.api.ResolveDto;
 import com.codenameone.examples.ledge.net.Api;
+import com.codenameone.examples.ledge.levels.Scoring;
 import com.codenameone.examples.ledge.play.Hud;
 import com.codenameone.examples.ledge.ui.Nav;
 import com.codenameone.examples.ledge.ui.Ui;
@@ -126,8 +127,8 @@ public final class AdminConsole {
         Container row = new Container(BoxLayout.y(), p.flagged() ? "RowMe" : "Row");
         String state = p.suspended() ? "  (suspended)" : "";
         row.add(new Label(p.displayName() + "  @" + p.username() + state));
-        row.add(new Label("classic " + Hud.format(p.bestClassic()) + "  fold " + Hud.format(p.bestFold())
-                + "  daily " + Hud.format(p.bestDaily()) + "  runs " + p.runs(), "Muted"));
+        row.add(new Label(stars(p.progress()) + " stars  daily " + Hud.format(p.bestDaily())
+                + "  runs " + p.runs(), "Muted"));
         Container actions = new Container(new GridLayout(1, 4));
         actions.add(act(rows, p, "WARN", "Warn", 0));
         actions.add(act(rows, p, "SUSPEND", "7 days", 7));
@@ -157,8 +158,8 @@ public final class AdminConsole {
         }
         for (final FlagDto fl : list) {
             Container row = new Container(BoxLayout.y(), "Row");
-            row.add(new Label(fl.displayName() + "  " + fl.mode() + "  " + Hud.format(fl.score())));
-            row.add(new SpanLabel(fl.kills() + " cut in " + fl.seconds() + " s. " + fl.reason(), "Muted"));
+            row.add(new Label(fl.displayName() + "  " + fl.level() + "  " + Hud.format(fl.score())));
+            row.add(new SpanLabel("Cleared in " + Scoring.time(fl.ticks()) + ". " + fl.reason(), "Muted"));
             Container both = new Container(new GridLayout(1, 2));
             both.add(Ui.secondary("Keep", "keep-" + fl.id(), e -> resolve(c, fl, "KEEP")));
             both.add(Ui.primary("Strike the run", "strike-" + fl.id(), e -> resolve(c, fl, "REMOVE")));
@@ -226,5 +227,13 @@ public final class AdminConsole {
     private static String nz(String s) {
         return s == null ? "" : s;
     }
+
+    private static int stars(String progress) {
+        int n = 0;
+        for (int i = 0; progress != null && i < progress.length(); i++) {
+            int d = progress.charAt(i) - '0';
+            n += d >= 0 && d <= 3 ? d : 0;
+        }
+        return n;
+    }
 }
-// end::ledge-admin[]

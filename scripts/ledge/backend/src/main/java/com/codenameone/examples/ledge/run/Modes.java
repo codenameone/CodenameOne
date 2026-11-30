@@ -19,13 +19,12 @@
 package com.codenameone.examples.ledge.run;
 
 import com.codename1.backend.ResponseStatusException;
+import com.codenameone.examples.ledge.levels.LevelPack;
 
-/// The three ways to play, and the periods a board covers.
+/// The levels a run can be for, and the periods a board covers.
 public final class Modes {
-    public static final String CLASSIC = "CLASSIC";
-    public static final String FOLD = "FOLD";
-    public static final String DAILY = "DAILY";
-
+    /// What `StartRunDto.level` says for today's challenge.
+    public static final String DAILY = "daily";
     public static final String ALL = "ALL";
     public static final String WEEK = "WEEK";
     public static final String TODAY = "TODAY";
@@ -34,15 +33,13 @@ public final class Modes {
     private Modes() {
     }
 
-    /// `value` as one of the modes, compared without folding case by locale.
-    public static String mode(String value) {
-        String[] all = {CLASSIC, FOLD, DAILY};
-        for (String m : all) {
-            if (m.equalsIgnoreCase(value)) {
-                return m;
-            }
+    /// `value` as an index into `LevelPack`.
+    public static int level(String value) {
+        int i = value == null ? -1 : LevelPack.indexOf(value);
+        if (i < 0) {
+            throw new ResponseStatusException(400, "No such level");
         }
-        throw new ResponseStatusException(400, "Mode is CLASSIC, FOLD or DAILY");
+        return i;
     }
 
     public static String period(String value) {

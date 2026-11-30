@@ -268,7 +268,7 @@ public final class Ui {
         return new Component() {
             @Override
             public void paint(Graphics g) {
-                // Segmented and square, the way a shooter shows a stat.
+                // Segmented, the way a game shows a stat.
                 int h = getHeight();
                 int w = getWidth();
                 int segs = 10;
@@ -292,15 +292,15 @@ public final class Ui {
         return FlowLayout.encloseCenter(children);
     }
 
-    /// The ink coins at the top of the menus.
+    /// The coins at the top of the menus.
     public static Label wallet(int coins) {
         Label l = new Label(String.valueOf(coins), "Accent");
         l.setName("Coins");
-        l.setMaterialIcon(FontImage.MATERIAL_WATER_DROP);
+        l.setMaterialIcon(FontImage.MATERIAL_MONETIZATION_ON);
         return l;
     }
 
-    /// Menu labels are set as written: paper and handwriting, not capitals.
+    /// Menu labels are set as written; the display face is already bold.
     public static String caps(String s) {
         return s == null ? "" : s;
     }
@@ -317,7 +317,7 @@ public final class Ui {
         return Session.user();
     }
 
-    /// True once the player has bought ink coins with real money: a paying
+    /// True once the player has bought coins with real money: a paying
     /// player is not shown interstitials.
     public static boolean adFree() {
         return com.codename1.io.Preferences.get("ledge.paid", false);

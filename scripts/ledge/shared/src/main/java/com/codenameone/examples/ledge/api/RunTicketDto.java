@@ -20,8 +20,14 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Permission to submit one run: the token the result must carry, and for the daily the seed
-/// every player is dealt that day.
+/// A single-use ticket for one run: the seed it must be played with and the
+/// level it is for (for the daily, the server picks the level).
+///
+/// - `token`: the ticket
+/// - `level`: the level id the run must be played on
+/// - `daily`: whether this is the daily challenge
+/// - `seed`: the simulation seed
+/// - `expiresAt`: when the ticket stops being accepted, epoch milliseconds
 @Mapped
-public record RunTicketDto(String token, String mode, long seed, long expiresAt) {
+public record RunTicketDto(String token, String level, boolean daily, long seed, long expiresAt) {
 }

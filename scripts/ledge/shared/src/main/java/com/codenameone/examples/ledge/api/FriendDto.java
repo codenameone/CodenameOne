@@ -20,7 +20,12 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// A friend and their best classic score.
+/// A friend.
+///
+/// - `username`: the account
+/// - `displayName`: the name shown
+/// - `stars`: stars earned over every level
+/// - `scarf`: the scarf worn
 @Mapped
-public record FriendDto(String username, String displayName, long bestClassic, String quill) {
+public record FriendDto(String username, String displayName, int stars, String scarf) {
 }

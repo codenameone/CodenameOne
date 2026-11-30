@@ -20,8 +20,14 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Something the shop sells. `kind` is QUILL (a paper for the quill), ERASERS (two extra
-/// erasers for the next run), or COINS (ink coins for real money, which has a `sku`).
+/// Something the shop sells.
+///
+/// - `id`: the item
+/// - `name`: the name shown
+/// - `kind`: `scarf`, `coins` or `adfree`
+/// - `priceCoins`: the price in coins, 0 for a store purchase
+/// - `sku`: the store product, for a real-money item
+/// - `colour`: a scarf's colour as `#rrggbb`
 @Mapped
 public record ShopItemDto(String id, String name, String kind, int priceCoins, String sku, String colour) {
 }

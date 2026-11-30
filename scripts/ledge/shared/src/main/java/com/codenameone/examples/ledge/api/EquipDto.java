@@ -20,7 +20,9 @@ package com.codenameone.examples.ledge.api;
 
 import com.codename1.annotations.Mapped;
 
-/// Equips an owned paper.
+/// Puts on an owned scarf.
+///
+/// - `scarf`: the item id
 @Mapped
-public record EquipDto(String quill) {
+public record EquipDto(String scarf) {
 }

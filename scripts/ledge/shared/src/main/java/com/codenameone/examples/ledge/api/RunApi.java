@@ -28,7 +28,7 @@ import com.codename1.util.OnComplete;
 import java.util.List;
 
 /// Runs and the boards: a ticket before a run, the result after it, the leaderboards and the
-/// daily sheet. `period` is ALL, WEEK, TODAY or FRIENDS.
+/// daily challenge. `period` is ALL, WEEK, TODAY or FRIENDS.
 @RestClient
 public interface RunApi {
     @POST("/api/runs/start")
@@ -38,7 +38,18 @@ public interface RunApi {
     void submit(@Body RunDto run, OnComplete<Response<RunResultDto>> callback);
 
     @GET("/api/leaderboard")
-    void leaderboard(@Query("mode") String mode, @Query("period") String period, OnComplete<Response<List<LeaderDto>>> callback);
+    void leaderboard(@Query("level") String level, @Query("period") String period, OnComplete<Response<List<LeaderDto>>> callback);
+
+    /// The best run on a level, or a friend's best when `username` is given, to
+    /// race as a ghost.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: the level id
+    /// - `username`: a friend, or null for the level's best
+    /// - `callback`: the ghost, or 404 when nobody has finished the level
+    @GET("/api/ghost")
+    void ghost(@Query("level") String level, @Query("username") String username, OnComplete<Response<GhostDto>> callback);
 
     @GET("/api/daily")
     void daily(OnComplete<Response<DailyDto>> callback);

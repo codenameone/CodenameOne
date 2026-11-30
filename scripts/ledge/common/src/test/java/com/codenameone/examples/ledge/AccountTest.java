@@ -19,7 +19,7 @@
 package com.codenameone.examples.ledge;
 
 import com.codenameone.examples.ledge.net.Session;
-import com.codenameone.examples.ledge.play.ArenaView;
+import com.codenameone.examples.ledge.play.LedgeView;
 import com.codenameone.examples.ledge.ui.SettingsForm;
 
 /// A new player opens an account, plays a run the server accepts, and finds
@@ -33,20 +33,26 @@ public class AccountTest extends E2e {
         click("registerButton");
         waitForForm("register");
         String stamp = String.valueOf(System.currentTimeMillis() % 100000);
-        type("displayName", "Origami" + stamp);
+        type("displayName", "Hopper" + stamp);
         type("email", "new" + stamp + "@ledge.example");
         type("password", "a-long-password");
         click("createButton");
         until(() -> Session.user() != null, 30000, "the new account");
         waitForForm("home");
-        assertEqual("Origami" + stamp, Session.user().displayName());
+        assertEqual("Hopper" + stamp, Session.user().displayName());
 
-        click("playClassic");
+        click("play");
+        waitForForm("worlds");
+        pilot("1-1");
+        click("level-1-1");
         waitForForm("play");
-        ArenaView view = arena();
-        driveFor(view, 6000);
-        finish(view);
+        LedgeView view = level();
+        assertTrue(playFor(view, 60000), "the run reaches the end of 1-1");
         awaitResult("the submitted run");
+        // The server replays the log; its verdict is what the card shows.
+        until(() -> has("resultNote"), 20000, "the server's verdict");
+        String note = ((com.codename1.ui.Label) findByName("resultNote")).getText();
+        assertTrue(note.startsWith("New best") || note.startsWith("#"), "the server took the run: " + note);
         shot("result-submitted");
         click("menuFromResult");
         waitForForm("home");

@@ -60,15 +60,28 @@ public class Flags {
         f.setId(Ids.next());
         f.setUsername(p.getUsername());
         f.setRunId(run.getId());
-        f.setMode(run.getMode());
+        f.setLevel(run.getLevel());
         f.setScore(run.getScore());
-        f.setKills(run.getKills());
-        f.setSeconds(run.getSeconds());
+        f.setTicks(run.getTicks());
         f.setReason(reason);
         f.setCreatedAt(run.getCreatedAt());
         f.setPending(true);
         flags.insert(f);
         return f;
+    }
+
+    /// Holds a player's latest standing run for review by hand, as a report
+    /// from other players would.
+    @Transactional(rollbackFor = IOException.class)
+    public void report(String username, String reason) throws IOException {
+        Profile p = profiles.findById(username);
+        List<ScoreRun> theirs = runs.of(username);
+        if (p == null || theirs.isEmpty()) {
+            throw new ResponseStatusException(404, "Nothing to report");
+        }
+        p.setFlagged(true);
+        profiles.save(p);
+        file(p, theirs.get(theirs.size() - 1), reason);
     }
 
     @Transactional(readOnly = true)
@@ -118,7 +131,7 @@ public class Flags {
     public FlagDto toDto(Flag f) {
         Profile p = profiles.findById(f.getUsername());
         return new FlagDto(f.getId(), f.getUsername(), p == null ? f.getUsername() : p.getDisplayName(),
-                f.getMode(), f.getScore(), f.getKills(), f.getSeconds(), f.getReason(),
+                f.getLevel(), f.getScore(), f.getTicks(), f.getReason(),
                 f.getCreatedAt().toEpochMilli(), f.isPending());
     }
 }

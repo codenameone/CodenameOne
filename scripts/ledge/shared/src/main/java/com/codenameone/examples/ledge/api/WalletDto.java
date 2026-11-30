@@ -21,7 +21,11 @@ package com.codenameone.examples.ledge.api;
 import com.codename1.annotations.Mapped;
 import java.util.List;
 
-/// The player's ink coins, spare erasers and papers.
+/// The wallet.
+///
+/// - `coins`: coins to spend
+/// - `owned`: item ids owned
+/// - `scarf`: the scarf worn
 @Mapped
-public record WalletDto(int inkCoins, int erasers, List<String> owned, String quill) {
+public record WalletDto(int coins, List<String> owned, String scarf) {
 }

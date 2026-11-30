@@ -57,7 +57,7 @@ public final class SettingsForm {
             name.setName("displayName");
             f.add(Ui.panel(Ui.label("You", "CardTitle"), name,
                     Ui.primary("Save", "saveProfile", e -> Api.account().saveProfile(
-                            new ProfileDto(name.getText().trim(), Session.user().quill()),
+                            new ProfileDto(name.getText().trim(), Session.user().scarf()),
                             Net.to(p -> Ui.later(() -> {
                                 Session.setUser(p);
                                 Ui.toast("Saved");

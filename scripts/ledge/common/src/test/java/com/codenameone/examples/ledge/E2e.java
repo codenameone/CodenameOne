@@ -31,9 +31,9 @@ import com.codename1.ui.Image;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
-import com.codenameone.examples.ledge.play.Arena;
-import com.codenameone.examples.ledge.play.ArenaView;
-import com.codenameone.examples.ledge.play.Bot;
+import com.codenameone.examples.ledge.levels.LevelPack;
+import com.codenameone.examples.ledge.play.LedgeView;
+import com.codenameone.examples.ledge.ui.Runs;
 import com.codenameone.examples.ledge.play.Sfx;
 import com.codenameone.examples.ledge.net.Session;
 import com.codenameone.examples.ledge.ui.Nav;
@@ -200,36 +200,31 @@ public abstract class E2e extends AbstractTest {
         until(() -> Session.user() != null, 30000, "the sign-in");
     }
 
-    protected ArenaView arena() {
-        until(() -> findByName("arena") instanceof ArenaView, 20000, "the arena");
-        return (ArenaView) findByName("arena");
+    protected LedgeView level() {
+        until(() -> findByName("level") instanceof LedgeView, 20000, "the level");
+        return (LedgeView) findByName("level");
     }
 
-    /// Hands the quill to the [Bot] for `millis` of real time, or until the
-    /// run ends. Answers whether it ended. A test asserts that a run ended,
-    /// never what it scored.
-    protected boolean driveFor(final ArenaView view, int millis) {
-        onEdt(() -> view.setAutopilot(new Bot(0.9f)));
-        try {
-            long end = System.currentTimeMillis() + millis;
-            while (System.currentTimeMillis() < end) {
-                final boolean[] over = new boolean[1];
-                onEdt(() -> over[0] = view.getArena().over);
-                if (over[0]) {
-                    return true;
-                }
-                waitFor(16);
+    /// Arranges for the next level started to be played by the solver's own
+    /// recorded run of it, from its first tick. A test asserts that the
+    /// level was cleared and the server took the run, never what it scored.
+    protected void pilot(String levelId) {
+        Runs.pilotNext(LevelPack.demo(LevelPack.indexOf(levelId)));
+    }
+
+    /// Lets a run play for `millis` of real time, or until it ends. Answers
+    /// whether it ended.
+    protected boolean playFor(final LedgeView view, int millis) {
+        long end = System.currentTimeMillis() + millis;
+        while (System.currentTimeMillis() < end) {
+            final boolean[] over = new boolean[1];
+            onEdt(() -> over[0] = view.getWorld().isComplete() || view.getWorld().isGameOver());
+            if (over[0]) {
+                return true;
             }
-        } finally {
-            onEdt(() -> view.setAutopilot(null));
+            waitFor(16);
         }
         return false;
-    }
-
-    /// Ends the run at once: the quill is out of lives on the next frame,
-    /// as it would be at the end of a real run, with whatever it scored.
-    protected void finish(final ArenaView view) {
-        onEdt(() -> view.getArena().endNow());
     }
 
     /// Waits for the end-of-run card.
@@ -305,14 +300,13 @@ public abstract class E2e extends AbstractTest {
         capture(dir, name);
     }
 
-    /// A shot of a run in progress: the bot keeps steering while the frame
-    /// settles, or the runner would be on the floor by the time it is taken.
-    protected void shot(String name, ArenaView view) {
+    /// A shot of a run in progress, after it has played on for `millis`.
+    protected void shot(String name, LedgeView view, int millis) {
         String dir = System.getProperty("ledge.shots.dir");
         if (dir == null || dir.length() == 0) {
             return;
         }
-        driveFor(view, 1200);
+        playFor(view, millis);
         capture(dir, name);
     }
 

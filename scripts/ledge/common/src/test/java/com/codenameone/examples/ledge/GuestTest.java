@@ -18,33 +18,40 @@
  */
 package com.codenameone.examples.ledge;
 
-import com.codenameone.examples.ledge.play.ArenaView;
+import com.codenameone.examples.ledge.play.LedgeView;
+import com.codenameone.examples.ledge.ui.Runs;
 
-/// A guest plays every mode with no account, and is told how to get on the
-/// boards when the run ends.
+/// A guest plays with no account: the map, the first level cleared by the
+/// solver's recorded run, the result card with its stars, and the sky world
+/// in 2.5D. Nothing is submitted, and the card says how to get on the boards.
 public class GuestTest extends E2e {
     @Override
     protected boolean run() throws Exception {
         shot("home");
-        click("playClassic");
+        click("play");
+        waitForForm("worlds");
+        shot("worlds");
+        pilot("1-1");
+        click("level-1-1");
         waitForForm("play");
-        ArenaView view = arena();
-        assertTrue(driveFor(view, 4000) || !view.getArena().over, "the run plays");
-        shot("classic", view);
-        finish(view);
+        LedgeView view = level();
+        shot("level-1-1-start", view, 900);
+        shot("level-1-1-run", view, 4000);
+        shot("level-1-1-later", view, 9000);
+        assertTrue(playFor(view, 60000), "the solver's run reaches the end of 1-1");
         awaitResult("the end of the guest run");
-        shot("guest-result");
+        assertTrue(has("stars"), "a cleared level shows its stars");
+        shot("result-cleared");
         click("menuFromResult");
         waitForForm("home");
 
-        click("playFold");
+        pilot("4-1");
+        onEdt(() -> Runs.play("4-1"));
         waitForForm("play");
-        view = arena();
-        driveFor(view, 3000);
-        shot("fold", view);
-        finish(view);
-        awaitResult("the end of the fold run");
-        click("menuFromResult");
+        view = level();
+        shot("level-4-1-depth", view, 5000);
+        shot("level-4-1-depth-later", view, 6000);
+        onEdt(() -> com.codenameone.examples.ledge.ui.Nav.home());
         waitForForm("home");
         return true;
     }

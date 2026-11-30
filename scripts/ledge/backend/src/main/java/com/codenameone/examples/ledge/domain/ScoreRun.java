@@ -34,22 +34,25 @@ public class ScoreRun {
     private String username = "";
 
     @Column(nullable = false, type = "VARCHAR(16)")
-    private String mode = "";
+    private String level = "";
+
+    @Column(nullable = false)
+    private boolean daily;
 
     @Column(nullable = false)
     private long score;
 
     @Column(nullable = false)
-    private int kills;
+    private int ticks;
 
     @Column(nullable = false)
-    private int gates;
+    private int stars;
 
     @Column(nullable = false)
-    private int seconds;
+    private long seed;
 
-    @Column(nullable = false)
-    private int peakMultiplier;
+    @Column(nullable = false, type = "TEXT")
+    private String log = "";
 
     @Column(nullable = false)
     private long day;
@@ -79,12 +82,12 @@ public class ScoreRun {
         this.username = username;
     }
 
-    public String getMode() {
-        return mode;
+    public String getLevel() {
+        return level;
     }
 
-    public void setMode(String mode) {
-        this.mode = mode;
+    public void setLevel(String level) {
+        this.level = level;
     }
 
     public long getScore() {
@@ -93,38 +96,6 @@ public class ScoreRun {
 
     public void setScore(long score) {
         this.score = score;
-    }
-
-    public int getKills() {
-        return kills;
-    }
-
-    public void setKills(int kills) {
-        this.kills = kills;
-    }
-
-    public int getGates() {
-        return gates;
-    }
-
-    public void setGates(int gates) {
-        this.gates = gates;
-    }
-
-    public int getSeconds() {
-        return seconds;
-    }
-
-    public void setSeconds(int seconds) {
-        this.seconds = seconds;
-    }
-
-    public int getPeakMultiplier() {
-        return peakMultiplier;
-    }
-
-    public void setPeakMultiplier(int peakMultiplier) {
-        this.peakMultiplier = peakMultiplier;
     }
 
     public long getDay() {
@@ -149,5 +120,45 @@ public class ScoreRun {
 
     public void setStruck(boolean struck) {
         this.struck = struck;
+    }
+
+    public String getLog() {
+        return log;
+    }
+
+    public void setLog(String log) {
+        this.log = log;
+    }
+
+    public long getSeed() {
+        return seed;
+    }
+
+    public void setSeed(long seed) {
+        this.seed = seed;
+    }
+
+    public int getStars() {
+        return stars;
+    }
+
+    public void setStars(int stars) {
+        this.stars = stars;
+    }
+
+    public int getTicks() {
+        return ticks;
+    }
+
+    public void setTicks(int ticks) {
+        this.ticks = ticks;
+    }
+
+    public boolean isDaily() {
+        return daily;
+    }
+
+    public void setDaily(boolean daily) {
+        this.daily = daily;
     }
 }

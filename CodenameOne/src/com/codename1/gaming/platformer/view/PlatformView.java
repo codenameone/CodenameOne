@@ -139,6 +139,7 @@ public class PlatformView extends GameView {
     private GraphicsDevice device;
     private final Model[] blocks = new Model[4];
     private final int[] blockColors = {0xff5b4b8a, 0xff8a6a4a, 0xffd8dde8, 0xffb08850};
+    private final Image[] blockImages = new Image[4];
     private boolean blocksDirty = true;
     private float fov = 40f;
     private float depthTilt = 0.18f;
@@ -277,6 +278,25 @@ public class PlatformView extends GameView {
         }
     }
 
+    /// Textures the depth mode's blocks with tile art instead of flat colour.
+    /// Every face of a block shows the whole image, so a tile with grass
+    /// along its top reads as a grassy block from the front and the side.
+    /// Any argument may be null to keep that kind's colour. Call before the
+    /// view starts.
+    ///
+    /// #### Parameters
+    ///
+    /// - `solid`: solid ground and slopes
+    /// - `ledge`: one-way ledges
+    /// - `hazard`: spikes
+    /// - `ladder`: ladders
+    public void setDepthTextures(Image solid, Image ledge, Image hazard, Image ladder) {
+        blockImages[0] = solid;
+        blockImages[1] = ledge;
+        blockImages[2] = hazard;
+        blockImages[3] = ladder;
+    }
+
     /// The 2.5D block colors.
     ///
     /// #### Parameters
@@ -303,7 +323,11 @@ public class PlatformView extends GameView {
         this.device = device;
         Mesh cube = Primitives.cube(device, 1f);
         for (int i = 0; i < blocks.length; i++) {
-            blocks[i] = new Model(cube, new Material(Material.Type.LAMBERT).setColor(blockColors[i]));
+            Material mat = new Material(Material.Type.LAMBERT).setColor(blockColors[i]);
+            if (blockImages[i] != null) {
+                mat.setColor(0xffffffff).setTexture(device.createTexture(blockImages[i]));
+            }
+            blocks[i] = new Model(cube, mat);
             blocks[i].setVisible(false);
             addModel(blocks[i]);
         }
@@ -388,7 +412,10 @@ public class PlatformView extends GameView {
         TileGrid g = world.getGrid();
         double worldW = g.getCols() * (g.getTileSize() >> 16);
         int copies = (int) Math.ceil(worldW * Math.max(0.1, factor) / image.getWidth()) + 2;
-        for (int i = 0; i < copies; i++) {
+        // One copy starts left of the level: in depth the layer is laid out
+        // about the camera's centre, so at the level's left edge it reaches
+        // further left than the first copy.
+        for (int i = -1; i < copies; i++) {
             Sprite s = new Sprite(image);
             s.setAnchor(0, 0);
             s.setParallax(factor, factor);
@@ -504,6 +531,15 @@ public class PlatformView extends GameView {
         return world;
     }
 
+    /// The art the view draws with.
+    ///
+    /// #### Returns
+    ///
+    /// the art
+    public PlatformArt getArt() {
+        return art;
+    }
+
     /// The `Input` bits the local devices produced on the last tick, for a
     /// recorder.
     ///
@@ -529,6 +565,13 @@ public class PlatformView extends GameView {
             world.step(source.next(world, local));
         } else {
             world.step(local);
+        }
+        for (int i = 0; i < ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick
+            Ghost gh = ghosts.get(i);
+            if (!gh.world.isComplete() && !gh.world.isGameOver()) {
+                int t = gh.world.getTick();
+                gh.world.step(t < gh.inputs.length ? gh.inputs[t] : 0);
+            }
         }
         onTick(local);
         Actor player = world.getPlayer();
@@ -639,6 +682,56 @@ public class PlatformView extends GameView {
     }
 
     private final Object goalKey = new Object();
+    private final List<Ghost> ghosts = new ArrayList<Ghost>();
+
+    /// A recorded run raced alongside the live one: its own world, stepped
+    /// tick for tick with the live world from its own input log.
+    private static final class Ghost {
+        final PlatformWorld world;
+        final int[] inputs;
+        final int alpha;
+
+        Ghost(PlatformWorld world, int[] inputs, int alpha) {
+            this.world = world;
+            this.inputs = inputs;
+            this.alpha = alpha;
+        }
+    }
+
+    /// Races a recorded run alongside this one: `ghostWorld` is stepped with
+    /// `inputs` on every tick the live world steps, and its hero is drawn
+    /// translucent. Nothing it does reaches the live world, the feedback or
+    /// the events -- it is a picture of another run, which is exactly what a
+    /// replayed log reproduces. Build `ghostWorld` from the same level and
+    /// seed the run was recorded with, and add it before the first tick.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ghostWorld`: a fresh world for the ghost
+    /// - `inputs`: its input for every tick, as `InputLog.toArray` gives it
+    /// - `alpha`: how opaque to draw it, 0 to 255
+    public void addGhost(PlatformWorld ghostWorld, int[] inputs, int alpha) {
+        ghosts.add(new Ghost(ghostWorld, inputs, Math.max(0, Math.min(255, alpha))));
+    }
+
+    /// Removes every ghost.
+    public void clearGhosts() {
+        ghosts.clear();
+    }
+
+    /// The ghosts' worlds, in the order they were added, so a HUD can say who
+    /// is ahead.
+    ///
+    /// #### Returns
+    ///
+    /// a new list
+    public List<PlatformWorld> getGhostWorlds() {
+        List<PlatformWorld> out = new ArrayList<PlatformWorld>();
+        for (int i = 0; i < ghosts.size(); i++) {
+            out.add(ghosts.get(i).world);
+        }
+        return out;
+    }
 
     private void syncSprites(boolean reset) {
         for (Shown s : shown.values()) {
@@ -687,6 +780,22 @@ public class PlatformView extends GameView {
             place(s, b.x + b.w / 2, b.y + b.h, reset);
             boolean blink = a.getHealth() != null && a.getHealth().isInvulnerable() && (world.getTick() / 4) % 2 == 0;
             s.sprite.setAlpha(blink ? 90 : 255);
+            s.sprite.setUserData(a.getFacing() < 0 ? Boolean.TRUE : Boolean.FALSE);
+        }
+        for (int i = 0; i < ghosts.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick
+            Ghost gh = ghosts.get(i);
+            Actor a = gh.world.getPlayer();
+            if (a == null || !a.isAlive() || gh.world.isComplete()) {
+                continue;
+            }
+            Shown s = show(gh, Z_ACTORS - 1, true);
+            s.track.tick(a.getState());
+            SpriteSheet sheet = art.sheet(a);
+            int frame = art.animator(a).frameFor(s.track);
+            s.sprite.setImage(sheet.getFrame(Math.max(0, Math.min(frame, sheet.getFrameCount() - 1))));
+            Body b = a.getBody();
+            place(s, b.x + b.w / 2, b.y + b.h, reset);
+            s.sprite.setAlpha(gh.alpha);
             s.sprite.setUserData(a.getFacing() < 0 ? Boolean.TRUE : Boolean.FALSE);
         }
         gone.clear();
@@ -925,7 +1034,9 @@ public class PlatformView extends GameView {
             // sits where perspective makes it move that fast.
             double z = -dist * (1 / Math.max(0.05, factor) - 1);
             double grow = (dist - z) / dist;
-            s.setPosition(at[0] / ts * grow, -at[1] / ts * grow + cy * (1 - grow), z);
+            // About the camera's centre on both axes, so the layer stays in
+            // view and slides at `factor` of the world's speed.
+            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow), z);
             s.setSize((float) (s.getImage().getWidth() * unit * grow), (float) (s.getImage().getHeight() * unit * grow));
             s.setScale(1f);
         }
