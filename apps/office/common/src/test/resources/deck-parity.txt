@@ -6,7 +6,7 @@ file.exportPptx	yes
 file.exportOdp	yes
 file.exportPdf	yes
 file.exportImages	todo
-file.print	todo
+file.print	yes
 file.share	yes
 edit.undo	yes
 edit.redo	yes

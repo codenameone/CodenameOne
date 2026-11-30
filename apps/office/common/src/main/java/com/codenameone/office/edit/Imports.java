@@ -26,6 +26,7 @@ import com.codename1.art.ArtFormats;
 import com.codename1.art.NativeFormat;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.presentation.Presentation;
+import com.codename1.spreadsheet.SheetPdfExport;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
 import com.codenameone.office.model.OfficeFile;
@@ -185,7 +186,7 @@ public final class Imports {
                     {"Rich text", "rtf"}, {"Markdown", "md"}, {"AsciiDoc", "adoc"}, {"Web page", "html"}, {"Plain text", "txt"}};
             case SHEET:
                 return new String[][]{{"Excel workbook", "xlsx"}, {"OpenDocument spreadsheet", "ods"},
-                    {"Comma-separated values", "csv"}};
+                    {"PDF", "pdf"}, {"Comma-separated values", "csv"}};
             case DECK:
                 return new String[][]{{"PowerPoint", "pptx"}, {"PDF", "pdf"}, {"OpenDocument presentation", "odp"}};
             default:
@@ -217,7 +218,11 @@ public final class Imports {
         } else if (editor instanceof PartEditors.SheetEditor) {
             Workbook.Format f = "ods".equals(ext) ? Workbook.Format.ODS : "csv".equals(ext) ? Workbook.Format.CSV
                     : Workbook.Format.XLSX;
-            ((PartEditors.SheetEditor) editor).getWorkbook().write(out, f);
+            if ("pdf".equals(ext)) {
+                SheetPdfExport.toPdf(((PartEditors.SheetEditor) editor).getWorkbook()).save(out);
+            } else {
+                ((PartEditors.SheetEditor) editor).getWorkbook().write(out, f);
+            }
         } else if (editor instanceof PartEditors.DeckEditor) {
             Presentation.Format f = Presentation.Format.forFileName("x." + ext);
             ((PartEditors.DeckEditor) editor).getModel().getPresentation().write(out,

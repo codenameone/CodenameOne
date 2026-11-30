@@ -53,6 +53,9 @@ public final class HostCommands {
         /// - `ext`: the extension, one of [Imports#exportFormats(PartKind)]
         void export(String ext);
 
+        /// Prints the open file, through the platform's print dialog where there is one.
+        void print();
+
         /// Shares the open file.
         void share();
 
@@ -109,6 +112,14 @@ public final class HostCommands {
             final String ext = fmt[1];
             set.add(new OfficeCommand(exportId(ext), "File", "Export", "Download as " + fmt[0],
                     FontImage.MATERIAL_DOWNLOAD, a -> host.export(ext)).hide().keywords("export save as " + ext));
+        }
+        boolean pdf = false;
+        for (String[] fmt : Imports.exportFormats(kind)) {
+            pdf |= "pdf".equals(fmt[1]);
+        }
+        if (pdf) {
+            set.add(new OfficeCommand("file.print", "File", "File", "Print", FontImage.MATERIAL_PRINT,
+                    a -> host.print()).hide().keywords("printer paper"));
         }
         set.add(new OfficeCommand("file.share", "File", "File", "Share", FontImage.MATERIAL_IOS_SHARE,
                 a -> host.share()).hide());

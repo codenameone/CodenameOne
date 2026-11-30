@@ -22,6 +22,8 @@
  */
 package com.codenameone.office;
 
+import com.codename1.io.FileSystemStorage;
+import com.codename1.printing.Printer;
 import com.codename1.system.Lifecycle;
 import com.codename1.ui.CN;
 import com.codename1.ui.Command;
@@ -313,7 +315,7 @@ public class OfficeApp extends Lifecycle {
     }
 
     private static byte[] readAll(String path) throws IOException {
-        java.io.InputStream in = com.codename1.io.FileSystemStorage.getInstance().openInputStream(path);
+        java.io.InputStream in = FileSystemStorage.getInstance().openInputStream(path);
         try {
             return com.codename1.io.Util.readInputStream(in);
         } finally {
@@ -529,7 +531,7 @@ public class OfficeApp extends Lifecycle {
             }
             String source = sourcePaths.get(file);
             if (source != null) {
-                java.io.OutputStream out = com.codename1.io.FileSystemStorage.getInstance().openOutputStream(source);
+                java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(source);
                 try {
                     out.write(content);
                 } finally {
@@ -547,6 +549,26 @@ public class OfficeApp extends Lifecycle {
             }
             edited = false;
             shell.setSaveStatus("Saved to " + storage.getName());
+        }
+
+        // printed as the PDF it exports to; where the platform cannot print, that PDF is offered
+        // as a download, which the system viewer prints
+        void print() {
+            if (!Printer.isPrintingSupported()) {
+                writeExport("pdf");
+                return;
+            }
+            String path = FileSystemStorage.getInstance().getAppHomePath() + "print-" + System.currentTimeMillis() + ".pdf";
+            try {
+                byte[] data = Imports.export(editor, "pdf");
+                try (java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(path)) {
+                    out.write(data);
+                }
+            } catch (IOException ex) {
+                Dialog.show("Cannot print", ex.getMessage(), "OK", null);
+                return;
+            }
+            Printer.printPDF(path, result -> FileSystemStorage.getInstance().delete(path));
         }
 
         void export(final String ext) {
@@ -676,6 +698,11 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void share() {
                 doc.share();
+            }
+
+            @Override
+            public void print() {
+                doc.print();
             }
 
             @Override

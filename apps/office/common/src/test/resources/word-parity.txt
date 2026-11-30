@@ -3,7 +3,7 @@ file.new	yes
 file.open	yes
 file.save	yes
 file.saveAs	todo
-file.print	todo
+file.print	yes
 file.printMarkup	todo
 file.close	yes
 file.info	todo

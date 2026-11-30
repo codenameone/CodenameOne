@@ -5,8 +5,8 @@ file.save	yes
 file.exportXlsx	yes
 file.exportOds	yes
 file.exportCsv	yes
-file.exportPdf	todo
-file.print	todo
+file.exportPdf	yes
+file.print	yes
 file.share	yes
 edit.undo	yes
 edit.redo	yes
