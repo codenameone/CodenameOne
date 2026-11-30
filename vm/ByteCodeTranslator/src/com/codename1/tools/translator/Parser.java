@@ -555,6 +555,27 @@ public class Parser extends ClassVisitor {
         }
     }
 
+    /// Classes a library ships for the desktop JVM's agent mechanism alone. A JVM
+    /// starts them from a jar manifest's Premain-Class/Agent-Class; nothing in the
+    /// library calls them, and what they implement or install
+    /// (java.lang.instrument.ClassFileTransformer, a sun.misc.Signal handler) does
+    /// not exist on a device. Translated, they were dead C and two "no class
+    /// definition" errors in every Kotlin build.
+    private static final String[] JVM_AGENT_ONLY_PREFIXES = {
+        // kotlinx-coroutines-core: the -javaagent entry of the coroutine debugger,
+        // its class transformer and the lambda behind its SIGTRAP handler.
+        "kotlinx/coroutines/debug/internal/AgentPremain",
+    };
+
+    static boolean isJvmAgentOnly(String internalName) {
+        for (String prefix : JVM_AGENT_ONLY_PREFIXES) {
+            if (internalName.equals(prefix) || internalName.startsWith(prefix + "$")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void parse(File sourceFile) throws Exception {
         if(ByteCodeTranslator.verbose) {
             System.out.println("Parsing: " + sourceFile.getAbsolutePath());
@@ -566,6 +587,9 @@ public class Parser extends ClassVisitor {
         }
         if (RuntimeLowering.isReplacedStub(r.getClassName())) {
             // Regenerated from the inputs' service files once everything is parsed.
+            return;
+        }
+        if (isJvmAgentOnly(r.getClassName())) {
             return;
         }
         Parser p = new Parser();
@@ -2318,7 +2342,11 @@ public class Parser extends ClassVisitor {
         if ("com/codename1/testing/UnitTest".equals(superName) || "com/codename1/testing/AbstractTest".equals(superName)) {
             cls.setIsUnitTest(true);
         }
-        if ((access & Opcodes.ACC_ENUM) == Opcodes.ACC_ENUM) {
+        // A constant with a body (JXCollapsiblePane.Direction.LEFT { ... }) compiles
+        // to a subclass that also carries ACC_ENUM but has no $VALUES of its own;
+        // Class.isEnum() is false for it on the JVM. Treating it as an enum gave it
+        // a valueOf that could only answer null, and a warning per such constant.
+        if ((access & Opcodes.ACC_ENUM) == Opcodes.ACC_ENUM && "java/lang/Enum".equals(superName)) {
             cls.setIsEnum(true);
         }
         super.visit(version, access, name, signature, superName, interfaces); 

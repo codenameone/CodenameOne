@@ -134,7 +134,7 @@ public @interface Ios {
     String plistInject() default "";
 
     /// A comma separated list of https://cocoapods.org/[Cocoa Pods] that should be
-    /// linked to the app to build it. For example, `AFNetworking ~> 2.6,
+    /// linked to the app to build it. For example, `MBProgressHUD ~> 1.2,
     /// ORStackView ~> 3.0, SwiftyJSON ~> 2.3`
     @Hint(appendable = true, separator = ",")
     String[] pods() default {};
@@ -168,6 +168,15 @@ public @interface Ios {
     @Hint(appendable = true, name = "ios.spm.packages", separator = ";")
     String[] spmPackages() default {};
 
+    /// `true` makes in-app purchase use StoreKit 2; off by default, which
+    /// keeps StoreKit 1 on every iOS version. What changes is the order data
+    /// of a `Receipt`: under StoreKit 2 it's the signed transaction (a JWS),
+    /// under StoreKit 1 the base64 app receipt, which is what a server posting
+    /// it to Apple's deprecated `verifyReceipt` expects. Codename One Commerce
+    /// accepts both. StoreKit 2 needs iOS 15; below that StoreKit 1 is used
+    /// whatever this says.
+    Toggle storeKit2() default Toggle.DEFAULT;
+
     /// Specifies the team ID associated with the iOS provisioning profile and
     /// certificate. Use `ios.debug.teamId` and `ios.release.teamId` to specify
     /// different team IDs for debug and release builds respectively.
@@ -200,9 +209,10 @@ public @interface Ios {
 
     /// Which Xcode the build server compiles with.
     ///
-    /// Unset lets the server choose: it prefers its own default and falls back
-    /// to the newest Xcode it carries, so a server that hasn't been re-imaged
-    /// keeps building. Naming one opts out of that fallback -- a version the
+    /// Unset lets the server choose: the newest Xcode 27 release it carries.
+    /// It never picks a newer major than its default on its own -- a newer
+    /// Xcode is opted into by naming it here. Naming one also opts out of the
+    /// default -- `26` keeps the previous toolchain, and a version the
     /// server doesn't have fails the build rather than substituting a toolchain
     /// nobody asked for, which would archive against an unintended SDK with
     /// nothing in the log to say so.
