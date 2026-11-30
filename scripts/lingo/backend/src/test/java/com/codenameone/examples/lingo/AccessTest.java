@@ -57,25 +57,29 @@ class AccessTest {
         mvc.perform(as(get("/api/me"), tech)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.learner").value(true))
                 .andExpect(jsonPath("$.creator").value(false));
-        mvc.perform(as(get("/api/my/day"), tech)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.me.name").value("Dana Okafor"));
-        mvc.perform(as(get("/api/dispatch/board?day=0&days=5"), tech))
-                .andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/me/stats"), tech)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dailyGoal").value(50));
+        mvc.perform(as(get("/api/studio"), tech)).andExpect(status().isForbidden());
 
-        mvc.perform(as(get("/api/dispatch/board?day=0&days=5"), creator))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.learners.length()").value(12));
-        // A creator is not on the crew, so has no day of their own.
-        mvc.perform(as(get("/api/my/day"), creator)).andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/studio"), creator)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.courses.length()").value(2))
+                .andExpect(jsonPath("$.sessions.length()").value(3));
     }
 
     @Test
-    void aNewAccountIsATechnicianOnTheCrew() throws Exception {
+    void aNewAccountIsALearner() throws Exception {
         String username = People.learner(accounts, "newcomer");
         String token = SignIn.token(mvc, username, People.PASSWORD);
-        mvc.perform(as(get("/api/my/availability"), token)).andExpect(status().isOk())
-                .andExpect(jsonPath("$.week.length()").value(5));
-        mvc.perform(as(get("/api/dispatch/runs"), token)).andExpect(status().isForbidden());
+        mvc.perform(as(get("/api/courses"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("spanish-travel"));
+        mvc.perform(as(get("/api/studio"), token)).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void certificatesAreCheckedWithoutSigningIn() throws Exception {
+        mvc.perform(get("/api/verify/nonexistent")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.found").value(false));
+        mvc.perform(get("/api/courses")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -90,23 +94,5 @@ class AccessTest {
         assertEquals(DemoAccounts.LEARNER, tickets.redeem(ticket));
         assertNull(tickets.redeem(ticket));
         assertNull(tickets.redeem("not-a-ticket"));
-    }
-
-    @Test
-    void placesAreFoundThroughTheServer() throws Exception {
-        String tech = SignIn.token(mvc, DemoAccounts.LEARNER, DemoAccounts.PASSWORD);
-        mvc.perform(get("/api/geo/search?q=pioneer&lat=45.52&lng=-122.68"))
-                .andExpect(status().isUnauthorized());
-        mvc.perform(as(get("/api/geo/search?q=PIONEER&lat=45.52&lng=-122.68"), tech))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Pioneer Courthouse Square"));
-        // Too little to search for.
-        mvc.perform(as(get("/api/geo/search?q=pi&lat=45.52&lng=-122.68"), tech))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isEmpty());
-        mvc.perform(as(get("/api/geo/reverse?lat=45.5290&lng=-122.6766"), tech))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Union Station"))
-                .andExpect(jsonPath("$.lat").value(45.5290));
     }
 }

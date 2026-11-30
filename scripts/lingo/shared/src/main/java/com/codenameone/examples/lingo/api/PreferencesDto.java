@@ -25,8 +25,8 @@ import com.codename1.annotations.Mapped;
 public record PreferencesDto(
         String language,
         String theme,
-        boolean notifyAssignments,
-        boolean notifyScheduleChanges,
+        boolean notifyReminders,
+        boolean notifyLive,
         boolean wifiOnlyModel,
         boolean cloudTutor) {
 }

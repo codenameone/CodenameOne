@@ -86,12 +86,12 @@ public final class SettingsForm {
         Container notify = group();
         notify.add(Ui.row(FontImage.MATERIAL_ASSIGNMENT, "New assignments",
                 "A job is added to your day",
-                Ui.toggle("notifyAssignments", Prefs.notifyAssignments(),
-                        Prefs::setNotifyAssignments)));
+                Ui.toggle("notifyReminders", Prefs.notifyReminders(),
+                        Prefs::setNotifyReminders)));
         notify.add(Ui.row(FontImage.MATERIAL_UPDATE, "Schedule changes",
                 "The plan was re-optimized and your day moved",
-                Ui.toggle("notifyScheduleChanges", Prefs.notifyScheduleChanges(),
-                        Prefs::setNotifyScheduleChanges)));
+                Ui.toggle("notifyLive", Prefs.notifyLive(),
+                        Prefs::setNotifyLive)));
         page.add(notify);
 
         Ui.section(page, "Appearance");

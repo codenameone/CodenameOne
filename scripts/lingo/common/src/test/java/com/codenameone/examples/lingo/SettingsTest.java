@@ -58,14 +58,14 @@ public class SettingsTest extends E2e {
 
         // A switch reaches the server, and is put back for the next test. The
         // parser hands a JSON boolean back as its text, so it is compared as one.
-        reveal("notifyAssignments");
-        flip("notifyAssignments");
+        reveal("notifyReminders");
+        flip("notifyReminders");
         until(() -> "false".equals(String.valueOf(tech.get("/api/account/preferences")
-                .get("notifyAssignments"))), 20000, "the switch to be kept with the account");
-        flip("notifyAssignments");
+                .get("notifyReminders"))), 20000, "the switch to be kept with the account");
+        flip("notifyReminders");
         until(() -> {
             Map<String, Object> kept = tech.get("/api/account/preferences");
-            return "true".equals(String.valueOf(kept.get("notifyAssignments")))
+            return "true".equals(String.valueOf(kept.get("notifyReminders")))
                     && "system".equals(Actor.text(kept, "theme"))
                     && "en".equals(Actor.text(kept, "language"));
         }, 20000, "the account to hold what was chosen");

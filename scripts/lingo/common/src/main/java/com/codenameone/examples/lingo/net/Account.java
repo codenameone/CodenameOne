@@ -329,8 +329,8 @@ public final class Account {
                 language.length() == 0 ? com.codenameone.examples.lingo.ui.Lang.current()
                         : language,
                 Prefs.theme(),
-                Prefs.notifyAssignments(),
-                Prefs.notifyScheduleChanges(),
+                Prefs.notifyReminders(),
+                Prefs.notifyLive(),
                 Prefs.wifiOnlyModel(),
                 Prefs.cloudTutor());
     }
@@ -355,8 +355,8 @@ public final class Account {
                 Prefs.setLanguage(from.language());
             }
             Prefs.setTheme(from.theme());
-            Prefs.setNotifyAssignments(from.notifyAssignments());
-            Prefs.setNotifyScheduleChanges(from.notifyScheduleChanges());
+            Prefs.setNotifyReminders(from.notifyReminders());
+            Prefs.setNotifyLive(from.notifyLive());
             Prefs.setWifiOnlyModel(from.wifiOnlyModel());
             Prefs.setCloudTutor(from.cloudTutor());
         } finally {

@@ -50,17 +50,17 @@ class SettingsTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.language").value("en"))
                 .andExpect(jsonPath("$.theme").value("system"))
-                .andExpect(jsonPath("$.notifyScheduleChanges").value(true))
+                .andExpect(jsonPath("$.notifyLive").value(true))
                 .andExpect(jsonPath("$.cloudTutor").value(true));
 
-        String wanted = "{\"language\":\"he\",\"theme\":\"dark\",\"notifyAssignments\":true,"
-                + "\"notifyScheduleChanges\":false,\"wifiOnlyModel\":true,\"cloudTutor\":false}";
+        String wanted = "{\"language\":\"he\",\"theme\":\"dark\",\"notifyReminders\":true,"
+                + "\"notifyLive\":false,\"wifiOnlyModel\":true,\"cloudTutor\":false}";
         mvc.perform(People.asLearner(Http.body(put("/api/account/preferences"), wanted), who))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.language").value("he"));
         Map saved = Http.json(mvc, People.asLearner(get("/api/account/preferences"), who));
         assertEquals("dark", saved.get("theme"));
-        assertEquals(Boolean.FALSE, saved.get("notifyScheduleChanges"));
+        assertEquals(Boolean.FALSE, saved.get("notifyLive"));
         assertEquals(Boolean.TRUE, saved.get("wifiOnlyModel"));
         assertEquals(Boolean.FALSE, saved.get("cloudTutor"));
         mvc.perform(People.asLearner(get("/api/me"), who))
@@ -89,10 +89,9 @@ class SettingsTest {
         mvc.perform(People.asLearner(get("/api/account/profile"), who))
                 .andExpect(jsonPath("$.name").value("Pat Profiled"))
                 .andExpect(jsonPath("$.phone").value("+15550103333"));
-        // The crew sees the new name too.
-        mvc.perform(People.asLearner(get("/api/my/day"), who))
-                .andExpect(jsonPath("$.me.name").value("Pat Profiled"))
-                .andExpect(jsonPath("$.me.initials").value("PP"));
+        // The name a certificate will carry is the new one too.
+        mvc.perform(People.asLearner(get("/api/me"), who))
+                .andExpect(jsonPath("$.displayName").value("Pat Profiled"));
         mvc.perform(People.asLearner(Http.body(put("/api/account/profile"),
                         "{\"name\":\"\"}"), who))
                 .andExpect(status().isBadRequest());

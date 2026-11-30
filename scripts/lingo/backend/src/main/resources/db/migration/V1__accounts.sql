@@ -13,8 +13,8 @@ CREATE TABLE profile (
 CREATE TABLE preference (
     username VARCHAR(190) NOT NULL PRIMARY KEY,
     theme VARCHAR(8) NOT NULL,
-    notify_assignments SMALLINT NOT NULL,
-    notify_schedule_changes SMALLINT NOT NULL,
+    notify_reminders SMALLINT NOT NULL,
+    notify_live SMALLINT NOT NULL,
     wifi_only_model SMALLINT NOT NULL,
     cloud_tutor SMALLINT NOT NULL
 );

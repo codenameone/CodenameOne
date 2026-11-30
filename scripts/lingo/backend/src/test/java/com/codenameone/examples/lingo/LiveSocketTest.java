@@ -24,7 +24,11 @@ import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.LocalServerPort;
 import com.codenameone.examples.lingo.account.DemoAccounts;
+import com.codenameone.examples.lingo.api.LiveDraftDto;
+import com.codenameone.examples.lingo.api.LiveSessionDto;
+import com.codenameone.examples.lingo.community.Community;
 import com.codenameone.examples.lingo.live.LiveHub;
+import com.codenameone.examples.lingo.studio.Studio;
 import com.codenameone.examples.lingo.live.LiveTickets;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +50,10 @@ class LiveSocketTest {
     private LiveTickets tickets;
     @Autowired
     private LiveHub hub;
+    @Autowired
+    private Studio studio;
+    @Autowired
+    private Community community;
 
     /// The last frame read: its opcode, and its payload as text.
     private int opcode;
@@ -63,19 +71,12 @@ class LiveSocketTest {
             readFrame(tech);
             assertEquals("{\"type\":\"pong\"}", text());
 
-            // Something happens to a job of theirs.
-            hub.jobChanged("j-1", "EN_ROUTE", DemoAccounts.LEARNER);
+            // A live tutorial they hold a seat in opens; one they do not is
+            // none of their business.
+            hub.sessionChanged("s-2", "live", java.util.Arrays.asList("other@test.example"));
+            hub.sessionChanged("s-1", "live", java.util.Arrays.asList(DemoAccounts.LEARNER));
             readFrame(tech);
-            assertEquals("{\"type\":\"job\",\"id\":\"j-1\",\"status\":\"EN_ROUTE\"}", text());
-            // And to somebody else's, which is none of their business.
-            hub.jobChanged("j-2", "ON_SITE", "other@test.example");
-            hub.jobChanged("j-3", "COMPLETED", DemoAccounts.LEARNER);
-            readFrame(tech);
-            assertTrue(text().indexOf("j-3") > 0, text());
-            // A new plan is everybody's news.
-            hub.scheduleChanged("run-1", "Re-planned");
-            readFrame(tech);
-            assertTrue(text().startsWith("{\"type\":\"schedule\""), text());
+            assertEquals("{\"type\":\"session\",\"id\":\"s-1\",\"state\":\"live\"}", text());
 
             // The same ticket again opens nothing.
             Tcp again = open("/ws/live?ticket=" + ticket);
@@ -113,19 +114,46 @@ class LiveSocketTest {
     }
 
     @Test
-    void aDispatcherHearsEveryJobAndTheCrewMoving() throws Exception {
-        Tcp desk = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.CREATOR).ticket());
+    void signalingIsRelayedOnlyBetweenPeopleInALiveSession() throws Exception {
+        LiveSessionDto session = studio.schedule(DemoAccounts.CREATOR, new LiveDraftDto(
+                "Signal check", "es-ES", "A1", 0, 30, 0, 4));
+        community.join(DemoAccounts.LEARNER, session.id());
+        Tcp host = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.CREATOR).ticket());
+        Tcp learner = open("/ws/live?ticket=" + tickets.issue(DemoAccounts.LEARNER).ticket());
+        Tcp outsider = open("/ws/live?ticket="
+                + tickets.issue(DemoAccounts.SECOND_LEARNER).ticket());
         try {
-            readFrame(desk);
-            assertEquals("{\"type\":\"ready\"}", text());
-            hub.jobChanged("j-9", "ON_SITE", "someone@test.example");
-            readFrame(desk);
-            assertTrue(text().indexOf("j-9") > 0, text());
-            hub.technicianMoved("t101", 45.52, -122.68);
-            readFrame(desk);
-            assertTrue(text().startsWith("{\"type\":\"tech\",\"id\":\"t101\""), text());
+            readFrame(host);
+            readFrame(learner);
+            readFrame(outsider);
+            String hello = "{\"type\":\"signal\",\"room\":\"" + session.id()
+                    + "\",\"kind\":\"hello\",\"data\":\"x\"}";
+            // Not live yet: nothing is relayed, so the next frame the learner
+            // reads is the session opening.
+            writeText(host, hello);
+            studio.start(DemoAccounts.CREATOR, session.id());
+            readFrame(learner);
+            assertTrue(text().startsWith("{\"type\":\"session\""), text());
+            readFrame(host);
+            assertTrue(text().startsWith("{\"type\":\"session\""), text());
+
+            // Somebody without a seat cannot speak in the room.
+            writeText(outsider, hello);
+            writeText(host, hello);
+            readFrame(learner);
+            assertTrue(text().indexOf("\"from\":\"" + DemoAccounts.CREATOR + "\"") > 0, text());
+            assertTrue(text().indexOf("\"host\":true") > 0, text());
+            assertTrue(text().indexOf("\"kind\":\"hello\"") > 0, text());
+
+            // And the learner answers the host alone.
+            writeText(learner, hello.replace("hello", "answer"));
+            readFrame(host);
+            assertTrue(text().indexOf("\"kind\":\"answer\"") > 0, text());
+            assertTrue(text().indexOf("\"host\":false") > 0, text());
         } finally {
-            desk.close();
+            host.close();
+            learner.close();
+            outsider.close();
         }
     }
 

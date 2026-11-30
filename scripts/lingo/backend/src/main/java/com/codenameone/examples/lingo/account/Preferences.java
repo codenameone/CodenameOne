@@ -60,8 +60,8 @@ public class Preferences {
             // What someone who never opened the settings gets.
             return new PreferencesDto(profile.getLanguage(), THEMES[0], true, true, false, true);
         }
-        return new PreferencesDto(profile.getLanguage(), row.getTheme(), row.isNotifyAssignments(),
-                row.isNotifyScheduleChanges(), row.isWifiOnlyModel(), row.isCloudTutor());
+        return new PreferencesDto(profile.getLanguage(), row.getTheme(), row.isNotifyReminders(),
+                row.isNotifyLive(), row.isWifiOnlyModel(), row.isCloudTutor());
     }
 
     /// Saves all of them. The theme and language are checked against the
@@ -89,8 +89,8 @@ public class Preferences {
             row.setUsername(username);
         }
         row.setTheme(theme);
-        row.setNotifyAssignments(wanted.notifyAssignments());
-        row.setNotifyScheduleChanges(wanted.notifyScheduleChanges());
+        row.setNotifyReminders(wanted.notifyReminders());
+        row.setNotifyLive(wanted.notifyLive());
         row.setWifiOnlyModel(wanted.wifiOnlyModel());
         row.setCloudTutor(wanted.cloudTutor());
         if (unsaved) {

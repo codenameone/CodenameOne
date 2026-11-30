@@ -27,4 +27,5 @@ import java.util.List;
 public interface CertificateRepository extends CrudRepository<Certificate, String> {
     List<Certificate> findByUsernameOrderByIssuedAtDesc(String username);
     Certificate findFirstByUsernameAndCourseId(String username, String courseId);
+    int deleteByUsername(String username);
 }

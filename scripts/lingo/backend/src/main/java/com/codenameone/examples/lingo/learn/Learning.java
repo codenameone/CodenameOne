@@ -333,6 +333,10 @@ public class Learning {
             enrollments.save(enrollment);
             completed = true;
             certificateId = certificates.issue(username, course, lessonMinutes(course)).getId();
+        } else if (enrollment.getCompletedAt() != 0) {
+            // Practising a finished course: the app still links to the one
+            // certificate issued for it.
+            certificateId = certificates.issue(username, course, lessonMinutes(course)).getId();
         }
         List<AchievementDto> unlocked = unlock(username, stats);
         int earned = xp;

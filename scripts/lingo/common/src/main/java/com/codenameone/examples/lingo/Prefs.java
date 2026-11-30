@@ -36,8 +36,8 @@ public final class Prefs {
 
     public static final String LANGUAGE = "language";
     public static final String THEME = "theme";
-    public static final String NOTIFY_ASSIGNMENTS = "notifyAssignments";
-    public static final String NOTIFY_SCHEDULE = "notifyScheduleChanges";
+    public static final String NOTIFY_ASSIGNMENTS = "notifyReminders";
+    public static final String NOTIFY_SCHEDULE = "notifyLive";
     public static final String WIFI_ONLY_MODEL = "wifiOnlyModel";
     public static final String CLOUD_TUTOR = "cloudTutor";
     /// The ids of the events this device put in the calendar, by job.
@@ -89,20 +89,20 @@ public final class Prefs {
     // ------------------------------------------------------------------- work
 
     /// Told when a job is assigned to them.
-    public static boolean notifyAssignments() {
+    public static boolean notifyReminders() {
         return flag(NOTIFY_ASSIGNMENTS, true);
     }
 
-    public static void setNotifyAssignments(boolean on) {
+    public static void setNotifyReminders(boolean on) {
         put(NOTIFY_ASSIGNMENTS, on);
     }
 
     /// Told when the scheduler moves their work.
-    public static boolean notifyScheduleChanges() {
+    public static boolean notifyLive() {
         return flag(NOTIFY_SCHEDULE, true);
     }
 
-    public static void setNotifyScheduleChanges(boolean on) {
+    public static void setNotifyLive(boolean on) {
         put(NOTIFY_SCHEDULE, on);
     }
 

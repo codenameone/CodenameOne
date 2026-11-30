@@ -19,6 +19,14 @@
 package com.codenameone.examples.lingo.account;
 
 import com.codename1.backend.annotations.Component;
+import com.codenameone.examples.lingo.repository.EnrollmentRepository;
+import com.codenameone.examples.lingo.repository.LessonResultRepository;
+import com.codenameone.examples.lingo.repository.XpEventRepository;
+import com.codenameone.examples.lingo.repository.LearnerStatsRepository;
+import com.codenameone.examples.lingo.repository.EarnedBadgeRepository;
+import com.codenameone.examples.lingo.repository.SeatRepository;
+import com.codenameone.examples.lingo.repository.CertificateRepository;
+import com.codenameone.examples.lingo.repository.CommentRepository;
 import com.codenameone.examples.lingo.repository.LiveTicketRepository;
 import com.codenameone.examples.lingo.repository.PreferenceRepository;
 import com.codenameone.examples.lingo.repository.PushDeviceRepository;
@@ -31,12 +39,28 @@ public class AccountCleanup {
     private final PreferenceRepository preferences;
     private final LiveTicketRepository tickets;
     private final PushDeviceRepository pushDevices;
+    private final EnrollmentRepository enrollments;
+    private final LessonResultRepository results;
+    private final XpEventRepository events;
+    private final LearnerStatsRepository stats;
+    private final EarnedBadgeRepository badges;
+    private final SeatRepository seats;
+    private final CertificateRepository certificates;
+    private final CommentRepository comments;
 
     public AccountCleanup(PreferenceRepository preferences, LiveTicketRepository tickets,
-            PushDeviceRepository pushDevices) {
+            PushDeviceRepository pushDevices, EnrollmentRepository enrollments, LessonResultRepository results, XpEventRepository events, LearnerStatsRepository stats, EarnedBadgeRepository badges, SeatRepository seats, CertificateRepository certificates, CommentRepository comments) {
         this.preferences = preferences;
         this.tickets = tickets;
         this.pushDevices = pushDevices;
+        this.enrollments = enrollments;
+        this.results = results;
+        this.events = events;
+        this.stats = stats;
+        this.badges = badges;
+        this.seats = seats;
+        this.certificates = certificates;
+        this.comments = comments;
     }
 
     /// Deletes what an account leaves in the tables keyed by it.
@@ -44,5 +68,17 @@ public class AccountCleanup {
         preferences.deleteByUsername(username);
         tickets.deleteByUsername(username);
         pushDevices.deleteByUsername(username);
+        enrollments.deleteByUsername(username);
+        results.deleteByUsername(username);
+        events.deleteByUsername(username);
+        stats.deleteByUsername(username);
+        badges.deleteByUsername(username);
+        seats.deleteByUsername(username);
+        // A certificate names its holder, so it goes with the account: its
+        // verification page then answers "not found", which is the truth.
+        certificates.deleteByUsername(username);
+        comments.deleteByAuthor(username);
+        // Receipts stay: they are the record of money paid to a creator,
+        // which a business must keep for its accounts.
     }
 }

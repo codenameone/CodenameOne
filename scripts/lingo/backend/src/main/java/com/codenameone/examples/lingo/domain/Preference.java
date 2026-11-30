@@ -33,10 +33,10 @@ public class Preference {
     private String theme = "";
 
     @Column(nullable = false)
-    private boolean notifyAssignments;
+    private boolean notifyReminders;
 
     @Column(nullable = false)
-    private boolean notifyScheduleChanges;
+    private boolean notifyLive;
 
     @Column(nullable = false)
     private boolean wifiOnlyModel;
@@ -63,20 +63,20 @@ public class Preference {
         this.theme = theme;
     }
 
-    public boolean isNotifyAssignments() {
-        return notifyAssignments;
+    public boolean isNotifyReminders() {
+        return notifyReminders;
     }
 
-    public void setNotifyAssignments(boolean notifyAssignments) {
-        this.notifyAssignments = notifyAssignments;
+    public void setNotifyReminders(boolean notifyReminders) {
+        this.notifyReminders = notifyReminders;
     }
 
-    public boolean isNotifyScheduleChanges() {
-        return notifyScheduleChanges;
+    public boolean isNotifyLive() {
+        return notifyLive;
     }
 
-    public void setNotifyScheduleChanges(boolean notifyScheduleChanges) {
-        this.notifyScheduleChanges = notifyScheduleChanges;
+    public void setNotifyLive(boolean notifyLive) {
+        this.notifyLive = notifyLive;
     }
 
     public boolean isWifiOnlyModel() {
