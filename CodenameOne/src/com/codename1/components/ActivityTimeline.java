@@ -279,13 +279,26 @@ public class ActivityTimeline extends Container {
             boolean aa = g.isAntiAliased();
             g.setAntiAliased(true);
             if (horizontal) {
+                // GridLayout mirrors the columns in RTL, so the previous step
+                // is then to the right and the link to it is the right half.
+                boolean rtl = ActivityTimeline.this.isRTL();
+                int leftW = cx - getX();
+                int rightW = getX() + getWidth() - cx;
                 if (!first) {
                     g.setColor(state == PENDING ? faded : accent);
-                    g.fillRect(getX(), cy - line / 2, cx - getX(), line);
+                    if (rtl) {
+                        g.fillRect(cx, cy - line / 2, rightW, line);
+                    } else {
+                        g.fillRect(getX(), cy - line / 2, leftW, line);
+                    }
                 }
                 if (!last) {
                     g.setColor(nextReached ? accent : faded);
-                    g.fillRect(cx, cy - line / 2, getX() + getWidth() - cx, line);
+                    if (rtl) {
+                        g.fillRect(getX(), cy - line / 2, leftW, line);
+                    } else {
+                        g.fillRect(cx, cy - line / 2, rightW, line);
+                    }
                 }
             } else {
                 if (!first) {
