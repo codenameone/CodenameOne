@@ -449,6 +449,125 @@ class DataGridTest extends UITestBase {
         throw new AssertionError("no key for game action " + gameAction);
     }
 
+    // The topmost y in the grid's picture where column 0 painted red, or -1.
+    private static int redRowY(DataGrid g) {
+        Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        Graphics gr = img.getGraphics();
+        gr.translate(-g.getX(), -g.getY());
+        g.paintComponent(gr, true);
+        int[] rgb = img.getRGB();
+        int w = img.getWidth();
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        int x = b[0] + b[2] / 2;
+        for (int y = 0; y < img.getHeight(); y++) {
+            if ((rgb[y * w + x] & 0xffffff) == 0xff0000) {
+                return y;
+            }
+        }
+        return -1;
+    }
+
+    @FormTest
+    void frozenRowsStayUnderTheHeaderWhileTheBodyScrolls() {
+        DataGrid g = new DataGrid(big(500));
+        g.setFrozenRows(2);
+        g.getColumn(0).setRenderer(new GridCellRenderer() {
+            public void paint(Graphics gr, GridCell cell, int x, int y, int width, int height) {
+                if (cell.getRow() == 1) {
+                    gr.setColor(0xff0000);
+                    gr.fillRect(x, y, width, height);
+                }
+            }
+
+            public int getPreferredWidth(GridCell cell) {
+                return 10;
+            }
+        });
+        show(g);
+        assertEquals(2, g.getFrozenRows());
+        int rh = g.getRowHeight();
+        int[] b = new int[4];
+        g.getCellBounds(1, 0, b);
+        int frozenTop = b[1];
+        assertEquals(g.getHeaderHeight() - rh, frozenTop, "the frozen rows end the top header");
+        int paintedBefore = redRowY(g);
+        assertTrue(paintedBefore >= 0, "the frozen row was not painted");
+        g.getCellBounds(2, 0, b);
+        int bodyTop = b[1];
+        assertEquals(g.getHeaderHeight(), bodyTop, "the first body row starts under the frozen ones");
+        g.scrollTo(0, rh * 10);
+        assertTrue(g.getOffsetY() > 0, "the grid must scroll for this test");
+        g.getCellBounds(1, 0, b);
+        assertEquals(frozenTop, b[1], "the frozen row does not move");
+        assertEquals(paintedBefore, redRowY(g), "the frozen row paints where it was");
+        g.getCellBounds(2, 0, b);
+        assertEquals(bodyTop - g.getOffsetY(), b[1], "the others scroll");
+        tap(g, at(g, 1, 0));
+        assertEquals(1, g.getSelectedRow(), "a tap on the frozen row selects it");
+        tap(g, at(g, 20, 1));
+        assertEquals(20, g.getSelectedRow(), "a tap on the body below picks the row painted there");
+    }
+
+    @FormTest
+    void aLeadBelowTheFrozenRowsScrollsInBelowThem() {
+        DataGrid g = show(new DataGrid(big(500)));
+        g.setFrozenRows(3);
+        g.refreshLayout();
+        g.setSelectedRow(0);
+        int down = keyFor(Display.GAME_DOWN);
+        for (int i = 0; i < 2; i++) {
+            g.keyPressed(down);
+        }
+        assertEquals(0, g.getOffsetY(), "a frozen lead does not scroll");
+        for (int i = 0; i < 98; i++) {
+            g.keyPressed(down);
+        }
+        assertEquals(100, g.getSelectedRow());
+        int[] b = new int[4];
+        g.getCellBounds(100, 0, b);
+        assertTrue(b[1] >= g.getHeaderHeight(), "the lead is not under the frozen rows: " + b[1]);
+        assertTrue(b[1] + b[3] <= g.getHeaderHeight() + g.getBodyHeight(), "the lead is in view: " + b[1]);
+        // and back up to the row just under the frozen ones
+        int up = keyFor(Display.GAME_UP);
+        for (int i = 0; i < 97; i++) {
+            g.keyPressed(up);
+        }
+        assertEquals(3, g.getSelectedRow());
+        g.getCellBounds(3, 0, b);
+        assertEquals(g.getHeaderHeight(), b[1], "the row scrolled in right below the frozen rows");
+    }
+
+    @FormTest
+    void frozenRowsAndColumnsTogether() {
+        DataGrid g = new DataGrid(big(500));
+        g.getColumn(1).setFlex(0).setMaxWidthMM(4000).setWidthMM(Display.getInstance().getDisplayWidth() * 2);
+        g.setFrozenColumns(1);
+        g.setFrozenRows(1);
+        g.setRowNumbersVisible(true);
+        show(g);
+        int[] corner = new int[4];
+        g.getCellBounds(0, 0, corner);
+        int[] top = new int[4];
+        g.getCellBounds(0, 1, top);
+        g.scrollTo(50, g.getRowHeight() * 10);
+        assertTrue(g.getOffsetX() > 0 && g.getOffsetY() > 0, "the grid must scroll both ways");
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        assertArrayEquals(corner, b, "the frozen corner stays put");
+        g.getCellBounds(0, 1, b);
+        assertEquals(top[1], b[1], "a frozen row keeps its place up and down");
+        assertEquals(top[0] - g.getOffsetX(), b[0], "and scrolls sideways");
+        int[] body = new int[4];
+        g.getCellBounds(30, 0, body);
+        assertEquals(corner[0], body[0], "a frozen column keeps its place sideways");
+        tap(g, at(g, 0, 0));
+        assertEquals(0, g.getSelectedRow());
+        tap(g, at(g, 30, 0));
+        assertEquals(30, g.getSelectedRow());
+        paint(g);
+    }
+
     @FormTest
     void frozenColumnsStayInTheLeftHeader() {
         DataGrid g = show(new DataGrid(people()));

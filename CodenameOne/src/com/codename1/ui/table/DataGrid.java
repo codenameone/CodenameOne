@@ -167,6 +167,13 @@ public class DataGrid extends ScrollSurface {
     private int[] colW = new int[0];
     private int frozenCount;
     private int frozenW;
+    private int frozenRows;
+    // the frozen rows laid out: how many, and their height under the header
+    private int frozenRowCount;
+    private int frozenRowsH;
+    // the view rows a paint pass may draw, from rowLo up to rowHi exclusive
+    private int rowLo;
+    private int rowHi = Integer.MAX_VALUE;
     private int scrollW;
     private int rowH = 1;
     private int headerH;
@@ -263,9 +270,11 @@ public class DataGrid extends ScrollSurface {
         if (n == 0 || rowH <= 0) {
             return out;
         }
-        int first = Math.max(0, getOffsetY() / rowH);
-        int last = Math.min(n - 1, (getOffsetY() + getBodyHeight()) / rowH);
-        for (int r = first; r <= last; r++) {
+        int first = frozenRowCount + Math.max(0, getOffsetY() / rowH);
+        int last = Math.min(n - 1, frozenRowCount + (getOffsetY() + getBodyHeight()) / rowH);
+        // the frozen rows, then the body rows in view
+        for (int r = frozenRowCount > 0 ? 0 : first; r <= last;
+                r = r + 1 == frozenRowCount && first > frozenRowCount ? first : r + 1) {
             final int view = r;
             int model = getModelRow(r);
             Object node = getNode(r);
@@ -721,6 +730,21 @@ public class DataGrid extends ScrollSurface {
     /// rest scroll sideways; 0 by default.
     public void setFrozenColumns(int count) {
         frozen = Math.max(0, count);
+        dirty = true;
+        repaint();
+    }
+
+    /// How many of the first view rows stay in place under the header while
+    /// the rest scroll up and down.
+    public int getFrozenRows() {
+        return frozenRows;
+    }
+
+    /// Sets how many of the first view rows, after filtering and sorting, stay
+    /// in place under the header while the rest scroll up and down; 0 by
+    /// default. With frozen columns the cells both freeze stay put either way.
+    public void setFrozenRows(int count) {
+        frozenRows = Math.max(0, count);
         dirty = true;
         repaint();
     }
@@ -1382,7 +1406,9 @@ public class DataGrid extends ScrollSurface {
                 colX[i] = region - colX[i] - colW[i];
             }
         }
-        setHeaderSize(frozenW, headerH);
+        frozenRowCount = Math.min(frozenRows, rows.size());
+        frozenRowsH = (int) Math.min(Integer.MAX_VALUE / 2, (long) frozenRowCount * rowH);
+        setHeaderSize(frozenW, headerH + frozenRowsH);
     }
 
     /// The column positions are mirrored when they are laid out, so a change of
@@ -1455,7 +1481,7 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected int getContentHeight() {
         // Clamped: 17 million rows of a tall row would pass an int.
-        return (int) Math.min(Integer.MAX_VALUE, (long) rows.size() * rowH);
+        return (int) Math.min(Integer.MAX_VALUE, (long) (rows.size() - frozenRowCount) * rowH);
     }
 
     @Override
@@ -1478,7 +1504,10 @@ public class DataGrid extends ScrollSurface {
     protected void paintContent(Graphics g, int x, int y) {
         Style bg = GridLook.style("DataGrid");
         GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
-        paintRows(g, x, y, frozenCount, vis.length);
+        // the body holds the rows after the frozen ones, the first of them at y
+        rowWindow(frozenRowCount, Integer.MAX_VALUE);
+        paintRows(g, x, y - frozenRowsH, frozenCount, vis.length);
+        rowWindow(0, Integer.MAX_VALUE);
         if (rows.size() == 0 && emptyText.length() > 0) {
             Style st = GridLook.style("DataGridRow");
             Font f = st.getFont();
@@ -1494,8 +1523,10 @@ public class DataGrid extends ScrollSurface {
     protected void paintLeftHeader(Graphics g, int x, int y) {
         Style bg = GridLook.style("DataGrid");
         GridLook.fill(g, bg, g.getClipX(), g.getClipY(), g.getClipWidth(), g.getClipHeight());
-        paintRows(g, x, y, 0, frozenCount);
-        paintGutter(g, x, y);
+        rowWindow(frozenRowCount, Integer.MAX_VALUE);
+        paintRows(g, x, y - frozenRowsH, 0, frozenCount);
+        paintGutter(g, x, y - frozenRowsH);
+        rowWindow(0, Integer.MAX_VALUE);
         g.setColor(lineColor(150));
         int sep = isRTL() ? x : x + frozenW - 1;
         g.drawLine(sep, g.getClipY(), sep, g.getClipY() + g.getClipHeight());
@@ -1515,8 +1546,8 @@ public class DataGrid extends ScrollSurface {
         int gx = gutterX(x);
         int cy = g.getClipY();
         int ch = g.getClipHeight();
-        int first = Math.max(0, (cy - y) / rowH);
-        int last = Math.min(rows.size() - 1, (cy + ch - 1 - y) / rowH);
+        int first = Math.max(rowLo, Math.max(0, (cy - y) / rowH));
+        int last = Math.min(rowHi - 1, Math.min(rows.size() - 1, (cy + ch - 1 - y) / rowH));
         Font f = head.getFont();
         g.setFont(f);
         int line = lineColor(60);
@@ -1536,6 +1567,34 @@ public class DataGrid extends ScrollSurface {
     @Override
     protected void paintTopHeader(Graphics g, int x, int y) {
         paintHeaders(g, x, y, frozenCount, vis.length);
+        if (frozenRowCount > 0) {
+            rowWindow(0, frozenRowCount);
+            paintRows(g, x, y + headerH, frozenCount, vis.length);
+            rowWindow(0, Integer.MAX_VALUE);
+            paintFrozenRowsLine(g, y);
+        }
+    }
+
+    // Limits the rows a paint pass draws to the view rows from lo up to hi exclusive.
+    private void rowWindow(int lo, int hi) {
+        rowLo = lo;
+        rowHi = hi;
+    }
+
+    // The line under the frozen rows, across the clip, as the one beside the frozen columns.
+    private void paintFrozenRowsLine(Graphics g, int y) {
+        g.setColor(lineColor(150));
+        int ly = y + headerH + frozenRowsH - 1;
+        g.drawLine(g.getClipX(), ly, g.getClipX() + g.getClipWidth(), ly);
+    }
+
+    // Where a view row's top is in the component's coordinates: a frozen row
+    // under the header, any other scrolled with the body below the frozen ones.
+    private int rowTop(int row) {
+        if (row < frozenRowCount) {
+            return headerH + row * rowH;
+        }
+        return (int) (headerH + frozenRowsH + (long) (row - frozenRowCount) * rowH - getOffsetY());
     }
 
     @Override
@@ -1548,8 +1607,16 @@ public class DataGrid extends ScrollSurface {
             g.drawLine(gx, y + headerH - 1, gx + gutterW, y + headerH - 1);
         }
         g.setColor(lineColor(150));
+        if (frozenRowCount > 0) {
+            rowWindow(0, frozenRowCount);
+            paintRows(g, x, y + headerH, 0, frozenCount);
+            paintGutter(g, x, y + headerH);
+            rowWindow(0, Integer.MAX_VALUE);
+            paintFrozenRowsLine(g, y);
+            g.setColor(lineColor(150));
+        }
         int sep = isRTL() ? x : x + frozenW - 1;
-        g.drawLine(sep, y, sep, y + headerH);
+        g.drawLine(sep, y, sep, y + headerH + frozenRowsH);
     }
 
     private int lineColor(int amount) {
@@ -1566,8 +1633,11 @@ public class DataGrid extends ScrollSurface {
         int cy = g.getClipY();
         int cw = g.getClipWidth();
         int ch = g.getClipHeight();
-        int first = Math.max(0, (cy - y) / rowH);
-        int last = Math.min(n - 1, (cy + ch - 1 - y) / rowH);
+        int first = Math.max(rowLo, Math.max(0, (cy - y) / rowH));
+        int last = Math.min(rowHi - 1, Math.min(n - 1, (cy + ch - 1 - y) / rowH));
+        if (first > last) {
+            return;
+        }
         Style rowSt = GridLook.style("DataGridRow");
         Style rowSel = GridLook.selected("DataGridRow");
         Style alt = GridLook.style("DataGridRowAlt");
@@ -1669,11 +1739,16 @@ public class DataGrid extends ScrollSurface {
             }
             int c1 = Math.max(from, m[1]);
             int c2 = Math.min(to - 1, m[3]);
-            int r2 = Math.min(rows.size() - 1, m[2]);
+            // a merge across the frozen rows' edge paints its part in each band
+            int r1 = Math.max(rowLo, m[0]);
+            int r2 = Math.min(rowHi - 1, Math.min(rows.size() - 1, m[2]));
+            if (r1 > r2) {
+                continue;
+            }
             int mx = x + colX[c1];
-            int my = (int) (y + (long) m[0] * rowH);
+            int my = (int) (y + (long) r1 * rowH);
             int mw = colX[c2] + colW[c2] - colX[c1];
-            int mh = (r2 - m[0] + 1) * rowH;
+            int mh = (r2 - r1 + 1) * rowH;
             boolean sel = selectionMode != SelectionMode.NONE && selection.contains(m[0]);
             if (sel && selectionMode == SelectionMode.CELL_RANGE) {
                 int a = Math.min(anchorColumn, leadColumn);
@@ -1685,10 +1760,10 @@ public class DataGrid extends ScrollSurface {
             int iw = verticalLines ? mw - 1 : mw;
             int ih = horizontalLines ? mh - 1 : mh;
             GridLook.fill(g, st, mx, my, iw, ih);
-            if (m[1] >= from) {
+            if (m[1] >= from && m[0] >= rowLo) {
                 paintCell(g, m[0], m[1], mx, my, iw, ih, st, sel);
             }
-            if (m[0] == lead && m[1] == leadColumn && focused && outlinesLead()) {
+            if (m[0] == lead && m[1] == leadColumn && m[0] >= rowLo && focused && outlinesLead()) {
                 g.setColor(GridLook.style("DataGridCheck").getBgColor());
                 g.drawRect(mx, my, mw - 1, mh - 1);
                 g.drawRect(mx + 1, my + 1, mw - 3, mh - 3);
@@ -1991,7 +2066,7 @@ public class DataGrid extends ScrollSurface {
             return;
         }
         out[0] = originX(column) + colX[column];
-        out[1] = (int) (headerH + (long) row * rowH - getOffsetY());
+        out[1] = rowTop(row);
         out[2] = colW[column];
         out[3] = rowH;
     }
@@ -2012,8 +2087,9 @@ public class DataGrid extends ScrollSurface {
         int ox = getOffsetX();
         int oy = getOffsetY();
         int bh = getBodyHeight();
-        if (row >= 0) {
-            int top = (int) Math.min(Integer.MAX_VALUE - rowH, (long) row * rowH);
+        // a frozen row is always shown; any other scrolls in below the frozen ones
+        if (row >= frozenRowCount) {
+            int top = (int) Math.min(Integer.MAX_VALUE - rowH, (long) (row - frozenRowCount) * rowH);
             if (top < oy) {
                 oy = top;
             } else if (top + rowH > oy + bh) {
@@ -2056,7 +2132,8 @@ public class DataGrid extends ScrollSurface {
         if (y < headerH) {
             return -1;
         }
-        int r = (y - headerH + getOffsetY()) / rowH;
+        int r = y < headerH + frozenRowsH ? (y - headerH) / rowH
+                : frozenRowCount + (y - headerH - frozenRowsH + getOffsetY()) / rowH;
         return r >= 0 && r < rows.size() ? r : -1;
     }
 
