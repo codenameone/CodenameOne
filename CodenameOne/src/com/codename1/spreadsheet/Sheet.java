@@ -2249,6 +2249,36 @@ public final class Sheet extends AbstractTableModel {
         annotate(row, column, PROP_COMMENT, text == null || text.length() == 0 ? null : text);
     }
 
+    /// The cells that carry a comment or a link, for a view to mark them.
+    ///
+    /// #### Returns
+    ///
+    /// row and column pairs, `{row0, column0, row1, column1, ...}`, in row order; empty when none
+    public int[] getAnnotatedCells() {
+        int n = 0;
+        int[] out = new int[16];
+        for (int r = 0; r < usedRows(); r++) {
+            Cell[] cells = rowCells(r);
+            if (cells == null) {
+                continue;
+            }
+            for (Cell c : cells) {
+                if (c != null && (c.comment != null || c.link != null)) {
+                    if (n + 2 > out.length) {
+                        int[] grown = new int[out.length * 2];
+                        System.arraycopy(out, 0, grown, 0, n);
+                        out = grown;
+                    }
+                    out[n++] = c.row;
+                    out[n++] = c.col;
+                }
+            }
+        }
+        int[] exact = new int[n];
+        System.arraycopy(out, 0, exact, 0, n);
+        return exact;
+    }
+
     /// Where a cell links to.
     ///
     /// #### Parameters

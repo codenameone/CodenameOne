@@ -30,6 +30,7 @@ import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.SheetLayoutListener;
 import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Component;
+import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
@@ -37,12 +38,18 @@ import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.GridFilter;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
 /// A sheet's grid with its charts drawn over the cells they are anchored to, scrolling with
 /// them. A tap on a chart selects it (outlined); a tap anywhere else is the grid's.
 public class ChartGrid extends DataGrid {
     private Sheet sheet;
+    // the cells with a comment or a link, found again after an edit
+    private int[] notes;
+    // {view row, sheet row, column} of each such cell shown, and the order it was found in
+    private int[] noteViews;
+    private int noteOrder = -1;
     private final List<ChartComponent> pictures = new ArrayList<ChartComponent>();
     private List<SheetChart> drawn = new ArrayList<SheetChart>();
     private boolean stale = true;
@@ -275,6 +282,7 @@ public class ChartGrid extends DataGrid {
 
     // the sheet's row heights on the rows shown, which a filter or hidden rows renumber
     private void showRowHeights() {
+        noteViews = null;
         clearRowHeights();
         int header = (sheet.isHeaderRow() ? 1 : 0);
         for (int r = 0; r < getRowCount(); r++) {
@@ -314,6 +322,7 @@ public class ChartGrid extends DataGrid {
     private void changed(Sheet s) {
         if (s == sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
             stale = true;
+            notes = null;
             if (selected >= sheet.getCharts().size()) {
                 selected = -1;
             }
@@ -435,6 +444,7 @@ public class ChartGrid extends DataGrid {
             g.setColor(color);
             g.setAlpha(alpha);
         }
+        paintNotes(g, x, y, b);
         paintLeadCell(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
     }
@@ -442,6 +452,80 @@ public class ChartGrid extends DataGrid {
     // The cell the keyboard is on, ringed in the accent as a spreadsheet does: the grid
     // selects whole rows, and the tint alone did not say which cell of the row a typed
     // value lands in. Not while a chart is selected, which is then what an edit acts on.
+    // A comment is a small triangle in the cell's top right corner, a link a line under it,
+    // as spreadsheets show them
+    private void paintNotes(Graphics g, int x, int y, int[] b) {
+        if (notes == null) {
+            notes = sheet.getAnnotatedCells();
+            noteViews = null;
+        }
+        if (notes.length == 0) {
+            return;
+        }
+        if (noteViews == null || noteOrder != getRowCount() || reordered()) {
+            noteViews = noteViews();
+            noteOrder = getRowCount();
+        }
+        int color = g.getColor();
+        int size = Math.max(4, Display.getInstance().convertToPixels(1.4f));
+        for (int i = 0; i < noteViews.length; i += 3) {
+            int row = noteViews[i + 1];
+            int column = noteViews[i + 2];
+            getCellBounds(noteViews[i], column, b);
+            if (b[2] <= 0 || b[3] <= 0) {
+                continue;
+            }
+            int px = x + b[0];
+            int py = y + b[1];
+            if (sheet.getCellComment(row, column) != null) {
+                g.setColor(0xd32f2f);
+                g.fillTriangle(px + b[2] - size, py, px + b[2] - 1, py, px + b[2] - 1, py + size - 1);
+            }
+            if (sheet.getCellLink(row, column) != null) {
+                g.setColor(accent());
+                g.fillRect(px + 2, py + b[3] - 3, b[2] - 4, 1);
+            }
+        }
+        g.setColor(color);
+    }
+
+    // a sort moved a marked row to another place since the rows were found
+    private boolean reordered() {
+        int head = sheet.isHeaderRow() ? 1 : 0;
+        for (int i = 0; i < noteViews.length; i += 3) {
+            if (noteViews[i] >= getRowCount() || getModelRow(noteViews[i]) - head != noteViews[i + 1]) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the rows shown that hold a marked cell; a sort, a filter or hidden rows renumber them
+    private int[] noteViews() {
+        HashMap<Integer, Integer> first = new HashMap<Integer, Integer>();
+        for (int i = notes.length - 2; i >= 0; i -= 2) {
+            first.put(Integer.valueOf(notes[i]), Integer.valueOf(i));
+        }
+        int head = sheet.isHeaderRow() ? 1 : 0;
+        int[] out = new int[notes.length / 2 * 3];
+        int n = 0;
+        for (int r = 0; r < getRowCount(); r++) {
+            int model = getModelRow(r) - head;
+            Integer at = first.get(Integer.valueOf(model));
+            if (at == null || sheet.isRowHidden(model)) {
+                continue;
+            }
+            for (int i = at.intValue(); i < notes.length && notes[i] == model && n + 3 <= out.length; i += 2) {
+                out[n++] = r;
+                out[n++] = model;
+                out[n++] = notes[i + 1];
+            }
+        }
+        int[] exact = new int[n];
+        System.arraycopy(out, 0, exact, 0, n);
+        return exact;
+    }
+
     private void paintLeadCell(Graphics g, int x, int y, int[] b) {
         int row = getSelectedRow();
         int column = getSelectedColumn();
