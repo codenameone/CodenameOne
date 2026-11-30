@@ -363,12 +363,15 @@ final class Ask {
     /// Shows an explanation: `text` at the element of question `questionId` (or at
     /// `anchor`), then each of `steps` in turn, and `diagram` under the text.
     String explain(Map<String, Object> spec) {
-        doneWorking();
         Map<String, Object> q = asked.get(Data.s(spec, "questionId", ""));
         if (q != null) {
             // Answered, however late: no longer out, and not to be handed out again.
             inFlight.remove(q);
             pending.remove(q);
+        }
+        // Other questions may still be waiting or out; the spinner stays for them.
+        if (inFlight.isEmpty() && pending.isEmpty()) {
+            doneWorking();
         }
         Map<String, Object> fallback = q == null ? Data.map(spec, "anchor") : Data.map(q, "element");
         final List<Map<String, Object>> cards = new ArrayList<Map<String, Object>>();

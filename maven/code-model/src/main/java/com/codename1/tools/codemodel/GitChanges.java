@@ -81,6 +81,13 @@ final class GitChanges {
             }
         }
         parseDiff(git("diff", "-U0", "--no-color", "-M", info.mergeBase, "--", "."));
+        // A rename with no edit has no hunks, so parseDiff never saw it; it is still a change.
+        for (String newPath : renamedFrom.keySet()) {
+            CodeModel.SourceFile f = model.filesByPath.get(toModelPath(newPath));
+            if (f != null && f.change == null) {
+                f.change = "M";
+            }
+        }
         for (String l : lines(git("ls-files", "--full-name", "--others", "--exclude-standard", "--", "."))) {
             CodeModel.SourceFile f = model.filesByPath.get(toModelPath(l));
             if (f != null) {

@@ -19,6 +19,10 @@ pr=""
 root_given=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --base|--root|--pr|--mcp-port)
+      if [ $# -lt 2 ]; then echo "$1 needs a value" >&2; exit 2; fi ;;
+  esac
+  case "$1" in
     --base) base="$2"; shift 2 ;;
     --root) root="$2"; root_given=1; shift 2 ;;
     --pr) pr="$2"; shift 2 ;;
@@ -52,20 +56,22 @@ if [ -n "$pr" ]; then
       END { s = ""; for (i = 1; i <= n; i++) s = s (i > 1 ? "/" : "") p[i]; print s }')"
     root="$wt${common:+/$common}"
   fi
-  echo "Reviewing PR #$pr: $(git -C "$wt" log -1 --format=%s) -- base ${base:0:10}, root ${root#$wt/}"
+  echo "Reviewing PR #$pr: $(git -C "$wt" log -1 --format=%s) -- base ${base:0:10}, root ${root#$wt}"
 fi
 jar="$app/javase/target/codenameone-code-visualizer-8.0-SNAPSHOT.jar"
 # Build on first use, and again whenever the analyzer or the app has a source newer than
 # the jar: running a stale build is how an edit seems to "not work".
+# code-model reads Java through the in-tree compiler (maven/javac), so an edit there counts too.
 model_src="$here/maven/code-model/src/main"
+javac_src="$here/vm/JavaCompiler/src"
 if [ ! -f "$jar" ]; then
   ( source "$here/tools/env.sh" >/dev/null
     cd "$here/maven" && mvn -q -B -Plocal-dev-javase -Dmaven.repo.local="$repo" -DskipTests \
       -pl code-model,javase -am install
     cd "$app" && mvn -q -B -Pexecutable-jar -Dmaven.repo.local="$repo" -DskipTests install )
-elif [ -n "$(find "$model_src" "$app/common/src" "$app/javase/src" -newer "$jar" -type f | head -1)" ]; then
+elif [ -n "$(find "$model_src" "$javac_src" "$app/common/src" "$app/javase/src" -newer "$jar" -type f | head -1)" ]; then
   ( source "$here/tools/env.sh" >/dev/null
-    cd "$here/maven" && mvn -q -B -Dmaven.repo.local="$repo" -DskipTests -pl code-model install
+    cd "$here/maven" && mvn -q -B -Dmaven.repo.local="$repo" -DskipTests -pl code-model -am install
     cd "$app" && mvn -q -B -Pexecutable-jar -Dmaven.repo.local="$repo" -DskipTests install )
 fi
 java_bin="java"

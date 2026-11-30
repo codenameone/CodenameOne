@@ -86,6 +86,11 @@ final class VisualizerMcp {
                         if (req.startsWith("reload")) {
                             return error("reload is not available here; relaunch with another base");
                         }
+                        // Both change what every view shows; through here the toolbar would
+                        // not know. visualizer_show's commit and the Approve buttons do it.
+                        if (req.startsWith("commit ") || req.startsWith("hide")) {
+                            return error("this request changes the views; use visualizer_show with commit");
+                        }
                         return service.ask(req);
                     }
                 }));
@@ -111,13 +116,25 @@ final class VisualizerMcp {
                             }
                         }
                         final String resolved = target;
+                        // The focus is asked for here, before the view, so the view drawn is
+                        // the narrowed one and a commit that does not exist is an error.
+                        String commit = Data.s(a, "commit");
+                        final Map<String, Object> focus;
+                        if (commit != null) {
+                            String answer = service.ask("commit " + commit);
+                            focus = Data.parse(answer);
+                            if (Data.error(focus) != null) {
+                                return answer;
+                            }
+                        } else {
+                            focus = null;
+                        }
                         return showAndWait(new Runnable() {
                             @Override
                             public void run() {
                                 app.annotate(Data.s(a, "note"));
-                                String commit = Data.s(a, "commit");
-                                if (commit != null) {
-                                    app.focusOn("all".equals(commit) ? null : commit);
+                                if (focus != null) {
+                                    app.applyFocus(focus, false);
                                 }
                                 app.go(view, resolved, Data.s(a, "title"), Data.i(a, "line", 0),
                                         Data.i(a, "endLine", Data.i(a, "line", 0)));
@@ -132,7 +149,7 @@ final class VisualizerMcp {
                         return showAndWait(new Runnable() {
                             @Override
                             public void run() {
-                                app.back();
+                                unchanged = !app.back();
                             }
                         });
                     }
@@ -171,6 +188,8 @@ final class VisualizerMcp {
                                 }
                                 // One rebuild of the window, in the new theme and size.
                                 app.setDark(theme == null ? Theme.isDark() : !"light".equals(theme));
+                                // Before the first view there is nothing to redraw.
+                                unchanged = app.current() == null;
                             }
                         });
                     }
@@ -294,15 +313,30 @@ final class VisualizerMcp {
         return m == null ? null : Data.i(m, "id", -1) + depth;
     }
 
+    /// Set on the EDT by a navigation passed to `showAndWait` that changed nothing.
+    private boolean unchanged;
+
     private String showAndWait(final Runnable navigate) throws InterruptedException {
         final int[] before = new int[1];
         onEdt(new Runnable() {
             @Override
             public void run() {
                 before[0] = shown;
+                unchanged = false;
                 navigate.run();
             }
         });
+        // A navigation that had nothing to do (Back at the first view) draws nothing to wait for.
+        final boolean[] idle = new boolean[1];
+        onEdt(new Runnable() {
+            @Override
+            public void run() {
+                idle[0] = unchanged;
+            }
+        });
+        if (idle[0]) {
+            return JSONParser.toJson(state());
+        }
         long deadline = System.currentTimeMillis() + SHOW_TIMEOUT_MS;
         final int[] now = new int[1];
         while (System.currentTimeMillis() < deadline) {

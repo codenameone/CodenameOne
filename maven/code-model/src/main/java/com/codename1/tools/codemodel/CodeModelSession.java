@@ -163,10 +163,17 @@ public final class CodeModelSession {
             }
             if ("reload".equals(req) || req.startsWith("reload ")) {
                 String arg = req.length() > 7 ? req.substring(7).trim() : "";
+                String previous = base;
                 if (arg.length() > 0) {
                     base = "-".equals(arg) ? null : arg;
                 }
-                index();
+                try {
+                    index();
+                } catch (IOException | RuntimeException e) {
+                    // A ref that does not resolve leaves the session on the base it had.
+                    base = previous;
+                    throw e;
+                }
                 return queries.answer("summary");
             }
             return queries.answer(req);

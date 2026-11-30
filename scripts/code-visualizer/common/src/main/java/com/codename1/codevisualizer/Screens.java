@@ -388,7 +388,7 @@ final class Screens {
             if (tab == 3) {
                 app.ask("flowdiff " + p.arg, fd -> {
                     if (Data.error(fd) != null) {
-                        cb.failed(Data.error(fd));
+                        tabFailed(holder, Data.error(fd), shown, cb);
                         return;
                     }
                     holder.add(BorderLayout.CENTER, ChangeLens.beforeAfter(app, fd));
@@ -402,7 +402,7 @@ final class Screens {
             } else if (tab == 1) {
                 app.ask("flow " + Data.i(m, "l", 1) + " " + path, f -> {
                     if (Data.error(f) != null) {
-                        cb.failed(Data.error(f));
+                        tabFailed(holders[1], Data.error(f), shown, cb);
                         return;
                     }
                     holders[1].add(BorderLayout.CENTER, CodeBeside.flow(app, f, path, app.changedRanges(path), Data.i(m, "l", 1), Data.i(m, "e", 1)));
@@ -411,7 +411,7 @@ final class Screens {
             } else {
                 app.ask("filediff " + path, fd -> {
                     if (Data.error(fd) != null) {
-                        cb.failed(Data.error(fd));
+                        tabFailed(holders[0], Data.error(fd), shown, cb);
                         return;
                     }
                     DiffView view = new DiffView(fd, Data.language(path), Data.i(m, "l", 1), Data.i(m, "e", 1));
@@ -421,6 +421,13 @@ final class Screens {
                 });
             }
         });
+    }
+
+    /// A tab of the method screen that cannot be drawn, such as the flow chart of a method with
+    /// no body, says so inside the tab; the screen and its other tabs stay.
+    private static void tabFailed(Container holder, String error, Container shown, Callback cb) {
+        holder.add(BorderLayout.CENTER, new SpanLabel(error, "VizEmpty"));
+        cb.ready(shown);
     }
 
     /// One line a reviewer reads before anything else.

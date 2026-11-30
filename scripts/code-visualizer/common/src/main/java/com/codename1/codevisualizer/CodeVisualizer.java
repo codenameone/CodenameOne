@@ -379,15 +379,24 @@ public class CodeVisualizer extends Lifecycle {
                 setStatus(Data.error(a));
                 return;
             }
-            Object f = a.get("focus");
-            focusCommit = f instanceof Map ? Data.map(f) : null;
-            updateCommitButton();
-            diff = null;
-            diffRequested = false;
-            changedRanges.clear();
-            reload();
-            diff(d -> { });
+            applyFocus(a, true);
         });
+    }
+
+    /// Takes the answer of a `commit` request the model already applied: the commit picker,
+    /// the cached diff and, when `reloadView`, the view on screen follow it. The MCP tools
+    /// ask the model themselves and call this before showing their own view.
+    void applyFocus(Map<String, Object> answer, boolean reloadView) {
+        Object f = answer.get("focus");
+        focusCommit = f instanceof Map ? Data.map(f) : null;
+        updateCommitButton();
+        diff = null;
+        diffRequested = false;
+        changedRanges.clear();
+        if (reloadView) {
+            reload();
+        }
+        diff(d -> { });
     }
 
     private static com.codename1.ui.Button tool(char icon, String tip, final Runnable action) {
@@ -699,7 +708,12 @@ public class CodeVisualizer extends Lifecycle {
     public void go(Place p) {
         Place cur = current();
         if (cur != null && cur.kind.equals(p.kind) && cur.arg.equals(p.arg) && cur.line == p.line) {
-            load(cur);
+            if (cur.endLine == p.endLine && (p.title == null || p.title.equals(cur.title))) {
+                load(cur);
+            } else {
+                // The same view with another range or title: one history entry, the new one.
+                replace(p);
+            }
             return;
         }
         if (cur != null && isMethodTab(cur.kind) && isMethodTab(p.kind) && cur.arg.equals(p.arg)) {
@@ -765,11 +779,13 @@ public class CodeVisualizer extends Lifecycle {
     }
 
     /// Goes back in the history, when there is somewhere to go back to.
-    public void back() {
+    public boolean back() {
         if (position > 0) {
             position--;
             load(history.get(position));
+            return true;
         }
+        return false;
     }
 
     /// Goes forward again after `back`.

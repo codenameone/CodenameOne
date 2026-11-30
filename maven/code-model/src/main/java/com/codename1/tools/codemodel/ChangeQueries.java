@@ -153,7 +153,7 @@ final class ChangeQueries {
     /// `changegraph [module]`: the changed classes and how they relate, with the unchanged
     /// classes they touch most; or, when that is too many to read, the changed modules.
     void changeGraph(Json.Writer w, String module) {
-        String mod = module == null || module.length() == 0 ? null : module;
+        String mod = module == null || module.length() == 0 ? null : ROOT_MODULE.equals(module) ? "" : module;
         Set<CodeModel.Type> changedTypes = changedTypes(mod);
         Map<String, Edge> edges = typeEdges();
         if (mod == null && changedTypes.size() > TYPE_LIMIT) {
@@ -303,17 +303,25 @@ final class ChangeQueries {
         w.endObject();
     }
 
+    /// The id of the files outside any module in the module graph; "" would open the module
+    /// graph again instead of those files' classes.
+    static final String ROOT_MODULE = ".";
+
+    private static String moduleId(String module) {
+        return module == null || module.length() == 0 ? ROOT_MODULE : module;
+    }
+
     private void moduleGraph(Json.Writer w, Set<CodeModel.Type> changedTypes, Map<String, Edge> typeEdges) {
         Map<String, int[]> modules = new LinkedHashMap<String, int[]>();
         Map<String, String> moduleOf = new HashMap<String, String>();
         for (CodeModel.Type t : model.types) {
-            moduleOf.put(t.qualifiedName, t.file.module);
+            moduleOf.put(t.qualifiedName, moduleId(t.file.module));
         }
         for (CodeModel.Type t : changedTypes) {
-            int[] c = modules.get(t.file.module);
+            int[] c = modules.get(moduleId(t.file.module));
             if (c == null) {
                 c = new int[3];
-                modules.put(t.file.module, c);
+                modules.put(moduleId(t.file.module), c);
             }
             c[0]++;
             if ("A".equals(t.change)) {
@@ -321,7 +329,7 @@ final class ChangeQueries {
             }
         }
         for (CodeModel.SourceFile f : model.files) {
-            int[] c = modules.get(f.module);
+            int[] c = modules.get(moduleId(f.module));
             if (c != null && f.change != null) {
                 c[2] += f.added + f.deleted;
             }

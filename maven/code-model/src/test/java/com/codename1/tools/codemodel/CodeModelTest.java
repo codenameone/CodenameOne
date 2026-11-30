@@ -235,6 +235,8 @@ class CodeModelTest {
         body.append("}\n");
         write(app, "src/p/Old.java", body.toString());
         write(app, "src/p/Edited.java", "package p;\nclass Edited {\n    void e() {\n    }\n}\n");
+        String moved = "package p;\nclass Moved {\n    void a() {\n    }\n    void b() {\n    }\n}\n";
+        write(app, "src/p/Moved.java", moved);
         git(repo, "init", "-q", "-b", "main");
         git(repo, "add", "-A");
         git(repo, "commit", "-q", "-m", "base");
@@ -242,6 +244,8 @@ class CodeModelTest {
         new File(app, "src/p/Old.java").delete();
         write(app, "src/p/New.java", body.toString().replace("class Old", "class New"));
         write(app, "src/p/Edited.java", "package p;\nclass Edited {\n    void e() {\n        int x = 1;\n    }\n}\n");
+        new File(app, "src/p/Moved.java").delete();
+        write(app, "src/p/sub/Moved.java", moved);
         git(repo, "add", "-A");
 
         CodeModel model = new ProjectScanner(app).scan();
@@ -250,6 +254,8 @@ class CodeModelTest {
         assertEquals("M", model.filesByPath.get("src/p/Edited.java").change,
                 "git ends a header with a TAB when the path holds a space");
         assertEquals("M", method(model, "p.Edited", "e", 0).change);
+        assertEquals("M", model.filesByPath.get("src/p/sub/Moved.java").change,
+                "a rename with no edit has no hunks but is still a change");
         String diff = FileDiff.of(model, "src/p/New.java");
         int added = diff.split("\\[\"\\+\"", -1).length - 1;
         assertEquals(1, added, "only the renamed class line is new: " + diff);
