@@ -80,6 +80,12 @@ public final class SheetEdit {
         set.add(new OfficeCommand("edit.goTo", "Edit", "Find", "Go to cell",
                 FontImage.MATERIAL_NEAR_ME, a -> told("Go to cell", goTo(Ask.value("Go to cell", "A cell such as B7", null))))
                 .arg("A cell such as B7", this::goTo));
+        set.add(new OfficeCommand("view.gridlines", "View", "Show", "Gridlines",
+                FontImage.MATERIAL_GRID_ON, a -> view(true)).on(() -> sheet().isGridLinesShown())
+                .keywords("grid lines borders"));
+        set.add(new OfficeCommand("view.formulas", "View", "Show", "Formulas",
+                FontImage.MATERIAL_FUNCTIONS, a -> view(false)).on(() -> sheet().isFormulasShown())
+                .keywords("show formulas results"));
         set.add(new OfficeCommand("cell.decimalMore", "Format", "Number", "More decimals",
                 FontImage.MATERIAL_EXPOSURE_PLUS_1, a -> decimals(1)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("cell.decimalLess", "Format", "Number", "Fewer decimals",
@@ -100,6 +106,21 @@ public final class SheetEdit {
                 FontImage.MATERIAL_LABEL, a -> told("Name the selected cells", name(Ask.value("Name the selected cells", "A name such as Totals",
                 null))))
                 .arg("A name such as Totals", this::name).enabledWhen(cell, noCell));
+    }
+
+    // a view setting of the sheet shown, saved with it as spreadsheet files do
+    private void view(boolean gridLines) {
+        Sheet s = sheet();
+        if (gridLines) {
+            s.setGridLinesShown(!s.isGridLinesShown());
+        } else {
+            s.setFormulasShown(!s.isFormulasShown());
+        }
+        if (grid instanceof ChartGrid) {
+            ((ChartGrid) grid).showView();
+        } else {
+            grid.repaint();
+        }
     }
 
     private void clear(boolean format) {

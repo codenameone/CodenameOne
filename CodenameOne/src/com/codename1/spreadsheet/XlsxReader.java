@@ -473,6 +473,16 @@ final class XlsxReader {
                 if (drawingId == null) {
                     drawingId = x.attr("id");
                 }
+            } else if ("sheetView".equals(tag)) {
+                // XML booleans: "0" and "false" are false, anything else true
+                String lines = x.attr("showGridLines");
+                if (lines != null) {
+                    sheet.setGridLinesShown(!"0".equals(lines) && !"false".equals(lines));
+                }
+                String formulas = x.attr("showFormulas");
+                if (formulas != null) {
+                    sheet.setFormulasShown(!"0".equals(formulas) && !"false".equals(formulas));
+                }
             } else if ("pane".equals(tag)) {
                 String state = x.attr("state");
                 if ("frozen".equals(state) || "frozenSplit".equals(state)) {

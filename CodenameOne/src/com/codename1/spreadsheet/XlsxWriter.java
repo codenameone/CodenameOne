@@ -506,7 +506,14 @@ final class XlsxWriter {
         if (rows > 0 && columns > 0) {
             x.raw("<dimension").attr("ref", "A1:" + ref(rows - 1, columns - 1)).raw("/>");
         }
-        x.raw("<sheetViews><sheetView workbookViewId=\"0\">");
+        x.raw("<sheetViews><sheetView");
+        if (!sheet.isGridLinesShown()) {
+            x.raw(" showGridLines=\"0\"");
+        }
+        if (sheet.isFormulasShown()) {
+            x.raw(" showFormulas=\"1\"");
+        }
+        x.raw(" workbookViewId=\"0\">");
         int fr = sheet.getFrozenRows();
         int fc = sheet.getFrozenColumns();
         if (fr > 0 || fc > 0) {

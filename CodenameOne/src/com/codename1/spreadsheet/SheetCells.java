@@ -70,6 +70,13 @@ final class SheetCells {
 
         @Override
         protected String text(GridCell cell) {
+            if (sheet.isFormulasShown() && !cell.isGroupRow()) {
+                int row = sheetRow(sheet, cell);
+                String f = row < 0 ? null : sheet.getCellFormula(row, cell.getColumn().getModelColumn());
+                if (f != null) {
+                    return f;
+                }
+            }
             String text = cell.isGroupRow() ? null : SheetCells.text(sheet, cell.getGrid(), cell.getRow(), cell.getColumn());
             return text == null ? super.text(cell) : text;
         }

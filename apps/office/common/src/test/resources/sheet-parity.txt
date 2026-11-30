@@ -73,8 +73,8 @@ column.autoFit	yes
 view.freezeColumns	yes
 view.freezeRows	todo
 view.unfreeze	yes
-view.gridlines	todo
-view.formulas	todo
+view.gridlines	yes
+view.formulas	yes
 view.zoomIn	todo
 view.zoomOut	todo
 sheet.new	yes

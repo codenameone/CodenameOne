@@ -60,6 +60,7 @@ public class ChartGrid extends DataGrid {
         setSelectionMode(SelectionMode.CELL_RANGE);
         this.sheet = sheet;
         useSheetColumns();
+        showView();
         final SheetChartListener charts = s -> changed(s);
         final WorkbookListener cells = new WorkbookListener() {
             @Override
@@ -139,6 +140,7 @@ public class ChartGrid extends DataGrid {
         setModel(s);
         useSheetColumns();
         setFrozenColumns(s.getFrozenColumns());
+        showView();
         showMerges();
         if (getRowCount() > 0) {
             setSelectedCell(0, 0);
@@ -148,6 +150,13 @@ public class ChartGrid extends DataGrid {
 
     /// Hands the sheet's merges to the grid in its own rows and columns. A merge whose rows a
     /// filter or a sort split up is shown as its separate cells, as a spreadsheet does.
+    /// Shows the sheet as its view settings say: grid lines or none, formulas or results.
+    final void showView() {
+        boolean lines = sheet.isGridLinesShown();
+        setGridLines(lines, lines);
+        repaint();
+    }
+
     final void showMerges() {
         List<int[]> out = new ArrayList<int[]>();
         List<GridColumn> cols = getColumns();

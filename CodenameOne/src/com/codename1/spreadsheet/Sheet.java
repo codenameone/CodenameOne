@@ -66,6 +66,8 @@ public final class Sheet extends AbstractTableModel {
 
     private final Workbook workbook;
     private String name;
+    private boolean gridLines = true;
+    private boolean formulasShown;
     private final ArrayList<Cell[]> rows = new ArrayList<Cell[]>();
     private final EventDispatcher dispatcher = new EventDispatcher();
     private final ArrayList<int[]> merges = new ArrayList<int[]>();
@@ -1947,6 +1949,47 @@ public final class Sheet extends AbstractTableModel {
         }
         frozenRows = rows;
         frozenColumns = columns;
+    }
+
+    /// Whether the sheet is shown with grid lines between its cells, as it is unless a file or
+    /// the application turned them off. Spreadsheet files record it per sheet.
+    ///
+    /// #### Returns
+    ///
+    /// true when grid lines show
+    public boolean isGridLinesShown() {
+        return gridLines;
+    }
+
+    /// Shows or hides the grid lines between the sheet's cells. A grid built by
+    /// `createColumns` reads this when it is configured; one that shows the sheet already
+    /// is told by its application.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: true to show them
+    public void setGridLinesShown(boolean shown) {
+        gridLines = shown;
+    }
+
+    /// Whether cells holding a formula show the formula instead of its result, as a
+    /// spreadsheet's formula view does. Spreadsheet files record it per sheet.
+    ///
+    /// #### Returns
+    ///
+    /// true when formulas show
+    public boolean isFormulasShown() {
+        return formulasShown;
+    }
+
+    /// Shows formulas in place of their results, or results again. Nothing is recalculated
+    /// and no value changes; only what a grid paints.
+    ///
+    /// #### Parameters
+    ///
+    /// - `shown`: true to show formulas
+    public void setFormulasShown(boolean shown) {
+        formulasShown = shown;
     }
 
     /// Merges a rectangle of cells into one, as the file formats record it. The value shown
