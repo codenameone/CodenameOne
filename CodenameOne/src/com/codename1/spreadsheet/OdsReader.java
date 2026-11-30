@@ -204,6 +204,13 @@ final class OdsReader {
                 }
             } else if ("table-row".equals(tag)) {
                 rowRepeat = x.count("table:number-rows-repeated", 1, 1, Integer.MAX_VALUE);
+                String shown = x.attr("table:visibility");
+                if (sheet != null && ("collapse".equals(shown) || "filter".equals(shown))) {
+                    // a run of hidden rows past the last one a sheet can hold is padding
+                    for (int r = row; r < row + Math.min(rowRepeat, 1024) && r <= Node.MAX_ROW; r++) {
+                        sheet.setRowHidden(r, true);
+                    }
+                }
                 col = 0;
                 rowHasContent = false;
             } else if ("table".equals(tag)) {
@@ -223,6 +230,12 @@ final class OdsReader {
                     if (width != null) {
                         for (int c = declaredColumn; c < declaredColumn + n && c <= Node.MAX_COL; c++) {
                             sheet.setColumnWidth(c, width.doubleValue());
+                        }
+                    }
+                    String shown = x.attr("table:visibility");
+                    if ("collapse".equals(shown) || "filter".equals(shown)) {
+                        for (int c = declaredColumn; c < declaredColumn + Math.min(n, 1024) && c <= Node.MAX_COL; c++) {
+                            sheet.setColumnHidden(c, true);
                         }
                     }
                     String cellStyle = x.attr("table:default-cell-style-name");

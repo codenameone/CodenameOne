@@ -41,7 +41,7 @@ import java.util.Set;
 /// `beginGroup` and `endGroup`. Removing rows or columns is undone exactly,
 /// including the formulas elsewhere that the removal turned into `#REF!`.
 /// Column widths and merged regions are part of a step, as is the width of a removed column
-/// and a merge a structural change dropped; outline levels are not.
+/// and a merge a structural change dropped, and hidden rows and columns; outline levels are not.
 public final class WorkbookHistory {
     private static final int CELL = 0;
     private static final int INSERT_ROWS = 1;
@@ -53,6 +53,7 @@ public final class WorkbookHistory {
     private static final int MERGES = 7;
     private static final int SHEET_NAME = 8;
     private static final int SHEET_MOVE = 9;
+    private static final int HIDDEN = 10;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -309,6 +310,14 @@ public final class WorkbookHistory {
         step.add(new Change(SHEET_MOVE, s, from, to, 0, null, null, null, null, null));
     }
 
+    // a row or column (the other is -1) and whether it was hidden before
+    void hidden(Sheet s, int row, int column, boolean was) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(HIDDEN, s, row, column, 0, Boolean.valueOf(was), null, null, null, null));
+    }
+
     void width(Sheet s, int column) {
         if (step == null) {
             return;
@@ -342,6 +351,16 @@ public final class WorkbookHistory {
             case REMOVE_COLUMNS:
                 ch.sheet.insertColumns(ch.col, ch.count);
                 restoreAll(ch.cells);
+                break;
+            case HIDDEN:
+                if (ch.value instanceof Boolean) {
+                    boolean h = ((Boolean) ch.value).booleanValue();
+                    if (ch.row >= 0) {
+                        ch.sheet.setRowHidden(ch.row, h);
+                    } else {
+                        ch.sheet.setColumnHidden(ch.col, h);
+                    }
+                }
                 break;
             case WIDTH:
                 if (ch.value instanceof Double) {

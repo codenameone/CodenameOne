@@ -250,6 +250,37 @@ class CellStyleTest extends UITestBase {
         }
     }
 
+    @FormTest
+    void hiddenRowsAndColumnsSurviveFormatsInsertsAndUndo() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("Hide");
+        s.setCellValue(0, 0, "a");
+        s.setCellValue(4, 4, "z");
+        book.getHistory();
+        s.setRowHidden(2, true);
+        s.setRowHidden(6, true);
+        s.setColumnHidden(1, true);
+        assertTrue(s.isRowHidden(2));
+        for (Workbook.Format format : new Workbook.Format[] {Workbook.Format.XLSX, Workbook.Format.ODS}) {
+            Sheet back = copy(book, format).getSheet(0);
+            assertTrue(back.isRowHidden(2), format.toString());
+            assertTrue(back.isRowHidden(6), "an empty hidden row past the data is kept, " + format);
+            assertFalse(back.isRowHidden(3), format.toString());
+            assertTrue(back.isColumnHidden(1), format.toString());
+            assertFalse(back.isColumnHidden(0), format.toString());
+            assertEquals("z", back.getCellValue(4, 4), format.toString());
+        }
+        s.insertRows(0, 1);
+        assertTrue(s.isRowHidden(3), "a hidden row moves with an insert above it");
+        assertFalse(s.isRowHidden(2));
+        book.getHistory().undo();
+        assertTrue(s.isRowHidden(2));
+        book.getHistory().undo();
+        assertFalse(s.isColumnHidden(1), "undo shows the column again");
+        book.getHistory().redo();
+        assertTrue(s.isColumnHidden(1));
+    }
+
     private static Workbook copy(Workbook book, Workbook.Format format) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         book.write(out, format);

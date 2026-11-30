@@ -34,6 +34,7 @@ import com.codename1.ui.Graphics;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.GridColumn;
+import com.codename1.ui.table.GridFilter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -101,6 +102,13 @@ public class ChartGrid extends DataGrid {
             }
 
             @Override
+            public void visibilityChanged(Sheet s) {
+                if (s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    showHidden();
+                }
+            }
+
+            @Override
             public void sheetsChanged(Workbook workbook) {
                 // the editor that shows this grid keeps its sheet tabs
             }
@@ -131,15 +139,14 @@ public class ChartGrid extends DataGrid {
         if (s == sheet || s.getWorkbook() != sheet.getWorkbook()) { //NOPMD CompareObjectsWithEquals - identity
             return;
         }
-        if (getFilter() != null) {
-            setFilter(null);
-        }
+        userFilter = null;
         sheet = s;
         selected = -1;
         stale = true;
         setModel(s);
         useSheetColumns();
         showFrozen(this, s);
+        showHidden();
         showView();
         showMerges();
         if (getRowCount() > 0) {
@@ -215,6 +222,54 @@ public class ChartGrid extends DataGrid {
             addColumn(cols[i]);
         }
         showMerges();
+    }
+
+    // the filter a command set; the grid's own also leaves out the rows the sheet hides
+    private GridFilter userFilter;
+
+    /// The filter a command set, which the rows the sheet hides are not part of.
+    @Override
+    public GridFilter getFilter() {
+        return userFilter;
+    }
+
+    /// Shows only the rows `filter` accepts and the sheet does not hide.
+    @Override
+    public void setFilter(GridFilter filter) {
+        userFilter = filter;
+        applyFilter();
+    }
+
+    private void applyFilter() {
+        if (sheet == null || !sheet.hasHiddenRows()) {
+            super.setFilter(userFilter);
+            return;
+        }
+        final boolean header = sheet.isHeaderRow();
+        super.setFilter(row -> {
+            if (sheet.isRowHidden(row.getModelRow() + (header ? 1 : 0))) {
+                return false;
+            }
+            return userFilter == null || userFilter.accept(row);
+        });
+    }
+
+    /// Shows the sheet's hidden rows and columns as hidden.
+    void showHidden() {
+        boolean changed = false;
+        for (int i = 0; i < getColumnCount(); i++) {
+            GridColumn c = getColumn(i);
+            boolean shown = c.getModelColumn() < 0 || !sheet.isColumnHidden(c.getModelColumn());
+            if (c.isVisible() != shown) {
+                c.setVisible(shown);
+                changed = true;
+            }
+        }
+        if (changed) {
+            refreshColumns();
+        }
+        applyFilter();
+        repaint();
     }
 
     private void useSheetColumns() {

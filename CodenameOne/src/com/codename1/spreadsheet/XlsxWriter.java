@@ -523,8 +523,8 @@ final class XlsxWriter {
             x.raw("<sheetData/></worksheet>");
             return;
         }
-        int rows = Math.max(sheet.usedRows(), sheet.outlineExtent());
-        int columns = Math.max(sheet.usedColumns(), sheet.widthExtent());
+        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent());
+        int columns = Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent());
         boolean outline = false;
         for (int r = 0; r < rows && !outline; r++) {
             outline = sheet.getRowOutlineLevel(r) > 0;
@@ -562,13 +562,20 @@ final class XlsxWriter {
         boolean cols = false;
         for (int c = 0; c < columns; c++) {
             double w = sheet.getColumnWidth(c);
-            if (w > 0) {
+            boolean hidden = sheet.isColumnHidden(c);
+            if (w > 0 || hidden) {
                 if (!cols) {
                     x.raw("<cols>");
                     cols = true;
                 }
-                x.raw("<col").attr("min", c + 1).attr("max", c + 1).attr("width", FormulaParser.numberText(w))
-                        .raw(" customWidth=\"1\"/>");
+                // the schema wants a width; a hidden column of the default width says it is not its own
+                x.raw("<col").attr("min", c + 1).attr("max", c + 1)
+                        .attr("width", w > 0 ? FormulaParser.numberText(w) : "8.43")
+                        .raw(w > 0 ? " customWidth=\"1\"" : " customWidth=\"0\"");
+                if (hidden) {
+                    x.raw(" hidden=\"1\"");
+                }
+                x.raw("/>");
             }
         }
         if (cols) {
@@ -586,10 +593,14 @@ final class XlsxWriter {
                             || cells[c].format != 0 || cells[c].style != 0);
                 }
             }
-            if (!any && level == 0) {
+            boolean hidden = sheet.isRowHidden(r);
+            if (!any && level == 0 && !hidden) {
                 continue;
             }
             x.raw("<row").attr("r", r + 1);
+            if (hidden) {
+                x.raw(" hidden=\"1\"");
+            }
             if (level > 0) {
                 x.attr("outlineLevel", level);
             }

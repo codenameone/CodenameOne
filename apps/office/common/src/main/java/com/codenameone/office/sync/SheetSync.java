@@ -80,6 +80,11 @@ public final class SheetSync implements PartSync {
         public void sheetsChanged(Workbook workbook) {
             publishSheets();
         }
+
+        @Override
+        public void visibilityChanged(Sheet sheet) {
+            publishHidden(sheet);
+        }
     };
     private boolean applying;
     private boolean issuing;
@@ -181,6 +186,96 @@ public final class SheetSync implements PartSync {
         } finally {
             doc.endGroup();
             issuing = false;
+        }
+    }
+
+    private void publishHidden(Sheet s) {
+        if (applying) {
+            return;
+        }
+        issuing = true;
+        doc.beginGroup();
+        try {
+            putChanged(charts(s), HIDDEN, encodeHidden(s));
+        } finally {
+            doc.endGroup();
+            issuing = false;
+        }
+    }
+
+    // hidden rows and columns share the charts map too: a line "r <row id>" or "c <column id>"
+    // each, so a hidden row stays hidden through inserts on any replica; one
+    // last-writer-wins value, as the merges are
+    private static final String HIDDEN = "hidden";
+
+    private String encodeHidden(Sheet s) {
+        int rowsNeeded = 0;
+        int colsNeeded = 0;
+        int rowLimit = Math.max(s.getRowCount(), s.getUsedRowCount());
+        int colLimit = Math.max(s.getColumnCount(), s.getUsedColumnCount());
+        for (int r = 0; r < rowLimit; r++) {
+            if (s.isRowHidden(r)) {
+                rowsNeeded = r + 1;
+            }
+        }
+        for (int c = 0; c < colLimit; c++) {
+            if (s.isColumnHidden(c)) {
+                colsNeeded = c + 1;
+            }
+        }
+        if (rowsNeeded == 0 && colsNeeded == 0) {
+            return null;
+        }
+        pad(s, true, rowsNeeded);
+        pad(s, false, colsNeeded);
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
+        StringBuilder b = new StringBuilder();
+        for (int r = 0; r < rowsNeeded; r++) {
+            if (s.isRowHidden(r)) {
+                b.append("r ").append(rs.get(r)).append('\n');
+            }
+        }
+        for (int c = 0; c < colsNeeded; c++) {
+            if (s.isColumnHidden(c)) {
+                b.append("c ").append(cs.get(c)).append('\n');
+            }
+        }
+        return b.toString();
+    }
+
+    // the hidden rows and columns a value names; one another replica deleted is left out
+    private void applyHidden(Sheet s, String value) {
+        HashSet<Integer> hideRows = new HashSet<Integer>();
+        HashSet<Integer> hideCols = new HashSet<Integer>();
+        if (value != null) {
+            List<String> rs = view(rows(s));
+            List<String> cs = view(cols(s));
+            int start = 0;
+            while (start < value.length()) {
+                int end = value.indexOf('\n', start);
+                if (end < 0) {
+                    end = value.length();
+                }
+                String[] f = words(value.substring(start, end), 2);
+                start = end + 1;
+                if (f.length == 0) {
+                    continue;
+                }
+                if ("r".equals(f[0]) && rs.indexOf(f[1]) >= 0) {
+                    hideRows.add(Integer.valueOf(rs.indexOf(f[1])));
+                } else if ("c".equals(f[0]) && cs.indexOf(f[1]) >= 0) {
+                    hideCols.add(Integer.valueOf(cs.indexOf(f[1])));
+                }
+            }
+        }
+        int rowLimit = Math.max(s.getRowCount(), s.getUsedRowCount());
+        int colLimit = Math.max(s.getColumnCount(), s.getUsedColumnCount());
+        for (int r = 0; r < rowLimit; r++) {
+            s.setRowHidden(r, hideRows.contains(Integer.valueOf(r)));
+        }
+        for (int c = 0; c < colLimit; c++) {
+            s.setColumnHidden(c, hideCols.contains(Integer.valueOf(c)));
         }
     }
 
@@ -557,6 +652,7 @@ public final class SheetSync implements PartSync {
                 Sheet s = workbook.getSheet(i);
                 putChanged(charts(s), "list", encodeCharts(s));
                 putChanged(charts(s), MERGES, encodeMerges(s));
+                putChanged(charts(s), HIDDEN, encodeHidden(s));
                 int extent = s.getWidthExtent();
                 if (extent > 0) {
                     pad(s, false, extent);
@@ -606,6 +702,7 @@ public final class SheetSync implements PartSync {
             }
             applyCharts(s, charts(s).get("list"));
             applyMerges(s, charts(s).get(MERGES));
+            applyHidden(s, charts(s).get(HIDDEN));
             for (int c = s.getWidthExtent() - 1; c >= 0; c--) {
                 s.setColumnWidth(c, 0);
             }
@@ -1085,6 +1182,10 @@ public final class SheetSync implements PartSync {
         if (merged != null && !merged.equals(encodeMerges(s))) {
             applyMerges(s, merged);
         }
+        String hidden = charts(s).get(HIDDEN);
+        if (hidden != null && !hidden.equals(encodeHidden(s))) {
+            applyHidden(s, hidden);
+        }
     }
 
     /// Puts `value` under `key`, or removes the entry for null, when the map holds something
@@ -1279,6 +1380,8 @@ public final class SheetSync implements PartSync {
                 } else if (map.getName().endsWith("/charts")) {
                     if (MERGES.equals(key)) {
                         applyMerges(s, newValue);
+                    } else if (HIDDEN.equals(key)) {
+                        applyHidden(s, newValue);
                     } else {
                         applyCharts(s, newValue);
                     }

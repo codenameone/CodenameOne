@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Replicas of one sheet editing at random while apart all end with the same cells. The
@@ -291,6 +292,29 @@ public class SheetSyncFuzzTest {
         round(rs);
         assertEquals(1, a.getSheetCount());
         assertEquals(names(a), names(b));
+    }
+
+    /// A hidden row or column is hidden on every replica, and stays on its row through an
+    /// insert above it made elsewhere.
+    @Test
+    public void hiddenRowsAndColumnsFollowTheirRows() throws Exception {
+        CollaborationTest.Replica[] rs = replicas(2);
+        com.codename1.spreadsheet.Workbook a = book(rs[0]);
+        com.codename1.spreadsheet.Workbook b = book(rs[1]);
+        a.getSheet(0).setCellValue(3, 0, "secret");
+        a.getSheet(0).setRowHidden(3, true);
+        a.getSheet(0).setColumnHidden(2, true);
+        round(rs);
+        assertTrue(b.getSheet(0).isRowHidden(3));
+        assertTrue(b.getSheet(0).isColumnHidden(2));
+        b.getSheet(0).insertRows(0, 1);
+        round(rs);
+        assertTrue(a.getSheet(0).isRowHidden(4), "the hidden row moved down with its cells");
+        assertEquals("secret", a.getSheet(0).getCellValue(4, 0));
+        b.getSheet(0).setRowHidden(4, false);
+        round(rs);
+        assertFalse(a.getSheet(0).isRowHidden(4));
+        assertTrue(a.getSheet(0).isColumnHidden(2));
     }
 
     /// Two people adding a sheet with one name at once add two sheets, named alike on both.

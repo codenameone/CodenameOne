@@ -153,6 +153,13 @@ class WorkbookHistoryTest {
             }
 
             @Override
+
+            public void visibilityChanged(Sheet sheet) {
+
+            }
+
+
+            @Override
             public void sheetsChanged(Workbook workbook) {
             }
         });
@@ -205,6 +212,13 @@ class WorkbookHistoryTest {
             }
 
             @Override
+
+            public void visibilityChanged(Sheet sheet) {
+
+            }
+
+
+            @Override
             public void sheetsChanged(Workbook workbook) {
             }
         });
@@ -255,6 +269,13 @@ class WorkbookHistoryTest {
             @Override
             public void mergesChanged(Sheet sheet) {
             }
+
+            @Override
+
+            public void visibilityChanged(Sheet sheet) {
+
+            }
+
 
             @Override
             public void sheetsChanged(Workbook workbook) {

@@ -72,6 +72,8 @@ public final class Sheet extends AbstractTableModel {
     private final EventDispatcher dispatcher = new EventDispatcher();
     private final ArrayList<int[]> merges = new ArrayList<int[]>();
     private final HashMap<Integer, Double> columnWidths = new HashMap<Integer, Double>();
+    private final HashMap<Integer, Boolean> hiddenRows = new HashMap<Integer, Boolean>();
+    private final HashMap<Integer, Boolean> hiddenColumns = new HashMap<Integer, Boolean>();
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
@@ -1133,6 +1135,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
+            shiftKeys(hiddenRows, row, count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row) {
@@ -1419,6 +1422,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
+            shiftKeys(hiddenRows, row, -count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row && m[2] < row + count) {
@@ -1484,6 +1488,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(columnWidths, column, count, Node.MAX_COL);
+            shiftKeys(hiddenColumns, column, count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[1] >= column) {
@@ -1560,6 +1565,7 @@ public final class Sheet extends AbstractTableModel {
             usedColumns -= n;
             renumber();
             shiftKeys(columnWidths, column, -count, Node.MAX_COL);
+            shiftKeys(hiddenColumns, column, -count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[1] >= column && m[3] < column + count) {
@@ -1882,6 +1888,119 @@ public final class Sheet extends AbstractTableModel {
         } else {
             outlineLevels.remove(Integer.valueOf(row));
         }
+    }
+
+    /// Whether a row is hidden: kept, calculated and saved, but not shown.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// true when hidden
+    public boolean isRowHidden(int row) {
+        return hiddenRows.containsKey(Integer.valueOf(row));
+    }
+
+    /// Hides or shows a row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `hidden`: true to hide it
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a row outside the sheet
+    public void setRowHidden(int row, boolean hidden) {
+        if (row < 0 || row > Node.MAX_ROW) {
+            throw new IllegalArgumentException("No such row: " + row);
+        }
+        setHidden(hiddenRows, row, -1, hidden);
+    }
+
+    /// Whether a column is hidden: kept, calculated and saved, but not shown.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column
+    ///
+    /// #### Returns
+    ///
+    /// true when hidden
+    public boolean isColumnHidden(int column) {
+        return hiddenColumns.containsKey(Integer.valueOf(column));
+    }
+
+    /// Hides or shows a column.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column
+    ///
+    /// - `hidden`: true to hide it
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for a column outside the sheet
+    public void setColumnHidden(int column, boolean hidden) {
+        if (column < 0 || column > Node.MAX_COL) {
+            throw new IllegalArgumentException("No such column: " + column);
+        }
+        setHidden(hiddenColumns, -1, column, hidden);
+    }
+
+    private void setHidden(HashMap<Integer, Boolean> map, int row, int column, boolean hidden) {
+        Integer key = Integer.valueOf(row >= 0 ? row : column);
+        if (map.containsKey(key) == hidden) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.hidden(this, row, column, !hidden);
+            }
+            if (hidden) {
+                map.put(key, Boolean.TRUE);
+            } else {
+                map.remove(key);
+            }
+            workbook.visibilityChanged(this);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// Whether any row of the sheet is hidden.
+    ///
+    /// #### Returns
+    ///
+    /// true when a row is hidden
+    public boolean hasHiddenRows() {
+        return !hiddenRows.isEmpty();
+    }
+
+    /// One past the last hidden row, which may hold nothing: a writer writes rows that far.
+    int hiddenRowExtent() {
+        int last = 0;
+        for (Integer row : hiddenRows.keySet()) {
+            last = Math.max(last, row.intValue() + 1);
+        }
+        return last;
+    }
+
+    /// One past the last hidden column.
+    int hiddenColumnExtent() {
+        int last = 0;
+        for (Integer c : hiddenColumns.keySet()) {
+            last = Math.max(last, c.intValue() + 1);
+        }
+        return last;
     }
 
     /// One past the last row with an outline level, which may hold nothing: a writer

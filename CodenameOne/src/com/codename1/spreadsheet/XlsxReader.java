@@ -470,6 +470,9 @@ final class XlsxReader {
                 if (level > 0) {
                     sheet.setRowOutlineLevel(row, level);
                 }
+                if (x.boolAttr("hidden")) {
+                    sheet.setRowHidden(row, true);
+                }
             } else if ("c".equals(tag)) {
                 String ref = x.attr("r");
                 if (ref == null) {
@@ -510,6 +513,13 @@ final class XlsxReader {
                     throw new IllegalArgumentException("a column set that ends before it starts");
                 }
                 book.allocated(max - min + 1);
+                if (x.boolAttr("hidden")) {
+                    // "every column from here on" hidden is a sheet cut down to size; it is kept
+                    // as the columns that could hold anything, not a million entries
+                    for (int c = min; c <= Math.min(max, min + 1023); c++) {
+                        sheet.setColumnHidden(c, true);
+                    }
+                }
                 String width = x.attr("width");
                 if (width != null && (x.boolAttr("customWidth") || x.attr("customWidth") == null)) {
                     double w;

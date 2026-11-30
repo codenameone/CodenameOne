@@ -258,15 +258,18 @@ final class OdsWriter {
 
     private void writeSheet(XmlOut x, Sheet sheet, int index) throws IOException {
         x.raw("<table:table").attr("table:name", sheet.getName()).raw(">");
-        int columns = Math.max(1, Math.max(sheet.usedColumns(), sheet.widthExtent()));
+        int columns = Math.max(1, Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent()));
         for (int c = 0; c < columns; c++) {
             x.raw("<table:table-column");
             if (sheet.getColumnWidth(c) > 0) {
                 x.attr("table:style-name", "co" + index + "_" + c);
             }
+            if (sheet.isColumnHidden(c)) {
+                x.raw(" table:visibility=\"collapse\"");
+            }
             x.raw("/>");
         }
-        int rows = Math.max(sheet.usedRows(), sheet.outlineExtent());
+        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent());
         anchors.clear();
         int[] lastAnchor = new int[0];
         for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
@@ -301,7 +304,8 @@ final class OdsWriter {
                 // a merged region starts at a cell even when the cell is empty
                 last = Math.max(last, lastAnchor[r]);
             }
-            if (last < 0 && level == depth) {
+            boolean hidden = sheet.isRowHidden(r);
+            if (last < 0 && level == depth && !hidden) {
                 emptyRows++;
                 continue;
             }
@@ -312,11 +316,19 @@ final class OdsWriter {
             for (; depth > level; depth--) {
                 x.raw("</table:table-row-group>");
             }
-            if (last < 0) {
+            if (last < 0 && !hidden) {
                 emptyRows++;
                 continue;
             }
-            x.raw("<table:table-row>");
+            if (hidden) {
+                x.raw("<table:table-row table:visibility=\"collapse\">");
+                if (last < 0) {
+                    x.raw("<table:table-cell/></table:table-row>");
+                    continue;
+                }
+            } else {
+                x.raw("<table:table-row>");
+            }
             int emptyCells = 0;
             for (int c = 0; c <= last; c++) {
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;

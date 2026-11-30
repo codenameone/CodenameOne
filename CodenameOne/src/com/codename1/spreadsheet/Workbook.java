@@ -610,6 +610,14 @@ public final class Workbook {
         }
     }
 
+    void visibilityChanged(Sheet sheet) {
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.visibilityChanged(sheet);
+            }
+        }
+    }
+
     void mergesChanged(Sheet sheet) {
         if (layoutListeners != null && !silent) {
             for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {

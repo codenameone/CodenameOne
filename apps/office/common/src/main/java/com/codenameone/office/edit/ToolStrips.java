@@ -251,6 +251,7 @@ public final class ToolStrips {
         SheetClipboard.register(set, grid);
         SheetCharts.register(set, grid);
         SheetTabs.register(set, se);
+        SheetVisibility.register(set, grid);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
                 FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, SheetData.sheetOf(grid), 0, true)).enabledWhen(cell, noCell));
         set.add(new OfficeCommand("row.insertBelow", "Rows", "Rows", "Insert row below",

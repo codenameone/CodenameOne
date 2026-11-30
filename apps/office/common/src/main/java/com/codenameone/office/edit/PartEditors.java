@@ -441,6 +441,11 @@ public final class PartEditors {
         public void sheetsChanged(Workbook workbook) {
             r.run();
         }
+
+        @Override
+        public void visibilityChanged(Sheet sheet) {
+            r.run();
+        }
     }
 
     private static final class EditsOf implements WorkbookListener {
@@ -479,6 +484,11 @@ public final class PartEditors {
         @Override
         public void sheetsChanged(Workbook workbook) {
             editor.sheetsChanged();
+        }
+
+        @Override
+        public void visibilityChanged(Sheet sheet) {
+            // the grid shows hidden rows and columns itself
         }
     }
 

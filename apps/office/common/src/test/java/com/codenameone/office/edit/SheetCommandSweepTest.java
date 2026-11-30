@@ -118,6 +118,10 @@ public class SheetCommandSweepTest {
             x.set.run("view.freezeColumns", null);
         } else if ("cell.format.0".equals(id)) {
             x.set.run("cell.currency", null);
+        } else if ("row.unhide".equals(id)) {
+            x.set.run("row.hide", null);
+        } else if ("column.unhide".equals(id)) {
+            x.set.run("column.hide", null);
         } else if ("data.splitText".equals(id)) {
             // the sweep picks the last separator offered, a tab
             x.sheet.setCellValue(SheetData.selectedRow(x.grid), x.grid.getSelectedColumn(), "a\tb");

@@ -36,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -77,6 +78,27 @@ public class SheetDeckCommandsTest {
         assertEquals(1, sheet.getFrozenColumns());
         assertEquals(1, grid.getFrozenColumns(), "the grid keeps the frozen column in view");
         assertTrue(set.get("view.freezeColumns").isOn());
+        int shown = grid.getRowCount();
+        int lead = SheetData.selectedRow(grid);
+        assertNull(set.run("row.hide", null));
+        assertTrue(sheet.isRowHidden(lead));
+        assertEquals(shown - 1, grid.getRowCount(), "the grid leaves the hidden row out");
+        assertTrue(set.get("row.unhide").isEnabled());
+        assertNull(set.run("row.unhide", null));
+        assertFalse(sheet.isRowHidden(lead));
+        assertEquals(shown, grid.getRowCount());
+        int col = grid.getSelectedColumn();
+        assertNull(set.run("column.hide", null));
+        assertTrue(sheet.isColumnHidden(col));
+        assertNull(set.run("edit.undo", null));
+        assertFalse(sheet.isColumnHidden(col), "hiding is a step to undo");
+        assertFalse(set.get("column.unhide").isEnabled());
+        // take back the show and the hide of the row too, so the steps below are the ones before
+        assertNull(set.run("edit.undo", null));
+        assertTrue(sheet.isRowHidden(lead), "undoing the show hides the row again");
+        assertNull(set.run("edit.undo", null));
+        assertFalse(sheet.isRowHidden(lead));
+        grid.setSelectedCell(Math.min(lead, grid.getRowCount() - 1), col);
         assertNull(set.run("view.freezeRows", null));
         assertTrue(sheet.getFrozenRows() >= 1, "rows above the cell are frozen");
         assertEquals(1, sheet.getFrozenColumns(), "and the columns stay frozen");
