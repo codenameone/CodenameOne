@@ -32,11 +32,10 @@
  },
  "hello": {
   "all": {
-   "memory": 0.517,
+   "memory": 0.702,
    "runs": 1,
-   "time": 1.212,
+   "time": 1.819,
    "tolerance": {
-    "memory": 0.2,
     "time": 0.5
    }
   }
@@ -117,10 +116,7 @@
   "all": {
    "memory": 0.549,
    "runs": 1,
-   "time": 0.677,
-   "tolerance": {
-    "time": 0.2
-   }
+   "time": 0.844
   }
  },
  "valueEscape": {

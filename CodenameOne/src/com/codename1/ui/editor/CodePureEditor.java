@@ -26,6 +26,7 @@ package com.codename1.ui.editor;
 import com.codename1.io.JSONParser;
 import com.codename1.ui.CodeCompletion;
 import com.codename1.ui.CodeDiagnostic;
+import com.codename1.ui.CodeLineHighlight;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +77,14 @@ public class CodePureEditor extends PureEditor {
         }
         if ("setDiagnostics".equals(name)) {
             codeView.setDiagnostics(parseDiagnostics(arg));
+            return;
+        }
+        if ("setLineHighlights".equals(name)) {
+            codeView.setLineHighlights(parseLineHighlights(arg));
+            return;
+        }
+        if ("scrollToLine".equals(name)) {
+            codeView.scrollToLine(parseInt(arg, 1));
             return;
         }
         if ("setProtectedMarkers".equals(name)) {
@@ -136,6 +145,20 @@ public class CodePureEditor extends PureEditor {
             String sev = strVal(m.get("s"), CodeDiagnostic.ERROR);
             String msg = strVal(m.get("m"), "");
             out.add(new CodeDiagnostic(line, col, el, ec, msg).setSeverity(sev));
+        }
+        return out;
+    }
+
+    private List<CodeLineHighlight> parseLineHighlights(String json) {
+        List<CodeLineHighlight> out = new ArrayList<CodeLineHighlight>();
+        for (Object o : parseArray(json)) {
+            if (!(o instanceof Map)) {
+                continue;
+            }
+            Map m = (Map) o;
+            int line = intVal(m.get("l"), 1);
+            out.add(new CodeLineHighlight(line, intVal(m.get("el"), line), intVal(m.get("c"), 0xffff00),
+                    intVal(m.get("a"), 64)));
         }
         return out;
     }

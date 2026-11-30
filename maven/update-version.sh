@@ -149,6 +149,19 @@ if [ -f "$guiBuilderParent" ]; then
   perl -pi -e "s{<cn1\.plugin\.version>\Q$oldVersion\E</cn1\.plugin\.version>}{<cn1.plugin.version>$version</cn1.plugin.version>}g" "$guiBuilderParent"
 fi
 
+# Code Visualizer: cn1:visualize resolves it at the plugin's own version, and release.yml
+# publishes it under the release tag, so its poms must carry the release version too.
+for f in ../scripts/code-visualizer/pom.xml \
+         ../scripts/code-visualizer/common/pom.xml \
+         ../scripts/code-visualizer/javase/pom.xml; do
+  [ -f "$f" ] && perl -pi -e "s{<version>\Q$oldVersion\E</version>}{<version>$version</version>}g" "$f"
+done
+codeVisualizerParent=../scripts/code-visualizer/pom.xml
+if [ -f "$codeVisualizerParent" ]; then
+  perl -pi -e "s{<cn1\.version>\Q$oldVersion\E</cn1\.version>}{<cn1.version>$version</cn1.version>}g" "$codeVisualizerParent"
+  perl -pi -e "s{<cn1\.plugin\.version>\Q$oldVersion\E</cn1\.plugin\.version>}{<cn1.plugin.version>$version</cn1.plugin.version>}g" "$codeVisualizerParent"
+fi
+
 echo "Committing version change in git"
 git add -u .
 # Note: the -u is to prevent adding files that aren't added to git yet.  Only changed
@@ -157,6 +170,7 @@ git add -u ../scripts/gamebuilder
 git add -u ../scripts/certificatewizard
 git add -u ../scripts/settings
 git add -u ../scripts/guibuilder
+git add -u ../scripts/code-visualizer
 git commit -m "Updated version to $version"
 if [[ "$version" == *-SNAPSHOT ]]; then
   echo "This is a snapshot version so not adding a tag"
