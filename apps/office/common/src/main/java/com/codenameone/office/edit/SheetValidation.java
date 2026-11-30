@@ -128,7 +128,7 @@ final class SheetValidation {
             if (type < 0) {
                 return "Give " + HINT;
             }
-            String[] parts = rest.split("[ ,]+");
+            String[] parts = Words.of(rest);
             if (parts.length != 1 && parts.length != 2) {
                 return "Give the least and the most";
             }

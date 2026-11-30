@@ -603,7 +603,7 @@ final class DeckCommands {
         if (!(e instanceof PictureElement)) {
             return "Select a picture first";
         }
-        String[] parts = v.trim().split("[ ,]+");
+        String[] parts = Words.of(v);
         if (parts.length != 1 && parts.length != 4) {
             return "Give one percentage, or four: left top right bottom";
         }

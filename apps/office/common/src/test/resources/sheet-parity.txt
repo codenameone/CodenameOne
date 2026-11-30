@@ -94,7 +94,7 @@ data.clearFilter	yes
 data.removeDuplicates	yes
 data.splitText	yes
 data.namedRanges	yes
-data.pivot	todo
+data.pivot	yes
 chart.insert	yes
 chart.column	yes
 chart.bar	yes
