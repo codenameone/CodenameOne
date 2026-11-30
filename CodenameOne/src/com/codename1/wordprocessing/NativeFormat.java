@@ -186,7 +186,13 @@ final class NativeFormat {
         for (int i = 0; i < t.runCount(); i++) {
             TextStyle s = t.runStyle(i);
             Inline o = t.runObject(i);
-            if (o instanceof Field) {
+            if (o instanceof Equation) {
+                Equation e = (Equation) o;
+                x.raw("<equation").attr("linear", e.linear).attr("display", String.valueOf(e.display))
+                        .attr("professional", String.valueOf(e.professional)).raw(">");
+                run(x, s, "");
+                x.raw("</equation>");
+            } else if (o instanceof Field) {
                 Field f = (Field) o;
                 x.raw("<field").attr("instruction", f.instruction).attr("result", f.result)
                         .attr("locked", String.valueOf(f.locked)).raw(" showCode=\"false\">");
@@ -555,6 +561,10 @@ final class NativeFormat {
                 } else if ("r".equals(x.name)) {
                     style0 = readStyle(x);
                     depth++;
+                } else if ("equation".equals(x.name)) {
+                    Equation e = new Equation(x.attr("linear"), x.boolAttr("display"),
+                            !"false".equals(x.attr("professional")));
+                    text.append(e, objectStyle(x));
                 } else if ("field".equals(x.name)) {
                     Field f = new Field(x.attr("instruction"), x.attr("result"),
                             x.boolAttr("locked"));

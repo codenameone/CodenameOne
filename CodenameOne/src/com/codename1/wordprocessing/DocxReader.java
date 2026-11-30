@@ -1473,7 +1473,11 @@ final class DocxReader {
 
     private void inline(XmlScanner x, ParaState st) throws IOException {
         String n = x.name;
-        if ("r".equals(n)) {
+        if ("oMath".equals(n) || "oMathPara".equals(n)) {
+            // m:r and m:t share local names with w:r and w:t, so the whole subtree is read here
+            st.append(new Equation(MathXml.readOmml(x), "oMathPara".equals(n), true),
+                    style(st.base, st.link, st.revision));
+        } else if ("r".equals(n)) {
             run(x, st);
         } else if ("hyperlink".equals(n)) {
             String saved = st.link;

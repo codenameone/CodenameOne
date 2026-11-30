@@ -51,7 +51,8 @@ final class DocxWriter {
             + " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
             + " xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\""
             + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
-            + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
+            + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\""
+            + " xmlns:m=\"" + MathXml.OMML_NS + "\"";
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
     private final Document doc;
@@ -1010,7 +1011,10 @@ final class DocxWriter {
     }
 
     private void inlineObject(StringBuilder b, Inline o, TextStyle style) {
-        if (o instanceof Field) {
+        if (o instanceof Equation) {
+            // m:oMath is a sibling of w:r inside the paragraph, never inside a run
+            MathXml.omml(b, (Equation) o);
+        } else if (o instanceof Field) {
             Field f = (Field) o;
             open(b, style.withLink(null));
             b.append("<w:r>");

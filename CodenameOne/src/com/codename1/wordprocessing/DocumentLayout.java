@@ -372,6 +372,7 @@ public final class DocumentLayout {
         float descent;
         Picture picture;
         EmbeddedComponent component;
+        MathLayout.Box math;
         String field;
         Note note;
         char leader;
@@ -554,6 +555,16 @@ public final class DocumentLayout {
         p.ascent = measurer.ascent(st);
         p.descent = measurer.descent(st);
         p.kind = Piece.WORD;
+        if (obj instanceof Equation && ((Equation) obj).professional) {
+            Equation e = (Equation) obj;
+            MathLayout.Box box = new MathLayout(measurer, st, e.display).layout(e.tree());
+            p.math = box;
+            p.kind = Piece.BOX;
+            p.width = box.width;
+            p.ascent = Math.max(p.ascent, box.ascent);
+            p.descent = Math.max(p.descent, box.descent);
+            return p;
+        }
         if (obj instanceof Picture || obj instanceof EmbeddedComponent) {
             float w;
             float h;
@@ -918,7 +929,22 @@ public final class DocumentLayout {
             if (q.kind == Piece.TAB && q.leader != 0) {
                 s.items.add(leader(q, x, w, height, baseline));
             }
-            if (q.kind == Piece.BOX) {
+            if (q.math != null) {
+                // the anchor carries the equation's character for the caret; the glyphs and
+                // strokes belong to no paragraph, so hit testing passes over them
+                s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, q.width, height, baseline, "",
+                        q.style, p.id, q.start, null, null, 0, null));
+                for (int g = 0; g < q.math.glyphs.size(); g++) {
+                    MathLayout.Glyph gl = q.math.glyphs.get(g);
+                    s.items.add(new LayoutItem(LayoutItem.TEXT, x + gl.x, 0, gl.width, height,
+                            baseline + gl.y, gl.text, gl.style, null, 0, null, null, 0, null));
+                }
+                for (int g = 0; g < q.math.lines.size(); g++) {
+                    float[] l = q.math.lines.get(g);
+                    s.items.add(LayoutItem.line(x + l[0], baseline + l[1], l[2], l[3],
+                            q.style.color & 0xffffff));
+                }
+            } else if (q.kind == Piece.BOX) {
                 float top = baseline - q.ascent;
                 if (q.picture != null) {
                     s.items.add(new LayoutItem(LayoutItem.PICTURE, x, top, q.width, q.ascent,

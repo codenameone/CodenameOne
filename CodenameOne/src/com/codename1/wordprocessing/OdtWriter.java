@@ -980,7 +980,17 @@ final class OdtWriter {
     }
 
     private void inline(StringBuilder b, Inline o, TextStyle style) {
-        if (o instanceof Field && referenceField(b, (Field) o, style)) {
+        if (o instanceof Equation) {
+            Equation e = (Equation) o;
+            b.append("<draw:frame text:anchor-type=\"as-char\" draw:name=\"Equation\">"
+                    + "<draw:object><math:math xmlns:math=\"http://www.w3.org/1998/Math/MathML\" display=\"")
+                    .append(e.display ? "block" : "inline").append("\"><math:semantics>");
+            MathXml.mathml(b, MathNode.row(new MathNode[] {e.tree()}));
+            b.append("<math:annotation encoding=\"UnicodeMath\">");
+            DocxWriter.esc(b, e.linear);
+            b.append("</math:annotation></math:semantics></math:math></draw:object></draw:frame>");
+            lastSpace = false;
+        } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
         } else if (o instanceof Field) {
             Field f = (Field) o;

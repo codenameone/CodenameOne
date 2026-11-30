@@ -1111,8 +1111,14 @@ final class OdtReader {
             } else if ("note".equals(n)) {
                 note(x, p, props);
             } else if ("frame".equals(n) || "custom-shape".equals(n)) {
+                frameEquation = null;
                 Picture pic = frame(x, "custom-shape".equals(n));
-                if (pic != null) {
+                if (frameEquation != null) {
+                    p.text.append(new Equation(frameEquation, frameDisplay, true),
+                            style(props, p.link, p.revision));
+                    p.space = false;
+                    frameEquation = null;
+                } else if (pic != null) {
                     p.text.append(pic, style(props, p.link, p.revision));
                     p.space = false;
                 }
@@ -1359,6 +1365,11 @@ final class OdtReader {
                 : pic.withWrap(Picture.INLINE, Picture.LEFT, 0, 0);
     }
 
+    /// The linear text of the equation the last frame held, or null.
+    private String frameEquation;
+
+    private boolean frameDisplay;
+
     private Picture frame(XmlScanner x, boolean custom) throws IOException {
         StringBuilder text = null;
         int paragraphs = 0;
@@ -1403,6 +1414,15 @@ final class OdtReader {
                 String t = x.attr("type");
                 geometry = t == null ? "rect" : OdtWriter.odfType(t, false);
                 depth++;
+            } else if ("math".equals(x.name)) {
+                frameDisplay = "block".equals(x.attr("display"));
+                depth++;
+            } else if ("annotation".equals(x.name)) {
+                String enc = x.attr("encoding");
+                String t = x.elementText();
+                if ("UnicodeMath".equals(enc) || frameEquation == null) {
+                    frameEquation = t;
+                }
             } else if ("desc".equals(x.name) || "title".equals(x.name)) {
                 String t = x.elementText().trim();
                 if (t.length() > 0 && desc == null) {

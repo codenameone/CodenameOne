@@ -99,6 +99,7 @@ final class DocTabs {
         references(set);
         new DocReferences(view).register(set);
         new DocMailings(view).register(set);
+        new DocEquations(view).register(set);
         review(set);
         new DocReview(view).register(set);
         new DocExtras(view).register(set);
