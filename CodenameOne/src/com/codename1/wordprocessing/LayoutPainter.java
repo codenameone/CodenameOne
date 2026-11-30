@@ -48,7 +48,7 @@ public class LayoutPainter {
     private static final int INSERT_COLOR = 0x1f6feb;
     private static final int DELETE_COLOR = 0xc0392b;
     private static final int FRAME = 0xc5cad1;
-    private final Measurer measurer;
+    private final EffectsMeasurer measurer;
     private final ScreenMeasurer screenFonts;
     private final Map<String, Image> images = new HashMap<String, Image>();
 
@@ -62,8 +62,9 @@ public class LayoutPainter {
         if (measurer == null) {
             throw new IllegalArgumentException("A measurer is required");
         }
-        this.measurer = measurer;
-        this.screenFonts = measurer instanceof ScreenMeasurer ? (ScreenMeasurer) measurer
+        this.measurer = EffectsMeasurer.wrap(measurer);
+        Measurer plain = this.measurer.getBase();
+        this.screenFonts = plain instanceof ScreenMeasurer ? (ScreenMeasurer) plain
                 : new ScreenMeasurer();
     }
 
@@ -189,24 +190,140 @@ public class LayoutPainter {
             return;
         }
         TextStyle st = it.style;
+        if (measurer.isInvisible(st)) {
+            return;
+        }
         // rounded down: a font drawn a pixel larger than the size it was measured at spills
         // each word into the space after it
         int px = Math.max(1, (int) (PdfMeasurer.drawnSize(st) * scale + 0.001f));
         Font f = font(st, px);
         Revision r = st.revision;
         int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;
-        g.setColor(color);
         g.setFont(f);
-        drawWords(g, it, x, baseline - f.getAscent(), scale);
+        drawGlyphs(g, it, x, baseline - f.getAscent(), scale, color);
         int textW = offset(it, lastOnLine ? rtrim(s).length() : s.length(), scale);
         int thick = Math.max(1, px / 14);
         if (st.underline || r != null && !r.isDeletion()
                 || st.link != null && st.link.length() > 0) {
-            g.fillRect(x, baseline + Math.max(1, px / 8), textW, thick);
+            underline(g, st, x, baseline + Math.max(1, px / 8), textW, thick);
         }
         if (st.strike || r != null && r.isDeletion()) {
-            g.fillRect(x, baseline - px / 3, textW, thick);
+            strike(g, st, x, baseline - px / 3, textW, thick);
         }
+    }
+
+    /// Whether a text item takes no room and is not drawn: hidden text, unless the measurer
+    /// shows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `it`: a text item
+    ///
+    /// #### Returns
+    ///
+    /// true when it is not drawn
+    public boolean isInvisible(LayoutItem it) {
+        return it.style != null && measurer.isInvisible(it.style);
+    }
+
+    /// Draws an item's glyphs with its shadow, emboss, engrave and outline effects, in the
+    /// graphics' current font. The graphics is left in `color`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `it`: a text item
+    ///
+    /// - `x`: its left edge in pixels
+    ///
+    /// - `top`: the top of its glyphs in pixels
+    ///
+    /// - `scale`: pixels per point
+    ///
+    /// - `color`: the text color
+    public void drawGlyphs(Graphics g, LayoutItem it, int x, int top, float scale, int color) {
+        TextStyle st = it.style;
+        Font f = g.getFont();
+        int d = Math.max(1, f.getHeight() / 18);
+        if (st.has(TextStyle.SHADOW)) {
+            g.setColor(0x9aa0a6);
+            drawWords(g, it, x + d, top + d, scale);
+        }
+        if (st.has(TextStyle.EMBOSS) || st.has(TextStyle.ENGRAVE)) {
+            // a light edge on one side and a dark one on the other reads as raised or sunk
+            boolean up = st.has(TextStyle.EMBOSS);
+            g.setColor(up ? 0xffffff : 0x5f6368);
+            drawWords(g, it, x - d, top - d, scale);
+            g.setColor(up ? 0x5f6368 : 0xffffff);
+            drawWords(g, it, x + d, top + d, scale);
+        }
+        if (st.has(TextStyle.OUTLINE)) {
+            // the glyph in the text color around a hollow of the page color
+            g.setColor(color);
+            drawWords(g, it, x - d, top, scale);
+            drawWords(g, it, x + d, top, scale);
+            drawWords(g, it, x, top - d, scale);
+            drawWords(g, it, x, top + d, scale);
+            g.setColor(0xffffff);
+        } else {
+            g.setColor(color);
+        }
+        drawWords(g, it, x, top, scale);
+        g.setColor(color);
+    }
+
+    /// Draws an underline, doubled for `TextStyle.DOUBLE_UNDERLINE`, in the current color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `st`: the run style
+    ///
+    /// - `x`: the left edge
+    ///
+    /// - `y`: the top of the line
+    ///
+    /// - `w`: its width
+    ///
+    /// - `thick`: its thickness
+    public static void underline(Graphics g, TextStyle st, int x, int y, int w, int thick) {
+        g.fillRect(x, y, w, thick);
+        if (st.has(TextStyle.DOUBLE_UNDERLINE)) {
+            g.fillRect(x, y + 2 * thick + 1, w, thick);
+        }
+    }
+
+    /// Draws a strike-through line, doubled for `TextStyle.DOUBLE_STRIKE`, in the current
+    /// color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `g`: the graphics
+    ///
+    /// - `st`: the run style
+    ///
+    /// - `x`: the left edge
+    ///
+    /// - `y`: the middle of the line
+    ///
+    /// - `w`: its width
+    ///
+    /// - `thick`: its thickness
+    public static void strike(Graphics g, TextStyle st, int x, int y, int w, int thick) {
+        if (st.has(TextStyle.DOUBLE_STRIKE)) {
+            g.fillRect(x, y - thick - 1, w, thick);
+            g.fillRect(x, y + thick + 1, w, thick);
+        } else {
+            g.fillRect(x, y, w, thick);
+        }
+    }
+
+    /// Whether a style's characters are drawn one at a time at their measured places:
+    /// capitals, spacing and scale all move characters away from where the font puts them.
+    private static boolean perCharacter(TextStyle st) {
+        return st.isCapitals() || st.spacing != 0 || st.scale != 100;
     }
 
     /// Paints a picture scaled into a box, or a frame when it cannot be decoded.
@@ -311,7 +428,9 @@ public class LayoutPainter {
             int at = x + offset(it, start, scale);
             int box = x + offset(it, end, scale) - at;
             String word = s.substring(start, end);
-            if (repeated(word) || ScreenMeasurer.isMonospace(it.style)) {
+            if (perCharacter(it.style)) {
+                drawCharacters(g, it, x, y, start, end, scale);
+            } else if (repeated(word) || ScreenMeasurer.isMonospace(it.style)) {
                 // a tab leader, or monospaced text: every character at its own measured place,
                 // centred in its cell, so a run of them cannot drift into the text after it
                 for (int k = start; k < end; k++) {
@@ -343,6 +462,30 @@ public class LayoutPainter {
             }
             start = end;
         }
+    }
+
+    /// Draws characters one at a time, each centred in its measured cell, folded to capitals
+    /// and, for small capitals, the lowercase ones in a reduced font on the same baseline.
+    private void drawCharacters(Graphics g, LayoutItem it, int x, int y, int start, int end,
+            float scale) {
+        TextStyle st = it.style;
+        Font f = g.getFont();
+        Font small = null;
+        if (EffectsMeasurer.isSmallCaps(st)) {
+            float full = f.getPixelSize() > 0 ? f.getPixelSize() : f.getHeight();
+            small = font(st, Math.max(1, (int) (full * EffectsMeasurer.SMALL_CAPS_RATIO)));
+        }
+        String s = it.text;
+        for (int k = start; k < end; k++) {
+            char raw = s.charAt(k);
+            String c = st.displayText(String.valueOf(raw));
+            Font use = small != null && EffectsMeasurer.isLower(raw) ? small : f;
+            g.setFont(use);
+            int cx = x + offset(it, k, scale);
+            int cell = x + offset(it, k + 1, scale) - cx;
+            g.drawString(c, cx + (cell - use.stringWidth(c)) / 2, y + f.getAscent() - use.getAscent());
+        }
+        g.setFont(f);
     }
 
     private static boolean repeated(String word) {

@@ -103,6 +103,10 @@ final class RtfReader {
         boolean strike;
         boolean hidden;
         String script = TextStyle.BASELINE;
+        int effects;
+        float spacing;
+        float position;
+        int scale = 100;
         Revision revision;
         boolean deleted;
         int revAuthor = -1;
@@ -120,6 +124,10 @@ final class RtfReader {
             c.strike = strike;
             c.hidden = hidden;
             c.script = script;
+            c.effects = effects;
+            c.spacing = spacing;
+            c.position = position;
+            c.scale = scale;
             c.revision = revision;
             c.deleted = deleted;
             c.revAuthor = revAuthor;
@@ -138,6 +146,10 @@ final class RtfReader {
             strike = false;
             hidden = false;
             script = TextStyle.BASELINE;
+            effects = 0;
+            spacing = 0;
+            position = 0;
+            scale = 100;
             revision = null;
             deleted = false;
             revAuthor = -1;
@@ -410,7 +422,36 @@ final class RtfReader {
         int color = c.color > 0 && c.color < colors.size() && colors.get(c.color) != null
                 ? colors.get(c.color).intValue() : TextStyle.DEFAULT.color;
         return new TextStyle(font, c.size, color, c.bold, c.italic, c.underline, c.strike,
-                c.background, link, c.script, r);
+                c.background, link, c.script, r).withEffects(c.effects).withSpacing(c.spacing)
+                .withPosition(c.position).withScale(c.scale);
+    }
+
+    private static final String[] EFFECT_WORDS = {"scaps", "caps", "outl", "shad", "embo", "impr"};
+    private static final int[] EFFECT_BITS = {TextStyle.SMALL_CAPS, TextStyle.ALL_CAPS,
+        TextStyle.OUTLINE, TextStyle.SHADOW, TextStyle.EMBOSS, TextStyle.ENGRAVE};
+
+    /// Applies a character effect control word, true when `w` is one.
+    private static boolean effectWord(String w, int v, boolean on, Chr c) {
+        for (int i = 0; i < EFFECT_WORDS.length; i++) {
+            if (EFFECT_WORDS[i].equals(w)) {
+                c.effects = on ? c.effects | EFFECT_BITS[i] : c.effects & ~EFFECT_BITS[i];
+                return true;
+            }
+        }
+        if ("expndtw".equals(w)) {
+            c.spacing = v / 20f;
+        } else if ("expnd".equals(w)) {
+            c.spacing = v / 4f;
+        } else if ("up".equals(w)) {
+            c.position = v / 2f;
+        } else if ("dn".equals(w)) {
+            c.position = -v / 2f;
+        } else if ("charscalex".equals(w)) {
+            c.scale = v <= 0 ? 100 : v;
+        } else {
+            return false;
+        }
+        return true;
     }
 
     private int defaultFont;
@@ -711,10 +752,14 @@ final class RtfReader {
             c.italic = on;
         } else if ("ul".equals(w) || "uld".equals(w) || "uldb".equals(w) || "ulw".equals(w)) {
             c.underline = on;
-        } else if ("ulnone".equals(w)) {
+            c.effects = "uldb".equals(w) && on ? c.effects | TextStyle.DOUBLE_UNDERLINE
+                    : c.effects & ~TextStyle.DOUBLE_UNDERLINE;
+        } else if (!effectWord(w, v, on, c) && "ulnone".equals(w)) {
             c.underline = false;
         } else if ("strike".equals(w) || "striked".equals(w)) {
             c.strike = on;
+            c.effects = "striked".equals(w) && on ? c.effects | TextStyle.DOUBLE_STRIKE
+                    : c.effects & ~TextStyle.DOUBLE_STRIKE;
         } else if ("v".equals(w)) {
             c.hidden = on;
         } else if ("f".equals(w)) {

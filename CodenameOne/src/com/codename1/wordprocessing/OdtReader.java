@@ -473,6 +473,17 @@ final class OdtReader {
         if (t.hidden != null) {
             p.hidden = t.hidden;
         }
+        p.effectsOn = (p.effectsOn & ~t.effectsOff) | t.effectsOn;
+        p.effectsOff = (p.effectsOff & ~t.effectsOn) | t.effectsOff;
+        if (t.spacing != null) {
+            p.spacing = t.spacing;
+        }
+        if (t.positionPercent != null) {
+            p.positionPercent = t.positionPercent;
+        }
+        if (t.scale != null) {
+            p.scale = t.scale;
+        }
     }
 
     private static void paraProps(XmlScanner x, DocxReader.Para p) {
@@ -769,7 +780,7 @@ final class OdtReader {
         }
 
         void add(String s, DocxReader.Props props) {
-            if (Boolean.TRUE.equals(props.hidden) || s.length() == 0) {
+            if (s.length() == 0) {
                 return;
             }
             text.append(s, style(props, link, revision));
@@ -852,7 +863,12 @@ final class OdtReader {
                 Boolean.TRUE.equals(p.bold), Boolean.TRUE.equals(p.italic),
                 Boolean.TRUE.equals(p.underline), Boolean.TRUE.equals(p.strike),
                 p.background == null ? TextStyle.NO_BACKGROUND : p.background.intValue(), link,
-                p.script, revision);
+                p.script, revision)
+                .withEffect(p.effectsOn | (Boolean.TRUE.equals(p.hidden) ? TextStyle.HIDDEN : 0), true)
+                .withSpacing(p.spacing == null ? 0 : p.spacing.floatValue())
+                .withPosition(p.positionPercent == null ? 0
+                        : p.positionPercent.floatValue() * (p.size == null ? 12 : p.size.floatValue()) / 100)
+                .withScale(p.scale == null ? 100 : p.scale.intValue());
     }
 
     /// Reads mixed content to the end of the current element.

@@ -57,10 +57,17 @@ public final class OdfText {
         if (s.underline) {
             b.append(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\"")
                     .append(" style:text-underline-color=\"font-color\"");
+            if (s.has(TextStyle.DOUBLE_UNDERLINE)) {
+                b.append(" style:text-underline-type=\"double\"");
+            }
         }
         if (s.strike) {
             b.append(" style:text-line-through-style=\"solid\"");
+            if (s.has(TextStyle.DOUBLE_STRIKE)) {
+                b.append(" style:text-line-through-type=\"double\"");
+            }
         }
+        effects(b, s);
         if (s.background != TextStyle.NO_BACKGROUND) {
             b.append(" fo:background-color=\"#").append(hex(s.background)).append('"');
         }
@@ -68,8 +75,41 @@ public final class OdfText {
             b.append(" style:text-position=\"super 58%\"");
         } else if (TextStyle.SUBSCRIPT.equals(s.script)) {
             b.append(" style:text-position=\"sub 58%\"");
+        } else if (s.position != 0) {
+            // a raised or lowered run keeps its size: the percentage is of the font size
+            b.append(" style:text-position=\"").append(Math.round(s.position * 100 / s.size))
+                    .append("% 100%\"");
         }
         b.append("/>");
+    }
+
+    private static void effects(StringBuilder b, TextStyle s) {
+        if (s.has(TextStyle.SMALL_CAPS)) {
+            b.append(" fo:font-variant=\"small-caps\"");
+        }
+        if (s.has(TextStyle.ALL_CAPS)) {
+            b.append(" fo:text-transform=\"uppercase\"");
+        }
+        if (s.has(TextStyle.HIDDEN)) {
+            b.append(" text:display=\"none\"");
+        }
+        if (s.has(TextStyle.OUTLINE)) {
+            b.append(" style:text-outline=\"true\"");
+        }
+        if (s.has(TextStyle.SHADOW)) {
+            b.append(" fo:text-shadow=\"1pt 1pt\"");
+        }
+        if (s.has(TextStyle.EMBOSS)) {
+            b.append(" style:font-relief=\"embossed\"");
+        } else if (s.has(TextStyle.ENGRAVE)) {
+            b.append(" style:font-relief=\"engraved\"");
+        }
+        if (s.spacing != 0) {
+            b.append(" fo:letter-spacing=\"").append(length(s.spacing)).append('"');
+        }
+        if (s.scale != 100) {
+            b.append(" style:text-scale=\"").append(s.scale).append("%\"");
+        }
     }
 
     /// A length in points as ODF writes it, such as `12pt` or `10.5pt`.
@@ -150,7 +190,9 @@ public final class OdfText {
     public static final class TextProps {
         private static final String[] NAMES = {"font-name", "font-family", "font-weight",
             "font-style", "text-underline-style", "text-line-through-style", "color",
-            "background-color", "font-size", "text-position", "display"};
+            "background-color", "font-size", "text-position", "display", "font-variant",
+            "text-transform", "letter-spacing", "text-scale", "text-underline-type",
+            "text-line-through-type", "text-outline", "text-shadow", "font-relief"};
 
         /// The font family, unquoted.
         public String font;
@@ -172,6 +214,16 @@ public final class OdfText {
         public Boolean hidden;
         /// One of the `TextStyle` script constants.
         public String script;
+        /// `TextStyle` effect bits the element turns on.
+        public int effectsOn;
+        /// `TextStyle` effect bits the element turns off.
+        public int effectsOff;
+        /// Character spacing in points.
+        public Float spacing;
+        /// Raised or lowered position in percent of the font size.
+        public Float positionPercent;
+        /// Horizontal scale in percent.
+        public Integer scale;
 
         /// Decodes the text properties of the element a scanner is at. `style:font-name`
         /// wins over `fo:font-family`.
@@ -248,9 +300,62 @@ public final class OdfText {
                     size = Float.valueOf(f);
                 }
             } else if ("text-position".equals(n)) {
-                script = scriptOf(v);
+                if (v.trim().endsWith(" 100%")) {
+                    positionPercent = Float.valueOf(percent(v.trim(), 0));
+                    script = TextStyle.BASELINE;
+                } else {
+                    script = scriptOf(v);
+                }
             } else if ("display".equals(n) && "none".equals(v)) {
                 hidden = Boolean.TRUE;
+            } else {
+                putEffect(n, v);
+            }
+        }
+
+        private void putEffect(String n, String v) {
+            if ("font-variant".equals(n)) {
+                effect(TextStyle.SMALL_CAPS, "small-caps".equals(v));
+            } else if ("text-transform".equals(n)) {
+                effect(TextStyle.ALL_CAPS, "uppercase".equals(v));
+            } else if ("letter-spacing".equals(n)) {
+                spacing = Float.valueOf("normal".equals(v) ? 0 : length(v, 0));
+            } else if ("text-scale".equals(n)) {
+                scale = Integer.valueOf(Math.round(percent(v, 100)));
+            } else if ("text-underline-type".equals(n)) {
+                effect(TextStyle.DOUBLE_UNDERLINE, "double".equals(v));
+            } else if ("text-line-through-type".equals(n)) {
+                effect(TextStyle.DOUBLE_STRIKE, "double".equals(v));
+            } else if ("text-outline".equals(n)) {
+                effect(TextStyle.OUTLINE, "true".equals(v));
+            } else if ("text-shadow".equals(n)) {
+                effect(TextStyle.SHADOW, !"none".equals(v));
+            } else if ("font-relief".equals(n)) {
+                effect(TextStyle.EMBOSS, "embossed".equals(v));
+                effect(TextStyle.ENGRAVE, "engraved".equals(v));
+            }
+        }
+
+        private void effect(int bit, boolean on) {
+            if (on) {
+                effectsOn |= bit;
+                effectsOff &= ~bit;
+            } else {
+                effectsOff |= bit;
+                effectsOn &= ~bit;
+            }
+        }
+
+        /// The leading percentage of a value such as `120%` or `33% 100%`.
+        private static float percent(String v, float fallback) {
+            int pct = v.indexOf('%');
+            if (pct <= 0) {
+                return fallback;
+            }
+            try {
+                return Float.parseFloat(v.substring(0, pct).trim());
+            } catch (NumberFormatException e) {
+                return fallback;
             }
         }
 
@@ -300,6 +405,25 @@ public final class OdfText {
             }
             if (script != null) {
                 s = s.withScript(script);
+            }
+            if ((effectsOn | effectsOff) != 0 || Boolean.TRUE.equals(hidden)) {
+                int on = effectsOn | (Boolean.TRUE.equals(hidden) ? TextStyle.HIDDEN : 0);
+                s = s.withEffects((s.effects & ~effectsOff) | on);
+                if ((on & TextStyle.DOUBLE_UNDERLINE) != 0) {
+                    s = s.withUnderline(true).withEffects(s.effects | TextStyle.DOUBLE_UNDERLINE);
+                }
+                if ((on & TextStyle.DOUBLE_STRIKE) != 0) {
+                    s = s.withStrike(true).withEffects(s.effects | TextStyle.DOUBLE_STRIKE);
+                }
+            }
+            if (spacing != null) {
+                s = s.withSpacing(spacing.floatValue());
+            }
+            if (positionPercent != null) {
+                s = s.withPosition(positionPercent.floatValue() * s.size / 100);
+            }
+            if (scale != null) {
+                s = s.withScale(scale.intValue());
             }
             return s;
         }

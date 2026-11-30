@@ -335,11 +335,12 @@ final class RtfWriter {
             b.append("\\i");
         }
         if (s.underline) {
-            b.append("\\ul");
+            b.append(s.has(TextStyle.DOUBLE_UNDERLINE) ? "\\uldb" : "\\ul");
         }
         if (s.strike) {
-            b.append("\\strike");
+            b.append(s.has(TextStyle.DOUBLE_STRIKE) ? "\\striked1" : "\\strike");
         }
+        effects(b, s);
         if (TextStyle.SUPERSCRIPT.equals(s.script)) {
             b.append("\\super");
         } else if (TextStyle.SUBSCRIPT.equals(s.script)) {
@@ -362,6 +363,30 @@ final class RtfWriter {
             }
         }
         b.append(' ');
+    }
+
+    private static final String[] EFFECT_WORDS = {"\\scaps", "\\caps", "\\outl", "\\shad",
+        "\\embo", "\\impr", "\\v"};
+    private static final int[] EFFECT_BITS = {TextStyle.SMALL_CAPS, TextStyle.ALL_CAPS,
+        TextStyle.OUTLINE, TextStyle.SHADOW, TextStyle.EMBOSS, TextStyle.ENGRAVE, TextStyle.HIDDEN};
+
+    private static void effects(StringBuilder b, TextStyle s) {
+        for (int i = 0; i < EFFECT_WORDS.length; i++) {
+            if (s.has(EFFECT_BITS[i])) {
+                b.append(EFFECT_WORDS[i]);
+            }
+        }
+        if (s.spacing != 0) {
+            b.append("\\expndtw").append(Math.round(s.spacing * 20));
+        }
+        if (s.position > 0) {
+            b.append("\\up").append(Math.round(s.position * 2));
+        } else if (s.position < 0) {
+            b.append("\\dn").append(Math.round(-s.position * 2));
+        }
+        if (s.scale != 100) {
+            b.append("\\charscalex").append(s.scale);
+        }
     }
 
     private static String fontName(String f) {

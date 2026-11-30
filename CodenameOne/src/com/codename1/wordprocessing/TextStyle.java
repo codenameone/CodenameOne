@@ -46,6 +46,33 @@ public final class TextStyle {
     /// Lowered and reduced, as in a chemical formula.
     public static final String SUBSCRIPT = "subscript";
 
+    /// Effect bit: a double underline. Setting it also underlines.
+    public static final int DOUBLE_UNDERLINE = 1;
+
+    /// Effect bit: a double strike-through. Setting it also strikes through.
+    public static final int DOUBLE_STRIKE = 2;
+
+    /// Effect bit: lowercase letters drawn as reduced capitals.
+    public static final int SMALL_CAPS = 4;
+
+    /// Effect bit: every letter drawn as a capital; the stored text is unchanged.
+    public static final int ALL_CAPS = 8;
+
+    /// Effect bit: hidden text, not laid out unless hidden text is shown.
+    public static final int HIDDEN = 16;
+
+    /// Effect bit: letters drawn as outlines.
+    public static final int OUTLINE = 32;
+
+    /// Effect bit: letters with a drop shadow.
+    public static final int SHADOW = 64;
+
+    /// Effect bit: letters raised off the page.
+    public static final int EMBOSS = 128;
+
+    /// Effect bit: letters pressed into the page.
+    public static final int ENGRAVE = 256;
+
     /// The style of text that names no formatting of its own.
     public static final TextStyle DEFAULT = new TextStyle("Serif", 12, 0x202833, false, false,
             false, false, NO_BACKGROUND, "", BASELINE);
@@ -82,6 +109,19 @@ public final class TextStyle {
 
     /// The tracked change this run belongs to, or null.
     public final Revision revision;
+
+    /// The effect bits, a combination of `DOUBLE_UNDERLINE`, `DOUBLE_STRIKE`, `SMALL_CAPS`,
+    /// `ALL_CAPS`, `HIDDEN`, `OUTLINE`, `SHADOW`, `EMBOSS` and `ENGRAVE`.
+    public final int effects;
+
+    /// Extra space after every character in points, negative to condense.
+    public final float spacing;
+
+    /// How far the text is raised above the baseline in points, negative to lower it.
+    public final float position;
+
+    /// The horizontal scale of the characters in percent, 100 for normal width.
+    public final int scale;
 
     /// Creates a style.
     ///
@@ -139,6 +179,13 @@ public final class TextStyle {
     public TextStyle(String font, float size, int color, boolean bold, boolean italic,
             boolean underline, boolean strike, int background, String link, String script,
             Revision revision) {
+        this(font, size, color, bold, italic, underline, strike, background, link, script, revision,
+                0, 0, 0, 100);
+    }
+
+    private TextStyle(String font, float size, int color, boolean bold, boolean italic,
+            boolean underline, boolean strike, int background, String link, String script,
+            Revision revision, int effects, float spacing, float position, int scale) {
         if (Float.isNaN(size) || size <= 0 || size > 1638) {
             throw new IllegalArgumentException("Invalid font size " + size);
         }
@@ -153,6 +200,10 @@ public final class TextStyle {
         this.link = link == null ? "" : link;
         this.script = SUPERSCRIPT.equals(script) || SUBSCRIPT.equals(script) ? script : BASELINE;
         this.revision = revision;
+        this.effects = effects & 511;
+        this.spacing = Float.isNaN(spacing) ? 0 : Math.max(-1584, Math.min(1584, spacing));
+        this.position = Float.isNaN(position) ? 0 : Math.max(-1584, Math.min(1584, position));
+        this.scale = scale <= 0 ? 100 : Math.min(600, scale);
     }
 
     /// A copy with a different font family.
@@ -166,7 +217,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withFont(String value) {
         return new TextStyle(value, size, color, bold, italic, underline, strike, background, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with a different size.
@@ -180,7 +231,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withSize(float value) {
         return new TextStyle(font, value, color, bold, italic, underline, strike, background, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with a different text color.
@@ -194,7 +245,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withColor(int value) {
         return new TextStyle(font, size, value, bold, italic, underline, strike, background, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with a different highlight.
@@ -208,7 +259,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withBackground(int value) {
         return new TextStyle(font, size, color, bold, italic, underline, strike, value, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with bold switched.
@@ -222,7 +273,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withBold(boolean value) {
         return new TextStyle(font, size, color, value, italic, underline, strike, background, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with italic switched.
@@ -236,7 +287,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withItalic(boolean value) {
         return new TextStyle(font, size, color, bold, value, underline, strike, background, link,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with underline switched.
@@ -250,7 +301,8 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withUnderline(boolean value) {
         return new TextStyle(font, size, color, bold, italic, value, strike, background, link,
-                script, revision);
+                script, revision, value ? effects : effects & ~DOUBLE_UNDERLINE, spacing, position,
+                scale);
     }
 
     /// A copy with strike-through switched.
@@ -264,7 +316,8 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withStrike(boolean value) {
         return new TextStyle(font, size, color, bold, italic, underline, value, background, link,
-                script, revision);
+                script, revision, value ? effects : effects & ~DOUBLE_STRIKE, spacing, position,
+                scale);
     }
 
     /// A copy with a different hyperlink.
@@ -278,7 +331,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withLink(String value) {
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, value,
-                script, revision);
+                script, revision, effects, spacing, position, scale);
     }
 
     /// A copy with a different baseline position.
@@ -292,7 +345,7 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withScript(String value) {
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                value, revision);
+                value, revision, effects, spacing, position, scale);
     }
 
     /// A copy marked as a tracked change, or with the mark removed.
@@ -306,7 +359,146 @@ public final class TextStyle {
     /// the derived style
     public TextStyle withRevision(Revision value) {
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, value);
+                script, value, effects, spacing, position, scale);
+    }
+
+    /// Whether an effect bit is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `effect`: one of the effect bits, such as `SMALL_CAPS`
+    ///
+    /// #### Returns
+    ///
+    /// true when set
+    public boolean has(int effect) {
+        return (effects & effect) == effect;
+    }
+
+    /// A copy with an effect bit switched. Switching on `DOUBLE_UNDERLINE` also underlines and
+    /// `DOUBLE_STRIKE` also strikes through.
+    ///
+    /// #### Parameters
+    ///
+    /// - `effect`: one of the effect bits
+    ///
+    /// - `value`: on or off
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withEffect(int effect, boolean value) {
+        int e = value ? effects | effect : effects & ~effect;
+        boolean u = underline || value && (effect & DOUBLE_UNDERLINE) != 0;
+        boolean k = strike || value && (effect & DOUBLE_STRIKE) != 0;
+        return new TextStyle(font, size, color, bold, italic, u, k, background, link, script,
+                revision, e, spacing, position, scale);
+    }
+
+    /// A copy with every effect bit replaced, underline and strike-through left as they are.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the effect bits
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withEffects(int value) {
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, value, spacing, position, scale);
+    }
+
+    /// A copy with different character spacing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: extra points after each character, negative to condense
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withSpacing(float value) {
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, value, position, scale);
+    }
+
+    /// A copy raised or lowered.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: points above the baseline, negative for below
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withPosition(float value) {
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, value, scale);
+    }
+
+    /// A copy with a different horizontal scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the width in percent, 100 for normal
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withScale(int value) {
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, value);
+    }
+
+    /// A copy carrying `other`'s effects, spacing, position and scale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the style to take them from
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withEffectsOf(TextStyle other) {
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, other.effects, other.spacing, other.position, other.scale);
+    }
+
+    /// Whether the run is drawn as capitals, by `ALL_CAPS` or `SMALL_CAPS`.
+    ///
+    /// #### Returns
+    ///
+    /// true when its letters are folded to capitals
+    public boolean isCapitals() {
+        return (effects & (ALL_CAPS | SMALL_CAPS)) != 0;
+    }
+
+    /// The text as it is drawn: folded to capitals for `ALL_CAPS` and `SMALL_CAPS`. Only ASCII
+    /// letters are folded, so the result never depends on the device locale.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the stored text
+    ///
+    /// #### Returns
+    ///
+    /// the text to draw
+    public String displayText(String text) {
+        if (!isCapitals() || text == null) {
+            return text;
+        }
+        StringBuilder b = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 'a' && c <= 'z') {
+                if (b == null) {
+                    b = new StringBuilder(text);
+                }
+                b.setCharAt(i, (char) (c - 'a' + 'A'));
+            }
+        }
+        return b == null ? text : b.toString();
     }
 
     /// Two styles are equal when every attribute is.
@@ -331,6 +523,9 @@ public final class TextStyle {
                 && color == t.color && background == t.background && bold == t.bold
                 && italic == t.italic && underline == t.underline && strike == t.strike
                 && link.equals(t.link) && script.equals(t.script)
+                && effects == t.effects && scale == t.scale
+                && Float.floatToIntBits(spacing) == Float.floatToIntBits(t.spacing)
+                && Float.floatToIntBits(position) == Float.floatToIntBits(t.position)
                 && (revision == null ? t.revision == null : revision.equals(t.revision));
     }
 
@@ -348,6 +543,10 @@ public final class TextStyle {
         h = h * 31 + (bold ? 1 : 0) + (italic ? 2 : 0) + (underline ? 4 : 0) + (strike ? 8 : 0);
         h = h * 31 + link.hashCode();
         h = h * 31 + script.hashCode();
+        h = h * 31 + effects;
+        h = h * 31 + scale;
+        h = h * 31 + Float.floatToIntBits(spacing);
+        h = h * 31 + Float.floatToIntBits(position);
         return h * 31 + (revision == null ? 0 : revision.hashCode());
     }
 }

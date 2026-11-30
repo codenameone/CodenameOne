@@ -168,6 +168,19 @@ final class NativeFormat {
                 .attr("underline", String.valueOf(s.underline))
                 .attr("strike", String.valueOf(s.strike)).attr("link", s.link)
                 .attr("script", s.script);
+        // effects are written only when set, so a plain run stays as short as it was
+        if (s.effects != 0) {
+            x.attr("effects", s.effects);
+        }
+        if (s.spacing != 0) {
+            x.attr("spacing", Ids.fmt(s.spacing));
+        }
+        if (s.position != 0) {
+            x.attr("position", Ids.fmt(s.position));
+        }
+        if (s.scale != 100) {
+            x.attr("scale", s.scale);
+        }
         Revision r = s.revision;
         if (r != null) {
             x.attr("revision-id", r.id.length() == 0 ? "r0" : r.id).attr("revision-kind", r.kind)
@@ -540,7 +553,11 @@ final class NativeFormat {
                 x.boolAttr("bold"), x.boolAttr("italic"), x.boolAttr("underline"),
                 x.boolAttr("strike"),
                 background == 0xffffff ? TextStyle.NO_BACKGROUND : background, x.attr("link"),
-                x.attr("script"), revision(x));
+                x.attr("script"), revision(x))
+                .withEffects(x.intAttr("effects", 0))
+                .withSpacing((float) x.doubleAttr("spacing", 0))
+                .withPosition((float) x.doubleAttr("position", 0))
+                .withScale(x.intAttr("scale", 100));
     }
 
     private static Revision revision(XmlScanner x) {

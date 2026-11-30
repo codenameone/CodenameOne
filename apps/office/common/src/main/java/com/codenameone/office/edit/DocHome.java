@@ -134,7 +134,7 @@ final class DocHome {
         }
         final TextStyle s = copiedStyle;
         view.formatSelection(old -> new TextStyle(s.font, s.size, s.color, s.bold, s.italic, s.underline,
-                s.strike, s.background, old.link, s.script, old.revision));
+                s.strike, s.background, old.link, s.script, old.revision).withEffectsOf(s));
         final Paragraph p = copiedParagraph;
         if (p != null) {
             view.formatParagraphs(q -> q.withStyle(p.style).withAlign(p.align)
@@ -206,6 +206,7 @@ final class DocHome {
                 FontImage.MATERIAL_BORDER_COLOR, a -> palette(a, "Highlight", HIGHLIGHT_NAMES, HIGHLIGHTS, true))
                 .arg("a colour name or #rrggbb", v -> colorArg(v, true)).keywords("marker background")),
                 MarkupProfile.Feature.HIGHLIGHT);
+        effects(set);
         set.add(new OfficeCommand("format.changeCase", HOME, "Font", "Change case", FontImage.MATERIAL_TITLE,
                 a -> {
                     String[] labels = {"Sentence case.", "lowercase", "UPPERCASE", "Capitalize Each Word",
@@ -228,6 +229,97 @@ final class DocHome {
                 }));
         set.add(new OfficeCommand("format.clear", HOME, "Font", "Clear all formatting",
                 FontImage.MATERIAL_FORMAT_CLEAR, a -> clearFormatting()));
+    }
+
+    /// The Font dialog's effects: double lines, capitals, hidden text, the relief effects,
+    /// character spacing, position, scale and shading.
+    private void effects(CommandSet set) {
+        effect(set, "format.doubleUnderline", "Double underline", FontImage.MATERIAL_FORMAT_UNDERLINED,
+                TextStyle.DOUBLE_UNDERLINE);
+        effect(set, "format.doubleStrikethrough", "Double strikethrough", FontImage.MATERIAL_STRIKETHROUGH_S,
+                TextStyle.DOUBLE_STRIKE);
+        effect(set, "format.smallCaps", "Small caps", FontImage.MATERIAL_TEXT_FIELDS, TextStyle.SMALL_CAPS);
+        effect(set, "format.allCaps", "All caps", FontImage.MATERIAL_TITLE, TextStyle.ALL_CAPS);
+        effect(set, "format.hidden", "Hidden", FontImage.MATERIAL_VISIBILITY_OFF, TextStyle.HIDDEN);
+        effect(set, "format.outline", "Outline", FontImage.MATERIAL_BORDER_STYLE, TextStyle.OUTLINE);
+        effect(set, "format.shadow", "Shadow", FontImage.MATERIAL_FILTER_DRAMA, TextStyle.SHADOW);
+        effect(set, "format.emboss", "Emboss", FontImage.MATERIAL_LAYERS, TextStyle.EMBOSS);
+        effect(set, "format.engrave", "Engrave", FontImage.MATERIAL_BLUR_ON, TextStyle.ENGRAVE);
+        set.add(new OfficeCommand("format.spacing", HOME, "Font", "Character spacing", FontImage.MATERIAL_SPACE_BAR,
+                a -> askNumber("Character spacing", "points, negative to condense", 0))
+                .arg("points, negative to condense", v -> numberArg(v, 0)).keywords("expanded condensed kerning"));
+        set.add(new OfficeCommand("format.position", HOME, "Font", "Character position",
+                FontImage.MATERIAL_VERTICAL_ALIGN_TOP,
+                a -> askNumber("Raise by", "points, negative to lower", 1))
+                .arg("points, negative to lower", v -> numberArg(v, 1)).keywords("raised lowered baseline"));
+        set.add(new OfficeCommand("format.scale", HOME, "Font", "Character scale", FontImage.MATERIAL_FIT_SCREEN,
+                a -> askNumber("Character scale", "percent, 100 for normal", 2))
+                .arg("percent, 100 for normal", v -> numberArg(v, 2)).keywords("stretch width"));
+        // the model has one run background: Word's shading and highlight both write it, so
+        // shading takes any colour and highlight the marker palette
+        set.add(new OfficeCommand("format.shading", HOME, "Font", "Character shading",
+                FontImage.MATERIAL_FORMAT_COLOR_FILL, a -> palette(a, "Shading", COLOR_NAMES, COLORS, true))
+                .arg("a colour name or #rrggbb", v -> {
+                    for (int i = 0; i < COLOR_NAMES.length; i++) {
+                        if (COLOR_NAMES[i].equalsIgnoreCase(v.trim())) {
+                            setColor(COLORS[i], true);
+                            return null;
+                        }
+                    }
+                    int c = parseColor(v);
+                    if (c < 0) {
+                        return "Not a colour: " + v;
+                    }
+                    setColor(c, true);
+                    return null;
+                }).keywords("background fill"));
+    }
+
+    private void effect(CommandSet set, String id, String label, char icon, final int bit) {
+        set.add(new OfficeCommand(id, HOME, "Font", label, icon, a -> toggleEffect(bit))
+                .on(() -> DocFormat.caretStyle(view).has(bit)));
+    }
+
+    void toggleEffect(final int bit) {
+        final boolean on = !DocFormat.caretStyle(view).has(bit);
+        view.formatSelection(s -> {
+            if (!on && bit == TextStyle.DOUBLE_UNDERLINE) {
+                return s.withUnderline(false);
+            }
+            if (!on && bit == TextStyle.DOUBLE_STRIKE) {
+                return s.withStrike(false);
+            }
+            return s.withEffect(bit, on);
+        });
+    }
+
+    private void askNumber(String title, String hint, int kind) {
+        TextStyle s = DocFormat.caretStyle(view);
+        String cur = kind == 0 ? sizeLabel(s.spacing) : kind == 1 ? sizeLabel(s.position)
+                : Integer.toString(s.scale);
+        String v = Ask.value(title, hint, cur);
+        if (v != null) {
+            String err = numberArg(v, kind);
+            if (err != null) {
+                Ask.tell(title, err);
+            }
+        }
+    }
+
+    /// Sets character spacing (`kind` 0), position (1) or scale (2) from typed text.
+    String numberArg(String v, int kind) {
+        final float n = Ask.number(v, Float.NaN);
+        if (Float.isNaN(n) || kind == 2 && (n < 1 || n > 600) || kind != 2 && Math.abs(n) > 1584) {
+            return "Not a valid value: " + v;
+        }
+        if (kind == 0) {
+            view.formatSelection(s -> s.withSpacing(n));
+        } else if (kind == 1) {
+            view.formatSelection(s -> s.withPosition(n));
+        } else {
+            view.formatSelection(s -> s.withScale(Math.round(n)));
+        }
+        return null;
     }
 
     private void toggle(CommandSet set, String id, String label, char icon, final int attr,

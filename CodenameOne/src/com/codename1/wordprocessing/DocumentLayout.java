@@ -95,7 +95,7 @@ public final class DocumentLayout {
         if (doc == null || measurer == null) {
             throw new IllegalArgumentException("Document and measurer are required");
         }
-        this.measurer = measurer;
+        this.measurer = EffectsMeasurer.wrap(measurer);
         this.doc = doc;
         this.override = page;
         this.spec = page != null ? page : doc.page == null ? PageSpec.A4 : doc.page;
@@ -840,7 +840,8 @@ public final class DocumentLayout {
                             q.style.background));
                 }
                 float shift = TextStyle.SUPERSCRIPT.equals(q.style.script) ? -q.style.size * 0.35f
-                        : TextStyle.SUBSCRIPT.equals(q.style.script) ? q.style.size * 0.15f : 0;
+                        : TextStyle.SUBSCRIPT.equals(q.style.script) ? q.style.size * 0.15f
+                        : -q.style.position;
                 s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, w, height, baseline + shift,
                         q.kind == Piece.TAB ? "" : q.text, q.style, p.id, q.start, null, null, 0,
                         q.field));

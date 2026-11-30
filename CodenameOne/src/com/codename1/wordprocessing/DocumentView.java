@@ -966,6 +966,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         TextStyle st = it.style;
+        if (painter().isInvisible(it)) {
+            return;
+        }
         // rounded down: a font drawn a pixel larger than the size it was measured at spills
         // each word into the space after it and glues short gaps shut ("Westrecovered")
         int px = Math.max(1, (int) (PdfMeasurer.drawnSize(st) * scale + 0.001f));
@@ -975,9 +978,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (paintOrder != null && it.paragraphId != null) {
             paintComments(g, it, scale, x, baseline - f.getAscent(), f.getHeight());
         }
-        g.setColor(color);
         g.setFont(f);
-        drawWords(g, it, x, baseline - f.getAscent(), scale);
+        painter().drawGlyphs(g, it, x, baseline - f.getAscent(), scale, color);
         // a space inside the run is the run's own, so a line under it carries on to the next
         // word; only the line's last item stops at its last glyph
         int textW = offset(it, paintLastOnLine ? rtrim(s).length() : s.length(), scale);
@@ -993,12 +995,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int markX = x + offset(it, lead, scale);
         int markW = textW - (markX - x);
         if (st.underline || st.link != null && st.link.length() > 0) {
-            g.fillRect(x, baseline + Math.max(1, px / 8), textW, thick);
+            LayoutPainter.underline(g, st, x, baseline + Math.max(1, px / 8), textW, thick);
         } else if (r != null && !r.isDeletion() && markW > 0) {
             g.fillRect(markX, baseline + Math.max(1, px / 8), markW, thick);
         }
         if (st.strike) {
-            g.fillRect(x, baseline - px / 3, textW, thick);
+            LayoutPainter.strike(g, st, x, baseline - px / 3, textW, thick);
         } else if (r != null && r.isDeletion() && markW > 0) {
             g.fillRect(markX, baseline - px / 3, markW, thick);
         }
@@ -1031,10 +1033,6 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     private int offset(LayoutItem it, int chars, float scale) {
         return painter().offset(it, chars, scale);
-    }
-
-    private void drawWords(Graphics g, LayoutItem it, int x, int y, float scale) {
-        painter().drawWords(g, it, x, y, scale);
     }
 
     private void paintComments(Graphics g, LayoutItem it, float scale, int x, int y, int h) {

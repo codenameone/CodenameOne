@@ -109,6 +109,22 @@ final class DocxReader {
         Boolean strike;
         Boolean hidden;
         String script;
+        int effectsOn;
+        int effectsOff;
+        Float spacing;
+        Float position;
+        Float positionPercent;
+        Integer scale;
+
+        void effect(int bit, boolean on) {
+            if (on) {
+                effectsOn |= bit;
+                effectsOff &= ~bit;
+            } else {
+                effectsOff |= bit;
+                effectsOn &= ~bit;
+            }
+        }
 
         void overlay(Props p) {
             if (p == null) {
@@ -127,6 +143,12 @@ final class DocxReader {
             strike = p.strike != null ? p.strike : strike;
             hidden = p.hidden != null ? p.hidden : hidden;
             script = p.script != null ? p.script : script;
+            effectsOn = (effectsOn & ~p.effectsOff) | p.effectsOn;
+            effectsOff = (effectsOff & ~p.effectsOn) | p.effectsOff;
+            spacing = p.spacing != null ? p.spacing : spacing;
+            position = p.position != null ? p.position : position;
+            positionPercent = p.positionPercent != null ? p.positionPercent : positionPercent;
+            scale = p.scale != null ? p.scale : scale;
         }
 
         Props copy() {
@@ -1000,11 +1022,13 @@ final class DocxReader {
             } else if ("u".equals(n)) {
                 String v = x.attr("val");
                 p.underline = Boolean.valueOf(v == null || !"none".equals(v));
+                p.effect(TextStyle.DOUBLE_UNDERLINE, "double".equals(v));
             } else if ("strike".equals(n) || "dstrike".equals(n)) {
                 p.strike = Boolean.valueOf(onOff(x));
+                p.effect(TextStyle.DOUBLE_STRIKE, "dstrike".equals(n) && onOff(x));
             } else if ("vanish".equals(n)) {
                 p.hidden = Boolean.valueOf(onOff(x));
-            } else if ("color".equals(n)) {
+            } else if (!effectProp(n, x, p) && "color".equals(n)) {
                 String v = x.attr("val");
                 p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
                         : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));
@@ -1027,6 +1051,34 @@ final class DocxReader {
             }
             x.skipElement();
         }
+    }
+
+    private static final String[] EFFECT_NAMES = {"smallCaps", "caps", "outline", "shadow",
+        "emboss", "imprint"};
+    private static final int[] EFFECT_BITS = {TextStyle.SMALL_CAPS, TextStyle.ALL_CAPS,
+        TextStyle.OUTLINE, TextStyle.SHADOW, TextStyle.EMBOSS, TextStyle.ENGRAVE};
+
+    /// Reads the character effects, spacing, position and scale, true when `n` named one.
+    private static boolean effectProp(String n, XmlScanner x, Props p) {
+        for (int i = 0; i < EFFECT_NAMES.length; i++) {
+            if (EFFECT_NAMES[i].equals(n)) {
+                p.effect(EFFECT_BITS[i], onOff(x));
+                return true;
+            }
+        }
+        if ("spacing".equals(n)) {
+            p.spacing = Float.valueOf(x.intAttr("val", 0) / 20f);
+            return true;
+        }
+        if ("position".equals(n)) {
+            p.position = Float.valueOf(x.intAttr("val", 0) / 2f);
+            return true;
+        }
+        if ("w".equals(n)) {
+            p.scale = Integer.valueOf(x.intAttr("val", 100));
+            return true;
+        }
+        return false;
     }
 
     private static boolean onOff(XmlScanner x) {
@@ -1084,7 +1136,11 @@ final class DocxReader {
                 : p.color.intValue(), Boolean.TRUE.equals(p.bold), Boolean.TRUE.equals(p.italic),
                 Boolean.TRUE.equals(p.underline), Boolean.TRUE.equals(p.strike),
                 p.background == null ? TextStyle.NO_BACKGROUND : p.background.intValue(), link,
-                p.script, revision);
+                p.script, revision)
+                .withEffect(p.effectsOn | (Boolean.TRUE.equals(p.hidden) ? TextStyle.HIDDEN : 0), true)
+                .withSpacing(p.spacing == null ? 0 : p.spacing.floatValue())
+                .withPosition(p.position == null ? 0 : p.position.floatValue())
+                .withScale(p.scale == null ? 100 : p.scale.intValue());
     }
 
     // ------------------------------------------------------------------ inline content
@@ -1223,10 +1279,6 @@ final class DocxReader {
                 p.overlay(direct);
                 continue;
             }
-            if (Boolean.TRUE.equals(p.hidden)) {
-                x.skipElement();
-                continue;
-            }
             TextStyle style = style(p, st.link, st.revision);
             if (("t".equals(n) || "delText".equals(n)) && pendingNote != null) {
                 String mark = x.elementText();
@@ -1355,11 +1407,13 @@ final class DocxReader {
         } else if ("u".equals(n)) {
             String v = x.attr("val");
             p.underline = Boolean.valueOf(v == null || !"none".equals(v));
+            p.effect(TextStyle.DOUBLE_UNDERLINE, "double".equals(v));
         } else if ("strike".equals(n) || "dstrike".equals(n)) {
             p.strike = Boolean.valueOf(onOff(x));
+            p.effect(TextStyle.DOUBLE_STRIKE, "dstrike".equals(n) && onOff(x));
         } else if ("vanish".equals(n)) {
             p.hidden = Boolean.valueOf(onOff(x));
-        } else if ("color".equals(n)) {
+        } else if (!effectProp(n, x, p) && "color".equals(n)) {
             String v = x.attr("val");
             p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
                     : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));

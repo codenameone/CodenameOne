@@ -182,10 +182,16 @@ public final class PdfExport {
             return;
         }
         TextStyle st = it.style;
+        if (st.has(TextStyle.HIDDEN)) {
+            // hidden text is laid out zero wide and printed nowhere
+            return;
+        }
         Revision r = st.revision;
         int color = r == null ? st.color : r.isDeletion() ? DELETE_COLOR : INSERT_COLOR;
         float size = PdfMeasurer.drawnSize(st);
-        c.setFillColor(color).setFont(fonts.font(st), size).drawText(s, it.x, it.baseline);
+        // small capitals print as capitals at full size: the PDF writer draws a run in one font
+        c.setFillColor(color).setFont(fonts.font(st), size).drawText(st.displayText(s), it.x,
+                it.baseline);
         String trimmed = s;
         while (trimmed.endsWith(" ")) {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
@@ -202,6 +208,14 @@ public final class PdfExport {
             float y = it.baseline - size * 0.3f;
             c.setStrokeColor(color).setLineWidth(Math.max(0.5f, size / 18))
                     .drawLine(it.x, y, it.x + w, y);
+        }
+        if (st.has(TextStyle.DOUBLE_UNDERLINE) && st.underline && w > 0) {
+            float y = it.baseline + size * 0.22f;
+            c.drawLine(it.x, y, it.x + w, y);
+        }
+        if (st.has(TextStyle.DOUBLE_STRIKE) && st.strike && w > 0) {
+            float y = it.baseline - size * 0.4f;
+            c.drawLine(it.x, y, it.x + w, y);
         }
         if (st.link != null && st.link.length() > 0 && !st.link.startsWith("#") && w > 0) {
             page.addLink(it.x, it.y, w, it.height, st.link);

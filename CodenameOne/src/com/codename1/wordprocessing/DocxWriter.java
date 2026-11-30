@@ -708,22 +708,53 @@ final class DocxWriter {
         b.append("\"/>");
         b.append(s.bold ? "<w:b/>" : "<w:b w:val=\"0\"/>");
         b.append(s.italic ? "<w:i/>" : "<w:i w:val=\"0\"/>");
+        effects(b, s, 0, 2);
         if (s.strike) {
-            b.append("<w:strike/>");
+            b.append(s.has(TextStyle.DOUBLE_STRIKE) ? "<w:dstrike/>" : "<w:strike/>");
         }
+        effects(b, s, 2, EFFECT_NAMES.length);
         b.append("<w:color w:val=\"").append(Ids.hex(s.color)).append("\"/>");
+        spacing(b, s);
         b.append("<w:sz w:val=\"").append(Math.max(2, Math.round(s.size * 2))).append("\"/>");
         if (s.background != TextStyle.NO_BACKGROUND) {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(s.background))
                     .append("\"/>");
         }
         if (s.underline) {
-            b.append("<w:u w:val=\"single\"/>");
+            b.append(s.has(TextStyle.DOUBLE_UNDERLINE) ? "<w:u w:val=\"double\"/>"
+                    : "<w:u w:val=\"single\"/>");
         }
         if (TextStyle.SUPERSCRIPT.equals(s.script) || TextStyle.SUBSCRIPT.equals(s.script)) {
             b.append("<w:vertAlign w:val=\"").append(s.script).append("\"/>");
         }
         b.append("</w:rPr>");
+    }
+
+    private static final String[] EFFECT_NAMES = {"caps", "smallCaps", "outline", "shadow",
+        "emboss", "imprint", "vanish"};
+    private static final int[] EFFECT_BITS = {TextStyle.ALL_CAPS, TextStyle.SMALL_CAPS,
+        TextStyle.OUTLINE, TextStyle.SHADOW, TextStyle.EMBOSS, TextStyle.ENGRAVE, TextStyle.HIDDEN};
+
+    /// The character effects in the order the schema lists them: caps, smallCaps, (strike),
+    /// outline, shadow, emboss, imprint, vanish, then spacing, w and position after the color.
+    private static void effects(StringBuilder b, TextStyle s, int from, int to) {
+        for (int i = from; i < to; i++) {
+            if (s.has(EFFECT_BITS[i])) {
+                b.append("<w:").append(EFFECT_NAMES[i]).append("/>");
+            }
+        }
+    }
+
+    private static void spacing(StringBuilder b, TextStyle s) {
+        if (s.spacing != 0) {
+            b.append("<w:spacing w:val=\"").append(Math.round(s.spacing * 20)).append("\"/>");
+        }
+        if (s.scale != 100) {
+            b.append("<w:w w:val=\"").append(s.scale).append("\"/>");
+        }
+        if (s.position != 0) {
+            b.append("<w:position w:val=\"").append(Math.round(s.position * 2)).append("\"/>");
+        }
     }
 
     private void inlineObject(StringBuilder b, Inline o, TextStyle style) {
