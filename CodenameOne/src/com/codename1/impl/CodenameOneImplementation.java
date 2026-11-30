@@ -11081,17 +11081,33 @@ public abstract class CodenameOneImplementation {
         }
     }
 
+    /// One push handed to `PushDispatcher` by `#pushReceived(String)`.
+    private static final class PushDelivery implements Runnable {
+        private final PushCallback callback;
+        private final String data;
+
+        PushDelivery(PushCallback callback, String data) {
+            this.callback = callback;
+            this.data = data;
+        }
+
+        @Override
+        public void run() {
+            callback.push(data);
+        }
+    }
+
     protected final void pushReceived(final String data) {
         if (callback != null) {
             // Through PushDispatcher like every port path, so a push is held while a
-            // blocking call is in progress. Inline when already inside a delivery.
+            // blocking call is in progress. Inside a delivery (a port path that ends here)
+            // it is the same push, so deliver it in place.
             final PushCallback c = callback;
-            PushDispatcher.dispatch(new Runnable() {
-                @Override
-                public void run() {
-                    c.push(data);
-                }
-            });
+            if (PushDispatcher.isDelivering()) {
+                c.push(data);
+                return;
+            }
+            PushDispatcher.dispatch(new PushDelivery(c, data));
         }
     }
 

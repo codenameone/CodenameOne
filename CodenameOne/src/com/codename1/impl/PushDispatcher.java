@@ -75,9 +75,10 @@ public final class PushDispatcher {
     static int holdLimitMs = MAX_HOLD_MS;
 
     /// Identifies the current hold-limit timer. A timeout whose runnable was already queued when
-    /// the hold ended must not act on a later hold, so each timer carries the token it was armed
-    /// with and does nothing unless it is still the current one.
-    private static Object holdToken;
+    /// the hold ended must not act on a later hold, so each timer carries the generation it was
+    /// armed with and does nothing unless it is still the current one.
+    private static int holdGeneration;
+    private static boolean holdArmed;
     private static Timer holdTimer;
 
     private PushDispatcher() {
@@ -120,12 +121,11 @@ public final class PushDispatcher {
             });
             return;
         }
-        // A delivery that dispatches again (a port path that ends in the generic pushReceived)
-        // is the same push: run it in place rather than queue it behind later ones. Only at the
-        // depth the delivery started at -- a NEW push reaching the EDT while that delivery is
-        // blocked (its handler showing a modal Dialog) is deeper, and is held like any other.
-        boolean reentrant = deliveryDepth >= 0 && deliveryDepth == blockingDepth;
-        if (reentrant || !deferred || (blockingDepth == 0 && HELD.isEmpty())) {
+        // While a delivery is running, a new push waits for it to finish, however it got here:
+        // through a blocking call in the handler, or through a serial call pumped by flushEdt()
+        // before a modal Dialog raises the blocking depth. (The generic pushReceived path, which
+        // a port delivery may end in, checks isDelivering() and calls the callback directly.)
+        if (!deferred || (deliveryDepth < 0 && blockingDepth == 0 && HELD.isEmpty())) {
             run(delivery);
             return;
         }
@@ -158,7 +158,18 @@ public final class PushDispatcher {
             delivery.run();
         } finally {
             deliveryDepth = saved;
+            if (deliveryDepth < 0 && blockingDepth == 0 && !HELD.isEmpty()) {
+                scheduleDrain();
+            }
         }
+    }
+
+    /// #### Returns
+    ///
+    /// true while a push delivery is running on the EDT; a port path that ends in the generic
+    /// `pushReceived` uses it to deliver in place instead of queueing the same push again
+    public static boolean isDelivering() {
+        return deliveryDepth >= 0;
     }
 
     /// Wraps `delivery` so it runs with the PushContent and pushType that were current when it
@@ -200,15 +211,15 @@ public final class PushDispatcher {
     }
 
     private static void armHoldLimit(Display d) {
-        if (holdToken != null) {
+        if (holdArmed) {
             return;
         }
-        final Object token = new Object();
-        holdToken = token;
+        holdArmed = true;
+        final int generation = ++holdGeneration;
         holdTimer = d.setTimeout(holdLimitMs, new Runnable() {
             @Override
             public void run() {
-                if (holdToken != token) {
+                if (!holdArmed || holdGeneration != generation) {
                     return;
                 }
                 endHoldLimit();
@@ -220,10 +231,11 @@ public final class PushDispatcher {
     /// Stops the current hold-limit timer, which also ends its thread: `Display.setTimeout` gives
     /// every timer a thread of its own, and one never cancelled keeps it.
     private static void endHoldLimit() {
-        holdToken = null;
-        if (holdTimer != null) {
-            holdTimer.cancel();
-            holdTimer = null;
+        holdArmed = false;
+        Timer t = holdTimer;
+        holdTimer = null;
+        if (t != null) {
+            t.cancel();
         }
     }
 
@@ -258,7 +270,9 @@ public final class PushDispatcher {
     private static void drain(boolean force) {
         // Re-checked per push: a delivery that itself blocks (a push handler showing a modal
         // Dialog) holds the ones behind it until it returns, as any other blocking call does.
-        while (!HELD.isEmpty() && (force || blockingDepth == 0 || !deferred)) {
+        // Never from inside a running delivery either: a drain task pumped by flushEdt() in a
+        // handler's modal Dialog show would otherwise deliver there.
+        while (!HELD.isEmpty() && (force || !deferred || (blockingDepth == 0 && deliveryDepth < 0))) {
             Runnable next = HELD.remove(0);
             boolean ok = false;
             try {

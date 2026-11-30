@@ -249,20 +249,38 @@ class PushDispatcherTest extends UITestBase {
     }
 
     @FormTest
-    void aDeliveryThatDispatchesAgainRunsInPlace() {
+    void aPushArrivingDuringADeliveryWaitsForIt() {
+        // flushEdt() inside a modal Dialog's show pumps serial calls before invokeAndBlock raises
+        // the blocking depth, so a new push can reach dispatch at depth 0 inside a handler.
         final List<String> log = new ArrayList<String>();
         PushDispatcher.blockingStarted();
         PushDispatcher.dispatch(new Runnable() {
             @Override
             public void run() {
-                PushDispatcher.dispatch(record(log, "a-inner"));
+                PushDispatcher.dispatch(record(log, "b"));
                 log.add("a");
             }
         });
-        PushDispatcher.dispatch(record(log, "b"));
+        PushDispatcher.dispatch(record(log, "c"));
         PushDispatcher.blockingEnded();
         flushSerialCalls();
-        assertEquals("[a-inner, a, b]", log.toString());
+        assertEquals("[a, c, b]", log.toString(), "held pushes keep their order, the newcomer goes last");
+    }
+
+    @FormTest
+    void aPushArrivingDuringAnImmediateDeliveryRunsAfterIt() {
+        final List<String> log = new ArrayList<String>();
+        PushDispatcher.dispatch(new Runnable() {
+            @Override
+            public void run() {
+                PushDispatcher.dispatch(record(log, "b"));
+                assertTrue(PushDispatcher.isDelivering());
+                log.add("a");
+            }
+        });
+        flushSerialCalls();
+        assertEquals("[a, b]", log.toString());
+        assertFalse(PushDispatcher.isDelivering());
     }
 
     @FormTest
