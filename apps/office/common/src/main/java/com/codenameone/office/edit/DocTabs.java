@@ -113,6 +113,8 @@ final class DocTabs {
     private void insertTab(final CommandSet set) {
         gate(set.add(new OfficeCommand("insert.pageBreak", INSERT, "Pages", "Page break",
                 FontImage.MATERIAL_INSERT_PAGE_BREAK, a -> pageBreak())), MarkupProfile.Feature.PAGE_FEATURES);
+        gate(set.add(new OfficeCommand("text.columnBreak", LAYOUT, "Page setup", "Column break",
+                FontImage.MATERIAL_VIEW_COLUMN, a -> columnBreak())), MarkupProfile.Feature.PAGE_FEATURES);
         gate(set.add(new OfficeCommand("insert.blankPage", INSERT, "Pages", "Blank page",
                 FontImage.MATERIAL_NOTE_ADD, a -> {
                     pageBreak();
@@ -213,6 +215,25 @@ final class DocTabs {
                 a -> view.typeText("\u2011")).hide());
         set.add(new OfficeCommand("text.optionalHyphen", INSERT, "Symbols", "Optional hyphen", (char) 0,
                 a -> view.typeText("\u00ad")).hide());
+    }
+
+    private void columnBreak() {
+        TextPosition c = view.getCaret();
+        if (c == null) {
+            return;
+        }
+        DocumentModel m = model();
+        m.beginGroup();
+        try {
+            TextPosition at = m.splitParagraph(c);
+            Paragraph p = m.findParagraph(at.paragraphId);
+            if (p != null) {
+                m.replaceParagraph(p.withColumnBreak(true));
+            }
+            view.setCaret(at);
+        } finally {
+            m.endGroup();
+        }
     }
 
     private void pageBreak() {

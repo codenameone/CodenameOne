@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 137;
+    static final int TODO_CEILING = 136;
 
     @AfterEach
     public void reset() {
@@ -493,6 +493,24 @@ public class DocCommandsTest {
             assertEquals(null, d.run("design.pageColor", "none"));
             assertEquals(-1, doc(d).page.pageColor);
             assertTrue(d.run("design.pageBorders", "wide") != null);
+        });
+    }
+
+    /// A column break splits the paragraph and starts the second half in the next column.
+    @Test
+    public void columnBreakSplitsIntoTheNextColumn() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            d.view.getModel().setDocument(new com.codename1.wordprocessing.Document(
+                    java.util.Collections.<com.codename1.wordprocessing.Block>singletonList(
+                            new Paragraph("cb", com.codename1.wordprocessing.RichText.of("Left Right"))),
+                    com.codename1.wordprocessing.PageSpec.A4.withColumns(2, 36), "c", 10));
+            d.view.setCaret(new TextPosition("cb", 5));
+            assertEquals(null, d.run("text.columnBreak", null));
+            assertEquals(2, doc(d).blocks.size());
+            Paragraph second = (Paragraph) doc(d).blocks.get(1);
+            assertTrue(second.columnBreak);
+            assertTrue(!((Paragraph) doc(d).blocks.get(0)).columnBreak);
         });
     }
 

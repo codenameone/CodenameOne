@@ -425,7 +425,7 @@ hf.position	yes
 text.insert	yes
 text.newParagraph	yes
 text.lineBreak	yes
-text.columnBreak	todo
+text.columnBreak	yes
 text.tab	yes
 text.backspace	yes
 text.delete	yes
