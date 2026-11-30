@@ -130,10 +130,14 @@ public final class HttpSession {
     ///
     /// @return the attribute, or null when there is none
     /// @throws IllegalArgumentException when it does not fit `type`
+    @SuppressWarnings("unchecked")
     public synchronized <T> T getAttribute(String name, Class<T> type) {
         Object value = getAttribute(name);
         if (value == null || type.isInstance(value)) {
-            return type.cast(value);
+            // Checked above rather than by Class.cast: the server runtime's
+            // Class.cast returns Object, and the translated runtime does not
+            // check a cast.
+            return (T) value;
         }
         return Json.convert(value, type);
     }
