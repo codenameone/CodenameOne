@@ -59,7 +59,7 @@ Any Codename One application that's plain Java should run unchanged. That includ
 * Lambdas, method references, inner and anonymous classes, enums, generics and exceptions, including your own exception types.
 * Collections, strings and the rest of the Java API that Codename One supports on a device.
 * Threads, `synchronized`, `wait` and `notify`, `callSerially` and `invokeAndBlock`, blocking dialogs and network calls.
-* Your theme and resources.
+* Your theme, CSS, images and other resource files: everything in the project goes to the device, and your code loads it the same way it does in a built app.
 * The camera, media, location, Bluetooth, on-device machine learning, augmented reality and the health store reach the real device APIs. iOS asks for permission the first time your program uses one.
 
 When a program fails, the stack trace names your classes and line numbers.
@@ -68,17 +68,15 @@ When a program fails, the stack trace names your classes and line numbers.
 
 *Native code.* Your project's native interfaces and a cn1lib's native code can't be sent. The Java half of a cn1lib runs, and `NativeLookup` returns an implementation whose `isSupported()` is false, so a well-written program carries on without the feature.
 
-*Anything that belongs to the app itself.* The app's name, icon, splash screen, URL schemes, push notifications, background modes, extensions and widgets are Instant's, not your program's. Build hints don't apply. A permission Instant doesn't declare can't be used.
+*Anything that belongs to the app itself.* The installed app's name, home screen icon, launch screen, URL schemes, push notifications, background modes, extensions and widgets are Instant's, not your program's. Build hints don't apply. A permission Instant doesn't declare can't be used.
 
 *Real purchases and real sign-in.* In-app purchase, Facebook login and Google login are simulated. Every product costs nothing, every purchase succeeds, and login returns a token marked as fake. A dialog tells you the first time your program uses one. Use this to test the code around the call, then test the real thing in a built app.
 
 *Car apps.* CarPlay isn't available.
 
-A few Java details behave differently, none of which ordinary code depends on:
+One Java detail behaves differently, which ordinary code doesn't depend on:
 
-* `Object.clone()` on your own objects returns the same object. Write a copy constructor instead, which is the recommended practice on every Codename One platform.
 * Storing the wrong type into an array of your own class, through an `Object[]` alias, isn't caught with an `ArrayStoreException`.
-* A handful of framework classes can't be subclassed here, because they declare package-private abstract methods: `CodeEditor`, `RichTextArea`, `SurfaceText` and `SurfaceVector` among them.
 
 === Performance
 
