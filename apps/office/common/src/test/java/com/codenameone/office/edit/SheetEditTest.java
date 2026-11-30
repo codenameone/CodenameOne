@@ -100,4 +100,55 @@ public class SheetEditTest {
         assertTrue(SheetEdit.validName("Totals_2"));
         assertFalse(SheetEdit.validName("2x"));
     }
+
+    @Test
+    public void copyPasteMovesFormulasAndCutEmptiesItsCells() throws Exception {
+        SheetClipboard.useSystem = false;
+        try {
+            PartEditors.SheetEditor ed = (PartEditors.SheetEditor) PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty());
+            ToolStrips s = new ToolStrips(ed);
+            s.build(ed::undo, ed::redo, k -> { });
+            CommandSet set = s.getCommands();
+            Sheet sheet = ed.getWorkbook().getSheet(0);
+            DataGrid grid = ed.getGrid();
+            Form f = new Form("sheet", new BorderLayout());
+            f.add(BorderLayout.CENTER, ed.getComponent());
+            f.show();
+            Display.getInstance().callSeriallyAndWait(() -> { });
+            sheet.setCellValue(1, 0, 3.0);
+            sheet.setCellFormula(1, 1, "A2*2");
+            grid.selectCells(SheetData.viewRow(grid, 1), 0, SheetData.viewRow(grid, 1), 1);
+            assertNull(set.run("edit.copy", null));
+            grid.setSelectedCell(SheetData.viewRow(grid, 4), 0);
+            assertNull(set.run("edit.paste", null));
+            assertEquals("=A5*2", sheet.getCellFormula(4, 1));
+            assertNull(set.run("edit.undo", null));
+            assertNull(sheet.getCellFormula(4, 1), "a paste undoes as one step");
+
+            grid.selectCells(SheetData.viewRow(grid, 1), 0, SheetData.viewRow(grid, 1), 0);
+            assertNull(set.run("edit.cut", null));
+            grid.setSelectedCell(SheetData.viewRow(grid, 6), 2);
+            assertNull(set.run("edit.paste", null));
+            assertEquals(3.0, ((Number) sheet.getCellValue(6, 2)).doubleValue(), 0);
+            assertNull(sheet.getCellValue(1, 0), "a cut empties its cells on paste");
+
+            sheet.setCellValue(8, 1, "Quarterly total");
+            assertNull(set.run("edit.find", "QUARTERLY"));
+            assertEquals(8, SheetData.selection(grid)[0]);
+            assertEquals(1, SheetData.selection(grid)[1]);
+            assertNotNull(set.run("edit.find", "absent"));
+            assertNull(set.run("edit.replace", "total=>sum"));
+            assertEquals("Quarterly sum", sheet.getCellValue(8, 1));
+            assertNull(set.run("edit.selectAll", null));
+            assertEquals(0, SheetData.selection(grid)[0]);
+        } finally {
+            SheetClipboard.useSystem = true;
+        }
+    }
+
+    @Test
+    public void findAndReplaceIgnoreCase() {
+        assertTrue(SheetClipboard.contains("Total Sales", "sales"));
+        assertEquals("Net revenue", SheetClipboard.replaced("Net SALES", "sales", "revenue"));
+    }
 }

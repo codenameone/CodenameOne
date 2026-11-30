@@ -52,6 +52,7 @@ public class SheetCommandSweepTest {
     /// test must not overwrite), the file choosers, and the windows that wait for a person.
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
             "edit.cut", "edit.copy", "edit.paste", "edit.pasteText", "edit.pasteMerge", "edit.pasteFormat",
+            "edit.pasteValues",
             "tools.search"));
 
     private final List<String> told = new ArrayList<String>();
@@ -126,6 +127,9 @@ public class SheetCommandSweepTest {
         } else if ("edit.fillDown".equals(id) || "edit.fillRight".equals(id)) {
             x.sheet.setCellValue(0, 0, "fill");
             x.grid.selectCells(0, 0, 1, 1);
+        } else if ("edit.find".equals(id)) {
+            // the answer is "2": a cell away from the selection holds it
+            x.sheet.setCellValue(5, 2, "row 2");
         } else if ("edit.clearFormat".equals(id)) {
             x.set.run("cell.bold", null);
         } else if ("cell.decimalLess".equals(id)) {

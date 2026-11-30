@@ -63,6 +63,11 @@ public class ChartGrid extends DataGrid {
         final WorkbookListener cells = new WorkbookListener() {
             @Override
             public void cellEdited(Sheet s, int row, int column) {
+                if (s == ChartGrid.this.sheet && column >= getColumns().size()) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    // a paste or a script wrote past the columns shown: show the new ones
+                    useSheetColumns();
+                    showMerges();
+                }
                 changed(s);
             }
 

@@ -718,6 +718,19 @@ public final class Sheet extends AbstractTableModel {
         return new int[] {row, FormulaParser.column(a, 0, i)};
     }
 
+    /// Reads text as if it had been typed into the cell: `=` starts a formula, a number, a date
+    /// or a percentage is stored as one, and anything else is text. This is what a paste of
+    /// plain text does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    /// - `column`: the column of the sheet
+    /// - `text`: what was typed; empty clears the cell
+    public void setCellInput(int row, int column, String text) {
+        input(row, column, text);
+    }
+
     /// Reads text as if it had been typed into the cell.
     private void input(int row, int column, String text) {
         WorkbookHistory history = workbook.history;

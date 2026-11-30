@@ -1092,9 +1092,14 @@ public class DataGrid extends ScrollSurface {
         selectionListeners.fireSelectionEvent(old, lead);
     }
 
-    /// Selects every row.
+    /// Selects every row; in `SelectionMode.CELL_RANGE`, every cell.
     public void selectAll() {
         if (rows.size() > 0) {
+            if (selectionMode == SelectionMode.CELL_RANGE && vis.length > 0) {
+                // the keyboard on the first cell, so the view does not jump to the last
+                selectCells(rows.size() - 1, vis.length - 1, 0, 0);
+                return;
+            }
             selectRows(0, rows.size() - 1, false);
         }
     }

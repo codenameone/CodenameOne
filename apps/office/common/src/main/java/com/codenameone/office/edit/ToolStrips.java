@@ -248,6 +248,7 @@ public final class ToolStrips {
         SheetFormat.register(set, grid, sheet);
         SheetData.register(set, grid, sheet);
         SheetEdit.register(set, grid, sheet);
+        SheetClipboard.register(set, grid, sheet);
         SheetCharts.register(set, grid, sheet);
         set.add(new OfficeCommand("row.insertAbove", "Rows", "Rows", "Insert row above",
                 FontImage.MATERIAL_TABLE_ROWS, a -> rows(grid, sheet, 0, true)).enabledWhen(cell, noCell));
