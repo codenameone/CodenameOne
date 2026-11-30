@@ -58,7 +58,7 @@ public final class PdfCms {
     static final String OID_SHA256_WITH_RSA = "1.2.840.113549.1.1.11";
     static final String OID_RSA = "1.2.840.113549.1.1.1";
     static final String OID_ECDSA_WITH_SHA256 = "1.2.840.10045.4.3.2";
-    static final String OID_COMMON_NAME = "2.5.4.3";
+    static final String OID_COMMON_NAME = "2.5.4.3"; // NOPMD AvoidUsingHardCodedIP - an OID
 
     /// `SHA256withRSA`, the value [#signatureAlgorithm(String)] answers for
     /// an RSA key.
@@ -125,8 +125,8 @@ public final class PdfCms {
                 sigAlg,
                 tlv(OCTET_STRING, signature)));
         ByteArrayOutputStream certs = new ByteArrayOutputStream();
-        for (int i = 0; i < chain.length; i++) {
-            certs.write(chain[i], 0, chain[i].length);
+        for (byte[] cert : chain) {
+            certs.write(cert, 0, cert.length);
         }
         byte[] signedData = tlv(SEQUENCE, concat(
                 tlv(INTEGER, new byte[] {1}),
@@ -187,10 +187,10 @@ public final class PdfCms {
                 return null;
             }
             byte[] signer = null;
-            for (int i = 0; i < certificates.size(); i++) {
-                byte[][] is = issuerAndSerial(certificates.get(i));
+            for (byte[] candidate : certificates) {
+                byte[][] is = issuerAndSerial(candidate);
                 if (equal(is[0], issuer) && equal(is[1], serial)) {
-                    signer = certificates.get(i);
+                    signer = candidate;
                     break;
                 }
             }
@@ -299,8 +299,8 @@ public final class PdfCms {
             sorted[j + 1] = key;
         }
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        for (int i = 0; i < sorted.length; i++) {
-            bo.write(sorted[i], 0, sorted[i].length);
+        for (byte[] member : sorted) {
+            bo.write(member, 0, member.length);
         }
         return tlv(SET, bo.toByteArray());
     }
@@ -331,9 +331,9 @@ public final class PdfCms {
         StringBuilder sb = new StringBuilder();
         long value = 0;
         boolean first = true;
-        for (int i = 0; i < body.length; i++) {
-            value = (value << 7) | (body[i] & 0x7f);
-            if ((body[i] & 0x80) == 0) {
+        for (byte b : body) {
+            value = (value << 7) | (b & 0x7f);
+            if ((b & 0x80) == 0) {
                 if (first) {
                     long a = value < 80 ? value / 40 : 2;
                     sb.append(a).append('.').append(value - a * 40);
@@ -395,8 +395,8 @@ public final class PdfCms {
 
     private static byte[] concat(byte[]... parts) {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        for (int i = 0; i < parts.length; i++) {
-            bo.write(parts[i], 0, parts[i].length);
+        for (byte[] part : parts) {
+            bo.write(part, 0, part.length);
         }
         return bo.toByteArray();
     }

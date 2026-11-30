@@ -25,10 +25,12 @@ package com.codename1.pdf;
 /// Supplies the key material of a PDF signature without exposing the key.
 ///
 /// [PdfDocument] computes what has to be signed and calls [#sign(byte[])]
-/// exactly once while saving. On a device, [PdfSigner#provider] answers
-/// with the platform crypto bridge; on a server, implement this over the
-/// JDK's `java.security.Signature` (or a hardware security module) so the
-/// private key never leaves it.
+/// exactly once while saving. On a device, `PdfSigner.provider` answers
+/// with the platform crypto bridge. On a Codename One server, implement it
+/// over `com.codename1.backend.Crypto.sign` (`RS256` or `ES256` with the
+/// PKCS#8 key), which runs on the JVM and compiled alike; a hardware
+/// security module fits the same shape, so the private key never leaves
+/// it.
 @com.codename1.impl.SharedWithBackend
 public interface PdfSignatureProvider {
     /// The key algorithm, `RSA` or `EC`. The signature is SHA-256 with
@@ -40,6 +42,7 @@ public interface PdfSignatureProvider {
     byte[][] getCertificateChain();
 
     /// Signs `data` with SHA-256 and the private key. ECDSA signatures are
-    /// returned DER encoded, as `java.security.Signature` produces them.
+    /// returned DER encoded (`ECDSA-Sig-Value`), as every Codename One port and
+    /// the backend's `Crypto.sign` produce them.
     byte[] sign(byte[] data);
 }

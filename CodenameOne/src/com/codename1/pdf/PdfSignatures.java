@@ -103,14 +103,14 @@ final class PdfSignatures {
         PdfFormat.number(c, size);
         c.append(" Tf ");
         float y = height - size - 3;
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i] == null) {
+        for (String line : lines) {
+            if (line == null) {
                 continue;
             }
             c.append("1 0 0 1 4 ");
             PdfFormat.number(c, y);
             c.append(" Tm ");
-            PdfFormat.literal(c, latin1(lines[i]));
+            PdfFormat.literal(c, latin1(line));
             c.append(" Tj ");
             y -= size * 1.3f;
         }
@@ -166,9 +166,9 @@ final class PdfSignatures {
                     + sig.getReservedBytes() + " were reserved; raise PdfSignature.setReservedBytes");
         }
         int p = gapStart + 1;
-        for (int i = 0; i < cms.length; i++) {
-            file[p++] = (byte) HEX.charAt((cms[i] >> 4) & 0xf);
-            file[p++] = (byte) HEX.charAt(cms[i] & 0xf);
+        for (byte b : cms) {
+            file[p++] = (byte) HEX.charAt((b >> 4) & 0xf);
+            file[p++] = (byte) HEX.charAt(b & 0xf);
         }
     }
 
@@ -196,15 +196,20 @@ final class PdfSignatures {
         if (from < 0) {
             return -1;
         }
-        outer:
         for (int i = from; i <= data.length - key.length; i++) {
-            for (int j = 0; j < key.length; j++) {
-                if (data[i + j] != key[j]) {
-                    continue outer;
-                }
+            if (matchesAt(data, key, i)) {
+                return i;
             }
-            return i;
         }
         return -1;
+    }
+
+    private static boolean matchesAt(byte[] data, byte[] key, int at) {
+        for (int j = 0; j < key.length; j++) {
+            if (data[at + j] != key[j]) {
+                return false;
+            }
+        }
+        return true;
     }
 }

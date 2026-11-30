@@ -34,7 +34,7 @@ import java.util.List;
 /// to ([#isDigestValid()]), that the certificate is the one the signature
 /// names ([#isCertificateBound()]) and that nothing was appended after
 /// signing ([#coversWholeDocument()]). The signature itself is verified by
-/// [PdfSigner#verify(PdfSignatureInfo)] on a device, or by the JDK on a
+/// `PdfSigner.verify` on a device, or by the JDK on a
 /// server over [#getSignedAttributes()] and [#getSignatureValue()].
 ///
 /// Trust is out of scope: a self-signed certificate verifies as well as a
@@ -201,16 +201,21 @@ public final class PdfSignatureInfo {
     }
 
     private static int indexOf(byte[] data, byte[] key, int from) {
-        outer:
         for (int i = from; i <= data.length - key.length; i++) {
-            for (int j = 0; j < key.length; j++) {
-                if (data[i + j] != key[j]) {
-                    continue outer;
-                }
+            if (matchesAt(data, key, i)) {
+                return i;
             }
-            return i;
         }
         return -1;
+    }
+
+    private static boolean matchesAt(byte[] data, byte[] key, int at) {
+        for (int j = 0; j < key.length; j++) {
+            if (data[at + j] != key[j]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Hex digits between `start` and `end`, whitespace ignored. Trailing
@@ -259,8 +264,8 @@ public final class PdfSignatureInfo {
 
     private static String ascii(byte[] b) {
         StringBuilder sb = new StringBuilder(b.length);
-        for (int i = 0; i < b.length; i++) {
-            sb.append((char) (b[i] & 0x7f));
+        for (byte c : b) {
+            sb.append((char) (c & 0x7f));
         }
         return sb.toString();
     }

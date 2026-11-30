@@ -50,6 +50,31 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/pdf/PdfSni
 
 Nothing in `com.codename1.pdf` touches the UI, so a Codename One backend generates documents with the same classes. A typical use is an endpoint that returns `doc.toByteArray()` with the `application/pdf` content type, or a scheduled job that mails monthly statements. The app and the server can share the code that lays out a document.
 
+=== Signing a PDF
+
+A certificate of completion, a contract or a statement often has to prove where it came from and that nobody changed it afterwards. `PdfDocument.sign` embeds a digital signature when the document is saved. It's a PAdES baseline signature: a detached CMS signature over the whole file, using SHA-256 and carrying the signer's certificate. Acrobat, Preview and Poppler's `pdfsig` show it as signed:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/pdf/PdfSnippets.java[tag=pdf-sign,indent=0]
+----
+
+`PdfSignature` holds what the reader sees: the reason, the location, the contact details and the signing time, plus an optional visible box on a page. Without `setVisible` the signature is invisible. The key itself stays behind a `PdfSignatureProvider`, which returns the certificate chain and signs one block of bytes when asked. `PdfSigner.provider` builds one over a `PrivateKey` and the platform crypto bridge. On a Codename One server, implement the interface over `com.codename1.backend.Crypto.sign`, or over a hardware security module, and the private key never has to be handed to the PDF code.
+
+A viewer trusts a signature only when it trusts the certificate. A self-signed certificate produces a signature that is valid but untrusted. To be trusted by every reader, a document must be signed with a certificate from a CA in the Adobe Approved Trust List. Within your own system, comparing the signer's certificate with the one you expect is enough.
+
+Reading a signature back doesn't need a viewer. `PdfSignatureInfo.find` returns every signature in a file, and the checks are split by what they need:
+
+* `isDigestValid()` says whether the signed bytes still hash to the value the signature commits to.
+* `coversWholeDocument()` says whether anything was appended after signing.
+* `isCertificateBound()` says whether the embedded certificate is the one the signature names.
+* `PdfSigner.verify` adds the public-key check.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/pdf/PdfSnippets.java[tag=pdf-verify,indent=0]
+----
+
 === Reading a PDF
 
 `PdfReader` opens an existing file to read its page count, page sizes, metadata and text:

@@ -34,9 +34,13 @@ import com.codename1.pdf.PdfPage;
 import com.codename1.pdf.PdfPageSize;
 import com.codename1.pdf.PdfParagraph;
 import com.codename1.pdf.PdfReader;
+import com.codename1.pdf.PdfSignature;
+import com.codename1.pdf.PdfSignatureInfo;
+import com.codename1.pdf.PdfSigner;
 import com.codename1.pdf.PdfTable;
 import com.codename1.pdf.ui.PdfViewer;
 import com.codename1.printing.Printer;
+import com.codename1.security.PrivateKey;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import java.io.IOException;
@@ -137,5 +141,30 @@ public class PdfSnippets {
             Printer.printPDF(path, null);
         }
         // end::pdf-print[]
+    }
+
+    byte[] signCertificate(PdfDocument doc, String keyPem, byte[] certificateDer) throws IOException {
+        // tag::pdf-sign[]
+        PrivateKey key = PrivateKey.fromPem(keyPem);
+        doc.sign(new PdfSignature(PdfSigner.provider(key, certificateDer))
+                .setReason("Certificate of completion")
+                .setLocation("Lingo Academy")
+                .setVisible(doc.getPage(0), 380, 760, 180, 50));
+        byte[] signed = doc.toByteArray();
+        // end::pdf-sign[]
+        return signed;
+    }
+
+    boolean checkSignature(byte[] pdf, byte[] expectedCertificate) {
+        // tag::pdf-verify[]
+        for (PdfSignatureInfo info : PdfSignatureInfo.find(pdf)) {
+            boolean intact = PdfSigner.verify(info) && info.coversWholeDocument();
+            boolean ours = java.util.Arrays.equals(info.getSignerCertificate(), expectedCertificate);
+            if (intact && ours) {
+                return true;
+            }
+        }
+        return false;
+        // end::pdf-verify[]
     }
 }
