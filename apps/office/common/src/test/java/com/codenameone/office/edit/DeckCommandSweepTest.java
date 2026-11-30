@@ -98,6 +98,17 @@ public class DeckCommandSweepTest {
 
     /// What a command needs first so that running it can show.
     private static void prepare(Fixture x, String id) {
+        if ("shape.crop".equals(id)) {
+            try {
+                com.codename1.ui.Image img = com.codename1.ui.Image.createImage(8, 6, 0xff2f6bff);
+                java.io.OutputStream o = com.codename1.io.Storage.getInstance().createOutputStream("sweep-crop.png");
+                com.codename1.ui.util.ImageIO.getImageIO().save(img, o, com.codename1.ui.util.ImageIO.FORMAT_PNG, 1);
+                o.close();
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException(e);
+            }
+            x.set.run("insert.image", "sweep-crop.png");
+        }
         if ("edit.repeat".equals(id)) {
             x.set.run("shape.rotate", null);
         }

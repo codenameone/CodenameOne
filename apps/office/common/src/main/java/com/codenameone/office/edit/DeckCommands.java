@@ -26,6 +26,7 @@ import com.codename1.presentation.Build;
 import com.codename1.presentation.Fill;
 import com.codename1.presentation.GroupElement;
 import com.codename1.presentation.LineStyle;
+import com.codename1.presentation.PictureElement;
 import com.codename1.presentation.PresentationModel;
 import com.codename1.presentation.ShapeElement;
 import com.codename1.presentation.Slide;
@@ -146,6 +147,10 @@ final class DeckCommands {
                 .arg("degrees, such as 45", this::rotateArg).enabledWhen(shape, NO_SHAPE));
         set.add(new OfficeCommand("shape.flip", ARRANGE, "Rotate", "Flip horizontally", FontImage.MATERIAL_FLIP,
                 a -> flip()).enabledWhen(shape, NO_SHAPE));
+        set.add(new OfficeCommand("shape.crop", ARRANGE, "Picture", "Crop picture", FontImage.MATERIAL_CROP,
+                a -> chooseCrop(a)).arg("percent cut from each side: left top right bottom, or one for all",
+                this::cropArg).enabledWhen(() -> selected() instanceof PictureElement, "Select a picture first")
+                .keywords("trim cut image"));
 
         set.add(new OfficeCommand("arrange.forward", ARRANGE, "Order", "Bring forward",
                 FontImage.MATERIAL_ARROW_UPWARD, a -> step(1)).enabledWhen(shape, NO_SHAPE));
@@ -544,6 +549,69 @@ final class DeckCommands {
                         : new LineStyle(0x202833, 2));
         model.addElement(view.getSlideIndex(), line);
         view.setSelection(line.id);
+    }
+
+    private static final String[] CROPS = {"None", "10% all round", "Widescreen 16:9", "Standard 4:3", "Square"};
+
+    private void chooseCrop(Component anchor) {
+        Runnable[] acts = new Runnable[CROPS.length];
+        for (int i = 0; i < CROPS.length; i++) {
+            final int k = i;
+            acts[i] = () -> cropPreset(k);
+        }
+        Ask.choose(anchor, "Crop picture", CROPS, -1, acts);
+    }
+
+    // a preset keeps the picture's middle; an aspect crop cuts the longer way only
+    private void cropPreset(int k) {
+        SlideElement e = selected();
+        if (!(e instanceof PictureElement)) {
+            return;
+        }
+        PictureElement p = (PictureElement) e;
+        if (k == 0) {
+            replace(p.withCrop(0, 0, 0, 0));
+        } else if (k == 1) {
+            replace(p.withCrop(0.1f, 0.1f, 0.1f, 0.1f));
+        } else {
+            float want = k == 2 ? 16f / 9f : k == 3 ? 4f / 3f : 1f;
+            float have = p.width / Math.max(1f, p.height);
+            if (have > want) {
+                float cut = (1 - want / have) / 2;
+                replace(p.withCrop(cut, 0, cut, 0).withBounds(p.x + p.width * cut, p.y, p.width * (1 - 2 * cut), p.height));
+            } else {
+                float cut = (1 - have / want) / 2;
+                replace(p.withCrop(0, cut, 0, cut).withBounds(p.x, p.y + p.height * cut, p.width, p.height * (1 - 2 * cut)));
+            }
+        }
+    }
+
+    private String cropArg(String v) {
+        SlideElement e = selected();
+        if (!(e instanceof PictureElement)) {
+            return "Select a picture first";
+        }
+        String[] parts = v.trim().split("[ ,]+");
+        if (parts.length != 1 && parts.length != 4) {
+            return "Give one percentage, or four: left top right bottom";
+        }
+        float[] f = new float[4];
+        try {
+            for (int i = 0; i < 4; i++) {
+                String t = parts[parts.length == 1 ? 0 : i];
+                if (t.endsWith("%")) {
+                    t = t.substring(0, t.length() - 1);
+                }
+                f[i] = Float.parseFloat(t) / 100f;
+            }
+        } catch (NumberFormatException bad) {
+            return "Not a percentage: " + v;
+        }
+        if (f[0] < 0 || f[1] < 0 || f[2] < 0 || f[3] < 0 || f[0] + f[2] >= 1 || f[1] + f[3] >= 1) {
+            return "A crop leaves some of the picture";
+        }
+        replace(((PictureElement) e).withCrop(f[0], f[1], f[2], f[3]));
+        return null;
     }
 
     private void replace(SlideElement e) {

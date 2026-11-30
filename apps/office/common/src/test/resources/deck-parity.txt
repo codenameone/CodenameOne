@@ -64,7 +64,7 @@ shape.shadow	todo
 shape.opacity	yes
 shape.rotate	yes
 shape.flip	yes
-shape.crop	todo
+shape.crop	yes
 arrange.front	yes
 arrange.back	yes
 arrange.forward	yes
