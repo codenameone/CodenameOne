@@ -70,6 +70,14 @@ final class XlsxReader {
     private final HashMap<String, ArrayList<int[]>> drawingAnchors = new HashMap<String, ArrayList<int[]>>();
     private final HashMap<String, ArrayList<String>> drawingCharts = new HashMap<String, ArrayList<String>>();
     private final HashMap<String, ChartPart> chartParts = new HashMap<String, ChartPart>();
+    // the pictures of each drawing: their anchors, and {relation, name}
+    private final HashMap<String, ArrayList<int[]>> pictureAnchors = new HashMap<String, ArrayList<int[]>>();
+    private final HashMap<String, ArrayList<String[]>> drawingPictures = new HashMap<String, ArrayList<String[]>>();
+    // the images of the package, by path; they can come before or after the drawings
+    private final HashMap<String, byte[]> media = new HashMap<String, byte[]>();
+    private long mediaBudget = MAX_MEDIA;
+    /// The most image bytes read from one workbook; images past it are left out.
+    private static final long MAX_MEDIA = 64L * 1024 * 1024;
     // links a sheet's cells have: {row, column} and the relation id, or "#" and a place
     private final HashMap<String, ArrayList<Object[]>> sheetLinks = new HashMap<String, ArrayList<Object[]>>();
     private ArrayList<Object[]> links;
@@ -96,7 +104,9 @@ final class XlsxReader {
                 continue;
             }
             any = true;
-            if (path.endsWith(".rels")) {
+            if (path.startsWith("xl/media/")) {
+                readMedia(path, zip);
+            } else if (path.endsWith(".rels")) {
                 readRelations(path, new XmlScanner(zip, budget));
             } else if (path.endsWith(".xml") && path.indexOf('/') >= 0) {
                 readPart(path, new XmlScanner(zip, budget));
@@ -111,6 +121,20 @@ final class XlsxReader {
             // every sheet the workbook lists is missing or is not a worksheet
             throw new IOException("Not an Excel workbook: none of its sheets could be found");
         }
+    }
+
+    private void readMedia(String path, InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            if (out.size() + n > mediaBudget) {
+                // past what a workbook may hold in images: this one is left out
+                return;
+            }
+            out.write(buf, 0, n);
+        }
+        mediaBudget -= out.size();
+        media.put(path, out.toByteArray());
     }
 
     private void readPart(String path, XmlScanner x) throws IOException {
@@ -1083,6 +1107,7 @@ final class XlsxReader {
             }
             resolve(sheet, formats);
             attachCharts(sheet, path);
+            attachPictures(sheet, path);
             attachNotes(sheet, path);
             book.attach(sheet, sheetNames.get(i));
         }
@@ -1351,23 +1376,66 @@ final class XlsxReader {
         }
     }
 
+    /// The pictures of a sheet, through its drawing. A picture whose image is missing is
+    /// left out.
+    private void attachPictures(Sheet sheet, String sheetPath) {
+        String id = sheetDrawings.get(sheetPath);
+        HashMap<String, String> rels = relationsOf(sheetPath);
+        if (id == null || rels == null || rels.get(id) == null) {
+            return;
+        }
+        String drawingPath = target(sheetPath, rels.get(id));
+        ArrayList<int[]> anchors = pictureAnchors.get(drawingPath);
+        ArrayList<String[]> pics = drawingPictures.get(drawingPath);
+        HashMap<String, String> drawingRels = relationsOf(drawingPath);
+        if (anchors == null || pics == null || drawingRels == null) {
+            return;
+        }
+        ArrayList<SheetPicture> list = new ArrayList<SheetPicture>();
+        for (int i = 0; i < anchors.size(); i++) {
+            String t = drawingRels.get(pics.get(i)[0]);
+            String imagePath = t == null ? null : target(drawingPath, t);
+            byte[] data = imagePath == null ? null : media.get(imagePath);
+            if (data == null || data.length == 0) {
+                continue;
+            }
+            int[] a = anchors.get(i);
+            list.add(new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
+                    Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]));
+        }
+        if (!list.isEmpty()) {
+            sheet.loadPictures(list);
+        }
+    }
+
     /// A drawing: the two-cell anchors that hold a chart, as from row, from column, to row,
-    /// to column, beside the relation of each chart.
+    /// to column, beside the relation of each chart; and those that hold a picture.
     private void readDrawing(String path, XmlScanner x) throws IOException {
         ArrayList<int[]> anchors = new ArrayList<int[]>();
         ArrayList<String> ids = new ArrayList<String>();
         int[] anchor = null;
         String chartId = null;
+        String picId = null;
+        String picName = null;
+        boolean inPicture = false;
+        ArrayList<int[]> picAnchors = new ArrayList<int[]>();
+        ArrayList<String[]> pics = new ArrayList<String[]>();
         int corner = -1;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END) {
                 if ("twoCellAnchor".equals(x.name)) {
-                    if (anchor != null && chartId != null && anchor[0] >= 0 && anchor[1] >= 0 && anchor[2] >= 0
-                            && anchor[3] >= 0) {
+                    boolean placed = anchor != null && anchor[0] >= 0 && anchor[1] >= 0 && anchor[2] >= 0
+                            && anchor[3] >= 0;
+                    if (placed && chartId != null) {
                         anchors.add(anchor);
                         ids.add(chartId);
+                    } else if (placed && picId != null) {
+                        picAnchors.add(anchor);
+                        pics.add(new String[] {picId, picName});
                     }
                     anchor = null;
+                } else if ("pic".equals(x.name)) {
+                    inPicture = false;
                 } else if ("from".equals(x.name) || "to".equals(x.name)) {
                     corner = -1;
                 }
@@ -1380,6 +1448,8 @@ final class XlsxReader {
             if ("twoCellAnchor".equals(tag)) {
                 anchor = new int[] {-1, -1, -1, -1};
                 chartId = null;
+                picId = null;
+                picName = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
                     x.skipElement();
@@ -1396,10 +1466,21 @@ final class XlsxReader {
                 if (chartId == null) {
                     chartId = x.attr("id");
                 }
+            } else if ("pic".equals(tag)) {
+                inPicture = true;
+            } else if (inPicture && "cNvPr".equals(tag)) {
+                picName = x.attr("name");
+            } else if (inPicture && "blip".equals(tag)) {
+                picId = x.attr("r:embed");
+                if (picId == null) {
+                    picId = x.attr("embed");
+                }
             }
         }
         drawingAnchors.put(path, anchors);
         drawingCharts.put(path, ids);
+        pictureAnchors.put(path, picAnchors);
+        drawingPictures.put(path, pics);
     }
 
     private static int cellIndex(String text, int max) {

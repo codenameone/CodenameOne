@@ -79,6 +79,7 @@ public final class Sheet extends AbstractTableModel {
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
+    private List<SheetPicture> pictures = new ArrayList<SheetPicture>();
     private boolean chartsTouched;
     private List<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
     private boolean headerRow;
@@ -1188,7 +1189,48 @@ public final class Sheet extends AbstractTableModel {
                 throw new IllegalArgumentException("A null chart");
             }
         }
-        if (next.equals(charts)) {
+        setObjects(next, pictures);
+    }
+
+    /// The pictures floating over this sheet, in the order they are drawn, the last on top.
+    /// They are drawn over the charts.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the list
+    public List<SheetPicture> getPictures() {
+        return new ArrayList<SheetPicture>(pictures);
+    }
+
+    /// Replaces the pictures on this sheet, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `list`: the pictures, none of them null
+    public void setPictures(List<SheetPicture> list) {
+        ArrayList<SheetPicture> next = new ArrayList<SheetPicture>(list);
+        for (SheetPicture p : next) {
+            if (p == null) {
+                throw new IllegalArgumentException("A null picture");
+            }
+        }
+        setObjects(charts, next);
+    }
+
+    /// Adds a picture on top of the others, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `picture`: the picture
+    public void addPicture(SheetPicture picture) {
+        List<SheetPicture> next = getPictures();
+        next.add(picture);
+        setPictures(next);
+    }
+
+    // charts and pictures are one record in the history, so one step can move both
+    private void setObjects(List<SheetChart> nextCharts, List<SheetPicture> nextPictures) {
+        if (nextCharts.equals(charts) && nextPictures.equals(pictures)) {
             return;
         }
         WorkbookHistory history = workbook.history;
@@ -1197,7 +1239,8 @@ public final class Sheet extends AbstractTableModel {
             if (history != null) {
                 history.charts(this, true);
             }
-            charts = next;
+            charts = new ArrayList<SheetChart>(nextCharts);
+            pictures = new ArrayList<SheetPicture>(nextPictures);
             chartsTouched = true;
             workbook.chartsChanged(this);
         } finally {
@@ -1205,6 +1248,14 @@ public final class Sheet extends AbstractTableModel {
                 history.leave(opened);
             }
         }
+    }
+
+    // what the history records: the charts, then the pictures
+    List<Object> floatingObjects() {
+        ArrayList<Object> out = new ArrayList<Object>(charts.size() + pictures.size());
+        out.addAll(charts);
+        out.addAll(pictures);
+        return out;
     }
 
     /// Adds a chart on top of the others, as one step to undo.
@@ -1360,23 +1411,32 @@ public final class Sheet extends AbstractTableModel {
     // undo putting a list back; the history's own record is a list of charts
     void restoreCharts(List<?> list) {
         ArrayList<SheetChart> next = new ArrayList<SheetChart>(list.size());
+        ArrayList<SheetPicture> pics = new ArrayList<SheetPicture>();
         for (Object o : list) {
             if (o instanceof SheetChart) {
                 next.add((SheetChart) o);
+            } else if (o instanceof SheetPicture) {
+                pics.add((SheetPicture) o);
             }
         }
-        setCharts(next);
+        setObjects(next, pics);
     }
 
     // a reader's charts: no step to undo and nobody told, as for the cells it reads
     void loadCharts(List<SheetChart> list) {
         charts = new ArrayList<SheetChart>(list);
-        chartsTouched = !charts.isEmpty();
+        chartsTouched = !charts.isEmpty() || !pictures.isEmpty();
+    }
+
+    // a reader's pictures, as for its charts
+    void loadPictures(List<SheetPicture> list) {
+        pictures = new ArrayList<SheetPicture>(list);
+        chartsTouched = !charts.isEmpty() || !pictures.isEmpty();
     }
 
     // rows or columns moved under the charts; the history recorded the list before
     void shiftCharts(boolean rows, int at, int delta) {
-        if (charts.isEmpty() || delta == 0) {
+        if (delta == 0 || charts.isEmpty() && pictures.isEmpty()) {
             return;
         }
         ArrayList<SheetChart> next = new ArrayList<SheetChart>(charts.size());
@@ -1386,8 +1446,13 @@ public final class Sheet extends AbstractTableModel {
                 next.add(moved);
             }
         }
-        if (!next.equals(charts)) {
+        ArrayList<SheetPicture> pics = new ArrayList<SheetPicture>(pictures.size());
+        for (SheetPicture p : pictures) {
+            pics.add(p.shifted(rows, at, delta));
+        }
+        if (!next.equals(charts) || !pics.equals(pictures)) {
             charts = next;
+            pictures = pics;
             workbook.chartsChanged(this);
         }
     }

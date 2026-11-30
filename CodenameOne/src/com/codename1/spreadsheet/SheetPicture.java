@@ -1,0 +1,237 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.spreadsheet;
+
+import java.util.Arrays;
+
+/// A picture floating over a sheet: an image held to a cell and covering a block of rows
+/// and columns from it, as a chart is. A picture moves with the rows and columns before it
+/// when they are inserted or removed, and is never removed with them; a picture whose cell
+/// is removed lands on the first cell after the removed ones.
+///
+/// The picture carries its image as the bytes of a PNG, JPEG or GIF file and their MIME
+/// type. It also carries a name, which XLSX and OpenDocument keep as the name of the
+/// drawing object; an application can use it to say what the picture stands for.
+///
+/// A picture is immutable; the `with` methods answer a changed copy, which
+/// [Sheet#setPictures(java.util.List)] puts on the sheet as a step to undo.
+public final class SheetPicture {
+    private final byte[] data;
+    private final String mime;
+    private final String name;
+    private final int row;
+    private final int column;
+    private final int rows;
+    private final int columns;
+
+    /// A picture at a cell.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the image file's bytes
+    /// - `mime`: its type, such as `image/png`; null for PNG
+    /// - `row`: the row of the top left cell
+    /// - `column`: the column of the top left cell
+    /// - `rows`: how many rows it covers, at least one
+    /// - `columns`: how many columns it covers, at least one
+    ///
+    /// #### Throws
+    ///
+    /// - `IllegalArgumentException`: for no bytes or a place outside the sheet
+    public SheetPicture(byte[] data, String mime, int row, int column, int rows, int columns) {
+        this(copy(data), mime, null, row, column, rows, columns);
+    }
+
+    private SheetPicture(byte[] data, String mime, String name, int row, int column, int rows, int columns) {
+        if (data == null || data.length == 0) {
+            throw new IllegalArgumentException("A picture needs the bytes of an image");
+        }
+        if (row < 0 || column < 0 || rows < 1 || columns < 1) {
+            throw new IllegalArgumentException("Not a place on the sheet: " + row + "," + column + " " + rows + "x"
+                    + columns);
+        }
+        this.data = data;
+        this.mime = mime == null || mime.length() == 0 ? "image/png" : mime;
+        this.name = name == null || name.length() == 0 ? null : name;
+        this.row = Math.min(row, Node.MAX_ROW);
+        this.column = Math.min(column, Node.MAX_COL);
+        this.rows = rows;
+        this.columns = columns;
+    }
+
+    private static byte[] copy(byte[] b) {
+        if (b == null) {
+            return null;
+        }
+        byte[] out = new byte[b.length];
+        System.arraycopy(b, 0, out, 0, b.length);
+        return out;
+    }
+
+    /// The image file's bytes.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of them
+    public byte[] getData() {
+        return copy(data);
+    }
+
+    // the bytes themselves, for the writers, which do not change them
+    byte[] bytes() {
+        return data;
+    }
+
+    /// The MIME type of the image.
+    ///
+    /// #### Returns
+    ///
+    /// the type, `image/png` when none was given
+    public String getMime() {
+        return mime;
+    }
+
+    /// The name of the picture.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or null for none
+    public String getName() {
+        return name;
+    }
+
+    /// The row of the top left cell.
+    ///
+    /// #### Returns
+    ///
+    /// the row
+    public int getRow() {
+        return row;
+    }
+
+    /// The column of the top left cell.
+    ///
+    /// #### Returns
+    ///
+    /// the column
+    public int getColumn() {
+        return column;
+    }
+
+    /// How many rows the picture covers.
+    ///
+    /// #### Returns
+    ///
+    /// the rows
+    public int getRows() {
+        return rows;
+    }
+
+    /// How many columns the picture covers.
+    ///
+    /// #### Returns
+    ///
+    /// the columns
+    public int getColumns() {
+        return columns;
+    }
+
+    /// A copy with another name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SheetPicture withName(String name) {
+        return new SheetPicture(data, mime, name, row, column, rows, columns);
+    }
+
+    /// A copy with another image.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the image file's bytes
+    /// - `mime`: its type; null for PNG
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SheetPicture withImage(byte[] data, String mime) {
+        return new SheetPicture(copy(data), mime, name, row, column, rows, columns);
+    }
+
+    /// A copy at another place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the top left cell
+    /// - `column`: the column of the top left cell
+    /// - `rows`: how many rows it covers
+    /// - `columns`: how many columns it covers
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public SheetPicture withPlace(int row, int column, int rows, int columns) {
+        return new SheetPicture(data, mime, name, row, column, rows, columns);
+    }
+
+    // rows or columns inserted (delta > 0) or removed at `at`
+    SheetPicture shifted(boolean byRows, int at, int delta) {
+        int anchor = byRows ? row : column;
+        int place = anchor < at ? anchor : (delta < 0 && anchor < at - delta ? at : anchor + delta);
+        if (place == anchor) {
+            return this;
+        }
+        return byRows ? withPlace(place, column, rows, columns) : withPlace(row, place, rows, columns);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (!(o instanceof SheetPicture)) {
+            return false;
+        }
+        SheetPicture p = (SheetPicture) o;
+        return row == p.row && column == p.column && rows == p.rows && columns == p.columns && mime.equals(p.mime)
+                && (name == null ? p.name == null : name.equals(p.name)) && Arrays.equals(data, p.data);
+    }
+
+    @Override
+    public int hashCode() {
+        int h = row;
+        h = h * 31 + column;
+        h = h * 31 + rows;
+        h = h * 31 + columns;
+        h = h * 31 + (name == null ? 0 : name.hashCode());
+        return h * 31 + Arrays.hashCode(data);
+    }
+
+    @Override
+    public String toString() {
+        return "SheetPicture[" + mime + ", " + data.length + " bytes, at=" + row + "," + column + ", size=" + rows
+                + "x" + columns + ", name=" + name + "]";
+    }
+}

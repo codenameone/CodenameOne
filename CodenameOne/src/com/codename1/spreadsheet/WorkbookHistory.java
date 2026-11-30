@@ -292,7 +292,7 @@ public final class WorkbookHistory {
         if (step == null || !always && !s.chartsEverSet()) {
             return;
         }
-        step.add(new Change(CHARTS, s, 0, 0, 0, s.getCharts(), null, null, null, null));
+        step.add(new Change(CHARTS, s, 0, 0, 0, s.floatingObjects(), null, null, null, null));
     }
 
     // a column's width before a change to it, or before the column is removed: recorded

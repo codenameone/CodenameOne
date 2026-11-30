@@ -79,9 +79,12 @@ final class OdsReader {
                 readContent(new XmlScanner(zip, budget));
             } else if ("settings.xml".equals(path)) {
                 readSettings(new XmlScanner(zip, budget));
+            } else if (path.startsWith("Pictures/")) {
+                readPicture(path, zip);
             }
             zip.closeEntry();
         }
+        attachPictures();
         if (!content) {
             throw new IOException("Not an OpenDocument spreadsheet: the archive has no content.xml");
         }
@@ -181,6 +184,119 @@ final class OdsReader {
                     tableDepth = -1;
                 }
                 depth--;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ pictures
+
+    /// The most image bytes read from one document; images past it are left out.
+    private static final long MAX_PICTURES = 64L * 1024 * 1024;
+    private long pictureBudget = MAX_PICTURES;
+    // the images of the package by path; they can come before or after the content
+    private final HashMap<String, byte[]> pictureData = new HashMap<String, byte[]>();
+    // each frame read: its sheet, {row, column, end row, end column}, the image's path, name
+    private final ArrayList<Object[]> framesRead = new ArrayList<Object[]>();
+
+    private void readPicture(String path, InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            if (out.size() + n > pictureBudget) {
+                return;
+            }
+            out.write(buf, 0, n);
+        }
+        pictureBudget -= out.size();
+        pictureData.put(path, out.toByteArray());
+    }
+
+    /// A frame inside a cell: a picture held to the cell. Its end cell is the cell past
+    /// the picture's last one; a frame that is not an image is left out.
+    private void readFrame(XmlScanner x) throws IOException {
+        String name = x.attr("draw:name");
+        int[] place = {row, col, -1, -1};
+        String end = x.attr("table:end-cell-address");
+        if (end != null) {
+            cellAddress(end.substring(end.lastIndexOf('.') + 1), place);
+        }
+        String href = null;
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.START) {
+                depth++;
+                if ("image".equals(x.name) && href == null) {
+                    href = x.attr("xlink:href");
+                }
+            } else if (e == XmlScanner.END) {
+                depth--;
+            }
+        }
+        if (href != null && sheet != null) {
+            framesRead.add(new Object[] {sheet, place, href.startsWith("./") ? href.substring(2) : href, name});
+        }
+    }
+
+    // a cell address such as $D$10 into place[2] (row) and place[3] (column)
+    private static void cellAddress(String a, int[] place) {
+        int c = 0;
+        int r = 0;
+        int i = 0;
+        int n = a.length();
+        while (i < n && a.charAt(i) == '$') {
+            i++;
+        }
+        int letters = i;
+        while (i < n && (a.charAt(i) >= 'A' && a.charAt(i) <= 'Z' || a.charAt(i) >= 'a' && a.charAt(i) <= 'z')) {
+            char ch = a.charAt(i);
+            c = c * 26 + (ch >= 'a' ? ch - 'a' : ch - 'A') + 1;
+            i++;
+        }
+        if (i == letters || c > Node.MAX_COL + 2) {
+            return;
+        }
+        while (i < n && a.charAt(i) == '$') {
+            i++;
+        }
+        int digits = i;
+        while (i < n && a.charAt(i) >= '0' && a.charAt(i) <= '9' && r <= Node.MAX_ROW + 1) {
+            r = r * 10 + a.charAt(i) - '0';
+            i++;
+        }
+        if (i == digits || i != n || r < 1) {
+            return;
+        }
+        place[2] = r - 1;
+        place[3] = c - 1;
+    }
+
+    private void attachPictures() {
+        HashMap<Sheet, ArrayList<SheetPicture>> bySheet = new HashMap<Sheet, ArrayList<SheetPicture>>();
+        for (Object[] f : framesRead) {
+            byte[] data = pictureData.get((String) f[2]);
+            if (data == null || data.length == 0) {
+                continue;
+            }
+            int[] p = (int[]) f[1];
+            int rows = p[2] > p[0] ? p[2] - p[0] : 1;
+            int columns = p[3] > p[1] ? p[3] - p[1] : 1;
+            Sheet owner = (Sheet) f[0];
+            ArrayList<SheetPicture> list = bySheet.get(owner);
+            if (list == null) {
+                list = new ArrayList<SheetPicture>();
+                bySheet.put(owner, list);
+            }
+            list.add(new SheetPicture(data, XlsxWriter.imageMime((String) f[2]), Math.min(p[0], Node.MAX_ROW),
+                    Math.min(p[1], Node.MAX_COL), rows, columns).withName((String) f[3]));
+        }
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            ArrayList<SheetPicture> list = bySheet.get(book.getSheet(i));
+            if (list != null) {
+                book.getSheet(i).loadPictures(list);
             }
         }
     }
@@ -814,6 +930,8 @@ final class OdsReader {
                 }
             } else if ("annotation".equals(x.name)) {
                 note = annotation(x);
+            } else if ("frame".equals(x.name) && !inParagraph) {
+                readFrame(x);
             } else if ("p".equals(x.name)) {
                 if (paragraphs > 0) {
                     text.append('\n');
@@ -971,7 +1089,13 @@ final class OdsReader {
         StringBuilder sb = new StringBuilder();
         boolean in = false;
         int depth = 1;
-        for (int e = x.next(); e != XmlScanner.EOF && depth > 0; e = x.next()) {
+        // a while loop: a for loop's step read one event past the comment's end, the start
+        // of the cell's own paragraph, and the cell lost its text
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
             if (e == XmlScanner.START) {
                 depth++;
                 if ("p".equals(x.name)) {

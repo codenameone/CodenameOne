@@ -137,9 +137,15 @@ final class XlsxWriter {
         int chartCount = 0;
         for (int i = 0; i < book.getSheetCount(); i++) {
             int n = book.getSheet(i).getCharts().size();
-            if (n > 0) {
+            if (n > 0 || !book.getSheet(i).getPictures().isEmpty()) {
                 drawingOf[i] = ++drawings;
                 chartCount += n;
+            }
+        }
+        boolean[] imageTypes = new boolean[IMAGE_EXTENSIONS.length];
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            for (SheetPicture p : book.getSheet(i).getPictures()) {
+                imageTypes[imageType(p.getMime())] = true;
             }
         }
 
@@ -157,6 +163,11 @@ final class XlsxWriter {
                 anyNotes = true;
                 x.raw("<Override PartName=\"/xl/comments").raw(i + 1)
                         .raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml\"/>");
+            }
+        }
+        for (int t = 0; t < IMAGE_EXTENSIONS.length; t++) {
+            if (imageTypes[t]) {
+                x.raw("<Default").attr("Extension", IMAGE_EXTENSIONS[t]).attr("ContentType", IMAGE_TYPES[t]).raw("/>");
             }
         }
         if (anyNotes) {
@@ -205,6 +216,7 @@ final class XlsxWriter {
         }
 
         int chart = 0;
+        int image = 0;
         for (int i = 0; i < book.getSheetCount(); i++) {
             if (drawingOf[i] == 0) {
                 continue;
@@ -218,11 +230,24 @@ final class XlsxWriter {
                 x.raw("<Relationship Id=\"rId").raw(k + 1).raw("\" Type=\"").raw(REL)
                         .raw("/chart\" Target=\"../charts/chart").raw(chart + k + 1).raw(".xml\"/>");
             }
+            List<SheetPicture> pictures = sheet.getPictures();
+            for (int k = 0; k < pictures.size(); k++) {
+                x.raw("<Relationship Id=\"rId").raw(charts.size() + k + 1).raw("\" Type=\"").raw(REL)
+                        .raw("/image\" Target=\"../media/image").raw(image + k + 1).raw(".")
+                        .raw(IMAGE_EXTENSIONS[imageType(pictures.get(k).getMime())]).raw("\"/>");
+            }
             x.raw("</Relationships>");
             end(zip, x);
             x = part(zip, "xl/drawings/drawing" + d + ".xml");
-            writeDrawing(x, charts);
+            writeDrawing(x, charts, pictures);
             end(zip, x);
+            for (SheetPicture p : pictures) {
+                image++;
+                zip.putNextEntry(new ZipEntry("xl/media/image" + image + "." + IMAGE_EXTENSIONS[imageType(p.getMime())]));
+                byte[] b = p.bytes();
+                zip.write(b, 0, b.length);
+                zip.closeEntry();
+            }
             for (SheetChart sc : charts) {
                 chart++;
                 x = part(zip, "xl/charts/chart" + chart + ".xml");
@@ -952,8 +977,37 @@ final class XlsxWriter {
     private static final String A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static final String C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
-    /// The drawing of a sheet: each chart anchored to the cells it covers.
-    private static void writeDrawing(XmlOut x, List<SheetChart> charts) throws IOException {
+    /// The extensions of the image types a picture can have, beside their MIME types.
+    static final String[] IMAGE_EXTENSIONS = {"png", "jpeg", "gif"};
+    static final String[] IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif"};
+
+    /// The index of a picture's type in the image types; PNG for one it does not know.
+    static int imageType(String mime) {
+        if ("image/jpg".equalsIgnoreCase(mime)) {
+            return 1;
+        }
+        for (int i = 1; i < IMAGE_TYPES.length; i++) {
+            if (IMAGE_TYPES[i].equalsIgnoreCase(mime)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+
+    /// The type of an image file by its name's extension; PNG for one it does not know.
+    static String imageMime(String path) {
+        int dot = path.lastIndexOf('.');
+        String ext = dot < 0 ? "" : path.substring(dot + 1);
+        if ("jpg".equalsIgnoreCase(ext) || "jpeg".equalsIgnoreCase(ext)) {
+            return IMAGE_TYPES[1];
+        }
+        return "gif".equalsIgnoreCase(ext) ? IMAGE_TYPES[2] : IMAGE_TYPES[0];
+    }
+
+    /// The drawing of a sheet: each chart and picture anchored to the cells it covers. The
+    /// charts' relations come first, then the pictures'.
+    private static void writeDrawing(XmlOut x, List<SheetChart> charts, List<SheetPicture> pictures)
+            throws IOException {
         x.raw(HEAD).raw("<xdr:wsDr xmlns:xdr=\"").raw(DRAWING_NS).raw("\" xmlns:a=\"").raw(A_NS).raw("\">");
         for (int k = 0; k < charts.size(); k++) {
             SheetChart c = charts.get(k);
@@ -966,6 +1020,21 @@ final class XlsxWriter {
                     .raw("<a:graphic><a:graphicData uri=\"").raw(C_NS).raw("\"><c:chart xmlns:c=\"").raw(C_NS)
                     .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")
                     .raw("</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>");
+        }
+        for (int k = 0; k < pictures.size(); k++) {
+            SheetPicture p = pictures.get(k);
+            int rel = charts.size() + k + 1;
+            String name = p.getName() == null ? "Picture " + (k + 1) : p.getName();
+            x.raw("<xdr:twoCellAnchor editAs=\"oneCell\">");
+            anchor(x, "from", p.getColumn(), p.getRow());
+            anchor(x, "to", p.getColumn() + p.getColumns(), p.getRow() + p.getRows());
+            x.raw("<xdr:pic><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name)
+                    .raw("/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
+                    .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
+                    .raw("\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
+                    .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
+                    .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>")
+                    .raw("<xdr:clientData/></xdr:twoCellAnchor>");
         }
         x.raw("</xdr:wsDr>");
     }

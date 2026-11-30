@@ -42,6 +42,8 @@ final class OdsWriter {
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\""
             + " xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\""
             + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+            + " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
+            + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
             + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\""
             + " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\""
             + " xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\""
@@ -88,8 +90,16 @@ final class OdsWriter {
                 .raw(MIME).raw("\"/>")
                 .raw("<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/>")
                 .raw("<manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/>")
-                .raw("<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>")
-                .raw("</manifest:manifest>");
+                .raw("<manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/>");
+        int image = 0;
+        for (int s = 0; s < book.getSheetCount(); s++) {
+            for (SheetPicture p : book.getSheet(s).getPictures()) {
+                image++;
+                x.raw("<manifest:file-entry").attr("manifest:full-path", picturePath(image, p))
+                        .attr("manifest:media-type", p.getMime()).raw("/>");
+            }
+        }
+        x.raw("</manifest:manifest>");
         end(zip, x);
 
         x = part(zip, "styles.xml");
@@ -103,7 +113,66 @@ final class OdsWriter {
         x = part(zip, "content.xml");
         writeContent(x);
         end(zip, x);
+        image = 0;
+        for (int s = 0; s < book.getSheetCount(); s++) {
+            for (SheetPicture p : book.getSheet(s).getPictures()) {
+                image++;
+                zip.putNextEntry(new ZipEntry(picturePath(image, p)));
+                byte[] b = p.bytes();
+                zip.write(b, 0, b.length);
+                zip.closeEntry();
+            }
+        }
         zip.finish();
+    }
+
+    // where the image of the n-th picture of the workbook, counted from one, is kept
+    private static String picturePath(int n, SheetPicture p) {
+        return "Pictures/image" + n + "." + XlsxWriter.IMAGE_EXTENSIONS[XlsxWriter.imageType(p.getMime())];
+    }
+
+    // the pictures held to each cell of the sheet being written, by cell, as their number in
+    // the workbook; and the number of the first picture of that sheet
+    private final java.util.HashMap<Long, java.util.List<Integer>> frames =
+            new java.util.HashMap<Long, java.util.List<Integer>>();
+    private java.util.List<SheetPicture> sheetPictures;
+    private int firstPicture;
+    private String framedSheet;
+    private Sheet framed;
+    // the pictures of the cell writeCell is writing, or null
+    private java.util.List<Integer> cellFrames;
+
+    /// A picture held to a cell: a frame inside the cell, reaching to the cell past its
+    /// last one, which is how LibreOffice anchors a picture to a cell.
+    private void writeFrames(XmlOut x) throws IOException {
+        if (cellFrames == null) {
+            return;
+        }
+        for (Integer n : cellFrames) {
+            SheetPicture p = sheetPictures.get(n.intValue() - firstPicture);
+            Sheet owner = framed;
+            double w = 0;
+            for (int c = p.getColumn(); c < p.getColumn() + p.getColumns(); c++) {
+                double chars = owner.getColumnWidth(c);
+                w += (chars > 0 ? chars : Sheet.DEFAULT_COLUMN_CHARACTERS) * Sheet.MM_PER_CHARACTER;
+            }
+            double h = 0;
+            for (int r = p.getRow(); r < p.getRow() + p.getRows(); r++) {
+                double pt = owner.getRowHeight(r);
+                h += (pt > 0 ? pt : 15) * 25.4 / 72;
+            }
+            String end = "'" + framedSheet.replace("'", "''") + "'."
+                    + XlsxWriter.cellRef(p.getRow() + p.getRows(), p.getColumn() + p.getColumns());
+            x.raw("<draw:frame").attr("draw:name", p.getName() == null ? "Picture " + n : p.getName())
+                    .attr("svg:width", mm(w)).attr("svg:height", mm(h)).attr("svg:x", "0mm").attr("svg:y", "0mm")
+                    .attr("table:end-cell-address", end).attr("table:end-x", "0mm").attr("table:end-y", "0mm")
+                    .raw("><draw:image").attr("xlink:href", picturePath(n.intValue(), p))
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/></draw:frame>");
+        }
+    }
+
+    private static String mm(double v) {
+        return XlsxWriter.num(Math.round(v * 100) / 100.0) + "mm";
     }
 
     private static XmlOut part(ZipArchiveOutputStream zip, String name) throws IOException {
@@ -247,8 +316,11 @@ final class OdsWriter {
         } else {
             x.raw("/>");
         }
+        int pictures = 0;
         for (int s = 0; s < book.getSheetCount(); s++) {
+            firstPicture = pictures + 1;
             writeSheet(x, book.getSheet(s), s);
+            pictures += book.getSheet(s).getPictures().size();
         }
         if (book.getSheetCount() == 0) {
             // a spreadsheet has at least one table, as the XLSX writer's placeholder sheet
@@ -322,6 +394,30 @@ final class OdsWriter {
             }
             lastAnchor[region[0]] = Math.max(lastAnchor[region[0]], region[1]);
         }
+        frames.clear();
+        sheetPictures = sheet.getPictures();
+        framedSheet = sheet.getName();
+        framed = sheet;
+        for (int k = 0; k < sheetPictures.size(); k++) {
+            SheetPicture p = sheetPictures.get(k);
+            Long at = key(p.getRow(), p.getColumn());
+            java.util.List<Integer> list = frames.get(at);
+            if (list == null) {
+                list = new ArrayList<Integer>();
+                frames.put(at, list);
+            }
+            list.add(Integer.valueOf(firstPicture + k));
+            rows = Math.max(rows, p.getRow() + 1);
+            if (p.getRow() >= lastAnchor.length) {
+                int[] grown = new int[p.getRow() + 1];
+                for (int i = lastAnchor.length; i < grown.length; i++) {
+                    grown[i] = -1;
+                }
+                System.arraycopy(lastAnchor, 0, grown, 0, lastAnchor.length);
+                lastAnchor = grown;
+            }
+            lastAnchor[p.getRow()] = Math.max(lastAnchor[p.getRow()], p.getColumn());
+        }
         boolean header = sheet.isHeaderRow();
         int depth = 0;
         int emptyRows = 0;
@@ -375,14 +471,16 @@ final class OdsWriter {
             for (int c = 0; c <= last; c++) {
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
+                cellFrames = frames.isEmpty() ? null : frames.get(key(r, c));
                 boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0
                         && cell.comment == null && cell.link == null;
-                if (empty && region == null) {
+                if (empty && region == null && cellFrames == null) {
                     emptyCells++;
                     continue;
                 }
                 emptyCells = flushEmptyCells(x, emptyCells);
                 writeCell(x, empty ? null : cell, header && r == 0, region);
+                cellFrames = null;
             }
             x.raw("</table:table-row>");
         }
@@ -588,7 +686,7 @@ final class OdsWriter {
         if (cell == null) {
             x.raw("<table:table-cell");
             spans(x, region);
-            x.raw("/>");
+            closeCell(x);
             return;
         }
         Object v = cell.value;
@@ -692,10 +790,11 @@ final class OdsWriter {
         }
         boolean empty = shown == null || shown.length() == 0;
         if (empty && cell.comment == null && cell.link == null) {
-            x.raw("/>");
+            closeCell(x);
             return;
         }
         x.raw(">");
+        writeFrames(x);
         if (cell.comment != null) {
             x.raw("<office:annotation><text:p>");
             paragraphs(x, cell.comment);
@@ -713,6 +812,17 @@ final class OdsWriter {
             x.raw("</text:a>");
         }
         x.raw("</text:p></table:table-cell>");
+    }
+
+    // the end of a cell with no text: empty, or holding the pictures anchored to it
+    private void closeCell(XmlOut x) throws IOException {
+        if (cellFrames == null) {
+            x.raw("/>");
+            return;
+        }
+        x.raw(">");
+        writeFrames(x);
+        x.raw("</table:table-cell>");
     }
 
     private static void spans(XmlOut x, int[] region) throws IOException {

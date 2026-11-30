@@ -74,6 +74,7 @@ class SheetPropertiesTest {
         assertEquals(30, a.getRowHeight(3), 0.05);
         assertEquals(0, a.getRowHeight(2), 0);
         assertEquals("check & fix\nsecond line", a.getCellComment(0, 0));
+        assertEquals("x", a.getCellValue(0, 0), "the text after a comment is kept");
         assertEquals("https://www.codenameone.com/?a=1&b=2", a.getCellLink(1, 0));
         assertEquals("site", a.getCellValue(1, 0));
         assertEquals("#B!A1", a.getCellLink(2, 1));
