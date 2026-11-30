@@ -1094,10 +1094,14 @@ final class DocxWriter {
                 .append("drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"")
                 .append(n).append("\" name=\"Picture ").append(n)
                 .append("\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"")
-                .append(id).append("\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
+                .append(id).append('"');
+        PictureFormatXml.docxBlip(b, p.format);
+        b.append("<a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
                 .append("<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
                 .append("\" cy=\"").append(cy).append("\"/></a:xfrm><a:prstGeom prst=\"rect\">")
-                .append("<a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>")
+                .append("<a:avLst/></a:prstGeom>");
+        PictureFormatXml.docxShapeProperties(b, p.format);
+        b.append("</pic:spPr></pic:pic></a:graphicData></a:graphic>")
                 .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
     }
 

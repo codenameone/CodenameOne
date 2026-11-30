@@ -83,6 +83,9 @@ public final class Picture implements Block, Inline {
     /// The gap kept between a floating picture and the text wrapped around it, in points.
     public final float distance;
 
+    /// Cropping, border, transparency, corrections and effects; never null.
+    public final PictureFormat format;
+
     private final byte[] data;
 
     // the markup the picture was read from; see Paragraph.markup
@@ -105,7 +108,8 @@ public final class Picture implements Block, Inline {
     /// - `description`: alternative text, or null
     public Picture(String id, byte[] data, String mimeType, float width, float height,
             String description) {
-        this(id, data, null, mimeType, width, height, description, INLINE, LEFT, 0, 9);
+        this(id, data, null, mimeType, width, height, description, INLINE, LEFT, 0, 9,
+                PictureFormat.NONE);
     }
 
     /// A picture that names its image by URL instead of holding it.
@@ -131,13 +135,13 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("Picture source is required");
         }
         return new Picture(id, new byte[0], source, "", width, height, description, INLINE, LEFT,
-                0, 9);
+                0, 9, PictureFormat.NONE);
     }
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private Picture(String id, byte[] data, String source, String mimeType, float width,
             float height, String description, String wrap, String align, float offsetY,
-            float distance) {
+            float distance, PictureFormat format) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Picture id is required");
         }
@@ -162,6 +166,7 @@ public final class Picture implements Block, Inline {
         // hostile values from a file must not push the picture off every page
         this.offsetY = Float.isNaN(offsetY) ? 0 : Math.max(-2000, Math.min(2000, offsetY));
         this.distance = Float.isNaN(distance) ? 0 : Math.max(0, Math.min(72, distance));
+        this.format = format == null ? PictureFormat.NONE : format;
     }
 
     /// Whether the picture names its image by URL and holds no bytes.
@@ -199,7 +204,21 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withWrap(String wrapMode, String alignment, float offset, float gap) {
         return new Picture(id, data, source, mimeType, width, height, description, wrapMode, alignment,
-                offset, gap);
+                offset, gap, format);
+    }
+
+    /// A copy shown with another format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the format; null for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Picture withFormat(PictureFormat value) {
+        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, value);
     }
 
     private static boolean isToken(String s) {
@@ -285,7 +304,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withSize(float w, float h) {
         return new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
-                distance);
+                distance, format);
     }
 
     /// A copy with a different id.
@@ -300,7 +319,7 @@ public final class Picture implements Block, Inline {
     @Override
     public Picture withId(String value) {
         Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
-                align, offsetY, distance);
+                align, offsetY, distance, format);
         p.markup = markup;
         return p;
     }
@@ -330,7 +349,8 @@ public final class Picture implements Block, Inline {
                 || data.length != p.data.length || !(source == null ? p.source == null : source.equals(p.source))
                 || !wrap.equals(p.wrap) || !align.equals(p.align)
                 || Float.floatToIntBits(offsetY) != Float.floatToIntBits(p.offsetY)
-                || Float.floatToIntBits(distance) != Float.floatToIntBits(p.distance)) {
+                || Float.floatToIntBits(distance) != Float.floatToIntBits(p.distance)
+                || !format.equals(p.format)) {
             return false;
         }
         for (int i = 0; i < data.length; i++) {
@@ -348,7 +368,7 @@ public final class Picture implements Block, Inline {
     /// the hash
     @Override
     public int hashCode() {
-        return id.hashCode() * 31 + data.length;
+        return (id.hashCode() * 31 + data.length) * 31 + format.hashCode();
     }
 
     /// A picture in a line reads as nothing in plain text.

@@ -239,10 +239,39 @@ public final class PdfExport {
             }
             images.put(key, img);
         }
-        if (img != null) {
+        PictureFormat f = p.format;
+        if (img != null && !f.isNone()) {
+            formatted(c, it, f, img);
+        } else if (img != null) {
             c.drawImage(img, it.x, it.y, it.width, it.height);
         } else {
             frame(c, it);
+        }
+    }
+
+    // brightness, contrast and grayscale change pixels the PDF image stream holds encoded; the
+    // page shows the original colors and the saved document keeps the corrections
+    private static void formatted(PdfCanvas c, LayoutItem it, PictureFormat f, PdfImage img) {
+        if (f.shadow) {
+            c.save().setFillColor(0).setFillAlpha(0.35f).fillRect(it.x + 3, it.y + 3, it.width,
+                    it.height).restore();
+        }
+        c.save();
+        if (f.transparency > 0) {
+            c.setFillAlpha((100 - f.transparency) / 100f);
+        }
+        if (f.isCropped()) {
+            float ow = it.width * 100f / (100 - f.cropLeft - f.cropRight);
+            float oh = it.height * 100f / (100 - f.cropTop - f.cropBottom);
+            c.rect(it.x, it.y, it.width, it.height).clip();
+            c.drawImage(img, it.x - ow * f.cropLeft / 100, it.y - oh * f.cropTop / 100, ow, oh);
+        } else {
+            c.drawImage(img, it.x, it.y, it.width, it.height);
+        }
+        c.restore();
+        if (f.borderColor >= 0) {
+            c.setStrokeColor(f.borderColor).setLineWidth(f.borderWidth).strokeRect(it.x, it.y,
+                    it.width, it.height);
         }
     }
 

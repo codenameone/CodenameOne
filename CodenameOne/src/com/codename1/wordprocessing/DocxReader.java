@@ -1827,6 +1827,7 @@ final class DocxReader {
         float distance = 0;
         boolean behind = false;
         String positioning = null;
+        PictureFormatXml.DocxState look = new PictureFormatXml.DocxState();
         int depth = 1;
         while (depth > 0) {
             int e = x.next();
@@ -1842,6 +1843,7 @@ final class DocxReader {
             }
             depth++;
             String n = x.name;
+            look.start(x);
             if ("anchor".equals(n) && wrap == null) {
                 wrap = Picture.IN_FRONT;
                 behind = onOffAttr(x.attr("behindDoc"));
@@ -1889,7 +1891,7 @@ final class DocxReader {
             }
             pic = pic.withWrap(wrap, align, offsetY, distance);
         }
-        return pic;
+        return pic == null ? null : pic.withFormat(look.format());
     }
 
     private Picture vml(XmlScanner x) throws IOException {

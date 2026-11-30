@@ -365,11 +365,65 @@ public class LayoutPainter {
     /// - `h`: its height
     public void paintPicture(Graphics g, Picture p, int x, int y, int w, int h) {
         Image img = image(p);
-        if (img != null) {
+        PictureFormat f = p.format;
+        if (img != null && !f.isNone()) {
+            paintFormatted(g, p, img, x, y, w, h);
+        } else if (img != null) {
             g.drawImage(img, x, y, w, h);
         } else {
             g.setColor(FRAME);
             g.drawRect(x, y, w - 1, h - 1);
+        }
+    }
+
+    private void paintFormatted(Graphics g, Picture p, Image source, int x, int y, int w, int h) {
+        PictureFormat f = p.format;
+        Image img = source;
+        if (f.recolors()) {
+            String key = p.id + ":" + p.dataLength() + ":" + p.hashCode() + ":look";
+            img = images.get(key);
+            if (img == null) {
+                int[] rgb = source.getRGB();
+                for (int i = 0; i < rgb.length; i++) {
+                    rgb[i] = f.recolor(rgb[i]);
+                }
+                img = Image.createImage(rgb, source.getWidth(), source.getHeight());
+                images.put(key, img);
+            }
+        }
+        if (f.shadow) {
+            int d = Math.max(2, w / 60);
+            int a = g.getAlpha();
+            g.setColor(0);
+            g.setAlpha(a * 90 / 255);
+            g.fillRect(x + d, y + d, w, h);
+            g.setAlpha(a);
+        }
+        int alpha = g.getAlpha();
+        if (f.transparency > 0) {
+            g.setAlpha(alpha * (100 - f.transparency) / 100);
+        }
+        if (f.isCropped()) {
+            // the whole image scaled so the kept part fills the box, clipped to the box
+            int ow = Math.round(w * 100f / (100 - f.cropLeft - f.cropRight));
+            int oh = Math.round(h * 100f / (100 - f.cropTop - f.cropBottom));
+            int cx = g.getClipX();
+            int cy = g.getClipY();
+            int cw = g.getClipWidth();
+            int ch = g.getClipHeight();
+            g.clipRect(x, y, w, h);
+            g.drawImage(img, x - ow * f.cropLeft / 100, y - oh * f.cropTop / 100, ow, oh);
+            g.setClip(cx, cy, cw, ch);
+        } else {
+            g.drawImage(img, x, y, w, h);
+        }
+        g.setAlpha(alpha);
+        if (f.borderColor >= 0) {
+            g.setColor(f.borderColor);
+            int t = Math.max(1, Math.round(f.borderWidth * w / Math.max(1f, p.width)));
+            for (int i = 0; i < t; i++) {
+                g.drawRect(x + i, y + i, w - 1 - 2 * i, h - 1 - 2 * i);
+            }
         }
     }
 

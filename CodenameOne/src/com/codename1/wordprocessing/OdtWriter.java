@@ -1034,8 +1034,12 @@ final class OdtWriter {
                 .append(" style:vertical-rel=\"paragraph\" fo:margin-left=\"").append(pt(p.distance))
                 .append("\" fo:margin-right=\"").append(pt(p.distance))
                 .append("\" fo:margin-bottom=\"").append(pt(p.distance))
-                .append("\"/></style:style>");
-        String key = k.toString();
+                .append('"').append(PictureFormatXml.odtProperties(p.format, p.width, p.height))
+                .append("/></style:style>");
+        return graphicStyleName(k.toString());
+    }
+
+    private String graphicStyleName(String key) {
         String name = graphicStyles.get(key);
         if (name == null) {
             name = "fr" + (graphicStyles.size() + 1);
@@ -1061,6 +1065,10 @@ final class OdtWriter {
         if (p.isFloating()) {
             b.append("\" draw:style-name=\"").append(graphicStyle(p))
                     .append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
+        } else if (!p.format.isNone()) {
+            b.append("\" draw:style-name=\"").append(graphicStyleName(" style:family=\"graphic\">"
+                    + "<style:graphic-properties" + PictureFormatXml.odtProperties(p.format, p.width,
+                    p.height) + "/></style:style>")).append("\" text:anchor-type=\"as-char");
         } else {
             b.append("\" text:anchor-type=\"as-char");
         }

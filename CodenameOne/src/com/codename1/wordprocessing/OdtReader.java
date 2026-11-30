@@ -92,6 +92,8 @@ final class OdtReader {
         String wrap;
         String horizontal;
         float distance = -1;
+        PictureFormat pictureFormat;
+        String clip;
         int columns;
         float columnGap = 36;
         float columnWidth;
@@ -320,6 +322,8 @@ final class OdtReader {
                                 : "center".equals(h) ? Picture.CENTER : Picture.LEFT;
                         s.distance = Math.max(length(x.attr("margin-left"), 0),
                                 length(x.attr("margin-right"), 0));
+                        s.pictureFormat = PictureFormatXml.odtRead(x);
+                        s.clip = x.attr("clip");
                     } else if ("section-properties".equals(c)) {
                         s.columns = columnsOf(x, s);
                         continue;
@@ -1317,6 +1321,9 @@ final class OdtReader {
             pic = pic.withWrap(gs.wrap, gs.horizontal, y, gs.distance < 0 ? 9 : gs.distance);
         } else if (floats) {
             pic = pic.withWrap(Picture.SQUARE, Picture.LEFT, y, 9);
+        }
+        if (gs != null && gs.pictureFormat != null) {
+            pic = pic.withFormat(PictureFormatXml.odtCrop(gs.pictureFormat, gs.clip, w, h));
         }
         return pic;
     }
