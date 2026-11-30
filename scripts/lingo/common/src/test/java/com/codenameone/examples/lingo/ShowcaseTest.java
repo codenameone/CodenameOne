@@ -55,6 +55,9 @@ public class ShowcaseTest extends E2e {
         waitForForm("Course");
         settle();
         pace();
+        // The simulator has no model of its own: the learner opts in to the
+        // cloud tutor, as Settings would.
+        Prefs.setCloudTutor(true);
         click("open-spanish-travel-4");
         waitForForm("ConversationLesson");
         settle();

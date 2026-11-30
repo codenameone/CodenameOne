@@ -113,9 +113,11 @@ public final class Prefs {
         put(WIFI_ONLY_MODEL, on);
     }
 
-    /// Whether photos are diagnosed by the assistant as they are taken.
+    /// Whether a phone with no tutor of its own may send the conversation to
+    /// the server's cloud tutor. Off until the learner turns it on, as the
+    /// server's copy of the setting is.
     public static boolean cloudTutor() {
-        return flag(CLOUD_TUTOR, true);
+        return flag(CLOUD_TUTOR, false);
     }
 
     public static void setCloudTutor(boolean on) {
