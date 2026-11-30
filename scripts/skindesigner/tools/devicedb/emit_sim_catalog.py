@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Writes the simulator's curated device table from devices.json.
+
+The simulator's Phone and Tablet skin menus draw each skin on the fly
+(ProgrammaticSkin) from a fixed set of rows. The rows come from the skin
+designer's device database, so the two never disagree about a device;
+this script is how they are refreshed. Edit CURATED, run it, commit the
+regenerated SimulatorDeviceCatalogData.java.
+
+    scripts/skindesigner/tools/devicedb/emit_sim_catalog.py
+"""
+import json
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+DB = os.path.join(ROOT, "scripts/skindesigner/common/src/main/resources/devices.json")
+OUT = os.path.join(ROOT, "Ports/JavaSE/src/com/codename1/impl/javase/SimulatorDeviceCatalogData.java")
+
+# (category, device id, menu label). Ten iOS and ten Android per category,
+# plus the foldables, which go under Phone.
+CURATED = [
+    ("phone", "apple_iphone_17_pro_max", "iPhone 17 Pro Max"),
+    ("phone", "apple_iphone_17_pro", "iPhone 17 Pro"),
+    ("phone", "apple_iphone_17", "iPhone 17"),
+    ("phone", "apple_iphone_air", "iPhone Air"),
+    ("phone", "apple_iphone_17e", "iPhone 17e"),
+    ("phone", "apple_iphone_16e", "iPhone 16e"),
+    ("phone", "apple_iphone_16_plus", "iPhone 16 Plus"),
+    ("phone", "apple_iphone_16", "iPhone 16"),
+    ("phone", "apple_apple_iphone_13_mini", "iPhone 13 mini"),
+    ("phone", "apple_apple_iphone_se_2022", "iPhone SE (3rd gen)"),
+    ("phone", "samsung_samsung_galaxy_s24_ultra", "Galaxy S24 Ultra"),
+    ("phone", "samsung_samsung_galaxy_s24", "Galaxy S24"),
+    ("phone", "samsung_samsung_galaxy_a55", "Galaxy A55"),
+    ("phone", "samsung_samsung_galaxy_a16_5g", "Galaxy A16 5G"),
+    ("phone", "google_google_pixel_9_pro_xl", "Pixel 9 Pro XL"),
+    ("phone", "google_google_pixel_9", "Pixel 9"),
+    ("phone", "google_google_pixel_8a", "Pixel 8a"),
+    ("phone", "xiaomi_xiaomi_redmi_note_14_pro", "Redmi Note 14 Pro"),
+    ("phone", "xiaomi_xiaomi_14t_pro", "Xiaomi 14T Pro"),
+    ("phone", "motorola_motorola_moto_g_2024", "Moto G (2024)"),
+    ("foldable", "apple_iphone_duo", "iPhone Duo"),
+    ("foldable", "samsung_samsung_galaxy_z_fold6", "Galaxy Z Fold6"),
+    ("foldable", "samsung_samsung_galaxy_z_flip6", "Galaxy Z Flip6"),
+    ("foldable", "google_google_pixel_9_pro_fold", "Pixel 9 Pro Fold"),
+    ("foldable", "motorola_motorola_razr_50_ultra", "Razr 50 Ultra"),
+    ("tablet", "apple_ipad_pro_13_2025", "iPad Pro 13\""),
+    ("tablet", "apple_ipad_pro_11_2025", "iPad Pro 11\""),
+    ("tablet", "apple_ipad_air_13_2026", "iPad Air 13\""),
+    ("tablet", "apple_ipad_air_11_2026", "iPad Air 11\""),
+    ("tablet", "apple_ipad_mini_2026", "iPad mini"),
+    ("tablet", "apple_ipad_2025", "iPad"),
+    ("tablet", "apple_ipad_pro_13_2024", "iPad Pro 13\" (2024)"),
+    ("tablet", "apple_ipad_air_11_2025", "iPad Air 11\" (2025)"),
+    ("tablet", "apple_ipad_mini_2024", "iPad mini (2024)"),
+    ("tablet", "apple_ipad_pro_11_2024", "iPad Pro 11\" (2024)"),
+    ("tablet", "samsung_samsung_galaxy_tab_s10_ultra", "Galaxy Tab S10 Ultra"),
+    ("tablet", "samsung_samsung_galaxy_tab_s10+", "Galaxy Tab S10+"),
+    ("tablet", "samsung_samsung_galaxy_tab_s9", "Galaxy Tab S9"),
+    ("tablet", "samsung_samsung_galaxy_tab_s9_fe", "Galaxy Tab S9 FE"),
+    ("tablet", "samsung_samsung_galaxy_tab_a9+", "Galaxy Tab A9+"),
+    ("tablet", "samsung_samsung_galaxy_tab_s6_lite_2024", "Galaxy Tab S6 Lite"),
+    ("tablet", "google_google_pixel_tablet", "Pixel Tablet"),
+    ("tablet", "lenovo_lenovo_tab_p12", "Lenovo Tab P12"),
+    ("tablet", "xiaomi_xiaomi_redmi_pad_pro", "Redmi Pad Pro"),
+    ("tablet", "xiaomi_xiaomi_pad_6s_pro_12.4", "Xiaomi Pad 6S Pro"),
+]
+
+
+def jstr(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def main():
+    devices = {d["id"]: d for d in json.load(open(DB))["devices"]}
+    rows = []
+    for cat, did, label in CURATED:
+        d = devices.get(did)
+        if d is None:
+            sys.exit("device not in devices.json: " + did)
+        cutout = "island" if d.get("hasIsland") else "notch" if d.get("hasNotch") else \
+            "hole" if d.get("hasHole") else "none"
+        f = d.get("fold") or {}
+        rows.append("        {%s, %s, %s, %s, \"%d\", \"%d\", \"%d\", \"%s\", %s, \"%d\", \"%d\", %s, %s, \"%d\", \"%d\", \"%d\"}," % (
+            jstr(did), jstr(cat), jstr(label), jstr(d["platform"]), d["w"], d["h"], d["ppi"],
+            d.get("scale") or 1.0, jstr(cutout), d.get("safeTop") or 0, d.get("safeBottom") or 0,
+            jstr(d["fonts"]["system"]), jstr(f.get("orientation", "")),
+            f.get("coverW", 0), f.get("coverH", 0), f.get("coverPpi", 0)))
+    with open(OUT, "w") as out:
+        out.write(open(os.path.join(ROOT, "tools/foldable-skins/GenerateFoldableSkins.java")).read().split("\n\n")[0] + "\n")
+        out.write("""package com.codename1.impl.javase;
+
+/// GENERATED by scripts/skindesigner/tools/devicedb/emit_sim_catalog.py from
+/// the skin designer's devices.json. Do not edit by hand; edit the script's
+/// CURATED list and run it.
+///
+/// Columns: id, category, label, platform, width px, height px, ppi, scale,
+/// cutout, safe top pt, safe bottom pt, system font, fold orientation,
+/// cover width px, cover height px, cover ppi.
+final class SimulatorDeviceCatalogData {
+    private SimulatorDeviceCatalogData() {
+    }
+
+    static final String[][] ROWS = {
+""")
+        out.write("\n".join(rows) + "\n    };\n}\n")
+    print("wrote", OUT, len(rows), "rows")
+
+
+if __name__ == "__main__":
+    main()

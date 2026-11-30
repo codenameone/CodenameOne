@@ -279,7 +279,13 @@ To come up with the right package name use a reverse domain notation. If your we
 
 Once Maven is set up you can run the `HelloWorld` application by selecting the Codename One Run in Simulator task from the IDE run menu. The Codename One simulator launches and you can use its menus to control and inspect details related to the device. You can rotate it, determine its location in the world, monitor networking calls etc.
 
-With the `Skins` menu you can download device skins to see how your app will look on different devices.
+The `Skins` menu shows how your app looks on other devices:
+
+* `Phone` and `Tablet` list popular iOS and Android devices, foldables included. The simulator draws each skin from the device's screen size, density, cutout and safe area, so there is nothing to download.
+* `Watch` lists Apple Watch and Wear OS faces, round and square.
+* `Desktop` runs the app in a resizable window with the Mac, Windows or Linux native theme, on any operating system.
+* `Add Skin` loads a `.skin` file from disk. Skins you add are listed above it.
+* `Skin Designer` opens the browser tool that builds a custom `.skin` file.
 
 TIP: Some skins are bigger than the screen size, uncheck the `Scrollable` flag in the `Simulator` menu to handle them more effectively
 

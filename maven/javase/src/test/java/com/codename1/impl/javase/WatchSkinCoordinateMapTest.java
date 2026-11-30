@@ -47,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class WatchSkinCoordinateMapTest {
 
-    /** Every skin GenerateWatchSkins emits, round or not. */
+    /** Every watch face, round or not, by the name of the bundled skin it replaced. */
     private static final String[] SKINS = {
         "AppleWatch41mm.skin", "AppleWatch45mm.skin", "WearRound.skin", "WearSquare.skin"
     };
@@ -205,7 +205,7 @@ public class WatchSkinCoordinateMapTest {
     }
 
     /**
-     * Mirrors GenerateWatchSkins.cornerRadius -- the radius the artwork is drawn with.
+     * Mirrors ProgrammaticSkin.watchCornerRadius -- the radius the artwork is drawn with.
      *
      * <p>Derived per skin rather than fixed. The skins are not all in one coordinate space: the
      * Apple models are in logical points, which is what the watch host reports as the display
@@ -307,13 +307,52 @@ public class WatchSkinCoordinateMapTest {
     }
 
     /**
-     * The skins are generated into the module's output directory at process-resources, so they are
-     * on the test classpath. Resolved through the classloader rather than a hard-coded target/
-     * path so the test does not depend on the build directory's name.
+     * The watch skins are drawn at run time by {@link ProgrammaticSkin}; each test name maps to
+     * the face that replaced the bundled skin of that name, written to a temporary archive so the
+     * checks read exactly what the simulator's loader reads.
      */
-    private File locate(String skinName) {
-        java.net.URL url = getClass().getResource("/" + skinName);
-        assertNotNull(url, skinName + " was not generated into the simulator's resources");
-        return new File(url.getPath());
+    private File locate(String skinName) throws Exception {
+        String id = "AppleWatch41mm.skin".equals(skinName) ? "apple_watch_41mm"
+                : "AppleWatch45mm.skin".equals(skinName) ? "apple_watch_45mm"
+                : "WearRound.skin".equals(skinName) ? "wear_os_round" : "wear_os_square";
+        ProgrammaticSkin face = ProgrammaticSkin.find(id);
+        assertNotNull(face, "no programmatic watch face " + id);
+        File f = File.createTempFile("cn1-" + id, ".skin");
+        f.deleteOnExit();
+        java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+        try {
+            out.write(face.toSkinArchive(null));
+        } finally {
+            out.close();
+        }
+        return f;
+    }
+
+    /**
+     * A round face is painted OVER the UI, so its display must be see-through. The generated
+     * watch skins filled it black, and the Wear OS Round face showed a black screen.
+     */
+    @Test
+    public void everyWatchDisplayIsTransparent() throws Exception {
+        for (String skinName : SKINS) {
+            ZipFile zip = new ZipFile(locate(skinName));
+            try {
+                Properties props = new Properties();
+                InputStream in = zip.getInputStream(entry(zip, skinName, "skin.properties"));
+                try {
+                    props.load(in);
+                } finally {
+                    in.close();
+                }
+                BufferedImage skin = read(zip, skinName, "skin.png");
+                int cx = Integer.parseInt(props.getProperty("displayX"))
+                        + Integer.parseInt(props.getProperty("displayWidth")) / 2;
+                int cy = Integer.parseInt(props.getProperty("displayY"))
+                        + Integer.parseInt(props.getProperty("displayHeight")) / 2;
+                assertEquals(0, skin.getRGB(cx, cy) >>> 24, skinName + " paints over its display");
+            } finally {
+                zip.close();
+            }
+        }
     }
 }
