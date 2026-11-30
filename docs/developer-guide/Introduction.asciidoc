@@ -421,12 +421,13 @@ every resume (`false`). Blocking there is fine:
 
 [source,java]
 ----
-@Override
+// in your Lifecycle subclass
 protected void onReady(boolean firstLaunch) {
-    if (!firstLaunch && sessionExpired()) {
+    long lastSeen = Preferences.get("lastSeen", 0L);
+    Preferences.set("lastSeen", System.currentTimeMillis());
+    if (!firstLaunch && System.currentTimeMillis() - lastSeen > 30 * 60000L) {
         // a modal dialog is allowed here, start() has already returned
         Dialog.show("Session expired", "Please sign in again", "OK", null);
-        new LoginForm().show();
     }
 }
 ----
