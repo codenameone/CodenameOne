@@ -283,7 +283,7 @@ public final class LearnHome implements Nav.Home {
         card.add(BorderLayout.SOUTH, foot);
         int goal = Math.max(1, s.dailyGoal());
         Kit.Ring ring = new Kit.Ring("LnGoalRing", "LnGoalTrack", 17,
-                Math.min(1f, s.todayXp() / (float) goal), s.todayXp() + "/" + goal);
+                Math.min(1f, s.todayXp() / (float) goal), Math.min(s.todayXp(), goal) + "/" + goal);
         ring.setName("goal");
         Container side = new Container(BoxLayout.y());
         side.add(ring);

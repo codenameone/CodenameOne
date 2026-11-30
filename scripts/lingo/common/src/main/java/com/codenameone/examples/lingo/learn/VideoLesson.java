@@ -53,6 +53,8 @@ final class VideoLesson {
         player.setUIID("LnVideo");
         player.setName("video");
         player.setLoop(false);
+        // The learner opened the lesson to watch it: it starts at once.
+        player.setAutoplay(true);
         player.setPreferredH(CN.getDisplayWidth() * 9 / 16);
         if (lesson.videoUrl() != null && lesson.videoUrl().length() > 0) {
             player.setDataSource(Api.absolute(lesson.videoUrl()));

@@ -156,8 +156,13 @@ final class ConversationLesson {
                         Voice.speak(text, course.language(), false);
                         compose();
                         form.revalidate();
-                        thread.scrollComponentToVisible(
-                                thread.getComponentAt(thread.getComponentCount() - 1));
+                        // After the layout that gives the wrapped bubble its
+                        // height, or the scroll stops short of its last line.
+                        com.codename1.ui.CN.callSerially(() -> {
+                            thread.revalidate();
+                            thread.scrollComponentToVisible(
+                                    thread.getComponentAt(thread.getComponentCount() - 1));
+                        });
                     }
 
                     @Override

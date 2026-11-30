@@ -105,6 +105,14 @@ public abstract class E2e extends AbstractTest {
             log("Not a test for " + (desktopRun() ? "the desktop" : "the phone") + "; skipped");
             return true;
         }
+        // -Dlingo.e2e.only=A,B runs just those classes: how the recordings of
+        // the showcase are made without the rest of the suite.
+        String only = System.getProperty("lingo.e2e.only");
+        if (only != null && only.length() > 0
+                && ("," + only + ",").indexOf("," + getClass().getSimpleName() + ",") < 0) {
+            log("Not in lingo.e2e.only; skipped");
+            return true;
+        }
         return run();
     }
 
@@ -167,6 +175,20 @@ public abstract class E2e extends AbstractTest {
             button.pressed();
             button.released();
         });
+        pace();
+    }
+
+    /// A pause between steps when -Dlingo.e2e.pace gives one in milliseconds,
+    /// so a recording of the run can be followed. Nothing otherwise.
+    protected void pace() {
+        int ms = Integer.parseInt(System.getProperty("lingo.e2e.pace", "0"));
+        if (ms > 0) {
+            try {
+                Thread.sleep(ms);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /// Flips the switch called `name`, as a tap on it does: the change event
@@ -204,6 +226,7 @@ public abstract class E2e extends AbstractTest {
             TextArea field = (TextArea) findByName(name);
             field.setText(text);
         });
+        pace();
     }
 
     /// The text of the label or field called `name`, or "" while there is none.

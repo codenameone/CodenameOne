@@ -98,11 +98,15 @@ work on. A phrase passes at 50%, and 80% counts as good. *Try again* repeats it;
 
 ==== Conversations and videos
 
+image::img/lingo-conversation.png["A conversation lesson: the scene, the tutor playing a waiter in Spanish, and the learner's replies",scaledwidth=40%]
+
 A conversation lesson is a role-play: the tutor plays the waiter, the station
 clerk or the new colleague, at the course's level. The learner answers by voice
 or by typing, and the tutor corrects mistakes as it goes. The screen says who is
 answering: the phone's own model, the model the learner downloaded, the cloud
 tutor or the scripted partner. A video lesson plays the teacher's recording.
+
+image::img/lingo-video-lesson.png["A video lesson: the teacher's recorded slides playing above the lesson title and summary",scaledwidth=40%]
 
 ==== Rewards
 
@@ -118,7 +122,11 @@ image::img/lingo-me-dark.png["The learner's page in dark mode: their name and le
 The learner's page holds their numbers and everything else: badges, the
 leaderboard, certificates, the tutor, Pro, purchases, the profile and the
 settings. A certificate opens as the PDF itself, with the verification result
-beside it, and can be shared. Its QR code opens the server's verification page
+beside it, and can be shared.
+
+image::img/lingo-certificate.png["A certificate of completion shown as the signed PDF, with the verification result and a button to share it",scaledwidth=40%]
+
+The certificate's QR code opens the server's verification page
 for anyone who receives it.
 
 *Tutor* shows which tutor the phone uses and, on a phone that can run one,
@@ -150,6 +158,16 @@ language, level, price and accent color. A course takes three kinds of lessons:
 start it when it's time, and end it. Learners with a seat are told as it
 starts, and join from their Live tab: they see the teacher, and the teacher
 sees each of them.
+
+image::img/lingo-live-room.png["A live class from the teacher's side: the class title, the camera preview, and buttons to mute, turn off the camera, switch cameras and end the class",scaledwidth=40%]
+
+==== On a desktop
+
+The same app runs as a desktop application, laid out for a wide window:
+
+image::img/lingo-desktop-today.png["Lingo in a desktop window: today's goal ring, the course to continue and the week's streak across the full width",scaledwidth=80%]
+
+image::img/lingo-desktop-studio.png["The studio in a desktop window: earnings, published courses, drafts and live classes",scaledwidth=80%]
 
 === The administrator
 

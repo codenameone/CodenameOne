@@ -225,11 +225,14 @@ public final class LiveRoom {
 
     private void waiting(String text) {
         stage.removeAll();
-        Container box = new Container(BoxLayout.yCenter());
+        // In the top part of the stage: the self view sits at its bottom.
+        Container box = new Container(BoxLayout.y());
+        box.getAllStyles().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_DIPS);
+        box.getAllStyles().setPaddingTop(28);
         box.add(BorderLayout.centerAbsolute(Ui.avatar(host ? Session.user().displayName()
                 : session.hostName())));
         box.add(Ui.text(text, "LnRoomText"));
-        stage.add(BorderLayout.CENTER, box);
+        stage.add(BorderLayout.NORTH, box);
         form.revalidate();
     }
 
