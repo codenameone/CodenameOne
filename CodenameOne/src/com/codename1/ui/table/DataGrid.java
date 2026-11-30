@@ -141,6 +141,7 @@ public class DataGrid extends ScrollSurface {
     private boolean striped = true;
     private boolean horizontalLines = true;
     private boolean verticalLines = true;
+    private boolean textOverflow;
     private String emptyText = "";
     private GridCellRenderer defaultRenderer = new DefaultGridCellRenderer();
     private GridCellEditor defaultEditor = new DefaultGridCellEditor();
@@ -1169,6 +1170,47 @@ public class DataGrid extends ScrollSurface {
         repaint();
     }
 
+    /// Whether text runs on over the empty cells to its right.
+    public boolean isTextOverflow() {
+        return textOverflow;
+    }
+
+    /// Sets whether a text value wider than its cell runs on over the empty
+    /// cells after it in the same row, the way a spreadsheet shows it. Only
+    /// text overflows: numbers and other values keep to their own cell, and
+    /// so does text beside a cell that holds anything. Off by default.
+    public void setTextOverflow(boolean textOverflow) {
+        this.textOverflow = textOverflow;
+        repaint();
+    }
+
+    /// How many columns after `i` the text of row `r` runs over, 0 when it
+    /// keeps to its own cell.
+    private int overflowSpan(int r, int i, int to, Style st) {
+        if (!textOverflow || isRTL() || rows.isGroup(r) || (editRow == r && editColumn == vis[i])) { //NOPMD CompareObjectsWithEquals - a column is an identity
+            return 0;
+        }
+        Object v = rows.value(r, vis[i].getModelColumn());
+        if (!(v instanceof String)) {
+            return 0;
+        }
+        // the width the cell's own renderer asks for, in its own font
+        fillCell(r, vis[i], st);
+        GridCellRenderer rend = vis[i].getRenderer() != null ? vis[i].getRenderer() : defaultRenderer;
+        int need = rend.getPreferredWidth(cell);
+        int have = colW[i];
+        int k = i + 1;
+        while (have < need && k < to && (i >= frozenCount || k < frozenCount)) {
+            Object n = rows.value(r, vis[k].getModelColumn());
+            if (n != null && !"".equals(n) || (editRow == r && editColumn == vis[k])) { //NOPMD CompareObjectsWithEquals - a column is an identity
+                break;
+            }
+            have += colW[k];
+            k++;
+        }
+        return have > colW[i] ? k - i - 1 : 0;
+    }
+
     /// The text shown when there are no rows.
     public String getEmptyText() {
         return emptyText;
@@ -1506,15 +1548,27 @@ public class DataGrid extends ScrollSurface {
                 st = rowSt;
             }
             GridLook.fill(g, st, Math.max(cx, left), ry, Math.min(cx + cw, right) - Math.max(cx, left), rowH);
+            // a cell whose text runs over its empty neighbours is painted
+            // once, over all of them, and the lines between them are left out
+            int spanEnd = -1;
             for (int i = from; i < to; i++) {
                 int x0 = x + colX[i];
-                if (x0 + colW[i] < cx || x0 > cx + cw) {
+                if (i <= spanEnd) {
                     continue;
                 }
-                paintCell(g, r, i, x0, ry, colW[i], st, sel);
+                int extra = overflowSpan(r, i, to, st);
+                int w = colW[i];
+                for (int k = 1; k <= extra; k++) {
+                    w += colW[i + k];
+                }
+                if (x0 + w < cx || x0 > cx + cw) {
+                    continue;
+                }
+                spanEnd = i + extra;
+                paintCell(g, r, i, x0, ry, w, st, sel);
                 if (verticalLines && !group) {
                     g.setColor(hline);
-                    g.drawLine(x0 + colW[i] - 1, ry, x0 + colW[i] - 1, ry + rowH - 1);
+                    g.drawLine(x0 + w - 1, ry, x0 + w - 1, ry + rowH - 1);
                 }
             }
             if (horizontalLines || group) {

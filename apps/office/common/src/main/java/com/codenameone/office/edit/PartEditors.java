@@ -432,6 +432,8 @@ public final class PartEditors {
             grid = new ChartGrid(sheet);
             // a spreadsheet's frame: numbered rows, column letters centred over the cells
             grid.setRowNumbersVisible(true);
+            // long text reads on over the empty cells beside it, as in any spreadsheet
+            grid.setTextOverflow(true);
             for (GridColumn c : grid.getColumns()) {
                 c.setHeaderAlignment(Component.CENTER);
             }

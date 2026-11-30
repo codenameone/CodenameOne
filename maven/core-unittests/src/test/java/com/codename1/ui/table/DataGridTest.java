@@ -118,6 +118,55 @@ class DataGridTest extends UITestBase {
     }
 
     @FormTest
+    void longTextRunsOverEmptyCellsOnlyWhenAsked() {
+        String text = "a long piece of text that is much wider than its cell";
+        text = text + text + text + text;
+        DataGrid g = show(new DataGrid(new DefaultTableModel(new String[]{"A", "B", "C", "D"}, new Object[][]{
+                {text, "", "", ""},
+                {text, "full", "", ""},
+                {Integer.valueOf(12345678), "", "", ""},
+        }, true)));
+        for (GridColumn c : g.getColumns()) {
+            c.setWidthMM(8);
+        }
+        final int[] widths = new int[3];
+        g.setDefaultRenderer(new DefaultGridCellRenderer() {
+            @Override
+            public void paint(Graphics gr, GridCell cell, int x, int y, int width, int height) {
+                if (cell.getColumn() == cell.getGrid().getColumn(0) && cell.getRow() < widths.length) {
+                    widths[cell.getRow()] = width;
+                }
+                super.paint(gr, cell, x, y, width, height);
+            }
+        });
+        g.refreshLayout();
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        int own = b[2];
+        int all = own;
+        for (int i = 1; i < 4; i++) {
+            g.getCellBounds(0, i, b);
+            all += b[2];
+        }
+        assertFalse(g.isTextOverflow());
+        paint(g);
+        assertEquals(own, widths[0], "text overflowed although it was not asked to");
+        g.setTextOverflow(true);
+        assertTrue(g.isTextOverflow());
+        paint(g);
+        assertEquals(all, widths[0], "the text did not run over the empty cells beside it");
+        assertEquals(own, widths[1], "text ran over a cell that is not empty");
+        assertEquals(own, widths[2], "a number ran over its neighbours");
+    }
+
+    private static void paint(DataGrid g) {
+        Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        Graphics gr = img.getGraphics();
+        gr.translate(-g.getX(), -g.getY());
+        g.paintComponent(gr, true);
+    }
+
+    @FormTest
     void rowNumbersTakeAGutterThatIsNoCell() {
         DataGrid g = show(new DataGrid(people()));
         int[] b = new int[4];
