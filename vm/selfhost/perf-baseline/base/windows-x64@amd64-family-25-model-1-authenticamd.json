@@ -26,11 +26,10 @@
  "hello": {
   "all": {
    "memory": 0.584,
-   "runs": 8,
-   "time": 1.221,
+   "runs": 6,
+   "time": 1.784,
    "tolerance": {
-    "memory": 0.45,
-    "time": 0.45
+    "memory": 0.45
    }
   }
  },

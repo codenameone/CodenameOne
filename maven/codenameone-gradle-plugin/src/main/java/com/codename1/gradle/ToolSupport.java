@@ -90,6 +90,9 @@ final class ToolSupport {
         register(project, layout, ext, userProperties, roots, javaRoot, encoding, "certificateWizard",
                 DesktopTool.CERTIFICATE_WIZARD,
                 "Opens the iOS Certificate Wizard for this project");
+        register(project, layout, ext, userProperties, roots, javaRoot, encoding, "visualize",
+                DesktopTool.CODE_VISUALIZER,
+                "Opens the Code Visualizer on this project; -Pcodevisualizer.base=<rev> also shows the branch's changes");
     }
 
     /// The main source set's Java and Kotlin directories as the build resolved
@@ -162,6 +165,8 @@ final class ToolSupport {
             t.getDetached().set(project.getProviders().gradleProperty("spawn").map(Boolean::parseBoolean)
                     .orElse(Boolean.TRUE));
             t.getInitialForm().set(project.getProviders().gradleProperty("className"));
+            t.getBase().set(project.getProviders().gradleProperty("codevisualizer.base"));
+            t.getMcpPort().set(project.getProviders().gradleProperty("codevisualizer.mcp.port"));
             t.getToken().set(project.getProviders().gradleProperty("token"));
             t.getUser().set(project.getProviders().gradleProperty("user"));
             t.getBaseUrl().set(project.getProviders().gradleProperty("baseUrl")
@@ -201,6 +206,17 @@ final class ToolSupport {
         @Input
         @Optional
         public abstract Property<String> getInitialForm();
+
+        /// The revision the Code Visualizer compares the branch against.
+        @Input
+        @Optional
+        public abstract Property<String> getBase();
+
+        /// `-Pcodevisualizer.mcp.port`: the port the visualizer's assistant tools are served
+        /// on; 8766, or a free one, when unset.
+        @Input
+        @Optional
+        public abstract Property<String> getMcpPort();
 
         /// A Codename One signing API token for the Certificate Wizard.
         @Input
@@ -260,6 +276,12 @@ final class ToolSupport {
                     if (getInitialForm().isPresent()) {
                         extra.add("-Dgamebuilder.scene=" + getInitialForm().get());
                     }
+                } else if (tool == DesktopTool.CODE_VISUALIZER) {
+                    binding.set("root", layout.rootDir().getAbsolutePath());
+                    binding.set("base", getBase().getOrNull());
+                    if (getMcpPort().isPresent()) {
+                        extra.add("-Dcodevisualizer.mcp.port=" + getMcpPort().get());
+                    }
                 } else if (tool == DesktopTool.CERTIFICATE_WIZARD) {
                     File certs = new File(layout.projectDir(), "iosCerts");
                     ensureDir(certs);
@@ -300,6 +322,8 @@ final class ToolSupport {
                     return DesktopTool.GUI_BUILDER;
                 case "gameBuilder":
                     return DesktopTool.GAME_BUILDER;
+                case "visualize":
+                    return DesktopTool.CODE_VISUALIZER;
                 default:
                     return DesktopTool.CERTIFICATE_WIZARD;
             }

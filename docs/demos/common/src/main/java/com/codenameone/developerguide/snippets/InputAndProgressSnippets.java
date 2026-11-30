@@ -172,16 +172,18 @@ public class InputAndProgressSnippets {
         tracking.setState(2, ActivityTimeline.DONE);
         tracking.setState(3, ActivityTimeline.CURRENT);
         // end::activity-timeline[]
+    }
 
+    public void activityTimelineHorizontal() {
         // tag::activity-timeline-horizontal[]
+        Form form = new Form("Checkout", BoxLayout.y());
         ActivityTimeline checkout = new ActivityTimeline(true)
                 .addStep("Cart", null, null, ActivityTimeline.DONE)
                 .addStep("Shipping", null, null, ActivityTimeline.CURRENT)
                 .addStep("Payment", null, null, ActivityTimeline.PENDING)
                 .addStep("Review", null, null, ActivityTimeline.PENDING);
-        Form wizard = new Form("Checkout", BoxLayout.y());
-        wizard.add(checkout);
-        wizard.show();
+        form.add(checkout);
+        form.show();
         // end::activity-timeline-horizontal[]
     }
 
