@@ -364,6 +364,10 @@ public class SecurityConfig {
             .rateLimit("/api/shop/ad-reward",
                     RateLimitKeys.firstOf(RateLimitKeys.principal(), RateLimitKeys.clientAddress()),
                     new InMemoryRateLimiter(30, 3600))
+            // A generated level is a model call and a solver search: each
+            // player gets a handful an hour.
+            .rateLimit("/api/levels/generate", RateLimitKeys.principal(),
+                    new InMemoryRateLimiter(20, 3600))
             // tag::ledge-api-access[]
             .authorizeHttpRequests(auth -> auth
                     .requestMatchers(AntPathRequestMatcher.antMatcher("POST",

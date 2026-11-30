@@ -115,25 +115,29 @@ public final class Hud extends Component {
         for (int i = 0; i < w.getKeys().size(); i++) {
             g.drawImage(key, x + f.stringWidth("x00") + i * icon, top, icon, icon);
         }
-        // right side, laid out from the edge in
+        // right side, laid out from the edge in; the clock gets a line of its
+        // own, centred, so a phone held upright never runs the two sides into
+        // each other
         String time = Scoring.time(w.getTick());
-        int rx = getX() + getWidth() - pad - rightInset - f.stringWidth("0:00.00");
-        shadowed(g, time, rx, top + (icon - f.getHeight()) / 2);
-        int gems = LevelPack.GEMS[view.getLevelIndex()];
+        int rx = getX() + getWidth() - pad - rightInset;
+        int gems = view.getLevelIndex() >= 0 ? LevelPack.GEMS[view.getLevelIndex()] : 0;
         if (gems > 0) {
-            rx -= icon + pad;
+            rx -= icon;
             g.setAlpha(w.getSecrets() > 0 ? 255 : 80);
             g.drawImage(gem, rx, top, icon, icon);
             g.setAlpha(255);
+            rx -= pad;
         }
         String coins = String.valueOf(w.getCoins());
         rx -= f.stringWidth(coins) + pad;
         shadowed(g, coins, rx, top + (icon - f.getHeight()) / 2);
         rx -= icon + pad / 3;
         g.drawImage(coin, rx, top, icon, icon);
+        int clockY = top + icon + pad / 2;
+        shadowed(g, time, getX() + (getWidth() - f.stringWidth("0:00.00")) / 2, clockY);
         if (banner != null && System.currentTimeMillis() < bannerUntil) {
             int bw = f.stringWidth(banner);
-            shadowed(g, banner, getX() + (getWidth() - bw) / 2, top + icon + pad * 2);
+            shadowed(g, banner, getX() + (getWidth() - bw) / 2, clockY + f.getHeight() + pad);
         } else {
             banner = null;
         }

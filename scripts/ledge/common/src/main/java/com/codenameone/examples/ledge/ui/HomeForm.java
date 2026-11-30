@@ -72,11 +72,12 @@ public final class HomeForm extends Form {
         stars.setText(stars.getText() + coins);
         menu.add(FlowLayout.encloseCenter(stars));
 
-        Container tools = new Container(new GridLayout(1, 5), "Container");
+        Container tools = new Container(new GridLayout(1, 6), "Container");
         tools.add(tool(FontImage.MATERIAL_LEADERBOARD, "boards", e -> LeaderboardForm.show()));
         tools.add(tool(FontImage.MATERIAL_STOREFRONT, "shop", e -> ShopForm.show()));
         tools.add(tool(FontImage.MATERIAL_EMOJI_EVENTS, "achievements", e -> AchievementsForm.show()));
         tools.add(tool(FontImage.MATERIAL_GROUP, "friends", e -> FriendsForm.show()));
+        tools.add(tool(FontImage.MATERIAL_ARCHITECTURE, "editor", e -> EditorForm.open()));
         tools.add(tool(FontImage.MATERIAL_SETTINGS, "settings", e -> SettingsForm.show()));
         menu.add(tools);
         if (me == null) {
@@ -145,7 +146,7 @@ public final class HomeForm extends Form {
         FontImage.setMaterialIcon(b, icon, 4.5f);
         b.addActionListener(e -> {
             attract.stop();
-            if (Session.user() == null && !"settings".equals(name)) {
+            if (Session.user() == null && !"settings".equals(name) && !"editor".equals(name)) {
                 SignInForm.show();
             } else {
                 go.actionPerformed(e);

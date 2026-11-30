@@ -51,10 +51,12 @@ public class AccountTest extends E2e {
         awaitResult("the submitted run");
         // The server replays the log; its verdict is what the card shows.
         until(() -> has("resultNote"), 20000, "the server's verdict");
-        String note = ((com.codename1.ui.Label) findByName("resultNote")).getText();
+        String note = ((com.codename1.components.SpanLabel) findByName("resultNote")).getText();
         assertTrue(note.startsWith("New best") || note.startsWith("#"), "the server took the run: " + note);
         shot("result-submitted");
         click("menuFromResult");
+        waitForForm("worlds");
+        onEdt(() -> com.codenameone.examples.ledge.ui.Nav.home());
         waitForForm("home");
 
         click("boards");

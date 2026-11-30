@@ -23,6 +23,7 @@ import com.codenameone.examples.ledge.api.AccountApi;
 import com.codenameone.examples.ledge.api.AdminApi;
 import com.codenameone.examples.ledge.api.FriendsApi;
 import com.codenameone.examples.ledge.api.ProgressApi;
+import com.codenameone.examples.ledge.api.LevelsApi;
 import com.codenameone.examples.ledge.api.RunApi;
 import com.codenameone.examples.ledge.api.ShopApi;
 
@@ -31,6 +32,7 @@ import com.codenameone.examples.ledge.api.ShopApi;
 public final class Api {
     private static AccountApi account;
     private static RunApi runs;
+    private static LevelsApi levels;
     private static FriendsApi friends;
     private static ShopApi shop;
     private static ProgressApi progress;
@@ -42,6 +44,7 @@ public final class Api {
     static void connect(String baseUrl) {
         account = RestClients.create(AccountApi.class, baseUrl);
         runs = RestClients.create(RunApi.class, baseUrl);
+        levels = RestClients.create(LevelsApi.class, baseUrl);
         friends = RestClients.create(FriendsApi.class, baseUrl);
         shop = RestClients.create(ShopApi.class, baseUrl);
         progress = RestClients.create(ProgressApi.class, baseUrl);
@@ -50,6 +53,10 @@ public final class Api {
 
     public static AccountApi account() {
         return account;
+    }
+
+    public static LevelsApi levels() {
+        return levels;
     }
 
     public static RunApi runs() {

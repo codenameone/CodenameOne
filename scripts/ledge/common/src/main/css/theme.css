@@ -345,3 +345,55 @@ LevelTileLocked {
     margin: 0 0 0.6mm 0;
     text-align: center;
 }
+
+/* The level editor */
+EditorCanvas {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+EditorBar {
+    background-color: var(--card);
+    padding: 1mm 1mm 1.5mm 1mm;
+    margin: 0;
+    box-shadow: 0 -0.6mm 0 0 rgba(10, 6, 30, 0.35);
+}
+Brush {
+    background-color: rgba(30, 22, 60, 0.08);
+    border-radius: 1.5mm;
+    padding: 0.8mm;
+    margin: 0.6mm;
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+}
+BrushOn {
+    background-color: rgba(255, 196, 64, 0.95);
+    border-radius: 1.5mm;
+    padding: 0.8mm;
+    margin: 0.6mm;
+    font-family: "Lilita One";
+    font-size: 4mm;
+    color: var(--ink);
+}
+EditorTool {
+    font-family: "Lilita One";
+    font-size: 2.6mm;
+    color: var(--ink);
+    background-color: transparent;
+    padding: 0.8mm 0.2mm 0.8mm 0.2mm;
+    margin: 0;
+    text-align: center;
+}
+EditorTool.disabled {
+    color: var(--ink-muted);
+    background-color: transparent;
+}
+EditorStatus {
+    font-family: "Lilita One";
+    font-size: 3mm;
+    color: var(--ink-muted);
+    background-color: transparent;
+    text-align: center;
+    padding: 0.5mm;
+}

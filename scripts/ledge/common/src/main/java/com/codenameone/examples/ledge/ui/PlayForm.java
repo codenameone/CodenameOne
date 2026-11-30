@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.ledge.ui;
 
+import com.codename1.components.SpanLabel;
 import com.codename1.gaming.platformer.PlatformWorld;
 import com.codename1.gaming.platformer.Replay;
 import com.codename1.ui.Button;
@@ -29,6 +30,7 @@ import com.codename1.ui.Label;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.layouts.LayeredLayout;
 import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.levels.Scoring;
@@ -137,25 +139,32 @@ public final class PlayForm extends Form implements LedgeView.Host {
             Sfx.play("gameover");
         }
         if (note != null) {
-            Label n = new Label(note, "Accent");
+            SpanLabel n = new SpanLabel(note, "Accent");
             n.setName("resultNote");
             card.add(n);
         }
         Button again = new Button("Again");
         again.setName("again");
         again.addActionListener(e -> Runs.play(daily ? Runs.DAILY : LevelPack.IDS[index]));
-        Container buttons = BoxLayout.encloseX(again);
+        Container buttons = new Container(new GridLayout(1, 1));
+        buttons.add(again);
         if (cleared && !daily && index + 1 < LevelPack.IDS.length) {
             Button next = new Button("Next");
             next.setName("next");
             next.addActionListener(e -> Runs.play(LevelPack.IDS[index + 1]));
+            buttons.setLayout(new GridLayout(1, 2));
             buttons.add(next);
         }
-        Button home = new Button("Map", "Secondary");
+        Button home = new Button(daily ? "Home" : "World map", "Secondary");
         home.setName("menuFromResult");
-        home.addActionListener(e -> Nav.home());
-        buttons.add(home);
-        card.add(FlowLayout.encloseCenter(buttons));
+        home.addActionListener(e -> {
+            if (daily) {
+                Nav.home();
+            } else {
+                WorldMapForm.show();
+            }
+        });
+        card.add(buttons).add(home);
         showOverlay(card);
     }
 
@@ -232,6 +241,10 @@ public final class PlayForm extends Form implements LedgeView.Host {
         overlay.add(BorderLayout.CENTER, card);
         layers.add(overlay);
         layers.revalidate();
+        // A wrapping note only knows its height once it has a width, which
+        // the first pass gives it; the second sizes the card around it, or
+        // the last button falls off the bottom.
+        CN.callSerially(layers::revalidate);
     }
 
     private void hideOverlay() {

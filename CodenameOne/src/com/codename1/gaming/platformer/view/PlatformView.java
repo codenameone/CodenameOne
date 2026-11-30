@@ -1036,8 +1036,11 @@ public class PlatformView extends GameView {
             double grow = (dist - z) / dist;
             // About the camera's centre on both axes, so the layer stays in
             // view and slides at `factor` of the world's speed.
-            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow), z);
-            s.setSize((float) (s.getImage().getWidth() * unit * grow), (float) (s.getImage().getHeight() * unit * grow));
+            float h = (float) (s.getImage().getHeight() * unit * grow);
+            // A billboard's anchor is y-up: (0, 0) is the quad's bottom-left,
+            // so the layer is placed by its bottom edge, a height below its top.
+            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow) - h, z);
+            s.setSize((float) (s.getImage().getWidth() * unit * grow), h);
             s.setScale(1f);
         }
     }

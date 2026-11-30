@@ -18,6 +18,8 @@
  */
 package com.codenameone.examples.ledge.ui;
 
+import com.codename1.ui.plaf.UIManager;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Container;
@@ -101,7 +103,8 @@ public final class WorldMapForm {
         Button b = new Button(open ? LevelPack.IDS[index] : "", open ? "LevelTile" : "LevelTileLocked");
         b.setName("level-" + LevelPack.IDS[index]);
         if (!open) {
-            FontImage.setMaterialIcon(b, FontImage.MATERIAL_LOCK, 4);
+            b.setIcon(FontImage.createMaterial(FontImage.MATERIAL_LOCK, clear(b.getUnselectedStyle()), 4));
+            b.setDisabledIcon(b.getIcon());
             b.setEnabled(false);
         }
         b.addActionListener(e -> Runs.play(LevelPack.IDS[index]));
@@ -112,8 +115,20 @@ public final class WorldMapForm {
 
     /// Three small stars under a tile, drawn rather than laid out so the row
     /// stays the tile's width at every density.
+    /// A copy of `style` with no background, so an icon drawn with it is the
+    /// glyph alone and never a square of the style's colour.
+    static Style clear(Style style) {
+        Style s = new Style(style);
+        s.setBgTransparency(0);
+        s.setBorder(null);
+        return s;
+    }
+
     private static final class StarStrip extends com.codename1.ui.Component {
         private final int stars;
+        private int cachedSize = -1;
+        private Image on;
+        private Image off;
 
         StarStrip(int stars) {
             this.stars = stars;
@@ -122,13 +137,20 @@ public final class WorldMapForm {
         @Override
         public void paint(Graphics g) {
             int size = Math.min(getHeight(), getWidth() / 3);
+            if (size <= 0) {
+                return;
+            }
+            if (size != cachedSize) {
+                // Made once per size, not on every paint.
+                cachedSize = size;
+                float mm = size * 25.4f / CN.convertToPixels(25.4f);
+                UIManager m = UIManager.getInstance();
+                on = FontImage.createMaterial(FontImage.MATERIAL_STAR, clear(m.getComponentStyle("StarOn")), mm);
+                off = FontImage.createMaterial(FontImage.MATERIAL_STAR, clear(m.getComponentStyle("StarOff")), mm);
+            }
             int x = getX() + (getWidth() - size * 3) / 2;
-            g.setAntiAliased(true);
             for (int i = 0; i < 3; i++) {
-                FontImage img = FontImage.createMaterial(FontImage.MATERIAL_STAR,
-                        com.codename1.ui.plaf.UIManager.getInstance().getComponentStyle(i < stars ? "StarOn" : "StarOff"),
-                        size * 25.4f / CN.convertToPixels(25.4f));
-                g.drawImage(img, x + i * size, getY());
+                g.drawImage(i < stars ? on : off, x + i * size, getY());
             }
         }
 

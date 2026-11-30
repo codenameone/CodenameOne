@@ -43,7 +43,7 @@ public class GuestTest extends E2e {
         assertTrue(has("stars"), "a cleared level shows its stars");
         shot("result-cleared");
         click("menuFromResult");
-        waitForForm("home");
+        waitForForm("worlds");
 
         pilot("4-1");
         onEdt(() -> Runs.play("4-1"));

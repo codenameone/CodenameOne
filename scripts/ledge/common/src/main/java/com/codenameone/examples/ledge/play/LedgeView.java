@@ -107,6 +107,13 @@ public class LedgeView extends PlatformView {
             }
         });
         double levelHeight = getWorld().getGrid().getRows() * (getWorld().getGrid().getTileSize() >> 16);
+        Image far = LedgeArt.image("bg_" + theme + "_0");
+        if (far != null) {
+            // Clear to the far backdrop's own top colour, so a camera that
+            // looks above the backdrops -- the 2.5D view does, climbing --
+            // sees more sky rather than black.
+            setClearColor(0xff000000 | far.subImage(0, 0, 1, 1, false).getRGB()[0]);
+        }
         float[] factors = {0.08f, 0.3f, 0.55f};
         for (int i = 0; i < factors.length; i++) {
             Image bg = LedgeArt.image("bg_" + theme + "_" + i);
