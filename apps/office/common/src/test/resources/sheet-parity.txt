@@ -101,10 +101,10 @@ chart.line	yes
 chart.pie	yes
 chart.scatter	yes
 chart.edit	yes
-insert.image	todo
-insert.part.DOCUMENT	todo
-insert.part.DECK	todo
-insert.part.DRAWING	todo
+insert.image	yes
+insert.part.DOCUMENT	yes
+insert.part.DECK	yes
+insert.part.DRAWING	yes
 cell.format.0	yes
 cell.format.1	yes
 cell.format.2	yes

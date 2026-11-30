@@ -110,7 +110,7 @@ public final class ToolStrips {
             return out;
         } else if (editor instanceof PartEditors.SheetEditor) {
             out.clear();
-            out.add(sheetBar((PartEditors.SheetEditor) editor, undo, redo));
+            out.add(sheetBar((PartEditors.SheetEditor) editor, undo, redo, insert));
             return out;
         } else if (editor instanceof PartEditors.DeckEditor) {
             out.clear();
@@ -215,7 +215,8 @@ public final class ToolStrips {
         "cell.autoSum", null,
         "row.insertAbove", "column.insertLeft"};
 
-    private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo) {
+    private Component sheetBar(final PartEditors.SheetEditor se, Runnable undo, Runnable redo,
+            InsertHandler insert) {
         final DataGrid grid = se.getGrid();
         final Sheet sheet = se.getWorkbook().getSheet(0);
         final CommandSet set = new CommandSet();
@@ -280,9 +281,11 @@ public final class ToolStrips {
                 .enabledWhen(() -> SheetData.sheetOf(grid).getFrozenColumns() > 0
                         || SheetData.sheetOf(grid).getFrozenRows() > 0, "Nothing is frozen"));
         ChartGrid.showFrozen(grid, sheet);
-        // no "Live part" commands: a sheet has no floating layer for a part yet (charts float,
-        // through ChartGrid, but a part is not one), and SheetEditor.embed answers false, so
-        // offering the button would only lead to "cannot be placed inside this kind of file"
+        // pictures and live parts float over the cells as charts do (ChartGrid draws them)
+        if (grid instanceof ChartGrid) {
+            SheetPictures.register(set, (ChartGrid) grid);
+        }
+        embedCommands(set, insert, PartKind.SHEET);
         commands = set;
         CommandBar bar = new CommandBar(set, lead, SHEET_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Format", "Rows", "View"));

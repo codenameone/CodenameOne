@@ -28,10 +28,12 @@ import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.SheetLayoutListener;
+import com.codename1.spreadsheet.SheetPicture;
 import com.codename1.spreadsheet.WorkbookListener;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.GridColumn;
@@ -56,6 +58,18 @@ public class ChartGrid extends DataGrid {
     private int selected = -1;
     private final int[] cell = new int[4];
     private final int[] corner = new int[4];
+    // the picture selected, -1 for none; a picture and a chart are never selected together
+    private int selectedPicture = -1;
+    // the images of the pictures, decoded once per picture; a live part's, per part content
+    private final HashMap<SheetPicture, Image> images = new HashMap<SheetPicture, Image>();
+    private final HashMap<String, Object[]> partImages = new HashMap<String, Object[]>();
+    // a picture being dragged: 0 none, 1 moving, 2 resizing by its corner; where it started,
+    // and how far the pointer has gone
+    private int dragging;
+    private int dragX;
+    private int dragY;
+    private int dragDX;
+    private int dragDY;
 
     /// A grid over `sheet` that draws its charts.
     ///
@@ -149,6 +163,8 @@ public class ChartGrid extends DataGrid {
         userFilter = null;
         sheet = s;
         selected = -1;
+        selectedPicture = -1;
+        images.clear();
         stale = true;
         setModel(s);
         useSheetColumns();
@@ -326,6 +342,9 @@ public class ChartGrid extends DataGrid {
             if (selected >= sheet.getCharts().size()) {
                 selected = -1;
             }
+            if (selectedPicture >= sheet.getPictures().size()) {
+                selectedPicture = -1;
+            }
             repaint();
         }
     }
@@ -346,7 +365,183 @@ public class ChartGrid extends DataGrid {
     /// - `index`: the chart's index in `Sheet.getCharts`
     public void selectChart(int index) {
         selected = index;
+        if (index >= 0) {
+            selectedPicture = -1;
+        }
         repaint();
+    }
+
+    /// The picture selected, which a drag moves or resizes and Delete removes.
+    ///
+    /// #### Returns
+    ///
+    /// its index in the sheet's pictures, or -1 for none
+    public int getSelectedPicture() {
+        return selectedPicture;
+    }
+
+    /// Selects a picture, or none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: its index in the sheet's pictures, or -1 for none
+    public void selectPicture(int index) {
+        selectedPicture = index;
+        if (index >= 0) {
+            selected = -1;
+        }
+        repaint();
+    }
+
+    /// Removes the selected picture, as a step to undo.
+    ///
+    /// #### Returns
+    ///
+    /// whether one was selected
+    public boolean deleteSelectedPicture() {
+        List<SheetPicture> all = sheet.getPictures();
+        if (selectedPicture < 0 || selectedPicture >= all.size()) {
+            return false;
+        }
+        all.remove(selectedPicture);
+        selectedPicture = -1;
+        sheet.setPictures(all);
+        return true;
+    }
+
+    /// Where a picture is drawn now, in this component's coordinates, as for a chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the picture
+    /// - `out`: four ints, x, y, width, height
+    ///
+    /// #### Returns
+    ///
+    /// whether it is placed
+    public boolean getPictureBounds(SheetPicture p, int[] out) {
+        return place(p.getRow(), p.getColumn(), p.getRows(), p.getColumns(), out);
+    }
+
+    /// The picture at a point, the top one first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: in this component's coordinates
+    /// - `y`: in this component's coordinates
+    ///
+    /// #### Returns
+    ///
+    /// its index, or -1
+    public int pictureAt(int x, int y) {
+        if (y < getHeaderHeight()) {
+            return -1;
+        }
+        List<SheetPicture> all = sheet.getPictures();
+        int[] b = new int[4];
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (getPictureBounds(all.get(i), b) && x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // the size of the square in a selected picture's corner that resizes it
+    private static int handle() {
+        return Math.max(8, Display.getInstance().convertToPixels(2.5f));
+    }
+
+    @Override
+    protected boolean editStarted(int x, int y, EditTrigger trigger) {
+        List<SheetPicture> all = sheet.getPictures();
+        int hit = pictureAt(x, y);
+        if (hit < 0 || hit != selectedPicture && trigger != EditTrigger.LONG_PRESS
+                && trigger != EditTrigger.DRAG) {
+            return super.editStarted(x, y, trigger);
+        }
+        if (hit != selectedPicture) {
+            selectPicture(hit);
+        }
+        int[] b = new int[4];
+        getPictureBounds(all.get(hit), b);
+        int h = handle();
+        dragging = x >= b[0] + b[2] - h && y >= b[1] + b[3] - h ? 2 : 1;
+        dragX = x;
+        dragY = y;
+        dragDX = 0;
+        dragDY = 0;
+        return true;
+    }
+
+    @Override
+    protected void editMoved(int x, int y) {
+        if (dragging == 0) {
+            super.editMoved(x, y);
+            return;
+        }
+        dragDX = x - dragX;
+        dragDY = y - dragY;
+        repaint();
+    }
+
+    @Override
+    protected void editEnded(boolean committed) {
+        if (dragging == 0) {
+            super.editEnded(committed);
+            return;
+        }
+        int mode = dragging;
+        dragging = 0;
+        List<SheetPicture> all = sheet.getPictures();
+        if (!committed || selectedPicture < 0 || selectedPicture >= all.size()) {
+            repaint();
+            return;
+        }
+        SheetPicture p = all.get(selectedPicture);
+        int top = SheetData.viewRow(this, p.getRow());
+        if (top < 0) {
+            return;
+        }
+        // whole cells, as the anchor is a cell: the drag in pixels over the anchor cell's size
+        getCellBounds(top, Math.min(p.getColumn(), getVisibleColumns().length - 1), cell);
+        int columns = Math.round(dragDX / (float) Math.max(1, cell[2]));
+        int rows = Math.round(dragDY / (float) Math.max(1, cell[3]));
+        moveSelectedPicture(mode == 2, rows, columns);
+    }
+
+    /// Moves the selected picture by whole cells, or grows it by them from its bottom right
+    /// corner, as one step to undo.
+    ///
+    /// #### Parameters
+    ///
+    /// - `resize`: grow or shrink it instead of moving it
+    /// - `rows`: the rows down, negative up
+    /// - `columns`: the columns right, negative left
+    public void moveSelectedPicture(boolean resize, int rows, int columns) {
+        List<SheetPicture> all = sheet.getPictures();
+        if (selectedPicture < 0 || selectedPicture >= all.size() || rows == 0 && columns == 0) {
+            repaint();
+            return;
+        }
+        SheetPicture p = all.get(selectedPicture);
+        SheetPicture next = resize
+                ? p.withPlace(p.getRow(), p.getColumn(), Math.max(1, p.getRows() + rows),
+                        Math.max(1, p.getColumns() + columns))
+                : p.withPlace(Math.max(0, p.getRow() + rows), Math.max(0, p.getColumn() + columns), p.getRows(),
+                        p.getColumns());
+        all.set(selectedPicture, next);
+        sheet.setPictures(all);
+    }
+
+    @Override
+    public void keyPressed(int keyCode) {
+        // Delete and Backspace remove a selected picture, as they remove a selected object anywhere
+        if (selectedPicture >= 0 && (keyCode == 8 || keyCode == 127 || keyCode == -8)
+                && deleteSelectedPicture()) {
+            return;
+        }
+        super.keyPressed(keyCode);
     }
 
     /// Where a chart is drawn now, in this component's coordinates: x, y, width, height into
@@ -362,18 +557,23 @@ public class ChartGrid extends DataGrid {
     ///
     /// whether it is placed
     public boolean getChartBounds(SheetChart chart, int[] out) {
-        int top = SheetData.viewRow(this, chart.getRow());
+        return place(chart.getRow(), chart.getColumn(), chart.getRows(), chart.getColumns(), out);
+    }
+
+    // the rectangle of a block of cells from its top left one, as charts and pictures are drawn
+    private boolean place(int row, int column, int rows, int columnCount, int[] out) {
+        int top = SheetData.viewRow(this, row);
         int columns = getVisibleColumns().length;
-        if (top < 0 || chart.getColumn() >= columns) {
+        if (top < 0 || column >= columns) {
             return false;
         }
-        getCellBounds(top, chart.getColumn(), cell);
-        int lastColumn = Math.min(columns - 1, chart.getColumn() + chart.getColumns() - 1);
+        getCellBounds(top, column, cell);
+        int lastColumn = Math.min(columns - 1, column + columnCount - 1);
         getCellBounds(top, lastColumn, corner);
         out[0] = cell[0];
         out[1] = cell[1];
         out[2] = Math.max(cell[2], corner[0] + corner[2] - cell[0]);
-        out[3] = Math.max(cell[3], cell[3] * chart.getRows());
+        out[3] = Math.max(cell[3], cell[3] * rows);
         return true;
     }
 
@@ -444,6 +644,7 @@ public class ChartGrid extends DataGrid {
             g.setColor(color);
             g.setAlpha(alpha);
         }
+        paintPictures(g, x, y, b);
         paintNotes(g, x, y, b);
         paintLeadCell(g, x, y, b);
         g.setClip(cx, cy, cw, ch);
@@ -454,6 +655,91 @@ public class ChartGrid extends DataGrid {
     // value lands in. Not while a chart is selected, which is then what an edit acts on.
     // A comment is a small triangle in the cell's top right corner, a link a line under it,
     // as spreadsheets show them
+    // The pictures over the charts, each scaled to its cells; a live part is drawn from the
+    // part's content as it is now, its snapshot only when the part cannot be found. The
+    // selected one has the accent border and the corner that resizes it, and follows a drag.
+    private void paintPictures(Graphics g, int x, int y, int[] b) {
+        List<SheetPicture> all = sheet.getPictures();
+        if (all.isEmpty()) {
+            if (!images.isEmpty()) {
+                images.clear();
+            }
+            return;
+        }
+        if (images.size() > all.size() * 2) {
+            images.keySet().retainAll(all);
+        }
+        int color = g.getColor();
+        int alpha = g.getAlpha();
+        for (int i = 0; i < all.size(); i++) {
+            SheetPicture p = all.get(i);
+            if (!getPictureBounds(p, b)) {
+                continue;
+            }
+            int px = x + b[0];
+            int py = y + b[1];
+            int pw = b[2];
+            int ph = b[3];
+            if (i == selectedPicture && dragging == 1) {
+                px += dragDX;
+                py += dragDY;
+            } else if (i == selectedPicture && dragging == 2) {
+                pw = Math.max(8, pw + dragDX);
+                ph = Math.max(8, ph + dragDY);
+            }
+            Image img = imageOf(p, pw, ph);
+            g.setAlpha(255);
+            if (img != null) {
+                g.drawImage(img, px, py, pw, ph);
+            } else {
+                g.setColor(0xffffff);
+                g.fillRect(px, py, pw, ph);
+            }
+            if (i == selectedPicture) {
+                g.setColor(accent());
+                g.drawRect(px, py, pw - 1, ph - 1);
+                g.drawRect(px + 1, py + 1, pw - 3, ph - 3);
+                int h = handle();
+                g.fillRect(px + pw - h, py + ph - h, h, h);
+            } else {
+                g.setColor(0x8a919e);
+                g.setAlpha(64);
+                g.drawRect(px, py, pw - 1, ph - 1);
+            }
+        }
+        g.setColor(color);
+        g.setAlpha(alpha);
+    }
+
+    private Image imageOf(SheetPicture p, int w, int h) {
+        String partId = Embeds.partOf(p.getName());
+        com.codenameone.office.model.OfficeFile.Part part = Embeds.part(partId);
+        if (part != null) {
+            Object[] cached = partImages.get(partId);
+            byte[] data = part.getData();
+            if (cached != null && cached[0] == data && ((Image) cached[1]).getWidth() == w //NOPMD CompareObjectsWithEquals - the part's content is replaced, never changed in place
+                    && ((Image) cached[1]).getHeight() == h) {
+                return (Image) cached[1];
+            }
+            Image live = Embeds.render(part, w, h);
+            if (live != null) {
+                partImages.put(partId, new Object[] {data, live});
+                return live;
+            }
+        }
+        Image img = images.get(p);
+        if (img == null && !images.containsKey(p)) {
+            try {
+                byte[] d = p.getData();
+                img = Image.createImage(d, 0, d.length);
+            } catch (RuntimeException e) {
+                img = null;
+            }
+            images.put(p, img);
+        }
+        return img;
+    }
+
     private void paintNotes(Graphics g, int x, int y, int[] b) {
         if (notes == null) {
             notes = sheet.getAnnotatedCells();
@@ -529,7 +815,7 @@ public class ChartGrid extends DataGrid {
     private void paintLeadCell(Graphics g, int x, int y, int[] b) {
         int row = getSelectedRow();
         int column = getSelectedColumn();
-        if (selected >= 0 || row < 0 || column < 0) {
+        if (selected >= 0 || selectedPicture >= 0 || row < 0 || column < 0) {
             return;
         }
         getCellBounds(row, column, b);
@@ -599,6 +885,15 @@ public class ChartGrid extends DataGrid {
 
     @Override
     protected void tapped(int x, int y, boolean doubleTap) {
+        int picture = pictureAt(x, y);
+        if (picture >= 0) {
+            selectPicture(picture);
+            requestFocus();
+            return;
+        }
+        if (selectedPicture >= 0) {
+            selectPicture(-1);
+        }
         int hit = chartAt(x, y);
         if (hit >= 0) {
             selectChart(hit);

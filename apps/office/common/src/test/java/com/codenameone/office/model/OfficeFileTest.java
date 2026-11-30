@@ -92,7 +92,9 @@ public class OfficeFileTest {
             PartEditor deck = PartEditors.open(PartKind.DECK, PartKind.DECK.empty());
             assertTrue(deck.embed(PartKind.DRAWING));
             assertEquals(3, f.getParts().size());
-            assertFalse(PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty()).embed(PartKind.DECK));
+            assertTrue(PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty()).embed(PartKind.DECK));
+            assertEquals(4, f.getParts().size());
+            assertFalse(PartEditors.open(PartKind.SHEET, PartKind.SHEET.empty()).embed(PartKind.SHEET));
         } finally {
             Embeds.bind(null);
         }

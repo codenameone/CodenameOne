@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.presentation.EmbeddedPartElement;
 import com.codename1.ui.Component;
+import com.codename1.ui.Image;
 import com.codename1.ui.Label;
 import com.codename1.wordprocessing.EmbeddedComponent;
 import com.codename1.wordprocessing.EmbeddedComponents;
@@ -112,6 +113,61 @@ public final class Embeds {
             throw new IllegalStateException("No open file");
         }
         return f.addPart(kind, null).getId();
+    }
+
+    /// The name a sheet gives a picture that stands for an embedded part.
+    public static final String SHEET_PART_PREFIX = "office-part:";
+
+    /// The part a sheet's picture stands for, from its name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pictureName`: the picture's name, or null
+    ///
+    /// #### Returns
+    ///
+    /// the part id, or null when the picture is a plain image
+    public static String partOf(String pictureName) {
+        if (pictureName == null || !pictureName.startsWith(SHEET_PART_PREFIX)) {
+            return null;
+        }
+        return pictureName.substring(SHEET_PART_PREFIX.length());
+    }
+
+    /// An embedded part of the open file; its content changes when the part is edited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `partId`: the part
+    ///
+    /// #### Returns
+    ///
+    /// the part, or null when no file is open or it has no such part
+    public static OfficeFile.Part part(String partId) {
+        OfficeFile f = INSTANCE.file;
+        return f == null || partId == null ? null : f.getPart(partId);
+    }
+
+    /// A part drawn at a size, as its editor's thumbnail draws it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `p`: the part
+    /// - `width`: the width in pixels
+    /// - `height`: the height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the picture, or null when the part cannot be read or drawn
+    public static Image render(OfficeFile.Part p, int width, int height) {
+        if (p == null || width <= 0 || height <= 0) {
+            return null;
+        }
+        try {
+            return PartEditors.thumbnail(PartEditors.open(p.getKind(), p.getData()), width, height);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private Component view(String partId) {

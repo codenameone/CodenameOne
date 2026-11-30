@@ -676,7 +676,11 @@ public final class PartEditors {
 
         @Override
         public boolean embed(PartKind kind) {
-            return false;
+            if (kind == PartKind.SHEET) {
+                // a sheet in a sheet is a second sheet tab, not a part
+                return false;
+            }
+            return SheetPictures.embed(grid, kind);
         }
     }
 

@@ -57,7 +57,9 @@ public class SheetCommandSweepTest {
             // asks to confirm, which the sweep answers no; SheetEditTest deletes a sheet
             "sheet.delete",
             // starts a formula in the bar, not in the sheet; SheetEditTest reads the bar
-            "cell.insertFunction"));
+            "cell.insertFunction",
+            // opens the file chooser; SheetPicturesTest runs it with a storage name
+            "insert.image"));
 
     private final List<String> told = new ArrayList<String>();
 
