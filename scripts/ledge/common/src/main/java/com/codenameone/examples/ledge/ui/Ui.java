@@ -296,7 +296,16 @@ public final class Ui {
     public static Label wallet(int coins) {
         Label l = new Label(String.valueOf(coins), "Accent");
         l.setName("Coins");
-        l.setMaterialIcon(FontImage.MATERIAL_MONETIZATION_ON);
+        // the game's own coin, the one collected in the levels, sized to the text
+        com.codename1.ui.Image art = com.codenameone.examples.ledge.play.LedgeArt.image("item_coin");
+        if (art != null) {
+            int px = l.getStyle().getFont().getHeight();
+            l.setIcon(art.subImage(0, 0, com.codenameone.examples.ledge.play.LedgeArt.CELL,
+                    com.codenameone.examples.ledge.play.LedgeArt.CELL, true).scaled(px, px));
+            l.setGap(com.codename1.ui.CN.convertToPixels(1));
+        } else {
+            l.setMaterialIcon(FontImage.MATERIAL_MONETIZATION_ON);
+        }
         return l;
     }
 
