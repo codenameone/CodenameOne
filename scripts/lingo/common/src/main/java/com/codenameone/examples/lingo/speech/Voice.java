@@ -75,7 +75,7 @@ public final class Voice {
         return ears.available();
     }
 
-    /// Says `text` in `languageTag`. `slow` halves the pace again, for the
+    /// Says `text` in `languageTag`. `slow` slows the pace, for the
     /// "say it slowly" button.
     public static void speak(String text, String languageTag, boolean slow) {
         if (!canSpeak() || text == null || text.length() == 0) {

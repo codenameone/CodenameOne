@@ -224,6 +224,10 @@ include::Fieldline-Users-Guide.asciidoc[]
 
 include::Fieldline-Implementors-Guide.asciidoc[]
 
+include::Lingo-Users-Guide.asciidoc[]
+
+include::Lingo-Implementors-Guide.asciidoc[]
+
 = Device and platform services
 
 include::Push-Notifications.asciidoc[]
