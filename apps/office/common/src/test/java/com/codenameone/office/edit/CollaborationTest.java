@@ -264,6 +264,17 @@ public class CollaborationTest {
         assertEquals(2, a.getSlide(0).elements.size());
     }
 
+    @Test
+    public void aDeckSizeReachesTheOtherReplica() throws Exception {
+        Replica[] p = pair(PartKind.DECK);
+        com.codename1.presentation.PresentationModel a = ((PartEditors.DeckEditor) p[0].editor).getModel();
+        com.codename1.presentation.PresentationModel b = ((PartEditors.DeckEditor) p[1].editor).getModel();
+        a.setPresentation(a.getPresentation().withSize(720, 540));
+        exchange(p[0], p[1]);
+        assertEquals(720f, b.getPresentation().width, 0.01f);
+        assertEquals(540f, b.getPresentation().height, 0.01f);
+    }
+
     private static GeneralPath square(float at) {
         GeneralPath p = new GeneralPath();
         p.moveTo(at, at);

@@ -124,6 +124,7 @@ public class DeckCommandSweepTest {
         l.add(x.view.getSlideIndex());
         l.add(String.valueOf(x.view.getSelection()));
         l.add(x.view.getTextEditor() != null);
+        l.add(x.view.getNotesView().isVisible());
         return l;
     }
 

@@ -87,6 +87,30 @@ public final class DeckSync implements PartSync {
         return doc.getList(prefix + "e/" + slideId);
     }
 
+    // the deck's own settings: "size" is "width height" in points
+    private SharedMap deck() {
+        return doc.getMap(prefix + "deck");
+    }
+
+    private static String sizeOf(Presentation p) {
+        return p.width + " " + p.height;
+    }
+
+    // the presentation at the shared size, or as it is when none is shared or it cannot be read
+    private static Presentation sized(Presentation p, String size) {
+        int sp = size == null ? -1 : size.indexOf(' ');
+        if (sp < 0) {
+            return p;
+        }
+        try {
+            float w = Float.parseFloat(size.substring(0, sp));
+            float h = Float.parseFloat(size.substring(sp + 1));
+            return w > 0 && h > 0 && (Float.compare(w, p.width) != 0 || Float.compare(h, p.height) != 0) ? p.withSize(w, h) : p;
+        } catch (NumberFormatException bad) {
+            return p;
+        }
+    }
+
     private SharedMap elementData() {
         return doc.getMap(prefix + "el");
     }
@@ -151,6 +175,7 @@ public final class DeckSync implements PartSync {
         issuing = true;
         doc.beginGroup();
         try {
+            deck().put("size", sizeOf(model.getPresentation()));
             List<Slide> all = model.getPresentation().slides;
             for (int i = 0; i < all.size(); i++) {
                 writeSlide(i, all.get(i));
@@ -188,7 +213,7 @@ public final class DeckSync implements PartSync {
         }
         applying = true;
         try {
-            model.setPresentation(model.getPresentation().withSlides(out));
+            model.setPresentation(sized(model.getPresentation(), deck().get("size")).withSlides(out));
         } finally {
             applying = false;
         }
@@ -224,6 +249,9 @@ public final class DeckSync implements PartSync {
             issuing = true;
             doc.beginGroup();
             try {
+                if (Float.compare(before.width, after.width) != 0 || Float.compare(before.height, after.height) != 0) {
+                    deck().put("size", sizeOf(after));
+                }
                 SharedList order = slides();
                 for (int i = order.size() - 1; i >= 0; i--) {
                     if (find(after.slides, order.get(i)) == null) {

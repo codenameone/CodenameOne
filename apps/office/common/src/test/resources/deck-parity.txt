@@ -30,7 +30,7 @@ slide.layout	todo
 slide.background	yes
 slide.notes	yes
 slide.transition	yes
-slide.size	todo
+slide.size	yes
 slide.master	todo
 insert.textBox	yes
 insert.rect	yes
@@ -81,7 +81,7 @@ view.grid	todo
 view.guides	todo
 view.zoomIn	todo
 view.zoomOut	todo
-view.notes	todo
+view.notes	yes
 view.sorter	todo
 file.close	yes
 view.darkMode	yes

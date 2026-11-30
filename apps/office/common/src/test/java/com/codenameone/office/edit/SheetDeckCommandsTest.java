@@ -187,6 +187,16 @@ public class SheetDeckCommandsTest {
         com.codename1.wordprocessing.Paragraph para = (com.codename1.wordprocessing.Paragraph) e.text.blocks.get(0);
         assertEquals(com.codename1.wordprocessing.Paragraph.CENTER, para.align);
         assertEquals(id, v.getSelection(), "the shape stays selected");
+        float wide = m.getPresentation().width;
+        float x0 = m.getSlide(v.getSlideIndex()).find(id).x;
+        assertNull(set.run("slide.size", "standard"));
+        assertEquals(720f, m.getPresentation().width, 0.01f);
+        assertEquals(x0 * 720f / wide, m.getSlide(v.getSlideIndex()).find(id).x, 0.01f, "shapes keep their place");
+        assertNull(set.run("edit.undo", null));
+        assertEquals(wide, m.getPresentation().width, 0.01f);
+        boolean notes = set.get("view.notes").isOn();
+        assertNull(set.run("view.notes", null));
+        assertEquals(!notes, set.get("view.notes").isOn());
         assertFalse(set.get("animate.remove").isEnabled());
         assertNull(set.run("animate.add", "fade"));
         assertNull(set.run("animate.add", "zoom"));

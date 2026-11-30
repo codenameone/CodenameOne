@@ -54,6 +54,11 @@ final class DeckCommands {
     private final SlideView view;
     private final PresentationModel model;
 
+    // whether the speaker notes are under the slide; the view's own preferred height is kept to
+    // restore them, since Component.setHidden would forget it
+    private boolean notesShown = true;
+    private int notesHeight;
+
     private DeckCommands(SlideView view, PresentationModel model) {
         this.view = view;
         this.model = model;
@@ -150,6 +155,53 @@ final class DeckCommands {
                 .arg("left, center, right, top, middle or bottom", this::alignArg).enabledWhen(shape, NO_SHAPE));
         addText(set);
         addAnimation(set, shape);
+        set.add(new OfficeCommand("slide.size", "Design", "Customize", "Slide size", FontImage.MATERIAL_ASPECT_RATIO,
+                a -> choose(a, "Slide size", SIZE_NAMES, i -> resize(SIZES[i][0], SIZES[i][1])))
+                .arg("widescreen or standard", v -> {
+                    for (int i = 0; i < SIZE_WORDS.length; i++) {
+                        if (SIZE_WORDS[i].equalsIgnoreCase(v == null ? "" : v.trim())) {
+                            resize(SIZES[i][0], SIZES[i][1]);
+                            return null;
+                        }
+                    }
+                    return "A slide size is widescreen or standard";
+                }).keywords("aspect ratio 16:9 4:3 page setup"));
+        set.add(new OfficeCommand("view.notes", "View", "Show", "Speaker notes", FontImage.MATERIAL_NOTES,
+                a -> showNotes(!notesShown)).on(() -> notesShown));
+    }
+
+    private void showNotes(boolean show) {
+        Component n = view.getNotesView();
+        if (!show && notesShown) {
+            notesHeight = n.getPreferredH();
+        }
+        notesShown = show;
+        n.setVisible(show);
+        n.setPreferredH(show ? notesHeight : 0);
+        view.revalidate();
+    }
+
+    private static final String[] SIZE_NAMES = {"Widescreen (16:9)", "Standard (4:3)"};
+    private static final String[] SIZE_WORDS = {"widescreen", "standard"};
+    private static final float[][] SIZES = {{960, 540}, {720, 540}};
+
+    // every element keeps its place and size relative to the slide, as one undo step
+    private void resize(float w, float h) {
+        com.codename1.presentation.Presentation p = model.getPresentation();
+        if (Float.compare(p.width, w) == 0 && Float.compare(p.height, h) == 0) {
+            return;
+        }
+        float sx = w / p.width;
+        float sy = h / p.height;
+        java.util.List<Slide> slides = new java.util.ArrayList<Slide>();
+        for (Slide s : p.slides) {
+            java.util.List<SlideElement> els = new java.util.ArrayList<SlideElement>();
+            for (SlideElement e : s.elements) {
+                els.add(e.withBounds(e.x * sx, e.y * sy, e.width * sx, e.height * sy));
+            }
+            slides.add(s.withElements(els));
+        }
+        model.setPresentation(p.withSize(w, h).withSlides(slides));
     }
 
     private static final String[] EFFECTS = {Build.APPEAR, Build.FADE, Build.FLY, Build.ZOOM, Build.WIPE};
