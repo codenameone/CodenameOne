@@ -58,7 +58,8 @@ public final class LayoutItem {
     ///
     /// the angle, negative for counter clockwise in a y-down space
     public static double watermarkAngle(float width, float height) {
-        return -Math.atan2(height, width);
+        // CLDC's Math has no inverse trigonometry
+        return -com.codename1.util.MathUtil.atan2(height, width);
     }
 
     /// What this item is: `TEXT`, `FILL`, `LINE`, `PICTURE`, `COMPONENT` or

@@ -240,7 +240,7 @@ public class LayoutPainter {
         }
     }
 
-    private void paintWatermark(Graphics g, LayoutItem it, int x, int y, int w, int h,
+    void paintWatermark(Graphics g, LayoutItem it, int x, int y, int w, int h,
             float scale) {
         int px = Math.max(1, (int) (PdfMeasurer.drawnSize(it.style) * scale + 0.001f));
         Font f = font(it.style, px);
@@ -249,15 +249,15 @@ public class LayoutPainter {
         int cx = x + w / 2;
         int cy = y + h / 2;
         boolean turn = g.isAffineSupported();
+        // the page's own diagonal: twice the box centre is the page size
+        float angle = (float) LayoutItem.watermarkAngle(it.x * 2 + it.width, it.y * 2 + it.height);
         if (turn) {
-            // the page's own diagonal: twice the box centre is the page size
-            float pw = it.x * 2 + it.width;
-            float ph = it.y * 2 + it.height;
-            g.rotateRadians((float) LayoutItem.watermarkAngle(pw, ph), cx, cy);
+            g.rotateRadians(angle, cx, cy);
         }
         g.drawString(it.text, x, cy - f.getHeight() / 2);
         if (turn) {
-            g.resetAffine();
+            // turned back rather than reset, so a zoom the view set stays
+            g.rotateRadians(-angle, cx, cy);
         }
     }
 

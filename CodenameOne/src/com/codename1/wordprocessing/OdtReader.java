@@ -195,7 +195,7 @@ final class OdtReader {
             Block b = nb.get(i);
             if (b instanceof SectionBreak) {
                 SectionBreak br = (SectionBreak) b;
-                if (br.headers != null && sameContent(br.headers, current)) {
+                if (br.headers != null && br.headers.sameContent(current)) {
                     nb.set(i, br.withHeaders(null));
                 } else if (br.headers != null) {
                     current = br.headers;
@@ -320,31 +320,6 @@ final class OdtReader {
             masterSets.put(name, new HeaderFooters(slots[0], slots[3], slots[1], slots[4],
                     slots[2], slots[5]));
         }
-    }
-
-    /// Whether two sets hold the same content; each master page's copy was read with ids of
-    /// its own, so the ids are not compared.
-    private static boolean sameContent(HeaderFooters a, HeaderFooters b) {
-        return sameBlocks(a.header, b.header) && sameBlocks(a.footer, b.footer)
-                && sameBlocks(a.firstHeader, b.firstHeader)
-                && sameBlocks(a.firstFooter, b.firstFooter)
-                && sameBlocks(a.evenHeader, b.evenHeader)
-                && sameBlocks(a.evenFooter, b.evenFooter);
-    }
-
-    private static boolean sameBlocks(List<Block> a, List<Block> b) {
-        if (a == null || b == null) {
-            return a == null && b == null;
-        }
-        if (a.size() != b.size()) {
-            return false;
-        }
-        for (int i = 0; i < a.size(); i++) {
-            if (!a.get(i).withId("x").equals(b.get(i).withId("x"))) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /// The text inside an element, skipping everything else.

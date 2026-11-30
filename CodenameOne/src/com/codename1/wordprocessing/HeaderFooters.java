@@ -149,6 +149,39 @@ public final class HeaderFooters {
         return a == null ? b == null : a.equals(b);
     }
 
+    /// Whether two sets hold the same content, block ids aside: each copy a file holds is read
+    /// with ids of its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `other`: the other set
+    ///
+    /// #### Returns
+    ///
+    /// true when every list holds the same blocks
+    public boolean sameContent(HeaderFooters other) {
+        return other != null && sameBlocks(header, other.header)
+                && sameBlocks(footer, other.footer) && sameBlocks(firstHeader, other.firstHeader)
+                && sameBlocks(firstFooter, other.firstFooter)
+                && sameBlocks(evenHeader, other.evenHeader)
+                && sameBlocks(evenFooter, other.evenFooter);
+    }
+
+    static boolean sameBlocks(List<Block> a, List<Block> b) {
+        if (a == null || b == null) {
+            return a == null && b == null;
+        }
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).withId("x").equals(b.get(i).withId("x"))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// Two sets are equal when every list is.
     ///
     /// #### Parameters

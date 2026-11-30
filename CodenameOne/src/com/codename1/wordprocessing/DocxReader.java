@@ -346,10 +346,10 @@ final class DocxReader {
         List<Block> eh = evenAndOdd && p[2] != null ? furnitureOrEmpty(p[2]) : null;
         List<Block> ef = evenAndOdd && p[5] != null ? furnitureOrEmpty(p[5]) : null;
         HeaderFooters set = new HeaderFooters(h, f, fh, ff, eh, ef);
-        if (eh != null && eh.equals(set.header)) {
+        if (eh != null && HeaderFooters.sameBlocks(eh, set.header)) {
             eh = null;
         }
-        if (ef != null && ef.equals(set.footer)) {
+        if (ef != null && HeaderFooters.sameBlocks(ef, set.footer)) {
             ef = null;
         }
         if (evenAndOdd && (eh != null || ef != null)) {

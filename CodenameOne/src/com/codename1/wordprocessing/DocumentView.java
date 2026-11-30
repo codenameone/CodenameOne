@@ -1051,6 +1051,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             case LayoutItem.COMPONENT:
                 paintComponentBox(g, it, x, y, w, h);
                 break;
+            case LayoutItem.WATERMARK:
+                painter().paintWatermark(g, it, x, y, w, h, scale);
+                break;
             default:
                 break;
         }

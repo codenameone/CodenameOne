@@ -99,6 +99,7 @@ class SectionHeadersTest {
         assertNotNull(br.get(1).headers);
         assertEquals("Chapter head", text(br.get(1).headers.header));
         assertEquals("Chapter foot", text(br.get(1).headers.footer));
+        assertNull(br.get(1).headers.evenHeader, "an even copy of the default is no even pair");
         List<HeaderFooters> sets = back.sectionHeaderFooters();
         assertEquals("Odd head", text(sets.get(1).header));
         assertEquals("Chapter head", text(sets.get(2).header));
