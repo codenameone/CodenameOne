@@ -1177,8 +1177,10 @@ public class DataGrid extends ScrollSurface {
 
     /// Sets whether a text value wider than its cell runs on over the empty
     /// cells after it in the same row, the way a spreadsheet shows it. Only
-    /// text overflows: numbers and other values keep to their own cell, and
-    /// so does text beside a cell that holds anything. Off by default.
+    /// left-aligned text on no fill of its own overflows: numbers, centred or
+    /// right-aligned text, filled cells and text beside a cell that holds
+    /// anything keep to their own cell, and each covered cell keeps its own
+    /// fill. Off by default.
     public void setTextOverflow(boolean textOverflow) {
         this.textOverflow = textOverflow;
         repaint();
@@ -1192,6 +1194,17 @@ public class DataGrid extends ScrollSurface {
         }
         Object v = rows.value(r, vis[i].getModelColumn());
         if (!(v instanceof String)) {
+            return 0;
+        }
+        // only text read from the left runs on; centred or right-aligned text
+        // would otherwise centre or align over the whole run
+        GridCellStyler styler = vis[i].getStyler();
+        int align = styler == null ? -1 : styler.getAlignment(this, r, vis[i]);
+        if (align < 0) {
+            align = vis[i].resolveAlignment(v);
+        }
+        // a filled cell keeps its text on its own fill, where its colour reads
+        if (align != Component.LEFT || styler != null && styler.getFillColor(this, r, vis[i]) >= 0) {
             return 0;
         }
         // the width the cell's own renderer asks for, in its own font
@@ -1565,6 +1578,10 @@ public class DataGrid extends ScrollSurface {
                     continue;
                 }
                 spanEnd = i + extra;
+                // each covered cell keeps its own fill; only the text spans
+                for (int k = 1; k <= extra; k++) {
+                    paintFill(g, r, i + k, x + colX[i + k], ry, sel);
+                }
                 paintCell(g, r, i, x0, ry, w, st, sel);
                 if (verticalLines && !group) {
                     g.setColor(hline);
@@ -1601,6 +1618,19 @@ public class DataGrid extends ScrollSurface {
         cell.style = st;
     }
 
+    /// Paints the styler's fill of one cell, if it has one.
+    private void paintFill(Graphics g, int r, int i, int x0, int ry, boolean sel) {
+        GridColumn c = vis[i];
+        GridCellStyler styler = c.getStyler();
+        if (styler != null && !sel && !rows.isGroup(r)) {
+            int fill = styler.getFillColor(this, r, c);
+            if (fill >= 0) {
+                g.setColor(fill);
+                g.fillRect(x0, ry, colW[i], rowH);
+            }
+        }
+    }
+
     private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, Style st, boolean sel) {
         GridColumn c = vis[i];
         int ox = g.getClipX();
@@ -1609,14 +1639,9 @@ public class DataGrid extends ScrollSurface {
         int oh = g.getClipHeight();
         g.clipRect(x0, ry, w, rowH);
         fillCell(r, c, st);
-        GridCellStyler styler = c.getStyler();
-        if (styler != null && !sel && !cell.group) {
-            int fill = styler.getFillColor(this, r, c);
-            if (fill >= 0) {
-                g.setColor(fill);
-                g.fillRect(x0, ry, w, rowH);
-            }
-        }
+        // the fill is the cell's own; text that runs over its neighbours
+        // leaves their fills to them
+        paintFill(g, r, i, x0, ry, sel);
         // The cell's contents run from cx for cw: right to left the indent
         // and the arrow of a tree take the right end, and the rest is left.
         boolean rtl = isRTL();

@@ -27,9 +27,11 @@ import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.WorkbookListener;
+import com.codename1.ui.Component;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
+import com.codename1.ui.table.GridColumn;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,6 +55,7 @@ public class ChartGrid extends DataGrid {
     public ChartGrid(Sheet sheet) {
         super(sheet);
         this.sheet = sheet;
+        useSheetColumns();
         final SheetChartListener charts = s -> changed(s);
         final WorkbookListener cells = new WorkbookListener() {
             @Override
@@ -62,11 +65,25 @@ public class ChartGrid extends DataGrid {
 
             @Override
             public void structureChanged(Sheet s, boolean rows, int at, int delta) {
+                if (!rows && s == ChartGrid.this.sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                    useSheetColumns();
+                }
                 changed(s);
             }
         };
         sheet.getWorkbook().addChartListener(charts);
         sheet.getWorkbook().addWorkbookListener(cells);
+    }
+
+    /// Shows the sheet's own columns: they paint each cell in its own style
+    /// and number format, edit it as a spreadsheet does and keep the widths
+    /// the file gave them. The letters are centred over the cells.
+    private void useSheetColumns() {
+        GridColumn[] cols = sheet.createColumns();
+        for (GridColumn c : cols) {
+            c.setHeaderAlignment(Component.CENTER);
+        }
+        setColumns(cols);
     }
 
     private void changed(Sheet s) {

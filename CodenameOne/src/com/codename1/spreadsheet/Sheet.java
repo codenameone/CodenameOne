@@ -22,7 +22,10 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.ui.Display;
 import com.codename1.ui.events.DataChangedListener;
+import com.codename1.ui.plaf.Style;
+import com.codename1.ui.plaf.UIManager;
 import com.codename1.ui.table.AbstractTableModel;
 import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.GridFormatter;
@@ -56,6 +59,9 @@ public final class Sheet extends AbstractTableModel {
     /// The width in millimetres of one character of the width unit spreadsheets use for
     /// columns: a digit of the default font at 96 dots per inch.
     static final float MM_PER_CHARACTER = 1.85f;
+    /// The width, in characters, of a column no file sized: the default of
+    /// spreadsheet files, measured in the digit zero as they measure it.
+    static final double DEFAULT_COLUMN_CHARACTERS = 8.43;
 
 
     private final Workbook workbook;
@@ -1521,11 +1527,14 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// one column per column of the sheet
     public GridColumn[] createColumns() {
-        GridColumn[] out = new GridColumn[usedColumns];
+        // as many columns as the table model shows, so a sheet given a minimum
+        // size has a column for every one it shows
+        int count = getColumnCount();
+        GridColumn[] out = new GridColumn[count];
         SheetCells.Styler styler = new SheetCells.Styler(this);
         int first = offset();
         int last = Math.min(rows.size(), first + 500);
-        for (int col = 0; col < usedColumns; col++) {
+        for (int col = 0; col < count; col++) {
             int numbers = 0;
             int dates = 0;
             int logicals = 0;
@@ -1592,6 +1601,11 @@ public final class Sheet extends AbstractTableModel {
             Double width = columnWidths.get(Integer.valueOf(col));
             if (width != null && width.doubleValue() > 0) {
                 column.setWidthMM((float) (width.doubleValue() * MM_PER_CHARACTER));
+            } else {
+                float mm = defaultColumnMM();
+                if (mm > 0) {
+                    column.setWidthMM(mm);
+                }
             }
             out[col] = column;
         }
@@ -1622,6 +1636,21 @@ public final class Sheet extends AbstractTableModel {
         public Object parse(String text, Object previous) {
             return text;
         }
+    }
+
+    /// The width in millimetres of a column no file sized: eight and a bit
+    /// widths of the digit zero in the grid's cell font, plus its padding, so
+    /// a short word or an eight digit number fits whatever size the theme's
+    /// text is. 0 before the display exists, which leaves the grid to measure.
+    private static float defaultColumnMM() {
+        if (!Display.isInitialized()) {
+            return 0;
+        }
+        Style st = UIManager.getInstance().getComponentStyle("DataGridRow");
+        int px = (int) (st.getFont().charWidth('0') * DEFAULT_COLUMN_CHARACTERS)
+                + st.getPaddingLeftNoRTL() + st.getPaddingRightNoRTL();
+        int perMM = Display.getInstance().convertToPixels(10f);
+        return perMM <= 0 ? 0 : px * 10f / perMM;
     }
 
     /// The width of a column.

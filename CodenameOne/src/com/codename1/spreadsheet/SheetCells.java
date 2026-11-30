@@ -97,7 +97,18 @@ final class SheetCells {
 
         @Override
         public int getTextColor(DataGrid grid, int row, GridColumn column) {
-            return look(grid, row, column).getTextColor();
+            CellStyle look = look(grid, row, column);
+            int color = look.getTextColor();
+            int fill = look.getFillColor();
+            if (color < 0 && fill >= 0) {
+                // automatic text on a filled cell reads against the fill, not
+                // the theme: dark on a light fill even in a dark theme
+                int r = (fill >> 16) & 0xff;
+                int g = (fill >> 8) & 0xff;
+                int b = fill & 0xff;
+                return r * 299 + g * 587 + b * 114 > 128000 ? 0x1f2328 : 0xffffff;
+            }
+            return color;
         }
 
         @Override

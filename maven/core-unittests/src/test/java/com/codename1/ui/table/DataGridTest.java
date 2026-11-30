@@ -157,6 +157,54 @@ class DataGridTest extends UITestBase {
         assertEquals(all, widths[0], "the text did not run over the empty cells beside it");
         assertEquals(own, widths[1], "text ran over a cell that is not empty");
         assertEquals(own, widths[2], "a number ran over its neighbours");
+
+        // centred text keeps to its cell rather than centring over the run
+        g.getColumn(0).setAlignment(Component.CENTER);
+        paint(g);
+        assertEquals(own, widths[0], "centred text ran over its neighbours");
+        g.getColumn(0).setAlignment(-1);
+
+        // the cell's fill stays its own: only the text spans
+        g.getColumn(0).setStyler(new GridCellStyler() {
+            public int getTextStyle(DataGrid grid, int row, GridColumn column) {
+                return 0;
+            }
+
+            public int getTextColor(DataGrid grid, int row, GridColumn column) {
+                return -1;
+            }
+
+            public int getFillColor(DataGrid grid, int row, GridColumn column) {
+                return row == 0 ? 0xff0000 : -1;
+            }
+
+            public int getAlignment(DataGrid grid, int row, GridColumn column) {
+                return -1;
+            }
+
+            public int getVerticalAlignment(DataGrid grid, int row, GridColumn column) {
+                return -1;
+            }
+        });
+        g.clearSelection();
+        Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        Graphics gr = img.getGraphics();
+        gr.translate(-g.getX(), -g.getY());
+        g.paintComponent(gr, true);
+        assertEquals(own, widths[0], "a filled cell's text ran off its fill");
+        int[] rgb = img.getRGB();
+        // find the filled cell's row in the picture, then look beside it
+        int w = img.getWidth();
+        int redY = -1;
+        for (int y = 0; y < img.getHeight() && redY < 0; y++) {
+            if ((rgb[y * w + 2] & 0xffffff) == 0xff0000) {
+                redY = y;
+            }
+        }
+        assertTrue(redY >= 0, "the cell's own fill was not painted");
+        g.getCellBounds(0, 1, b);
+        assertTrue((rgb[(redY + 2) * w + b[0] + b[2] / 2] & 0xffffff) != 0xff0000,
+                "the fill ran over the neighbouring cell");
     }
 
     private static void paint(DataGrid g) {
