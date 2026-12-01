@@ -563,7 +563,7 @@ final class DocxWriter {
         StringBuilder b = new StringBuilder(XML);
         b.append("<w:styles").append(NS).append("><w:docDefaults><w:rPrDefault><w:rPr>")
                 .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
-                .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault/>")
+                .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr></w:pPr></w:pPrDefault>")
                 .append("</w:docDefaults>")
                 .append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
                 .append("<w:name w:val=\"Normal\"/><w:qFormat/></w:style>");

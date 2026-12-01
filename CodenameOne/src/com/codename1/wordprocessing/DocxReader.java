@@ -1901,7 +1901,7 @@ final class DocxReader {
                     style(st.base, st.link, st.revision));
         } else if ("bookmarkStart".equals(n)) {
             String name = x.attr("name");
-            if (name != null && !"_GoBack".equals(name)) {
+            if (name != null) {
                 st.bookmarks.add(name);
             }
             x.skipElement();

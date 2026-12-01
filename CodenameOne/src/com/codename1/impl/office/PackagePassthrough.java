@@ -315,20 +315,21 @@ public final class PackagePassthrough {
                 "lastPrinted"}, {}},
         {{"wordprocessingml.settings+xml"}, {"trackRevisions", "documentProtection",
                 "evenAndOddHeaders", "defaultTabStop", "autoHyphenation", "characterSpacingControl",
-                "compat", "footnotePr", "endnotePr", "rsids", "attachedTemplate", "mailMerge",
+                "compat", "rsids", "attachedTemplate", "mailMerge",
                 "documentType", "writeProtection", "view", "zoom", "proofState"}, {}},
-        {{"wordprocessingml.styles+xml"}, {"rStyle", "rFonts", "b", "i", "u", "strike",
-                "dstrike", "color", "sz", "shd", "vertAlign", "position", "pStyle", "jc", "ind",
-                "spacing", "keepNext", "keepLines", "pageBreakBefore", "widowControl", "numPr",
-                "outlineLvl", "pBdr", "tabs", "bidi", "framePr", "textDirection", "style",
-                "latentStyles", "name", "basedOn", "next", "qFormat", "pPr", "rPr", "tblPr",
-                "tblStylePr", "tblBorders", "tblW", "tblLook", "tcPr", "tcBorders", "tcMar",
-                "tcW", "vAlign", "trPr", "trHeight", "tblHeader"},
+        // a style keeps only its name, font, size, color, bold, italic and underline (see
+        // StyleDef), so every other property of it was never edited: only what the writer
+        // derives from the model, and what names another style or a list, stays out. A style
+        // the writer left out is one the model never held, so it comes back whole
+        {{"wordprocessingml.styles+xml"}, {"rStyle", "rFonts", "b", "i", "u", "color", "sz",
+                "vertAlign", "pStyle", "keepNext", "numPr", "outlineLvl", "latentStyles", "name", "basedOn", "next", "link", "qFormat", "pPr", "rPr",
+                "tblPr", "tblStylePr", "tblBorders", "tblW", "tblLook", "tcPr", "tcBorders",
+                "tcMar", "tcW", "vAlign", "trPr", "trHeight", "tblHeader"},
                 {"w:docDefaults/w:rPrDefault/w:rPr", "w:docDefaults/w:pPrDefault/w:pPr", "*w:style",
                     "*w:style/w:pPr", "*w:style/w:rPr", "*w:style/w:tblPr"}},
         {{"wordprocessingml.document.main+xml"}, {"cols", "docGrid", "pgSz", "pgMar",
                 "pgNumType", "lnNumType", "vAlign", "titlePg", "bidi", "type", "pgBorders",
-                "headerReference", "footerReference", "textDirection", "sectPrChange"},
+                "headerReference", "footerReference", "sectPrChange"},
                 {"w:body/w:sectPr$"}},
         // ODF: the style and meta parts; content.xml declarations at the head of the text
         {{"styles.xml"}, {"style", "list-style", "page-layout", "master-page",
@@ -1054,11 +1055,40 @@ public final class PackagePassthrough {
         for (String[][] m : MERGE) {
             if (type.equals(m[0][0]) || type.endsWith("." + m[0][0])) {
                 String o = str(out);
-                String r = RawXml.merge(str(src), o, m[1], m[2]);
+                String from = str(src);
+                if (type.endsWith("wordprocessingml.settings+xml")) {
+                    from = separatorsOnly(separatorsOnly(from, "w:footnotePr", "w:footnote"),
+                            "w:endnotePr", "w:endnote");
+                }
+                String r = RawXml.merge(from, o, m[1], m[2]);
                 return r.equals(o) ? null : utf8(r);
             }
         }
         return null;
+    }
+
+    /// The settings' note properties name the separator notes by id; the writer's are -1
+    /// and 0, so properties naming any other id are left out rather than pointing at a
+    /// footnote of the text.
+    private static String separatorsOnly(String settings, String qname, String child) {
+        String e = RawXml.element(settings, qname);
+        if (e == null) {
+            return settings;
+        }
+        String open = '<' + child + ' ';
+        for (int i = e.indexOf(open); i >= 0; i = e.indexOf(open, i + 1)) {
+            int gt = e.indexOf('>', i);
+            int id = e.indexOf("w:id=\"", i);
+            if (gt < 0 || id < 0 || id > gt) {
+                continue;
+            }
+            int end = e.indexOf('"', id + 6);
+            String v = end < 0 ? "" : e.substring(id + 6, end);
+            if (!"-1".equals(v) && !"0".equals(v)) {
+                return RawXml.replace(settings, qname, "");
+            }
+        }
+        return settings;
     }
 
     private static void carryFrom(Map<String, byte[]> src, Map<String, byte[]> out, String owner,

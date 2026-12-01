@@ -356,9 +356,11 @@ public final class RawXml {
                 }
             }
             if (s == null && every && count(sc, src, q) == 1 && count(oc, out, q) == 1) {
-                // a writer that renames the only one (a page layout) still writes the same element
+                // a writer that renames the only one (a page layout) still writes the same
+                // element; any other part of its identity must still agree
+                String bare = unnamed(out, o[0]);
                 for (int[] c : sc) {
-                    if (q.equals(name(src, c[0]))) {
+                    if (q.equals(name(src, c[0])) && bare.equals(unnamed(src, c[0]))) {
                         s = c;
                     }
                 }
@@ -381,6 +383,14 @@ public final class RawXml {
             return out;
         }
         return r.append(out.substring(pos)).toString();
+    }
+
+    private static String unnamed(String xml, int lt) {
+        int gt = xml.indexOf('>', lt);
+        String tag = gt < 0 ? "" : xml.substring(lt, gt);
+        String n = attrValue(tag, "style:name");
+        String k = key(xml, lt);
+        return n.length() == 0 ? k : k.replace('|' + n + '|', "||");
     }
 
     private static int count(java.util.List<int[]> list, String xml, String qname) {
