@@ -1006,6 +1006,64 @@ public class BytecodeCompliance {
         return rewriteClassInvocations(classBytes, INVOCATION_REWRITE_RULES).bytes;
     }
 
+    /// Applies the invocation rewrites to every class in `jar`, in place, and
+    /// answers how many callsites were redirected.
+    ///
+    /// The goal itself rewrites only the module's own output directory. A
+    /// dependency jar is merged into the staged jar as it is, so a library
+    /// calling `String.replaceAll` reached the iOS translator unchanged and
+    /// became a call to `virtual_java_lang_String_replaceAll...`, a function
+    /// vm/JavaAPI never defines: a green build and an Xcode compile error
+    /// (issue #6363). The staged jar is everything that ships, so rewriting it
+    /// covers dependencies and cn1libs built before a rule existed alike. The
+    /// rewrite is idempotent; classes the goal already rewrote are unchanged.
+    public static int rewriteInvocationsInJar(File jar) throws IOException {
+        File rewritten = new File(jar.getPath() + ".rewrite.tmp");
+        int callsites = 0;
+        java.util.zip.ZipFile in = new java.util.zip.ZipFile(jar);
+        try {
+            java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(
+                    new java.io.BufferedOutputStream(new java.io.FileOutputStream(rewritten)));
+            try {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = in.entries();
+                while (entries.hasMoreElements()) {
+                    java.util.zip.ZipEntry entry = entries.nextElement();
+                    InputStream entryIn = in.getInputStream(entry);
+                    byte[] bytes;
+                    try {
+                        bytes = org.apache.commons.io.IOUtils.toByteArray(entryIn);
+                    } finally {
+                        entryIn.close();
+                    }
+                    if (!entry.isDirectory() && entry.getName().endsWith(".class")
+                            && !entry.getName().startsWith("META-INF/")) {
+                        InvocationRewriteResult result = rewriteClassInvocations(bytes, INVOCATION_REWRITE_RULES);
+                        if (result.rewrittenCallsites > 0) {
+                            bytes = result.bytes;
+                            callsites += result.rewrittenCallsites;
+                        }
+                    }
+                    java.util.zip.ZipEntry copy = new java.util.zip.ZipEntry(entry.getName());
+                    copy.setTime(entry.getTime());
+                    out.putNextEntry(copy);
+                    out.write(bytes);
+                    out.closeEntry();
+                }
+            } finally {
+                out.close();
+            }
+        } finally {
+            in.close();
+        }
+        if (callsites == 0) {
+            FileUtils.deleteQuietly(rewritten);
+            return 0;
+        }
+        FileUtils.deleteQuietly(jar);
+        FileUtils.moveFile(rewritten, jar);
+        return callsites;
+    }
+
     private static InvocationRewriteResult rewriteClassInvocations(byte[] classBytes,
             final Map<MethodRef, MethodRef> rules) {
         final InvocationRewriteResult result = new InvocationRewriteResult();
