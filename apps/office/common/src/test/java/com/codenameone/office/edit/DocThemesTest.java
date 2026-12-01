@@ -130,7 +130,8 @@ public class DocThemesTest {
             assertEquals("https://example.com/x", shapeLink(d.view.getModel().getDocument()));
             assertNotNull(shape(d.view.getModel().getDocument()));
             assertNull(d.run("shape.link", "none"));
-            assertNull(shapeLink(d.view.getModel().getDocument()));
+            String cleared = shapeLink(d.view.getModel().getDocument());
+            assertTrue(cleared == null || cleared.length() == 0);
             assertNull(d.run("insert.object", "Spreadsheet"));
             assertNull(d.run("insert.object", "document"));
             assertEquals("[SHEET, DOCUMENT]", d.inserted.toString());

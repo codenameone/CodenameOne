@@ -175,7 +175,7 @@ final class DocTabs {
                 labels[i] = k.getLabel();
                 acts[i] = () -> insert.insert(k);
             }
-            com.codenameone.office.commands.Ask.choose(a, "Object", labels, -1, acts);
+            Ask.choose(a, "Object", labels, -1, acts);
         }).keywords("embed ole part spreadsheet presentation drawing document")
                 .arg("the kind of object: Document, Spreadsheet, Presentation or Drawing", this::insertObject)),
                 MarkupProfile.Feature.EMBEDS);
