@@ -130,6 +130,8 @@ public class PlatformView extends GameView {
     private double shownZoom = 1;
     private boolean frameAllPlayers = true;
     private PlatformModels models;
+    private InputMapper[] playerMappers;
+    private int[] playerInputs;
     private double lastDelta;
     private double artScale = 1;
     private double scale = 1;
@@ -488,6 +490,35 @@ public class PlatformView extends GameView {
         minVisibleCols = Math.max(0, cols);
     }
 
+    /// Reads one mapper per player, for a shared-screen game
+    /// (`PlatformWorld#setPlayerCount(int)`): each tick player `i` gets what
+    /// `mappers[i]` reads, typically `InputMapper#forPlayer(int)`. An
+    /// `InputSource`, when set, still has the last word: it receives player
+    /// one's bits as `local` and can read the rest from `getPlayerInputs()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mappers`: one per player, or null for a single player
+    public void setPlayerMappers(InputMapper... mappers) {
+        if (mappers == null || mappers.length == 0) {
+            playerMappers = null;
+            playerInputs = null;
+            return;
+        }
+        playerMappers = new InputMapper[mappers.length];
+        System.arraycopy(mappers, 0, playerMappers, 0, mappers.length);
+        playerInputs = new int[mappers.length];
+    }
+
+    /// What each player's mapper read this tick.
+    ///
+    /// #### Returns
+    ///
+    /// the live array, or null without `setPlayerMappers`
+    public int[] getPlayerInputs() {
+        return playerInputs;
+    }
+
     /// Draws actors as 3D models in depth mode. See `PlatformModels`.
     ///
     /// #### Parameters
@@ -623,7 +654,15 @@ public class PlatformView extends GameView {
         if (world.isComplete() || world.isGameOver()) {
             return;
         }
-        int local = mapper.read(getInput());
+        int local;
+        if (playerMappers != null) {
+            for (int i = 0; i < playerMappers.length; i++) {
+                playerInputs[i] = playerMappers[i].read(getInput());
+            }
+            local = playerInputs[0];
+        } else {
+            local = mapper.read(getInput());
+        }
         lastBits = local;
         for (Shown s : shown.values()) {
             s.prevX = s.x;
@@ -631,6 +670,8 @@ public class PlatformView extends GameView {
         }
         if (source != null) {
             world.step(source.next(world, local));
+        } else if (playerInputs != null) {
+            world.step(playerInputs);
         } else {
             world.step(local);
         }

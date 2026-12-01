@@ -25,6 +25,7 @@ package com.codename1.gaming.platformer.view;
 
 import com.codename1.gaming.GameInput;
 import com.codename1.gaming.Gamepad;
+import com.codename1.gaming.Gamepads;
 import com.codename1.gaming.platformer.Input;
 import com.codename1.ui.Display;
 
@@ -46,6 +47,51 @@ public class InputMapper {
     private int[] altKeys = {'c', 'C'};
     private float stickDeadZone = 0.35f;
     private boolean alwaysRun;
+    private int slot = -1;
+
+    /// A mapper for one player of a shared-screen game. Player 0 has the left
+    /// of the keyboard (WASD to move, Space or F to jump, G to dash, H to
+    /// fire, E to act) and the first gamepad; player 1 has the right (the
+    /// arrows, Enter or / to jump, period to dash, comma to fire, M to act)
+    /// and the second gamepad. A mapper made with the constructor reads every
+    /// key and every gamepad, for a single player.
+    ///
+    /// #### Parameters
+    ///
+    /// - `player`: 0 or 1
+    ///
+    /// #### Returns
+    ///
+    /// a new mapper
+    public static InputMapper forPlayer(int player) {
+        InputMapper m = new InputMapper();
+        m.slot = player;
+        if (player == 0) {
+            m.jumpKeys = new int[] {' ', 'f', 'F'};
+            m.dashKeys = new int[] {'g', 'G'};
+            m.fireKeys = new int[] {'h', 'H'};
+            m.activateKeys = new int[] {'e', 'E'};
+            m.runKeys = new int[0];
+            m.altKeys = new int[0];
+        } else {
+            m.jumpKeys = new int[] {'\n', '\r', '/'};
+            m.dashKeys = new int[] {'.'};
+            m.fireKeys = new int[] {','};
+            m.activateKeys = new int[] {'m', 'M'};
+            m.runKeys = new int[0];
+            m.altKeys = new int[0];
+        }
+        return m;
+    }
+
+    /// Which player this mapper reads for.
+    ///
+    /// #### Returns
+    ///
+    /// the player from `forPlayer`, or -1 for every key and gamepad
+    public int getPlayer() {
+        return slot;
+    }
 
     /// The keys that jump. On-screen buttons should send the first.
     ///
@@ -126,6 +172,9 @@ public class InputMapper {
     ///
     /// `Input` bits
     public int read(GameInput in) {
+        if (slot >= 0) {
+            return readSlot(in);
+        }
         int bits = 0;
         float ax = in.getAxisX();
         float ay = in.getAxisY();
@@ -164,6 +213,51 @@ public class InputMapper {
             bits |= Input.ALT;
         }
         return bits;
+    }
+
+    private int readSlot(GameInput in) {
+        Gamepad pad = Gamepads.getGamepad(slot);
+        boolean usePad = pad != null && pad.isConnected();
+        float ax = usePad ? pad.getAxis(Gamepad.AXIS_LEFT_X) : 0;
+        float ay = usePad ? pad.getAxis(Gamepad.AXIS_LEFT_Y) : 0;
+        boolean wasd = slot == 0;
+        int bits = 0;
+        if ((wasd ? any(in, 'a', 'A') : in.isGameKeyDown(Display.GAME_LEFT)) || ax < -stickDeadZone
+                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_LEFT)) {
+            bits |= Input.LEFT;
+        }
+        if ((wasd ? any(in, 'd', 'D') : in.isGameKeyDown(Display.GAME_RIGHT)) || ax > stickDeadZone
+                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_RIGHT)) {
+            bits |= Input.RIGHT;
+        }
+        if ((wasd ? any(in, 'w', 'W') : in.isGameKeyDown(Display.GAME_UP)) || ay < -stickDeadZone
+                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_UP)) {
+            bits |= Input.UP;
+        }
+        if ((wasd ? any(in, 's', 'S') : in.isGameKeyDown(Display.GAME_DOWN)) || ay > stickDeadZone
+                || padDown(pad, usePad, Gamepad.BUTTON_DPAD_DOWN)) {
+            bits |= Input.DOWN;
+        }
+        if (any(in, jumpKeys) || padDown(pad, usePad, Gamepad.BUTTON_A)) {
+            bits |= Input.JUMP;
+        }
+        if (alwaysRun || padDown(pad, usePad, Gamepad.BUTTON_RIGHT_SHOULDER)) {
+            bits |= Input.RUN;
+        }
+        if (any(in, dashKeys) || padDown(pad, usePad, Gamepad.BUTTON_B)) {
+            bits |= Input.DASH;
+        }
+        if (any(in, fireKeys) || padDown(pad, usePad, Gamepad.BUTTON_X)) {
+            bits |= Input.FIRE;
+        }
+        if (any(in, activateKeys) || padDown(pad, usePad, Gamepad.BUTTON_Y)) {
+            bits |= Input.ACTIVATE;
+        }
+        return bits;
+    }
+
+    private static boolean padDown(Gamepad pad, boolean use, int button) {
+        return use && pad.isButtonDown(button);
     }
 
     private static boolean any(GameInput in, int... keys) {
