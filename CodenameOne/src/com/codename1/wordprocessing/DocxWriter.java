@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.ui.geom.PathIterator;
 import com.codename1.util.StringUtil;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 
@@ -50,6 +51,7 @@ final class DocxWriter {
     private static final String NS = " xmlns:w=\"" + W + "\" xmlns:r=\"" + R + "\""
             + " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
             + " xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\""
+            + " xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\""
             + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
             + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\""
             + " xmlns:m=\"" + MathXml.OMML_NS + "\"";
@@ -1377,11 +1379,135 @@ final class DocxWriter {
         long cy = Math.round(p.height * 12700.0);
         int n = ++drawingCount;
         drawingStart(b, p, n, cx, cy, s.textBox ? "Text Box" : "Shape");
+        if (s.graphic != null) {
+            // SmartArt, a chart or ink: a group whose first shape carries the editable source
+            // (and is what this reader takes back), followed by the shapes the painter draws,
+            // so Word and LibreOffice show the content instead of an empty box
+            b.append("<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/")
+                    .append("2010/wordprocessingGroup\"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr>")
+                    .append("<a:xfrm");
+            if (s.rotation != 0) {
+                b.append(" rot=\"").append(s.rotation * 60000L).append('"');
+            }
+            b.append("><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx).append("\" cy=\"")
+                    .append(cy).append("\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"").append(cx)
+                    .append("\" cy=\"").append(cy).append("\"/></a:xfrm></wpg:grpSpPr>");
+            shapeBody(b, s, cx, cy, n * 1000, false);
+            int k = 1;
+            for (DrawingGraphic.Mark m : s.graphic.marks(p.width, p.height, 1)) {
+                markShape(b, m, n * 1000 + k);
+                k++;
+            }
+            b.append("</wpg:wgp></a:graphicData></a:graphic>")
+                    .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+            return;
+        }
         b.append("<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/")
-                .append("wordprocessingShape\"><wps:wsp>");
+                .append("wordprocessingShape\">");
+        shapeBody(b, s, cx, cy, -1, true);
+        b.append("</a:graphicData></a:graphic>")
+                .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+    }
+
+    private static final long EMU = 12700;
+
+    // one painted mark of SmartArt, a chart or ink as a group member: a freeform path with its
+    // fill and line, or a frameless text box
+    private static void markShape(StringBuilder b, DrawingGraphic.Mark m, int id) {
+        b.append("<wps:wsp><wps:cNvPr id=\"").append(id).append("\" name=\"Part ").append(id)
+                .append("\"/>");
+        if (m.text != null) {
+            b.append("<wps:cNvSpPr txBox=\"1\"/><wps:spPr><a:xfrm><a:off x=\"")
+                    .append(Math.round(m.tx * EMU)).append("\" y=\"").append(Math.round(m.ty * EMU))
+                    .append("\"/><a:ext cx=\"").append(Math.max(1, Math.round(m.tw * EMU)))
+                    .append("\" cy=\"").append(Math.max(1, Math.round(m.th * EMU)))
+                    .append("\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
+                    .append("<a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent>");
+            int start = 0;
+            while (true) {
+                int nl = m.text.indexOf('\n', start);
+                b.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:jc w:val=\"")
+                        .append("center\"/></w:pPr><w:r><w:rPr><w:color w:val=\"")
+                        .append(DrawingShape.hex(m.textColor)).append("\"/><w:sz w:val=\"")
+                        .append(Math.max(2, Math.round(m.textSize * 2)))
+                        .append("\"/></w:rPr><w:t xml:space=\"preserve\">");
+                esc(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
+                b.append("</w:t></w:r></w:p>");
+                if (nl < 0) {
+                    break;
+                }
+                start = nl + 1;
+            }
+            b.append("</w:txbxContent></wps:txbx><wps:bodyPr lIns=\"0\" tIns=\"0\" rIns=\"0\" ")
+                    .append("bIns=\"0\" anchor=\"ctr\"/></wps:wsp>");
+            return;
+        }
+        com.codename1.ui.geom.GeneralPath path = m.path;
+        if (path == null) {
+            b.append("<wps:cNvSpPr/><wps:spPr/><wps:bodyPr/></wps:wsp>");
+            return;
+        }
+        float[] box = DrawingGraphic.pathBounds(path);
+        long w = Math.max(1, Math.round((box[2] - box[0]) * EMU));
+        long h = Math.max(1, Math.round((box[3] - box[1]) * EMU));
+        b.append("<wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"").append(Math.round(box[0] * EMU))
+                .append("\" y=\"").append(Math.round(box[1] * EMU)).append("\"/><a:ext cx=\"")
+                .append(w).append("\" cy=\"").append(h).append("\"/></a:xfrm><a:custGeom><a:avLst/>")
+                .append("<a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>")
+                .append("<a:pathLst><a:path w=\"").append(w).append("\" h=\"").append(h);
+        b.append(m.fill < 0 ? "\" fill=\"none\">" : "\">");
+        PathIterator it = path.getPathIterator();
+        float[] c = new float[6];
+        while (!it.isDone()) {
+            int seg = it.currentSegment(c);
+            if (seg == PathIterator.SEG_CLOSE) {
+                b.append("<a:close/>");
+            } else {
+                String tag = seg == PathIterator.SEG_MOVETO ? "a:moveTo" : seg == PathIterator.SEG_LINETO
+                        ? "a:lnTo" : seg == PathIterator.SEG_CUBICTO ? "a:cubicBezTo" : "a:quadBezTo";
+                int pts = seg == PathIterator.SEG_CUBICTO ? 3 : seg == PathIterator.SEG_QUADTO ? 2 : 1;
+                b.append('<').append(tag).append('>');
+                for (int i = 0; i < pts; i++) {
+                    b.append("<a:pt x=\"").append(Math.round((c[i * 2] - box[0]) * EMU))
+                            .append("\" y=\"").append(Math.round((c[i * 2 + 1] - box[1]) * EMU))
+                            .append("\"/>");
+                }
+                b.append("</").append(tag).append('>');
+            }
+            it.next();
+        }
+        b.append("</a:path></a:pathLst></a:custGeom>");
+        markColor(b, m.fill, m.alpha);
+        b.append("<a:ln w=\"").append(Math.round(m.lineWidth * EMU))
+                .append(m.line >= 0 ? "\" cap=\"rnd\">" : "\">");
+        markColor(b, m.line, m.alpha);
+        if (m.line >= 0) {
+            b.append("<a:round/>");
+        }
+        b.append("</a:ln></wps:spPr><wps:bodyPr/></wps:wsp>");
+    }
+
+    private static void markColor(StringBuilder b, int color, float alpha) {
+        if (color < 0 || alpha >= 1) {
+            solid(b, color);
+            return;
+        }
+        b.append("<a:solidFill><a:srgbClr val=\"").append(DrawingShape.hex(color))
+                .append("\"><a:alpha val=\"").append(Math.round(alpha * 100000))
+                .append("\"/></a:srgbClr></a:solidFill>");
+    }
+
+    // a wps:wsp; `id` names it inside a group (negative outside one)
+    private void shapeBody(StringBuilder b, DrawingShape s, long cx, long cy, int id,
+            boolean rotate) {
+        b.append("<wps:wsp>");
+        if (id >= 0) {
+            b.append("<wps:cNvPr id=\"").append(id).append("\" name=\"Source ").append(id)
+                    .append("\"/>");
+        }
         b.append(s.textBox ? "<wps:cNvSpPr txBox=\"1\"/>" : "<wps:cNvSpPr/>");
         b.append("<wps:spPr><a:xfrm");
-        if (s.rotation != 0) {
+        if (rotate && s.rotation != 0) {
             b.append(" rot=\"").append(s.rotation * 60000L).append('"');
         }
         b.append("><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
@@ -1430,8 +1556,7 @@ final class DocxWriter {
         }
         b.append(s.verticalText ? "<wps:bodyPr vert=\"vert\" anchor=\"" : "<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
                 : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append("\"/>");
-        b.append("</wps:wsp></a:graphicData></a:graphic>")
-                .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+        b.append("</wps:wsp>");
     }
 
     // ------------------------------------------------------------------ tables

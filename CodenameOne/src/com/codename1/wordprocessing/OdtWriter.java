@@ -1215,9 +1215,19 @@ final class OdtWriter {
                 .append("\" fo:font-weight=\"").append(s.bold ? "bold" : "normal")
                 .append("\"/></style:style>");
         int n = ++frameCount;
+        String extra = s.extraValue();
+        float originY = p.isFloating() ? p.offsetY : 0;
+        if (s.graphic != null) {
+            // SmartArt, a chart or ink: a group carrying the editable source, its first member
+            // the shape this reader takes back, then the shapes the painter draws so other
+            // applications show the content instead of an empty box
+            b.append("<draw:g draw:name=\"Graphic").append(n)
+                    .append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
+            DocxWriter.esc(b, extra);
+            b.append(p.isFloating() ? "\" text:anchor-type=\"paragraph\">" : "\" text:anchor-type=\"as-char\">");
+        }
         b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
                 .append(n).append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
-        String extra = s.extraValue();
         if (extra != null) {
             // the editable source of SmartArt, a chart or ink, and the rotation
             b.append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
@@ -1250,6 +1260,71 @@ final class OdtWriter {
             b.append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"")
                     .append(odfType(s.geometry, true)).append("\"/></draw:custom-shape>");
         }
+        if (s.graphic != null) {
+            for (DrawingGraphic.Mark m : s.graphic.marks(p.width, p.height, 1)) {
+                markShape(b, m, originY);
+            }
+            b.append("</draw:g>");
+        }
+    }
+
+    // one painted mark of SmartArt, a chart or ink: a draw:path, or a frameless shape with text
+    private void markShape(StringBuilder b, DrawingGraphic.Mark m, float originY) {
+        StringBuilder k = new StringBuilder(" style:family=\"graphic\"><style:graphic-properties");
+        if (m.text != null) {
+            k.append(" draw:fill=\"none\" draw:stroke=\"none\" draw:textarea-vertical-align=")
+                    .append("\"middle\" draw:textarea-horizontal-align=\"center\" fo:padding=\"0pt\"/>")
+                    .append("<style:paragraph-properties fo:text-align=\"center\"/>")
+                    .append("<style:text-properties fo:color=\"#").append(DrawingShape.hex(m.textColor))
+                    .append("\" fo:font-size=\"").append(pt(m.textSize)).append("\"/></style:style>");
+            b.append("<draw:custom-shape draw:style-name=\"").append(graphicStyleName(k.toString()))
+                    .append("\" svg:x=\"").append(pt(m.tx)).append("\" svg:y=\"").append(pt(originY + m.ty))
+                    .append("\" svg:width=\"").append(pt(Math.max(0.01f, m.tw))).append("\" svg:height=\"")
+                    .append(pt(Math.max(0.01f, m.th))).append("\">");
+            int start = 0;
+            while (true) {
+                int nl = m.text.indexOf('\n', start);
+                b.append("<text:p>");
+                DocxWriter.esc(b, nl < 0 ? m.text.substring(start) : m.text.substring(start, nl));
+                b.append("</text:p>");
+                if (nl < 0) {
+                    break;
+                }
+                start = nl + 1;
+            }
+            b.append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"rectangle\"/>")
+                    .append("</draw:custom-shape>");
+            return;
+        }
+        k.append(" draw:fill=\"").append(m.fill >= 0 ? "solid" : "none").append('"');
+        if (m.fill >= 0) {
+            k.append(" draw:fill-color=\"#").append(DrawingShape.hex(m.fill)).append('"');
+        }
+        k.append(" draw:stroke=\"").append(m.line >= 0 ? "solid" : "none").append('"');
+        if (m.line >= 0) {
+            k.append(" svg:stroke-color=\"#").append(DrawingShape.hex(m.line))
+                    .append("\" svg:stroke-width=\"").append(pt(m.lineWidth))
+                    .append("\" svg:stroke-linecap=\"round\" draw:stroke-linejoin=\"round\"");
+        }
+        if (m.alpha < 1) {
+            int pc = Math.round(m.alpha * 100);
+            k.append(" draw:opacity=\"").append(pc).append("%\" svg:stroke-opacity=\"").append(pc)
+                    .append("%\"");
+        }
+        k.append("/></style:style>");
+        com.codename1.ui.geom.GeneralPath path = m.path;
+        if (path == null) {
+            return;
+        }
+        float[] box = DrawingGraphic.pathBounds(path);
+        float w = Math.max(0.01f, box[2] - box[0]);
+        float h = Math.max(0.01f, box[3] - box[1]);
+        b.append("<draw:path draw:style-name=\"").append(graphicStyleName(k.toString()))
+                .append("\" svg:x=\"").append(pt(box[0])).append("\" svg:y=\"").append(pt(originY + box[1]))
+                .append("\" svg:width=\"").append(pt(w)).append("\" svg:height=\"").append(pt(h))
+                .append("\" svg:viewBox=\"0 0 ").append(Math.max(1, Math.round(w * 100))).append(' ')
+                .append(Math.max(1, Math.round(h * 100))).append("\" svg:d=\"")
+                .append(DrawingGraphic.svgPath(path, box[0], box[1])).append("\"/>");
     }
 
     private void frame(StringBuilder b, Picture p) {

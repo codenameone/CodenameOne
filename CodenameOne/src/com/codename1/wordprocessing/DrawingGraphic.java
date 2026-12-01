@@ -23,6 +23,7 @@
 package com.codename1.wordprocessing;
 
 import com.codename1.ui.geom.GeneralPath;
+import com.codename1.ui.geom.PathIterator;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -823,6 +824,53 @@ public final class DrawingGraphic {
         }
         p.closePath();
         return p;
+    }
+
+    /// The `{minX, minY, maxX, maxY}` of every point of `p`, control points included.
+    static float[] pathBounds(GeneralPath p) {
+        float[] r = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        PathIterator it = p.getPathIterator();
+        float[] c = new float[6];
+        while (!it.isDone()) {
+            int seg = it.currentSegment(c);
+            int pts = seg == PathIterator.SEG_CUBICTO ? 3 : seg == PathIterator.SEG_QUADTO ? 2
+                    : seg == PathIterator.SEG_CLOSE ? 0 : 1;
+            for (int i = 0; i < pts; i++) {
+                r[0] = Math.min(r[0], c[i * 2]);
+                r[1] = Math.min(r[1], c[i * 2 + 1]);
+                r[2] = Math.max(r[2], c[i * 2]);
+                r[3] = Math.max(r[3], c[i * 2 + 1]);
+            }
+            it.next();
+        }
+        if (r[0] > r[2]) {
+            return new float[4];
+        }
+        return r;
+    }
+
+    /// `p` as SVG path data relative to `(x, y)`, in hundredths of a point, for ODF's
+    /// `svg:d`.
+    static String svgPath(GeneralPath p, float x, float y) {
+        StringBuilder b = new StringBuilder();
+        PathIterator it = p.getPathIterator();
+        float[] c = new float[6];
+        while (!it.isDone()) {
+            int seg = it.currentSegment(c);
+            if (seg == PathIterator.SEG_CLOSE) {
+                b.append("Z ");
+            } else {
+                b.append(seg == PathIterator.SEG_MOVETO ? "M" : seg == PathIterator.SEG_LINETO ? "L"
+                        : seg == PathIterator.SEG_CUBICTO ? "C" : "Q");
+                int pts = seg == PathIterator.SEG_CUBICTO ? 3 : seg == PathIterator.SEG_QUADTO ? 2 : 1;
+                for (int i = 0; i < pts; i++) {
+                    b.append(Math.round((c[i * 2] - x) * 100)).append(' ')
+                            .append(Math.round((c[i * 2 + 1] - y) * 100)).append(' ');
+                }
+            }
+            it.next();
+        }
+        return b.toString().trim();
     }
 
     private static Mark shape(List<Mark> out, GeneralPath p, int fill, int line, float width) {

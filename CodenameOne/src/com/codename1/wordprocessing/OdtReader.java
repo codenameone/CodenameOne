@@ -1184,6 +1184,12 @@ final class OdtReader {
                     watermark = t;
                 }
                 sawWatermark = true;
+            } else if ("g".equals(n) && x.attr("cn1drawing") != null) {
+                Picture pic = graphicGroup(x);
+                if (pic != null) {
+                    p.text.append(pic, style(props, p.link, p.revision));
+                    p.space = false;
+                }
             } else if ("frame".equals(n) || "custom-shape".equals(n)) {
                 frameEquation = null;
                 Picture pic = frame(x, "custom-shape".equals(n));
@@ -1447,6 +1453,29 @@ final class OdtReader {
         }
         return floats ? pic.withWrap(Picture.IN_FRONT, Picture.LEFT, y, 9)
                 : pic.withWrap(Picture.INLINE, Picture.LEFT, 0, 0);
+    }
+
+    /// SmartArt, a chart or ink written as a draw:g: its first shape is the editable one, the
+    /// rest only draw it for other applications.
+    private Picture graphicGroup(XmlScanner x) throws IOException {
+        Picture pic = null;
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.END) {
+                depth--;
+            } else if (e == XmlScanner.START) {
+                if (pic == null && ("custom-shape".equals(x.name) || "frame".equals(x.name))) {
+                    pic = frame(x, "custom-shape".equals(x.name));
+                } else {
+                    x.skipElement();
+                }
+            }
+        }
+        return pic;
     }
 
     /// The linear text of the equation the last frame held, or null.

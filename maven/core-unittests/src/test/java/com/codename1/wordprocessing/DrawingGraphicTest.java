@@ -107,6 +107,67 @@ class DrawingGraphicTest extends UITestBase {
         assertEquals(330, shapes.get(shapes.size() - 2).rotation);
     }
 
+    private static String part(Picture p, Document.Format f, String name) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        doc(p).write(out, f);
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(out.toByteArray()));
+        java.util.zip.ZipEntry e;
+        while ((e = z.getNextEntry()) != null) {
+            if (name.equals(e.getName())) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = z.read(buf)) > 0) {
+                    b.write(buf, 0, n);
+                }
+                return new String(b.toByteArray(), "UTF-8");
+            }
+        }
+        throw new AssertionError(name + " missing");
+    }
+
+    private static int count(String s, String what) {
+        int n = 0;
+        for (int i = s.indexOf(what); i >= 0; i = s.indexOf(what, i + 1)) {
+            n++;
+        }
+        return n;
+    }
+
+    @Test
+    void otherApplicationsSeeTheContent() throws IOException {
+        DrawingGraphic[] g = samples();
+        // SmartArt: filled shapes and every outline item's text, in both formats
+        String docx = part(pic(DrawingShape.of(g[0])), Document.Format.DOCX, "word/document.xml");
+        assertTrue(docx.contains("<wpg:wgp>"), "a drawing group");
+        assertTrue(docx.contains("urn:codenameone:drawing"), "the editable source");
+        assertTrue(count(docx, "<a:custGeom>") >= 3, "the boxes as freeform shapes");
+        assertTrue(docx.contains("<a:solidFill><a:srgbClr"), "filled boxes");
+        String odt = part(pic(DrawingShape.of(g[0])), Document.Format.ODT, "content.xml");
+        assertTrue(odt.contains("<draw:g ") && odt.contains("cn1:cn1drawing="), "a group with the source");
+        assertTrue(count(odt, "<draw:path ") >= 3, "the boxes as paths");
+        assertTrue(odt.contains("draw:fill=\"solid\""), "filled boxes");
+        for (String item : new String[] {"Plan", "Scope", "Budget", "Build", "Ship"}) {
+            assertTrue(docx.contains(">" + item + "<"), "DOCX text " + item);
+            assertTrue(odt.contains(">" + item + "<"), "ODT text " + item);
+        }
+        // a chart: title, legend, category labels and data labels
+        docx = part(pic(DrawingShape.of(g[5])), Document.Format.DOCX, "word/document.xml");
+        odt = part(pic(DrawingShape.of(g[5])), Document.Format.ODT, "content.xml");
+        for (String label : new String[] {"Sales", "North", "South", "Q1", "Q3", "2.5"}) {
+            assertTrue(docx.contains(">" + label + "<"), "DOCX chart " + label);
+            assertTrue(odt.contains(">" + label + "<"), "ODT chart " + label);
+        }
+        // ink: one freeform path per stroke, the highlighter translucent
+        docx = part(pic(DrawingShape.of(g[9])), Document.Format.DOCX, "word/document.xml");
+        odt = part(pic(DrawingShape.of(g[9])), Document.Format.ODT, "content.xml");
+        assertEquals(2, count(docx, "<a:custGeom>"));
+        assertTrue(docx.contains("<a:srgbClr val=\"112233\"/>") && docx.contains("<a:alpha val=\"40000\"/>"));
+        assertEquals(2, count(odt, "<draw:path "));
+        assertTrue(odt.contains("svg:stroke-color=\"#112233\"") && odt.contains("draw:opacity=\"40%\""));
+    }
+
     @Test
     void encodeDecodesEscapes() {
         DrawingGraphic g = DrawingGraphic.chart("pie", "a|b\\c", DATA, 3);

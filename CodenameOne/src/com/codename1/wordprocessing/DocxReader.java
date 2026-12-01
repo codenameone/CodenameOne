@@ -2280,6 +2280,8 @@ final class DocxReader {
     /// What a wps:wsp in a drawing says, read as the drawing streams by.
     static final class ShapeState {
         boolean found;
+        boolean done;
+        int wspDepth;
         boolean textBox;
         String geometry = "rect";
         int fill = -2;
@@ -2298,6 +2300,10 @@ final class DocxReader {
         String extra;
 
         void end(int depth) {
+            if (found && depth < wspDepth) {
+                // a group's later members only draw SmartArt, a chart or ink for other apps
+                done = true;
+            }
             if (depth < lineDepth) {
                 lineDepth = 0;
             }
@@ -2309,8 +2315,11 @@ final class DocxReader {
         // true when the element's text was consumed
         boolean start(XmlScanner x, int depth) throws IOException {
             String n = x.name;
-            if ("wsp".equals(n)) {
+            if (done) {
+                return false;
+            } else if ("wsp".equals(n)) {
                 found = true;
+                wspDepth = depth;
             } else if (!found) {
                 return false;
             } else if ("cn1drawing".equals(n)) {
