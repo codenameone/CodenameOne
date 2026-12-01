@@ -90,7 +90,7 @@ class ParagraphFormattingTest extends UITestBase {
     private static Document lists() {
         return doc(rich("p1"),
                 new Paragraph("p2", RichText.of("star", TextStyle.DEFAULT)).withList(Paragraph.BULLET, 0)
-                        .withListFormat("★"),
+                        .withListFormat("\u2605"),
                 new Paragraph("p3", RichText.of("one", TextStyle.DEFAULT)).withList(Paragraph.NUMBERED, 0)
                         .withListFormat(Paragraph.FORMAT_MULTILEVEL),
                 new Paragraph("p4", RichText.of("one.one", TextStyle.DEFAULT)).withList(Paragraph.NUMBERED, 1)
@@ -162,7 +162,7 @@ class ParagraphFormattingTest extends UITestBase {
         }
         assertTrue(shade, "shading");
         assertTrue(red, "border");
-        assertTrue(texts.contains("★"), "bullet " + texts);
+        assertTrue(texts.contains("\u2605"), "bullet " + texts);
         assertTrue(texts.contains("1."), "multilevel " + texts);
         assertTrue(texts.contains("1.1."), "multilevel child " + texts);
         assertTrue(texts.contains("I."), "roman " + texts);

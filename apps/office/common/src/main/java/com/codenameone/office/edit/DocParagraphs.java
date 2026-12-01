@@ -39,8 +39,8 @@ import java.util.List;
 final class DocParagraphs {
     private static final String HOME = "Home";
     private static final String GROUP = "Paragraph";
-    static final String[] BULLETS = {"•", "◦", "▪", "■", "–", "→", "✓", "★",
-        "◆", "➢"};
+    static final String[] BULLETS = {"\u2022", "\u25e6", "\u25aa", "\u25a0", "\u2013", "\u2192", "\u2713", "\u2605",
+        "\u25c6", "\u27a2"};
     static final String[] NUMBER_LABELS = {"1, 2, 3", "a, b, c", "A, B, C", "i, ii, iii", "I, II, III"};
     static final String[] NUMBER_FORMATS = {Paragraph.FORMAT_DECIMAL, Paragraph.FORMAT_LOWER_LETTER,
         Paragraph.FORMAT_UPPER_LETTER, Paragraph.FORMAT_LOWER_ROMAN, Paragraph.FORMAT_UPPER_ROMAN};
@@ -195,7 +195,7 @@ final class DocParagraphs {
             if (s.length() != 1) {
                 return "Give one character";
             }
-            list(Paragraph.BULLET, "•".equals(s) ? "" : s);
+            list(Paragraph.BULLET, "\u2022".equals(s) ? "" : s);
             return null;
         }).hide()), MarkupProfile.Feature.LISTS);
         gate(set.add(new OfficeCommand("para.defineNumber", HOME, GROUP, "Define new number format", (char) 0, a -> {
