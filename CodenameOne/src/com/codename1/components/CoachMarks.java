@@ -94,6 +94,8 @@ public class CoachMarks {
     private int current = -1;
     private Overlay overlay;
     private ActionListener pressListener;
+    private ActionListener dragListener;
+    private boolean sawPress;
     private ActionListener releaseListener;
 
     /// A tour over a form. Add steps with `#add(Component, String, String)`.
@@ -242,16 +244,30 @@ public class CoachMarks {
             return;
         }
         overlay = new Overlay();
-        pressListener = new ConsumeListener();
+        dragListener = new ConsumeListener();
+        sawPress = false;
+        pressListener = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                evt.consume();
+                sawPress = true;
+            }
+        };
         releaseListener = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 evt.consume();
-                released(evt.getX(), evt.getY());
+                // Only a release whose press the tour saw: a tour started by a button's action
+                // gets that very release next, and would take it as a tap on the dim and skip
+                // its first step.
+                if (sawPress) {
+                    sawPress = false;
+                    released(evt.getX(), evt.getY());
+                }
             }
         };
         form.addPointerPressedListener(pressListener);
-        form.addPointerDraggedListener(pressListener);
+        form.addPointerDraggedListener(dragListener);
         form.addPointerReleasedListener(releaseListener);
         // The layer starts with a flow layout that is never laid out again,
         // which left the overlay 0x0 when the tour began before the form was
@@ -292,7 +308,7 @@ public class CoachMarks {
             return;
         }
         form.removePointerPressedListener(pressListener);
-        form.removePointerDraggedListener(pressListener);
+        form.removePointerDraggedListener(dragListener);
         form.removePointerReleasedListener(releaseListener);
         Overlay o = overlay;
         overlay = null;
@@ -591,9 +607,14 @@ public class CoachMarks {
             int margin = CN.convertToPixels(4f);
             int gap = CN.convertToPixels(2.5f);
             int w = Math.min(parent.getWidth() - margin * 2, CN.convertToPixels(80f));
+            // Wrapped text is as tall as the width it wraps at, and it learns that width from a
+            // layout: lay the bubble out at its width first, then measure, or a long text is
+            // measured as one line and the bubble cuts it and its buttons off.
             bubble.setWidth(w);
+            bubble.setHeight(parent.getHeight());
+            bubble.layoutContainer();
             bubble.setShouldCalcPreferredSize(true);
-            int h = bubble.getPreferredH();
+            int h = Math.min(bubble.getPreferredH(), parent.getHeight() - margin * 2);
             int[] hole = o.hole();
             o.laidOutHole = hole;
             int x;
