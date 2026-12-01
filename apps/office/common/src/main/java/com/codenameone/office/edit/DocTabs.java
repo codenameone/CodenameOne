@@ -771,12 +771,28 @@ final class DocTabs {
         msgs.add(com.codename1.ai.ChatMessage.user("Summarize what is known about \"" + topic
                 + "\" in one short paragraph. On a last line of its own write \"Source: \" and the"
                 + " best reference for it (title and address)."));
-        com.codename1.util.AsyncResource<com.codename1.ai.ChatResponse> r = client.chat(
-                com.codename1.ai.ChatRequest.builder().messages(msgs).build());
-        r.ready(resp -> com.codename1.ui.CN.callSerially(() -> researched(topic, resp.getText())));
-        r.except(err -> com.codename1.ui.CN.callSerially(
-                () -> Ask.tell("Researcher", "The model failed: " + err.getMessage())));
+        com.codename1.util.AsyncResource<com.codename1.ai.ChatResponse> r;
+        try {
+            r = client.chat(com.codename1.ai.ChatRequest.builder().messages(msgs).build());
+        } catch (RuntimeException err) {
+            return failure(err);
+        }
+        if (r == null) {
+            return "The model gave no answer.";
+        }
+        r.ready(resp -> com.codename1.ui.CN.callSerially(
+                () -> researched(topic, resp == null ? null : resp.getText())));
+        r.except(err -> com.codename1.ui.CN.callSerially(() -> Ask.tell("Researcher", failure(err))));
         return null;
+    }
+
+    // what to tell the writer when the model fails; a failure without a message still says so
+    static String failure(Throwable err) {
+        String why = err == null ? null : err.getMessage();
+        if (why == null || why.trim().length() == 0) {
+            why = err == null ? "no reason given" : err.getClass().getName();
+        }
+        return "The model failed: " + why;
     }
 
     // splits the answer into the summary and its source, inserts both

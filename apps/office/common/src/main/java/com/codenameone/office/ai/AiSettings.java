@@ -108,6 +108,17 @@ public final class AiSettings {
         return Preferences.get(P + "model", null);
     }
 
+    private static LlmClient clientOverride;
+
+    /// Replaces the chosen model with a client of the caller's, as a test does with a fake.
+    ///
+    /// #### Parameters
+    ///
+    /// - `client`: the client every caller of `client()` gets, or null for the chosen model
+    public static void setClientOverride(LlmClient client) {
+        clientOverride = client;
+    }
+
     /// A client for the chosen model.
     ///
     /// #### Returns
@@ -115,6 +126,9 @@ public final class AiSettings {
     /// the client, or null when the choice cannot run here (no system model, or the
     /// chosen download is not on the device)
     public static LlmClient client() {
+        if (clientOverride != null) {
+            return clientOverride;
+        }
         String kind = getKind();
         if (SYSTEM.equals(kind)) {
             return SystemLlmClient.isSupported() ? LlmClient.system() : null;
