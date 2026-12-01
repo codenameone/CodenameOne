@@ -113,6 +113,29 @@ class Context:
         return EXPR.sub(sub, text)
 
 
+def find_jdk(version):
+    """A local JDK for a setup-java version: JAVA<N>_HOME, else macOS java_home."""
+    major = version.split(".")[0]
+    home = os.environ.get("JAVA%s_HOME" % major)
+    if home and os.path.isdir(home):
+        return home
+    if os.path.exists("/usr/libexec/java_home"):
+        result = subprocess.run(["/usr/libexec/java_home", "-v", "1." + major if major in ("6", "7", "8") else major], capture_output=True, text=True)
+        found = result.stdout.strip()
+        # java_home answers the nearest JDK when the exact one is absent; only take an exact match.
+        if result.returncode == 0 and found:
+            release = os.path.join(found, "release")
+            try:
+                with open(release, encoding="utf-8", errors="replace") as handle:
+                    text = handle.read()
+                match = re.search(r'JAVA_VERSION="(?:1\.)?(\d+)', text)
+                if match and match.group(1) == major:
+                    return found
+            except OSError:
+                return found
+    return None
+
+
 def read_env_file(path, env):
     """Apply a GITHUB_ENV file: KEY=VALUE lines and KEY<<EOF heredocs."""
     if not os.path.exists(path):
@@ -210,8 +233,21 @@ def main():
             env[key] = ctx.resolve(value)
 
     failures = []
+    missing_jdks = set()
     for step in steps:
         name = step.get("name", "")
+        uses = step.get("uses") or ""
+        if uses.startswith("actions/setup-java@"):
+            # The job's later steps run on that JDK; so do they here. Steps
+            # compiled on the wrong one fail (or pass) for reasons CI never sees.
+            version = ctx.resolve(str((step.get("with") or {}).get("java-version") or "")).strip()
+            home = find_jdk(version) if version else None
+            if home:
+                env["JAVA_HOME"] = home
+                env["PATH"] = os.path.join(home, "bin") + os.pathsep + env.get("PATH", "")
+            elif version:
+                missing_jdks.add(version)
+            continue
         if "run" not in step:
             continue
         if args.all_run_steps:
@@ -240,6 +276,11 @@ def main():
             if not args.keep_going:
                 break
 
+    if missing_jdks:
+        # Not a pass: those steps ran on a JDK CI does not use.
+        for version in sorted(missing_jdks):
+            failures.append(("no local JDK %s for the job's setup-java (set JAVA%s_HOME)"
+                             % (version, version.split(".")[0]), 1))
     if ctx.unresolved:
         print("\nrun-workflow-steps: expressions with no local value (resolved empty): %s"
               % ", ".join(sorted(ctx.unresolved)), file=sys.stderr)
