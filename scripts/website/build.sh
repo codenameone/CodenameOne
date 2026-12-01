@@ -768,13 +768,13 @@ build_skindesigner_for_site() {
     # Ensure attached classifier artifact skindesigner-ZipSupport:jar:common
     # is present in the local Maven repo before building skindesigner-common.
     run_skindesigner_mvn -q -U -pl cn1libs/ZipSupport -am \
-      "${skindesigner_workspace_args[@]}" \
+      ${skindesigner_workspace_args[@]+"${skindesigner_workspace_args[@]}"} \
       -DskipTests \
       -Dcodename1.platform=javascript \
       install
 
     run_skindesigner_mvn -q -U -pl javascript -am \
-      "${skindesigner_workspace_args[@]}" \
+      ${skindesigner_workspace_args[@]+"${skindesigner_workspace_args[@]}"} \
       -DskipTests \
       -Dautomated=true \
       -Dcodename1.platform=javascript \
