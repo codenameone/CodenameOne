@@ -2611,7 +2611,7 @@ public final class Sheet extends AbstractTableModel {
     /// #### Throws
     ///
     /// - `IllegalArgumentException`: for a height that is negative, not a number, infinite or
-    ///   past the 409 points files allow, or a row outside the sheet
+    ///   past the 409.5 points files allow, or a row outside the sheet
     public void setRowHeight(int row, double points) {
         if (Double.isNaN(points) || Double.isInfinite(points) || points < 0 || points > MAX_ROW_POINTS) {
             throw new IllegalArgumentException("Not a row height: " + points);
@@ -2768,7 +2768,9 @@ public final class Sheet extends AbstractTableModel {
     static final int PROP_LINK = 4;
     static final int PROP_CONDITIONAL = 5;
     static final int PROP_VALIDATION = 6;
-    private static final double MAX_ROW_POINTS = 409;
+    /// Excel's ceiling. Its dialog says 409, but the files store twips and Excel itself writes
+    /// 8190 of them, 409.5 points, for a row dragged to the limit; a file saying so is valid.
+    private static final double MAX_ROW_POINTS = 409.5;
 
     // undo putting a property back as it was
     void restoreProperty(int kind, int index, int column, Object value) {

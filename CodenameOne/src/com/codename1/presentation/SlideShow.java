@@ -666,7 +666,10 @@ public class SlideShow extends Container {
             float[] a = slideArea();
             String link = linkAt(current(), (x - getAbsoluteX() - a[0]) / a[4], (y - getAbsoluteY() - a[1]) / a[4]);
             if (link != null) {
-                Display.getInstance().execute(link);
+                // a document's link is followed only for web, mail and phone schemes
+                if (com.codename1.impl.office.OfficeLinks.isSafeExternal(link)) {
+                    Display.getInstance().execute(link);
+                }
                 return;
             }
             PictureElement clip = clipAt(current(), (x - getAbsoluteX() - a[0]) / a[4],

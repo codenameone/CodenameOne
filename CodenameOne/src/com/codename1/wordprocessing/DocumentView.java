@@ -1741,7 +1741,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     private LinkListener linkListener;
 
-    /// Follows a hyperlink the way a tap on a linked drawing does.
+    /// Follows a hyperlink the way a tap on a linked drawing does. Without a listener only an
+    /// `http`, `https`, `mailto` or `tel` link is opened; any other scheme is ignored.
     ///
     /// #### Parameters
     ///
@@ -1752,7 +1753,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         if (linkListener != null) {
             linkListener.linkActivated(link);
-        } else if (!link.startsWith("#")) {
+        } else if (com.codename1.impl.office.OfficeLinks.isSafeExternal(link)) {
+            // only web, mail and phone links leave the document: file:, javascript: or a custom
+            // scheme from a hostile document would otherwise launch something with one tap
             Display.getInstance().execute(link);
         }
     }

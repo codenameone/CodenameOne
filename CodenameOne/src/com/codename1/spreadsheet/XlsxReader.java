@@ -1106,9 +1106,13 @@ final class XlsxReader {
             if (sharedNode != null) {
                 sheet.loadFormula(row, col, sharedNode, value, hasValue, false);
                 sheet.cell(row, col).implicit = true;
+                fileSaysScalar(sheet.cell(row, col));
             } else {
                 sheet.loadFormula(row, col, formula, false, value, hasValue, array);
                 sheet.cell(row, col).implicit = !array;
+                if (!array) {
+                    fileSaysScalar(sheet.cell(row, col));
+                }
                 int[] span = array && arrayRef != null ? range(arrayRef) : null;
                 if (array && arrayRef != null && (span == null || span[0] > span[2] || span[1] > span[3])) {
                     throw new IllegalArgumentException("Not an array range: " + arrayRef);
@@ -1644,5 +1648,14 @@ final class XlsxReader {
             return null;
         }
         return r;
+    }
+
+    /// A plain `<f>` in the file is already an answer to whether the formula spreads: it does
+    /// not, it is implicitly intersected. Recording that keeps a save from evaluating every
+    /// formula of the file to ask again, which on whole column arrays such as
+    /// `MATCH(B:B,B:B,0)` was minutes of work for one save.
+    private static void fileSaysScalar(Cell c) {
+        c.spreads = false;
+        c.spreadsKnown = true;
     }
 }
