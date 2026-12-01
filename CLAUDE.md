@@ -140,7 +140,9 @@ developer guide quality issues" step judge nothing.
   `.claude/settings.json` (`scripts/ci/claude-pre-push-hook.py`) blocks a
   `git push` of any commit not recorded there, or of a Java-changing commit
   recorded without `--full`. Do not hand-write that file or route around the
-  hook; fix what the gate reports. Humans pushing from a terminal are not affected.
+  hook; fix what the gate reports. Humans pushing from a terminal are not
+  affected, and the hook allows what it cannot parse: it guards against
+  forgetting the gate, not against evading it.
 - **Fix a mismatch by naming a workflow step**, never by pasting a command into
   the script. `check-workflows.yml` runs `scripts/pre-push-gates.sh
   --validate-steps`, so renaming a step the script names with `--step` fails
