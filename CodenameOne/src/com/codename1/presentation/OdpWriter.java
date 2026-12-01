@@ -945,7 +945,11 @@ final class OdpWriter {
         o.raw(XML).raw("<office:document-content").raw(NS).raw("><office:automatic-styles>")
                 .raw("<style:style style:name=\"P\" style:family=\"chart\"><style:chart-properties")
                 .attr("chart:vertical", ChartElement.BAR.equals(c.kind) ? "true" : "false")
-                .attr("chart:stacked", c.stacked ? "true" : null).raw("/></style:style>");
+                .attr("chart:stacked", c.stacked ? "true" : null).raw("/></style:style>")
+                // LibreOffice shows no tick labels on an axis without a style saying so: the
+                // categories and the value scale vanished from every chart it opened.
+                .raw("<style:style style:name=\"AX\" style:family=\"chart\"><style:chart-properties")
+                .raw(" chart:display-label=\"true\"/></style:style>");
         int styles = pie ? Math.max(cats, series) : series;
         for (int i = 0; i < styles; i++) {
             String h = hex(color(c, i));
@@ -968,11 +972,11 @@ final class OdpWriter {
         o.raw("<chart:plot-area chart:style-name=\"P\" chart:data-source-has-labels=\"both\"")
                 .attr("table:cell-range-address", "local-table.$A$1:.$" + column(series) + "$"
                         + last).raw(">");
-        o.raw("<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories")
+        o.raw("<chart:axis chart:style-name=\"AX\" chart:dimension=\"x\" chart:name=\"primary-x\"><chart:categories")
                 .attr("table:cell-range-address", "local-table.$A$2:.$A$" + last)
                 .raw("/></chart:axis>");
         if (!pie) {
-            o.raw("<chart:axis chart:dimension=\"y\" chart:name=\"primary-y\">"
+            o.raw("<chart:axis chart:style-name=\"AX\" chart:dimension=\"y\" chart:name=\"primary-y\">"
                     + "<chart:grid chart:class=\"major\"/></chart:axis>");
         }
         for (int i = 0; i < series; i++) {

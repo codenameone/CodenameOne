@@ -161,6 +161,10 @@ class OdpWriterTest extends UITestBase {
         String chartXml = new String(parts.get("Object 1/content.xml"), "UTF-8");
         assertTrue(chartXml.contains("Revenue"));
         assertTrue(chartXml.contains("office:value=\"22\""));
+        // LibreOffice hides the tick labels of an axis whose style does not ask for them
+        assertTrue(chartXml.contains("chart:display-label=\"true\""), chartXml);
+        assertTrue(chartXml.contains("<chart:axis chart:style-name=\"AX\" chart:dimension=\"x\""), chartXml);
+        assertTrue(chartXml.contains("<chart:axis chart:style-name=\"AX\" chart:dimension=\"y\""), chartXml);
     }
 
     @Test
