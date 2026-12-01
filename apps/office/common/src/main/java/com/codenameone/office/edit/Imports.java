@@ -180,11 +180,13 @@ public final class Imports {
                 plain = PackageCrypto.unlock(data, pw);
             } catch (EncryptedFileException ex) {
                 hint = "Wrong password. Try again";
-                continue;
+                plain = null;
             }
-            OfficeFile f = read(plainPath(path, data), plain);
-            f.setPassword(pw);
-            return f;
+            if (plain != null) {
+                OfficeFile f = read(plainPath(path, data), plain);
+                f.setPassword(pw);
+                return f;
+            }
         }
         throw new IOException("Wrong password. The file was not opened.");
     }
