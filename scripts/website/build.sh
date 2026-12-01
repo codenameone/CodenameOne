@@ -749,16 +749,6 @@ build_skindesigner_for_site() {
     ./tools/sync-zipsupport-from-initializr.sh
     if [ "${WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS}" = "true" ]; then
       activate_bootstrapped_java17
-    else
-      # skindesigner-common compiles at release 17. CI's job runs on JDK 17;
-      # a local run after tools/env.sh is on JDK 8 and fails with "invalid
-      # target release: 17", so take JAVA17_HOME the way the agent kit does.
-      sd_javac_major="$(javac -version 2>&1 | sed -n 's/^javac \([0-9]*\).*/\1/p')"
-      if { [ -z "${sd_javac_major}" ] || [ "${sd_javac_major}" -lt 17 ]; } 2>/dev/null \
-          && [ -n "${JAVA17_HOME:-}" ] && [ -x "${JAVA17_HOME}/bin/javac" ]; then
-        export JAVA_HOME="${JAVA17_HOME}"
-        export PATH="${JAVA_HOME}/bin:${PATH}"
-      fi
     fi
 
     run_skindesigner_mvn() {
