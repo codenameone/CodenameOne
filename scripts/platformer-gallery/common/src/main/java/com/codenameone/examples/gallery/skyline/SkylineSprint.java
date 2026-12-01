@@ -89,7 +89,7 @@ public class SkylineSprint extends Game {
     @Override
     public void configure(GameView view) {
         // Upright, the screen is narrow: always show enough of what is coming.
-        view.setMinVisibleColumns(13);
+        view.setMinVisibleColumns(9);
         view.getPlatformCamera().setLookAhead(0.3);
     }
 

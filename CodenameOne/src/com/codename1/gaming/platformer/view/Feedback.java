@@ -153,7 +153,7 @@ public class Feedback {
         on(WorldEvent.JUMP).sound("jump").particles(4, 0xffd8d0c0).playerOnly();
         on(WorldEvent.LAND).sound("land").particles(6, 0xffd8d0c0).playerOnly();
         on(WorldEvent.PICKUP).sound("pickup").particles(8, 0xffffd34d);
-        on(WorldEvent.HURT).sound("hurt").shake(5, 0.25).flash(0x66ff2020, 0.2).playerOnly();
+        on(WorldEvent.HURT).sound("hurt").shake(5, 0.25).flash(0x38ff2020, 0.12).playerOnly();
         on(WorldEvent.DEATH).sound("death").shake(8, 0.4).particles(18, 0xffff5050);
         on(WorldEvent.STOMP).sound("stomp").shake(3, 0.12).particles(10, 0xffffffff);
         on(WorldEvent.FIRE).sound("fire");

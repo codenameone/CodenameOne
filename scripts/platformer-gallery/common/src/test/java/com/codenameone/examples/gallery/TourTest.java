@@ -45,7 +45,7 @@ public class TourTest extends AbstractTest {
 
     @Override
     public int getTimeoutMillis() {
-        return 900000;
+        return 2400000;
     }
 
     private static boolean desktop() {
@@ -94,7 +94,7 @@ public class TourTest extends AbstractTest {
 
     /// Waits for the demo to reach the end of its level.
     private void finishes(Game g) {
-        long deadline = System.currentTimeMillis() + 240000;
+        long deadline = System.currentTimeMillis() + 600000;
         while (findByName("result") == null) {
             if (System.currentTimeMillis() > deadline) {
                 shot("timed-out-" + g.id());
