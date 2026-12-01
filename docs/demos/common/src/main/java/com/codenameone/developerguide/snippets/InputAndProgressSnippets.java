@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.components.DateRangePicker;
 import com.codename1.ui.Sheet;
 import com.codename1.components.ToastBar;
 import com.codename1.components.SpanLabel;
@@ -189,6 +190,14 @@ public class InputAndProgressSnippets {
         form.add(checkout);
         form.show();
         // end::activity-timeline-horizontal[]
+    }
+
+    public void dateRange() {
+        // tag::date-range[]
+        DateRangePicker stay = new DateRangePicker();
+        stay.setHint("Check-in - Check-out");
+        stay.addActionListener(e -> Log.p("From " + stay.getStart() + " to " + stay.getEnd()));
+        // end::date-range[]
     }
 
     public void largeTitle() {

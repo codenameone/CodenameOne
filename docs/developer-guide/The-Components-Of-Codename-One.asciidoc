@@ -3588,6 +3588,18 @@ Pass `true` to the constructor for a horizontal timeline, the step indicator of 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
 ----
 
+[[date-range-section]]
+=== DateRangePicker
+
+`DateRangePicker` picks a range of days, such as a hotel stay. A tap opens a calendar in a sheet: the first day tapped is the start, the second the end, and Done closes it:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=date-range,indent=0]
+----
+
+The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(true)`, which a form can also show inline. Its `getRangeStart` and `getRangeEnd` answer the range, and the days in it use the UIID `CalendarRangeDay`.
+
 [[large-title-section]]
 === Large titles and collapsing headers
 
