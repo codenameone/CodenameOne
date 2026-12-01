@@ -576,6 +576,103 @@ class OfficeSecurityTest extends UITestBase {
     }
 
     @Test
+    void imagesSvgAndMathNeverReachTheDiskOrTheNetwork() throws IOException {
+        String path = canary.getAbsolutePath().replace('\\', '/');
+        String up = "../../../../../../../../../.." + path;
+        String svg = "<?xml version=\"1.0\"?><!DOCTYPE svg [<!ENTITY xf SYSTEM \"" + canary.toURI() + "\">"
+                + "<!ENTITY xu SYSTEM \"" + url() + "\">]><svg xmlns=\"http://www.w3.org/2000/svg\""
+                + " xmlns:xlink=\"http://www.w3.org/1999/xlink\"><text>&xf;&xu;</text>"
+                + "<image xlink:href=\"" + canary.toURI() + "\"/><image href=\"" + url() + "\"/>"
+                + "<use xlink:href=\"" + url() + "#a\"/></svg>";
+        String rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+        // DOCX: an SVG part with external entities and references, and internal image rels
+        // aimed at a local file through file:, an absolute path and climbing out of the package
+        Map<String, byte[]> d = unzip(docx());
+        d.put("word/media/evil.svg", b(svg));
+        String rels = s(d.get("word/_rels/document.xml.rels")).replace("</Relationships>",
+                "<Relationship Id=\"rIdS\" Type=\"" + rel + "\" Target=\"media/evil.svg\"/>"
+                + "<Relationship Id=\"rIdF\" Type=\"" + rel + "\" Target=\"" + canary.toURI() + "\"/>"
+                + "<Relationship Id=\"rIdA\" Type=\"" + rel + "\" Target=\"" + path + "\"/>"
+                + "<Relationship Id=\"rIdU\" Type=\"" + rel + "\" Target=\"" + up + "\"/>"
+                + "<Relationship Id=\"rIdN\" Type=\"" + rel + "\" Target=\"" + url() + "\"/></Relationships>");
+        d.put("word/_rels/document.xml.rels", b(rels));
+        StringBuilder pics = new StringBuilder();
+        String[] ids = {"rIdS", "rIdF", "rIdA", "rIdU", "rIdN"};
+        for (int i = 0; i < ids.length; i++) {
+            pics.append("<w:p><w:r><w:drawing><wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\">"
+                    + "<wp:extent cx=\"100\" cy=\"100\"/><wp:docPr id=\"").append(10 + i).append("\" name=\"p\"/>"
+                    + "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+                    + "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+                    + "<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:nvPicPr>"
+                    + "<pic:cNvPr id=\"").append(10 + i).append("\" name=\"p\"/><pic:cNvPicPr/></pic:nvPicPr>"
+                    + "<pic:blipFill><a:blip xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:embed=\"")
+                    .append(ids[i]).append("\"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>");
+        }
+        String doc = s(d.get("word/document.xml"));
+        int at = doc.lastIndexOf("</w:body>");
+        int sect = doc.lastIndexOf("<w:sectPr", at);
+        at = sect > 0 ? sect : at;
+        d.put("word/document.xml", b(doc.substring(0, at) + pics + doc.substring(at)));
+        assertNeverRead(Kind.DOCX, zip(d));
+
+        // ODT: draw:image to file:, an absolute path, a climb and a URL; an SVG part; and a
+        // MathML formula object with external entities
+        Map<String, byte[]> o = unzip(odt());
+        o.put("Pictures/evil.svg", b(svg));
+        o.put("Formula/content.xml", b("<?xml version=\"1.0\"?><!DOCTYPE math [<!ENTITY xf SYSTEM \"" + canary.toURI()
+                + "\"><!ENTITY xu SYSTEM \"" + url() + "\">]><math xmlns=\"http://www.w3.org/1998/Math/MathML\""
+                + " xmlns:xlink=\"http://www.w3.org/1999/xlink\"><mi xlink:href=\"" + url() + "\">&xf;&xu;</mi></math>"));
+        String[] hrefs = {canary.toURI().toString(), path, up, url(), "Pictures/evil.svg"};
+        StringBuilder frames = new StringBuilder();
+        for (int i = 0; i < hrefs.length; i++) {
+            frames.append("<text:p><draw:frame draw:name=\"f").append(i).append("\" svg:width=\"1cm\" svg:height=\"1cm\">"
+                    + "<draw:image xlink:href=\"").append(hrefs[i]).append("\" xlink:type=\"simple\"/></draw:frame></text:p>");
+        }
+        frames.append("<text:p><draw:frame draw:name=\"m\" svg:width=\"1cm\" svg:height=\"1cm\">"
+                + "<draw:object xlink:href=\"./Formula\" xlink:type=\"simple\"/></draw:frame></text:p>");
+        String content = s(o.get("content.xml"));
+        int end = content.lastIndexOf("</office:text>");
+        o.put("content.xml", b(content.substring(0, end) + frames + content.substring(end)));
+        assertNeverRead(Kind.ODT, zip(o));
+
+        // PPTX: the same image rels on a slide
+        Map<String, byte[]> p = unzip(pptx());
+        String slide = firstSlide(p);
+        if (slide != null) {
+            String sr = "ppt/slides/_rels/" + slide.substring("ppt/slides/".length()) + ".rels";
+            p.put("ppt/media/evil.svg", b(svg));
+            p.put(sr, b("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                    + "<Relationship Id=\"rIdS\" Type=\"" + rel + "\" Target=\"../media/evil.svg\"/>"
+                    + "<Relationship Id=\"rIdU\" Type=\"" + rel + "\" Target=\"" + up + "\"/>"
+                    + "<Relationship Id=\"rIdF\" Type=\"" + rel + "\" Target=\"" + canary.toURI() + "\"/></Relationships>"));
+            assertNeverRead(Kind.PPTX, zip(p));
+        }
+
+        // HTML: img sources that are files and URLs stay links nobody opens
+        String html = "<html><body><p>" + MARK + "</p><img src=\"" + canary.toURI() + "\"><img src=\"" + path
+                + "\"><img src=\"" + up + "\"><img src=\"" + url() + "\"><object data=\"" + url() + "\"></object>"
+                + "<link rel=\"stylesheet\" href=\"" + url() + "\"><iframe src=\"" + url() + "\"></iframe></body></html>";
+        Document h = Document.read(new ByteArrayInputStream(b(html)), Document.Format.HTML);
+        assertFalse(h.plainText().indexOf(CANARY) >= 0);
+        for (Document.Format f : new Document.Format[] {Document.Format.DOCX, Document.Format.ODT, Document.Format.HTML}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            h.write(out, f);
+            String written = f == Document.Format.HTML ? s(out.toByteArray()) : allText(out.toByteArray());
+            assertFalse(written.contains(CANARY), f + " carried the local file");
+        }
+        assertNoConnection();
+    }
+
+    private void assertNeverRead(Kind k, byte[] file) throws IOException {
+        // the document must open, or the test proves nothing about its references
+        String written = allText(roundTrip(k, file));
+        assertTrue(written.contains(MARK) || k == Kind.PPTX, k + " lost its text");
+        assertFalse(written.contains(CANARY), k + " read a local file");
+        assertNoConnection();
+    }
+
+    @Test
     void onlyWebMailAndPhoneLinksLeaveTheDocument() {
         assertTrue(OfficeLinks.isSafeExternal("https://www.codenameone.com/"));
         assertTrue(OfficeLinks.isSafeExternal("HTTP://example.com"));

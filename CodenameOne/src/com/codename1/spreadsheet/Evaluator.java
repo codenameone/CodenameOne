@@ -208,7 +208,8 @@ final class Evaluator {
 
     /// Spends one unit of the budget.
     void charge() {
-        if (++work > BUDGET) {
+        work++;
+        if (work > BUDGET) {
             spent = true;
             throw EvalError.SPENT;
         }
@@ -411,9 +412,9 @@ final class Evaluator {
             return false;
         }
         boolean any = false;
-        for (int i = 0; i < args.length; i++) {
-            if (args[i] instanceof Object[][]) {
-                Object[][] m = (Object[][]) args[i];
+        for (Object arg : args) {
+            if (arg instanceof Object[][]) {
+                Object[][] m = (Object[][]) arg;
                 if (m.length == 1) {
                     continue;
                 }
