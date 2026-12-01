@@ -24,6 +24,13 @@
       <Bug pattern="EI_EXPOSE_REP2"/>
     </Or>
   </Match>
+  <!-- A save target writes through the live storage the file was opened from; a copy of
+       a storage is not a thing. -->
+  <Match>
+    <Class name="com.codenameone.office.edit.SaveTarget"/>
+    <Method name="&lt;init&gt;"/>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+  </Match>
   <!-- The chart grid draws the live sheet it is given and listens to it; a copy would
        draw charts nobody edits. -->
   <Match>

@@ -275,12 +275,12 @@ public final class Ask {
         if (answers != null) {
             return answers.choice(title, labels);
         }
-        com.codename1.ui.Command[] cmds = new com.codename1.ui.Command[labels.length + 1];
+        Command[] cmds = new Command[labels.length + 1];
         for (int i = 0; i < labels.length; i++) {
-            cmds[i] = new com.codename1.ui.Command(labels[i]);
+            cmds[i] = new Command(labels[i]);
         }
-        cmds[labels.length] = new com.codename1.ui.Command("Cancel");
-        com.codename1.ui.Command c = com.codename1.ui.Dialog.show(title, text, cmds);
+        cmds[labels.length] = new Command("Cancel");
+        Command c = Dialog.show(title, text, cmds);
         for (int i = 0; i < labels.length; i++) {
             if (c == cmds[i]) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
                 return i;

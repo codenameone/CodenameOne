@@ -579,7 +579,7 @@ public class OfficeApp extends Lifecycle {
                     // written back to its own file, in its format; no native copy is kept
                     target.save(editor, file.getTitle());
                     edited = false;
-                    shell.setSaveStatus("Saved to " + target.getProvider().getName());
+                    shell.setSaveStatus("Saved to " + target.getStorageName());
                     return;
                 }
                 // the person chose to keep everything: a native file from now on

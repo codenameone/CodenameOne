@@ -79,10 +79,10 @@ public final class SaveTarget {
         if (ext == null) {
             return null;
         }
-        if (kind == PartKind.DOCUMENT && (ext.equalsIgnoreCase("markdown"))) {
+        if (kind == PartKind.DOCUMENT && "markdown".equalsIgnoreCase(ext)) {
             return "md";
         }
-        if (kind == PartKind.DOCUMENT && (ext.equalsIgnoreCase("asciidoc") || ext.equalsIgnoreCase("asc"))) {
+        if (kind == PartKind.DOCUMENT && ("asciidoc".equalsIgnoreCase(ext) || "asc".equalsIgnoreCase(ext))) {
             return "adoc";
         }
         for (String w : formats(kind)) {
@@ -142,13 +142,13 @@ public final class SaveTarget {
         return format;
     }
 
-    /// The storage the file is written to.
+    /// The name of the storage the file is written to.
     ///
     /// #### Returns
     ///
-    /// the provider
-    public StorageProvider getProvider() {
-        return provider;
+    /// the name, for the save status
+    public String getStorageName() {
+        return provider.getName();
     }
 
     /// Settles what the next save writes, asking when it must: a name and a format for a
