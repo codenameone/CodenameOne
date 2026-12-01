@@ -939,6 +939,9 @@ final class DocxWriter {
         }
         if (p.rtl) {
             b.append("<w:bidi/>");
+        } else if (p.ltr) {
+            // an explicit override of a right to left section
+            b.append("<w:bidi w:val=\"0\"/>");
         }
         if (!Paragraph.LEFT.equals(p.align)) {
             b.append("<w:jc w:val=\"").append(Paragraph.JUSTIFY.equals(p.align) ? "both"

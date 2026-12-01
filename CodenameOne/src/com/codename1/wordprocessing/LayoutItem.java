@@ -156,7 +156,8 @@ public final class LayoutItem {
     }
 
     /// A copy turned a quarter about the content box it sits in, placed in that box's turned
-    /// frame. Only text is marked turned; a fill or a line simply takes the turned box.
+    /// frame. Text and pictures are marked turned, and are drawn turned with the line; a fill
+    /// or a line simply takes the turned box.
     ///
     /// #### Parameters
     ///
@@ -168,9 +169,32 @@ public final class LayoutItem {
     LayoutItem turned(boolean clockwise, float across, float thickness) {
         float nx = clockwise ? thickness - y - height : y;
         float ny = clockwise ? x : across - x - width;
-        int t = kind == TEXT ? (clockwise ? 90 : 270) : 0;
+        int t = kind == TEXT || kind == PICTURE ? (clockwise ? 90 : 270) : 0;
         return new LayoutItem(kind, nx, ny, height, width, ny + (baseline - y), text, style,
                 paragraphId, start, picture, component, color, field, t);
+    }
+
+    /// The distance along a turned item's line from the line's start to a page point: down the
+    /// item for top to bottom text, up it for bottom to top. For an item that is not turned,
+    /// the distance from its left edge.
+    ///
+    /// #### Parameters
+    ///
+    /// - `px`: the point's x
+    ///
+    /// - `py`: the point's y
+    ///
+    /// #### Returns
+    ///
+    /// the distance in points
+    public float along(float px, float py) {
+        if (turn == 90) {
+            return py - y;
+        }
+        if (turn == 270) {
+            return y + height - py;
+        }
+        return px - x;
     }
 
     /// The upright box the text of a turned item is set in, centred where the turned box is;

@@ -580,9 +580,9 @@ public final class MarkupProfile implements BlockFilter {
             out.add(issue(o.id, -1, -1, Feature.LISTS));
             p = p.withListFormat(r.listFormat);
         }
-        if (o.rtl != r.rtl) {
+        if (o.direction() != r.direction()) {
             out.add(issue(o.id, -1, -1, Feature.ALIGNMENT));
-            p = p.withRtl(r.rtl);
+            p = p.withDirection(r.direction());
         }
         if (o.keepLines != r.keepLines || o.widowControl != r.widowControl || o.outlineLevel != r.outlineLevel
                 || o.shading != r.shading || o.borders != r.borders

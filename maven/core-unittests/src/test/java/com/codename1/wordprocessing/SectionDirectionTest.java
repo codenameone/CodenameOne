@@ -185,4 +185,89 @@ class SectionDirectionTest extends UITestBase {
                 RichText.of(Picture.shape("i1", up, 100, 200), TextStyle.DEFAULT))), pdf);
         assertTrue(pdf.size() > 100);
     }
+
+    @Test
+    void paragraphDirectionIsThreeState() throws IOException {
+        Paragraph inherit = new Paragraph("p1", RichText.of("hello"));
+        Paragraph ltr = inherit.withDirection(Paragraph.DIRECTION_LTR);
+        Paragraph rtl = inherit.withDirection(Paragraph.DIRECTION_RTL);
+        assertEquals(Paragraph.DIRECTION_INHERIT, inherit.direction());
+        assertEquals(Paragraph.DIRECTION_LTR, ltr.direction());
+        assertEquals(Paragraph.DIRECTION_RTL, rtl.direction());
+        assertFalse(ltr.equals(inherit));
+        assertEquals(Paragraph.DIRECTION_INHERIT, ltr.withRtl(false).direction());
+        LayoutItem back = find(doc(rtl(PageSpec.LETTER), ltr), "hello");
+        assertTrue(back.x < 100, "an ltr paragraph in an rtl section starts at the left: " + back.x);
+        LayoutItem right = find(doc(rtl(PageSpec.LETTER), inherit), "hello");
+        assertTrue(right.x > 100, "an inheriting paragraph follows the rtl section: " + right.x);
+        for (Document.Format f : FORMATS) {
+            for (Paragraph p : new Paragraph[] {inherit, ltr, rtl}) {
+                Document r = roundTrip(doc(rtl(PageSpec.LETTER), p), f);
+                assertEquals(p.direction(), ((Paragraph) r.blocks.get(0)).direction(), f + " " + p.direction());
+            }
+        }
+    }
+
+    @Test
+    void sectionRtlLeavesHeaderAlone() {
+        List<Block> head = new ArrayList<Block>();
+        head.add(new Paragraph("h1", RichText.of("heading")));
+        List<Block> rtlHead = new ArrayList<Block>();
+        rtlHead.add(new Paragraph("h2", RichText.of("heading")).withRtl(true));
+        Document plain = doc(rtl(PageSpec.LETTER), new Paragraph("p1", RichText.of("hello")))
+                .withHeaders(head, null, null, null);
+        assertTrue(find(plain, "heading").x < 100, "the header is not mirrored by the section");
+        Document own = doc(rtl(PageSpec.LETTER), new Paragraph("p1", RichText.of("hello")))
+                .withHeaders(rtlHead, null, null, null);
+        assertTrue(find(own, "heading").x > 100, "an rtl header paragraph is mirrored");
+    }
+
+    @Test
+    void caretAndHitTestFollowTurnedText() {
+        Document d = doc(PageSpec.LETTER, vertical(Table.CellFormat.TOP_TO_BOTTOM));
+        DocumentLayout l = new DocumentLayout(d, DocumentLayoutTest.FIXED);
+        LayoutItem down = null;
+        for (LayoutItem i : l.getPage(0).getItems()) {
+            if (i.kind == LayoutItem.TEXT && "abcdefgh".equals(i.text)) {
+                down = i;
+            }
+        }
+        assertTrue(down != null);
+        float[] c0 = l.caretRect(new TextPosition(down.paragraphId, down.start));
+        float[] c4 = l.caretRect(new TextPosition(down.paragraphId, down.start + 4));
+        assertEquals(down.width, c4[4], 0.01f);
+        assertTrue(c4[2] > c0[2], "the caret moves down a top to bottom line");
+        assertEquals(down.x, c4[1], 0.01f);
+        float along = l.getMeasurer().width("abcd", down.style);
+        TextPosition hit = l.positionAt(0, down.x + down.width / 2, down.y + along + 0.2f);
+        assertEquals(down.start + 4, hit.offset);
+        Document u = doc(PageSpec.LETTER, vertical(Table.CellFormat.BOTTOM_TO_TOP));
+        DocumentLayout lu = new DocumentLayout(u, DocumentLayoutTest.FIXED);
+        LayoutItem up = find(u, "abcdefgh");
+        TextPosition hu = lu.positionAt(0, up.x + up.width / 2, up.y + up.height - along - 0.2f);
+        assertEquals(up.start + 4, hu.offset);
+        float[] cu = lu.caretRect(new TextPosition(up.paragraphId, up.start + 4));
+        assertEquals(up.y + up.height - along, cu[2], 0.01f);
+    }
+
+    @Test
+    void pictureInVerticalCellIsTurned() throws IOException {
+        Picture pic = new Picture("i1", DocumentInlineTest.PNG, "image/png", 30, 10, "");
+        List<Block> cell = new ArrayList<Block>();
+        cell.add(new Paragraph("cp", RichText.of(pic, TextStyle.DEFAULT)));
+        Table t = vertical(Table.CellFormat.TOP_TO_BOTTOM).withCell(0, 0, cell);
+        Document d = doc(PageSpec.LETTER, t);
+        LayoutItem found = null;
+        for (LayoutItem i : new DocumentLayout(d, DocumentLayoutTest.FIXED).getPage(0).getItems()) {
+            if (i.kind == LayoutItem.PICTURE) {
+                found = i;
+            }
+        }
+        assertTrue(found != null);
+        assertEquals(90, found.turn);
+        assertTrue(found.height > found.width, "the picture's box stands upright");
+        ByteArrayOutputStream pdf = new ByteArrayOutputStream();
+        PdfExport.write(d, pdf);
+        assertTrue(pdf.size() > 100);
+    }
 }

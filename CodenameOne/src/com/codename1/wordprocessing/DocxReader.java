@@ -1455,7 +1455,8 @@ final class DocxReader {
                 .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
                 .withWidowControl(p.widow == null || p.widow.booleanValue())
                 .withColumnBreak(st.columnBreak).withBookmarks(st.bookmarks).withDropCap(dropLines, dropMargin)
-                .withRtl(p.rtl != null && p.rtl.booleanValue())
+                .withDirection(p.rtl == null ? Paragraph.DIRECTION_INHERIT
+                        : p.rtl.booleanValue() ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR)
                 .withShading(p.shading == null ? -1 : p.shading.intValue())
                 .withBorders(p.border == null ? 0 : p.border[0], p.border == null ? 0 : p.border[1],
                         p.border == null ? 0.5f : p.border[2] / 8f)

@@ -310,10 +310,15 @@ public final class PdfExport {
                         .drawText(it.text, -it.width / 2, it.baseline - cy).restore();
                 break;
             case LayoutItem.PICTURE:
-                if (it.picture.shape != null) {
-                    shape(c, it, it.picture.shape, fonts);
+                if (it.turn != 0) {
+                    float tx = it.x + it.width / 2;
+                    float ty = it.y + it.height / 2;
+                    c.save().translate(tx, ty).rotate(it.turn == 90 ? Math.PI / 2 : -Math.PI / 2)
+                            .translate(-tx, -ty);
+                    picture(c, it.unturned(), fonts, images);
+                    c.restore();
                 } else {
-                    image(c, it, it.picture, images);
+                    picture(c, it, fonts, images);
                 }
                 break;
             case LayoutItem.COMPONENT:
@@ -326,6 +331,15 @@ public final class PdfExport {
                 break;
             default:
                 break;
+        }
+    }
+
+    private static void picture(PdfCanvas c, LayoutItem it, PdfMeasurer fonts,
+            Map<String, PdfImage> images) {
+        if (it.picture.shape != null) {
+            shape(c, it, it.picture.shape, fonts);
+        } else {
+            image(c, it, it.picture, images);
         }
     }
 

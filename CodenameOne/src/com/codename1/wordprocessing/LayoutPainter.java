@@ -268,7 +268,19 @@ public class LayoutPainter {
                 paintWatermark(g, it, x, y, w, h, scale);
                 break;
             case LayoutItem.PICTURE:
-                paintPicture(g, it.picture, x, y, w, h);
+                if (it.turn != 0 && g.isAffineSupported()) {
+                    // a picture in a vertical cell turns with the text around it
+                    LayoutItem u = it.unturned();
+                    int cx = left + Math.round((it.x + it.width / 2) * scale);
+                    int cy = top + Math.round((it.y + it.height / 2) * scale);
+                    float q = (float) (it.turn == 90 ? Math.PI / 2 : -Math.PI / 2);
+                    g.rotateRadians(q, cx, cy);
+                    paintPicture(g, u.picture, left + Math.round(u.x * scale), top + Math.round(u.y * scale),
+                            Math.round(u.width * scale), Math.round(u.height * scale));
+                    g.rotateRadians(-q, cx, cy);
+                } else {
+                    paintPicture(g, it.picture, x, y, w, h);
+                }
                 break;
             case LayoutItem.COMPONENT:
                 Picture snap = it.component.toPicture("snapshot:" + it.component.type);

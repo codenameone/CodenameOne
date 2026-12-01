@@ -1283,7 +1283,7 @@ public final class DocumentLayout {
             s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, 0, height, baseline, "", base,
                     p.id, 0, null, null, 0, null));
         }
-        if (p.rtl || cur.has(PageSpec.RTL)) {
+        if (p.isRtlIn(cur.has(PageSpec.RTL))) {
             // right to left: the line reads from its right edge, so every item is mirrored
             // within the line's box, the alignment with it
             for (int k = 0; k < s.items.size(); k++) {
@@ -1694,7 +1694,10 @@ public final class DocumentLayout {
             return new ArrayList<Slice>();
         }
         PageSpec saved = cur;
-        cur = page.withColumns(1, page.columnGap);
+        // the section's direction does not reach its header and footer: Word mirrors those
+        // only by their own paragraphs' and tables' direction
+        PageSpec one = page.withColumns(1, page.columnGap);
+        cur = one.withTextFlags(one.textFlags & ~PageSpec.RTL);
         try {
             return blocks(blocks, page.contentWidth(), new ArrayList<Note>());
         } finally {
@@ -2131,6 +2134,9 @@ public final class DocumentLayout {
         if (bestLine == null) {
             return null;
         }
+        if (bestLine.turn != 0) {
+            return turnedPositionAt(page, bestLine, x, y);
+        }
         LayoutItem best = null;
         float bestDx = Float.MAX_VALUE;
         for (LayoutItem it : pages.get(page).getItems()) {
@@ -2168,6 +2174,44 @@ public final class DocumentLayout {
         return new TextPosition(best.paragraphId, best.start + t.length());
     }
 
+    /// Hit testing within turned text: a turned line is a column of items sharing an x and a
+    /// width, read down it or up it, so the point is measured along the line instead of across.
+    private TextPosition turnedPositionAt(int page, LayoutItem line, float x, float y) {
+        LayoutItem best = null;
+        float bestDy = Float.MAX_VALUE;
+        for (LayoutItem it : pages.get(page).getItems()) {
+            if (it.paragraphId == null || it.turn != line.turn || Math.abs(it.x - line.x) > 0.01f
+                    || Math.abs(it.width - line.width) > 0.01f) {
+                continue;
+            }
+            float dy = y < it.y ? it.y - y : y > it.y + it.height ? y - it.y - it.height : 0;
+            if (dy < bestDy) {
+                bestDy = dy;
+                best = it;
+            }
+        }
+        if (best == null) {
+            best = line;
+        }
+        // the extent along the line is the turned box's height
+        float along = best.along(x, y);
+        if (best.kind != LayoutItem.TEXT || best.field != null || best.text == null
+                || best.text.length() == 0) {
+            return new TextPosition(best.paragraphId, best.start
+                    + (best.kind == LayoutItem.TEXT && best.field == null || along <= best.height / 2 ? 0 : 1));
+        }
+        String t = best.text;
+        float prev = 0;
+        for (int i = 1; i <= t.length(); i++) {
+            float w = measurer.width(t.substring(0, i), best.style);
+            if ((prev + w) / 2 > along) {
+                return new TextPosition(best.paragraphId, best.start + i - 1);
+            }
+            prev = w;
+        }
+        return new TextPosition(best.paragraphId, best.start + t.length());
+    }
+
     /// Where the caret for a position is drawn.
     ///
     /// #### Parameters
@@ -2176,7 +2220,9 @@ public final class DocumentLayout {
     ///
     /// #### Returns
     ///
-    /// `{page, x, top, height}` in points, or null when the paragraph is not laid out
+    /// `{page, x, top, height, width}` in points, or null when the paragraph is not laid out.
+    /// The width is 0 for the usual upright bar; in turned text the caret lies across the
+    /// turned line, so its height is 0 and its width is the line's thickness.
     public float[] caretRect(TextPosition position) {
         float[] fallback = null;
         for (int p = 0; p < pages.size(); p++) {
@@ -2190,15 +2236,16 @@ public final class DocumentLayout {
                     float dx = it.kind == LayoutItem.TEXT && it.field == null
                             ? measurer.width(it.text.substring(0, position.offset - it.start),
                             it.style) : 0;
-                    return caretBox(p, it.x + dx, it);
+                    return caretAt(p, dx, it);
                 }
                 if (position.offset == it.start + len) {
-                    fallback = caretBox(p, it.x + it.width, it);
+                    float end = it.turn != 0 ? it.height : it.width;
                     if (it.kind == LayoutItem.TEXT && it.text.endsWith(" ")) {
-                        fallback[1] = it.x + measurer.width(it.text, it.style);
+                        end = measurer.width(it.text, it.style);
                     }
+                    fallback = caretAt(p, end, it);
                 } else if (fallback == null && position.offset <= it.start) {
-                    fallback = caretBox(p, it.x, it);
+                    fallback = caretAt(p, 0, it);
                 }
             }
         }
@@ -2208,12 +2255,19 @@ public final class DocumentLayout {
     /// The caret beside `it`: as tall as the item for text, one line of text standing
     /// on the bottom of anything else. A caret as tall as an embedded drawing read as
     /// a bar the height of the page blinking beside it.
-    private float[] caretBox(int page, float x, LayoutItem it) {
+    private float[] caretAt(int page, float along, LayoutItem it) {
+        if (it.turn == 90) {
+            return new float[] {page, it.x, it.y + along, 0, it.width};
+        }
+        if (it.turn == 270) {
+            return new float[] {page, it.x, it.y + it.height - along, 0, it.width};
+        }
+        float x = it.x + along;
         if (it.kind == LayoutItem.TEXT) {
-            return new float[] {page, x, it.y, it.height};
+            return new float[] {page, x, it.y, it.height, 0};
         }
         TextStyle st = it.style != null ? it.style : TextStyle.DEFAULT;
         float h = Math.min(it.height, measurer.ascent(st) + measurer.descent(st));
-        return new float[] {page, x, it.y + it.height - h, h};
+        return new float[] {page, x, it.y + it.height - h, h, 0};
     }
 }

@@ -1215,9 +1215,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             if (caretRect != null && (int) caretRect[0] == p) {
                 g.setColor(CARET);
+                // a caret in turned text lies across its line: as wide as the line, one point high
+                boolean across = caretRect.length > 4 && caretRect[4] > 0;
                 g.fillRect(left + Math.round(caretRect[1] * scale), top
-                        + Math.round(caretRect[2] * scale), Math.max(1, Math.round(scale)),
-                        Math.max(1, Math.round(caretRect[3] * scale)));
+                        + Math.round(caretRect[2] * scale),
+                        across ? Math.max(1, Math.round(caretRect[4] * scale)) : Math.max(1, Math.round(scale)),
+                        across ? Math.max(1, Math.round(scale)) : Math.max(1, Math.round(caretRect[3] * scale)));
             }
         }
     }
@@ -1505,6 +1508,20 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             int from = k == a ? Math.max(0, sel[0].offset - it.start) : 0;
             int to = k == b ? Math.min(len, sel[1].offset - it.start) : len;
             if (to <= from && !(len == 0 && k > a && k <= b)) {
+                continue;
+            }
+            if (it.turn != 0) {
+                // turned text: the selected run lies along the item, down or up the page
+                float a0 = it.kind == LayoutItem.TEXT && len > 0
+                        ? l.getMeasurer().width(it.text.substring(0, from), it.style) : 0;
+                float a1 = it.kind == LayoutItem.TEXT && len > 0
+                        ? l.getMeasurer().width(it.text.substring(0, to), it.style) : it.height;
+                float y0 = it.turn == 90 ? it.y + a0 : it.y + it.height - a1;
+                float y1 = it.turn == 90 ? it.y + a1 : it.y + it.height - a0;
+                int ya = Math.round(y0 * scale);
+                int yb = Math.round(y1 * scale);
+                g.fillRect(left + Math.round(it.x * scale), top + ya, Math.round(it.width * scale),
+                        Math.max(2, yb - ya));
                 continue;
             }
             float x0 = it.x;

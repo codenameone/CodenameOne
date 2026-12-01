@@ -153,6 +153,20 @@ public final class Paragraph implements Block {
     /// Right to left text.
     public final boolean rtl;
 
+    /// Explicitly left to right text: set only when the paragraph overrides a right to left
+    /// section. When neither this nor `rtl` is set the paragraph inherits the section's
+    /// direction. Never true together with `rtl`.
+    public final boolean ltr;
+
+    /// Paragraph direction inherited from the section.
+    public static final int DIRECTION_INHERIT = 0;
+
+    /// Paragraph direction forced left to right.
+    public static final int DIRECTION_LTR = 1;
+
+    /// Paragraph direction forced right to left.
+    public static final int DIRECTION_RTL = 2;
+
     /// The background shade as 0xRRGGBB, or -1 for none.
     public final int shading;
 
@@ -279,6 +293,7 @@ public final class Paragraph implements Block {
         this.widowControl = x.widowControl;
         this.outlineLevel = Math.max(0, Math.min(9, x.outlineLevel));
         this.rtl = x.rtl;
+        this.ltr = x.ltr && !x.rtl;
         this.shading = x.shading < 0 ? -1 : x.shading & 0xffffff;
         this.borders = x.borders & BORDER_ALL;
         this.borderColor = x.borderColor & 0xffffff;
@@ -306,6 +321,7 @@ public final class Paragraph implements Block {
         boolean widowControl = true;
         int outlineLevel;
         boolean rtl;
+        boolean ltr;
         int shading = -1;
         int borders;
         int borderColor;
@@ -323,6 +339,7 @@ public final class Paragraph implements Block {
         x.widowControl = widowControl;
         x.outlineLevel = outlineLevel;
         x.rtl = rtl;
+        x.ltr = ltr;
         x.shading = shading;
         x.borders = borders;
         x.borderColor = borderColor;
@@ -397,6 +414,45 @@ public final class Paragraph implements Block {
     public Paragraph withRtl(boolean value) {
         Ext x = ext();
         x.rtl = value;
+        x.ltr = false;
+        return with(x);
+    }
+
+    /// The paragraph's own direction: `DIRECTION_INHERIT`, `DIRECTION_LTR` or `DIRECTION_RTL`.
+    ///
+    /// #### Returns
+    ///
+    /// the direction
+    public int direction() {
+        return rtl ? DIRECTION_RTL : ltr ? DIRECTION_LTR : DIRECTION_INHERIT;
+    }
+
+    /// Whether the paragraph runs right to left inside a section of the given direction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `sectionRtl`: true when the enclosing section is right to left
+    ///
+    /// #### Returns
+    ///
+    /// true for right to left
+    public boolean isRtlIn(boolean sectionRtl) {
+        return rtl || sectionRtl && !ltr;
+    }
+
+    /// A copy with the given direction.
+    ///
+    /// #### Parameters
+    ///
+    /// - `direction`: `DIRECTION_INHERIT`, `DIRECTION_LTR` or `DIRECTION_RTL`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withDirection(int direction) {
+        Ext x = ext();
+        x.rtl = direction == DIRECTION_RTL;
+        x.ltr = direction == DIRECTION_LTR;
         return with(x);
     }
 
@@ -773,6 +829,7 @@ public final class Paragraph implements Block {
                 && Float.floatToIntBits(rightIndent) == Float.floatToIntBits(p.rightIndent)
                 && tabs.equals(p.tabs) && keepLines == p.keepLines
                 && widowControl == p.widowControl && outlineLevel == p.outlineLevel && rtl == p.rtl
+                && ltr == p.ltr
                 && shading == p.shading && borders == p.borders && borderColor == p.borderColor
                 && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
                 && listFormat.equals(p.listFormat) && columnBreak == p.columnBreak

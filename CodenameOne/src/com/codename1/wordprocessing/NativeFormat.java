@@ -240,6 +240,8 @@ final class NativeFormat {
         }
         if (p.rtl) {
             x.attr("rtl", "true");
+        } else if (p.ltr) {
+            x.attr("rtl", "false");
         }
         if (p.shading >= 0) {
             x.attr("shading", p.shading);
@@ -647,7 +649,9 @@ final class NativeFormat {
         boolean keepLines = x.boolAttr("keepLines");
         boolean widow = !"false".equals(x.attr("widowControl"));
         int outline = x.intAttr("outlineLevel", 0);
-        boolean rtl = x.boolAttr("rtl");
+        String rtlAttr = x.attr("rtl");
+        int direction = rtlAttr == null ? Paragraph.DIRECTION_INHERIT
+                : "true".equals(rtlAttr) ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR;
         int shading = x.intAttr("shading", -1);
         int borders = x.intAttr("borders", 0);
         int borderColor = x.intAttr("borderColor", 0);
@@ -718,7 +722,7 @@ final class NativeFormat {
         return new Paragraph(id, style, align, list, level, start, before, after, indent, spacing,
                 pageBreak, keepNext, text.build()).withIndents(indent, firstLine, rightIndent)
                 .withTabs(tabs).withKeepLines(keepLines).withWidowControl(widow).withOutlineLevel(outline)
-                .withRtl(rtl).withShading(shading).withBorders(borders, borderColor, borderWidth)
+                .withDirection(direction).withShading(shading).withBorders(borders, borderColor, borderWidth)
                 .withListFormat(listFormat).withColumnBreak(columnBreak)
                 .withBookmarks(bookmarks).withDropCap(dropCap, dropCapMargin);
     }

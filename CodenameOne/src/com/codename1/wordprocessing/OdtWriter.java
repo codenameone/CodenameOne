@@ -654,6 +654,8 @@ final class OdtWriter {
         }
         if (p.rtl) {
             key.append(" style:writing-mode=\"rl-tb\"");
+        } else if (p.ltr) {
+            key.append(" style:writing-mode=\"lr-tb\"");
         }
         if (p.shading >= 0) {
             key.append(" fo:background-color=\"#").append(hex6(p.shading)).append('"');

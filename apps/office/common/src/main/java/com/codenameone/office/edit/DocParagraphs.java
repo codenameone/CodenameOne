@@ -139,7 +139,7 @@ final class DocParagraphs {
                 a -> view.formatParagraphs(p -> p.withRtl(true))).on(() -> caret() != null && caret().rtl).hide()
                 .keywords("direction bidi hebrew arabic")), MarkupProfile.Feature.ALIGNMENT);
         gate(set.add(new OfficeCommand("para.ltr", HOME, GROUP, "Left-to-right", FontImage.MATERIAL_FORMAT_TEXTDIRECTION_L_TO_R,
-                a -> view.formatParagraphs(p -> p.withRtl(false))).on(() -> caret() != null && !caret().rtl).hide()
+                a -> view.formatParagraphs(p -> p.withDirection(Paragraph.DIRECTION_LTR))).on(() -> caret() != null && !caret().rtl).hide()
                 .keywords("direction")), MarkupProfile.Feature.ALIGNMENT);
         set.add(new OfficeCommand("para.promote", HOME, GROUP, "Promote", (char) 0, a -> DocOutline.shift(view, -1))
                 .hide().keywords("outline level heading"));
@@ -409,7 +409,7 @@ final class DocParagraphs {
                 () -> view.formatParagraphs(q -> q.withKeepLines(!p.keepLines)),
                 () -> view.formatParagraphs(q -> q.withWidowControl(!p.widowControl)),
                 () -> view.formatParagraphs(q -> q.withPageBreak(!p.pageBreak)),
-                () -> view.formatParagraphs(q -> q.withRtl(!p.rtl))};
+                () -> view.formatParagraphs(q -> q.withDirection(p.rtl ? Paragraph.DIRECTION_LTR : Paragraph.DIRECTION_RTL))};
         Ask.choose(anchor, "Paragraph", labels, -1, acts);
     }
 

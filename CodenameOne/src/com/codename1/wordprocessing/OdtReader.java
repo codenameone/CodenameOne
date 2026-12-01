@@ -733,7 +733,8 @@ final class OdtReader {
             p.widow = Boolean.valueOf(!"0".equals(x.attr("fo:widows")));
         }
         String mode = x.attr("style:writing-mode");
-        if (mode != null) {
+        if (mode != null && (mode.startsWith("rl") || mode.startsWith("lr"))) {
+            // "page" and the vertical modes inherit
             p.rtl = Boolean.valueOf(mode.startsWith("rl"));
         }
         String bg = x.attr("fo:background-color");
@@ -1125,7 +1126,8 @@ final class OdtReader {
                 .withBookmarks(p.bookmarks)
                 .withDropCap(props.dropCap == null ? 0 : props.dropCap.intValue(),
                         props.dropCapMargin != null && props.dropCapMargin.booleanValue())
-                .withRtl(props.rtl != null && props.rtl.booleanValue())
+                .withDirection(props.rtl == null ? Paragraph.DIRECTION_INHERIT
+                        : props.rtl.booleanValue() ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR)
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
                         props.border == null ? 0.5f : props.border[2] / 8f)
