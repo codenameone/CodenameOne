@@ -52,7 +52,6 @@ import java.util.Map;
 /// pane, and Run, Save, Record and Delete. Saved macros go into the file and travel with it.
 public final class ScriptConsole {
     /// The recording in progress, if any; EDT only.
-    private static final MacroRecorder[] RECORDING = new MacroRecorder[1];
     private static final String STARTER_JS = "// Type office. to see what a script can do\n"
             + "office.setCell(\"A1\", \"=1+1\");\nprint(office.cell(\"A1\"));\n";
     private static final String STARTER_PY = "# Type office. to see what a script can do\n"
@@ -67,7 +66,7 @@ public final class ScriptConsole {
     ///
     /// true while recording
     public static boolean isRecording() {
-        return RECORDING[0] != null;
+        return MacroRecorder.recording() != null;
     }
 
     /// The language a macro name is highlighted as.
@@ -188,11 +187,11 @@ public final class ScriptConsole {
                     file.putMacro(n, code);
                     show(back, file, editor, host, afterRun, n, code);
                 })));
-        f.getToolbar().addCommandToOverflowMenu(command(RECORDING[0] == null ? "Record actions" : "Stop recording",
+        f.getToolbar().addCommandToOverflowMenu(command(MacroRecorder.recording() == null ? "Record actions" : "Stop recording",
                 FontImage.MATERIAL_FIBER_MANUAL_RECORD, () -> {
-                    if (RECORDING[0] == null) {
-                        RECORDING[0] = MacroRecorder.start(editor);
-                        if (RECORDING[0] == null) {
+                    if (MacroRecorder.recording() == null) {
+                        MacroRecorder.setRecording(MacroRecorder.start(editor));
+                        if (MacroRecorder.recording() == null) {
                             Dialog.show("Record", "Recording works in spreadsheets", "OK", null);
                             return;
                         }
@@ -215,7 +214,7 @@ public final class ScriptConsole {
         f.add(BorderLayout.NORTH, BoxLayout.encloseY(tabs, name));
         f.add(BorderLayout.CENTER, source);
         f.add(BorderLayout.SOUTH, output);
-        if (RECORDING[0] != null) {
+        if (MacroRecorder.recording() != null) {
             // back from the sheet with a recording running: stopping it is the next step
             stopAndShow(back, file, editor, host, afterRun);
             return;
@@ -225,8 +224,8 @@ public final class ScriptConsole {
 
     private static void stopAndShow(Form back, OfficeFile file, PartEditor editor, OfficeScripting host,
             Runnable afterRun) {
-        String recorded = RECORDING[0].stop();
-        RECORDING[0] = null;
+        String recorded = MacroRecorder.recording().stop();
+        MacroRecorder.setRecording(null);
         show(back, file, editor, host, afterRun, freeName(file, "recorded"), recorded);
     }
 

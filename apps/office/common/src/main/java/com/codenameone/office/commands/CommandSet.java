@@ -209,6 +209,28 @@ public final class CommandSet {
         return out;
     }
 
+    /// Told of each command that runs, to record a macro.
+    public interface Recorder {
+        /// A command ran.
+        ///
+        /// #### Parameters
+        ///
+        /// - `id`: the command
+        /// - `arg`: the value it ran with, or null when it ran as from a menu
+        void record(String id, String arg);
+    }
+
+    private Recorder recorder;
+
+    /// Sets what is told of every command that runs, other than the file and tools commands.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the recorder, or null to stop
+    public void setRecorder(Recorder r) {
+        recorder = r;
+    }
+
     /// The last command that changed the file, and the value it ran with, for Repeat.
     private OfficeCommand last;
     private String lastArg;
@@ -216,6 +238,9 @@ public final class CommandSet {
     // what a command did is worth repeating unless it only moved around, looked, or saved
     void ran(OfficeCommand c, String arg) {
         String id = c.getId();
+        if (recorder != null && !id.startsWith("tools.") && !id.startsWith("file.")) {
+            recorder.record(id, arg);
+        }
         if ("File".equals(c.getTab()) || "View".equals(c.getTab()) || "Tools".equals(c.getTab())
                 || id.startsWith("edit.undo") || id.startsWith("edit.redo") || "edit.repeat".equals(id)
                 || id.startsWith("edit.find") || id.startsWith("edit.copy") || id.startsWith("edit.select")

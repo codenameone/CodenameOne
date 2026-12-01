@@ -1,0 +1,256 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.GridLayout;
+import com.codename1.wordprocessing.DocumentView;
+import com.codename1.wordprocessing.PageSpec;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.commands.CommandSet;
+import com.codenameone.office.commands.OfficeCommand;
+
+/// The View tab's arrangements of the page: pages stacked, side by side or in rows,
+/// formatting marks, the ruler, a split window, focus and the immersive reader.
+final class DocViewModes {
+    private static final String VIEW = "View";
+    private final DocumentView view;
+    private final Component chrome;
+    // what the view is wrapped in once the ruler or the split is shown; null until then
+    private Container holder;
+    private Ruler ruler;
+    private DocumentView second;
+    private boolean focus;
+    private boolean immersive;
+    private float readerZoom = 1;
+
+    /// Modes for a view.
+    ///
+    /// #### Parameters
+    ///
+    /// - `view`: the document view
+    /// - `chrome`: the ribbon focus hides, or null
+    DocViewModes(DocumentView view, Component chrome) {
+        this.view = view;
+        this.chrome = chrome;
+    }
+
+    void register(CommandSet set) {
+        set.add(new OfficeCommand("view.vertical", VIEW, "Page movement", "Vertical", FontImage.MATERIAL_SWAP_VERT,
+                a -> across(1)).on(() -> !view.isReflow() && view.getPagesAcross() == 1));
+        set.add(new OfficeCommand("view.sideToSide", VIEW, "Page movement", "Side to side",
+                FontImage.MATERIAL_SWAP_HORIZ, a -> across(0))
+                .on(() -> !view.isReflow() && view.getPagesAcross() <= 0).keywords("horizontal pages book"));
+        set.add(new OfficeCommand("view.multiplePages", VIEW, "Zoom", "Multiple pages",
+                FontImage.MATERIAL_AUTO_STORIES, a -> across(2))
+                .on(() -> !view.isReflow() && view.getPagesAcross() > 1)
+                .keywords("two pages spread").arg("pages per row", v -> {
+                    int n = (int) Ask.number(v, -1);
+                    if (n < 1 || n > 12) {
+                        return "Give a number of pages from 1 to 12";
+                    }
+                    across(n);
+                    return null;
+                }));
+        set.add(new OfficeCommand("view.marks", VIEW, "Show", "Formatting marks",
+                FontImage.MATERIAL_FORMAT_TEXTDIRECTION_L_TO_R, a -> view.setShowMarks(!view.isShowMarks()))
+                .on(view::isShowMarks).keywords("pilcrow paragraph marks spaces tabs hidden show"));
+        set.add(new OfficeCommand("view.ruler", VIEW, "Show", "Ruler", FontImage.MATERIAL_STRAIGHTEN,
+                a -> showRuler(ruler == null)).on(() -> ruler != null).keywords("margins inches"));
+        set.add(new OfficeCommand("view.split", VIEW, "Window", "Split", FontImage.MATERIAL_HORIZONTAL_SPLIT,
+                a -> split(second == null)).on(() -> second != null).keywords("two panes same document"));
+        set.add(new OfficeCommand("view.focus", VIEW, "Immersive", "Focus", FontImage.MATERIAL_CENTER_FOCUS_STRONG,
+                a -> focus(!focus)).on(() -> focus).keywords("distraction free hide ribbon"));
+        set.add(new OfficeCommand("view.immersive", VIEW, "Immersive", "Immersive reader",
+                FontImage.MATERIAL_CHROME_READER_MODE, a -> immersive(!immersive)).on(() -> immersive)
+                .keywords("large text reading"));
+    }
+
+    /// The second pane while the window is split.
+    DocumentView getSecondPane() {
+        return second;
+    }
+
+    private void across(int n) {
+        view.setReflow(false);
+        view.setPagesAcross(n);
+        if (n != 1) {
+            // a page width zoom would make one page fill the row
+            view.setFitWidth(false);
+        }
+        view.repaint();
+        if (second != null) {
+            second.setPagesAcross(n);
+        }
+    }
+
+    // wraps the view, once, in a container its ruler and second pane can join
+    private Container holder() {
+        if (holder == null) {
+            holder = new Container(new BorderLayout());
+            Container parent = view.getParent();
+            if (parent != null) {
+                parent.replace(view, holder, null);
+            }
+            holder.add(BorderLayout.CENTER, view);
+        }
+        return holder;
+    }
+
+    private void relayout() {
+        if (holder != null && holder.getComponentForm() != null) {
+            holder.getComponentForm().revalidate();
+        } else if (chrome != null && chrome.getComponentForm() != null) {
+            chrome.getComponentForm().revalidate();
+        }
+    }
+
+    private void showRuler(boolean on) {
+        if (on) {
+            ruler = new Ruler(view);
+            holder().add(BorderLayout.NORTH, ruler);
+        } else if (ruler != null) {
+            ruler.remove();
+            ruler = null;
+        }
+        relayout();
+    }
+
+    // two panes over the same document, each scrolling on its own; an edit in either shows
+    // in both, since both views listen to the one model
+    private void split(boolean on) {
+        Container h = holder();
+        if (on) {
+            second = new DocumentView(view.getModel());
+            second.setReflow(view.isReflow());
+            second.setZoom(view.getZoom());
+            second.setFitWidth(view.isFitWidth());
+            second.setPagesAcross(view.getPagesAcross());
+            second.setEditable(view.isEditable());
+            view.remove();
+            Container panes = new Container(new GridLayout(2, 1));
+            panes.add(view).add(second);
+            h.add(BorderLayout.CENTER, panes);
+        } else if (second != null) {
+            Container panes = view.getParent();
+            view.remove();
+            if (panes != null) {
+                panes.remove();
+            }
+            second = null;
+            h.add(BorderLayout.CENTER, view);
+        }
+        relayout();
+    }
+
+    private void focus(boolean on) {
+        focus = on;
+        if (chrome != null) {
+            chrome.setHidden(on);
+            chrome.setVisible(!on);
+        }
+        if (ruler != null) {
+            ruler.setHidden(on);
+        }
+        relayout();
+    }
+
+    // the text reflowed in large type, read only and without the ribbon, until it is
+    // turned off again
+    private void immersive(boolean on) {
+        if (on == immersive) {
+            return;
+        }
+        immersive = on;
+        if (on) {
+            readerZoom = view.getZoom();
+            view.setReflow(true);
+            view.setEditable(false);
+            view.setZoom(Math.max(1.5f, readerZoom));
+        } else {
+            view.setZoom(readerZoom);
+            view.setReflow(false);
+            view.setEditable(true);
+        }
+        focus(on);
+    }
+
+    boolean isFocus() {
+        return focus;
+    }
+
+    Component getRuler() {
+        return ruler;
+    }
+
+    /// A ruler over the page in inches, shading the margins.
+    static final class Ruler extends Component {
+        private final DocumentView view;
+
+        Ruler(DocumentView view) {
+            this.view = view;
+            setUIID("Container");
+            view.addScrollListener((x, y, ox, oy) -> repaint());
+        }
+
+        @Override
+        protected Dimension calcPreferredSize() {
+            return new Dimension(CN.convertToPixels(40), CN.convertToPixels(4));
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            PageSpec p = view.getModel().getDocument().page;
+            float scale = view.getScale();
+            int pw = Math.round(p.width * scale);
+            int gap = Math.max(4, CN.convertToPixels(3f));
+            int left = getX() + (view.isReflow() ? 0 : Math.max(gap, (view.getWidth() - pw) / 2))
+                    - view.getScrollX();
+            int h = getHeight();
+            g.setColor(0xd0d4da);
+            g.fillRect(getX(), getY(), getWidth(), h);
+            g.setColor(0xffffff);
+            int ml = Math.round(p.left * scale);
+            int mr = Math.round(p.right * scale);
+            g.fillRect(left + ml, getY() + 1, Math.max(0, pw - ml - mr), h - 2);
+            g.setColor(0x5a6270);
+            // a tick every eighth of an inch from the left margin, tallest at each inch
+            float step = 9 * scale;
+            int count = (int) (p.width / 9);
+            for (int i = -(int) (p.left / 9); i <= count; i++) {
+                int x = left + ml + Math.round(i * step);
+                int t = i % 8 == 0 ? h / 2 : i % 4 == 0 ? h / 3 : h / 6;
+                g.drawLine(x, getY() + h - t, x, getY() + h - 1);
+                if (i % 8 == 0 && i > 0) {
+                    g.drawString(Integer.toString(i / 8), x + 2, getY());
+                }
+            }
+        }
+    }
+}

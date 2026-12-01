@@ -176,6 +176,19 @@ public final class HostCommands {
                 a -> TellMe.show(all)).hide().keywords("find command palette tell me"));
         set.add(new OfficeCommand("tools.macros", "Tools", "Tools", "Scripts", FontImage.MATERIAL_CODE,
                 a -> host.scripts()).hide().keywords("macros automation javascript python"));
+        // a recording runs until the command is run again, then opens in the script editor
+        // to be named, saved with the file and replayed
+        set.add(new OfficeCommand("tools.recordMacro", "Tools", "Tools", "Record macro",
+                FontImage.MATERIAL_FIBER_MANUAL_RECORD, a -> {
+                    com.codenameone.office.edit.MacroRecorder r = com.codenameone.office.edit.MacroRecorder.recording();
+                    if (r == null) {
+                        com.codenameone.office.edit.MacroRecorder.setRecording(
+                                com.codenameone.office.edit.MacroRecorder.commands(all));
+                    } else {
+                        host.scripts();
+                    }
+                }).on(() -> com.codenameone.office.edit.MacroRecorder.recording() != null).hide()
+                .keywords("macro record actions stop recording"));
         set.add(new OfficeCommand("view.darkMode", "View", "Appearance", "Dark mode", FontImage.MATERIAL_DARK_MODE,
                 a -> {
                     Appearance.setMode(Appearance.isDark() ? Appearance.LIGHT : Appearance.DARK);

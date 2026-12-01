@@ -117,5 +117,6 @@ file.close	yes
 view.darkMode	yes
 tools.search	yes
 tools.macros	yes
+tools.recordMacro	yes
 edit.repeat	yes
 file.saveAs	yes

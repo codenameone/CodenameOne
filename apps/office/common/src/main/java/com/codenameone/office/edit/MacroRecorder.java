@@ -55,8 +55,63 @@ public final class MacroRecorder {
         }
     };
 
+    // the recording in progress, whichever way it was started
+    private static final MacroRecorder[] RECORDING = new MacroRecorder[1];
+    private com.codenameone.office.commands.CommandSet commands;
+
     private MacroRecorder(Workbook workbook) {
         this.workbook = workbook;
+    }
+
+    /// The recording in progress.
+    ///
+    /// #### Returns
+    ///
+    /// the recorder, or null when nothing is recording
+    public static MacroRecorder recording() {
+        return RECORDING[0];
+    }
+
+    /// Makes a recorder the one in progress.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: the recorder, or null when the recording ended
+    public static void setRecording(MacroRecorder r) {
+        RECORDING[0] = r;
+    }
+
+    /// Starts recording the commands a file runs, each as an `office.run` line, so replaying
+    /// the macro runs them again with the same values. A command run from a menu replays as
+    /// from the menu, asking what it asked.
+    ///
+    /// #### Parameters
+    ///
+    /// - `set`: the file's commands
+    ///
+    /// #### Returns
+    ///
+    /// the recorder
+    public static MacroRecorder commands(com.codenameone.office.commands.CommandSet set) {
+        final MacroRecorder r = new MacroRecorder(null);
+        r.commands = set;
+        set.setRecorder((id, arg) -> {
+            r.script.append("office.run(").append(quote(id));
+            if (arg != null) {
+                r.script.append(", ").append(quote(arg));
+            }
+            r.script.append(");\n");
+        });
+        return r;
+    }
+
+    /// The macro recorded so far.
+    ///
+    /// #### Returns
+    ///
+    /// its source
+    public String peek() {
+        return script.toString();
     }
 
     /// Starts recording the editor's spreadsheet.
@@ -83,7 +138,12 @@ public final class MacroRecorder {
     ///
     /// the macro's source
     public String stop() {
-        workbook.removeWorkbookListener(listener);
+        if (workbook != null) {
+            workbook.removeWorkbookListener(listener);
+        }
+        if (commands != null) {
+            commands.setRecorder(null);
+        }
         return script.toString();
     }
 

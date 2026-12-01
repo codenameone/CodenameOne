@@ -143,6 +143,13 @@ final class DocShapes {
                         insertTextBox(v);
                     }
                 }).keywords("frame").arg("the text in the box", this::insertTextBox));
+        set.add(new OfficeCommand("insert.wordArt", INSERT, "Text", "WordArt", FontImage.MATERIAL_TEXT_FORMAT,
+                a -> {
+                    String v = Ask.value("WordArt", "The WordArt's text", "Your text here");
+                    if (v != null) {
+                        say("WordArt", insertWordArt(v));
+                    }
+                }).keywords("fancy title text effect").arg("the WordArt's text", this::insertWordArt));
         set.add(shapeCommand("shape.fill", "Shape Styles", "Shape fill", FontImage.MATERIAL_FORMAT_COLOR_FILL, a -> {
             String v = Ask.value("Shape fill", COLOR_HINT, "#4472c4");
             if (v != null) {
@@ -276,6 +283,16 @@ final class DocShapes {
         insert(Picture.shape(model().newId('i'), DrawingShape.textBox(v), 180, 72)
                 .withWrap(Picture.SQUARE, Picture.LEFT, 0, 9));
         return null;
+    }
+
+    // a text box with neither fill nor outline in the first WordArt style
+    private String insertWordArt(String v) {
+        if (v.trim().length() == 0) {
+            return "Give the WordArt's text";
+        }
+        insert(Picture.shape(model().newId('i'), DrawingShape.textBox(v.trim()), 360, 72)
+                .withWrap(Picture.SQUARE, Picture.LEFT, 0, 9));
+        return wordArt(WORD_ART_LABELS[0]);
     }
 
     private String fill(String v) {

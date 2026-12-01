@@ -75,6 +75,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// document looks the same printed as on screen.
     private static final int DESK_DARK = 0x2b2e33;
     private static final int PAGE_EDGE = 0xc5cad1;
+    private static final int MARKS = 0x4a7bd0;
     private static final int SELECTION = 0x3d8bfd;
     private static final int CARET = 0x1f2933;
     private static final int INSERT_COLOR = 0x1f6feb;
@@ -152,6 +153,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private final ScreenMeasurer screenFonts = new ScreenMeasurer();
     /// While painting: whether the item being painted ends its line.
     private boolean paintLastOnLine = true;
+    private int pagesAcross = 1;
+    private boolean showMarks;
+    // marks the last paint drew, read by the tests (headless graphics keep no pixels)
+    int marksPainted;
     private LayoutPainter painter;
     private boolean gridlines;
     private String markup = MARKUP_ALL;
@@ -846,19 +851,159 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             Math.max(1, Math.round(item.height * scale))};
     }
 
+    // how many pages share a row; one unless the pages are arranged across
+    private int across() {
+        if (chromeless || reflow) {
+            return 1;
+        }
+        int n = getLayout().getPageCount();
+        return pagesAcross <= 0 ? Math.max(1, n) : Math.max(1, Math.min(pagesAcross, Math.max(1, n)));
+    }
+
     private int pageLeft(int page) {
         if (chromeless || reflow) {
             return 0;
         }
-        return Math.max(gap(), (getContentWidth() - pageWidthPx(page)) / 2);
+        int a = across();
+        if (a == 1) {
+            return Math.max(gap(), (getContentWidth() - pageWidthPx(page)) / 2);
+        }
+        int col = page % a;
+        int row = page - col;
+        int w = 0;
+        for (int p = row; p < row + a && p < getLayout().getPageCount(); p++) {
+            w += pageWidthPx(p) + gap();
+        }
+        int x = Math.max(gap(), (getContentWidth() - w + gap()) / 2);
+        for (int p = row; p < page; p++) {
+            x += pageWidthPx(p) + gap();
+        }
+        return x;
     }
 
     private int pageTop(int page) {
+        int a = across();
         int y = gap();
-        for (int p = 0; p < page; p++) {
-            y += pageHeightPx(p) + gap();
+        int n = getLayout().getPageCount();
+        for (int row = 0; row + a <= page; row += a) {
+            int h = 0;
+            for (int p = row; p < row + a && p < n; p++) {
+                h = Math.max(h, pageHeightPx(p));
+            }
+            y += h + gap();
         }
         return y;
+    }
+
+    // the page whose cell holds a point in content coordinates
+    private int pageAtPoint(int cx, int cy) {
+        int n = getLayout().getPageCount();
+        int a = across();
+        int row = 0;
+        while (row + a < n && cy >= pageTop(row + a) - gap() / 2) {
+            row += a;
+        }
+        int page = row;
+        while (page + 1 < n && page + 1 < row + a && cx >= pageLeft(page + 1) - gap() / 2) {
+            page++;
+        }
+        return page;
+    }
+
+    /// Arranges the pages in rows of a number of pages each: one stacks them vertically, two
+    /// shows them in pairs, and zero or less puts every page in one row to scroll side to
+    /// side. Reflowed and chromeless views always show one page per row.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: pages per row, or zero for one row
+    public void setPagesAcross(int value) {
+        if (pagesAcross != value) {
+            pagesAcross = value;
+            setShouldCalcPreferredSize(true);
+            repaint();
+        }
+    }
+
+    /// The pages per row; zero puts every page in one row.
+    ///
+    /// #### Returns
+    ///
+    /// pages per row
+    public int getPagesAcross() {
+        return pagesAcross;
+    }
+
+    /// Shows formatting marks: a pilcrow at the end of each paragraph, a dot for each space
+    /// and an arrow for each tab. The marks are painted only; they never print or save.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to show the marks
+    public void setShowMarks(boolean value) {
+        showMarks = value;
+        repaint();
+    }
+
+    /// True while formatting marks are shown.
+    ///
+    /// #### Returns
+    ///
+    /// true when shown
+    public boolean isShowMarks() {
+        return showMarks;
+    }
+
+    private void paintMarks(Graphics g, LayoutItem it, boolean paragraphEnd, int left, int top, float scale) {
+        if (it.kind != LayoutItem.TEXT || it.text == null) {
+            return;
+        }
+        g.setColor(MARKS);
+        int x0 = left + Math.round(it.x * scale);
+        int base = top + Math.round(it.baseline * scale);
+        int lineTop = top + Math.round(it.y * scale);
+        int h = Math.max(4, base - lineTop);
+        int dot = Math.max(1, Math.round(scale * 1.2f));
+        String s = it.text;
+        if (s.length() == 0 && it.paragraphId != null && it.width > 0) {
+            // a tab is laid out as an empty run as wide as the gap it opens
+            Paragraph p = model.findParagraph(it.paragraphId);
+            if (p != null && it.start < p.text.length() && p.text.plainText().charAt(it.start) == '\t') {
+                marksPainted++;
+                int mid = base - h / 3;
+                int r = Math.max(x0 + 3, x0 + Math.round(it.width * scale) - 2);
+                g.drawLine(x0 + 1, mid, r, mid);
+                g.drawLine(r, mid, r - h / 4, mid - h / 4);
+                g.drawLine(r, mid, r - h / 4, mid + h / 4);
+            }
+        }
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != ' ' && c != '\t') {
+                continue;
+            }
+            marksPainted++;
+            int a = x0 + offset(it, i, scale);
+            int b = x0 + offset(it, i + 1, scale);
+            int mid = base - h / 3;
+            if (c == ' ') {
+                g.fillRect((a + b - dot) / 2, mid - dot / 2, dot, dot);
+            } else {
+                int r = Math.max(a + 3, b - 2);
+                g.drawLine(a + 1, mid, r, mid);
+                g.drawLine(r, mid, r - h / 4, mid - h / 4);
+                g.drawLine(r, mid, r - h / 4, mid + h / 4);
+            }
+        }
+        if (paragraphEnd) {
+            marksPainted++;
+            int x = x0 + Math.round(it.width * scale) + dot * 2;
+            int w = Math.max(4, h / 2);
+            g.fillArc(x, lineTop + (base - lineTop - h), w, w, 0, 360);
+            g.fillRect(x + w / 2, lineTop + (base - lineTop - h), w / 2 + dot, dot);
+            g.fillRect(x + w / 2, lineTop + (base - lineTop - h), dot, h);
+            g.fillRect(x + w, lineTop + (base - lineTop - h), dot, h);
+        }
     }
 
     @Override
@@ -868,6 +1013,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected int getContentWidth() {
+        int a = across();
+        if (a > 1) {
+            int w = gap();
+            for (int p = 0; p < a; p++) {
+                w += pageWidthPx(p) + gap();
+            }
+            return Math.max(getWidth(), w);
+        }
         return Math.max(getWidth(), pageWidthPx() + 2 * gap());
     }
 
@@ -945,6 +1098,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     protected void paintContent(Graphics g, int x, int y) {
         paintTexts.clear();
         paintOrder = null;
+        marksPainted = 0;
         if (!model.getDocument().comments.isEmpty()) {
             paintOrder = new ArrayList<String>();
             DocumentModel.collectIds(model.getDocument().blocks, paintOrder);
@@ -994,6 +1148,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 paintLastOnLine = next == null || next.paragraphId == null
                         || !next.paragraphId.equals(it.paragraphId) || Math.abs(next.baseline - it.baseline) > 0.5f;
                 paintItem(g, it, left, top, scale);
+                if (showMarks) {
+                    paintMarks(g, it, next == null || next.paragraphId == null
+                            || !next.paragraphId.equals(it.paragraphId), left, top, scale);
+                }
             }
             if (sel != null) {
                 paintSelection(g, l, p, sel, left, top, scale);
@@ -1365,10 +1523,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private float[] pagePoint(int x, int y) {
         int cx = x + getOffsetX();
         int cy = y + getOffsetY();
-        int page = 0;
-        while (page + 1 < getLayout().getPageCount() && cy >= pageTop(page + 1) - gap() / 2) {
-            page++;
-        }
+        int page = pageAtPoint(cx, cy);
         float scale = getScale();
         return new float[] {page, (cx - pageLeft(page)) / scale, (cy - pageTop(page)) / scale};
     }
@@ -1492,10 +1647,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         int cx = x + getOffsetX();
         int cy = y + getOffsetY();
-        int page = 0;
-        while (page + 1 < l.getPageCount() && cy >= pageTop(page + 1) - gap() / 2) {
-            page++;
-        }
+        int page = pageAtPoint(cx, cy);
         float scale = getScale();
         float lx = (cx - pageLeft(page)) / scale;
         float ly = (cy - pageTop(page)) / scale;
@@ -1522,10 +1674,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public TextPosition positionAt(int x, int y) {
         int cx = x + getOffsetX();
         int cy = y + getOffsetY();
-        int page = 0;
-        while (page + 1 < getLayout().getPageCount() && cy >= pageTop(page + 1) - gap() / 2) {
-            page++;
-        }
+        int page = pageAtPoint(cx, cy);
         float scale = getScale();
         return getLayout().positionAt(page, (cx - pageLeft(page)) / scale,
                 (cy - pageTop(page)) / scale);
