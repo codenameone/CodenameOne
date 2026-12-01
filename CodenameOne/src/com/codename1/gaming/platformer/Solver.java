@@ -318,7 +318,7 @@ public final class Solver {
     /// `{column, row, distance in tiles}`, or null before a search
     public int[] getClosest() {
         Cell best = null;
-        for (int i = 0; i < cells.size(); i++) {
+        for (int i = 0; i < cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Cell c = cells.get(i);
             if (best == null || c.distance < best.distance) {
                 best = c;
@@ -340,7 +340,7 @@ public final class Solver {
         if (random.nextInt(2) == 0) {
             // Among the cells furthest along and nearest the goal, the least tried.
             Cell best = null;
-            for (int i = 0; i < cells.size(); i++) {
+            for (int i = 0; i < cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
                 Cell c = cells.get(i);
                 if (best == null || c.score() < best.score()) {
                     best = c;
@@ -361,7 +361,7 @@ public final class Solver {
 
     private static InputLog toLog(int[] input) {
         InputLog log = new InputLog();
-        for (int i = 0; i < input.length; i++) {
+        for (int i = 0; i < input.length; i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             log.add(input[i]);
         }
         return log;

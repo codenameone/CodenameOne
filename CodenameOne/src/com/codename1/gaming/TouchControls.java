@@ -158,7 +158,7 @@ public class TouchControls {
     ///
     /// the button, or null when there is none
     public VirtualButton findButton(int keyCode) {
-        for (int i = 0; i < buttons.size(); i++) {
+        for (int i = 0; i < buttons.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Object o = buttons.get(i);
             if (o instanceof VirtualButton && ((VirtualButton) o).getKeyCode() == keyCode) {
                 return (VirtualButton) o;

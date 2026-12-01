@@ -89,7 +89,7 @@ public final class SheetImport {
             root = new JSONParser().parseJSON(new InputStreamReader(
                     new ByteArrayInputStream(json.getBytes("UTF-8")), "UTF-8"));
         } catch (IOException e) {
-            throw new IllegalArgumentException("Not a sprite sheet's JSON: " + e.getMessage());
+            throw new IllegalArgumentException("Not a sprite sheet's JSON: " + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor; the message carries it
         }
         Object framesObj = root == null ? null : root.get("frames");
         List<Object> frames;
@@ -143,7 +143,7 @@ public final class SheetImport {
             out.animator.set(MovementState.IDLE, c);
             return out;
         }
-        for (int t = 0; t < tags.size(); t++) {
+        for (int t = 0; t < tags.size(); t++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Map<String, Object> tag = (Map<String, Object>) tags.get(t);
             String name = String.valueOf(tag.get("name"));
             int from = Math.max(0, num(tag.get("from")));
@@ -200,10 +200,10 @@ public final class SheetImport {
             {"swim", "SWIMMING"}, {"grip", "GRIPPING"}, {"push", "PUSHING"}, {"hurt", "HURT"},
             {"dead", "DEAD"}, {"death", "DEAD"}, {"die", "DEAD"},
         };
-        for (int i = 0; i < names.length; i++) {
+        for (int i = 0; i < names.length; i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             if (t.equalsIgnoreCase(names[i][0]) || t.equalsIgnoreCase(names[i][1])) {
                 MovementState[] all = MovementState.values();
-                for (int k = 0; k < all.length; k++) {
+                for (int k = 0; k < all.length; k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
                     if (all[k].name().equals(names[i][1])) {
                         return all[k];
                     }

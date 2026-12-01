@@ -91,7 +91,7 @@ public final class TiledImport {
             JSONParser p = new JSONParser();
             map = p.parseJSON(new InputStreamReader(new ByteArrayInputStream(tmj.getBytes("UTF-8")), "UTF-8"));
         } catch (IOException e) {
-            throw new IllegalArgumentException("Not a Tiled JSON map: " + e.getMessage());
+            throw new IllegalArgumentException("Not a Tiled JSON map: " + e.getMessage()); // NOPMD PreserveStackTrace - CLDC has no cause constructor; the message carries it
         }
         if (map == null || map.get("layers") == null) {
             throw new IllegalArgumentException("Not a Tiled JSON map: no layers");
@@ -112,7 +112,7 @@ public final class TiledImport {
         List<Map<String, Object>> objectLayers = new ArrayList<Map<String, Object>>();
         flatten(layers, tileLayers, objectLayers);
         Map<String, Object> collision = null;
-        for (int i = 0; i < tileLayers.size(); i++) {
+        for (int i = 0; i < tileLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             if ("collision".equalsIgnoreCase(String.valueOf(tileLayers.get(i).get("name")))) {
                 collision = tileLayers.get(i);
             }
@@ -165,7 +165,7 @@ public final class TiledImport {
         }
         sb.append(']');
         StringBuilder art = new StringBuilder();
-        for (int i = 0; i < tileLayers.size(); i++) {
+        for (int i = 0; i < tileLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Map<String, Object> l = tileLayers.get(i);
             if (l == collision) { // NOPMD CompareObjectsWithEquals - identity is intended
                 continue;
@@ -187,12 +187,12 @@ public final class TiledImport {
         }
         StringBuilder ents = new StringBuilder();
         boolean spawn = false;
-        for (int i = 0; i < objectLayers.size(); i++) {
+        for (int i = 0; i < objectLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             List<Object> objs = (List<Object>) objectLayers.get(i).get("objects");
             if (objs == null) {
                 continue;
             }
-            for (int k = 0; k < objs.size(); k++) {
+            for (int k = 0; k < objs.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
                 Map<String, Object> o = (Map<String, Object>) objs.get(k);
                 String type = str(o.get("class"));
                 if (type.length() == 0) {
@@ -253,7 +253,7 @@ public final class TiledImport {
     @SuppressWarnings("unchecked")
     private static void flatten(List<Object> layers, List<Map<String, Object>> tiles,
             List<Map<String, Object>> objects) {
-        for (int i = 0; i < layers.size(); i++) {
+        for (int i = 0; i < layers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Map<String, Object> l = (Map<String, Object>) layers.get(i);
             String type = str(l.get("type"));
             if ("tilelayer".equals(type)) {
@@ -293,7 +293,7 @@ public final class TiledImport {
         if (tilesets == null) {
             return out;
         }
-        for (int i = 0; i < tilesets.size(); i++) {
+        for (int i = 0; i < tilesets.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
             Map<String, Object> ts = (Map<String, Object>) tilesets.get(i);
             if (ts.get("source") != null) {
                 throw new IllegalArgumentException("External tileset " + ts.get("source")
@@ -304,7 +304,7 @@ public final class TiledImport {
             if (tiles == null) {
                 continue;
             }
-            for (int k = 0; k < tiles.size(); k++) {
+            for (int k = 0; k < tiles.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
                 Map<String, Object> t = (Map<String, Object>) tiles.get(k);
                 Object kind = props(t).get("collision");
                 if (kind != null) {
@@ -347,7 +347,7 @@ public final class TiledImport {
         Object p = o.get("properties");
         if (p instanceof List) {
             List<Object> list = (List<Object>) p;
-            for (int i = 0; i < list.size(); i++) {
+            for (int i = 0; i < list.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
                 Map<String, Object> e = (Map<String, Object>) list.get(i);
                 out.put(String.valueOf(e.get("name")), e.get("value"));
             }

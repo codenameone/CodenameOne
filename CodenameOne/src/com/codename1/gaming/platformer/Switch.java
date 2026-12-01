@@ -87,7 +87,7 @@ public class Switch extends LevelEntity {
         java.util.List<LevelEntity> es = world.getEntities();
         for (int i = 0; i < es.size(); i++) {
             LevelEntity e = es.get(i);
-            if (e != this && e instanceof Switch) {
+            if (e != this && e instanceof Switch) { // NOPMD CompareObjectsWithEquals - identity: skip this very switch
                 Switch o = (Switch) e;
                 if (o.plate && o.channel == channel && o.on) {
                     return true;
