@@ -234,6 +234,7 @@ public final class PlatformFeatureCatalog {
                 .androidGradle("com.google.android.gms:play-services-wallet:19.4.0")
                 .androidMinimumSdk(23)
                 .androidMetaData("com.google.android.gms.wallet.api.enabled", "true")
+                .iosFrameworks("PassKit")
                 .description("Google Pay and Apple Pay payment tokens"));
 
         e.add(new Entry("com/codename1/system/AppUpdates")

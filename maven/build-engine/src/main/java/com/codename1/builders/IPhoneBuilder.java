@@ -208,6 +208,7 @@ public class IPhoneBuilder extends Executor {
     private boolean usesPurchaseAPI;
     private boolean usesAppReview;
     private boolean usesWalletApi;
+    private boolean usesPlatformPay;
     private boolean usesCryptoAPI;
 
     /// Whether the APPLICATION uses com.codename1.security.vault, attributed by
@@ -2870,6 +2871,11 @@ public class IPhoneBuilder extends Executor {
                     if (!usesWalletApi && cls.indexOf("com/codename1/payment/Wallet") == 0) {
                         usesWalletApi = true;
                     }
+                    // Apple Pay natives, PassKit and the in-app-payments
+                    // entitlement only for apps that reference PlatformPay.
+                    if (!usesPlatformPay && cls.indexOf("com/codename1/payment/PlatformPay") == 0) {
+                        usesPlatformPay = true;
+                    }
                     if (cls.indexOf("com/codename1/security/") == 0) {
                         // com.codename1.security contains two distinct API
                         // families that toggle different bits of the iOS
@@ -4564,6 +4570,35 @@ public class IPhoneBuilder extends Executor {
                 replaceInFile(new File(buildinRes, "IOSNative.m"), "//#define CN1_INCLUDE_WALLET", "#define CN1_INCLUDE_WALLET");
             } catch (IOException ex) {
                 throw new BuildException("Failed to update Objective-C source files to activate the wallet flag", ex);
+            }
+        }
+
+        // Apple Pay (com.codename1.payment.PlatformPay): compile the PassKit
+        // natives in and write the merchant ids into the in-app-payments
+        // entitlement, an array, one id per line. The catalog links PassKit.
+        if (usesPlatformPay) {
+            try {
+                replaceInFile(new File(buildinRes, "IOSNative.m"), "//#define CN1_INCLUDE_APPLEPAY", "#define CN1_INCLUDE_APPLEPAY");
+            } catch (IOException ex) {
+                throw new BuildException("Failed to update Objective-C source files to activate the Apple Pay flag", ex);
+            }
+            String merchants = request.getArg("ios.applePayMerchantIds", null);
+            if (merchants != null && merchants.trim().length() > 0
+                    && request.getArg("ios.entitlements.com.apple.developer.in-app-payments", null) == null) {
+                StringBuilder ids = new StringBuilder();
+                for (String id : merchants.split(",")) {
+                    id = id.trim();
+                    if (id.length() > 0) {
+                        if (ids.length() > 0) {
+                            ids.append('\n');
+                        }
+                        ids.append(id);
+                    }
+                }
+                request.putArgument("ios.entitlements.com.apple.developer.in-app-payments", ids.toString());
+            } else if (merchants == null) {
+                log("PlatformPay is used but ios.applePayMerchantIds is not set: Apple Pay needs the "
+                        + "com.apple.developer.in-app-payments entitlement to show its sheet");
             }
         }
 

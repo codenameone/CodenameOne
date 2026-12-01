@@ -12386,6 +12386,181 @@ public class IOSImplementation extends CodenameOneImplementation {
         nativeInstance.hapticFeedback(type);
     }
 
+    /// iOS has no vibration pattern call, so the pattern plays as a timed
+    /// sequence of impacts on a thread of its own: each "on" span becomes one
+    /// impact whose weight follows the span's length.
+    @Override
+    public void hapticPattern(long[] timings) {
+        if (!nativeInstance.isHapticsSupported()) {
+            super.hapticPattern(timings);
+            return;
+        }
+        long[] copy = new long[timings.length];
+        System.arraycopy(timings, 0, copy, 0, timings.length);
+        Thread t = new Thread(new HapticPatternPlayer(nativeInstance, copy), "HapticPattern");
+        t.start();
+    }
+
+    private static final class HapticPatternPlayer implements Runnable {
+        private final IOSNative nat;
+        private final long[] timings;
+
+        HapticPatternPlayer(IOSNative nat, long[] timings) {
+            this.nat = nat;
+            this.timings = timings;
+        }
+
+        @Override
+        public void run() {
+            for (int i = 0; i < timings.length; i++) {
+                long span = timings[i];
+                if (span <= 0) {
+                    continue;
+                }
+                if (i % 2 == 1) {
+                    // 1 LIGHT, 2 MEDIUM, 3 HEAVY in com.codename1.ui.Haptics.
+                    nat.hapticFeedback(span <= 20 ? 1 : span <= 60 ? 2 : 3);
+                }
+                Util.sleep((int) span);
+            }
+        }
+    }
+
+    @Override
+    public boolean isSystemBarsSupported() {
+        return true;
+    }
+
+    @Override
+    public void setStatusBarStyle(int style) {
+        nativeInstance.setStatusBarStyleNative(style);
+    }
+
+    @Override
+    public void setStatusBarHidden(boolean hidden) {
+        nativeInstance.setStatusBarHiddenNative(hidden);
+    }
+
+    /// Maps a com.codename1.system.Permissions name to the native kind, or -1.
+    private static int permissionKind(String permission) {
+        if ("camera".equals(permission)) {
+            return 0;
+        }
+        if ("microphone".equals(permission)) {
+            return 1;
+        }
+        if ("photos".equals(permission)) {
+            return 2;
+        }
+        if ("location".equals(permission)) {
+            return 3;
+        }
+        if ("locationAlways".equals(permission)) {
+            return 4;
+        }
+        if ("notifications".equals(permission)) {
+            return 5;
+        }
+        if ("contacts".equals(permission)) {
+            return 6;
+        }
+        return -1;
+    }
+
+    @Override
+    public int checkPermission(String permission) {
+        int kind = permissionKind(permission);
+        if (kind < 0) {
+            return super.checkPermission(permission);
+        }
+        return nativeInstance.permissionStatus(kind);
+    }
+
+    /// The native request returns at once; the answer is the status once it
+    /// stops reading "not determined" (1), polled for up to two minutes.
+    @Override
+    public int requestPermission(String permission, String reason) {
+        int kind = permissionKind(permission);
+        if (kind < 0) {
+            return super.requestPermission(permission, reason);
+        }
+        int status = nativeInstance.permissionStatus(kind);
+        if (status != 1) {
+            return status;
+        }
+        nativeInstance.requestPermissionNative(kind);
+        PermissionPoll poll = new PermissionPoll(nativeInstance, kind);
+        if (Display.getInstance().isEdt()) {
+            Display.getInstance().invokeAndBlock(poll);
+        } else {
+            poll.run();
+        }
+        return poll.status;
+    }
+
+    private static final class PermissionPoll implements Runnable {
+        private final IOSNative nat;
+        private final int kind;
+        int status = 1;
+
+        PermissionPoll(IOSNative nat, int kind) {
+            this.nat = nat;
+            this.kind = kind;
+        }
+
+        @Override
+        public void run() {
+            for (int i = 0; i < 1200 && status == 1; i++) {
+                Util.sleep(100);
+                status = nat.permissionStatus(kind);
+            }
+        }
+    }
+
+    @Override
+    public boolean isCastSupported(int kind) {
+        return kind == 0 && nativeInstance.isAirPlaySupported();
+    }
+
+    @Override
+    public boolean showCastRoutePicker(int kind) {
+        return kind == 0 && nativeInstance.showAirPlayPicker();
+    }
+
+    private static SuccessCallback<String> applePayCallback;
+
+    @Override
+    public boolean isPlatformPaySupported() {
+        return nativeInstance.isApplePayAvailable(null);
+    }
+
+    @Override
+    public void isPlatformPayReady(String merchantId, String networks, SuccessCallback<Boolean> callback) {
+        callback.onSucess(Boolean.valueOf(nativeInstance.isApplePayAvailable(networks)));
+    }
+
+    @Override
+    public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+            String label, String amount, String networks, SuccessCallback<String> callback) {
+        if (merchantId == null || countryCode == null || currencyCode == null) {
+            callback.onSucess("error:Apple Pay needs a merchant id, a country and a currency");
+            return;
+        }
+        applePayCallback = callback;
+        nativeInstance.requestApplePay(merchantId, countryCode, currencyCode,
+                label == null ? "" : label, amount, networks);
+    }
+
+    /// Called from the Apple Pay native code with "ok:" plus the base64
+    /// payment token, "cancel", or "error:" plus a message.
+    public static void applePayResult(String result) {
+        SuccessCallback<String> cb = applePayCallback;
+        applePayCallback = null;
+        if (cb != null) {
+            cb.onSucess(result);
+        }
+    }
+
     @Override
     public boolean isScreenBrightnessSupported() {
         return nativeInstance.getScreenBrightness() >= 0;

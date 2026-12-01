@@ -278,6 +278,14 @@ public class IOSNative {
     native void vibrate(int duration);
     native boolean isHapticsSupported();
     native void hapticFeedback(int type);
+    native void setStatusBarStyleNative(int style);
+    native void setStatusBarHiddenNative(boolean hidden);
+    native int permissionStatus(int kind);
+    native void requestPermissionNative(int kind);
+    native boolean isAirPlaySupported();
+    native boolean showAirPlayPicker();
+    native boolean isApplePayAvailable(String networks);
+    native void requestApplePay(String merchantId, String countryCode, String currencyCode, String label, String amount, String networks);
     native float getScreenBrightness();
     native void setScreenBrightness(float level);
     native int getBatteryLevel();
