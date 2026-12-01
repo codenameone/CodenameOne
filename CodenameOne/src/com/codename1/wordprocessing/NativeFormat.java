@@ -58,6 +58,9 @@ final class NativeFormat {
         if (!Document.NO_PROTECTION.equals(d.protection)) {
             x.attr("protection", d.protection);
         }
+        if (!d.theme.isDefault()) {
+            x.attr("theme", d.theme.encode());
+        }
         if (d.watermark.length() > 0) {
             x.attr("watermark", d.watermark);
         }
@@ -454,6 +457,7 @@ final class NativeFormat {
         @SuppressWarnings("unchecked")
         List<Block>[] furniture = new List[6];
         String watermark = x.attr("watermark");
+        DocTheme theme = DocTheme.decode(x.attr("theme"));
         Set<String> ids = new HashSet<String>();
         List<Block> blocks = new ArrayList<Block>();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
@@ -502,6 +506,9 @@ final class NativeFormat {
             d = d.withProtection(protection);
         }
         d = d.withHeaderFooters(slotsToSet(furniture));
+        if (theme != null) {
+            d = d.withThemeKept(theme);
+        }
         if (watermark != null && watermark.length() > 0) {
             d = d.withWatermark(watermark);
         }

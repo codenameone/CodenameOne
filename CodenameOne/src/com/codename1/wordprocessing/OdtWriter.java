@@ -394,6 +394,18 @@ final class OdtWriter {
                     .append(doc.page.lineNumbers)
                     .append("\" text:number-position=\"left\" text:offset=\"9pt\" text:restart-on-page=\"true\"/>");
         }
+        if (!doc.theme.isDefault()) {
+            // the document theme, as a paragraph style nothing uses: its fonts are the
+            // heading font, and the whole theme rides in an attribute other readers skip
+            b.append("<style:style style:name=\"Cn1Theme\" style:display-name=\"Theme ");
+            DocxWriter.esc(b, doc.theme.name);
+            b.append("\" style:family=\"paragraph\" xmlns:cn1=\"urn:codenameone:theme\"")
+                    .append(" cn1:theme=\"");
+            DocxWriter.esc(b, doc.theme.encode());
+            b.append("\"><style:text-properties fo:font-family=\"");
+            DocxWriter.esc(b, doc.theme.majorFont);
+            b.append("\"/></style:style>");
+        }
         b.append("</office:styles><office:automatic-styles>");
         // the header's paragraphs name automatic styles, and styles.xml cannot see those of
         // content.xml: the same definitions are written into both

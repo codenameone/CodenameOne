@@ -140,6 +140,7 @@ final class DocxWriter {
         entry(zip, "word/document.xml", body.toString());
         entry(zip, "word/styles.xml", styles());
         entry(zip, "word/numbering.xml", numbering());
+        entry(zip, "word/theme/theme1.xml", themeXml(doc.theme));
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
                 + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
@@ -352,6 +353,8 @@ final class DocxWriter {
         override(b, "/word/styles.xml", wp + "styles+xml");
         override(b, "/word/numbering.xml", wp + "numbering+xml");
         override(b, "/word/settings.xml", wp + "settings+xml");
+        override(b, "/word/theme/theme1.xml",
+                "application/vnd.openxmlformats-officedocument.theme+xml");
         override(b, "/word/footnotes.xml", wp + "footnotes+xml");
         override(b, "/word/endnotes.xml", wp + "endnotes+xml");
         if (!commentIds.isEmpty()) {
@@ -369,6 +372,53 @@ final class DocxWriter {
         }
         override(b, "/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml");
         return b.append("</Types>").toString();
+    }
+
+    /// The theme part: the palette as `a:clrScheme`, the fonts as `a:fontScheme`, the minimal
+    /// format scheme Word requires, and the style set, spacing and effects, which DOCX keeps
+    /// in styles rather than the theme, in an extension other readers skip.
+    static String themeXml(DocTheme t) {
+        StringBuilder b = new StringBuilder(XML);
+        String a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        b.append("<a:theme xmlns:a=\"").append(a).append("\" name=\"");
+        esc(b, t.name);
+        b.append("\"><a:themeElements><a:clrScheme name=\"");
+        esc(b, t.name);
+        b.append("\">");
+        for (int i = 0; i < DocTheme.COLORS; i++) {
+            b.append("<a:").append(DocTheme.schemeName(i)).append("><a:srgbClr val=\"")
+                    .append(DrawingShape.hex(t.color(i))).append("\"/></a:")
+                    .append(DocTheme.schemeName(i)).append('>');
+        }
+        b.append("</a:clrScheme><a:fontScheme name=\"");
+        esc(b, t.name);
+        b.append("\"><a:majorFont><a:latin typeface=\"");
+        esc(b, t.majorFont);
+        b.append("\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:majorFont>")
+                .append("<a:minorFont><a:latin typeface=\"");
+        esc(b, t.minorFont);
+        b.append("\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/></a:minorFont>")
+                .append("</a:fontScheme><a:fmtScheme name=\"Office\"><a:fillStyleLst>");
+        for (int i = 0; i < 3; i++) {
+            b.append("<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>");
+        }
+        b.append("</a:fillStyleLst><a:lnStyleLst>");
+        for (int i = 0; i < 3; i++) {
+            b.append("<a:ln w=\"").append(6350 * (i + 1)).append("\"><a:solidFill>")
+                    .append("<a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>");
+        }
+        b.append("</a:lnStyleLst><a:effectStyleLst>");
+        for (int i = 0; i < 3; i++) {
+            b.append("<a:effectStyle><a:effectLst/></a:effectStyle>");
+        }
+        b.append("</a:effectStyleLst><a:bgFillStyleLst>");
+        for (int i = 0; i < 3; i++) {
+            b.append("<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>");
+        }
+        b.append("</a:bgFillStyleLst></a:fmtScheme></a:themeElements>")
+                .append("<a:extLst><a:ext uri=\"urn:codenameone:theme\"><cn1theme v=\"");
+        esc(b, t.encode());
+        return b.append("\"/></a:ext></a:extLst></a:theme>").toString();
     }
 
     private static void override(StringBuilder b, String part, String type) {
@@ -395,6 +445,7 @@ final class DocxWriter {
         rel(b, "rIdStyles", "styles", "styles.xml", false);
         rel(b, "rIdNumbering", "numbering", "numbering.xml", false);
         rel(b, "rIdSettings", "settings", "settings.xml", false);
+        rel(b, "rIdTheme", "theme", "theme/theme1.xml", false);
         rel(b, "rIdFootnotes", "footnotes", "footnotes.xml", false);
         rel(b, "rIdEndnotes", "endnotes", "endnotes.xml", false);
         if (!commentIds.isEmpty()) {
@@ -1589,7 +1640,14 @@ final class DocxWriter {
             b.append("</w:txbxContent></wps:txbx>");
         }
         b.append(s.verticalText ? "<wps:bodyPr vert=\"vert\" anchor=\"" : "<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
-                : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append("\"/>");
+                : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append('"');
+        String warp = s.warpPreset();
+        if (warp == null) {
+            b.append("/>");
+        } else {
+            b.append("><a:prstTxWarp prst=\"").append(warp)
+                    .append("\"><a:avLst/></a:prstTxWarp></wps:bodyPr>");
+        }
         b.append("</wps:wsp>");
     }
 

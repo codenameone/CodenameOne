@@ -226,6 +226,9 @@ public final class Document {
     /// The named style definitions paragraphs refer to by name.
     public final List<StyleDef> styles;
 
+    /// The document theme text and shapes refer to; `DocTheme.OFFICE` when it names none.
+    public final DocTheme theme;
+
     /// A document with one empty paragraph, on A4.
     public Document() {
         this(single(new Paragraph("p1", RichText.EMPTY)), PageSpec.A4, "Untitled", 2);
@@ -265,13 +268,14 @@ public final class Document {
     /// - `trackChanges`: whether edits are recorded as revisions
     public Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges) {
-        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null, null, null, null);
+        this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges, List<Block> header, List<Block> footer,
             List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection,
-            List<StyleDef> styles, List<Block> evenHeader, List<Block> evenFooter, String watermark) {
+            List<StyleDef> styles, List<Block> evenHeader, List<Block> evenFooter, String watermark,
+            DocTheme theme) {
         List<Block> b = new ArrayList<Block>(blocks == null ? Collections.<Block>emptyList()
                 : blocks);
         long next = Math.max(1, nextId);
@@ -306,6 +310,7 @@ public final class Document {
         this.evenHeader = furniture(evenHeader, true);
         this.evenFooter = furniture(evenFooter, true);
         this.watermark = watermark == null ? "" : watermark;
+        this.theme = theme == null ? DocTheme.OFFICE : theme;
         this.nextId = next;
         List<Source> src = new ArrayList<Source>();
         if (sources != null) {
@@ -355,7 +360,7 @@ public final class Document {
     public Document withEvenHeaders(List<Block> evenPageHeader, List<Block> evenPageFooter) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, styles, evenPageHeader,
-                evenPageFooter, watermark);
+                evenPageFooter, watermark, theme);
     }
 
     /// A copy with a different watermark.
@@ -370,7 +375,7 @@ public final class Document {
     public Document withWatermark(String value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter,
-                value);
+                value, theme);
     }
 
     /// The document's own headers and footers: those of every section up to the first break
@@ -397,7 +402,7 @@ public final class Document {
                 : value;
         return new Document(blocks, page, title, nextId, comments, trackChanges, v.header,
                 v.footer, v.firstHeader, v.firstFooter, sources, protection, styles,
-                v.evenHeader, v.evenFooter, watermark);
+                v.evenHeader, v.evenFooter, watermark, theme);
     }
 
     /// The headers and footers in force for each section: element 0 for the blocks before the
@@ -444,7 +449,102 @@ public final class Document {
             List<Block> firstPageHeader, List<Block> firstPageFooter) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
                 pageFooter, firstPageHeader, firstPageFooter, sources, protection, styles, evenHeader,
-                evenFooter, watermark);
+                evenFooter, watermark, theme);
+    }
+
+    /// A copy under another theme. Text refers to the theme and restyles by itself; every
+    /// floating shape whose fill, outline or text colour is an entry of the old palette takes
+    /// the same entry of the new one, and the new theme's effects are applied to every shape.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the theme, or null for `DocTheme.OFFICE`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Document withTheme(DocTheme value) {
+        DocTheme t = value == null ? DocTheme.OFFICE : value;
+        List<Block> nb = new ArrayList<Block>(blocks.size());
+        boolean changed = false;
+        for (Block b : blocks) {
+            Block r = rethemed(b, theme, t);
+            changed |= r != b; //NOPMD CompareObjectsWithEquals - same copy
+            nb.add(r);
+        }
+        return new Document(changed ? nb : blocks, page, title, nextId, comments, trackChanges,
+                header, footer, firstHeader, firstFooter, sources, protection, styles,
+                evenHeader, evenFooter, watermark, t);
+    }
+
+    /// A copy under another theme that leaves every shape as it is, for readers that resolved
+    /// the shapes' colours against that theme already.
+    Document withThemeKept(DocTheme value) {
+        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter,
+                watermark, value);
+    }
+
+    private static Block rethemed(Block b, DocTheme from, DocTheme to) {
+        if (b instanceof Picture) {
+            Picture p = (Picture) b;
+            return p.shape == null ? p : p.withShape(retheme(p.shape, from, to));
+        }
+        if (!(b instanceof Paragraph)) {
+            return b;
+        }
+        Paragraph p = (Paragraph) b;
+        RichText text = p.text;
+        int at = 0;
+        for (int r = 0; r < p.text.runCount(); r++) {
+            Inline o = p.text.runObject(r);
+            if (o instanceof Picture && ((Picture) o).shape != null) {
+                Picture pic = (Picture) o;
+                text = text.withObject(at, pic.withShape(retheme(pic.shape, from, to)));
+            }
+            at += p.text.runText(r).length();
+        }
+        return text == p.text ? p : p.withText(text); //NOPMD CompareObjectsWithEquals - same copy
+    }
+
+    private static DrawingShape retheme(DrawingShape s, DocTheme from, DocTheme to) {
+        DrawingShape out = s;
+        if (s.fill >= 0) {
+            out = out.withFill(remap(s.fill, from, to));
+        }
+        out = out.withLine(s.line < 0 ? -1 : remap(s.line, from, to), s.lineWidth);
+        out = out.withTextLook(remap(s.textColor, from, to),
+                s.textOutline < 0 ? -1 : remap(s.textOutline, from, to), s.textSize, s.bold);
+        return to.effect(out);
+    }
+
+    private static int remap(int rgb, DocTheme from, DocTheme to) {
+        int i = from.indexOfColor(rgb);
+        if (i < 0 && rgb == 0x2f528f) {
+            // a new shape's outline: the first accent darkened, as Word draws it
+            return darker(to.color(DocTheme.ACCENT1));
+        }
+        int k = from.indexOfColor(darkerInverse(rgb, from));
+        if (i < 0 && k >= 0) {
+            return darker(to.color(k));
+        }
+        return i < 0 ? rgb : to.color(i);
+    }
+
+    private static int darkerInverse(int rgb, DocTheme from) {
+        for (int i = 0; i < DocTheme.COLORS; i++) {
+            if (darker(from.color(i)) == rgb) {
+                return from.color(i);
+            }
+        }
+        return -1;
+    }
+
+    private static int darker(int rgb) {
+        int r = (rgb >> 16 & 0xff) * 7 / 10;
+        int g = (rgb >> 8 & 0xff) * 7 / 10;
+        int b = (rgb & 0xff) * 7 / 10;
+        return r << 16 | g << 8 | b;
     }
 
     private static List<Block> single(Block b) {
@@ -537,7 +637,7 @@ public final class Document {
     ///
     /// the copy
     public Document withBlocks(List<Block> value) {
-        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with one block replaced.
@@ -599,7 +699,7 @@ public final class Document {
     ///
     /// the copy
     public Document withPage(PageSpec value) {
-        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with a different title.
@@ -612,7 +712,7 @@ public final class Document {
     ///
     /// the copy
     public Document withTitle(String value) {
-        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with a different next id.
@@ -625,7 +725,7 @@ public final class Document {
     ///
     /// the copy
     public Document withNextId(long value) {
-        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with different review comments.
@@ -638,7 +738,7 @@ public final class Document {
     ///
     /// the new document
     public Document withComments(List<Comment> value) {
-        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with change tracking turned on or off.
@@ -651,7 +751,7 @@ public final class Document {
     ///
     /// the new document
     public Document withTrackChanges(boolean value) {
-        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark);
+        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with different bibliography sources.
@@ -665,7 +765,7 @@ public final class Document {
     /// the new document
     public Document withSources(List<Source> value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, value, protection, styles, evenHeader, evenFooter, watermark);
+                firstHeader, firstFooter, value, protection, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with a different editing restriction.
@@ -679,7 +779,7 @@ public final class Document {
     /// the new document
     public Document withProtection(String value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, value, styles, evenHeader, evenFooter, watermark);
+                firstHeader, firstFooter, sources, value, styles, evenHeader, evenFooter, watermark, theme);
     }
 
     /// A copy with different named style definitions.
@@ -693,7 +793,7 @@ public final class Document {
     /// the new document
     public Document withStyles(List<StyleDef> value) {
         return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark);
+                firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark, theme);
     }
 
     /// The style definition with a name.
@@ -993,7 +1093,7 @@ public final class Document {
                 && same(evenHeader, d.evenHeader) && same(evenFooter, d.evenFooter)
                 && watermark.equals(d.watermark)
                 && sources.equals(d.sources) && protection.equals(d.protection)
-                && styles.equals(d.styles);
+                && styles.equals(d.styles) && theme.equals(d.theme);
     }
 
     private static boolean same(List<Block> a, List<Block> b) {

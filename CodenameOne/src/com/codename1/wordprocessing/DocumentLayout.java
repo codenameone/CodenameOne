@@ -494,6 +494,29 @@ public final class DocumentLayout {
         return out.bold ? out : out.withBold(true);
     }
 
+    /// The built-in heading look, then the document theme's.
+    private TextStyle themed(int heading, TextStyle s) {
+        TextStyle out = styled(heading, s);
+        return doc == null ? out : doc.theme.style(heading, out);
+    }
+
+    /// The line spacing, the theme's spacing preset for a paragraph left at the default 1.15.
+    private float lineSpacing(Paragraph p) {
+        if (doc != null && doc.theme.hasSpacing()
+                && Float.floatToIntBits(p.lineSpacing) == Float.floatToIntBits(1.15f)) {
+            return doc.theme.lineSpacing();
+        }
+        return p.lineSpacing;
+    }
+
+    /// The space after, the theme's spacing preset for a paragraph left at the default 8pt.
+    private float spaceAfter(Paragraph p) {
+        if (doc != null && doc.theme.hasSpacing() && p.after == 8) {
+            return doc.theme.spaceAfter();
+        }
+        return p.after;
+    }
+
     private static TextStyle defined(StyleDef def, TextStyle s) {
         return def == null ? s : def.apply(s);
     }
@@ -503,7 +526,7 @@ public final class DocumentLayout {
         List<Piece> out = new ArrayList<Piece>();
         for (int r = 0, at = 0; r < text.runCount(); r++) {
             String s = text.runText(r);
-            TextStyle st = scaled(defined(def, styled(heading, text.runStyle(r))), scale);
+            TextStyle st = scaled(defined(def, themed(heading, text.runStyle(r))), scale);
             Inline obj = text.runObject(r);
             if (obj instanceof Picture && ((Picture) obj).isFloating()) {
                 floats.add(new Anchored((Picture) obj, at));
@@ -674,7 +697,7 @@ public final class DocumentLayout {
         List<Piece> pieces = pieces(p.text, Math.max(10, width - left - right), scale,
                 p.headingLevel(), def, floats);
         List<Slice> out = new ArrayList<Slice>();
-        TextStyle base = scaled(defined(def, styled(p.headingLevel(), p.text.runCount() > 0
+        TextStyle base = scaled(defined(def, themed(p.headingLevel(), p.text.runCount() > 0
                 ? p.text.runStyle(0) : TextStyle.DEFAULT)), scale);
         float paraTop = flow.y;
         // spacing never exceeds a page: Word caps it there too, and more would only add pages
@@ -685,7 +708,7 @@ public final class DocumentLayout {
             addFloat(flow, a.picture, paraTop + before, floatHolder, paraTop, p.id, a.start);
         }
         float lineGuess = (measurer.ascent(base) + measurer.descent(base))
-                * Math.max(0.5f, p.lineSpacing);
+                * Math.max(0.5f, lineSpacing(p));
         float y = paraTop + before;
         int i = 0;
         boolean first = true;
@@ -795,7 +818,7 @@ public final class DocumentLayout {
         firstSlice.columnBreak = p.columnBreak;
         Slice lastSlice = out.get(out.size() - 1);
         decorate(p, out, pres, Math.min(left, Math.max(0, left + p.firstLine * scale)), width - right);
-        lastSlice.height += Math.min(p.after * scale, bodyHeight());
+        lastSlice.height += Math.min(spaceAfter(p) * scale, bodyHeight());
         lastSlice.keepNext = p.keepNext;
         int n = out.size();
         if (p.keepLines) {
@@ -994,7 +1017,7 @@ public final class DocumentLayout {
             x += extra / 2;
         }
         float natural = ascent + descent;
-        float height = natural * Math.max(0.5f, p.lineSpacing);
+        float height = natural * Math.max(0.5f, lineSpacing(p));
         float baseline = ascent;
         Slice s = new Slice(height);
         if (marker != null) {

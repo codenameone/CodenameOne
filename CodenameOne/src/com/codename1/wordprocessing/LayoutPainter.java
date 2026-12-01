@@ -566,9 +566,28 @@ public class LayoutPainter {
                 g.drawString(line, tx, ty - 1);
                 g.drawString(line, tx, ty + 1);
             }
-            g.setColor(s.textColor);
-            g.drawString(line, tx, ty);
+            if (DrawingShape.NO_WARP.equals(s.warp)) {
+                g.setColor(s.textColor);
+                g.drawString(line, tx, ty);
+            } else {
+                warped(g, s, f, line, tx, ty, h);
+            }
             ty += lh;
+        }
+    }
+
+    /// One line of WordArt text, each glyph moved by the shape's warp.
+    private static void warped(Graphics g, DrawingShape s, Font f, String line, int tx, int ty,
+            int h) {
+        float lw = Math.max(1, f.stringWidth(line));
+        int x = tx;
+        g.setColor(s.textColor);
+        for (int i = 0; i < line.length(); i++) {
+            String c = line.substring(i, i + 1);
+            int cw = f.stringWidth(c);
+            float dy = s.warpOffset((x - tx + cw / 2f) / lw, h);
+            g.drawString(c, x, ty + Math.round(dy));
+            x += cw;
         }
     }
 

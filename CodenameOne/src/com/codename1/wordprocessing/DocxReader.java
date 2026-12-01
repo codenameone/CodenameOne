@@ -337,6 +337,9 @@ final class DocxReader {
         if (watermark != null && watermark.length() > 0) {
             d = d.withWatermark(watermark);
         }
+        if (!docTheme.isDefault()) {
+            d = d.withThemeKept(docTheme);
+        }
         return d.withNextId(Math.max(d.nextId, ids.peek()));
     }
 
@@ -523,8 +526,28 @@ final class DocxReader {
             return;
         }
         String which = null;
+        int[] colors = new int[DocTheme.COLORS];
+        java.util.Arrays.fill(colors, -1);
+        int slot = -1;
+        boolean inScheme = false;
+        String name = null;
+        String extra = null;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START) {
+                if ("theme".equals(x.name) && name == null) {
+                    name = x.attr("name");
+                } else if ("clrScheme".equals(x.name)) {
+                    inScheme = true;
+                } else if ("cn1theme".equals(x.name)) {
+                    extra = x.attr("v");
+                } else if (inScheme && slot >= 0 && ("srgbClr".equals(x.name)
+                        || "sysClr".equals(x.name))) {
+                    String v = "sysClr".equals(x.name) ? x.attr("lastClr") : x.attr("val");
+                    colors[slot] = DrawingShape.parseHex(v, -1);
+                    slot = -1;
+                } else if (inScheme) {
+                    slot = schemeSlot(x.name);
+                }
                 if ("majorFont".equals(x.name) || "minorFont".equals(x.name)) {
                     which = x.name;
                 } else if ("latin".equals(x.name) && which != null) {
@@ -538,8 +561,29 @@ final class DocxReader {
                     }
                     which = null;
                 }
+            } else if (e == XmlScanner.END && "clrScheme".equals(x.name)) {
+                inScheme = false;
             }
         }
+        DocTheme t = DocTheme.of(name, colors, majorFont, minorFont);
+        DocTheme kept = DocTheme.decode(extra);
+        if (kept != null) {
+            t = t.withStyleSet(kept.styleSet).withSpacing(kept.spacing)
+                    .withEffects(kept.effects);
+        }
+        docTheme = t;
+    }
+
+    /// The document's theme, as `theme1.xml` gives it.
+    private DocTheme docTheme = DocTheme.OFFICE;
+
+    private static int schemeSlot(String n) {
+        for (int i = 0; i < DocTheme.COLORS; i++) {
+            if (DocTheme.schemeName(i).equals(n)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private String readTitle() throws IOException {
@@ -2343,6 +2387,8 @@ final class DocxReader {
         String anchor = DrawingShape.TOP;
         boolean shadow;
         String extra;
+        DocTheme theme = DocTheme.OFFICE;
+        String warp = DrawingShape.NO_WARP;
 
         void end(int depth) {
             if (found && depth < wspDepth) {
@@ -2393,6 +2439,17 @@ final class DocxReader {
                 } else if (fill == -2) {
                     fill = c;
                 }
+            } else if ("schemeClr".equals(n) && !inText && effectDepth == 0) {
+                // a colour the theme names: resolved against the document's own palette
+                int c = theme.schemeColor(x.attr("val"));
+                if (c < 0) {
+                    c = -2;
+                }
+                if (lineDepth > 0) {
+                    line = c;
+                } else if (fill == -2) {
+                    fill = c;
+                }
             } else if ("txbxContent".equals(n)) {
                 inText = true;
             } else if (inText && "p".equals(n)) {
@@ -2410,6 +2467,8 @@ final class DocxReader {
             } else if (inText && "b".equals(n)) {
                 String v = x.attr("val");
                 bold = v == null || onOffAttr(v);
+            } else if ("prstTxWarp".equals(n)) {
+                warp = DrawingShape.warpOf(x.attr("prst"));
             } else if ("bodyPr".equals(n)) {
                 String a = x.attr("anchor");
                 anchor = "ctr".equals(a) ? DrawingShape.MIDDLE : "b".equals(a)
@@ -2423,12 +2482,13 @@ final class DocxReader {
             return new DrawingShape(geometry, fill == -2 ? base.fill : fill,
                     line == -2 ? base.line : line, lineWidth, text.toString(),
                     textColor == -2 ? base.textColor : textColor, -1, textSize, bold, anchor,
-                    shadow, textBox).withExtra(extra);
+                    shadow, textBox).withWarp(warp).withExtra(extra);
         }
     }
 
     private Picture drawing(XmlScanner x) throws IOException {
         ShapeState shape = new ShapeState();
+        shape.theme = docTheme;
         float w = 0;
         float h = 0;
         String alt = null;

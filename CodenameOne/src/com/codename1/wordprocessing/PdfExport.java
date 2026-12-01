@@ -359,7 +359,19 @@ public final class PdfExport {
         c.setFillColor(s.textColor).setFont(fonts.font(st), s.textSize);
         for (String line : lines) {
             float tx = s.textBox ? bx + 7.2f : bx + (bw - fonts.width(line, st)) / 2;
-            c.drawText(line, tx, ty + ascent);
+            if (DrawingShape.NO_WARP.equals(s.warp)) {
+                c.drawText(line, tx, ty + ascent);
+            } else {
+                // WordArt: each glyph moved by the warp for where it sits on the line
+                float lw = Math.max(1, fonts.width(line, st));
+                float gx = tx;
+                for (int i = 0; i < line.length(); i++) {
+                    String ch = line.substring(i, i + 1);
+                    float cw = fonts.width(ch, st);
+                    c.drawText(ch, gx, ty + ascent + s.warpOffset((gx - tx + cw / 2) / lw, bh));
+                    gx += cw;
+                }
+            }
             ty += lh;
         }
         if (s.verticalText) {

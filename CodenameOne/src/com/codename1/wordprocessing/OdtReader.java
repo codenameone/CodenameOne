@@ -206,6 +206,9 @@ final class OdtReader {
         if (watermark != null && watermark.length() > 0) {
             d = d.withWatermark(watermark);
         }
+        if (odtTheme != null) {
+            d = d.withThemeKept(odtTheme);
+        }
         return d.withNextId(Math.max(d.nextId, ids.peek()));
     }
 
@@ -342,6 +345,9 @@ final class OdtReader {
         return b.toString().trim();
     }
 
+    /// The document theme the styles carry, or null.
+    private DocTheme odtTheme;
+
     private void readStyleChildren(XmlScanner x) throws IOException {
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -356,6 +362,9 @@ final class OdtReader {
                 s.name = "default-style".equals(n) ? "!default-" + x.attr("family")
                         : x.attr("name");
                 s.display = x.attr("display-name");
+                if ("Cn1Theme".equals(s.name) && x.attr("theme") != null) {
+                    odtTheme = DocTheme.decode(x.attr("theme"));
+                }
                 s.parent = x.attr("parent-style-name");
                 if (s.parent == null && !"default-style".equals(n)) {
                     s.parent = "!default-" + x.attr("family");
