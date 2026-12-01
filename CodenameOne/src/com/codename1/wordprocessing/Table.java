@@ -848,6 +848,7 @@ public final class Table implements Block {
         String description = "";
         boolean rtl;
         int[] custom;
+        String propMarkup = "";
 
         Extras copy() {
             Extras x = new Extras();
@@ -862,6 +863,7 @@ public final class Table implements Block {
             x.description = description;
             x.rtl = rtl;
             x.custom = custom;
+            x.propMarkup = propMarkup;
             return x;
         }
 
@@ -874,6 +876,7 @@ public final class Table implements Block {
                 x.description = in.description == null ? "" : in.description;
                 x.rtl = in.rtl;
                 x.custom = in.custom;
+                x.propMarkup = in.propMarkup;
             }
             List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
             List<Float> h = new ArrayList<Float>(rows);
@@ -1220,6 +1223,19 @@ public final class Table implements Block {
     /// the description, empty for none
     public String description() {
         return ex.description;
+    }
+
+    /// A copy carrying table properties a file gave that the model does not hold, as markup
+    /// of that file's format a writer puts back.
+    Table withPropMarkup(String markup) {
+        Extras x = ex.copy();
+        x.propMarkup = markup == null ? "" : markup;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The table properties [#withPropMarkup(String)] gave, or empty.
+    String propMarkup() {
+        return ex.propMarkup;
     }
 
     /// A copy with alternative text.

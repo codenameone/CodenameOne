@@ -3114,7 +3114,7 @@ final class DocxReader {
         List<Float> grid = new ArrayList<Float>();
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
-        String[] props = {"", "", "", ""};
+        String[] props = {"", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -3317,7 +3317,8 @@ final class DocxReader {
         }
         Table t = new Table(id, rows, merges, Math.min(headerRows, rows.size()))
                 .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
-                .withAltText(props[1], props[2]).withRtl(props[3].length() > 0);
+                .withAltText(props[1], props[2]).withRtl(props[3].length() > 0)
+                .withPropMarkup(props[4]);
         Style named = styles.get(props[0]);
         if (named != null && named.custom && "table".equals(named.type)) {
             t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);
@@ -3341,6 +3342,12 @@ final class DocxReader {
                 props[2] = v;
             } else if ("bidiVisual".equals(x.name) && !"0".equals(v) && !"false".equals(v)) {
                 props[3] = "1";
+            } else if (in(x.name, UNMODELED_TABLE)) {
+                String raw = x.rawElement();
+                if (mainNamespaceOnly(raw)) {
+                    props[4] += raw;
+                }
+                continue;
             } else if ("tblLook".equals(x.name)) {
                 int hexLook = hex4(v);
                 if (hexLook >= 0) {
@@ -3357,6 +3364,12 @@ final class DocxReader {
         }
         return out;
     }
+
+    /// Table properties nothing in the model stands for, kept as markup so a save writes them
+    /// back: alignment, indent, layout, cell margins and spacing, floating position.
+    private static final String[] UNMODELED_TABLE = {"tblpPr", "tblOverlap", "jc",
+        "tblCellSpacing", "tblInd", "tblLayout", "tblCellMar", "tblStyleRowBandSize",
+        "tblStyleColBandSize", "shd"};
 
     private static int lookFlag(XmlScanner x, String name, int flag) {
         String v = x.attr(name);

@@ -215,9 +215,8 @@ final class DocxWriter {
 
     private void sectPr(StringBuilder b, PageSpec p, boolean continuous, int index) {
         b.append("<w:sectPr>").append(sectionRefs.get(index));
-        if (continuous) {
-            b.append("<w:type w:val=\"continuous\"/>");
-        }
+        // the default spelled out, as Word and LibreOffice do
+        b.append("<w:type w:val=\"").append(continuous ? "continuous" : "nextPage").append("\"/>");
         b.append("<w:pgSz w:w=\"").append(tw(p.width)).append("\" w:h=\"").append(tw(p.height))
                 .append('"');
         if (p.width > p.height) {
@@ -248,6 +247,9 @@ final class DocxWriter {
             String[] fmts = {"decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"};
             b.append("<w:pgNumType w:fmt=\"").append(fmts[p.numberFormat]).append("\" w:start=\"")
                     .append(p.numberStart).append("\"/>");
+        } else {
+            // numbering that continues from the section before, in decimal
+            b.append("<w:pgNumType w:fmt=\"decimal\"/>");
         }
         if (p.columns > 1) {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
@@ -1309,6 +1311,12 @@ final class DocxWriter {
         b.append("</w:").append(name).append('>');
     }
 
+    /// The children of CT_TblPr in schema order.
+    private static final String[] TBLPR_ORDER = {"tblStyle", "tblpPr", "tblOverlap",
+        "bidiVisual", "tblStyleRowBandSize", "tblStyleColBandSize", "tblW", "jc",
+        "tblCellSpacing", "tblInd", "tblBorders", "shd", "tblLayout", "tblCellMar", "tblLook",
+        "tblCaption", "tblDescription", "tblPrChange"};
+
     /// The children of CT_PPr in schema order.
     private static final String[] PPR_ORDER = {"pStyle", "keepNext", "keepLines",
         "pageBreakBefore", "framePr", "widowControl", "numPr", "suppressLineNumbers", "pBdr",
@@ -1665,7 +1673,7 @@ final class DocxWriter {
                     .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
-                    .append("\" cy=\"").append(cy).append("\"/>");
+                    .append("\" cy=\"").append(cy).append("\"/>").append(NO_EFFECT_EXTENT);
             if (Picture.SQUARE.equals(p.wrap)) {
                 b.append("<wp:wrapSquare wrapText=\"bothSides\"/>");
             } else if (Picture.TOP_BOTTOM.equals(p.wrap)) {
@@ -1677,12 +1685,12 @@ final class DocxWriter {
         } else {
             b.append("<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
                     .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy)
-                    .append("\"/><wp:docPr id=\"");
+                    .append("\"/>").append(NO_EFFECT_EXTENT).append("<wp:docPr id=\"");
         }
         b.append(n).append("\" name=\"Picture ").append(n)
                 .append("\" descr=\"");
         esc(b, p.description);
-        b.append("\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
+        b.append("\"/>").append(FRAME_LOCKS).append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
                 .append("drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"")
                 .append(n).append("\" name=\"Picture ").append(n)
                 .append("\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"")
@@ -1710,7 +1718,7 @@ final class DocxWriter {
                     .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
-                    .append("\" cy=\"").append(cy).append("\"/>");
+                    .append("\" cy=\"").append(cy).append("\"/>").append(NO_EFFECT_EXTENT);
             if (Picture.SQUARE.equals(p.wrap)) {
                 b.append("<wp:wrapSquare wrapText=\"bothSides\"/>");
             } else if (Picture.TOP_BOTTOM.equals(p.wrap)) {
@@ -1720,7 +1728,8 @@ final class DocxWriter {
             }
         } else {
             b.append("<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
-                    .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy).append("\"/>");
+                    .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy).append("\"/>")
+                    .append(NO_EFFECT_EXTENT);
         }
         b.append("<wp:docPr id=\"").append(n).append("\" name=\"").append(kind).append(' ').append(n)
                 .append("\" descr=\"");
@@ -1735,7 +1744,15 @@ final class DocxWriter {
         } else {
             b.append("\"/>");
         }
+        b.append(FRAME_LOCKS);
     }
+
+    /// What Word writes after a drawing's properties: no effect extent, the aspect locked.
+    private static final String FRAME_LOCKS = "<wp:cNvGraphicFramePr><a:graphicFrameLocks "
+            + "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+            + "noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>";
+
+    private static final String NO_EFFECT_EXTENT = "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>";
 
     // the hyperlink of the run whose drawing is being written, or null
     private String drawingLink;
@@ -2032,6 +2049,7 @@ final class DocxWriter {
                     : 9000 / Math.max(1, columns);
         }
         b.append("<w:tbl><w:tblPr>");
+        int inner = b.length();
         if (t.style().length() > 0) {
             b.append("<w:tblStyle w:val=\"");
             esc(b, t.style());
@@ -2047,7 +2065,8 @@ final class DocxWriter {
                     .append("w:color=\"auto\"/>");
         }
         b.append("</w:tblBorders>");
-        if (t.look() != Table.LOOK_DEFAULT) {
+        // the default look spelled out too, as Word writes it
+        {
             String hex = Integer.toHexString(t.look());
             b.append("<w:tblLook w:val=\"").append("0000".substring(Math.min(4, hex.length()))).append(hex)
                     .append("\"/>");
@@ -2061,6 +2080,11 @@ final class DocxWriter {
             b.append("<w:tblDescription w:val=\"");
             esc(b, t.description());
             b.append("\"/>");
+        }
+        if (t.propMarkup().length() > 0) {
+            String sorted = schemaOrder(b.substring(inner) + t.propMarkup(), TBLPR_ORDER);
+            b.setLength(inner);
+            b.append(sorted);
         }
         b.append("</w:tblPr><w:tblGrid>");
         for (int c = 0; c < columns; c++) {

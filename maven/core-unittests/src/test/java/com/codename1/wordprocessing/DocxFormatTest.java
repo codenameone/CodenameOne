@@ -343,4 +343,41 @@ class DocxFormatTest extends UITestBase {
         assertTrue(b >= 0 && cs > b && lang > cs, xml);
         assertTrue(xml.indexOf("w:name=\"_GoBack\"") > 0);
     }
+
+    @Test
+    void sourceListsAndUnmodeledParagraphAndTablePropertiesSurviveASave() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/>"
+                + "<w:numId w:val=\"5\"/></w:numPr><w:contextualSpacing/><w:jc w:val=\"center\"/>"
+                + "</w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblInd w:w=\"99\" "
+                + "w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"500\"/></w:tblGrid><w:tr>"
+                + "<w:tc><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>";
+        String numbering = "<w:numbering xmlns:w=\"x\"><w:abstractNum w:abstractNumId=\"7\">"
+                + "<w:nsid w:val=\"1234ABCD\"/><w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/>"
+                + "<w:numFmt w:val=\"decimal\"/><w:lvlText w:val=\"%1)\"/></w:lvl></w:abstractNum>"
+                + "<w:num w:numId=\"5\"><w:abstractNumId w:val=\"7\"/></w:num></w:numbering>";
+        Document d = read(zip(new String[] {"word/document.xml", "word/numbering.xml"},
+                new String[] {body, numbering}));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        String xml = "";
+        String num = "";
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                o.write(buf, 0, n);
+            }
+            if ("word/document.xml".equals(e.getName())) {
+                xml = new String(o.toByteArray(), "UTF-8");
+            } else if ("word/numbering.xml".equals(e.getName())) {
+                num = new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        assertTrue(xml.indexOf("<w:numId w:val=\"5\"/>") > 0, xml);
+        int cs = xml.indexOf("<w:contextualSpacing/>");
+        assertTrue(cs > 0 && xml.indexOf("<w:jc w:val=\"center\"/>") > cs, xml);
+        assertTrue(xml.indexOf("<w:tblInd w:w=\"99\"") > 0, xml);
+        assertTrue(num.indexOf("1234ABCD") > 0, num);
+        assertTrue(num.lastIndexOf("<w:abstractNum ") < num.indexOf("<w:num "), num);
+    }
 }
