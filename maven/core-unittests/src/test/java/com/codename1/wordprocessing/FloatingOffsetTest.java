@@ -99,6 +99,10 @@ class FloatingOffsetTest extends UITestBase {
                 assertTrue(xml.indexOf("<wp:positionH relativeFrom=\"column\"><wp:posOffset>1524000"
                         + "</wp:posOffset>") >= 0, "DOCX writes wp:positionH posOffset");
             }
+            if (f == Document.Format.ODT) {
+                assertTrue(zipText(out.toByteArray()).indexOf("style:horizontal-pos=\"from-left\"") >= 0,
+                        "ODT positions an offset picture from-left, which LibreOffice needs for svg:x");
+            }
             Picture back = first(Document.read(new ByteArrayInputStream(out.toByteArray()), f));
             assertEquals(120, back.offsetX, 0.5f, f + " keeps the horizontal offset");
         }
@@ -225,4 +229,26 @@ class FloatingOffsetTest extends UITestBase {
         assertEquals(100, b[5], 0.5f);
         assertEquals(100, b[6], 0.5f);
     }
+
+    // every XML entry of a zip, concatenated
+    private static String zipText(byte[] zip) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
+        try {
+            for (java.util.zip.ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                if (e.getName().endsWith(".xml")) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                        b.write(buf, 0, n);
+                    }
+                    sb.append(new String(b.toByteArray(), "UTF-8"));
+                }
+            }
+        } finally {
+            in.close();
+        }
+        return sb.toString();
+    }
+
 }

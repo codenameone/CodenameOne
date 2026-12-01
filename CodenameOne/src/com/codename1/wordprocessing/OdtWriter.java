@@ -1241,7 +1241,7 @@ final class OdtWriter {
             k.append(" style:run-through=\"").append(Picture.BEHIND.equals(p.wrap)
                     ? "background" : "foreground").append('"');
         }
-        k.append(" style:horizontal-pos=\"").append(p.align)
+        k.append(" style:horizontal-pos=\"").append(horizontalPos(p))
                 .append("\" style:horizontal-rel=\"paragraph\" style:vertical-pos=\"from-top\"")
                 .append(" style:vertical-rel=\"paragraph\" fo:margin-left=\"").append(pt(p.distance))
                 .append("\" fo:margin-right=\"").append(pt(p.distance))
@@ -1296,7 +1296,7 @@ final class OdtWriter {
                 k.append(" style:run-through=\"").append(Picture.BEHIND.equals(p.wrap)
                         ? "background" : "foreground").append('"');
             }
-            k.append(" style:horizontal-pos=\"").append(p.align)
+            k.append(" style:horizontal-pos=\"").append(horizontalPos(p))
                     .append("\" style:horizontal-rel=\"paragraph\" style:vertical-pos=\"from-top\"")
                     .append(" style:vertical-rel=\"paragraph\" fo:margin-left=\"").append(pt(p.distance))
                     .append("\" fo:margin-right=\"").append(pt(p.distance)).append('"');
@@ -1635,4 +1635,11 @@ final class OdtWriter {
         }
         b.append("</table:table>");
     }
+
+    // an explicit offset is measured from the paragraph's left edge, which ODF spells
+    // "from-left"; LibreOffice ignores svg:x under any other horizontal position
+    private static String horizontalPos(Picture p) {
+        return Float.isNaN(p.offsetX) ? p.align : "from-left";
+    }
+
 }
