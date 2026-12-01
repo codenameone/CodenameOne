@@ -849,6 +849,9 @@ public final class Table implements Block {
         boolean rtl;
         int[] custom;
         String propMarkup = "";
+        // an OpenDocument table style's properties and each column's, as read
+        String odtProps = "";
+        String[] odtColumns;
         // w:tblLook as read, and the look it stood for: repeated only while that look holds
         String lookMarkup = "";
         int lookMarkupFor = -1;
@@ -867,6 +870,8 @@ public final class Table implements Block {
             x.rtl = rtl;
             x.custom = custom;
             x.propMarkup = propMarkup;
+            x.odtProps = odtProps;
+            x.odtColumns = odtColumns;
             x.lookMarkup = lookMarkup;
             x.lookMarkupFor = lookMarkupFor;
             return x;
@@ -882,6 +887,8 @@ public final class Table implements Block {
                 x.rtl = in.rtl;
                 x.custom = in.custom;
                 x.propMarkup = in.propMarkup;
+                x.odtProps = in.odtProps == null ? "" : in.odtProps;
+                x.odtColumns = in.odtColumns;
                 x.lookMarkup = in.lookMarkup;
                 x.lookMarkupFor = in.lookMarkupFor;
             }
@@ -1252,6 +1259,28 @@ public final class Table implements Block {
     /// The look element [#withLookMarkup(String)] gave, or empty once the look changed.
     String lookMarkup() {
         return ex.lookMarkupFor == ex.look ? ex.lookMarkup : "";
+    }
+
+    /// A copy carrying the OpenDocument table and column properties a file gave, as markup an
+    /// OpenDocument writer puts back: `props` the children of the table's style, `columns`
+    /// the properties element of each column's style, one entry per column.
+    Table withOdtMarkup(String props, String[] columns) {
+        Extras x = ex.copy();
+        x.odtProps = props == null ? "" : props;
+        x.odtColumns = columns == null ? null : (String[]) columns.clone();
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The table style children [#withOdtMarkup(String, String[])] gave, or empty.
+    String odtProps() {
+        return ex.odtProps;
+    }
+
+    /// The column properties [#withOdtMarkup(String, String[])] gave while the table still
+    /// has that many columns, else null.
+    String[] odtColumns() {
+        String[] c = ex.odtColumns;
+        return c != null && c.length == columnCount ? (String[]) c.clone() : null;
     }
 
     /// The table properties [#withPropMarkup(String)] gave, or empty.

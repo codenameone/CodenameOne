@@ -81,6 +81,9 @@ final class OdtWriter {
     /// Table column styles by width (`12.5pt`), written to both parts like the graphic ones
     /// since a table can sit in a header too.
     private final Map<String, String> columnStyles = new LinkedHashMap<String, String>();
+    // kept OpenDocument table and column style markup, to the style name written for it
+    private final Map<String, String> keptTableStyles = new LinkedHashMap<String, String>();
+    private final Map<String, String> keptColumnStyles = new LinkedHashMap<String, String>();
     // cell and row automatic styles: properties element -> style name
     private final Map<String, String> cellStyles = new LinkedHashMap<String, String>();
     private final Map<String, String> rowStyles = new LinkedHashMap<String, String>();
@@ -1502,6 +1505,15 @@ final class OdtWriter {
     // ------------------------------------------------------------------ tables
 
     private void columnStyles(StringBuilder b) {
+        for (Map.Entry<String, String> c : keptTableStyles.entrySet()) {
+            b.append("<style:style style:name=\"").append(c.getValue())
+                    .append("\" style:family=\"table\">").append(c.getKey()).append("</style:style>");
+        }
+        for (Map.Entry<String, String> c : keptColumnStyles.entrySet()) {
+            b.append("<style:style style:name=\"").append(c.getValue())
+                    .append("\" style:family=\"table-column\">").append(c.getKey())
+                    .append("</style:style>");
+        }
         for (Map.Entry<String, String> c : columnStyles.entrySet()) {
             b.append("<style:style style:name=\"").append(c.getValue())
                     .append("\" style:family=\"table-column\"><style:table-column-properties")
@@ -1560,6 +1572,10 @@ final class OdtWriter {
     private void table(StringBuilder b, Table t) {
         int columns = t.columns();
         b.append("<table:table table:name=\"Table").append(++tableCount).append('"');
+        if (t.odtProps().length() > 0) {
+            b.append(" table:style-name=\"").append(styleName(keptTableStyles, t.odtProps(), "cnt"))
+                    .append('"');
+        }
         if (t.style().length() > 0 || t.look() != Table.LOOK_DEFAULT) {
             if (t.style().length() > 0) {
                 b.append(" table:template-name=\"");
@@ -1595,7 +1611,17 @@ final class OdtWriter {
             b.append("</table:desc>");
         }
         List<Float> widths = t.columnWidths();
-        if (widths.size() == columns) {
+        String[] keptColumns = t.odtColumns();
+        if (widths.size() != columns && keptColumns != null) {
+            for (String k : keptColumns) {
+                b.append("<table:table-column");
+                if (k != null) {
+                    b.append(" table:style-name=\"").append(styleName(keptColumnStyles, k, "cnc"))
+                            .append('"');
+                }
+                b.append("/>");
+            }
+        } else if (widths.size() == columns) {
             for (Float w : widths) {
                 String key = pt(w.floatValue());
                 String name = columnStyles.get(key);

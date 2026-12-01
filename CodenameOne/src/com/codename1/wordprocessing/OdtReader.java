@@ -114,6 +114,9 @@ final class OdtReader {
         float columnGap = 36;
         float columnWidth;
         float rowHeight;
+        // a table style's children and a column style's properties, as markup kept for a writer
+        String tableRaw;
+        String columnRaw;
         Table.CellFormat cell;
         final DocxReader.Props run = new DocxReader.Props();
         final DocxReader.Para para = new DocxReader.Para();
@@ -438,6 +441,14 @@ final class OdtReader {
                         continue;
                     } else if ("table-column-properties".equals(c)) {
                         s.columnWidth = length(x.attr("column-width"), 0);
+                        s.columnRaw = keptRaw(x.rawElement());
+                        continue;
+                    } else if ("table".equals(s.family)) {
+                        String raw = keptRaw(x.rawElement());
+                        if (raw != null) {
+                            s.tableRaw = s.tableRaw == null ? raw : s.tableRaw + raw;
+                        }
+                        continue;
                     } else if ("table-row-properties".equals(c)) {
                         String h = x.attr("min-row-height");
                         s.rowHeight = length(h != null ? h : x.attr("row-height"), 0);
@@ -1826,6 +1837,9 @@ final class OdtReader {
 
     private Table readTable(XmlScanner x) throws IOException {
         String id = ids.next('t');
+        Style tableStyle = styles.get(x.attr("style-name"));
+        List<String> columnRaw = new ArrayList<String>();
+        boolean anyColumnRaw = false;
         String template = x.attr("template-name");
         String styleColors = x.attr("cn1-style-colors");
         boolean rtl = "true".equals(x.attr("cn1-rtl"));
@@ -1851,6 +1865,8 @@ final class OdtReader {
                 int repeat = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr("number-columns-repeated", 1)));
                 for (int i = 0; i < repeat && grid.size() < MAX_COLUMNS; i++) {
                     grid.add(Float.valueOf(st == null ? 0 : st.columnWidth));
+                    columnRaw.add(st == null ? null : st.columnRaw);
+                    anyColumnRaw |= st != null && st.columnRaw != null;
                 }
                 x.skipElement();
             } else if ("table-header-rows".equals(n)) {
@@ -1911,9 +1927,76 @@ final class OdtReader {
             }
             merges.add(new Table.Merge(r, c, h, w));
         }
-        return DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size()))
+        Table t = DocxReader.withGrid(new Table(id, rows, merges, Math.min(headerRows, rows.size()))
                 .withFormatting(formats, heights).withStyle(template).withLook(look)
                 .withAltText(caption, description).withStored(styleColors, rtl), grid);
+        String props = tableStyle == null ? null : tableStyle.tableRaw;
+        if (props != null || anyColumnRaw) {
+            t = t.withOdtMarkup(props, anyColumnRaw && columnRaw.size() == columns
+                    ? columnRaw.toArray(new String[columnRaw.size()]) : null);
+        }
+        return t;
+    }
+
+    /// Prefixes the OpenDocument writer declares, so kept markup in them is well formed there.
+    private static final String[] WRITER_PREFIXES = {"style", "fo", "table", "text", "draw",
+        "svg", "xlink", "loext", "office", "dc", "meta", "config"};
+
+    /// `raw` as markup an OpenDocument writer can put back: null when it names a prefix the
+    /// writer does not declare, and without its children when they point into the package
+    /// (a background picture the writer does not carry).
+    static String keptRaw(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String r = raw;
+        if (r.indexOf("xlink:href") >= 0) {
+            int gt = r.indexOf('>');
+            if (gt < 0) {
+                return null;
+            }
+            r = r.charAt(gt - 1) == '/' ? r.substring(0, gt + 1) : r.substring(0, gt) + "/>";
+            if (r.indexOf("xlink:href") >= 0) {
+                return null;
+            }
+        }
+        int i = 0;
+        int n = r.length();
+        while (i < n) {
+            int colon = r.indexOf(':', i);
+            if (colon < 0) {
+                break;
+            }
+            int start = colon;
+            while (start > 0 && isNameChar(r.charAt(start - 1))) {
+                start--;
+            }
+            char before = start > 0 ? r.charAt(start - 1) : ' ';
+            if (before == '<' || before == '/' || before == ' ') {
+                String prefix = r.substring(start, colon);
+                boolean ok = false;
+                for (String w : WRITER_PREFIXES) {
+                    ok |= w.equals(prefix);
+                }
+                if (!ok && prefix.length() > 0) {
+                    return null;
+                }
+            }
+            int quote = r.indexOf('"', colon);
+            int space = r.indexOf(' ', colon);
+            i = colon + 1;
+            if (quote >= 0 && (space < 0 || quote < space) && r.charAt(quote - 1) == '=') {
+                // skip the attribute's value, which may hold a colon of its own
+                int close = r.indexOf('"', quote + 1);
+                i = close < 0 ? n : close + 1;
+            }
+        }
+        return r;
+    }
+
+    private static boolean isNameChar(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-'
+                || c == '_' || c == '.';
     }
 
     private void rows(XmlScanner x, List<List<List<Block>>> rows, List<int[]> anchors,
