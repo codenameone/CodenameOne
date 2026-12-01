@@ -3780,3 +3780,59 @@ To let the number of columns follow the screen width, set a minimum column width
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=masonry-adaptive,indent=0]
 ----
+
+[[paginator-section]]
+=== Paginator and Paged Grids
+
+https://www.codenameone.com/javadoc/com/codename1/components/Paginator.html[Paginator] is a row of page numbers with previous and next arrows. The first page, the last page and the pages next to the current one show as numbers, and an ellipsis replaces the rest. `setCompact(true)` shows "3 / 20" instead, for narrow screens.
+
+`DataGrid.setPageSize` splits the rows of a grid into pages. Filtering, sorting and grouping still apply to all the rows, and the grid shows the current page of the result:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=paginator,indent=0]
+----
+
+Pages count from 0 in both classes. A tree grid isn't paged.
+
+[[linkify-section]]
+=== Linkify
+
+https://www.codenameone.com/javadoc/com/codename1/util/Linkify.html[Linkify] finds web addresses, email addresses and phone numbers in plain text. `SpanLabel.setAutoLink(true)` uses it to make the links of a label tappable:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=linkify,indent=0]
+----
+
+A web address must start with `http://`, `https://` or `www.`, in any case. A bare name such as `report.pdf` isn't a link. Tapping a label with one link opens it. A label with several links offers them in an action sheet. To handle a link yourself, for example to open it in a `BrowserComponent`, call `setLinkListener`.
+
+[[action-sheet-section]]
+=== ActionSheet
+
+https://www.codenameone.com/javadoc/com/codename1/components/ActionSheet.html[ActionSheet] is a list of actions that slides up from the bottom of the screen, with a cancel button under it. It's built on `Sheet`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=action-sheet,indent=0]
+----
+
+Picking an action closes the sheet, then calls the listener. A destructive action uses the UIID `ActionSheetDestructive`, which the native themes draw in red.
+
+[[small-widgets-section]]
+=== Small Widgets
+
+A few small components cover common patterns:
+
+* `Banner` is a message strip inside the page, with optional actions and a close button. It stays until dismissed, so it suits a lasting state such as being offline.
+* `Breadcrumbs` shows the trail of places above the current one. Tapping an item goes back there and drops the items after it.
+* `SplitButton` is a button with a main action and an arrow that opens more actions.
+* `TypewriterLabel` types its text one character at a time.
+* `AnimatedNumber` counts up or down to each new value.
+* `SlideToConfirm` asks the user to drag a knob to the end, so a stray tap can't trigger the action.
+* `Confetti.burst(form)` shoots confetti over a form for a moment.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=small-widgets,indent=0]
+----

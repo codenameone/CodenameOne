@@ -45,6 +45,7 @@ final class FlatRows extends GridRows {
 
     private int[] view = new int[0];
     private int viewSize;
+    private int totalView;
     private int[] modelToView;
 
     private Object[] groupKey = new Object[0];
@@ -360,6 +361,7 @@ final class FlatRows extends GridRows {
         if (groupColumn == null) {
             view = data;
             viewSize = dataSize;
+            pageView();
             return;
         }
         int n = groups;
@@ -379,6 +381,36 @@ final class FlatRows extends GridRows {
         }
         view = v;
         viewSize = n;
+        pageView();
+    }
+
+    // Cuts the view down to the page shown, keeping the rows of every page
+    // in totalView, and moves the page back when it is past the last one.
+    private void pageView() {
+        modelToView = null;
+        totalView = viewSize;
+        if (pageSize <= 0) {
+            page = 0;
+            return;
+        }
+        int pages = Math.max(1, (viewSize + pageSize - 1) / pageSize);
+        if (page >= pages) {
+            page = pages - 1;
+        }
+        if (page < 0) {
+            page = 0;
+        }
+        int from = page * pageSize;
+        int n = Math.min(pageSize, viewSize - from);
+        int[] v = new int[n];
+        System.arraycopy(view, from, v, 0, n);
+        view = v;
+        viewSize = n;
+    }
+
+    @Override
+    int totalSize() {
+        return totalView;
     }
 
     private static boolean equal(Object a, Object b) {

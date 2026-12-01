@@ -48,6 +48,19 @@ import com.codename1.components.ZoomContainer;
 import com.codename1.components.ImageCropper;
 import com.codename1.components.CircularSlider;
 import com.codename1.io.Log;
+import java.util.List;
+import com.codename1.ui.table.DefaultTableModel;
+import com.codename1.ui.table.DataGrid;
+import com.codename1.util.Linkify;
+import com.codename1.components.SlideToConfirm;
+import com.codename1.components.AnimatedNumber;
+import com.codename1.components.TypewriterLabel;
+import com.codename1.components.Confetti;
+import com.codename1.components.Banner;
+import com.codename1.components.Breadcrumbs;
+import com.codename1.components.SplitButton;
+import com.codename1.components.ActionSheet;
+import com.codename1.components.Paginator;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
@@ -389,5 +402,72 @@ public class InputAndProgressSnippets {
         dial.setValue(21);
         dial.addActionListener(e -> Log.p("Thermostat at " + dial.getValue()));
         // end::circular-slider[]
+    }
+
+    public void paginator() {
+        // tag::paginator[]
+        Object[][] rows = new Object[95][];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = new Object[]{"Order " + (i + 1)};
+        }
+        DataGrid grid = new DataGrid(new DefaultTableModel(new String[]{"Order"}, rows));
+        grid.setPageSize(20);
+        Paginator pages = new Paginator(grid.getPageCount());
+        pages.addActionListener(e -> grid.setPage(pages.getPage()));
+        Form form = new Form("Orders", new BorderLayout());
+        form.add(BorderLayout.CENTER, grid);
+        form.add(BorderLayout.SOUTH, pages);
+        form.show();
+        // end::paginator[]
+    }
+
+    public void linkify() {
+        // tag::linkify[]
+        String message = "Write to help@example.com or visit www.codenameone.com";
+        SpanLabel about = new SpanLabel(message);
+        about.setAutoLink(true);
+        List<Linkify.Link> links = Linkify.find(message);
+        Log.p("Found " + links.size() + " links, the first opens " + links.get(0).getUri());
+        // end::linkify[]
+    }
+
+    public void actionSheet() {
+        // tag::action-sheet[]
+        ActionSheet sheet = new ActionSheet("Photo");
+        sheet.addAction("Share", e -> Log.p("Share"));
+        sheet.addAction("Duplicate", e -> Log.p("Duplicate"));
+        sheet.addDestructiveAction("Delete", e -> Log.p("Delete"));
+        sheet.show();
+        // end::action-sheet[]
+    }
+
+    public void smallWidgets() {
+        // tag::small-widgets[]
+        Form form = new Form("Checkout", BoxLayout.y());
+        Banner offline = new Banner("You are offline. The order is sent when you reconnect.");
+        offline.addAction("Retry", e -> Log.p("Retry"));
+        offline.setDismissible(true);
+
+        Breadcrumbs crumbs = new Breadcrumbs("Shop", "Cart", "Checkout");
+        crumbs.addActionListener(e -> Log.p("Back to " + crumbs.getSelectedItem()));
+
+        SplitButton save = new SplitButton("Save");
+        save.addActionListener(e -> Log.p("Save"));
+        save.addMenuAction("Save as draft", e -> Log.p("Draft"));
+
+        TypewriterLabel greeting = new TypewriterLabel();
+        greeting.type("Almost done!");
+
+        AnimatedNumber total = new AnimatedNumber();
+        total.setPrefix("$");
+        total.setDecimals(2);
+        total.setValue(84.5);
+
+        SlideToConfirm pay = new SlideToConfirm("Slide to pay");
+        pay.addActionListener(e -> Confetti.burst(form));
+
+        form.addAll(offline, crumbs, greeting, total, save, pay);
+        form.show();
+        // end::small-widgets[]
     }
 }
