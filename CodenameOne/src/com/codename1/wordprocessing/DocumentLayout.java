@@ -1725,6 +1725,12 @@ public final class DocumentLayout {
         }
     }
 
+    /// The height a page gives a header or footer story: the sum of its laid out slices, as
+    /// the page places its footer, spacing after the last paragraph included.
+    float furnitureHeight(List<Block> blocks, PageSpec page) {
+        return height(furniture(blocks, page));
+    }
+
     private static float height(List<Slice> slices) {
         float h = 0;
         for (Slice s : slices) {

@@ -57,6 +57,8 @@ public class DocumentModel {
     private int groupDepth;
     private boolean groupRecorded;
     private String typing;
+    // while set, a setDocument continuing the same run of typing joins the previous undo step
+    private String typingRun;
     private String author = "";
     private Revision insertion;
     private boolean autoRecalculate = true;
@@ -102,12 +104,18 @@ public class DocumentModel {
         if (next.equals(document) && next.nextId == document.nextId) {
             return;
         }
+        if (typingRun != null && typingRun.equals(typing) && !undo.isEmpty()) {
+            // the next keystroke of the same run: no new undo step
+            redo.clear();
+            replace(next);
+            return;
+        }
         if (groupDepth == 0 || !groupRecorded) {
             push(undo, document);
             groupRecorded = groupDepth > 0;
         }
         redo.clear();
-        typing = null;
+        typing = typingRun;
         replace(next);
     }
 
@@ -231,6 +239,17 @@ public class DocumentModel {
             groupRecorded = false;
         }
         groupDepth++;
+    }
+
+    /// Marks the edits that follow, until it is called again with null, as one keystroke of a
+    /// run of typing: whole-document edits of the same run join one undo step, as typing in
+    /// the body does. Used by edits that rewrite a story outside the body, such as a header.
+    ///
+    /// #### Parameters
+    ///
+    /// - `run`: names the run, such as the story and paragraph typed into; null ends the marking
+    void setTypingRun(String run) {
+        typingRun = run;
     }
 
     /// Ends a group started by `beginGroup`.

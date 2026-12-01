@@ -2745,13 +2745,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (hfMode == HF_HEADER) {
             return s.headerEdge();
         }
-        float h = 0;
-        for (LayoutItem it : l.getPage(0).getItems()) {
-            if (it.kind != LayoutItem.FILL) {
-                h = Math.max(h, it.y + it.height);
-            }
-        }
-        return s.height - s.footerEdge() - h;
+        // where the page itself places the footer: its edge less the story's full height
+        return s.height - s.footerEdge() - l.furnitureHeight(hfStory(), s);
     }
 
     // the story position under a point in the component's coordinates, or null
@@ -2788,6 +2783,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // runs an edit and writes the result back as one step of the document's history
     private void hfEdit(HfEdit edit) {
+        hfEdit(edit, null);
+    }
+
+    // runs an edit; a non-null run joins the undo step of the previous edit of the same run
+    private void hfEdit(HfEdit edit, String run) {
         List<Block> story = hfStory();
         DocumentModel tmp = new DocumentModel(hfScratch(story));
         if (story.size() == 1 && story.get(0) instanceof Paragraph
@@ -2814,12 +2814,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         model.beginGroup();
+        model.setTypingRun(run);
         try {
             if (out.nextId > model.getDocument().nextId) {
                 model.setDocument(model.getDocument().withNextId(out.nextId));
             }
             hfWrite(out.blocks);
         } finally {
+            model.setTypingRun(null);
             model.endGroup();
         }
     }
@@ -2827,6 +2829,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // types into the story at the caret, replacing the selection; a line break splits the
     // paragraph
     private void hfType(final String text) {
+        // one character that does not end a word continues the run of typing, as in the body
+        boolean word = text.length() == 1 && text.charAt(0) != ' ' && text.charAt(0) != '\n'
+                && getHeaderFooterSelection() == null;
+        String run = word ? "hf:" + hfMode + ':' + hfPage : null;
         hfEdit(new HfEdit() {
             @Override
             TextPosition apply(DocumentModel m, TextPosition caret) {
@@ -2845,7 +2851,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 }
                 return c;
             }
-        });
+        }, run);
     }
 
     // removes the selection, or the character before the caret, joining at a paragraph start
@@ -3232,7 +3238,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                     .setData(ClipboardContent.MIME_TEXT, getBlockSelectionText()));
             return;
         }
-        Document d = selectionDocument();
+        Document d = hfMode != 0 ? hfSelectionDocument() : selectionDocument();
         if (d == null) {
             return;
         }
@@ -3246,6 +3252,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Copies the selection to the clipboard and deletes it.
     public void cutSelection() {
+        if (editable && hfMode != 0) {
+            if (getHeaderFooterSelection() != null) {
+                copySelection();
+                hfBackspace();
+            }
+            return;
+        }
         if (editable && block != null) {
             copySelection();
             blockEdit(null, 0);
@@ -3260,7 +3273,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Pastes the clipboard over the selection, keeping formatting when the clipboard holds
     /// HTML, RTF or Markdown.
     public void pasteClipboard() {
-        if (!editable || caret == null && block == null) {
+        if (!editable || caret == null && block == null && hfMode == 0) {
             return;
         }
         Display display = Display.getInstance();
@@ -3293,7 +3306,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 text = (String) data;
             }
         }
-        if (d != null && block != null) {
+        if (d != null && (block != null || hfMode != 0)) {
             // a block takes the clipboard as text, one line per row
             text = d.plainText();
             d = null;
@@ -3307,6 +3320,17 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Selects the whole document.
     public void selectAll() {
+        if (hfMode != 0) {
+            List<Block> story = hfStory();
+            Paragraph a = story.isEmpty() || !(story.get(0) instanceof Paragraph) ? null : (Paragraph) story.get(0);
+            Block z = story.isEmpty() ? null : story.get(story.size() - 1);
+            if (a != null && z instanceof Paragraph) {
+                hfAnchor = new TextPosition(a.id, 0);
+                hfCaret = new TextPosition(z.id(), ((Paragraph) z).text.length());
+                repaint();
+            }
+            return;
+        }
         Paragraph first = null;
         Paragraph last = null;
         for (int i = 0; i < model.size(); i++) {
@@ -3360,6 +3384,36 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             out.add(last.withText(last.text.substring(0, sel[1].offset)));
         }
         return new Document(out, null, "", 1);
+    }
+
+    // the header or footer selection as a document of its own paragraphs, or null
+    private Document hfSelectionDocument() {
+        TextPosition[] sel = getHeaderFooterSelection();
+        if (sel == null) {
+            return null;
+        }
+        List<Block> out = new ArrayList<Block>();
+        boolean in = false;
+        for (Block b : hfStory()) {
+            if (!(b instanceof Paragraph)) {
+                continue;
+            }
+            Paragraph p = (Paragraph) b;
+            boolean isFirst = p.id.equals(sel[0].paragraphId);
+            boolean isLast = p.id.equals(sel[1].paragraphId);
+            if (isFirst) {
+                in = true;
+            }
+            if (in) {
+                int from = isFirst ? Math.min(sel[0].offset, p.text.length()) : 0;
+                int to = isLast ? Math.min(sel[1].offset, p.text.length()) : p.text.length();
+                out.add(p.withText(p.text.substring(from, Math.max(from, to))));
+            }
+            if (isLast) {
+                break;
+            }
+        }
+        return out.isEmpty() ? null : new Document(out, null, "", 1);
     }
 
     /// Inserts a pasted document at the caret: its first paragraph joins the text before the

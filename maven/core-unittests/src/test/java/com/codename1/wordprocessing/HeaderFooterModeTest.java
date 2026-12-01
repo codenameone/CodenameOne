@@ -287,4 +287,61 @@ class HeaderFooterModeTest extends UITestBase {
         assertTrue(bands.size() >= 2, "both pages show a header band");
         assertTrue(bands.get(1) > bands.get(0) * 4, "the second section's deeper top margin");
     }
+
+    @Test
+    void consecutiveTypingIsOneUndoStep() {
+        DocumentView v = headerWith("Acme");
+        v.typeText(" ");
+        v.typeText("I");
+        v.typeText("n");
+        v.typeText("c");
+        assertEquals("Acme Inc", header(v));
+        assertTrue(v.getModel().undo());
+        assertEquals("Acme ", header(v), "the word typed is one step");
+    }
+
+    @Test
+    void copyCutPasteAndSelectAllInTheHeader() {
+        DocumentView v = headerWith("Acme Corp");
+        v.selectAll();
+        TextPosition[] sel = v.getHeaderFooterSelection();
+        assertTrue(sel != null);
+        assertEquals(0, sel[0].offset);
+        assertEquals(9, sel[1].offset);
+        v.copySelection();
+        com.codename1.ui.ClipboardContent c = com.codename1.ui.Display.getInstance().getClipboardContent();
+        assertEquals("Acme Corp", c.getText(com.codename1.ui.ClipboardContent.MIME_TEXT));
+        v.cutSelection();
+        assertEquals("", header(v));
+        v.pasteClipboard();
+        v.pasteClipboard();
+        assertEquals("Acme CorpAcme Corp", header(v));
+        assertEquals("Body text", ((Paragraph) v.getModel().getBlock(0)).text.plainText(),
+                "the body is untouched");
+    }
+
+    @Test
+    void footerSitsWhereThePagePlacesIt() {
+        DocumentView v = view();
+        java.util.List<Block> foot = new java.util.ArrayList<Block>();
+        foot.add(new Paragraph("f1", RichText.of("One")));
+        foot.add(new Paragraph("f2", RichText.of("Two")).withSpacing(0, 60, 1));
+        HeaderFooters s = v.getModel().getDocument().headerFooters();
+        v.getModel().setDocument(v.getModel().getDocument().withHeaderFooters(new HeaderFooters(
+                s.header, foot, s.firstHeader, s.firstFooter, s.evenHeader, s.evenFooter)));
+        flushSerialCalls();
+        LayoutItem two = null;
+        for (LayoutItem it : v.getLayout().getPage(0).getItems()) {
+            if (it.kind == LayoutItem.TEXT && it.text != null && it.text.indexOf("Two") >= 0) {
+                two = it;
+            }
+        }
+        assertTrue(two != null, "the page paints the footer");
+        int[] top = pointAt(v, 0);
+        int y = top[1] + Math.round((two.y + two.height / 2) * v.getScale());
+        v.editHeaderFooter(0, false);
+        v.tapped(top[0], y, false);
+        assertEquals("f2", v.getHeaderFooterCaret().paragraphId,
+                "a tap on the painted second line reaches the second paragraph");
+    }
 }
