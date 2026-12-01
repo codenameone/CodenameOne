@@ -94,10 +94,21 @@ API_AVAILABLE(ios(13.0))
 #endif // !TARGET_OS_WATCH
 
 // Single static slot to keep the session strongly referenced for the
-// duration of a flow (ARC would otherwise deallocate it the moment the
-// dispatch_async block returned).
+// duration of a flow. The port compiles without ARC (CLANG_ENABLE_OBJC_ARC =
+// NO), so these hold the +1 reference from -alloc, and cn1OidcClearSession()
+// gives it up.
 static id g_cn1OidcCurrentSession = nil;
 static id g_cn1OidcCurrentContext = nil;
+
+// Drops the flow's session and context. Autoreleased rather than released:
+// this runs inside the session's own completion handler, and the session must
+// outlive the handler's return.
+static void cn1OidcClearSession(void) {
+    [g_cn1OidcCurrentSession autorelease];
+    [g_cn1OidcCurrentContext autorelease];
+    g_cn1OidcCurrentSession = nil;
+    g_cn1OidcCurrentContext = nil;
+}
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_oidcSystemBrowserSupported___R_boolean(
         CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT me) {
@@ -133,13 +144,17 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
             [[ASWebAuthenticationSession alloc] initWithURL:url
                                           callbackURLScheme:redirectScheme
                                           completionHandler:^(NSURL * _Nullable callbackURL, NSError * _Nullable error) {
+                // Retained: absoluteString is autoreleased into the main
+                // thread's pool, which drains before the waiting thread reads
+                // it. Without the copy that read was a use-after-free, which
+                // ParparVM's signal handler surfaced as a NullPointerException
+                // (OidcException transport_error, "null").
                 if (callbackURL) {
-                    result = [callbackURL absoluteString];
+                    result = [[callbackURL absoluteString] copy];
                 } else if (error) {
-                    failure = error;
+                    failure = [error retain];
                 }
-                g_cn1OidcCurrentSession = nil;
-                g_cn1OidcCurrentContext = nil;
+                cn1OidcClearSession();
                 dispatch_semaphore_signal(sem);
             }];
 
@@ -154,11 +169,10 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
 #endif
         g_cn1OidcCurrentSession = session;
         if (![session start]) {
-            failure = [NSError errorWithDomain:@"com.codename1.io.oidc"
-                                          code:-1
-                                      userInfo:@{NSLocalizedDescriptionKey: @"ASWebAuthenticationSession refused to start"}];
-            g_cn1OidcCurrentSession = nil;
-            g_cn1OidcCurrentContext = nil;
+            failure = [[NSError errorWithDomain:@"com.codename1.io.oidc"
+                                           code:-1
+                                       userInfo:@{NSLocalizedDescriptionKey: @"ASWebAuthenticationSession refused to start"}] retain];
+            cn1OidcClearSession();
             dispatch_semaphore_signal(sem);
         }
     });
@@ -167,10 +181,15 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
     // sheet is ever held open indefinitely.
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3600 * NSEC_PER_SEC)));
 
-    if (failure != nil || result == nil) {
-        return JAVA_NULL;
+    // Both were retained on the main thread (above); release them here, once the
+    // flow is over. dispatch_semaphore_signal/wait order the writes before this.
+    JAVA_OBJECT answer = JAVA_NULL;
+    if (failure == nil && result != nil) {
+        answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result);
     }
-    return fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result);
+    [result release];
+    [failure release];
+    return answer;
 }
 
 #else
