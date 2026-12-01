@@ -26,6 +26,10 @@ import com.codename1.cloud.FirebaseRemoteConfigProvider;
 import com.codename1.cloud.RemoteConfig;
 import com.codename1.cloud.firebase.DocumentSnapshot;
 import com.codename1.cloud.firebase.FirebaseAuthTokenProvider;
+import com.codename1.cloud.firebase.FirebaseStorage;
+import com.codename1.cloud.supabase.Supabase;
+import com.codename1.cloud.supabase.SupabaseRealtime;
+import com.codename1.cloud.supabase.SupabaseSession;
 import com.codename1.cloud.firebase.Firestore;
 import com.codename1.cloud.firebase.ListenerRegistration;
 import com.codename1.cloud.firebase.Query;
@@ -107,5 +111,59 @@ public class CloudSnippets {
             }
         });
         // end::remote-config[]
+    }
+
+    public void firebaseStorage(byte[] photo) {
+        // tag::firebase-storage[]
+        FirebaseStorage storage = new FirebaseStorage("my-project.appspot.com");
+        storage.setTokenProvider(new FirebaseAuthTokenProvider());
+        storage.uploadResumable("photos/beach.jpg", photo, "image/jpeg", new FirebaseStorage.UploadProgress() {
+            public void onProgress(long sent, long total) {
+                Log.p("Uploaded " + (sent * 100 / total) + "%");
+            }
+        });
+        storage.getDownloadUrl("photos/beach.jpg").ready(new SuccessCallback<String>() {
+            public void onSucess(String url) {
+                Log.p("Share " + url);
+            }
+        });
+        // end::firebase-storage[]
+    }
+
+    public void supabaseQueries() {
+        // tag::supabase-queries[]
+        Supabase supabase = new Supabase("https://xyzcompany.supabase.co", "public-anon-key");
+        supabase.auth().signIn("ada@example.com", "secret").ready(new SuccessCallback<SupabaseSession>() {
+            public void onSucess(SupabaseSession session) {
+                Log.p("Signed in as " + session.getUserId());
+            }
+        });
+
+        supabase.from("todos").select("id,title,done")
+                .eq("done", false)
+                .order("created_at", false)
+                .limit(20)
+                .execute().ready(new SuccessCallback<List<Map<String, Object>>>() {
+            public void onSucess(List<Map<String, Object>> rows) {
+                Log.p(rows.size() + " open todos");
+            }
+        });
+
+        Map<String, Object> todo = new HashMap<String, Object>();
+        todo.put("title", "Buy milk");
+        supabase.from("todos").insert(todo).returning(true).execute();
+        // end::supabase-queries[]
+    }
+
+    public void supabaseRealtime(Supabase supabase) {
+        // tag::supabase-realtime[]
+        supabase.realtime().channel("todos")
+                .onPostgresChanges("*", "public", "todos", null, new SupabaseRealtime.ChangeListener() {
+                    public void onChange(String type, Map<String, Object> record, Map<String, Object> oldRecord) {
+                        Log.p(type + " " + record);
+                    }
+                })
+                .subscribe();
+        // end::supabase-realtime[]
     }
 }

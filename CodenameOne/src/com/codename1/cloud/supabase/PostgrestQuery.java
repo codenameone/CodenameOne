@@ -456,14 +456,7 @@ public class PostgrestQuery {
     public AsyncResource<List<Map<String, Object>>> execute() {
         final AsyncResource<List<Map<String, Object>>> out = new AsyncResource<List<Map<String, Object>>>();
         supabase.send(method, buildUrl(), buildHeaders(), body == null ? null : CloudHttp.toJson(body),
-                new CloudHttpTransport.Handler() {
-                    @Override
-                    public void onResponse(int status, byte[] resp, Map<String, String> headers) {
-                        if (!CloudHttp.failed(out, status, resp)) {
-                            out.complete(CloudHttp.parseJsonArray(resp));
-                        }
-                    }
-                });
+                CloudHttp.rowsHandler(out));
         return out;
     }
 }

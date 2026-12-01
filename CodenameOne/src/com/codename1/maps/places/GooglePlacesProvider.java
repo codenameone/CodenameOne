@@ -120,14 +120,7 @@ public class GooglePlacesProvider implements PlacesProvider {
     public AsyncResource<List<PlacePrediction>> autocomplete(String input, String sessionToken, LatLng bias) {
         final AsyncResource<List<PlacePrediction>> out = new AsyncResource<List<PlacePrediction>>();
         transport.send("POST", "https://places.googleapis.com/v1/places:autocomplete", headers(null),
-                CloudHttp.toJson(autocompleteBody(input, sessionToken, bias)), new CloudHttpTransport.Handler() {
-                    @Override
-                    public void onResponse(int status, byte[] body, Map<String, String> h) {
-                        if (!CloudHttp.failed(out, status, body)) {
-                            out.complete(parsePredictions(CloudHttp.parseJson(body)));
-                        }
-                    }
-                });
+                CloudHttp.toJson(autocompleteBody(input, sessionToken, bias)), new PredictionsHandler(out));
         return out;
     }
 
@@ -144,21 +137,44 @@ public class GooglePlacesProvider implements PlacesProvider {
             url += sep + "languageCode=" + CloudHttp.encodeComponent(languageCode);
         }
         transport.send("GET", url, headers("id,displayName,formattedAddress,location"), null,
-                new CloudHttpTransport.Handler() {
-                    @Override
-                    public void onResponse(int status, byte[] body, Map<String, String> h) {
-                        if (CloudHttp.failed(out, status, body)) {
-                            return;
-                        }
-                        PlaceDetails d = parseDetails(CloudHttp.parseJson(body));
-                        if (d == null) {
-                            out.error(new CloudHttpException(status, CloudHttp.string(body)));
-                        } else {
-                            out.complete(d);
-                        }
-                    }
-                });
+                new DetailsHandler(out));
         return out;
+    }
+
+    private static final class PredictionsHandler implements CloudHttpTransport.Handler {
+        private final AsyncResource<List<PlacePrediction>> out;
+
+        PredictionsHandler(AsyncResource<List<PlacePrediction>> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onResponse(int status, byte[] body, Map<String, String> h) {
+            if (!CloudHttp.failed(out, status, body)) {
+                out.complete(parsePredictions(CloudHttp.parseJson(body)));
+            }
+        }
+    }
+
+    private static final class DetailsHandler implements CloudHttpTransport.Handler {
+        private final AsyncResource<PlaceDetails> out;
+
+        DetailsHandler(AsyncResource<PlaceDetails> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onResponse(int status, byte[] body, Map<String, String> h) {
+            if (CloudHttp.failed(out, status, body)) {
+                return;
+            }
+            PlaceDetails d = parseDetails(CloudHttp.parseJson(body));
+            if (d == null) {
+                out.error(new CloudHttpException(status, CloudHttp.string(body)));
+            } else {
+                out.complete(d);
+            }
+        }
     }
 
     /// Reads the predictions of a `places:autocomplete` response.

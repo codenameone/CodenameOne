@@ -86,6 +86,35 @@ https://operations.osmfoundation.org/policies/nominatim/[usage policy] allows at
 most one request per second and forbids autocomplete-as-you-type and bulk
 geocoding. Pass your own server's URL to the constructor before shipping.
 
+[[marker-clustering-section]]
+=== Marker clustering
+
+Hundreds of markers in one area hide the map and slow it down. `MarkerClusterer` groups nearby markers into one marker that shows the count:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/MapServicesSnippets.java[tag=marker-clusterer,indent=0]
+----
+
+The clusterer cuts the world into a grid of square cells, 60 pixels wide by default, at the current zoom level. The markers in one cell form a cluster at their average position. Panning keeps the clusters, and a zoom change regroups them. Tapping a cluster zooms in on it. Above `setMaxZoom` every marker shows on its own. The clusterer works with `MapView` and `NativeMap` alike, since it only uses the `MapSurface` API.
+
+[[place-search-section]]
+=== Place search
+
+`PlacesAutocomplete` is a search field that suggests places while the user types. It waits for a short pause before it sends a request and ignores answers to older input. When the user picks a suggestion, it resolves the place and calls your listener with a `PlaceDetails`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/MapServicesSnippets.java[tag=places-autocomplete,indent=0]
+----
+
+The search service is a `PlacesProvider`:
+
+* `PhotonPlacesProvider` is the default. It uses Photon, an OpenStreetMap search service, and needs no key. The public server is for light use, so point `setBaseUrl` at your own server for production traffic.
+* `GooglePlacesProvider` uses the Google Places API (New). Enable that API for your key in the Google Cloud console. The requests of one search share a session token, so Google bills them as one session.
+
+`PlacesProvider` is a small interface, so you can also add your own service.
+
 === Serving maps yourself
 
 The tile, routing and geocoding endpoints above are community services meant

@@ -180,22 +180,31 @@ public class SupabaseAuth {
     /// completes with true once the local session is cleared
     public AsyncResource<Boolean> signOut() {
         final AsyncResource<Boolean> out = new AsyncResource<Boolean>();
-        if (getSession() == null) {
+        SupabaseSession current = getSession();
+        if (current == null) {
             out.complete(Boolean.TRUE);
             return out;
         }
         Map<String, String> h = new HashMap<String, String>();
         h.put("apikey", supabase.getKey());
-        h.put("Authorization", "Bearer " + session.getAccessToken());
+        h.put("Authorization", "Bearer " + current.getAccessToken());
         setSession(null);
         supabase.getTransport().send("POST", supabase.getUrl() + "/auth/v1/logout", h, new byte[0],
-                new CloudHttpTransport.Handler() {
-                    @Override
-                    public void onResponse(int status, byte[] body, Map<String, String> headers) {
-                        out.complete(Boolean.TRUE);
-                    }
-                });
+                new AlwaysTrue(out));
         return out;
+    }
+
+    private static final class AlwaysTrue implements CloudHttpTransport.Handler {
+        private final AsyncResource<Boolean> out;
+
+        AlwaysTrue(AsyncResource<Boolean> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onResponse(int status, byte[] body, Map<String, String> headers) {
+            out.complete(Boolean.TRUE);
+        }
     }
 
     private static Map<String, Object> credentials(String email, String password) {

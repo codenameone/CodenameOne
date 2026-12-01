@@ -38,7 +38,7 @@ import java.util.Random;
 /// Helpers shared by the REST clients: UTF-8 conversion, JSON and URL
 /// component encoding.
 public final class CloudHttp {
-    private static Random random;
+    private static final Random RANDOM = new Random(System.currentTimeMillis());
 
     private CloudHttp() {
     }
@@ -56,7 +56,7 @@ public final class CloudHttp {
         try {
             return s.getBytes("UTF-8");
         } catch (UnsupportedEncodingException ex) {
-            return s.getBytes();
+            throw new IllegalStateException(ex.toString());
         }
     }
 
@@ -76,7 +76,7 @@ public final class CloudHttp {
         try {
             return new String(b, "UTF-8");
         } catch (UnsupportedEncodingException ex) {
-            return new String(b);
+            throw new IllegalStateException(ex.toString());
         }
     }
 
@@ -233,13 +233,10 @@ public final class CloudHttp {
     ///
     /// the token
     public static String randomToken(int length) {
-        if (random == null) {
-            random = new Random(System.currentTimeMillis());
-        }
         StringBuilder sb = new StringBuilder(length);
         String hex = "0123456789abcdef";
         for (int i = 0; i < length; i++) {
-            sb.append(hex.charAt(random.nextInt(16)));
+            sb.append(hex.charAt(RANDOM.nextInt(16)));
         }
         return sb.toString();
     }
@@ -326,5 +323,88 @@ public final class CloudHttp {
         }
         out.error(new CloudHttpException(status, string(body)));
         return true;
+    }
+
+    /// A handler that completes `out` with the parsed JSON object of a 2xx response.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the result
+    ///
+    /// #### Returns
+    ///
+    /// the handler
+    public static CloudHttpTransport.Handler jsonHandler(AsyncResource<Map<String, Object>> out) {
+        return new ResultHandler(out, 0);
+    }
+
+    /// A handler that completes `out` with the body of a 2xx response.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the result
+    ///
+    /// #### Returns
+    ///
+    /// the handler
+    public static CloudHttpTransport.Handler bytesHandler(AsyncResource<byte[]> out) {
+        return new ResultHandler(out, 1);
+    }
+
+    /// A handler that completes `out` with true on a 2xx response.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the result
+    ///
+    /// #### Returns
+    ///
+    /// the handler
+    public static CloudHttpTransport.Handler doneHandler(AsyncResource<Boolean> out) {
+        return new ResultHandler(out, 2);
+    }
+
+    /// A handler that completes `out` with the rows of a 2xx JSON array response.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the result
+    ///
+    /// #### Returns
+    ///
+    /// the handler
+    public static CloudHttpTransport.Handler rowsHandler(AsyncResource<List<Map<String, Object>>> out) {
+        return new ResultHandler(out, 3);
+    }
+
+    private static final class ResultHandler implements CloudHttpTransport.Handler {
+        private final AsyncResource out;
+        private final int kind;
+
+        ResultHandler(AsyncResource out, int kind) {
+            this.out = out;
+            this.kind = kind;
+        }
+
+        @Override
+        public void onResponse(int status, byte[] body, Map<String, String> headers) {
+            if (failed(out, status, body)) {
+                return;
+            }
+            switch (kind) {
+                case 0:
+                    out.complete(parseJson(body));
+                    break;
+                case 1:
+                    out.complete(body);
+                    break;
+                case 2:
+                    out.complete(Boolean.TRUE);
+                    break;
+                default:
+                    out.complete(parseJsonArray(body));
+                    break;
+            }
+        }
     }
 }

@@ -260,6 +260,46 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/C
 
 `FirebaseRemoteConfigProvider` reads Firebase Remote Config over REST. The project ID, Web API key and app ID are in `google-services.json` or the Firebase console. To host the values yourself, use `JsonUrlRemoteConfigProvider` with the URL of a flat JSON object.
 
+[[firebase-storage-section]]
+=== Cloud Storage for Firebase
+
+`com.codename1.cloud.firebase.FirebaseStorage` uploads and downloads files over the Firebase Storage REST API. Like `Firestore`, it needs no native SDK. Requests carry the ID token of the signed-in user, so your storage rules apply. A rejected token is refreshed once and the request is retried.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firebase-storage,indent=0]
+----
+
+`upload` sends a file in one request. `uploadResumable` sends it in chunks of 1 MiB and reports progress after each chunk, which suits photos and videos. `download`, `delete`, `getMetadata` and `updateMetadata` work on a single object. `getDownloadUrl` builds a long-lived URL from the object's download token. Anyone with that URL can read the file.
+
+[[supabase-section]]
+=== Supabase
+
+`com.codename1.cloud.supabase.Supabase` is a Supabase client written in Java over the project's REST endpoints. Create it with the project URL and the anon key. It covers four services:
+
+* **Database**: `from(table)` builds a PostgREST query with filters such as `eq`, `neq`, `gt`, `lt`, `like` and `in`, plus `order`, `limit` and `range`. The same builder inserts, upserts, updates and deletes rows. Call `returning(true)` to get the written rows back.
+* **Auth**: `auth()` signs users up and in with email and password. The session is saved in `Preferences`, so the user stays signed in across launches. An expired session is refreshed before the next request.
+* **Storage**: `storage()` uploads, downloads and removes files in buckets. `getPublicUrl` builds the URL of a file in a public bucket without a request.
+* **Realtime**: `realtime()` streams database changes over a WebSocket.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=supabase-queries,indent=0]
+----
+
+Requests carry the user's access token once a user signs in, so your row level security policies apply.
+
+==== Database changes in real time
+
+Realtime uses the core `WebSocket` client. Enable replication for the table in the Supabase dashboard, then listen on a channel:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=supabase-realtime,indent=0]
+----
+
+The client sends a heartbeat every 25 seconds and rejoins its channels after a reconnect. On a platform without WebSocket support, `SupabaseRealtime.isSupported()` returns false and `subscribe()` does nothing. Poll with a query instead in that case.
+
 === Passkeys / WebAuthn
 
 Codename One ships a portable WebAuthn client at `com.codename1.io.webauthn.WebAuthnClient`. It wraps the OS public-key credential APIs (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+, `androidx.credentials.CredentialManager` on Android API 28+) behind a JSON-friendly Java surface so you can talk to any relying-party server with the same code on every supported platform.

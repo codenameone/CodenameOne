@@ -68,14 +68,7 @@ public class SupabaseStorage {
         Map<String, String> h = new HashMap<String, String>();
         h.put("Content-Type", contentType);
         h.put("x-upsert", upsert ? "true" : "false");
-        supabase.send("POST", objectUrl(bucket, path), h, data, new CloudHttpTransport.Handler() {
-            @Override
-            public void onResponse(int status, byte[] body, Map<String, String> headers) {
-                if (!CloudHttp.failed(out, status, body)) {
-                    out.complete(CloudHttp.parseJson(body));
-                }
-            }
-        });
+        supabase.send("POST", objectUrl(bucket, path), h, data, CloudHttp.jsonHandler(out));
         return out;
     }
 
@@ -92,14 +85,7 @@ public class SupabaseStorage {
     /// the bytes
     public AsyncResource<byte[]> download(String bucket, String path) {
         final AsyncResource<byte[]> out = new AsyncResource<byte[]>();
-        supabase.send("GET", objectUrl(bucket, path), null, null, new CloudHttpTransport.Handler() {
-            @Override
-            public void onResponse(int status, byte[] body, Map<String, String> headers) {
-                if (!CloudHttp.failed(out, status, body)) {
-                    out.complete(body);
-                }
-            }
-        });
+        supabase.send("GET", objectUrl(bucket, path), null, null, CloudHttp.bytesHandler(out));
         return out;
     }
 
@@ -125,14 +111,7 @@ public class SupabaseStorage {
         Map<String, String> h = new HashMap<String, String>();
         h.put("Content-Type", "application/json; charset=utf-8");
         supabase.send("DELETE", supabase.getUrl() + "/storage/v1/object/" + CloudHttp.encodeComponent(bucket), h,
-                CloudHttp.toJson(body), new CloudHttpTransport.Handler() {
-                    @Override
-                    public void onResponse(int status, byte[] resp, Map<String, String> headers) {
-                        if (!CloudHttp.failed(out, status, resp)) {
-                            out.complete(Boolean.TRUE);
-                        }
-                    }
-                });
+                CloudHttp.toJson(body), CloudHttp.doneHandler(out));
         return out;
     }
 
