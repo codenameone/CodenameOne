@@ -260,6 +260,9 @@ if selected website-docs; then
     # CI (website-docs.yml) builds against this tree's snapshots; without it the
     # Skin Designer compiles this tree's JavaScript port against a published core.
     gate "Hugo site build (scripts/website/build.sh)" on17 env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true scripts/website/build.sh
+    # The build restamps this tracked file on every run; CI discards its
+    # checkout, but here it would leave the tree dirty and the pass unrecorded.
+    git checkout -- docs/website/data/cn1libs.json
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi

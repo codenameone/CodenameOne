@@ -215,3 +215,5 @@ docs/website/data/port_status_flutter_benchmark.json
 
 # Rendered from vm/selfhost/perf-baseline by scripts/website/build.sh; never committed.
 docs/website/data/port_status_jdk25.json
+# The Skin Designer bundle scripts/website/build.sh builds into the site.
+/docs/website/static/skindesigner-app/
