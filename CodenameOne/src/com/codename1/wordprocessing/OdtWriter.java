@@ -159,7 +159,7 @@ final class OdtWriter {
             content.append(e.getValue());
         }
         for (Map.Entry<TextStyle, String> e : textStyles.entrySet()) {
-            textStyle(content, e.getValue(), e.getKey());
+            textStyle(content, e.getValue(), e.getKey(), charParent(e.getKey()));
         }
         listStyle(content, "L1", true, "");
         listStyle(content, "L2", false, "");
@@ -358,8 +358,9 @@ final class OdtWriter {
             DocxWriter.esc(b, e.getValue());
             b.append("\" style:display-name=\"");
             DocxWriter.esc(b, e.getKey());
-            b.append("\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"");
             StyleDef d = doc.styleDef(e.getKey());
+            b.append(d != null && d.character ? "\" style:family=\"text\""
+                    : "\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"");
             if (d == null) {
                 b.append("/>");
                 continue;
@@ -413,7 +414,7 @@ final class OdtWriter {
             b.append(e.getValue());
         }
         for (Map.Entry<TextStyle, String> e : textStyles.entrySet()) {
-            textStyle(b, e.getValue(), e.getKey());
+            textStyle(b, e.getValue(), e.getKey(), charParent(e.getKey()));
         }
         for (Map.Entry<String, String> g : graphicStyles.entrySet()) {
             b.append("<style:style style:name=\"").append(g.getValue()).append('"')
@@ -546,8 +547,19 @@ final class OdtWriter {
         b.append("</text:list-style>");
     }
 
-    private static void textStyle(StringBuilder b, String name, TextStyle s) {
-        b.append("<style:style style:name=\"").append(name).append("\" style:family=\"text\">");
+    /// The internal name of a run's character style, or null when it has none.
+    private String charParent(TextStyle s) {
+        return s.charStyle.length() == 0 ? null : parentName(s.charStyle);
+    }
+
+    private static void textStyle(StringBuilder b, String name, TextStyle s, String parent) {
+        b.append("<style:style style:name=\"").append(name).append("\" style:family=\"text\"");
+        if (parent != null) {
+            b.append(" style:parent-style-name=\"");
+            DocxWriter.esc(b, parent);
+            b.append('"');
+        }
+        b.append('>');
         int at = b.length();
         OdfText.textProperties(b, s);
         if (s.enclose != TextStyle.ENCLOSE_NONE) {

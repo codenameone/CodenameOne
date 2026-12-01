@@ -91,6 +91,7 @@ final class OdtReader {
     static final class Style {
         String name;
         String display;
+        String family;
         String parent;
         String listStyle;
         Integer outline;
@@ -170,9 +171,14 @@ final class OdtReader {
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
         List<StyleDef> defs = new ArrayList<StyleDef>();
         for (Style st : styles.values()) {
-            StyleDef def = st.display != null && "Standard".equals(st.parent)
+            boolean character = st.display != null && "text".equals(st.family);
+            StyleDef def = st.display != null && ("Standard".equals(st.parent) || character)
                     ? DocxReader.styleDef(st.display, st.run) : null;
+            if (def == null && character && !StyleDef.isBuiltIn(st.display)) {
+                def = new StyleDef(st.display, null, 0, StyleDef.NO_COLOR, false, false, false);
+            }
             if (def != null) {
+                def = def.withCharacter(character);
                 defs.add(def);
             }
         }
@@ -362,6 +368,7 @@ final class OdtReader {
                 s.name = "default-style".equals(n) ? "!default-" + x.attr("family")
                         : x.attr("name");
                 s.display = x.attr("display-name");
+                s.family = x.attr("family");
                 if ("Cn1Theme".equals(s.name) && x.attr("theme") != null) {
                     odtTheme = DocTheme.decode(x.attr("theme"));
                 }
@@ -803,6 +810,9 @@ final class OdtReader {
         }
         runOf(s.parent, out, depth + 1);
         out.overlay(s.run);
+        if (s.display != null && "text".equals(s.family) && !s.name.startsWith("!")) {
+            out.charStyle = s.display;
+        }
     }
 
     private DocxReader.Para paraOf(String name) {
@@ -1159,7 +1169,8 @@ final class OdtReader {
                         : p.positionPercent.floatValue() * (p.size == null ? 12 : p.size.floatValue()) / 100)
                 .withScale(p.scale == null ? 100 : p.scale.intValue())
                 .withRuby(p.ruby)
-                .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue());
+                .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue())
+                .withCharStyle(p.charStyle);
     }
 
     /// Reads mixed content to the end of the current element.

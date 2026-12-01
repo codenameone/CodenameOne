@@ -52,6 +52,9 @@ public final class StyleDef {
     /// Whether the style underlines text.
     public final boolean underline;
 
+    /// True for a character style, applied to runs rather than to whole paragraphs.
+    public final boolean character;
+
     /// Creates a style definition.
     ///
     /// #### Parameters
@@ -81,6 +84,64 @@ public final class StyleDef {
         this.bold = bold;
         this.italic = italic;
         this.underline = underline;
+        this.character = false;
+    }
+
+    private StyleDef(StyleDef base, boolean character) {
+        this.name = base.name;
+        this.font = base.font;
+        this.size = base.size;
+        this.color = base.color;
+        this.bold = base.bold;
+        this.italic = base.italic;
+        this.underline = base.underline;
+        this.character = character;
+    }
+
+    /// A copy that is, or is not, a character style.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for a character style
+    ///
+    /// #### Returns
+    ///
+    /// the derived definition
+    public StyleDef withCharacter(boolean value) {
+        return value == character ? this : new StyleDef(this, value);
+    }
+
+    /// Applies this character style to a run: every property the style sets replaces the
+    /// run's, and the run remembers the style's name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the run's style
+    ///
+    /// #### Returns
+    ///
+    /// the styled run's style
+    public TextStyle applyToRun(TextStyle s) {
+        TextStyle out = s;
+        if (font != null) {
+            out = out.withFont(font);
+        }
+        if (size > 0) {
+            out = out.withSize(size);
+        }
+        if (color != NO_COLOR) {
+            out = out.withColor(color);
+        }
+        if (bold) {
+            out = out.withBold(true);
+        }
+        if (italic) {
+            out = out.withItalic(true);
+        }
+        if (underline) {
+            out = out.withUnderline(true);
+        }
+        return out.withCharStyle(name);
     }
 
     /// Whether a name is one of the built-in styles (`Normal`, `Heading1` to `Heading6`,
@@ -165,7 +226,8 @@ public final class StyleDef {
         StyleDef d = (StyleDef) o;
         return name.equals(d.name) && (font == null ? d.font == null : font.equals(d.font))
                 && Float.floatToIntBits(size) == Float.floatToIntBits(d.size) && color == d.color
-                && bold == d.bold && italic == d.italic && underline == d.underline;
+                && bold == d.bold && italic == d.italic && underline == d.underline
+                && character == d.character;
     }
 
     /// A hash consistent with `equals`.

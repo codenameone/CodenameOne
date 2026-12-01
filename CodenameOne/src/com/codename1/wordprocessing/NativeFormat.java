@@ -81,7 +81,11 @@ final class NativeFormat {
             }
             x.attr("size", String.valueOf(st.size)).attr("color", String.valueOf(st.color))
                     .attr("bold", String.valueOf(st.bold)).attr("italic", String.valueOf(st.italic))
-                    .attr("underline", String.valueOf(st.underline)).raw("/>");
+                    .attr("underline", String.valueOf(st.underline));
+            if (st.character) {
+                x.attr("character", "true");
+            }
+            x.raw("/>");
         }
         x.raw("</document>");
         x.flush();
@@ -334,6 +338,9 @@ final class NativeFormat {
         if (s.ruby.length() > 0) {
             x.attr("ruby", s.ruby);
         }
+        if (s.charStyle.length() > 0) {
+            x.attr("charStyle", s.charStyle);
+        }
         if (s.enclose != TextStyle.ENCLOSE_NONE) {
             x.attr("enclose", s.enclose);
         }
@@ -498,7 +505,8 @@ final class NativeFormat {
                 if (name != null && name.length() > 0) {
                     defs.add(new StyleDef(name, x.attr("font"), (float) x.doubleAttr("size", 0),
                             (int) x.doubleAttr("color", -1), x.boolAttr("bold"),
-                            x.boolAttr("italic"), x.boolAttr("underline")));
+                            x.boolAttr("italic"), x.boolAttr("underline"))
+                            .withCharacter(x.boolAttr("character")));
                 }
                 x.skipElement();
             } else if ("comment".equals(x.name)) {
@@ -820,7 +828,8 @@ final class NativeFormat {
                 .withPosition((float) x.doubleAttr("position", 0))
                 .withScale(x.intAttr("scale", 100))
                 .withRuby(x.attr("ruby"))
-                .withEnclose(x.intAttr("enclose", TextStyle.ENCLOSE_NONE));
+                .withEnclose(x.intAttr("enclose", TextStyle.ENCLOSE_NONE))
+                .withCharStyle(x.attr("charStyle"));
     }
 
     private static Revision revision(XmlScanner x) {

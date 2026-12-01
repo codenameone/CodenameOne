@@ -82,6 +82,79 @@ final class DocStyleDefs {
                     }
                     Ask.choose(a, "Manage styles", labels, -1, acts);
                 }).arg("remove and a style name, or list", this::manage));
+        set.add(new OfficeCommand("format.charStyle", HOME, STYLES, "Character styles",
+                FontImage.MATERIAL_TEXT_FIELDS, a -> {
+                    List<String> names = charStyleNames();
+                    String[] labels = new String[names.size() + 1];
+                    Runnable[] acts = new Runnable[labels.length];
+                    for (int i = 0; i < names.size(); i++) {
+                        final String name = names.get(i);
+                        labels[i] = name;
+                        acts[i] = () -> report("Character styles", applyCharStyle(name));
+                    }
+                    labels[names.size()] = "No character style";
+                    acts[names.size()] = () -> applyCharStyle("none");
+                    Ask.choose(a, "Character styles", labels, -1, acts);
+                }).arg("a character style name, or none", this::applyCharStyle));
+    }
+
+    /// The gallery's own character styles.
+    private static final String[] GALLERY = {"Strong", "Emphasis", "Intense Emphasis",
+        "Subtle Emphasis", "Book Title"};
+
+    private static StyleDef galleryStyle(String name) {
+        StyleDef d = null;
+        if ("Strong".equals(name)) {
+            d = new StyleDef(name, null, 0, StyleDef.NO_COLOR, true, false, false);
+        } else if ("Emphasis".equals(name)) {
+            d = new StyleDef(name, null, 0, StyleDef.NO_COLOR, false, true, false);
+        } else if ("Intense Emphasis".equals(name)) {
+            d = new StyleDef(name, null, 0, 0x2f5496, false, true, false);
+        } else if ("Subtle Emphasis".equals(name)) {
+            d = new StyleDef(name, null, 0, 0x595959, false, true, false);
+        } else if ("Book Title".equals(name)) {
+            d = new StyleDef(name, null, 0, StyleDef.NO_COLOR, true, true, false);
+        }
+        return d == null ? null : d.withCharacter(true);
+    }
+
+    /// The gallery's styles followed by the document's own character styles.
+    List<String> charStyleNames() {
+        List<String> out = new ArrayList<String>();
+        for (String g : GALLERY) {
+            out.add(g);
+        }
+        for (StyleDef d : doc().styles) {
+            if (d.character && !out.contains(d.name)) {
+                out.add(d.name);
+            }
+        }
+        return out;
+    }
+
+    /// Applies a character style to the selection, defining it in the document first when it
+    /// is a gallery style the document lacks. `none` takes the style name off the runs.
+    String applyCharStyle(String v) {
+        final String name = v == null ? "" : v.trim();
+        if (name.length() == 0) {
+            return "Name a character style";
+        }
+        if ("none".equals(name)) {
+            view.formatSelection(st -> st.withCharStyle(null));
+            return null;
+        }
+        StyleDef def = doc().styleDef(name);
+        if (def == null) {
+            def = galleryStyle(name);
+            if (def == null) {
+                return "There is no character style called " + name;
+            }
+            put(def);
+        } else if (!def.character) {
+            return name + " is a paragraph style";
+        }
+        view.formatSelection(def::applyToRun);
+        return null;
     }
 
     private static void report(String title, String err) {

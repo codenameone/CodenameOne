@@ -529,12 +529,14 @@ final class DocxWriter {
             names.add(d.name);
         }
         for (String name : names) {
-            b.append("<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"");
+            StyleDef d = doc.styleDef(name);
+            boolean character = d != null && d.character;
+            b.append(character ? "<w:style w:type=\"character\"" : "<w:style w:type=\"paragraph\"")
+                    .append(" w:customStyle=\"1\" w:styleId=\"");
             esc(b, styleId(name));
             b.append("\"><w:name w:val=\"");
             esc(b, name);
-            b.append("\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>");
-            StyleDef d = doc.styleDef(name);
+            b.append(character ? "\"/><w:qFormat/>" : "\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>");
             if (d != null) {
                 b.append("<w:rPr>");
                 if (d.font != null) {
@@ -1167,6 +1169,10 @@ final class DocxWriter {
         b.append("<w:rPr>");
         if (charStyle != null) {
             b.append("<w:rStyle w:val=\"").append(charStyle).append("\"/>");
+        } else if (s.charStyle.length() > 0) {
+            b.append("<w:rStyle w:val=\"");
+            esc(b, styleId(s.charStyle));
+            b.append("\"/>");
         }
         String font = s.font;
         if ("Serif".equals(font)) {

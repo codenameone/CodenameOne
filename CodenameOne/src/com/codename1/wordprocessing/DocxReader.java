@@ -125,6 +125,7 @@ final class DocxReader {
         Float positionPercent;
         Integer scale;
         String ruby;
+        String charStyle;
         Integer enclose;
 
         void effect(int bit, boolean on) {
@@ -161,6 +162,7 @@ final class DocxReader {
             positionPercent = p.positionPercent != null ? p.positionPercent : positionPercent;
             scale = p.scale != null ? p.scale : scale;
             ruby = p.ruby != null ? p.ruby : ruby;
+            charStyle = p.charStyle != null ? p.charStyle : charStyle;
             enclose = p.enclose != null ? p.enclose : enclose;
         }
 
@@ -311,10 +313,15 @@ final class DocxReader {
         }
         List<StyleDef> defs = new ArrayList<StyleDef>();
         for (Style s : styles.values()) {
-            StyleDef def = s.custom && "paragraph".equals(s.type) && s.name != null
+            boolean character = "character".equals(s.type);
+            StyleDef def = s.custom && ("paragraph".equals(s.type) || character) && s.name != null
                     ? styleDef(s.name, s.run) : null;
+            if (def == null && character && s.custom && s.name != null
+                    && !StyleDef.isBuiltIn(s.name)) {
+                def = new StyleDef(s.name, s.run.font, 0, StyleDef.NO_COLOR, false, false, false);
+            }
             if (def != null) {
-                defs.add(def);
+                defs.add(def.withCharacter(character));
             }
         }
         if (!defs.isEmpty()) {
@@ -828,6 +835,13 @@ final class DocxReader {
     }
 
     /// The run formatting a style gives, with everything it is based on.
+    /// The display name of a custom character style, or null when the id names none.
+    private String customCharStyle(String id) {
+        Style s = id == null ? null : styles.get(id);
+        return s != null && s.custom && "character".equals(s.type) && s.name != null
+                && !StyleDef.isBuiltIn(s.name) ? s.name : null;
+    }
+
     private Props styleRun(String id) {
         Props out = new Props();
         styleRun(id, out, 0);
@@ -2148,6 +2162,10 @@ final class DocxReader {
                 continue;
             }
             TextStyle style = style(p, st.link, st.revision);
+            String charName = customCharStyle(charStyle);
+            if (charName != null) {
+                style = style.withCharStyle(charName);
+            }
             if (("t".equals(n) || "delText".equals(n)) && pendingNote != null) {
                 String mark = x.elementText();
                 st.append(new Note(pendingNote.id, pendingNote.kind, mark.length() == 0 ? null
