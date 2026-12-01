@@ -115,7 +115,8 @@ class ArcFlagTest(unittest.TestCase):
                      '    "$CC" $FLAGS -fobjc-arc -c "$F" -o out.o',
                      '                  -fobjc-arc \\',
                      'for O in -fno-objc-arc -fobjc-arc; do',
-                     '    clang -fobjc-arc'):
+                     '    clang -fobjc-arc',
+                     'clang -fobjc-arc foo.m -o foo'):
             self.assertTrue(self.flagged(line), line)
 
     def test_mrc_prose_and_per_file_choice_pass(self):

@@ -143,7 +143,15 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        ASWebAuthenticationSession *session =
+        // A flow abandoned by the timeout below still owns the globals; give
+        // them up here. Its handler may yet fire, which is why every handler
+        // clears only while the globals are still its own session's.
+        if (g_cn1OidcCurrentSession != nil) {
+            [(ASWebAuthenticationSession *)g_cn1OidcCurrentSession cancel];
+            cn1OidcClearSession();
+        }
+        __block ASWebAuthenticationSession *session = nil;
+        session =
             [[ASWebAuthenticationSession alloc] initWithURL:url
                                           callbackURLScheme:redirectScheme
                                           completionHandler:^(NSURL * _Nullable callbackURL, NSError * _Nullable error) {
@@ -161,7 +169,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
                     failure = [error retain];
 #endif
                 }
-                cn1OidcClearSession();
+                if (g_cn1OidcCurrentSession == session) {
+                    cn1OidcClearSession();
+                }
                 dispatch_semaphore_signal(sem);
             }];
 

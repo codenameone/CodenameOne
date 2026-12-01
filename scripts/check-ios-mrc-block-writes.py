@@ -252,7 +252,7 @@ ARC_FLAG_DIRS = ["scripts", ".github"]
 # As an argument: a quoted list element, or a shell word followed by another
 # argument, a line continuation or the end of the line. Prose that names the
 # flag ("built with -fobjc-arc (%s)") is not a compile.
-ARC_FLAG = re.compile(r"[\"']-fobjc-arc[\"']|(?<![\w`-])-fobjc-arc(?=\s+[-\\\"'$]|\s*[;|&)]|\s*$)")
+ARC_FLAG = re.compile(r"[\"']-fobjc-arc[\"']|(?<![\w`-])-fobjc-arc(?=\s*(?:[;|&)\"'\\]|$)|\s+[-\w$\"'./])")
 # Choosing the flag per file, from the file's own "requires ARC" marker, is
 # how the target compiles those files, so it is allowed.
 ARC_FLAG_PER_FILE = re.compile(r"[\"']-fobjc-arc[\"']\s+if\s+\w")
