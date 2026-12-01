@@ -188,6 +188,28 @@ final class DocShapes {
                 say("Text outline", textOutline(v));
             }
         }).arg("a color as #rrggbb, or none", this::textOutline));
+        set.add(shapeCommand("wordArt.transform", "WordArt Styles", "Transform", FontImage.MATERIAL_TEXT_ROTATION_ANGLEUP,
+                a -> {
+                    Runnable[] acts = new Runnable[WARPS.length];
+                    for (int i = 0; i < acts.length; i++) {
+                        final String w = WARPS[i];
+                        acts[i] = () -> say("Transform", transform(w));
+                    }
+                    Ask.choose(a, "Transform", WARP_LABELS, -1, acts);
+                }).arg(join(WARPS), this::transform));
+    }
+
+    private static final String[] WARPS = {DrawingShape.NO_WARP, DrawingShape.ARCH_UP, DrawingShape.ARCH_DOWN,
+        DrawingShape.WAVE, DrawingShape.SLANT_UP};
+    private static final String[] WARP_LABELS = {"No transform", "Arch up", "Arch down", "Wave", "Slant up"};
+
+    /// Bends the shape's text along a WordArt path.
+    String transform(String v) {
+        final String w = v == null ? "" : v.trim();
+        if (!DrawingShape.isWarp(w)) {
+            return "Not a transform: " + v;
+        }
+        return edit(s -> s.withWarp(w));
     }
 
     private static void say(String title, String error) {

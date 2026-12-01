@@ -44,6 +44,10 @@ public enum PartKind {
     /// A drawing, stored in the art native format.
     DRAWING("drawing", "Drawing", FontImage.MATERIAL_BRUSH);
 
+    /// The preference holding the theme new documents start with, as `DocTheme#encode`
+    /// wrote it; the Design tab's Set as default saves it.
+    public static final String DEFAULT_THEME_KEY = "office.word.defaultTheme";
+
     private final String id;
     private final String label;
     private final char icon;
@@ -109,7 +113,10 @@ public enum PartKind {
         try {
             switch (this) {
                 case DOCUMENT:
-                    new Document().write(out, Document.Format.NATIVE);
+                    com.codename1.wordprocessing.DocTheme theme = com.codename1.wordprocessing.DocTheme
+                            .decode(com.codename1.io.Preferences.get(DEFAULT_THEME_KEY, ""));
+                    (theme == null ? new Document() : new Document().withTheme(theme))
+                            .write(out, Document.Format.NATIVE);
                     break;
                 case SHEET:
                     Workbook wb = new Workbook();

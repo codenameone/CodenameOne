@@ -113,6 +113,7 @@ final class DocTabs {
         new DocFileExtras(view).register(set);
         new DocContentControls(view).register(set);
         new DocDesign(view).register(set);
+        new DocThemes(view).register(set);
         sections.register(set);
         new DocStyleDefs(view).register(set);
         viewTab(set);
