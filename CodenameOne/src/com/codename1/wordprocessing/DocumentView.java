@@ -1264,6 +1264,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 break;
             case LayoutItem.PICTURE:
                 paintPicture(g, it.picture, x, y, w, h);
+                if (objectSelection.contains(it.picture.id)) {
+                    g.setColor(0x2b579a);
+                    g.drawRect(x - 2, y - 2, w + 3, h + 3);
+                    g.drawRect(x - 1, y - 1, w + 1, h + 1);
+                }
                 break;
             case LayoutItem.COMPONENT:
                 paintComponentBox(g, it, x, y, w, h);
@@ -1735,6 +1740,308 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
     }
 
+    // ------------------------------------------------------------------ object selection
+
+    // ids of the floating drawings selected as objects, in the order they were picked
+    private final List<String> objectSelection = new ArrayList<String>();
+
+    // the floating picture drawn under a point, topmost first, or null
+    private LayoutItem floatingPictureAt(int x, int y) {
+        DocumentLayout l = getLayout();
+        if (l.getPageCount() == 0) {
+            return null;
+        }
+        int cx = x + getOffsetX();
+        int cy = y + getOffsetY();
+        int page = pageAtPoint(cx, cy);
+        float scale = getScale();
+        float lx = (cx - pageLeft(page)) / scale;
+        float ly = (cy - pageTop(page)) / scale;
+        List<LayoutItem> items = l.getPage(page).getItems();
+        for (int i = items.size() - 1; i >= 0; i--) {
+            LayoutItem it = items.get(i);
+            if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
+                    && it.picture.isFloating()
+                    && lx >= it.x && lx < it.x + it.width && ly >= it.y && ly < it.y + it.height) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    // the laid out item of a floating picture, or null when it is not on any page
+    private LayoutItem objectItem(String id) {
+        DocumentLayout l = getLayout();
+        for (int p = 0; p < l.getPageCount(); p++) {
+            for (LayoutItem it : l.getPage(p).getItems()) {
+                if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
+                        && it.picture.isFloating() && id.equals(it.picture.id)) {
+                    return it;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Selects the floating drawing drawn under a point as an object, as a tap does: with
+    /// `add` the drawing joins the selected set (or leaves it when already there), otherwise it
+    /// becomes the only one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: in the component's coordinates
+    ///
+    /// - `y`: in the component's coordinates
+    ///
+    /// - `add`: true to add to the set, as Ctrl or Shift does
+    ///
+    /// #### Returns
+    ///
+    /// true when a floating drawing was under the point
+    public boolean selectObjectAt(int x, int y, boolean add) {
+        LayoutItem it = floatingPictureAt(x, y);
+        if (it == null) {
+            return false;
+        }
+        String id = it.picture.id;
+        if (!add) {
+            objectSelection.clear();
+            objectSelection.add(id);
+        } else if (!objectSelection.remove(id)) {
+            objectSelection.add(id);
+        }
+        setCaret(new TextPosition(it.paragraphId, it.start));
+        repaint();
+        return true;
+    }
+
+    /// Selects every floating drawing in the document as one set of objects.
+    ///
+    /// #### Returns
+    ///
+    /// the number selected
+    public int selectObjects() {
+        objectSelection.clear();
+        DocumentLayout l = getLayout();
+        for (int p = 0; p < l.getPageCount(); p++) {
+            for (LayoutItem it : l.getPage(p).getItems()) {
+                if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
+                        && it.picture.isFloating() && !objectSelection.contains(it.picture.id)) {
+                    objectSelection.add(it.picture.id);
+                }
+            }
+        }
+        repaint();
+        return objectSelection.size();
+    }
+
+    /// The ids of the floating drawings selected as objects, in the order they were picked.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the set; empty when none
+    public List<String> getSelectedObjects() {
+        return new ArrayList<String>(objectSelection);
+    }
+
+    /// Empties the selected set of objects.
+    public void clearObjectSelection() {
+        if (!objectSelection.isEmpty()) {
+            objectSelection.clear();
+            repaint();
+        }
+    }
+
+    // the selected objects that are still laid out, last in the document first so removing
+    // one never moves the offset of another in the same paragraph
+    private List<LayoutItem> selectedItems() {
+        List<LayoutItem> out = new ArrayList<LayoutItem>();
+        for (String id : objectSelection) {
+            LayoutItem it = objectItem(id);
+            if (it != null) {
+                int i = 0;
+                while (i < out.size() && !(out.get(i).paragraphId.equals(it.paragraphId)
+                        && out.get(i).start < it.start)) {
+                    i++;
+                }
+                out.add(i, it);
+            }
+        }
+        return out;
+    }
+
+    // the picture at a laid out item's place in the model, or null when it moved
+    private Picture modelPicture(LayoutItem it) {
+        Paragraph para = model.findParagraph(it.paragraphId);
+        if (para == null || it.start >= para.text.length()) {
+            return null;
+        }
+        Inline o = para.text.objectAt(it.start);
+        return o instanceof Picture && ((Picture) o).id.equals(it.picture.id) ? (Picture) o : null;
+    }
+
+    private void replaceObject(LayoutItem it, Picture p) {
+        Paragraph para = model.findParagraph(it.paragraphId);
+        model.replaceParagraph(para.withText(para.text.withObject(it.start, p)));
+    }
+
+    private void removeObject(LayoutItem it) {
+        Paragraph para = model.findParagraph(it.paragraphId);
+        model.replaceParagraph(para.withText(para.text.delete(it.start, it.start + 1)));
+    }
+
+    /// Deletes every selected object.
+    ///
+    /// #### Returns
+    ///
+    /// the number deleted
+    public int deleteSelectedObjects() {
+        int n = 0;
+        for (LayoutItem it : selectedItems()) {
+            if (modelPicture(it) != null) {
+                removeObject(it);
+                n++;
+            }
+        }
+        objectSelection.clear();
+        repaint();
+        return n;
+    }
+
+    /// Moves every selected object up or down together, as the arrow keys nudge them. A
+    /// floating drawing is placed by its alignment and its offset below the anchor paragraph,
+    /// so the move is vertical; an object never goes above its paragraph's top.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dy`: points to move; negative moves up
+    ///
+    /// #### Returns
+    ///
+    /// the number moved
+    public int moveSelectedObjects(float dy) {
+        int n = 0;
+        for (LayoutItem it : selectedItems()) {
+            Picture p = modelPicture(it);
+            if (p != null) {
+                replaceObject(it, p.withWrap(p.wrap, p.align, Math.max(0, p.offsetY + dy), p.distance));
+                n++;
+            }
+        }
+        repaint();
+        return n;
+    }
+
+    /// Groups the selected drawings into one floating drawing that moves, sizes and prints as
+    /// one. The members keep their places relative to each other; the group takes the place of
+    /// the first one picked, and the others leave the text.
+    ///
+    /// #### Returns
+    ///
+    /// the group's id, or null when fewer than two drawings are selected
+    public String groupSelectedObjects() {
+        List<LayoutItem> items = new ArrayList<LayoutItem>();
+        List<LayoutItem> ordered = selectedItems();
+        LayoutItem first = null;
+        for (String id : objectSelection) {
+            LayoutItem it = itemOf(ordered, id);
+            if (it != null && it.picture.shape != null && modelPicture(it) != null) {
+                items.add(it);
+                if (first == null) {
+                    first = it;
+                }
+            }
+        }
+        if (items.size() < 2) {
+            return null;
+        }
+        float minX = Float.MAX_VALUE;
+        float minY = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
+        for (LayoutItem it : items) {
+            minX = Math.min(minX, it.x);
+            minY = Math.min(minY, it.y);
+            maxX = Math.max(maxX, it.x + it.width);
+            maxY = Math.max(maxY, it.y + it.height);
+        }
+        DrawingShape[] members = new DrawingShape[items.size()];
+        float[] boxes = new float[items.size() * 4];
+        for (int i = 0; i < members.length; i++) {
+            LayoutItem it = items.get(i);
+            Picture p = modelPicture(it);
+            members[i] = p.shape;
+            boxes[i * 4] = it.x - minX;
+            boxes[i * 4 + 1] = it.y - minY;
+            boxes[i * 4 + 2] = p.width;
+            boxes[i * 4 + 3] = p.height;
+        }
+        Picture lead = modelPicture(first);
+        Picture group = Picture.shape(model.newId('i'),
+                DrawingShape.of(DrawingGraphic.group(members, boxes)), maxX - minX, maxY - minY)
+                .withWrap(lead.wrap, lead.align, Math.max(0, lead.offsetY + minY - first.y),
+                        lead.distance);
+        // last in the document first, all from the layout taken before any edit: removing a
+        // later member never moves an earlier one, and the group replaces its lead in place
+        for (LayoutItem it : ordered) {
+            if (it == first) { //NOPMD CompareObjectsWithEquals - the same laid out item
+                replaceObject(it, group);
+            } else if (items.contains(it)) {
+                removeObject(it);
+            }
+        }
+        objectSelection.clear();
+        objectSelection.add(group.id);
+        repaint();
+        return group.id;
+    }
+
+    private static LayoutItem itemOf(List<LayoutItem> items, String id) {
+        for (LayoutItem it : items) {
+            if (id.equals(it.picture.id)) {
+                return it;
+            }
+        }
+        return null;
+    }
+
+    /// Breaks every selected group back into its drawings, each floating at its place in the
+    /// group, and selects them.
+    ///
+    /// #### Returns
+    ///
+    /// the number of groups broken up
+    public int ungroupSelectedObjects() {
+        int n = 0;
+        List<String> picked = new ArrayList<String>();
+        for (LayoutItem it : selectedItems()) {
+            Picture g = modelPicture(it);
+            if (g == null || g.shape == null || g.shape.graphic == null || !g.shape.graphic.isGroup()) {
+                continue;
+            }
+            List<DrawingShape> members = g.shape.graphic.members();
+            float[] boxes = g.shape.graphic.memberBoxes();
+            Paragraph para = model.findParagraph(it.paragraphId);
+            TextStyle st = para.text.styleAt(it.start);
+            RichText t = para.text.delete(it.start, it.start + 1);
+            for (int i = members.size() - 1; i >= 0; i--) {
+                Picture m = Picture.shape(model.newId('i'), members.get(i), boxes[i * 4 + 2],
+                        boxes[i * 4 + 3]).withWrap(g.wrap, g.align, g.offsetY + boxes[i * 4 + 1],
+                        g.distance);
+                t = t.insert(it.start, RichText.of(m, st));
+                picked.add(m.id);
+            }
+            model.replaceParagraph(para.withText(t));
+            n++;
+        }
+        if (n > 0) {
+            objectSelection.clear();
+            objectSelection.addAll(picked);
+        }
+        repaint();
+        return n;
+    }
+
     // the hyperlink of the picture or shape drawn under a point, or null
     String pictureLinkAt(int x, int y) {
         DocumentLayout l = getLayout();
@@ -1823,6 +2130,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             followLink(link);
             return;
         }
+        if (editable && !doubleTap) {
+            Display d = Display.getInstance();
+            if (selectObjectAt(x, y, d.isShiftKeyDown() || d.isControlKeyDown() || d.isMetaKeyDown())) {
+                return;
+            }
+        }
+        clearObjectSelection();
         LayoutItem obj = componentAt(x, y);
         if (obj != null) {
             // a click selects the object as one character; a double click opens it
@@ -2679,6 +2993,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         boolean shift = Display.getInstance().isShiftKeyDown();
         int game = Display.getInstance().getGameAction(keyCode);
+        if (!objectSelection.isEmpty() && objectKey(keyCode, game, shift)) {
+            return;
+        }
         if (keyCode == 8 || keyCode == -8) {
             deleteBackward();
         } else if (keyCode == 127) {
@@ -2698,6 +3015,22 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         } else {
             super.keyPressed(keyCode);
         }
+    }
+
+    // Delete removes the selected objects and the up and down arrows nudge them, a point at a
+    // time or ten with Shift; any other key leaves the objects and goes to the text
+    private boolean objectKey(int keyCode, int game, boolean shift) {
+        if (keyCode == 8 || keyCode == -8 || keyCode == 127) {
+            deleteSelectedObjects();
+            return true;
+        }
+        if (game == Display.GAME_UP || game == Display.GAME_DOWN) {
+            float step = shift ? 10 : 1;
+            moveSelectedObjects(game == Display.GAME_UP ? -step : step);
+            return true;
+        }
+        clearObjectSelection();
+        return false;
     }
 
     // ------------------------------------------------------------------ text input

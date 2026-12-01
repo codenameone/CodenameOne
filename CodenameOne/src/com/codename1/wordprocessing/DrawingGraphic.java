@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.presentation.ShapeGeometry;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.PathIterator;
 
@@ -50,6 +51,8 @@ public final class DrawingGraphic {
     public static final String CHART = "chart";
     /// The ink kind.
     public static final String INK = "ink";
+    /// The group kind: drawings moved and sized as one.
+    public static final String GROUP = "group";
     /// The chart flag that shows a legend.
     public static final int LEGEND = 1;
     /// The chart flag that shows each value.
@@ -83,7 +86,7 @@ public final class DrawingGraphic {
 
     private DrawingGraphic(String kind, String style, int color, int flags, String title,
             String body) {
-        this.kind = SMART_ART.equals(kind) || CHART.equals(kind) ? kind : INK;
+        this.kind = SMART_ART.equals(kind) || CHART.equals(kind) || GROUP.equals(kind) ? kind : INK;
         this.style = style == null ? "" : style;
         this.color = Math.max(0, Math.min(COLOR_SETS.length - 1, color));
         this.flags = flags & (LEGEND | LABELS);
@@ -134,6 +137,207 @@ public final class DrawingGraphic {
     /// the drawing
     public static DrawingGraphic ink() {
         return new DrawingGraphic(INK, "", 0, 0, "", "");
+    }
+
+    /// A group of drawings, each at an offset from the group's top left corner. `boxes` holds
+    /// four values per member: x, y, width and height in points. A member that is itself a
+    /// group keeps its own members.
+    ///
+    /// #### Parameters
+    ///
+    /// - `members`: the drawings, at least two
+    ///
+    /// - `boxes`: x, y, width and height of each, in points
+    ///
+    /// #### Returns
+    ///
+    /// the group
+    public static DrawingGraphic group(DrawingShape[] members, float[] boxes) {
+        if (members == null || boxes == null || members.length < 2
+                || boxes.length != members.length * 4) {
+            throw new IllegalArgumentException("A group needs two members and a box for each");
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < members.length; i++) {
+            if (i > 0) {
+                b.append('\n');
+            }
+            for (int k = 0; k < 4; k++) {
+                b.append(boxes[i * 4 + k]).append(' ');
+            }
+            memberEscape(b, members[i].nativeValue());
+            b.append(' ');
+            String extra = members[i].extraValue();
+            memberEscape(b, extra == null ? "-" : extra);
+        }
+        return new DrawingGraphic(GROUP, "", 0, 0, "", b.toString());
+    }
+
+    /// Whether this is a group of drawings.
+    ///
+    /// #### Returns
+    ///
+    /// true for `GROUP`
+    public boolean isGroup() {
+        return GROUP.equals(kind);
+    }
+
+    /// The members of a group, in drawing order; empty for any other kind.
+    ///
+    /// #### Returns
+    ///
+    /// the drawings
+    public List<DrawingShape> members() {
+        List<DrawingShape> out = new ArrayList<DrawingShape>();
+        readMembers(out, new ArrayList<float[]>());
+        return out;
+    }
+
+    /// The boxes of a group's members: x, y, width and height in points, four per member.
+    ///
+    /// #### Returns
+    ///
+    /// the boxes; empty for any other kind
+    public float[] memberBoxes() {
+        List<float[]> boxes = new ArrayList<float[]>();
+        readMembers(new ArrayList<DrawingShape>(), boxes);
+        float[] out = new float[boxes.size() * 4];
+        for (int i = 0; i < boxes.size(); i++) {
+            System.arraycopy(boxes.get(i), 0, out, i * 4, 4);
+        }
+        return out;
+    }
+
+    private static void memberEscape(StringBuilder b, String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\') {
+                b.append("\\\\");
+            } else if (c == ' ') {
+                b.append("\\s");
+            } else if (c == '\n') {
+                b.append("\\n");
+            } else {
+                b.append(c);
+            }
+        }
+    }
+
+    private static String memberUnescape(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' && i + 1 < s.length()) {
+                char e = s.charAt(++i);
+                b.append(e == 's' ? ' ' : e == 'n' ? '\n' : e);
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    private void readMembers(List<DrawingShape> shapes, List<float[]> boxes) {
+        if (!isGroup()) {
+            return;
+        }
+        int start = 0;
+        while (start < body.length()) {
+            int end = body.indexOf('\n', start);
+            if (end < 0) {
+                end = body.length();
+            }
+            readMember(body.substring(start, end), shapes, boxes);
+            start = end + 1;
+        }
+    }
+
+    private static void readMember(String line, List<DrawingShape> shapes, List<float[]> boxes) {
+        String[] f = new String[6];
+        int n = 0;
+        int start = 0;
+        while (n < 6 && start <= line.length()) {
+            int end = line.indexOf(' ', start);
+            if (end < 0) {
+                end = line.length();
+            }
+            f[n++] = line.substring(start, end);
+            start = end + 1;
+        }
+        if (n < 6) {
+            return;
+        }
+        float[] box = new float[4];
+        try {
+            for (int k = 0; k < 4; k++) {
+                box[k] = Float.parseFloat(f[k]);
+            }
+        } catch (NumberFormatException e) {
+            return;
+        }
+        DrawingShape s = DrawingShape.fromNative(memberUnescape(f[4]));
+        if (s == null || box[2] <= 0 || box[3] <= 0) {
+            return;
+        }
+        String extra = memberUnescape(f[5]);
+        shapes.add("-".equals(extra) ? s : s.withExtra(extra));
+        boxes.add(box);
+    }
+
+    // a member's own marks, then its outline and its text, moved to its box
+    private void groupMarks(List<Mark> out, float scale) {
+        List<DrawingShape> shapes = new ArrayList<DrawingShape>();
+        List<float[]> boxes = new ArrayList<float[]>();
+        readMembers(shapes, boxes);
+        for (int i = 0; i < shapes.size(); i++) {
+            DrawingShape s = shapes.get(i);
+            float[] b = boxes.get(i);
+            float x = b[0] * scale;
+            float y = b[1] * scale;
+            float w = b[2] * scale;
+            float h = b[3] * scale;
+            if (s.graphic != null) {
+                for (Mark m : s.graphic.marks(b[2], b[3], scale)) {
+                    if (m.path != null) {
+                        m.path = moved(m.path, x, y);
+                    }
+                    m.tx += x;
+                    m.ty += y;
+                    out.add(m);
+                }
+            }
+            boolean filled = s.fill >= 0 && !s.isLine();
+            if (filled || s.line >= 0) {
+                GeneralPath p = moved(ShapeGeometry.path(s.geometry,
+                        Math.max(1, w), Math.max(1, h)), x, y);
+                shape(out, p, filled ? s.fill : -1, s.line, Math.max(0.5f, s.lineWidth) * scale);
+            }
+            if (s.text.length() > 0) {
+                text(out, s.text, x, y, w, h, s.textSize * scale, s.textColor);
+            }
+        }
+    }
+
+    private static GeneralPath moved(GeneralPath p, float dx, float dy) {
+        GeneralPath out = new GeneralPath();
+        PathIterator it = p.getPathIterator();
+        float[] c = new float[6];
+        while (!it.isDone()) {
+            int t = it.currentSegment(c);
+            if (t == PathIterator.SEG_MOVETO) {
+                out.moveTo(c[0] + dx, c[1] + dy);
+            } else if (t == PathIterator.SEG_LINETO) {
+                out.lineTo(c[0] + dx, c[1] + dy);
+            } else if (t == PathIterator.SEG_QUADTO) {
+                out.quadTo(c[0] + dx, c[1] + dy, c[2] + dx, c[3] + dy);
+            } else if (t == PathIterator.SEG_CUBICTO) {
+                out.curveTo(c[0] + dx, c[1] + dy, c[2] + dx, c[3] + dy, c[4] + dx, c[5] + dy);
+            } else {
+                out.closePath();
+            }
+            it.next();
+        }
+        return out;
     }
 
     /// The number of SmartArt colour sets.
@@ -695,7 +899,7 @@ public final class DrawingGraphic {
         }
         f.add(cur.toString());
         if (f.size() != 6 || !(SMART_ART.equals(f.get(0)) || CHART.equals(f.get(0))
-                || INK.equals(f.get(0)))) {
+                || INK.equals(f.get(0)) || GROUP.equals(f.get(0)))) {
             return null;
         }
         try {
@@ -726,6 +930,15 @@ public final class DrawingGraphic {
     /// Plain text of the drawing for a reader that cannot draw it: the outline, the table or
     /// nothing.
     String plainText() {
+        if (isGroup()) {
+            StringBuilder b = new StringBuilder();
+            for (DrawingShape s : members()) {
+                if (s.text.length() > 0) {
+                    b.append(b.length() > 0 ? "\n" : "").append(s.text);
+                }
+            }
+            return b.toString();
+        }
         return isInk() ? "" : (title.length() > 0 ? title + "\n" : "") + body;
     }
 
@@ -779,6 +992,8 @@ public final class DrawingGraphic {
             }
         } else if (isChart()) {
             chartMarks(out, w, h, scale);
+        } else if (isGroup()) {
+            groupMarks(out, scale);
         } else {
             smartArtMarks(out, w, h, scale);
         }
