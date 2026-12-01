@@ -74,6 +74,17 @@ import java.util.stream.Stream;
 /// matches no finding is reported as STALE-ACCEPT, so the file cannot quietly
 /// outlive the code it excused.
 ///
+/// `--policy <file>` reads the privacy policy (Markdown or HTML) and reports
+/// every permission or data flow the app declares that the policy never names.
+///
+/// An app that runs code it did not ship with (`ios.interpHost=true`) cannot be
+/// audited by scanning its sources: the calls are in programs its users write.
+/// Such an app must keep `store-capabilities.txt` (or `--capabilities <file>`),
+/// one line per capability area in `CAPABILITIES`:
+/// `<area> declare|simulate -- <reason>`. Every area must be decided; a
+/// declared area must carry the hints that make it work, and a simulated one
+/// must not ask for a permission it never uses.
+///
 /// Exit status: 0 no BLOCKER (no HIGH with `--strict`), 1 findings that fail,
 /// 2 usage error or no project found.
 public class StoreAudit {
@@ -90,6 +101,8 @@ public class StoreAudit {
     static final List<Accept> accepts = new ArrayList<>();
     static final Map<Finding, Accept> accepted = new LinkedHashMap<>();
     static String acceptedFile;
+    static String policyFile;
+    static String capabilitiesFile;
 
     static final List<Finding> findings = new ArrayList<>();
     static final Set<String> features = new LinkedHashSet<>();
@@ -111,6 +124,8 @@ public class StoreAudit {
                 case "--strict" -> strict = true;
                 case "--url" -> urls.add(need(args, ++i));
                 case "--accepted" -> acceptedFile = need(args, ++i);
+                case "--policy" -> policyFile = need(args, ++i);
+                case "--capabilities" -> capabilitiesFile = need(args, ++i);
                 case "-h", "--help" -> { usage(); System.exit(0); }
                 default -> {
                     if (args[i].startsWith("-")) { usage(); System.exit(2); }
@@ -156,6 +171,8 @@ public class StoreAudit {
         checkIos();
         checkMetadataWords();
         checkDynamicCode();
+        checkInertHints();
+        checkCapabilities();
         if (network) {
             checkNetwork(urls);
         } else if (!urls.isEmpty()) {
@@ -179,7 +196,7 @@ public class StoreAudit {
     static final String[][] PURPOSES = {
         {"camera", "\\bCapture\\.capturePhoto|\\bcapturePhoto\\(|CameraKit|\\bCodeScanner\\b|\\bBarcodeScanner\\b|\\bscanBarCode\\(|\\bscanQRCode\\(", "ios.NSCameraUsageDescription"},
         {"microphone", "\\bcaptureAudio\\(|\\bcaptureVideo\\(|\\bcreateMediaRecorder\\(|\\bMediaRecorder\\b|\\bSpeechRecognizer\\b", "ios.NSMicrophoneUsageDescription"},
-        {"location", "\\bLocationManager\\b", "ios.NSLocationWhenInUseUsageDescription"},
+        {"location", "\\bLocationManager\\b", "ios.locationUsageDescription"},
         {"contacts", "\\bContactsManager\\b|\\bgetAllContacts\\(|\\bgetContactById\\(", "ios.NSContactsUsageDescription"},
         {"biometrics", "\\bBiometrics\\b|\\bFingerprintScanner\\b", "ios.NSFaceIDUsageDescription"},
         {"bluetooth", "\\bBluetooth[A-Z]?\\w*\\b|\\bBluetoothLE\\b", "ios.NSBluetoothAlwaysUsageDescription"},
@@ -421,6 +438,161 @@ public class StoreAudit {
                 + " and not as a way to expose native APIs (4.7.2); Play allows it only through an interpreter, never downloaded dex/JAR/.so.",
                 "Keep every program's source viewable and editable in the app, download no code from a server, and say so"
                 + " in the App Review notes; otherwise remove the interpreter.");
+    }
+
+    /// Purpose-string hints the builder does not act on by themselves. The
+    /// iOS builder compiles a permission's native code in only when the hint it
+    /// reads is present; a lookalike key reaches the plist but the feature stays
+    /// compiled out, and no prompt ever appears. `{hint set, hint the builder
+    /// reads, what is lost}`.
+    static final String[][] INERT_HINTS = {
+        {"ios.NSLocationWhenInUseUsageDescription", "ios.locationUsageDescription",
+            "location: the native location code is compiled in only by ios.locationUsageDescription"},
+    };
+
+    static void checkInertHints() {
+        for (String[] h : INERT_HINTS) {
+            if (hints.getProperty("codename1.arg." + h[0]) != null
+                    && hints.getProperty("codename1.arg." + h[1]) == null) {
+                add(Sev.BLOCKER, "HINT-INERT", "codenameone_settings.properties",
+                        h[0] + " is set but " + h[1] + " is not -- " + h[2] + ", so the feature silently does nothing.",
+                        "Set codename1.arg." + h[1] + " to the same text.");
+            }
+        }
+    }
+
+    /// Every area a program can reach that needs a permission, an entitlement
+    /// or that sends data off the device: `{area, hints a real declaration
+    /// needs (";"-separated, "" for none), words the privacy policy must use
+    /// (regex), what it is}`.
+    static final String[][] CAPABILITIES = {
+        {"camera", "ios.NSCameraUsageDescription", "(?i)camera", "camera, capture, barcode scanning, AR"},
+        {"microphone", "ios.NSMicrophoneUsageDescription", "(?i)microphone", "audio and video recording"},
+        {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
+        {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
+        {"location", "ios.locationUsageDescription;ios.NSLocationWhenInUseUsageDescription", "(?i)location", "location while in use"},
+        {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription", "(?i)background location|always", "background location and geofences"},
+        {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
+        {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar", "device calendar"},
+        {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
+        {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
+        {"motion", "ios.NSMotionUsageDescription", "(?i)motion", "motion sensors, VR head tracking"},
+        {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
+        {"nfc", "ios.NSNFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
+        {"speech", "ios.NSSpeechRecognitionUsageDescription", "(?i)speech", "speech recognition (may use Apple's servers)"},
+        {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
+        {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
+        {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription", "(?i)health", "HealthKit"},
+        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|matter", "HomeKit and Matter"},
+        {"siri", "ios.NSSiriUsageDescription", "(?i)siri", "Siri and App Intents"},
+        {"notifications", "", "(?i)notification", "local notifications"},
+        {"push", "ios.includePush", "(?i)push", "remote push (tied to the app's identity, sends a device key to a server)"},
+        {"background", "ios.background_modes", "(?i)background", "background modes and background work"},
+        {"purchases", "", "(?i)purchase", "in-app purchase, wallet"},
+        {"sign-in", "", "(?i)sign.?in|login", "Sign in with Apple, Facebook, Google and other identity providers"},
+        {"ads", "", "(?i)\\bads?\\b|advertis", "ad networks (tracking)"},
+        {"analytics", "", "(?i)analytics", "analytics providers"},
+        {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
+        {"telemetry", "", "(?i)telemetry", "telemetry export"},
+        {"cloud-ai", "", "(?i)\\bAI\\b|model|LLM", "cloud AI providers"},
+        {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
+        {"calls", "", "(?i)call", "CallKit and VoIP"},
+        {"wifi", "", "(?i)wi-?fi", "Wi-Fi information and hotspot configuration"},
+        {"vpn", "", "(?i)vpn", "VPN"},
+        {"surfaces", "", "(?i)widget|live activit", "widgets and Live Activities"},
+        {"wearable", "", "(?i)watch|wearable", "watch companion"},
+        {"device-integrity", "", "(?i)attest|integrity", "App Attest"},
+        {"game-services", "", "(?i)game center|game services", "Game Center"},
+        {"continuity", "", "(?i)handoff|continuity", "Handoff"},
+        {"webrtc", "", "(?i)webrtc|stun|turn", "WebRTC peers and relay servers"},
+    };
+
+    static void checkCapabilities() throws IOException {
+        boolean host = "true".equals(hints.getProperty("codename1.arg.ios.interpHost"));
+        Path file = capabilitiesFile != null ? Paths.get(capabilitiesFile) : root.resolve("store-capabilities.txt");
+        String policy = null;
+        if (policyFile != null) {
+            policy = Files.readString(Paths.get(policyFile), StandardCharsets.UTF_8);
+        }
+        if (!Files.exists(file)) {
+            if (host) {
+                add(Sev.BLOCKER, "CAPABILITIES-MISSING", root.relativize(file).toString(),
+                        "The app runs code its users write (ios.interpHost=true), so a source scan cannot see which permissions or data flows those programs reach.",
+                        "Write store-capabilities.txt with one line per area (" + CAPABILITIES.length
+                        + " areas, see StoreAudit.CAPABILITIES): '<area> declare|simulate -- <reason>'.");
+            } else if (policy != null) {
+                checkPolicyAgainstHints(policy);
+            }
+            return;
+        }
+        Map<String, String> decided = new LinkedHashMap<>();
+        List<String> ls = Files.readAllLines(file, StandardCharsets.UTF_8);
+        String rel = root.relativize(file.toAbsolutePath().normalize()).toString();
+        for (int i = 0; i < ls.size(); i++) {
+            String l = ls.get(i).trim();
+            if (l.isEmpty() || l.startsWith("#")) {
+                continue;
+            }
+            Matcher m = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)").matcher(l);
+            if (!m.matches()) {
+                add(Sev.BLOCKER, "CAPABILITY-SYNTAX", rel + ":" + (i + 1),
+                        "Not '<area> declare|simulate -- <reason>': " + l, "Fix the line; the reason is required.");
+                continue;
+            }
+            if (Stream.of(CAPABILITIES).noneMatch(c -> c[0].equals(m.group(1)))) {
+                add(Sev.HIGH, "CAPABILITY-UNKNOWN", rel + ":" + (i + 1), "Unknown area " + m.group(1) + ".",
+                        "Use an area name from StoreAudit.CAPABILITIES.");
+            }
+            decided.put(m.group(1), m.group(2));
+        }
+        for (String[] c : CAPABILITIES) {
+            String d = decided.get(c[0]);
+            String[] need = c[1].isEmpty() ? new String[0] : c[1].split(";");
+            if (d == null) {
+                add(Sev.BLOCKER, "CAPABILITY-UNDECIDED", rel,
+                        "No decision for " + c[0] + " (" + c[3] + "). A program can call it, so the app either declares it or simulates it.",
+                        "Add '" + c[0] + " declare -- ...' or '" + c[0] + " simulate -- ...'.");
+                continue;
+            }
+            if (d.equals("declare")) {
+                for (String n : need) {
+                    if (hints.getProperty("codename1.arg." + n) == null) {
+                        add(Sev.BLOCKER, "CAPABILITY-UNDECLARED", rel,
+                                c[0] + " is marked declare but codename1.arg." + n + " is not set, so it is compiled out or rejected.",
+                                "Set the hint, or mark the area simulate and implement the simulation.");
+                    }
+                }
+                if (policy != null && !Pattern.compile(c[2]).matcher(policy).find()) {
+                    add(Sev.HIGH, "POLICY-OMITS", policyFile,
+                            "The app declares " + c[0] + " (" + c[3] + ") but the privacy policy never mentions it.",
+                            "Say in the policy when it is used and where the data goes.");
+                }
+            } else {
+                for (String n : need) {
+                    if (n.matches("ios\\.NS\\w+UsageDescription") && hints.getProperty("codename1.arg." + n) != null) {
+                        add(Sev.HIGH, "CAPABILITY-PROMPT-UNUSED", rel,
+                                c[0] + " is marked simulate but " + n + " is set: the app asks for a permission its simulation never uses.",
+                                "Remove the hint, or mark the area declare.");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Without a capabilities file: every purpose string set must be named in
+    /// the policy.
+    static void checkPolicyAgainstHints(String policy) {
+        for (String[] c : CAPABILITIES) {
+            for (String n : c[1].split(";")) {
+                if (n.matches("ios\\.NS\\w+UsageDescription") && hints.getProperty("codename1.arg." + n) != null
+                        && !Pattern.compile(c[2]).matcher(policy).find()) {
+                    add(Sev.HIGH, "POLICY-OMITS", policyFile,
+                            "The app sets " + n + " but the privacy policy never mentions " + c[0] + ".",
+                            "Say in the policy when it is used and where the data goes.");
+                    break;
+                }
+            }
+        }
     }
 
     static void checkSecurity() {
@@ -930,7 +1102,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file]"
+        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file]"
                 + " [--network [--url <listing-url>]...]");
     }
 }

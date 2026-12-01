@@ -1,0 +1,43 @@
+# Every capability area a user's program can reach, and whether Instant holds
+# it for real (declare) or answers it with a simulation (simulate).
+# Checked by StoreAudit (CAPABILITIES-*): an undecided area, a declared area
+# without its hint, or a simulated area that still asks for a permission fails.
+camera declare -- capture, scanning and AR in the user's own program; stays on the device
+microphone declare -- recording in the user's own program; stays on the device
+photos declare -- picking an image in the user's own program
+photos-add declare -- saving an image the user's program made
+location declare -- when in use only; the reading goes to the user's program, nowhere else
+location-background simulate -- a development tool has no background feature; Always would be refused
+contacts declare -- read by the user's own program on the device
+calendar declare -- the user's program reads and writes the device calendar
+reminders declare -- same as calendar
+biometrics declare -- local Face ID prompt, no data leaves the device
+motion declare -- motion sensors and VR head tracking, local
+bluetooth declare -- foreground only, the user's own accessories; no background mode
+nfc simulate -- the reader entitlement is bound to the provisioning profile; HCE is restricted
+speech simulate -- recognition can send audio to Apple's servers; returns a fixed transcript
+local-network declare -- pairing with the user's own computer
+nearby simulate -- needs Bonjour service declarations per program and would collide with pairing
+health simulate -- HealthKit needs a real health feature (5.1.3); sample data instead
+home simulate -- HomeKit entitlement and accessory setup do not fit a development tool; sample home
+siri simulate -- Siri entitlement and an Intents extension are fixed per app
+notifications declare -- local notifications scheduled by the user's program
+push simulate -- one APNs identity cannot serve every program; the device key would leave the device
+background simulate -- no background modes; scheduled work runs in the foreground or not at all
+purchases simulate -- MockPurchase: nothing is sold
+sign-in simulate -- DeviceRuntimeSocialMocks: fabricated tokens, no identity provider contacted
+ads simulate -- no ad network is contacted; ads would be tracking
+analytics simulate -- events are logged on the device only
+crash-reporting simulate -- crash reports are kept on the device, never sent to cloud.codenameone.com
+telemetry simulate -- export is dropped; a program could otherwise ship data anywhere
+cloud-ai declare -- only with the user's own API key typed into their own program, to the provider they chose
+app-review simulate -- a rating prompt would rate Instant, not the program
+calls simulate -- CallKit and VoIP entitlements; no calling feature
+wifi simulate -- Wi-Fi entitlements need Apple approval
+vpn simulate -- restricted NetworkExtension entitlement
+surfaces simulate -- widget extension and App Groups are bound to the app's signing
+wearable simulate -- needs a watch companion target
+device-integrity simulate -- an attestation would attest Instant, not the program
+game-services simulate -- Game Center scores would belong to Instant
+continuity simulate -- Handoff activity types are declared per app
+webrtc declare -- media goes only to peers and servers the user's program names, after camera and microphone consent
