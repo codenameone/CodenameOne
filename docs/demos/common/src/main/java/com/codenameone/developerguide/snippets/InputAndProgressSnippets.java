@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.ui.Sheet;
 import com.codename1.components.ToastBar;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.StepFlow;
@@ -188,6 +189,16 @@ public class InputAndProgressSnippets {
         form.add(checkout);
         form.show();
         // end::activity-timeline-horizontal[]
+    }
+
+    public void sheetDetents() {
+        // tag::sheet-detents[]
+        Sheet sheet = new Sheet(null, "Directions");
+        sheet.getContentPane().add(new SpanLabel("Head north on Main St"));
+        sheet.setDetents(0.3f, 0.6f, 1f);
+        sheet.addDetentListener(e -> Log.p("Now at detent " + sheet.getDetentIndex()));
+        sheet.show();
+        // end::sheet-detents[]
     }
 
     public void stepFlow() {

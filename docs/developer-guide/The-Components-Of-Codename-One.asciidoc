@@ -3588,6 +3588,18 @@ Pass `true` to the constructor for a horizontal timeline, the step indicator of 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
 ----
 
+[[sheet-detents-section]]
+=== Sheet heights
+
+A https://www.codenameone.com/javadoc/com/codename1/ui/Sheet.html[Sheet] at the bottom of the screen normally takes its preferred height. `setDetents` gives it several heights to rest at instead, as fractions of the screen, like the sheets in iOS Maps:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=sheet-detents,indent=0]
+----
+
+Dragging the title bar up grows the sheet to the next height, and dragging it down shrinks it. A quick flick moves one height in its direction. Below the smallest height the sheet is dismissed, as before. `setDetentIndex` moves the sheet from code, and sheets in other positions ignore the heights.
+
 [[step-flow-section]]
 === StepFlow
 

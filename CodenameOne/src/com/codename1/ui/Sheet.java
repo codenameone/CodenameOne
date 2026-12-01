@@ -27,6 +27,7 @@ import com.codename1.ui.animations.ComponentAnimation;
 import com.codename1.ui.animations.Motion;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -168,6 +169,12 @@ public class Sheet extends Container {
     private int lastDragPointerX;
     private int lastDragPointerY;
     private float dragVelocity;
+    private int dragStartSheetH;
+    /// Heights the sheet rests at, as fractions of the space it is shown in, ascending;
+    /// null when the sheet simply takes its preferred height.
+    private float[] detents;
+    private int detentIndex;
+    private final EventDispatcher detentListeners = new EventDispatcher();
     private boolean dismissAnimating;
     private final ActionListener formSwipePressedListener = new ActionListener() {
         @Override
@@ -194,6 +201,7 @@ public class Sheet extends Container {
             dragStartPointerY = y;
             dragStartSheetX = getX();
             dragStartSheetY = getY();
+            dragStartSheetH = getHeight();
             lastDragPointerX = x;
             lastDragPointerY = y;
             lastDragTime = System.currentTimeMillis();
@@ -215,7 +223,18 @@ public class Sheet extends Container {
             switch (positionInt) {
                 case S:
                 case C:
-                    if (dy > 0) {
+                    if (dy < 0 && hasDetents()) {
+                        // Dragging up grows the sheet towards its tallest detent while the
+                        // bottom edge stays put.
+                        int grow = Math.min(-dy, detentHeight(detents.length - 1) - dragStartSheetH);
+                        if (grow > 0) {
+                            setY(dragStartSheetY - grow);
+                            setHeight(dragStartSheetH + grow);
+                            moved = true;
+                        } else {
+                            setY(dragStartSheetY);
+                        }
+                    } else if (dy > 0) {
                         setY(dragStartSheetY + dy);
                         moved = true;
                     } else {
@@ -282,6 +301,10 @@ public class Sheet extends Container {
             }
             dragging = false;
             int positionInt = getPositionInt();
+            if (hasDetents()) {
+                releaseToDetent(evt);
+                return;
+            }
             int distance;
             int dimension;
             float velocity = dragVelocity;
@@ -329,6 +352,178 @@ public class Sheet extends Container {
         }
     };
     private boolean allowClose = true;
+
+    private boolean hasDetents() {
+        return detents != null && getPositionInt() == S;
+    }
+
+    private int availableHeight() {
+        Container p = getParent();
+        if (p != null && p.getHeight() > 0) {
+            return p.getHeight();
+        }
+        return Display.getInstance().getDisplayHeight();
+    }
+
+    private int detentHeight(int index) {
+        return Math.round(detents[index] * availableHeight());
+    }
+
+    /// Picks the detent a drag ends at: a flick moves one detent in its direction,
+    /// otherwise the sheet settles at the nearest one. Below the smallest by more than a
+    /// third of it -- or flicked down from it -- the sheet is dismissed.
+    private void releaseToDetent(ActionEvent evt) {
+        int visible = dragStartSheetY + dragStartSheetH - getY();
+        if (getHeight() != dragStartSheetH) {
+            visible = getHeight();
+        }
+        int flickThreshold = Display.getInstance().convertToPixels(50, false);
+        int target;
+        if (dragVelocity > flickThreshold) {
+            target = detentIndex - 1;
+        } else if (dragVelocity < -flickThreshold) {
+            target = Math.min(detentIndex + 1, detents.length - 1);
+        } else {
+            target = 0;
+            for (int i = 1; i < detents.length; i++) {
+                if (Math.abs(detentHeight(i) - visible) < Math.abs(detentHeight(target) - visible)) {
+                    target = i;
+                }
+            }
+            if (visible < detentHeight(0) * 2 / 3) {
+                target = -1;
+            }
+        }
+        evt.consume();
+        if (target < 0) {
+            if (allowClose && swipeToDismissEnabled) {
+                animateDismissFromDrag(DEFAULT_TRANSITION_DURATION);
+                return;
+            }
+            target = 0;
+        }
+        moveToDetent(target, true);
+    }
+
+    private void moveToDetent(int index, boolean animate) {
+        boolean changed = index != detentIndex;
+        detentIndex = index;
+        setShouldCalcPreferredSize(true);
+        Container parent = getParent();
+        if (parent != null) {
+            if (animate && isVisible()) {
+                parent.animateLayout(DEFAULT_TRANSITION_DURATION);
+            } else {
+                parent.revalidate();
+            }
+        }
+        if (changed) {
+            detentListeners.fireActionEvent(new ActionEvent(this));
+        }
+    }
+
+    /// Lets the user drag the sheet between resting heights, as iOS sheet detents and
+    /// Android's half-expanded bottom sheet do. Dragging the title bar up grows the sheet
+    /// to the next height, dragging it down shrinks it, and below the smallest one the
+    /// sheet is dismissed as before. A flick moves one height in its direction.
+    ///
+    /// The heights are fractions of the space the sheet is shown in -- 0.5 is half the
+    /// screen -- and apply to a sheet at the bottom (`BorderLayout#SOUTH`, the default
+    /// position); other positions keep their preferred size. The sheet opens at the first
+    /// height unless `#setDetentIndex(int)` says otherwise.
+    ///
+    /// ```java
+    /// Sheet sheet = new Sheet(null, "Directions");
+    /// sheet.setDetents(0.3f, 0.6f, 1f);
+    /// sheet.show();
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `fractions`: the heights, each above 0 and at most 1, in ascending order; none to
+    ///   go back to the preferred height
+    public void setDetents(float... fractions) {
+        if (fractions == null || fractions.length == 0) {
+            detents = null;
+            detentIndex = 0;
+        } else {
+            float prev = 0;
+            for (float f : fractions) {
+                if (f <= prev || f > 1f) {
+                    throw new IllegalArgumentException("Detents must be ascending fractions in (0, 1]");
+                }
+                prev = f;
+            }
+            float[] copy = new float[fractions.length];
+            System.arraycopy(fractions, 0, copy, 0, fractions.length);
+            detents = copy;
+            detentIndex = Math.min(detentIndex, copy.length - 1);
+        }
+        setShouldCalcPreferredSize(true);
+    }
+
+    /// The resting heights set with `#setDetents(float...)`.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the fractions, or an empty array when none are set
+    public float[] getDetents() {
+        if (detents == null) {
+            return new float[0];
+        }
+        float[] copy = new float[detents.length];
+        System.arraycopy(detents, 0, copy, 0, detents.length);
+        return copy;
+    }
+
+    /// The detent the sheet rests at.
+    ///
+    /// #### Returns
+    ///
+    /// an index into `#getDetents()`
+    public int getDetentIndex() {
+        return detentIndex;
+    }
+
+    /// Moves the sheet to one of its detents, animating when it is showing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: an index into `#getDetents()`
+    public void setDetentIndex(int index) {
+        if (detents == null || index < 0 || index >= detents.length) {
+            throw new IndexOutOfBoundsException("Detent " + index);
+        }
+        moveToDetent(index, getParent() != null);
+    }
+
+    /// Listens for the sheet settling at a different detent, by a drag or
+    /// `#setDetentIndex(int)`. The event's source is the sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addDetentListener(ActionListener l) {
+        detentListeners.addListener(l);
+    }
+
+    /// Removes a detent listener.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeDetentListener(ActionListener l) {
+        detentListeners.removeListener(l);
+    }
+
+    @Override
+    protected Dimension calcPreferredSize() {
+        Dimension d = super.calcPreferredSize();
+        if (hasDetents()) {
+            d.setHeight(detentHeight(detentIndex));
+        }
+        return d;
+    }
     /// The position on the screen where the sheet is displayed on phones.
     /// One of `BorderLayout#CENTER`, `BorderLayout#NORTH`, `BorderLayout#SOUTH`,
     /// `BorderLayout#WEST`. `Default is {@link BorderLayout#SOUTH`.
