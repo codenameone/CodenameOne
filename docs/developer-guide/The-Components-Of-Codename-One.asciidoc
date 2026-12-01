@@ -3588,6 +3588,25 @@ Pass `true` to the constructor for a horizontal timeline, the step indicator of 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
 ----
 
+[[large-title-section]]
+=== Large titles and collapsing headers
+
+`Toolbar.setLargeTitle(true)` shows the form title in large text at the top of the content, as iOS does. The large title scrolls away with the content, and the title in the bar fades in as it goes:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=large-title,indent=0]
+----
+
+`setCollapsingHeader` places a header, usually a wide image, at the top of the content. It scrolls at half the speed of the content, and the bar title fades in once the header has gone:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=collapsing-header,indent=0]
+----
+
+Both need a content pane that scrolls vertically, which a `BoxLayout.y()` form has by default. A themed large title uses the UIID `TitleLarge`.
+
 [[sheet-detents-section]]
 === Sheet heights
 

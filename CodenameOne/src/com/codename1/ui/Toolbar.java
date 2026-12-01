@@ -210,6 +210,11 @@ public class Toolbar extends Container {
     private ScrollListener scrollListener;
     private ActionListener releasedListener;
     private boolean scrollOff = false;
+    private boolean largeTitle;
+    private Label largeTitleLabel;
+    private Component collapsingHeader;
+    private ScrollListener topScrollListener;
+    private Form topScrollForm;
     private int initialY;
     private int actualPaneInitialY;
     private int actualPaneInitialH;
@@ -375,6 +380,9 @@ public class Toolbar extends Container {
     /// - `title`: the Toolbar title
     public void setTitle(String title) {
         checkIfInitialized();
+        if (largeTitleLabel != null) {
+            largeTitleLabel.setText(title);
+        }
         Component center = ((BorderLayout) getLayout()).getCenter();
         if (center instanceof Label) {
             ((Label) center).setText(title);
@@ -3171,6 +3179,172 @@ public class Toolbar extends Container {
         this.scrollOff = scrollOff;
     }
 
+    /// Shows the title in large text at the top of the content, as iOS does, and moves it
+    /// into the bar as the content scrolls up: the large title scrolls away with the
+    /// content and the bar's own title fades in as it goes. The content pane must
+    /// scroll vertically.
+    ///
+    /// The large title uses the UIID `TitleLarge`; an unthemed one takes the `Title`
+    /// style with a larger font.
+    ///
+    /// #### Parameters
+    ///
+    /// - `largeTitle`: true to show the large title
+    public void setLargeTitle(boolean largeTitle) {
+        if (this.largeTitle == largeTitle) {
+            return;
+        }
+        this.largeTitle = largeTitle;
+        reinstallTopOfContent();
+    }
+
+    /// Whether the title is shown large at the top of the content.
+    ///
+    /// #### Returns
+    ///
+    /// true when `#setLargeTitle(boolean)` is on
+    public boolean isLargeTitle() {
+        return largeTitle;
+    }
+
+    /// Places a header -- typically a wide image -- at the top of the content that
+    /// collapses into the bar as the content scrolls: the header scrolls at half the
+    /// speed of the content (parallax) and the bar's title fades in once the header has
+    /// gone. It is Flutter's `SliverAppBar` with a flexible space and Android's
+    /// collapsing toolbar. The content pane must scroll vertically.
+    ///
+    /// #### Parameters
+    ///
+    /// - `header`: the header, or null to remove it
+    public void setCollapsingHeader(Component header) {
+        if (collapsingHeader == header) { //NOPMD CompareObjectsWithEquals
+            return;
+        }
+        uninstallTopOfContent();
+        collapsingHeader = header;
+        if (initialized) {
+            installTopOfContent();
+        }
+    }
+
+    /// The header set with `#setCollapsingHeader(Component)`.
+    ///
+    /// #### Returns
+    ///
+    /// the header, or null
+    public Component getCollapsingHeader() {
+        return collapsingHeader;
+    }
+
+    private void reinstallTopOfContent() {
+        uninstallTopOfContent();
+        if (initialized) {
+            installTopOfContent();
+        }
+    }
+
+    private void uninstallTopOfContent() {
+        Form f = topScrollForm;
+        if (f == null) {
+            return;
+        }
+        Container content = f.getContentPane();
+        if (topScrollListener != null) {
+            content.removeScrollListener(topScrollListener);
+            topScrollListener = null;
+        }
+        if (largeTitleLabel != null && largeTitleLabel.getParent() != null) {
+            largeTitleLabel.remove();
+        }
+        largeTitleLabel = null;
+        if (collapsingHeader != null && collapsingHeader.getParent() == content) { //NOPMD CompareObjectsWithEquals
+            collapsingHeader.remove();
+        }
+        if (titleComponent != null) {
+            titleComponent.getAllStyles().setOpacity(255);
+        }
+        topScrollForm = null;
+        content.revalidateLater();
+    }
+
+    private void installTopOfContent() {
+        if (topScrollForm != null || (!largeTitle && collapsingHeader == null)) {
+            return;
+        }
+        Form f = getComponentForm();
+        if (f == null) {
+            return;
+        }
+        topScrollForm = f;
+        final Container content = f.getContentPane();
+        int index = 0;
+        if (collapsingHeader != null) {
+            content.addComponent(index++, collapsingHeader);
+        }
+        if (largeTitle) {
+            String text = f.getTitle();
+            if ((text == null || text.length() == 0) && titleComponent instanceof Label) {
+                text = ((Label) titleComponent).getText();
+            }
+            largeTitleLabel = new Label(text == null ? "" : text);
+            UIManager m = getUIManager();
+            if (m.isThemeStyleDefined("TitleLarge")) {
+                largeTitleLabel.setUIID("TitleLarge");
+            } else {
+                largeTitleLabel.setUIID("Title");
+                Font font = largeTitleLabel.getUnselectedStyle().getFont();
+                if (font != null && font.isTTFNativeFont()) {
+                    largeTitleLabel.getAllStyles().setFont(font.derive(font.getHeight() * 1.6f, Font.STYLE_BOLD));
+                }
+                largeTitleLabel.getAllStyles().setAlignment(isRTL() ? RIGHT : LEFT);
+            }
+            content.addComponent(index, largeTitleLabel);
+        }
+        topScrollListener = new ScrollListener() {
+            @Override
+            public void scrollChanged(int scrollX, int scrollY, int oldscrollX, int oldscrollY) {
+                updateTopOfContent(content, scrollY);
+            }
+        };
+        content.addScrollListener(topScrollListener);
+        content.revalidateLater();
+        updateTopOfContent(content, content.getScrollY());
+    }
+
+    /// Fades the bar title in as the large title or the header scrolls away, and moves
+    /// the header at half the scroll speed.
+    private void updateTopOfContent(Container content, int scrollY) {
+        Component last = largeTitleLabel != null ? largeTitleLabel : collapsingHeader;
+        if (last == null) {
+            return;
+        }
+        int y = Math.max(0, scrollY);
+        if (collapsingHeader != null && collapsingHeader.getParent() == content) { //NOPMD CompareObjectsWithEquals
+            int natural = content.getStyle().getPaddingTop();
+            collapsingHeader.setY(natural + y / 2);
+        }
+        int end = last.getY() + last.getHeight();
+        int start = largeTitleLabel != null ? largeTitleLabel.getY() : Math.max(0, end - getHeight() * 2);
+        int alpha;
+        if (y <= start) {
+            alpha = 0;
+        } else if (y >= end) {
+            alpha = 255;
+        } else {
+            alpha = (y - start) * 255 / Math.max(1, end - start);
+        }
+        if (titleComponent != null) {
+            titleComponent.getAllStyles().setOpacity(alpha, true);
+        }
+        if (largeTitleLabel != null) {
+            largeTitleLabel.getAllStyles().setOpacity(255 - alpha, true);
+        }
+        Form f = getComponentForm();
+        if (f != null) {
+            f.repaint();
+        }
+    }
+
     /// Hide the Toolbar if it is currently showing
     public void hideToolbar() {
         showing = false;
@@ -3625,6 +3799,9 @@ public class Toolbar extends Container {
                 public void run() {
                     if (scrollOff) {
                         bindScrollListener(true);
+                    }
+                    if (largeTitle || collapsingHeader != null) {
+                        installTopOfContent();
                     }
                 }
             });

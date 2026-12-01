@@ -191,6 +191,26 @@ public class InputAndProgressSnippets {
         // end::activity-timeline-horizontal[]
     }
 
+    public void largeTitle() {
+        // tag::large-title[]
+        Form form = new Form("Inbox", BoxLayout.y());
+        form.getToolbar().setLargeTitle(true);
+        for (int i = 0; i < 40; i++) {
+            form.add(new Label("Message " + i));
+        }
+        form.show();
+        // end::large-title[]
+    }
+
+    public void collapsingHeader(Image cover) {
+        // tag::collapsing-header[]
+        Form form = new Form("Lisbon", BoxLayout.y());
+        form.getToolbar().setCollapsingHeader(new ScaleImageLabel(cover));
+        form.add(new SpanLabel("Seven hills, yellow trams and the best custard tarts."));
+        form.show();
+        // end::collapsing-header[]
+    }
+
     public void sheetDetents() {
         // tag::sheet-detents[]
         Sheet sheet = new Sheet(null, "Directions");
