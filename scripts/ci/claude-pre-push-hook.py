@@ -64,7 +64,9 @@ def segments(command):
         lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
         lexer.whitespace = " \t\r"  # a newline separates commands, as ; does
         lexer.whitespace_split = True
-        lexer.commenters = "#"
+        # No comment handling: shlex would also cut `a#b` mid-word, hiding a
+        # later `; git push`. A push named in a comment is checked, harmlessly.
+        lexer.commenters = ""
         tokens = list(lexer)
     except ValueError:
         return None
@@ -88,8 +90,12 @@ SHELLS = {"bash", "sh", "zsh", "dash"}
 VALUED = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 # `git [global options] push` or `gh pr create`, as words; `pre-push-gates.sh`
 # or a commit message saying "push" is not one.
-RAW_PUSH = re.compile(r"(?<![\w./-])git(?:\s+-[-\w]+(?:[ =][^\s;&|-][^\s;&|]*)?)*\s+push(?![\w-])"
+# Used only when the line cannot be tokenized (an unterminated quote).
+RAW_PUSH = re.compile(r"(?<![\w./-])git(?:\s+-[-\w]+(?:[ =](?:\"[^\"]*\"|'[^']*'|[^\s;&|\"'-][^\s;&|]*))?)*\s+push(?![\w-])"
                       r"|(?<![\w./-])gh\s+pr\s+create(?![\w-])")
+LOOSE_PUSH = re.compile(r"\bpush\b|\bgh\b[\s\S]*\bcreate\b")
+# Shell keywords that may precede a command in a compound: `do git push`.
+KEYWORDS = {"do", "then", "else", "elif", "while", "until", "!", "{", "time"}
 
 
 def pushes(command, cwd, depth=0):
@@ -113,6 +119,8 @@ def pushes(command, cwd, depth=0):
             changed = False
             while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
                 words, changed = words[1:], True  # VAR=value prefixes
+            if words and words[0] in KEYWORDS:
+                words, changed = words[1:], True
             if words and os.path.basename(words[0]) in WRAPPERS:
                 words, changed = words[1:], True
                 while words and words[0].startswith("-"):
@@ -173,8 +181,8 @@ def main():
     if data.get("tool_name") != "Bash":
         return 0
     command = (data.get("tool_input") or {}).get("command") or ""
-    if not RAW_PUSH.search(strip_heredocs(command)):
-        return 0
+    if not LOOSE_PUSH.search(strip_heredocs(command)):
+        return 0  # cheap pre-filter; pushes() does the real parse
     problems = []
     for where, refs in pushes(command, data.get("cwd") or os.getcwd()):
         top = git(where, "rev-parse", "--show-toplevel")
@@ -196,9 +204,13 @@ def main():
         if refs is None:
             refs = (git(where, "for-each-ref", "--format=%(refname)", "refs/heads") or "").split()
         checked = 0
-        for ref in refs + ["HEAD"]:
-            if ref == "HEAD" and refs != ["HEAD"] and checked:
-                break  # HEAD is only the fallback when no refspec named a commit
+        # HEAD is the fallback when no refspec names a local commit, and is
+        # always checked when a refspec is a shell expansion (`origin $b`).
+        expanded = any("$" in r or "`" in r for r in refs)
+        candidates = list(refs) + ([] if "HEAD" in refs else ["HEAD"])
+        for ref in candidates:
+            if ref == "HEAD" and "HEAD" not in refs and checked and not expanded:
+                break
             src = ref.lstrip("+").split(":", 1)[0]
             if not src:
                 continue  # `:branch` deletes

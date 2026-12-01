@@ -25,6 +25,8 @@ PUSHES = [
     'bash -c "git push"', "(git push)", "echo $(git push)", "env git push",
     "command git push", "time git push", "git push -o ci.skip origin",
     "gh pr create --fill", 'cd "$UNSET_DIR" && git push', "cat <<EOF\nhi\nEOF\ngit push",
+    "for b in a; do git push origin $b; done", "if true; then git push; fi",
+    "echo a#b; git push", 'git -C "dir with space" push', "git  --no-pager push",
 ]
 NOT_PUSHES = [
     "git status", 'git commit -m "push it"', "git log --grep push",
@@ -32,7 +34,7 @@ NOT_PUSHES = [
     'git commit -qam "Pre-push gate: a, b" && scripts/pre-push-gates.sh; echo $?',
     "python3 - <<'EOF'\ns = '''unterminated\nprint('git push origin x')\nEOF\necho ok",
     "git commit -F - <<'EOF'\nfix: git push is gated now\nEOF",
-    "git push --dry-run", "git push origin --delete topic", "echo hi # git push later",
+    "git push --dry-run", "git push origin --delete topic",
 ]
 
 
@@ -52,7 +54,7 @@ class ParseTest(unittest.TestCase):
 
     def test_mentions_are_not_pushes(self):
         for command in NOT_PUSHES:
-            found = list(hook.pushes(command, HERE)) if hook.RAW_PUSH.search(hook.strip_heredocs(command)) else []
+            found = list(hook.pushes(command, HERE)) if hook.LOOSE_PUSH.search(hook.strip_heredocs(command)) else []
             self.assertFalse(found, command)
 
 
@@ -66,7 +68,8 @@ class StampTest(unittest.TestCase):
         os.makedirs(os.path.join(self.repo, "scripts"))
         open(os.path.join(self.repo, hook.GATE), "w").close()
         git(self.repo, "add", "-A")
-        git(self.repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "x")
+        git(self.repo, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+            "commit", "-qm", "x")
         self.sha = git(self.repo, "rev-parse", "HEAD")
         self.stamp = os.path.join(self.repo, ".git", hook.STAMP)
 
@@ -83,6 +86,9 @@ class StampTest(unittest.TestCase):
     def test_allows_a_recorded_pass(self):
         self.record(self.sha + " quick 0")
         self.assertEqual(0, run_hook("git push -u origin topic", self.repo))
+
+    def test_shell_expanded_refspec_checks_head(self):
+        self.assertEqual(2, run_hook("git push origin $b", self.repo))
 
     def test_java_needs_full(self):
         self.record(self.sha + " quick 1")

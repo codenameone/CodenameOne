@@ -240,12 +240,20 @@ def main():
         if uses.startswith("actions/setup-java@"):
             # The job's later steps run on that JDK; so do they here. Steps
             # compiled on the wrong one fail (or pass) for reasons CI never sees.
-            version = ctx.resolve(str((step.get("with") or {}).get("java-version") or "")).strip()
-            home = find_jdk(version) if version else None
+            # A conditional setup-java is applied as if its condition held, as
+            # `if:` is for run steps. A version we cannot pin down (a matrix
+            # value that resolved empty, java-version-file) is a failure, never
+            # a silent run on whatever JDK is current.
+            raw = (step.get("with") or {}).get("java-version")
+            version = ctx.resolve(str(raw or "")).strip()
+            if not version:
+                missing_jdks.add("? (java-version empty or from a file)")
+                continue
+            home = find_jdk(version)
             if home:
                 env["JAVA_HOME"] = home
                 env["PATH"] = os.path.join(home, "bin") + os.pathsep + env.get("PATH", "")
-            elif version:
+            else:
                 missing_jdks.add(version)
             continue
         if "run" not in step:
@@ -279,8 +287,7 @@ def main():
     if missing_jdks:
         # Not a pass: those steps ran on a JDK CI does not use.
         for version in sorted(missing_jdks):
-            failures.append(("no local JDK %s for the job's setup-java (set JAVA%s_HOME)"
-                             % (version, version.split(".")[0]), 1))
+            failures.append(("no local JDK %s for the job's setup-java (set JAVA<N>_HOME)" % version, 1))
     if ctx.unresolved:
         print("\nrun-workflow-steps: expressions with no local value (resolved empty): %s"
               % ", ".join(sorted(ctx.unresolved)), file=sys.stderr)
