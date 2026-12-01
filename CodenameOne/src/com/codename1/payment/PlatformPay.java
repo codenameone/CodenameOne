@@ -37,8 +37,9 @@ import com.codename1.util.SuccessCallback;
 /// those.
 ///
 /// Referencing this class makes the build add PassKit on iOS and
-/// `play-services-wallet` on Android. Apple Pay is not wired into the iOS
-/// port yet, so `#isSupported()` answers false there; the Android build
+/// `play-services-wallet` on Android. On iOS the merchant ids go in the
+/// `ios.applePayMerchantIds` build hint, which writes the
+/// `com.apple.developer.in-app-payments` entitlement; the Android build
 /// installs the Google Pay provider.
 ///
 /// ```java

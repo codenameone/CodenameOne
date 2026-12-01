@@ -282,7 +282,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=permissions,indent=0]
 ----
 
-`request` blocks until the user answers. On iOS the status is `UNKNOWN` for now; use the feature's own API there, which asks on first use.
+`request` blocks until the user answers. On iOS it covers the camera, the microphone, location, contacts, photos and notifications. Photos and notifications answer `UNKNOWN` unless the app also uses the gallery or push API that links their framework. Any other permission answers `UNKNOWN` on iOS; use the feature's own API there, which asks on first use.
 
 ==== Saving to the gallery
 
@@ -327,3 +327,38 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 ----
 
 It works on Android 8 and newer. The whole app window becomes the floating window, so hide everything but the video while the listener reports `true`. Using the class makes the Android build mark the main activity as supporting picture in picture. On iOS and in the simulator `isSupported()` answers false.
+
+==== Haptic patterns
+
+`Haptics.pattern` plays a sequence of buzzes. The array alternates "off" and "on" times in milliseconds, starting with a pause:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=haptic-pattern,indent=0]
+----
+
+Android plays the pattern with the vibrator. iOS has no vibration pattern call, so each "on" time becomes one impact: short times play a light impact and long times a heavy one. Ports without haptics play the first "on" time with `Display.vibrate`.
+
+==== Apple Pay and Google Pay
+
+`PlatformPay` shows the wallet payment sheet and returns an encrypted payment token. It never charges the card. Send the token to your server, which passes it to your payment service provider, such as Stripe or Adyen:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=platform-pay,indent=0]
+----
+
+On iOS the token is the base64 form of the Apple Pay `paymentData`. On Android it is the Google Pay token for the gateway you set with `setGateway`. Use `Purchase` for digital goods, because the stores don't allow wallet payments for those.
+
+Using the class makes the iOS build link PassKit. Apple Pay also needs the merchant id in the app's entitlements. List your merchant ids in the `ios.applePayMerchantIds` build hint, separated by commas, and the build writes the `com.apple.developer.in-app-payments` entitlement. The Android build adds Google Play services wallet and enables the Google Pay API in the manifest.
+
+==== Casting media
+
+`Cast` sends media to a TV or a speaker. `Cast.getPlatform()` is AirPlay on iOS. `GoogleCast.getInstance()` is Google Cast on Android:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=cast,indent=0]
+----
+
+`showRoutePicker` opens the system device picker. With Google Cast the receiver plays the URL you pass to `load`, and `play`, `pause`, `seek` and `stop` control it. AirPlay moves the app's own audio and video to the chosen device, so `load` answers false there: keep playing the media in the app. Where a route isn't available, `isSupported()` answers false, so the snippet falls back from Google Cast to the platform route.

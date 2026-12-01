@@ -2,8 +2,11 @@ package com.codenameone.developerguide.snippets;
 
 import com.codename1.io.BackgroundTransfer;
 import com.codename1.io.FileSystemStorage;
+import com.codename1.media.Cast;
+import com.codename1.media.GoogleCast;
 import com.codename1.media.MediaLibrary;
 import com.codename1.media.PictureInPicture;
+import com.codename1.payment.PlatformPay;
 import com.codename1.system.AppUpdates;
 import com.codename1.util.SuccessCallback;
 import com.codename1.io.Log;
@@ -132,5 +135,50 @@ public class DeviceServicesSnippets {
             PictureInPicture.enter(16, 9);
         }
         // end::picture-in-picture[]
+    }
+
+    public void hapticPattern() {
+        // tag::haptic-pattern[]
+        // Wait 0 ms, buzz 40 ms, pause 80 ms, buzz 120 ms.
+        Haptics.pattern(new long[] {0, 40, 80, 120});
+        // end::haptic-pattern[]
+    }
+
+    public void platformPay() {
+        // tag::platform-pay[]
+        PlatformPay.Request req = new PlatformPay.Request("Coffee", "4.50", "USD", "US");
+        req.setMerchantId("merchant.com.example.shop");
+        req.setGateway("stripe", "pk_test_123");
+        if (PlatformPay.isSupported()) {
+            PlatformPay.requestPayment(req, new SuccessCallback<PlatformPay.Result>() {
+                public void onSucess(PlatformPay.Result r) {
+                    if (r.getStatus() == PlatformPay.Result.SUCCESS) {
+                        Log.p("Send to the server: " + r.getToken());
+                    } else if (r.getStatus() == PlatformPay.Result.FAILED) {
+                        Log.p("Payment failed: " + r.getError());
+                    }
+                }
+            });
+        }
+        // end::platform-pay[]
+    }
+
+    public void cast() {
+        // tag::cast[]
+        Cast cast = GoogleCast.getInstance();
+        if (!cast.isSupported()) {
+            cast = Cast.getPlatform();
+        }
+        final Cast session = cast;
+        session.addStateListener(new SuccessCallback<Integer>() {
+            public void onSucess(Integer state) {
+                if (state.intValue() == Cast.STATE_CONNECTED) {
+                    session.load("https://example.com/movie.mp4", "video/mp4",
+                            "Movie", "Trailer", null, 0);
+                }
+            }
+        });
+        session.showRoutePicker();
+        // end::cast[]
     }
 }
