@@ -2034,22 +2034,31 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             maxX = Math.max(maxX, it.x + it.width);
             maxY = Math.max(maxY, it.y + it.height);
         }
+        // across, members are placed from their own offsets in the column, not from where the
+        // layout drew them: the layout pulls a drawing that would cross the margin back inside,
+        // and that correction must not become part of the group
+        float minCol = Float.MAX_VALUE;
+        for (LayoutItem it : items) {
+            minCol = Math.min(minCol, columnX(it, modelPicture(it)));
+        }
         DrawingShape[] members = new DrawingShape[items.size()];
         float[] boxes = new float[items.size() * 4];
+        float groupWidth = 0;
         for (int i = 0; i < members.length; i++) {
             LayoutItem it = items.get(i);
             Picture p = modelPicture(it);
             members[i] = p.shape;
-            boxes[i * 4] = it.x - minX;
+            boxes[i * 4] = columnX(it, p) - minCol;
             boxes[i * 4 + 1] = it.y - minY;
             boxes[i * 4 + 2] = p.width;
             boxes[i * 4 + 3] = p.height;
+            groupWidth = Math.max(groupWidth, boxes[i * 4] + p.width);
         }
         Picture lead = modelPicture(first);
         Picture group = Picture.shape(model.newId('i'),
-                DrawingShape.of(DrawingGraphic.group(members, boxes)), maxX - minX, maxY - minY)
+                DrawingShape.of(DrawingGraphic.group(members, boxes)), groupWidth, maxY - minY)
                 .withWrap(lead.wrap, lead.align, Math.max(0, lead.offsetY + minY - first.y),
-                        lead.distance).withOffsetX(Math.max(0, columnX(first, lead) + minX - first.x));
+                        lead.distance).withOffsetX(Math.max(0, minCol));
         // last in the document first, all from the layout taken before any edit: removing a
         // later member never moves an earlier one, and the group replaces its lead in place
         for (LayoutItem it : ordered) {
