@@ -92,4 +92,35 @@ public interface StorageProvider {
     ///
     /// - `IOException`: when it cannot be deleted
     void delete(String id) throws IOException;
+
+    /// Writes a file in a format other than the native one, as its bytes are, under a name that
+    /// carries the format's extension. A file whose name changed is renamed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file, or null for a new one
+    /// - `name`: its name, with the extension
+    /// - `data`: its content, already in that format
+    ///
+    /// #### Returns
+    ///
+    /// the file's id, which a rename may change
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when it cannot be written, or the storage keeps only native files
+    String saveAs(String id, String name, byte[] data) throws IOException;
+
+    /// The id a file opened in a format that cannot be written gets when it is saved under
+    /// a new name: beside it on a device, a new file in a cloud.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the file it was opened from
+    /// - `name`: the new name, with the extension
+    ///
+    /// #### Returns
+    ///
+    /// the id to pass to `saveAs`, null for a new file
+    String renameTarget(String id, String name);
 }

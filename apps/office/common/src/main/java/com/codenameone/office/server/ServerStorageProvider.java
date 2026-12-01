@@ -120,4 +120,14 @@ public final class ServerStorageProvider implements StorageProvider {
         }
         return resp.getResponseData();
     }
+
+    @Override
+    public String saveAs(String id, String name, byte[] data) throws IOException {
+        throw new IOException(getName() + " keeps Codename One files only");
+    }
+
+    @Override
+    public String renameTarget(String id, String name) {
+        return null;
+    }
 }

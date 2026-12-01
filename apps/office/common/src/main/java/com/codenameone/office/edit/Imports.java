@@ -88,7 +88,16 @@ public final class Imports {
         return out;
     }
 
-    private static String extension(String name) {
+    /// The extension of a file name, without the dot.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the file's path or name
+    ///
+    /// #### Returns
+    ///
+    /// the extension, empty when there is none
+    public static String extension(String name) {
         int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
         int dot = name.lastIndexOf('.');
         return dot <= slash ? "" : name.substring(dot + 1);

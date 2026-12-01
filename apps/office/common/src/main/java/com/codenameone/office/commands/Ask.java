@@ -260,6 +260,35 @@ public final class Ask {
         return prompt(title, message(text), yes, "Cancel", null);
     }
 
+    /// Asks the person to pick one of several answers to a message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the title
+    /// - `text`: the message
+    /// - `labels`: the answers
+    ///
+    /// #### Returns
+    ///
+    /// the index of the answer, or -1 when the question was dismissed
+    public static int pick(String title, String text, String[] labels) {
+        if (answers != null) {
+            return answers.choice(title, labels);
+        }
+        com.codename1.ui.Command[] cmds = new com.codename1.ui.Command[labels.length + 1];
+        for (int i = 0; i < labels.length; i++) {
+            cmds[i] = new com.codename1.ui.Command(labels[i]);
+        }
+        cmds[labels.length] = new com.codename1.ui.Command("Cancel");
+        com.codename1.ui.Command c = com.codename1.ui.Dialog.show(title, text, cmds);
+        for (int i = 0; i < labels.length; i++) {
+            if (c == cmds[i]) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private static Component message(String text) {
         com.codename1.ui.TextArea t = new com.codename1.ui.TextArea(text);
         t.setUIID("DialogBody");

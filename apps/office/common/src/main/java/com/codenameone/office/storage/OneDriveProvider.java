@@ -34,6 +34,8 @@ public final class OneDriveProvider extends CloudProvider {
     /// The OAuth scopes to ask for.
     public static final String SCOPE = "Files.ReadWrite.AppFolder offline_access";
     private static final String DRIVE = "https://graph.microsoft.com/v1.0/me/drive";
+    // the name each listed or written item has, so a save renames only when the title changed
+    private final java.util.Map<String, String> names = new java.util.HashMap<String, String>();
 
     /// A provider.
     ///
@@ -58,8 +60,10 @@ public final class OneDriveProvider extends CloudProvider {
             java.util.Map<String, Object> page = json(call("GET", url, null, null));
             for (Object f : list(page, "value")) {
                 String name = str(f, "name");
-                if (name != null && name.endsWith(EXTENSION)) {
-                    out.add(new FileEntry(str(f, "id"), title(name), time(str(f, "lastModifiedDateTime"))));
+                String id = str(f, "id");
+                if (name != null && id != null && (name.endsWith(EXTENSION) || format(name) != null)) {
+                    names.put(id, name);
+                    out.add(new FileEntry(id, title(name), time(str(f, "lastModifiedDateTime"))).format(format(name)));
                 }
             }
             url = str(page, "@odata.nextLink");
@@ -87,6 +91,30 @@ public final class OneDriveProvider extends CloudProvider {
             return created;
         }
         call("PUT", DRIVE + "/items/" + enc(id) + "/content", type, data);
+        return id;
+    }
+
+    @Override
+    public String saveAs(String id, String name, byte[] data) throws IOException {
+        String type = mime(name);
+        String safe = safeName(name);
+        if (id == null) {
+            byte[] b = call("PUT", DRIVE + "/special/approot:/" + enc(safe)
+                    + ":/content?@microsoft.graph.conflictBehavior=rename", type, data);
+            String created = str(json(b), "id");
+            if (created == null) {
+                throw new IOException("OneDrive returned no item id");
+            }
+            names.put(created, safe);
+            return created;
+        }
+        call("PUT", DRIVE + "/items/" + enc(id) + "/content", type, data);
+        if (!safe.equals(names.get(id))) {
+            // the title changed: the item follows it
+            call("PATCH", DRIVE + "/items/" + enc(id), "application/json",
+                    ("{\"name\":\"" + GoogleDriveProvider.jsonText(safe) + "\"}").getBytes("UTF-8"));
+            names.put(id, safe);
+        }
         return id;
     }
 

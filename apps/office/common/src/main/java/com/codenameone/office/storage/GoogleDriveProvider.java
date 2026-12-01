@@ -59,14 +59,19 @@ public final class GoogleDriveProvider extends CloudProvider {
 
     @Override
     public List<FileEntry> list() throws IOException {
-        String q = "mimeType='" + MIME + "' and trashed=false";
+        StringBuilder types = new StringBuilder("mimeType='").append(MIME).append('\'');
+        for (String m : mimes()) {
+            types.append(" or mimeType='").append(m).append('\'');
+        }
+        String q = "(" + types + ") and trashed=false";
         byte[] b = call("GET", API + "?q=" + enc(q) + "&orderBy=modifiedTime%20desc"
                 + "&fields=" + enc("files(id,name,modifiedTime)") + "&pageSize=1000", null, null);
         List<FileEntry> out = new ArrayList<FileEntry>();
         for (Object f : list(json(b), "files")) {
             String id = str(f, "id");
             if (id != null) {
-                out.add(new FileEntry(id, title(str(f, "name")), time(str(f, "modifiedTime"))));
+                String name = str(f, "name");
+                out.add(new FileEntry(id, title(name), time(str(f, "modifiedTime"))).format(format(name)));
             }
         }
         return out;
@@ -80,7 +85,7 @@ public final class GoogleDriveProvider extends CloudProvider {
     @Override
     public String save(String id, String title, byte[] data) throws IOException {
         String meta = "{\"name\":\"" + jsonText(title + EXTENSION) + "\",\"mimeType\":\"" + MIME + "\"}";
-        byte[] body = multipart(meta, data);
+        byte[] body = multipart(meta, MIME, data);
         String type = "multipart/related; boundary=" + BOUNDARY;
         if (id == null) {
             byte[] b = call("POST", UPLOAD + "?uploadType=multipart&fields=id", type, body);
@@ -99,11 +104,29 @@ public final class GoogleDriveProvider extends CloudProvider {
         call("DELETE", API + "/" + enc(id), null, null);
     }
 
-    private static byte[] multipart(String meta, byte[] data) throws IOException {
+    @Override
+    public String saveAs(String id, String name, byte[] data) throws IOException {
+        String type = mime(name);
+        String meta = "{\"name\":\"" + jsonText(name) + "\",\"mimeType\":\"" + type + "\"}";
+        byte[] body = multipart(meta, type, data);
+        String related = "multipart/related; boundary=" + BOUNDARY;
+        if (id == null) {
+            String created = str(json(call("POST", UPLOAD + "?uploadType=multipart&fields=id", related, body)), "id");
+            if (created == null) {
+                throw new IOException("Google Drive returned no file id");
+            }
+            return created;
+        }
+        // the name in the metadata renames the file when the title changed
+        call("PATCH", UPLOAD + "/" + enc(id) + "?uploadType=multipart&fields=id", related, body);
+        return id;
+    }
+
+    private static byte[] multipart(String meta, String type, byte[] data) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream(data.length + 512);
         o.write(("--" + BOUNDARY + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").getBytes("UTF-8"));
         o.write(meta.getBytes("UTF-8"));
-        o.write(("\r\n--" + BOUNDARY + "\r\nContent-Type: " + MIME + "\r\n\r\n").getBytes("UTF-8"));
+        o.write(("\r\n--" + BOUNDARY + "\r\nContent-Type: " + type + "\r\n\r\n").getBytes("UTF-8"));
         o.write(data);
         o.write(("\r\n--" + BOUNDARY + "--\r\n").getBytes("UTF-8"));
         return o.toByteArray();

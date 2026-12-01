@@ -38,6 +38,8 @@ import java.util.List;
 /// every target, the browser included, where the file system is the port's own.
 public final class LocalStorageProvider implements StorageProvider {
     static final String EXT = ".cn1office";
+    private static final String RECENT = "recent-files.txt";
+    private static final int MAX_RECENT = 50;
     private static final Comparator<FileEntry> NEWEST_FIRST = new NewestFirst();
     private final String dir;
 
@@ -69,7 +71,78 @@ public final class LocalStorageProvider implements StorageProvider {
     }
 
     private String path(String id) {
-        return id.startsWith(dir) ? id : dir + id;
+        return id.startsWith(dir) || isExternal(id) ? id : dir + id;
+    }
+
+    // a file opened from elsewhere on the device is known by its own path; files of this
+    // storage are bare names inside its folder
+    private boolean isExternal(String id) {
+        return !id.startsWith(dir) && (id.indexOf('/') >= 0 || id.indexOf('\\') >= 0);
+    }
+
+    private static int lastSlash(String path) {
+        return Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+    }
+
+    /// Remembers a file opened from elsewhere on the device, so the file list shows it by its
+    /// path and it reopens from that file.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's path
+    public void remember(String path) {
+        List<String> paths = recent();
+        paths.remove(path);
+        paths.add(0, path);
+        while (paths.size() > MAX_RECENT) {
+            paths.remove(paths.size() - 1);
+        }
+        writeRecent(paths);
+    }
+
+    private void forget(String path) {
+        List<String> paths = recent();
+        if (paths.remove(path)) {
+            writeRecent(paths);
+        }
+    }
+
+    private List<String> recent() {
+        List<String> out = new ArrayList<String>();
+        String index = dir + RECENT;
+        FileSystemStorage fs = fs();
+        if (!fs.exists(index)) {
+            return out;
+        }
+        String text;
+        try (InputStream in = fs.openInputStream(index)) {
+            text = new String(Util.readInputStream(in), "UTF-8");
+        } catch (IOException e) {
+            return out;
+        }
+        int start = 0;
+        while (start < text.length()) {
+            int nl = text.indexOf('\n', start);
+            int end = nl < 0 ? text.length() : nl;
+            if (end > start) {
+                out.add(text.substring(start, end));
+            }
+            start = end + 1;
+        }
+        return out;
+    }
+
+    private void writeRecent(List<String> paths) {
+        StringBuilder b = new StringBuilder();
+        for (String p : paths) {
+            b.append(p).append('\n');
+        }
+        try (OutputStream out = fs().openOutputStream(dir + RECENT)) {
+            out.write(b.toString().getBytes("UTF-8"));
+        } catch (IOException e) {
+            // the list of recent files is a convenience; the file itself was written
+            com.codename1.io.Log.e(e);
+        }
     }
 
     @Override
@@ -96,6 +169,14 @@ public final class LocalStorageProvider implements StorageProvider {
                     entry.describe(file.getRoot().getKind(), file.getThumbnail());
                 }
                 out.add(entry);
+            }
+        }
+        for (String p : recent()) {
+            if (fs.exists(p)) {
+                String name = p.substring(lastSlash(p) + 1);
+                int dot = name.lastIndexOf('.');
+                FileEntry entry = new FileEntry(p, dot > 0 ? name.substring(0, dot) : name, fs.getLastModified(p));
+                out.add(entry.format(dot > 0 ? name.substring(dot + 1) : ""));
             }
         }
         Collections.sort(out, NEWEST_FIRST);
@@ -127,7 +208,37 @@ public final class LocalStorageProvider implements StorageProvider {
 
     @Override
     public void delete(String id) {
+        if (isExternal(id)) {
+            // the person's own file stays where it is; it only leaves the list
+            forget(id);
+            return;
+        }
         fs().delete(path(id));
+    }
+
+    @Override
+    public String saveAs(String id, String name, byte[] data) throws IOException {
+        String target = id == null ? dir + name : renameTarget(id, name);
+        FileSystemStorage fs = fs();
+        try (OutputStream out = fs.openOutputStream(target)) {
+            out.write(data);
+        }
+        if (id != null && !target.equals(path(id)) && fs.exists(path(id))) {
+            // the title changed: the file follows it
+            fs.delete(path(id));
+            forget(path(id));
+        }
+        remember(target);
+        return target;
+    }
+
+    @Override
+    public String renameTarget(String id, String name) {
+        if (id == null) {
+            return null;
+        }
+        String p = path(id);
+        return p.substring(0, lastSlash(p) + 1) + name;
     }
 
     /// Orders entries by modification time, newest first.

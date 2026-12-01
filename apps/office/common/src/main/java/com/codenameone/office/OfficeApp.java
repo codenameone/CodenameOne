@@ -39,6 +39,7 @@ import com.codenameone.office.edit.Embeds;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.HostCommands;
 import com.codenameone.office.edit.Imports;
+import com.codenameone.office.edit.SaveTarget;
 import com.codenameone.office.edit.ToolStrips;
 import com.codenameone.office.edit.PartEditor;
 import com.codenameone.office.edit.PartEditors;
@@ -252,7 +253,16 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void open(FileEntry fe) {
                 try {
-                    OfficeApp.this.open(fe.getId(), Imports.unlock(storage.load(fe.getId())));
+                    byte[] data = storage.load(fe.getId());
+                    String ext = fe.getFormat();
+                    if (ext == null) {
+                        OfficeApp.this.open(fe.getId(), Imports.unlock(data));
+                    } else {
+                        // a Word, Excel or other office file is saved back to itself, in its format
+                        OfficeFile opened = Imports.read(fe.getTitle() + "." + ext, data);
+                        targets.put(opened, new SaveTarget(storage, fe.getId(), opened.getRoot().getKind(), ext));
+                        OfficeApp.this.open(null, opened);
+                    }
                 } catch (IOException ex) {
                     Dialog.show("Cannot open", ex.getMessage(), "OK", null);
                 }
@@ -281,8 +291,13 @@ public class OfficeApp extends Lifecycle {
         f.show();
     }
 
-    // the text file each open Markdown or AsciiDoc document came from, saved back on Save
-    private final java.util.Map<OfficeFile, String> sourcePaths = new java.util.IdentityHashMap<OfficeFile, String>();
+    // where a file opened in another format is saved back to, handed from opening to its editor
+    private final java.util.Map<OfficeFile, SaveTarget> targets = new java.util.IdentityHashMap<OfficeFile, SaveTarget>();
+
+    // the files of the device itself, which a file opened from the device is written back through
+    private LocalStorageProvider deviceStorage() {
+        return storage instanceof LocalStorageProvider ? (LocalStorageProvider) storage : new LocalStorageProvider();
+    }
 
     private void newFile(PartKind kind) {
         open(null, new OfficeFile(kind, "Untitled " + kind.getLabel()));
@@ -303,9 +318,16 @@ public class OfficeApp extends Lifecycle {
             try {
                 byte[] data = readAll(path);
                 OfficeFile opened = Imports.read(path, data);
-                if (opened.getMarkup() != null) {
-                    // a Markdown or AsciiDoc file is edited in place: Save writes it back
-                    sourcePaths.put(opened, path);
+                String ext = Imports.extension(path);
+                if (!"cn1office".equalsIgnoreCase(ext) && opened.getPassword() == null) {
+                    // edited in place: Save writes the file back in its own format, or asks
+                    // for a writable one when its format can only be read
+                    LocalStorageProvider device = deviceStorage();
+                    SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
+                    if (!target.needsName()) {
+                        device.remember(path);
+                    }
+                    targets.put(opened, target);
                 }
                 open(null, opened);
             } catch (IOException ex) {
@@ -440,6 +462,8 @@ public class OfficeApp extends Lifecycle {
         RelayTransport relay;
         // content changed since it was last written, and the timer that writes it
         boolean edited;
+        // the file this one saves back to in its own format, or null for a native file
+        SaveTarget target;
         private boolean closed;
         private com.codename1.ui.util.UITimer pending;
 
@@ -505,7 +529,7 @@ public class OfficeApp extends Lifecycle {
             pending = null;
             if (!closed && edited) {
                 try {
-                    write();
+                    write(false);
                 } catch (IOException ex) {
                     // no dialog for a save nobody asked for: the status says it, the edit is
                     // kept and the next change or Save tries again
@@ -525,7 +549,7 @@ public class OfficeApp extends Lifecycle {
                 return true;
             }
             try {
-                write();
+                write(true);
                 return true;
             } catch (IOException ex) {
                 return Dialog.show("Cannot save", ex.getMessage() + "\n\nLeave without the latest changes?",
@@ -539,31 +563,33 @@ public class OfficeApp extends Lifecycle {
                 pending = null;
             }
             try {
-                write();
+                write(true);
             } catch (IOException ex) {
                 Dialog.show("Cannot save", ex.getMessage(), "OK", null);
             }
         }
 
-        private void write() throws IOException {
+        private void write(boolean interactive) throws IOException {
             String t = shell.getTitle();
             if (t.length() > 0) {
                 file.setTitle(t);
+            }
+            if (target != null) {
+                if (target.prepare(file, editor, file.getTitle(), interactive)) {
+                    // written back to its own file, in its format; no native copy is kept
+                    target.save(editor, file.getTitle());
+                    edited = false;
+                    shell.setSaveStatus("Saved to " + target.getProvider().getName());
+                    return;
+                }
+                // the person chose to keep everything: a native file from now on
+                target = null;
             }
             byte[] content = editor.save();
             file.setPartData(file.getRoot().getId(), content);
             byte[] thumb = com.codenameone.office.ui.Thumbnails.render(editor);
             if (thumb.length > 0) {
                 file.setThumbnail(thumb);
-            }
-            String source = sourcePaths.get(file);
-            if (source != null) {
-                java.io.OutputStream out = FileSystemStorage.getInstance().openOutputStream(source);
-                try {
-                    out.write(content);
-                } finally {
-                    out.close();
-                }
             }
             if (session[0] != null) {
                 session[0].prepareSave();
@@ -679,7 +705,6 @@ public class OfficeApp extends Lifecycle {
                 if (openDoc == this) { //NOPMD CompareObjectsWithEquals - an open file is an identity
                     openDoc = null;
                 }
-                sourcePaths.remove(file);
                 current.set(null, null);
                 showFiles();
             };
@@ -706,6 +731,7 @@ public class OfficeApp extends Lifecycle {
         current.set(editor, file.getTitle());
         final Form f = new Form(file.getTitle(), new BorderLayout());
         final OpenDoc doc = new OpenDoc(id, file, editor, f);
+        doc.target = targets.remove(file);
         openDoc = doc;
         final ToolStrips strips = new ToolStrips(editor);
         List<com.codename1.ui.Component> strip = strips.build(doc::undo, doc::redo, k -> insert(editor, k));
@@ -753,9 +779,10 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public String protect(String password) {
-                if (password.length() > 0 && sourcePaths.containsKey(file)) {
-                    // a Markdown or AsciiDoc file is written back to its own text file on every save
-                    return "A Markdown or AsciiDoc file is saved as plain text and cannot be protected.";
+                if (password.length() > 0 && doc.target != null) {
+                    // a file saved back in its own format cannot carry this password yet
+                    return "This file is saved back in its own format"
+                            + ", which cannot be protected with a password yet. Save it as a Codename One file first.";
                 }
                 file.setPassword(password);
                 doc.edited();

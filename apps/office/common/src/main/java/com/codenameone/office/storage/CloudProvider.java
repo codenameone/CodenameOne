@@ -179,7 +179,89 @@ public abstract class CloudProvider implements StorageProvider {
         if (name == null) {
             return "";
         }
-        return name.endsWith(EXTENSION) ? name.substring(0, name.length() - EXTENSION.length()) : name;
+        if (name.endsWith(EXTENSION)) {
+            return name.substring(0, name.length() - EXTENSION.length());
+        }
+        String f = format(name);
+        return f == null ? name : name.substring(0, name.length() - f.length() - 1);
+    }
+
+    // the formats a cloud file is listed in and saved back as, with their media types
+    private static final String[][] FORMATS = {
+        {"docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+        {"odt", "application/vnd.oasis.opendocument.text"},
+        {"rtf", "application/rtf"},
+        {"md", "text/markdown"},
+        {"adoc", "text/asciidoc"},
+        {"xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
+        {"ods", "application/vnd.oasis.opendocument.spreadsheet"},
+        {"csv", "text/csv"},
+        {"pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
+        {"odp", "application/vnd.oasis.opendocument.presentation"}
+    };
+
+    /// The office format a stored name is in, by its extension.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the stored name
+    ///
+    /// #### Returns
+    ///
+    /// the extension as the name spells it, or null for a native or unknown file
+    public static String format(String name) {
+        if (name == null) {
+            return null;
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0) {
+            return null;
+        }
+        String ext = name.substring(dot + 1);
+        for (String[] f : FORMATS) {
+            if (f[0].equalsIgnoreCase(ext)) {
+                return ext;
+            }
+        }
+        return null;
+    }
+
+    /// The media type of a stored name.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name
+    ///
+    /// #### Returns
+    ///
+    /// the media type, a generic one when the format is unknown
+    protected static String mime(String name) {
+        String ext = format(name);
+        for (String[] f : FORMATS) {
+            if (f[0].equalsIgnoreCase(ext)) {
+                return f[1];
+            }
+        }
+        return "application/octet-stream";
+    }
+
+    /// The media types of the office formats, for a query.
+    ///
+    /// #### Returns
+    ///
+    /// the media types
+    protected static String[] mimes() {
+        String[] out = new String[FORMATS.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = FORMATS[i][1];
+        }
+        return out;
+    }
+
+    // a file opened from a cloud in a format that cannot be written is saved as a new file
+    @Override
+    public String renameTarget(String id, String name) {
+        return null;
     }
 
     /// Milliseconds since the epoch for an ISO 8601 UTC time such as

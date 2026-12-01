@@ -1,0 +1,292 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codenameone.office.edit;
+
+import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Util;
+import com.codename1.presentation.Presentation;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.testing.junit.CodenameOneTest;
+import com.codename1.wordprocessing.Document;
+import com.codenameone.office.commands.Ask;
+import com.codenameone.office.model.OfficeFile;
+import com.codenameone.office.model.PartKind;
+import com.codenameone.office.storage.FileEntry;
+import com.codenameone.office.storage.LocalStorageProvider;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// A file opened in another format is saved back to that file, in that format, with no
+/// native copy in the app's storage; a format that can only be read asks for a new name, and
+/// content the format cannot hold is named before it is dropped.
+@CodenameOneTest
+public class SaveBackTest {
+    private static final String EDIT = "Edited here";
+
+    @AfterEach
+    public void reset() {
+        Ask.setAnswers(null);
+    }
+
+    private static String dir(String name) {
+        String d = FileSystemStorage.getInstance().getAppHomePath() + "sv-" + name + "-" + System.nanoTime() + "/";
+        FileSystemStorage.getInstance().mkdir(d);
+        return d;
+    }
+
+    private static byte[] load(String path) throws IOException {
+        try (InputStream in = FileSystemStorage.getInstance().openInputStream(path)) {
+            return Util.readInputStream(in);
+        }
+    }
+
+    private static void store(String path, byte[] data) throws IOException {
+        try (OutputStream out = FileSystemStorage.getInstance().openOutputStream(path)) {
+            out.write(data);
+        }
+    }
+
+    // a file of the format, written by the same core writers the app exports with
+    private static byte[] source(PartKind kind, String ext) throws IOException {
+        if ("md".equals(ext)) {
+            return "# Notes\n\nFirst line.\n".getBytes("UTF-8");
+        }
+        PartEditor ed = PartEditors.open(kind, kind.empty());
+        if (kind == PartKind.DOCUMENT) {
+            edit(ed, "First line");
+        } else if (kind == PartKind.SHEET) {
+            ((PartEditors.SheetEditor) ed).getWorkbook().getSheet(0).setCellValue(1, 0, "keep");
+        }
+        return Imports.export(ed, ext);
+    }
+
+    private static void edit(PartEditor ed) {
+        edit(ed, EDIT);
+    }
+
+    private static void edit(PartEditor ed, String text) {
+        if (ed instanceof PartEditors.DocEditor) {
+            com.codename1.wordprocessing.DocumentModel m = ((PartEditors.DocEditor) ed).getModel();
+            for (Object block : m.getDocument().blocks) {
+                if (block instanceof com.codename1.wordprocessing.Paragraph) {
+                    m.insertText(new com.codename1.wordprocessing.TextPosition(
+                            ((com.codename1.wordprocessing.Paragraph) block).id, 0), text + " ", null);
+                    break;
+                }
+            }
+        } else if (ed instanceof PartEditors.SheetEditor) {
+            ((PartEditors.SheetEditor) ed).getWorkbook().getSheet(0).setCellValue(0, 0, EDIT);
+        } else {
+            ToolStrips s = new ToolStrips(ed);
+            s.build(ed::undo, ed::redo, k -> { });
+            s.getCommands().run("slide.new", null);
+        }
+    }
+
+    private static void roundTrip(PartKind kind, String ext) throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            String d = dir(ext);
+            LocalStorageProvider local = new LocalStorageProvider(d + "store/");
+            String path = d + "file." + ext;
+            store(path, source(kind, ext));
+            OfficeFile f = Imports.read(path, load(path));
+            PartEditor ed = PartEditors.open(kind, f.getRoot().getData(), f.getMarkup());
+            int slides = ed instanceof PartEditors.DeckEditor
+                    ? ((PartEditors.DeckEditor) ed).getModel().getPresentation().getSlides().size() : 0;
+            edit(ed);
+            SaveTarget t = new SaveTarget(local, path, kind, ext);
+            assertFalse(t.needsName());
+            assertTrue(t.prepare(f, ed, "file", false), ext);
+            t.save(ed, "file");
+            assertEquals(path, t.getId());
+            byte[] saved = load(path);
+            if (kind == PartKind.DOCUMENT) {
+                Document doc = Document.read(new ByteArrayInputStream(saved), Document.Format.forFileName(path));
+                assertTrue(doc.toString(Document.Format.TEXT).indexOf(EDIT) >= 0, ext);
+            } else if (kind == PartKind.SHEET) {
+                byte[] head = new byte[Math.min(8, saved.length)];
+                System.arraycopy(saved, 0, head, 0, head.length);
+                assertEquals(Workbook.Format.detect(path, head), Workbook.Format.detect("x." + ext, head));
+                Workbook wb = Workbook.read(new ByteArrayInputStream(saved), Workbook.Format.detect(path, head));
+                assertEquals(EDIT, String.valueOf(wb.getSheet(0).getCellValue(0, 0)), ext);
+            } else {
+                assertEquals(Presentation.Format.forFileName(path), Presentation.detect(saved), ext);
+                assertEquals(slides + 1, Presentation.read(saved).getSlides().size(), ext);
+            }
+            if (!"md".equals(ext) && !"csv".equals(ext)) {
+                // a zip container, not the native format
+                assertEquals('P', (char) saved[0], ext);
+            }
+            // the app's storage gained no native copy, and lists the file by its path
+            for (FileEntry e : local.list()) {
+                assertNotNull(e.getFormat(), e.getId());
+            }
+            String[] names = FileSystemStorage.getInstance().listFiles(d + "store/");
+            if (names != null) {
+                for (String n : names) {
+                    assertFalse(n.endsWith(".cn1office"), n);
+                }
+            }
+            // a new title renames the file
+            t.save(ed, "renamed");
+            assertTrue(FileSystemStorage.getInstance().exists(d + "renamed." + ext));
+            assertFalse(FileSystemStorage.getInstance().exists(path));
+        });
+    }
+
+    @Test
+    public void docxSavesBackAsDocx() throws Throwable {
+        roundTrip(PartKind.DOCUMENT, "docx");
+    }
+
+    @Test
+    public void odtSavesBackAsOdt() throws Throwable {
+        roundTrip(PartKind.DOCUMENT, "odt");
+    }
+
+    @Test
+    public void markdownSavesBackAsMarkdown() throws Throwable {
+        roundTrip(PartKind.DOCUMENT, "md");
+    }
+
+    @Test
+    public void xlsxSavesBackAsXlsx() throws Throwable {
+        roundTrip(PartKind.SHEET, "xlsx");
+    }
+
+    @Test
+    public void odsSavesBackAsOds() throws Throwable {
+        roundTrip(PartKind.SHEET, "ods");
+    }
+
+    @Test
+    public void csvSavesBackAsCsv() throws Throwable {
+        roundTrip(PartKind.SHEET, "csv");
+    }
+
+    @Test
+    public void pptxSavesBackAsPptx() throws Throwable {
+        roundTrip(PartKind.DECK, "pptx");
+    }
+
+    @Test
+    public void odpSavesBackAsOdp() throws Throwable {
+        roundTrip(PartKind.DECK, "odp");
+    }
+
+    private static List<String> answer(final String name, final int choice) {
+        final List<String> asked = new ArrayList<String>();
+        Ask.setAnswers(new Ask.Answers() {
+            @Override
+            public String value(String title) {
+                asked.add(title);
+                return name;
+            }
+
+            @Override
+            public int choice(String title, String[] labels) {
+                asked.add(title);
+                return choice;
+            }
+
+            @Override
+            public void told(String title, String text) {
+                asked.add(title);
+            }
+        });
+        return asked;
+    }
+
+    @Test
+    public void docFirstSaveAsksForANameAndFormat() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            String d = dir("doc");
+            LocalStorageProvider local = new LocalStorageProvider(d + "store/");
+            String old = d + "legacy.doc";
+            store(old, "not really a doc".getBytes("UTF-8"));
+            PartEditor ed = PartEditors.open(PartKind.DOCUMENT, PartKind.DOCUMENT.empty());
+            edit(ed);
+            OfficeFile f = new OfficeFile(PartKind.DOCUMENT, "legacy");
+            SaveTarget t = new SaveTarget(local, old, PartKind.DOCUMENT, "doc");
+            assertTrue(t.needsName());
+            // an autosave never asks
+            assertThrows(IOException.class, () -> t.prepare(f, ed, "legacy", false));
+            List<String> asked = answer("Fresh", 0);
+            assertTrue(t.prepare(f, ed, "legacy", true));
+            assertEquals("Save as", asked.get(0));
+            assertEquals("Format", asked.get(1));
+            t.save(ed, "Fresh");
+            assertEquals(d + "Fresh.docx", t.getId());
+            Document doc = Document.read(new ByteArrayInputStream(load(t.getId())), Document.Format.DOCX);
+            assertTrue(doc.toString(Document.Format.TEXT).indexOf(EDIT) >= 0);
+            // the original is left alone, and the next save asks nothing
+            assertTrue(FileSystemStorage.getInstance().exists(old));
+            asked.clear();
+            assertTrue(t.prepare(f, ed, "Fresh", true));
+            assertTrue(asked.isEmpty());
+        });
+    }
+
+    @Test
+    public void embeddedPartIsNamedBeforeItIsDropped() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            String d = dir("loss");
+            LocalStorageProvider local = new LocalStorageProvider(d + "store/");
+            for (String ext : new String[]{"docx", "csv"}) {
+                PartKind kind = "csv".equals(ext) ? PartKind.SHEET : PartKind.DOCUMENT;
+                OfficeFile f = new OfficeFile(kind, "x");
+                f.addPart(PartKind.DRAWING, PartKind.DRAWING.empty());
+                PartEditor ed = PartEditors.open(kind, kind.empty());
+                assertTrue(SaveTarget.losses(f, ed, ext).contains("the embedded object"), ext);
+                SaveTarget t = new SaveTarget(local, d + "x." + ext, kind, ext);
+                // an autosave does not drop it unasked
+                assertThrows(IOException.class, () -> t.prepare(f, ed, "x", false));
+                List<String> asked = answer(null, 1);
+                // "Save as Codename One file" keeps everything
+                assertFalse(t.prepare(f, ed, "x", true), ext);
+                assertEquals("Save as ." + ext, asked.get(0));
+                assertFalse(FileSystemStorage.getInstance().exists(d + "x." + ext));
+                // "Save" writes the format, and is not asked again
+                answer(null, 0);
+                assertTrue(t.prepare(f, ed, "x", true), ext);
+                asked = answer(null, -1);
+                assertTrue(t.prepare(f, ed, "x", true), ext);
+                assertTrue(asked.isEmpty());
+            }
+            assertNull(SaveTarget.writable(PartKind.DOCUMENT, "doc"));
+            assertEquals("adoc", SaveTarget.writable(PartKind.DOCUMENT, "AsciiDoc"));
+        });
+    }
+}

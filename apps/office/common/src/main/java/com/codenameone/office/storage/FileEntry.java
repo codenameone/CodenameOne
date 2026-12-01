@@ -31,6 +31,7 @@ public final class FileEntry {
     private final long modified;
     private PartKind kind;
     private byte[] thumbnail;
+    private String format;
 
     /// An entry.
     ///
@@ -106,6 +107,29 @@ public final class FileEntry {
     public FileEntry describe(PartKind kind, byte[] thumbnail) {
         this.kind = kind;
         this.thumbnail = thumbnail == null ? null : thumbnail.clone();
+        return this;
+    }
+
+    /// The extension of the format the file is stored in, or null for a native file.
+    ///
+    /// #### Returns
+    ///
+    /// the extension
+    public String getFormat() {
+        return format;
+    }
+
+    /// Records the format the file is stored in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ext`: the extension, null for a native file
+    ///
+    /// #### Returns
+    ///
+    /// this entry
+    public FileEntry format(String ext) {
+        this.format = ext;
         return this;
     }
 }
