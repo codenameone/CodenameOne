@@ -35,10 +35,15 @@ import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.SheetChart;
 import com.codename1.spreadsheet.SheetChartListener;
 import com.codename1.spreadsheet.SheetLayoutListener;
+import com.codename1.spreadsheet.SheetPicture;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.spreadsheet.WorkbookListener;
+import com.codename1.util.Base64;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -100,6 +105,10 @@ public final class SheetSync implements PartSync {
     // the names sheets had before a rename, so a formula written against an old name on a
     // replica that had not seen the rename still reads the sheet it meant
     private final HashMap<String, String> formerNames = new HashMap<String, String>();
+    // each sheet's pictures as last published or applied, and the id of each, index for index:
+    // a picture is immutable, so the id is what follows one through a move, a resize or a rename
+    private final HashMap<Sheet, List<SheetPicture>> picturesSeen = new HashMap<Sheet, List<SheetPicture>>();
+    private final HashMap<Sheet, List<String>> pictureIds = new HashMap<Sheet, List<String>>();
 
     /// A sync for a workbook.
     ///
@@ -129,6 +138,14 @@ public final class SheetSync implements PartSync {
     /// chart published here lands on the same data on a replica that inserted rows above it.
     private SharedMap charts(Sheet s) {
         return doc.getMap(prefix + id(s) + "/charts");
+    }
+
+    /// The sheet's pictures, one key a picture: its stable id, the replica that inserted it and
+    /// a counter. The value is the anchor row and column ids, the size, the type, the name and
+    /// the image bytes in Base64, as an embedded part carries its bytes. A move and a delete
+    /// are one key each, so two people moving two pictures at once keep both moves.
+    private SharedMap pictures(Sheet s) {
+        return doc.getMap(prefix + id(s) + "/pictures");
     }
 
     /// The sheet's column widths, keyed by column id like the cells, in the characters the
@@ -544,10 +561,147 @@ public final class SheetSync implements PartSync {
         doc.beginGroup();
         try {
             putChanged(charts(s), "list", encodeCharts(s));
+            publishPictures(s);
         } finally {
             doc.endGroup();
             issuing = false;
         }
+    }
+
+    // gives each picture of the sheet an id, the one it had when it is unchanged or carries
+    // the same image (a move, a resize or a rename), and writes the keys that changed
+    private void publishPictures(Sheet s) {
+        List<SheetPicture> now = s.getPictures();
+        List<SheetPicture> before = picturesSeen.get(s);
+        List<String> beforeIds = pictureIds.get(s);
+        if (before == null) {
+            before = new ArrayList<SheetPicture>();
+            beforeIds = new ArrayList<String>();
+        }
+        boolean[] used = new boolean[before.size()];
+        String[] ids = new String[now.size()];
+        for (int i = 0; i < ids.length; i++) {
+            int at = indexOf(before, used, now.get(i), false);
+            if (at >= 0) {
+                used[at] = true;
+                ids[i] = beforeIds.get(at);
+            }
+        }
+        for (int i = 0; i < ids.length; i++) {
+            if (ids[i] == null) {
+                int at = indexOf(before, used, now.get(i), true);
+                if (at >= 0) {
+                    used[at] = true;
+                    ids[i] = beforeIds.get(at);
+                } else {
+                    ids[i] = newId();
+                }
+            }
+        }
+        SharedMap map = pictures(s);
+        for (int i = 0; i < used.length; i++) {
+            if (!used[i]) {
+                putChanged(map, beforeIds.get(i), null);
+            }
+        }
+        List<String> idList = new ArrayList<String>();
+        for (int i = 0; i < ids.length; i++) {
+            putChanged(map, ids[i], encodePicture(s, now.get(i)));
+            idList.add(ids[i]);
+        }
+        picturesSeen.put(s, now);
+        pictureIds.put(s, idList);
+    }
+
+    // the first unused picture equal to p, or with the same image when sameImage
+    private static int indexOf(List<SheetPicture> list, boolean[] used, SheetPicture p, boolean sameImage) {
+        for (int i = 0; i < used.length; i++) {
+            if (used[i]) {
+                continue;
+            }
+            SheetPicture q = list.get(i);
+            if (sameImage ? Arrays.equals(q.getData(), p.getData()) && same(q.getMime(), p.getMime())
+                    : q.equals(p)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    // anchor row id, anchor column id, rows, columns, type, then the name on a line of its
+    // own and the bytes on the last
+    private String encodePicture(Sheet s, SheetPicture p) {
+        pad(s, true, p.getRow() + 1);
+        pad(s, false, p.getColumn() + 1);
+        String name = p.getName() == null ? "" : p.getName().replace('\n', ' ').replace('\r', ' ');
+        String mime = p.getMime() == null ? "-" : p.getMime().replace(' ', '_').replace('\n', '_');
+        return view(rows(s)).get(p.getRow()) + " " + view(cols(s)).get(p.getColumn()) + " " + p.getRows() + " "
+                + p.getColumns() + " " + mime + "\n" + name + "\n" + Base64.encodeNoNewline(p.getData());
+    }
+
+    private static SheetPicture decodePicture(String v, List<String> rs, List<String> cs) {
+        int nl = v.indexOf('\n');
+        int nl2 = nl < 0 ? -1 : v.indexOf('\n', nl + 1);
+        if (nl2 < 0) {
+            return null;
+        }
+        String head = v.substring(0, nl);
+        String[] f = new String[5];
+        int at = 0;
+        for (int i = 0; i < 5; i++) {
+            int sp = head.indexOf(' ', at);
+            int end = i == 4 ? head.length() : sp;
+            if (end < 0) {
+                return null;
+            }
+            f[i] = head.substring(at, end);
+            at = end + 1;
+        }
+        int row = rs.indexOf(f[0]);
+        int col = cs.indexOf(f[1]);
+        if (row < 0 || col < 0) {
+            return null;
+        }
+        try {
+            int rows = Integer.parseInt(f[2]);
+            int cols = Integer.parseInt(f[3]);
+            byte[] data = Base64.decode(v.substring(nl2 + 1).getBytes(StandardCharsets.UTF_8));
+            if (rows < 1 || cols < 1 || data == null) {
+                return null;
+            }
+            SheetPicture p = new SheetPicture(data, "-".equals(f[4]) ? null : f[4], row, col, rows, cols);
+            String name = v.substring(nl + 1, nl2);
+            return name.length() == 0 ? p : p.withName(name);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    // the pictures the map holds, ordered by id so every replica stacks them alike; one whose
+    // anchor row or column was deleted on another replica is left out
+    private void applyPictures(Sheet s) {
+        SharedMap map = pictures(s);
+        List<String> keys = new ArrayList<String>(map.keys());
+        Collections.sort(keys);
+        List<String> rs = view(rows(s));
+        List<String> cs = view(cols(s));
+        List<SheetPicture> out = new ArrayList<SheetPicture>();
+        List<String> ids = new ArrayList<String>();
+        for (String k : keys) {
+            String v = map.get(k);
+            SheetPicture p = v == null ? null : decodePicture(v, rs, cs);
+            if (p != null) {
+                out.add(p);
+                ids.add(k);
+            }
+        }
+        s.setPictures(out);
+        picturesSeen.put(s, s.getPictures());
+        pictureIds.put(s, ids);
     }
 
     // one line a chart: type, then the ids of first row, last row, anchor row, first column,
@@ -828,6 +982,7 @@ public final class SheetSync implements PartSync {
             for (int i = 0; i < workbook.getSheetCount(); i++) {
                 Sheet s = workbook.getSheet(i);
                 putChanged(charts(s), "list", encodeCharts(s));
+                publishPictures(s);
                 putChanged(charts(s), MERGES, encodeMerges(s));
                 putChanged(charts(s), HIDDEN, encodeHidden(s));
                 putChanged(charts(s), RULES, encodeRules(s));
@@ -879,6 +1034,7 @@ public final class SheetSync implements PartSync {
                 applyStyle(s, rs, cs, key, looks.get(key));
             }
             applyCharts(s, charts(s).get("list"));
+            applyPictures(s);
             applyMerges(s, charts(s).get(MERGES));
             applyHidden(s, charts(s).get(HIDDEN));
             applyRules(s, charts(s).get(RULES));
@@ -1370,6 +1526,10 @@ public final class SheetSync implements PartSync {
         if (list != null && !list.equals(encodeCharts(s))) {
             applyCharts(s, list);
         }
+        // as can a picture
+        if (pictures(s).keys().size() != s.getPictures().size()) {
+            applyPictures(s);
+        }
         String merged = charts(s).get(MERGES);
         if (merged != null && !merged.equals(encodeMerges(s))) {
             applyMerges(s, merged);
@@ -1445,6 +1605,12 @@ public final class SheetSync implements PartSync {
                         removeAll(ids, v.get(i));
                         forget(sheet, v.get(i), rowsChanged);
                     }
+                }
+                // the sheet moved its pictures before the ids above changed, so what the
+                // chart listener published then named the old rows; name the right ones now
+                List<SheetPicture> seen = picturesSeen.get(sheet);
+                if (seen != null && !seen.isEmpty() || !sheet.getPictures().isEmpty()) {
+                    publishPictures(sheet);
                 }
             } finally {
                 issuing = false;
@@ -1583,6 +1749,8 @@ public final class SheetSync implements PartSync {
                     } else {
                         applyCharts(s, newValue);
                     }
+                } else if (map.getName().endsWith("/pictures")) {
+                    applyPictures(s);
                 } else if (map.getName().endsWith("/widths")) {
                     applyWidth(s, view(cols(s)), key, newValue);
                 } else if (map.getName().endsWith("/styles")) {
