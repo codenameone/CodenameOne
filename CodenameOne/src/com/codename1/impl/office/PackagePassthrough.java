@@ -530,6 +530,12 @@ public final class PackagePassthrough {
         }
     }
 
+    /// Whether an OpenDocument package is a presentation, by its mimetype entry.
+    private static boolean isPresentation(Map<String, byte[]> parts) {
+        byte[] m = parts.get("mimetype");
+        return m != null && str(m).startsWith("application/vnd.oasis.opendocument.presentation");
+    }
+
     /// Parts whose source children the writer does not represent are put back into what it
     /// wrote, as `{content type suffix, known local names, descend paths}`; known names are the
     /// writer's own (an absence may be an edit) or would be stale (save stamps, references to
@@ -566,6 +572,16 @@ public final class PackagePassthrough {
                     "*office:automatic-styles/style:page-layout/style:page-layout-properties",
                     "*office:automatic-styles/style:page-layout/style:header-style",
                     "*office:automatic-styles/style:page-layout/style:footer-style",
+                    "office:styles/*style:default-style"}},
+        // ODP styles.xml: as above, and the master pages and the handout master, which the
+        // presentation model never holds, come back with whatever else the master styles keep
+        {{"presentation-styles.xml"}, {"style", "list-style", "page-layout",
+                "page-layout-properties", "text-properties", "paragraph-properties",
+                "table-properties",
+                "font-face", "number-style", "date-style", "time-style", "currency-style",
+                "percentage-style", "boolean-style", "text-style", "header", "footer",
+                "header-first", "footer-first", "header-left", "footer-left"},
+                {"office:styles", "office:automatic-styles", "office:master-styles",
                     "office:styles/*style:default-style"}},
         {{"meta.xml"}, {"title", "editing-cycles", "editing-duration", "document-statistic",
                 "generator", "date", "user-defined"}, {"office:meta"}},
@@ -1874,7 +1890,10 @@ public final class PackagePassthrough {
         String[] merged = {"content.xml", "styles.xml", "meta.xml"};
         for (String name : merged) {
             if (src.containsKey(name) && out.containsKey(name)) {
-                byte[] m = mergePart(name, src.get(name), out.get(name));
+                // a deck's masters are its own row: the text documents' styles row stays as it is
+                String type = "styles.xml".equals(name) && isPresentation(src) ? "presentation-styles.xml"
+                        : name;
+                byte[] m = mergePart(type, src.get(name), out.get(name));
                 if (m != null) {
                     result.put(name, m);
                 }
