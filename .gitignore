@@ -83,7 +83,9 @@ node_modules
 # bundled IDE configs versioned.
 !maven/cn1app-archetype/src/main/resources/archetype-resources/.idea
 !maven/cn1app-archetype/src/main/resources/archetype-resources/.idea/**
-.claude/
+# Claude Code local state; the project hooks file is shared (pre-push gate).
+**/.claude/*
+!/.claude/settings.json
 target
 pom.xml.versionsBackup
 pom.xml.releaseBackup
@@ -137,7 +139,6 @@ package-lock.json
 package.json
 !/scripts/package.json
 !/scripts/package-lock.json
-.claude/
 
 # Local screenshot/perf bench output
 /artifacts/

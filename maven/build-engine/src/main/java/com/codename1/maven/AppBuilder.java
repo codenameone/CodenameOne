@@ -2074,6 +2074,15 @@ public class AppBuilder {
             writeStringToFile(stagedInputsFile, stagedInputs);
         }
 
+        // Dependencies are merged as they are; the bytecode-compliance goal
+        // rewrote only this module's classes. See rewriteInvocationsInJar. Run
+        // on a reused jar too, which a plugin without this step may have
+        // staged; on an already rewritten jar it reads and writes nothing.
+        int rewritten = BytecodeCompliance.rewriteInvocationsInJar(jarWithDependencies);
+        if (rewritten > 0) {
+            getLog().info("Rewrote " + rewritten + " JDK API callsite(s) in dependencies of " + jarWithDependencies.getName());
+        }
+
         verifyApplicationClassClosure(jarWithDependencies, cpElements);
 
         if (stageOnly) {

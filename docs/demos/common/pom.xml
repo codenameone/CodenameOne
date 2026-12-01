@@ -364,6 +364,16 @@
 
                 <executions>
                     <execution>
+                        <!-- Added automatically: this project has SVG/Lottie
+                             assets, and without this execution they compile to
+                             blank 1x1 placeholders on the device. -->
+                        <id>transcode-svg</id>
+                        <phase>generate-sources</phase>
+                        <goals>
+                            <goal>transcode-svg</goal>
+                        </goals>
+                    </execution>
+                    <execution>
                         <!-- The Python chapter's examples (src/main/python), so
                              the guide shows code that transpiles and compiles. -->
                         <id>transpile-python</id>
