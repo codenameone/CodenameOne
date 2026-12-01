@@ -177,7 +177,8 @@ public final class RawXml {
             boolean dflt = text.startsWith("<w:style ") && text.indexOf(" w:default=\"1\"") >= 0
                     && text.indexOf('>') > text.indexOf(" w:default=\"1\"");
             if ((in(local, known) && !dflt) || text.indexOf("r:id=") >= 0 || text.indexOf("r:embed=") >= 0
-                    || text.indexOf("r:link=") >= 0 || text.indexOf("r:pict=") >= 0) {
+                    || text.indexOf("r:link=") >= 0 || text.indexOf("r:pict=") >= 0
+                    || text.indexOf("xlink:href=\"Pictures/") >= 0) {
                 continue;
             }
             Integer key = Integer.valueOf(anchor);
@@ -354,6 +355,14 @@ public final class RawXml {
                     break;
                 }
             }
+            if (s == null && every && count(sc, src, q) == 1 && count(oc, out, q) == 1) {
+                // a writer that renames the only one (a page layout) still writes the same element
+                for (int[] c : sc) {
+                    if (q.equals(name(src, c[0]))) {
+                        s = c;
+                    }
+                }
+            }
             if (s != null) {
                 String now = mergeAt(src.substring(s[0], s[1]), out.substring(o[0], o[1]), rest,
                         known);
@@ -372,6 +381,16 @@ public final class RawXml {
             return out;
         }
         return r.append(out.substring(pos)).toString();
+    }
+
+    private static int count(java.util.List<int[]> list, String xml, String qname) {
+        int n = 0;
+        for (int[] c : list) {
+            if (qname.equals(name(xml, c[0]))) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /// An element's identity among its siblings: its qualified name and the attributes that
