@@ -313,4 +313,34 @@ class DocxFormatTest extends UITestBase {
         Table t = (Table) d.get(0);
         assertTrue(t.columns() <= 64);
     }
+
+    @Test
+    void runPropertiesTheModelDoesNotHoldAreWrittenBackInOrder() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:p><w:bookmarkStart w:id=\"0\" "
+                + "w:name=\"_GoBack\"/><w:r><w:rPr><w:lang w:val=\"de-DE\"/><w:b/>"
+                + "<w:szCs w:val=\"30\"/></w:rPr><w:t>Hallo</w:t></w:r><w:bookmarkEnd "
+                + "w:id=\"0\"/></w:p></w:body></w:document>";
+        Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
+        Paragraph p = (Paragraph) d.get(0);
+        assertTrue(p.text.styles().get(0).bold);
+        assertTrue(p.bookmarks.contains("_GoBack"));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        String xml = null;
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/document.xml".equals(e.getName())) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    o.write(buf, 0, n);
+                }
+                xml = new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        int b = xml.indexOf("<w:b/>");
+        int cs = xml.indexOf("<w:szCs w:val=\"30\"/>");
+        int lang = xml.indexOf("<w:lang w:val=\"de-DE\"/>");
+        assertTrue(b >= 0 && cs > b && lang > cs, xml);
+        assertTrue(xml.indexOf("w:name=\"_GoBack\"") > 0);
+    }
 }
