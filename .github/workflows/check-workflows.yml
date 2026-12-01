@@ -51,6 +51,11 @@ jobs:
       # Those wrappers download from repo.codenameone.com, so a Maven or wrapper version
       # bump fails here, in one place, until the "Seed Maven distributions to R2"
       # workflow has copied it there -- not in every job that starts Maven.
+      # scripts/pre-push-gates.sh runs workflow steps BY NAME; a renamed step
+      # must fail here, in the PR that renames it, not in the next agent's push.
+      - name: Check the local pre-push gate names only steps that exist
+        run: bash scripts/pre-push-gates.sh --validate-steps
+
       - name: Check R2 serves every Maven distribution the tree names
         run: bash maven/scripts/r2/seed-maven-distributions.sh --verify
 
