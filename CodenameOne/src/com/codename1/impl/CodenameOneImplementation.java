@@ -616,6 +616,105 @@ public abstract class CodenameOneImplementation {
         return false;
     }
 
+    /// True when files can be saved to the device gallery
+    /// (`com.codename1.media.MediaLibrary`).
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isMediaLibrarySupported() {
+        return false;
+    }
+
+    /// Saves a file to the device gallery. Called only when
+    /// `#isMediaLibrarySupported()` answers true. The callback may be called
+    /// on any thread.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file system storage path of the file
+    ///
+    /// - `album`: an album or folder name, or null
+    ///
+    /// - `video`: true for a video, false for an image
+    ///
+    /// - `callback`: receives true on success
+    public void saveToMediaLibrary(String path, String album, boolean video, SuccessCallback<Boolean> callback) {
+        callback.onSucess(Boolean.FALSE);
+    }
+
+    private SuccessCallback<Boolean> pictureInPictureListener;
+
+    /// True when the app can enter picture in picture.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isPictureInPictureSupported() {
+        return false;
+    }
+
+    /// Enters picture in picture with the given aspect ratio.
+    ///
+    /// #### Parameters
+    ///
+    /// - `aspectWidth`: the width part of the aspect ratio
+    ///
+    /// - `aspectHeight`: the height part of the aspect ratio
+    ///
+    /// #### Returns
+    ///
+    /// true when the request was accepted
+    public boolean enterPictureInPicture(int aspectWidth, int aspectHeight) {
+        return false;
+    }
+
+    /// True while the app is shown in picture in picture.
+    ///
+    /// #### Returns
+    ///
+    /// false by default
+    public boolean isInPictureInPicture() {
+        return false;
+    }
+
+    /// Sets the listener told about picture in picture changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener, or null
+    public void setPictureInPictureListener(SuccessCallback<Boolean> listener) {
+        pictureInPictureListener = listener;
+    }
+
+    /// Ports call this when the app enters or leaves picture in picture. The
+    /// listener is called on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `active`: true when entering
+    public void firePictureInPictureChanged(final boolean active) {
+        final SuccessCallback<Boolean> l = pictureInPictureListener;
+        if (l != null) {
+            Display.getInstance().callSerially(new PipNotify(l, active));
+        }
+    }
+
+    private static final class PipNotify implements Runnable {
+        private final SuccessCallback<Boolean> listener;
+        private final boolean active;
+
+        PipNotify(SuccessCallback<Boolean> listener, boolean active) {
+            this.listener = listener;
+            this.active = active;
+        }
+
+        @Override
+        public void run() {
+            listener.onSucess(Boolean.valueOf(active));
+        }
+    }
+
     /// The system's dynamic palette as RGB values, in the order of the
     /// `com.codename1.ui.plaf.DynamicColors` index constants, or null when the
     /// platform has none.

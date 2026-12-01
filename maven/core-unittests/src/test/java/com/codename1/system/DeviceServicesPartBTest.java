@@ -1,0 +1,130 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.system;
+
+import com.codename1.io.BackgroundTransfer;
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.media.MediaLibrary;
+import com.codename1.media.PictureInPicture;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/// Gallery saving, picture in picture, store updates and transfers on a port
+/// that overrides none of the hooks.
+class DeviceServicesPartBTest extends UITestBase {
+
+    @FormTest
+    void mediaLibraryAnswersFalseWhenUnsupported() {
+        assertFalse(MediaLibrary.isSupported());
+        final List<Boolean> got = new ArrayList<Boolean>();
+        MediaLibrary.saveImage("/tmp/x.jpg", null, new SuccessCallback<Boolean>() {
+            public void onSucess(Boolean v) {
+                got.add(v);
+            }
+        });
+        MediaLibrary.saveVideo("/tmp/x.mp4", "Album", null);
+        flushSerialCalls();
+        assertEquals(1, got.size());
+        assertFalse(got.get(0).booleanValue());
+        assertThrows(IllegalArgumentException.class, () -> MediaLibrary.saveImage(null, null, null));
+    }
+
+    @FormTest
+    void pictureInPictureUnsupported() {
+        assertFalse(PictureInPicture.isSupported());
+        assertFalse(PictureInPicture.isActive());
+        assertFalse(PictureInPicture.enter(16, 9));
+        PictureInPicture.setListener(null);
+        assertThrows(IllegalArgumentException.class, () -> PictureInPicture.enter(0, 9));
+    }
+
+    @FormTest
+    void versionComparison() {
+        assertTrue(AppUpdates.compareVersions("1.10", "1.9") > 0);
+        assertTrue(AppUpdates.compareVersions("1.2", "1.2.1") < 0);
+        assertEquals(0, AppUpdates.compareVersions("2.0", "2"));
+        assertEquals(0, AppUpdates.compareVersions("3.1b", "3.1"));
+    }
+
+    @FormTest
+    void lookupParsing() {
+        Map<String, Object> app = new HashMap<String, Object>();
+        app.put("version", "2.1.0");
+        app.put("trackViewUrl", "https://apps.apple.com/app/id1");
+        List<Object> results = new ArrayList<Object>();
+        results.add(app);
+        Map<String, Object> json = new HashMap<String, Object>();
+        json.put("results", results);
+        AppUpdates.UpdateInfo info = AppUpdates.parseLookup(json, "2.0");
+        assertTrue(info.isUpdateAvailable());
+        assertEquals("2.1.0", info.getStoreVersion());
+        assertEquals("https://apps.apple.com/app/id1", info.getStoreUrl());
+        assertFalse(AppUpdates.parseLookup(json, "2.1.0").isUpdateAvailable());
+        assertFalse(AppUpdates.parseLookup(new HashMap<String, Object>(), "1").isUpdateAvailable());
+    }
+
+    @FormTest
+    void providerIsUsed() {
+        final boolean[] started = new boolean[1];
+        AppUpdates.setProvider(new AppUpdates.Provider() {
+            public void check(SuccessCallback<AppUpdates.UpdateInfo> cb) {
+                cb.onSucess(new AppUpdates.UpdateInfo(true, null, null));
+            }
+
+            public boolean startUpdate(boolean immediate) {
+                started[0] = immediate;
+                return true;
+            }
+        });
+        try {
+            final List<AppUpdates.UpdateInfo> got = new ArrayList<AppUpdates.UpdateInfo>();
+            AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
+                public void onSucess(AppUpdates.UpdateInfo v) {
+                    got.add(v);
+                }
+            });
+            flushSerialCalls();
+            assertEquals(1, got.size());
+            assertTrue(got.get(0).isUpdateAvailable());
+            assertTrue(AppUpdates.startUpdate(true));
+            assertTrue(started[0]);
+        } finally {
+            AppUpdates.setProvider(null);
+        }
+    }
+
+    @FormTest
+    void transferArguments() {
+        assertFalse(BackgroundTransfer.isProcessIndependent());
+        assertEquals(0, BackgroundTransfer.getActiveTransfers().length);
+        assertThrows(IllegalArgumentException.class, () -> BackgroundTransfer.download(null, "/x", null));
+        assertThrows(IllegalArgumentException.class, () -> BackgroundTransfer.upload("http://x", null, "f", null, null));
+    }
+}
