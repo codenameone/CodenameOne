@@ -34,6 +34,7 @@ import com.codenameone.office.model.PartKind;
 import com.codenameone.office.storage.StorageProvider;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -279,7 +280,7 @@ public final class SaveTarget {
             return written;
         }
         // the sheets saved as they were read, which keep the pivot tables standing on them
-        java.util.Set<String> unedited = new java.util.HashSet<String>();
+        Set<String> unedited = new HashSet<String>();
         if (editor instanceof PartEditors.SheetEditor) {
             Workbook book = ((PartEditors.SheetEditor) editor).getWorkbook();
             for (int i = 0; i < book.getSheetCount(); i++) {
