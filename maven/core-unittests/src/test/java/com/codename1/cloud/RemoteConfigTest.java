@@ -1,0 +1,91 @@
+package com.codename1.cloud;
+
+import com.codename1.cloud.firebase.FirestoreTransport;
+import com.codename1.io.Preferences;
+import com.codename1.junit.UITestBase;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RemoteConfigTest extends UITestBase {
+
+    static final class Fake implements FirestoreTransport {
+        final List<String> urls = new ArrayList<String>();
+        final List<String> bodies = new ArrayList<String>();
+        final List<Object[]> answers = new ArrayList<Object[]>();
+
+        @Override
+        public void send(String method, String url, Map<String, String> headers, String body, ResponseHandler h) {
+            urls.add(method + " " + url);
+            bodies.add(body);
+            Object[] a = answers.remove(0);
+            h.onResponse(((Integer) a[0]).intValue(), (String) a[1], new HashMap<String, String>());
+        }
+    }
+
+    @Test
+    void jsonUrlFetchActivateAndInterval() {
+        Fake t = new Fake();
+        JsonUrlRemoteConfigProvider p = new JsonUrlRemoteConfigProvider("https://example.com/cfg.json");
+        p.setTransport(t);
+        RemoteConfig c = new RemoteConfig(p);
+        c.reset();
+        Map<String, Object> d = new HashMap<String, Object>();
+        d.put("flag", Boolean.FALSE);
+        d.put("name", "def");
+        c.setDefaults(d);
+        assertFalse(c.getBoolean("flag"));
+        assertEquals(RemoteConfig.SOURCE_DEFAULT, c.getSource("flag"));
+
+        t.answers.add(new Object[]{Integer.valueOf(200), "{\"flag\":true,\"max\":20,\"ratio\":0.5,\"obj\":{\"a\":1}}"});
+        assertTrue(c.fetch().get().booleanValue());
+        // Fetched but not active yet.
+        assertFalse(c.getBoolean("flag"));
+        assertTrue(c.activate());
+        assertTrue(c.getBoolean("flag"));
+        assertEquals(20, c.getLong("max"));
+        assertEquals(0.5, c.getDouble("ratio"), 0.0001);
+        assertEquals("def", c.getString("name"));
+        assertEquals(RemoteConfig.SOURCE_REMOTE, c.getSource("flag"));
+        assertEquals(RemoteConfig.SOURCE_STATIC, c.getSource("nope"));
+        assertTrue(c.getString("obj").contains("\"a\""));
+
+        // Within the minimum interval: no request.
+        assertFalse(c.fetch().get().booleanValue());
+        assertEquals(1, t.urls.size());
+
+        // A new instance reads the persisted active values.
+        assertTrue(new RemoteConfig(p).getBoolean("flag"));
+        c.reset();
+    }
+
+    @Test
+    void firebaseRegistersInstallationThenFetches() {
+        Preferences.delete("cn1.firebase.installation.fid");
+        Preferences.delete("cn1.firebase.installation.token");
+        Fake t = new Fake();
+        FirebaseRemoteConfigProvider p = new FirebaseRemoteConfigProvider("proj", "KEY", "1:2:web:3");
+        p.setTransport(t);
+        t.answers.add(new Object[]{Integer.valueOf(200),
+                "{\"fid\":\"fid1\",\"authToken\":{\"token\":\"tok\",\"expiresIn\":\"604800s\"}}"});
+        t.answers.add(new Object[]{Integer.valueOf(200), "{\"entries\":{\"color\":\"blue\"},\"state\":\"UPDATE\"}"});
+        Map<String, String> v = p.fetch().get();
+        assertEquals("blue", v.get("color"));
+        assertEquals("POST https://firebaseinstallations.googleapis.com/v1/projects/proj/installations", t.urls.get(0));
+        assertTrue(t.urls.get(1).endsWith("/v1/projects/proj/namespaces/firebase:fetch?key=KEY"));
+        assertTrue(t.bodies.get(1).contains("\"appInstanceIdToken\":\"tok\""));
+
+        // The installation is cached: the next fetch is a single request.
+        t.answers.add(new Object[]{Integer.valueOf(200), "{\"state\":\"NO_TEMPLATE\"}"});
+        assertTrue(p.fetch().get().isEmpty());
+        assertEquals(3, t.urls.size());
+        assertEquals(22, FirebaseRemoteConfigProvider.generateFid().length());
+        Preferences.delete("cn1.firebase.installation.fid");
+        Preferences.delete("cn1.firebase.installation.token");
+    }
+}
