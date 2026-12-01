@@ -275,6 +275,18 @@ public final class AppUpdates {
             this.callback = callback;
         }
 
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+            return o == this; //NOPMD CompareObjectsWithEquals
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+
         @Override
         protected void readResponse(InputStream input) throws IOException {
             Map<String, Object> json = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));

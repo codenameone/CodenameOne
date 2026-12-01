@@ -291,6 +291,18 @@ public final class BackgroundTransfer {
             this.transfer = transfer;
         }
 
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+            return o == this; //NOPMD CompareObjectsWithEquals
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
+
         @Override
         protected void postResponse() {
             transfer.finish(getResponseCode());
@@ -317,6 +329,18 @@ public final class BackgroundTransfer {
 
         UploadRequest(Transfer transfer) {
             this.transfer = transfer;
+        }
+
+        // Identity: two transfers of the same URL are separate requests, and
+        // ConnectionRequest's value equality would let the queue merge them.
+        @Override
+        public boolean equals(Object o) {
+            return o == this; //NOPMD CompareObjectsWithEquals
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
         }
 
         @Override
