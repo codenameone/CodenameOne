@@ -35,7 +35,7 @@ import com.codename1.ui.plaf.Style;
 ///
 /// ```java
 /// Avatar a = new Avatar("Ada Lovelace", null);   // "AL" on a colour from the name
-/// a.setImage(photo);                               // the photo, cropped to a circle
+/// a.setImage(Image.createImage(200, 120, 0xff8899aa)); // a photo, cropped to a circle
 /// a.setStatusColor(0x2e7d32);                      // a green "online" dot
 /// ```
 ///

@@ -39,7 +39,7 @@ import com.codename1.ui.util.EventDispatcher;
 ///
 /// ```java
 /// SearchablePicker currency = new SearchablePicker("Currency", "USD", "EUR", "GBP", "JPY");
-/// currency.addActionListener(e -> convert(currency.getSelected()));
+/// currency.addActionListener(e -> Log.p("Picked " + currency.getSelected()));
 /// ```
 ///
 /// The button's UIID is `SearchablePicker`, falling back to `TextField`; each option
@@ -167,6 +167,19 @@ public class SearchablePicker extends Button {
         return false;
     }
 
+    private static final class Refill implements DataChangedListener {
+        private final Runnable fill;
+
+        Refill(Runnable fill) {
+            this.fill = fill;
+        }
+
+        @Override
+        public void dataChanged(int type, int index) {
+            fill.run();
+        }
+    }
+
     /// Opens the search sheet.
     public void open() {
         final Sheet sheet = new Sheet(null, hint);
@@ -204,12 +217,7 @@ public class SearchablePicker extends Button {
                 list.revalidate();
             }
         };
-        search.addDataChangedListener(new DataChangedListener() {
-            @Override
-            public void dataChanged(int type, int index) {
-                fill.run();
-            }
-        });
+        search.addDataChangedListener(new Refill(fill));
         fill.run();
         sheet.show();
     }

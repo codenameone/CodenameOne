@@ -40,7 +40,7 @@ import com.codename1.ui.util.EventDispatcher;
 /// ```java
 /// RatingBar rating = new RatingBar(5);
 /// rating.setValue(3.5f);
-/// rating.addActionListener(e -> save(rating.getValue()));
+/// rating.addActionListener(e -> Log.p("Rated " + rating.getValue()));
 /// ```
 ///
 /// The value runs from 0 to the number of stars. It is shown to any fraction, so an
@@ -100,7 +100,7 @@ public class RatingBar extends Component {
     /// - `value`: the rating, clamped to 0..stars
     public void setValue(float value) {
         float v = Math.max(0f, Math.min(stars, value));
-        if (v != this.value) {
+        if (Math.abs(v - this.value) > 0.0001f) {
             this.value = v;
             repaint();
         }
@@ -175,7 +175,7 @@ public class RatingBar extends Component {
         }
         float old = value;
         setValue(v);
-        if (old != value) {
+        if (Math.abs(old - value) > 0.0001f) {
             listeners.fireActionEvent(new ActionEvent(this));
         }
     }

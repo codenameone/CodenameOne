@@ -49,13 +49,16 @@ import java.util.List;
 /// It is Flutter's `Stepper`, Material's stepper and the MUI `Stepper`.
 ///
 /// ```java
+/// TextField address = new TextField("", "Address");
 /// StepFlow flow = new StepFlow()
-///         .addStep("Shipping", "Where it goes", shippingForm)
-///         .addStep("Payment", null, paymentForm)
-///         .addStep("Review", null, summary);
+///         .addStep("Shipping", "Where it goes", address)
+///         .addStep("Payment", null, new Label("Card on file"))
+///         .addStep("Review", null, new Label("Everything looks right"));
 /// flow.setStepValidator((f, step) -> step != 0 || address.getText().length() > 0);
-/// flow.addFinishListener(e -> placeOrder());
+/// flow.addFinishListener(e -> Log.p("Order placed"));
+/// Form form = new Form("Checkout", new BorderLayout());
 /// form.add(BorderLayout.CENTER, flow);
+/// form.show();
 /// ```
 ///
 /// Steps before the current one are done and show a check, the current one is

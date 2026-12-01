@@ -36,8 +36,8 @@ import java.util.List;
 ///
 /// ```java
 /// AvatarGroup group = new AvatarGroup(4);
-/// for (Person p : team) {
-///     group.addAvatar(new Avatar(p.name, p.photo));
+/// for (String name : new String[] {"Ada Lovelace", "Grace Hopper", "Alan Turing"}) {
+///     group.addAvatar(new Avatar(name, null));
 /// }
 /// ```
 ///

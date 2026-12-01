@@ -3603,7 +3603,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 [[rating-avatars-section]]
 === Ratings, avatars and searchable pickers
 
-`RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a colour derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. `SearchablePicker` picks one value from a long list through a sheet with a search field:
+`RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a color derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. `SearchablePicker` picks one value from a long list through a sheet with a search field:
 
 [source,java]
 ----

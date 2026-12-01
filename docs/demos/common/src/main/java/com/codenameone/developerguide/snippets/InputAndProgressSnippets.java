@@ -28,7 +28,7 @@ import com.codename1.components.CreditCardField;
 import com.codename1.components.RatingBar;
 import com.codename1.components.SearchablePicker;
 import com.codename1.ui.InputMask;
-com.codename1.components.DateRangePicker;
+import com.codename1.components.DateRangePicker;
 import com.codename1.ui.Sheet;
 import com.codename1.components.ToastBar;
 import com.codename1.components.SpanLabel;

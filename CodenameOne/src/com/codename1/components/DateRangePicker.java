@@ -39,7 +39,7 @@ import java.util.Date;
 ///
 /// ```java
 /// DateRangePicker stay = new DateRangePicker();
-/// stay.addActionListener(e -> search(stay.getStart(), stay.getEnd()));
+/// stay.addActionListener(e -> Log.p(stay.getStart() + " to " + stay.getEnd()));
 /// form.add(stay);
 /// ```
 ///

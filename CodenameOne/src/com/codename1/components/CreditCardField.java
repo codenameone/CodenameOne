@@ -33,6 +33,7 @@ import com.codename1.ui.events.DataChangedListener;
 ///
 /// ```java
 /// CreditCardField card = new CreditCardField();
+/// Button pay = new Button("Pay");
 /// card.addDataChangedListener((type, index) -> pay.setEnabled(card.isValidNumber()));
 /// ```
 ///
