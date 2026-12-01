@@ -77,6 +77,7 @@ final class DocCaret {
         add(set, "para.moveDown", "Move paragraph down", FontImage.MATERIAL_ARROW_DOWNWARD,
                 () -> moveParagraph(true));
         add(set, "select.word", "Select word", FontImage.MATERIAL_SELECT_ALL, () -> selectAround(WORD));
+        add(set, "select.column", "Column selection", FontImage.MATERIAL_VIEW_COLUMN, this::selectColumn);
         add(set, "select.sentence", "Select sentence", FontImage.MATERIAL_SELECT_ALL, () -> selectAround(SENTENCE));
         add(set, "select.paragraph", "Select paragraph", FontImage.MATERIAL_SELECT_ALL, () -> {
             Paragraph p = caretParagraph();
@@ -229,6 +230,24 @@ final class DocCaret {
 
     private static final int WORD = 0;
     private static final int SENTENCE = 1;
+
+    /// Turns the selection into a block: the rectangle whose corners are the selection's
+    /// two ends, so copying yields the same columns of every line between them. Alt-drag
+    /// makes the same selection with the mouse.
+    void selectColumn() {
+        TextPosition[] sel = view.getSelection();
+        if (sel == null) {
+            return;
+        }
+        int[] a = view.rectForPosition(sel[0]);
+        int[] b = view.rectForPosition(sel[1]);
+        if (a == null || b == null) {
+            return;
+        }
+        int ox = view.getAbsoluteX();
+        int oy = view.getAbsoluteY();
+        view.setBlockSelection(a[0] - ox, a[1] - oy + a[3] / 2, b[0] - ox, b[1] - oy + b[3] / 2);
+    }
 
     private void selectAround(int unit) {
         Paragraph p = caretParagraph();

@@ -97,6 +97,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean editable = true;
     private TextPosition caret;
     private TextPosition anchor;
+
+    // a block (rectangle) selection, in content coordinates: x1, y1, x2, y2; null when none
+    private int[] block;
+
+    private boolean blockDrag;
     // what the next typed text gets when formatting was chosen with nothing selected
     private RichText.StyleMapper pending;
     private TextPosition pendingAt;
@@ -572,6 +577,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// - `to`: where the caret is
     public void setSelection(TextPosition from, TextPosition to) {
+        block = null;
         if (from == null || from.equals(to)) {
             touchChrome.setShown(false);
         }
@@ -1893,6 +1899,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (p == null) {
             return false;
         }
+        if (trigger == EditTrigger.DRAG && Display.getInstance().isAltKeyDown()) {
+            // Alt-drag selects a rectangle of text across lines rather than a run of text
+            setCaret(p);
+            setBlockSelection(x, y, x, y);
+            blockDrag = true;
+            return true;
+        }
         if (trigger == EditTrigger.LONG_PRESS) {
             selectWord(p);
         } else {
@@ -1909,6 +1922,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
             return;
         }
+        if (blockDrag && block != null) {
+            block[2] = x + getOffsetX();
+            block[3] = y + getOffsetY();
+            repaint();
+            return;
+        }
         TextPosition p = positionAt(x, y);
         if (p != null && anchor != null) {
             setSelection(anchor, p);
@@ -1917,6 +1936,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected void editEnded(boolean committed) {
+        blockDrag = false;
         if (inkListener != null) {
             inkFinish(committed);
             return;
@@ -2029,9 +2049,92 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void paint(Graphics g) {
         super.paint(g);
+        if (block != null) {
+            int bx = getX() - getOffsetX() + Math.min(block[0], block[2]);
+            int by = getY() - getOffsetY() + Math.min(block[1], block[3]);
+            int oldAlpha = g.getAlpha();
+            int oldColor = g.getColor();
+            g.setColor(0x3070d0);
+            g.setAlpha(70);
+            g.fillRect(bx, by, Math.abs(block[2] - block[0]) + 1, Math.abs(block[3] - block[1]) + 1);
+            g.setAlpha(oldAlpha);
+            g.setColor(oldColor);
+        }
         if (getSelection() != null) {
             touchChrome.paint(g, this);
         }
+    }
+
+    // ------------------------------------------------------------------ block selection
+
+    /// Selects a rectangle of text across lines, as an Alt-drag does: every line the
+    /// rectangle crosses contributes the characters between its left and right edges.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x1`: one corner, in the component's coordinates
+    ///
+    /// - `y1`: one corner, in the component's coordinates
+    ///
+    /// - `x2`: the opposite corner, in the component's coordinates
+    ///
+    /// - `y2`: the opposite corner, in the component's coordinates
+    public void setBlockSelection(int x1, int y1, int x2, int y2) {
+        block = new int[] {x1 + getOffsetX(), y1 + getOffsetY(), x2 + getOffsetX(), y2 + getOffsetY()};
+        repaint();
+    }
+
+    /// Whether a rectangle of text is selected.
+    ///
+    /// #### Returns
+    ///
+    /// true while a block selection is shown
+    public boolean hasBlockSelection() {
+        return block != null;
+    }
+
+    /// The block selection's text: one line per text line the rectangle crosses, each the
+    /// characters between the rectangle's left and right edges.
+    ///
+    /// #### Returns
+    ///
+    /// the lines joined by newlines, or an empty string when there is no block selection
+    public String getBlockSelectionText() {
+        if (block == null) {
+            return "";
+        }
+        int left = Math.min(block[0], block[2]) - getOffsetX();
+        int right = Math.max(block[0], block[2]) - getOffsetX();
+        int top = Math.min(block[1], block[3]) - getOffsetY();
+        int bottom = Math.max(block[1], block[3]) - getOffsetY();
+        StringBuilder out = new StringBuilder();
+        String lastKey = null;
+        boolean first = true;
+        for (int y = top; y <= bottom; y++) {
+            TextPosition a = positionAt(left, y);
+            TextPosition b = positionAt(right, y);
+            if (a == null || b == null || !a.paragraphId.equals(b.paragraphId)) {
+                continue;
+            }
+            String key = a.paragraphId + ':' + a.offset + ':' + b.offset;
+            if (key.equals(lastKey)) {
+                continue;
+            }
+            lastKey = key;
+            Paragraph para = model.findParagraph(a.paragraphId);
+            if (para == null) {
+                continue;
+            }
+            String t = para.text.plainText();
+            int from = Math.max(0, Math.min(t.length(), Math.min(a.offset, b.offset)));
+            int to = Math.max(0, Math.min(t.length(), Math.max(a.offset, b.offset)));
+            if (!first) {
+                out.append('\n');
+            }
+            first = false;
+            out.append(t.substring(from, to));
+        }
+        return out.toString();
     }
 
     // ------------------------------------------------------------------ clipboard
@@ -2039,6 +2142,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Copies the selection to the clipboard as plain text, HTML, RTF and Markdown, so it
     /// pastes with its formatting into a word processor, a browser or a text editor alike.
     public void copySelection() {
+        if (block != null) {
+            Display.getInstance().copyToClipboard(new ClipboardContent()
+                    .setData(ClipboardContent.MIME_TEXT, getBlockSelectionText()));
+            return;
+        }
         Document d = selectionDocument();
         if (d == null) {
             return;

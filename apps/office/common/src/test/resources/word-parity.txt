@@ -117,7 +117,7 @@ styles.pane	yes
 styles.inspector	yes
 styles.manage	yes
 styles.apply	yes
-format.charStyle	todo
+format.charStyle	yes
 edit.find	yes
 edit.findNext	yes
 edit.findPrevious	yes
@@ -451,7 +451,7 @@ select.word	yes
 select.sentence	yes
 select.paragraph	yes
 select.extend	yes
-select.column	todo
+select.column	yes
 view.fieldCodes	yes
 fields.toggleCode	yes
 fields.setCode	yes

@@ -245,7 +245,7 @@ public class DocCommandSweepTest {
         for (OfficeCommand x : d.set.all()) {
             on.append(x.isToggle() && x.isOn() ? '1' : '0');
         }
-        return v.getZoom() + "|" + v.isFitWidth() + "|" + v.isEditable() + "|"
+        return v.getZoom() + "|" + v.isFitWidth() + "|" + v.isEditable() + "|" + v.hasBlockSelection() + "|"
                 + (c == null ? "" : c.paragraphId + ":" + c.offset) + "|"
                 + (sel == null ? "" : sel[0].paragraphId + ":" + sel[0].offset + "-" + sel[1].paragraphId + ":"
                 + sel[1].offset) + "|" + on + "|" + d.inserted.size();

@@ -87,13 +87,13 @@ final class DocStyleDefs {
                     List<String> names = charStyleNames();
                     String[] labels = new String[names.size() + 1];
                     Runnable[] acts = new Runnable[labels.length];
+                    labels[0] = "No character style";
+                    acts[0] = () -> applyCharStyle("none");
                     for (int i = 0; i < names.size(); i++) {
                         final String name = names.get(i);
-                        labels[i] = name;
-                        acts[i] = () -> report("Character styles", applyCharStyle(name));
+                        labels[i + 1] = name;
+                        acts[i + 1] = () -> report("Character styles", applyCharStyle(name));
                     }
-                    labels[names.size()] = "No character style";
-                    acts[names.size()] = () -> applyCharStyle("none");
                     Ask.choose(a, "Character styles", labels, -1, acts);
                 }).arg("a character style name, or none", this::applyCharStyle));
     }
