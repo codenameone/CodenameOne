@@ -401,6 +401,9 @@ public final class PackagePassthrough {
             }
             result.put(rels, insertBefore(cur, RELS_END, mainExtra));
         }
+        if (srcMain != null && outMain != null) {
+            keptRelationships(src, out, srcMain, outMain, result, carried, moved);
+        }
         String types = str(out.get(CT));
         StringBuilder overrides = new StringBuilder();
         Map<String, String> srcOverrides = new HashMap<String, String>();
@@ -1509,6 +1512,64 @@ public final class PackagePassthrough {
             String placed = carryPart(src, out, path, carried, moved);
             extra.append("<Relationship Id=\"rIdCn1P").append(ids[0]++).append("\" Type=\"")
                     .append(attr(type)).append("\" Target=\"/").append(attr(placed)).append("\"/>");
+        }
+    }
+
+    /// The prefix a Word writer gives a relationship id it kept from the source in markup it
+    /// wrote back as read; the rest of the id is the source's own.
+    private static final String KEPT_ID = "rIdCn1K";
+
+    /// Adds to the written main part's relationships every source relationship its kept
+    /// markup names (an id prefixed with [#KEPT_ID]), copying the part each one targets.
+    private static void keptRelationships(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved) {
+        String body = str(out.get(outMain));
+        if (body.indexOf(KEPT_ID) < 0) {
+            return;
+        }
+        Set<String> wanted = new LinkedHashSet<String>();
+        for (int i = body.indexOf("\"" + KEPT_ID); i >= 0; i = body.indexOf("\"" + KEPT_ID, i + 1)) {
+            int end = body.indexOf('"', i + 1);
+            if (end > 0) {
+                wanted.add(body.substring(i + 1 + KEPT_ID.length(), end));
+            }
+        }
+        byte[] rels = src.get(relsOf(srcMain));
+        if (rels == null) {
+            return;
+        }
+        StringBuilder extra = new StringBuilder();
+        for (Map<String, String> r : tags(rels, "Relationship")) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null || !wanted.contains(id)) {
+                continue;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            if (!external) {
+                String path = ZipParts.resolve(srcMain, target);
+                if (!src.containsKey(path)) {
+                    continue;
+                }
+                String to = moved.get(path);
+                target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+            }
+            extra.append("<Relationship Id=\"").append(attr(KEPT_ID + id)).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"").append(attr(target)).append('"');
+            if (external) {
+                extra.append(" TargetMode=\"External\"");
+            }
+            extra.append("/>");
+        }
+        if (extra.length() > 0) {
+            String relPart = relsOf(outMain);
+            byte[] cur = result.get(relPart);
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relPart, insertBefore(cur, RELS_END, extra));
         }
     }
 

@@ -1649,6 +1649,11 @@ final class DocxWriter {
     }
 
     private void drawing(StringBuilder b, Picture p) {
+        if (p.runXml != null) {
+            // unedited since it was read: the source's own markup, choice and fallback both
+            b.append(p.runXml);
+            return;
+        }
         if (p.shape != null) {
             shapeDrawing(b, p);
             return;

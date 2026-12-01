@@ -105,6 +105,9 @@ public final class Picture implements Block, Inline {
     // defaults; an edited copy drops them with the rest of what was read
     String effectExtentXml;
     String frameLocksXml;
+    // the run content (mc:AlternateContent, w:pict, w:object) of the main part as read, with
+    // its relationship ids prefixed (see DocxReader.keptRun); written back while unedited
+    String runXml;
 
     /// Creates a picture.
     ///
@@ -441,6 +444,7 @@ public final class Picture implements Block, Inline {
         p.markup = markup;
         p.effectExtentXml = effectExtentXml;
         p.frameLocksXml = frameLocksXml;
+        p.runXml = runXml;
         return p;
     }
 

@@ -24,6 +24,7 @@ package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
+import com.codename1.util.StringUtil;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -284,10 +285,23 @@ final class DocxReader {
         if (!root(x) || !"document".equals(x.name)) {
             throw new IOException("Not a Word document: the main part is not a document");
         }
+        StringBuilder ns = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            if (a.startsWith("xmlns:") && a.indexOf('"') < 0) {
+                ns.append(' ').append(a).append("=\"").append(attrEsc(x.attrValue(i))).append('"');
+            }
+        }
+        bodyNamespaces = ns.toString();
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START) {
                 if ("body".equals(x.name)) {
-                    content(x, blocks, true);
+                    inMainBody = true;
+                    try {
+                        content(x, blocks, true);
+                    } finally {
+                        inMainBody = false;
+                    }
                 } else if ("background".equals(x.name)) {
                     String c = x.attr("color");
                     background = c == null || "auto".equals(c) ? -1 : hex(c, -1);
@@ -2406,7 +2420,9 @@ final class DocxReader {
                 // Word wraps a shape in a choice of a drawing and a VML fallback: read the
                 // drawing, never both
                 drawingLink = null;
-                Picture pic = alternate(x);
+                String raw = inMainBody ? x.rawElement() : null;
+                XmlScanner sub = raw == null ? x : reread(raw);
+                Picture pic = kept(alternate(sub), raw);
                 if (pic != null) {
                     st.append(pic, drawingLink == null ? style : style.withLink(drawingLink));
                 }
@@ -2415,7 +2431,8 @@ final class DocxReader {
                 x.skipElement();
                 continue;
             } else if ("pict".equals(n) || "object".equals(n)) {
-                Picture pic = vml(x);
+                String raw = inMainBody ? x.rawElement() : null;
+                Picture pic = kept(vml(raw == null ? x : reread(raw)), raw);
                 if (pic != null) {
                     st.append(pic, style);
                 }
@@ -2633,6 +2650,105 @@ final class DocxReader {
             x.skipElement();
         }
         return out;
+    }
+
+    private boolean inMainBody;
+    private String bodyNamespaces = "";
+
+    /// Prefixes a kept run's relationship ids carry, so the package step can tell them from the
+    /// writer's own and copy the source relationship each one names.
+    static final String KEPT_ID = "rIdCn1K";
+
+    /// `raw`, read again from its start tag, for a reader that consumes one element.
+    private static XmlScanner reread(String raw) throws IOException {
+        XmlScanner s = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)));
+        s.next();
+        return s;
+    }
+
+    private static String attrEsc(String v) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '<') {
+                b.append("&lt;");
+            } else if (c == '"') {
+                b.append("&quot;");
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// Run content kept as read: the document's namespace declarations added to its root
+    /// (those it does not make itself) and every `r:` relationship id, and VML's `o:relid`,
+    /// prefixed with [#KEPT_ID]; null when it has none of the shape of an element.
+    private String keptRun(String raw) {
+        int end = raw.indexOf('>');
+        int sp = raw.indexOf(' ');
+        if (!raw.startsWith("<") || end < 0) {
+            return null;
+        }
+        int nameEnd = sp > 0 && sp < end ? sp : raw.charAt(end - 1) == '/' ? end - 1 : end;
+        String tag = raw.substring(0, end);
+        StringBuilder decl = new StringBuilder();
+        int i = 0;
+        while (i < bodyNamespaces.length()) {
+            int next = bodyNamespaces.indexOf(" xmlns:", i + 1);
+            String one = next < 0 ? bodyNamespaces.substring(i) : bodyNamespaces.substring(i, next);
+            int eq = one.indexOf('=');
+            if (eq > 0 && tag.indexOf(one.substring(0, eq + 1)) < 0) {
+                decl.append(one);
+            }
+            i = next < 0 ? bodyNamespaces.length() : next;
+        }
+        StringBuilder b = new StringBuilder(raw.length() + decl.length() + 64);
+        b.append(raw, 0, nameEnd).append(decl);
+        int at = nameEnd;
+        while (true) {
+            int r = raw.indexOf(" r:", at);
+            int o = raw.indexOf(" o:relid=\"", at);
+            int hit = r < 0 ? o : o < 0 ? r : Math.min(r, o);
+            if (hit < 0) {
+                break;
+            }
+            int q = raw.indexOf("=\"", hit);
+            int gt = raw.indexOf('>', hit);
+            int name = raw.indexOf(' ', hit + 1);
+            if (q < 0 || (gt >= 0 && gt < q) || (name >= 0 && name < q)) {
+                b.append(raw, at, hit + 1);
+                at = hit + 1;
+                continue;
+            }
+            b.append(raw, at, q + 2).append(KEPT_ID);
+            at = q + 2;
+        }
+        return b.append(raw, at, raw.length()).toString();
+    }
+
+    /// `pic` carrying `raw` as its kept markup. A drawing the model cannot show at all (a VML
+    /// line, a background shape) becomes an empty floating shape that only carries it, so a
+    /// save writes it back instead of dropping it.
+    private Picture kept(Picture pic, String raw) {
+        if (raw == null) {
+            return pic;
+        }
+        String run = keptRun(raw);
+        if (run == null) {
+            return pic;
+        }
+        Picture p = pic;
+        if (p == null) {
+            DrawingShape empty = new DrawingShape("rect", -1, -1, 0, "", 0, -1, 12, false,
+                    DrawingShape.MIDDLE, false, false);
+            p = Picture.shape(ids.next('i'), empty, 1, 1).withWrap(Picture.IN_FRONT,
+                    Picture.LEFT, 0, 0);
+        }
+        p.runXml = run;
+        return p;
     }
 
     private Picture alternate(XmlScanner x) throws IOException {
