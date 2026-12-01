@@ -40,7 +40,9 @@ import java.util.Date;
 /// ```java
 /// DateRangePicker stay = new DateRangePicker();
 /// stay.addActionListener(e -> Log.p(stay.getStart() + " to " + stay.getEnd()));
+/// Form form = new Form("Book a stay", BoxLayout.y());
 /// form.add(stay);
+/// form.show();
 /// ```
 ///
 /// The button reads "start - end" in the device's short date format once a range is
