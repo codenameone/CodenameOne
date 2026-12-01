@@ -3068,16 +3068,33 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// the lines joined by newlines, or an empty string when there is no block selection
     public String getBlockSelectionText() {
+        List<int[]> ranges = new ArrayList<int[]>();
+        List<String> ids = blockRanges(ranges);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            Paragraph para = model.findParagraph(ids.get(i));
+            if (i > 0) {
+                out.append('\n');
+            }
+            int[] r = ranges.get(i);
+            String t = para.text.plainText();
+            out.append(t.substring(Math.min(r[0], t.length()), Math.min(r[1], t.length())));
+        }
+        return out.toString();
+    }
+
+    /// The block selection's line ranges, top to bottom: the paragraph id of each line, with
+    /// its `{from, to}` offsets added to `ranges` at the same index.
+    private List<String> blockRanges(List<int[]> ranges) {
+        List<String> ids = new ArrayList<String>();
         if (block == null) {
-            return "";
+            return ids;
         }
         int left = Math.min(block[0], block[2]) - getOffsetX();
         int right = Math.max(block[0], block[2]) - getOffsetX();
         int top = Math.min(block[1], block[3]) - getOffsetY();
         int bottom = Math.max(block[1], block[3]) - getOffsetY();
-        StringBuilder out = new StringBuilder();
         String lastKey = null;
-        boolean first = true;
         for (int y = top; y <= bottom; y++) {
             TextPosition a = positionAt(left, y);
             TextPosition b = positionAt(right, y);
@@ -3093,16 +3110,116 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             if (para == null) {
                 continue;
             }
-            String t = para.text.plainText();
-            int from = Math.max(0, Math.min(t.length(), Math.min(a.offset, b.offset)));
-            int to = Math.max(0, Math.min(t.length(), Math.max(a.offset, b.offset)));
-            if (!first) {
-                out.append('\n');
-            }
-            first = false;
-            out.append(t.substring(from, to));
+            int len = para.text.length();
+            ids.add(a.paragraphId);
+            ranges.add(new int[] {Math.max(0, Math.min(len, Math.min(a.offset, b.offset))),
+                    Math.max(0, Math.min(len, Math.max(a.offset, b.offset)))});
         }
-        return out.toString();
+        return ids;
+    }
+
+    /// Splits text into its lines, or answers null when it has no line break.
+    private static String[] splitLines(String text) {
+        if (text == null || text.indexOf('\n') < 0) {
+            return null;
+        }
+        List<String> parts = new ArrayList<String>();
+        int start = 0;
+        int nl = text.indexOf('\n');
+        while (nl >= 0) {
+            parts.add(text.substring(start, nl));
+            start = nl + 1;
+            nl = text.indexOf('\n', start);
+        }
+        parts.add(text.substring(start));
+        String[] out = new String[parts.size()];
+        parts.toArray(out);
+        return out;
+    }
+
+    /// Edits every line of the block selection as one undo step, like a caret on each line:
+    /// the block's text on each line is removed and `text` is inserted at its left edge. With
+    /// `direction` -1 or 1 and an empty block, the character before or after each line's
+    /// caret is removed instead. A text with as many lines as the block puts one on each line.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: what to insert on each line, or null to insert nothing
+    ///
+    /// - `direction`: -1 for Backspace, 1 for Delete, 0 otherwise
+    private void blockEdit(String text, int direction) {
+        List<int[]> ranges = new ArrayList<int[]>();
+        List<String> ids = blockRanges(ranges);
+        if (ids.isEmpty()) {
+            return;
+        }
+        String[] lines = splitLines(text);
+        boolean empty = true;
+        for (int[] r : ranges) {
+            empty &= r[0] == r[1];
+        }
+        TextPosition first = null;
+        TextPosition last = null;
+        model.beginGroup();
+        try {
+            // bottom up, so an earlier line of the same paragraph keeps its offsets
+            for (int i = ids.size() - 1; i >= 0; i--) {
+                String id = ids.get(i);
+                int from = ranges.get(i)[0];
+                int to = ranges.get(i)[1];
+                Paragraph p = model.findParagraph(id);
+                if (empty && direction < 0) {
+                    from = Math.max(0, from - 1);
+                } else if (empty && direction > 0) {
+                    to = Math.min(p.text.length(), to + 1);
+                }
+                TextPosition at = new TextPosition(id, from);
+                if (to > from) {
+                    at = model.delete(at, new TextPosition(id, to));
+                }
+                String put = lines == null ? text : lines[i % lines.length];
+                if (put != null && put.length() > 0) {
+                    at = model.insertText(at, put,
+                            DocumentModel.typingStyle(model.findParagraph(at.paragraphId), at.offset));
+                }
+                if (last == null) {
+                    last = at;
+                }
+                first = at;
+            }
+        } finally {
+            model.endGroup();
+        }
+        // a caret stays on each line: a zero-width block down the edited column
+        setCaret(first);
+        int[] a = rectForPosition(first);
+        int[] b = rectForPosition(last);
+        if (a != null && b != null) {
+            int ax = getAbsoluteX();
+            int ay = getAbsoluteY();
+            setBlockSelection(a[0] - ax, a[1] - ay + a[3] / 2, a[0] - ax, b[1] - ay + b[3] / 2);
+        }
+        caretListeners.fireActionEvent(new ActionEvent(this));
+    }
+
+    /// Restyles every line range of the block selection as one undo step.
+    private void blockFormat(RichText.StyleMapper mapper) {
+        List<int[]> ranges = new ArrayList<int[]>();
+        List<String> ids = blockRanges(ranges);
+        model.beginGroup();
+        try {
+            for (int i = 0; i < ids.size(); i++) {
+                int[] r = ranges.get(i);
+                if (r[1] > r[0]) {
+                    model.restyle(new TextPosition(ids.get(i), r[0]),
+                            new TextPosition(ids.get(i), r[1]), mapper);
+                }
+            }
+        } finally {
+            model.endGroup();
+        }
+        caretListeners.fireActionEvent(new ActionEvent(this));
+        repaint();
     }
 
     // ------------------------------------------------------------------ clipboard
@@ -3129,6 +3246,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Copies the selection to the clipboard and deletes it.
     public void cutSelection() {
+        if (editable && block != null) {
+            copySelection();
+            blockEdit(null, 0);
+            return;
+        }
         if (editable && getSelection() != null) {
             copySelection();
             setCaret(deleteSelection());
@@ -3138,7 +3260,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Pastes the clipboard over the selection, keeping formatting when the clipboard holds
     /// HTML, RTF or Markdown.
     public void pasteClipboard() {
-        if (!editable || caret == null) {
+        if (!editable || caret == null && block == null) {
             return;
         }
         Display display = Display.getInstance();
@@ -3170,6 +3292,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             if (data instanceof String) {
                 text = (String) data;
             }
+        }
+        if (d != null && block != null) {
+            // a block takes the clipboard as text, one line per row
+            text = d.plainText();
+            d = null;
         }
         if (d != null) {
             insertDocument(d);
@@ -3305,6 +3432,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             hfType(text);
             return;
         }
+        if (block != null && editable && text != null && text.length() > 0) {
+            blockEdit(text, 0);
+            return;
+        }
         if (!editable || caret == null || text == null || text.length() == 0) {
             return;
         }
@@ -3413,6 +3544,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// - `mapper`: computes each run's new style
     public void formatSelection(final RichText.StyleMapper mapper) {
+        if (editable && block != null) {
+            blockFormat(mapper);
+            return;
+        }
         if (!editable || caret == null) {
             return;
         }
@@ -3528,6 +3663,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             hfBackspace();
             return;
         }
+        if (block != null && editable) {
+            blockEdit(null, -1);
+            return;
+        }
         if (!editable || caret == null) {
             return;
         }
@@ -3556,6 +3695,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public void deleteForward() {
         if (hfMode != 0 && editable) {
             hfDeleteForward();
+            return;
+        }
+        if (block != null && editable) {
+            blockEdit(null, 1);
             return;
         }
         if (!editable || caret == null) {
