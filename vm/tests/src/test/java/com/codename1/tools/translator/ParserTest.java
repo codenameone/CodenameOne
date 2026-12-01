@@ -109,6 +109,44 @@ class ParserTest {
         assertTrue(readPrivateBoolean(cls, "isEnum"));
     }
 
+    @Test
+    void theCoroutineDebugAgentIsNotTranslated() throws Exception {
+        // Started by a JVM from a jar manifest, never called, and built on
+        // java.lang.instrument and sun.misc.Signal, which no device has.
+        for (String name : new String[] {
+                "kotlinx/coroutines/debug/internal/AgentPremain",
+                "kotlinx/coroutines/debug/internal/AgentPremain$DebugProbesTransformer"}) {
+            Path classFile = writeClass(name, cw -> cw.visit(Opcodes.V1_8,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, name, null, "java/lang/Object", null));
+            Parser.parse(classFile.toFile());
+            assertNull(Parser.getClassObject(name.replace('/', '_').replace('$', '_')), name);
+        }
+        // The debugger itself is ordinary library code and stays.
+        String kept = "kotlinx/coroutines/debug/internal/DebugProbesImpl";
+        Path classFile = writeClass(kept, cw -> cw.visit(Opcodes.V1_8,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_SUPER, kept, null, "java/lang/Object", null));
+        Parser.parse(classFile.toFile());
+        assertNotNull(Parser.getClassObject(kept.replace('/', '_')));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {Opcodes.V1_5, Opcodes.V1_8})
+    void aConstantBodySubclassIsNotAnEnum(int opcodeVersion) throws Exception {
+        // HIGH { ... } compiles to Priority$1 extends Priority, flagged ACC_ENUM but
+        // with no $VALUES. Class.isEnum() is false for it on the JVM; marked as an
+        // enum here it got a valueOf that always answered null, and a warning.
+        Path classFile = writeClass("com/example/Priority$1", cw -> {
+            cw.visit(opcodeVersion, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER | Opcodes.ACC_ENUM,
+                    "com/example/Priority$1", null, "com/example/Priority", null);
+        });
+
+        Parser.parse(classFile.toFile());
+
+        ByteCodeClass cls = Parser.getClassObject("com_example_Priority_1");
+        assertNotNull(cls);
+        assertFalse(readPrivateBoolean(cls, "isEnum"));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {Opcodes.V1_5, Opcodes.V1_8})
     void parsesAnnotationsWithCorrectFlags(int opcodeVersion) throws Exception {

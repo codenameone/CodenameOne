@@ -64,6 +64,19 @@ class EdtExceptionReportingTest {
     /** The exception that escaped the loop, which reporting is trying to report. */
     private static final Throwable ORIGINAL = new IllegalStateException("original EDT failure");
 
+    /**
+     * A port mock whose handleEDTException answers {@code handled}, stubbed before
+     * any Display holds it. Stubbing a mock a Display already holds raced: Mockito
+     * keeps the invocation being stubbed on the mock, shared by every thread, and a
+     * getProperty call landing between the call and thenReturn made the stub apply
+     * to getProperty ("Boolean cannot be returned by getProperty()").
+     */
+    private static CodenameOneImplementation handlerAnswering(boolean handled) {
+        CodenameOneImplementation impl = mock(CodenameOneImplementation.class);
+        when(impl.handleEDTException(any(Throwable.class))).thenReturn(handled);
+        return impl;
+    }
+
     private static void report(Display display, Throwable err) throws Exception {
         Method m = Display.class.getDeclaredMethod("reportEdtException", Throwable.class);
         m.setAccessible(true);
@@ -98,8 +111,8 @@ class EdtExceptionReportingTest {
     @Test
     void aThrowingErrorHandlerDoesNotEndTheDispatchThread() throws Exception {
         DisplayContext ctx = new DisplayContext();
+        ctx.setImpl(handlerAnswering(false));
         Display display = ctx.makeDisplay();
-        when(ctx.getImpl().handleEDTException(any(Throwable.class))).thenReturn(false);
         set(display, "errorHandler", throwingErrorHandler());
 
         assertDoesNotThrow(() -> report(display, ORIGINAL),
@@ -123,8 +136,8 @@ class EdtExceptionReportingTest {
     @Test
     void aThrowingCrashReporterDoesNotEndTheDispatchThread() throws Exception {
         DisplayContext ctx = new DisplayContext();
+        ctx.setImpl(handlerAnswering(true));
         Display display = ctx.makeDisplay();
-        when(ctx.getImpl().handleEDTException(any(Throwable.class))).thenReturn(true);
         set(display, "crashReporter", (com.codename1.system.CrashReport) (t) -> {
             throw new IllegalStateException("crash reporter threw while reporting");
         });
@@ -141,8 +154,8 @@ class EdtExceptionReportingTest {
         // all through its own error handler. Each step has to be isolated from the
         // others too.
         DisplayContext ctx = new DisplayContext();
+        ctx.setImpl(handlerAnswering(false));
         Display display = ctx.makeDisplay();
-        when(ctx.getImpl().handleEDTException(any(Throwable.class))).thenReturn(false);
         set(display, "crashReporter", (com.codename1.system.CrashReport) (t) -> {
             throw new IllegalStateException("crash reporter threw while reporting");
         });
@@ -188,8 +201,8 @@ class EdtExceptionReportingTest {
         // mocked implementation, so it fails. That is the point: the fallback is the
         // one path an application gets without opting into anything.
         DisplayContext ctx = new DisplayContext();
+        ctx.setImpl(handlerAnswering(false));
         Display display = ctx.makeDisplay();
-        when(ctx.getImpl().handleEDTException(any(Throwable.class))).thenReturn(false);
         set(display, "errorHandler", null);
 
         assertDoesNotThrow(() -> report(display, ORIGINAL),

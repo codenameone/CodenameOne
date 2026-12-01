@@ -167,7 +167,7 @@ HTML controllers doesn't enable a security chain automatically.
 Files in `src/main/resources/static` are embedded at build time and served under
 `/static/` after controller routes. Only enumerated assets are accessible; templates
 are private. Embedded assets use `Cache-Control: no-cache` and `nosniff`. Use URL-safe
-ASCII filenames. Each embedded asset is limited to 2 MiB; use the existing
+ASCII filenames. Each embedded asset is limited to 32 MiB; use the existing
 `cn1.static.root` facility for larger files.
 
 === Building and porting

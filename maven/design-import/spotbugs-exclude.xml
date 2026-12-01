@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+    <!--
+        One ImportSession is shared, on purpose and by reference, by the service, the
+        MCP tools, the workbench and the CLI: a role set in the window has to be what
+        the next MCP call reads, so neither the session nor its document, issue list or
+        stage log is copied on the way in or out. The workbench likewise hands out its
+        own form so the app can show it.
+    -->
+    <Match>
+        <Or>
+            <Class name="com.codename1.designimport.DesignImportService"/>
+            <Class name="com.codename1.designimport.DesignImportMcpTools"/>
+            <Class name="com.codename1.designimport.ImportSession"/>
+            <Class name="com.codename1.designimport.Workbench"/>
+            <Class name="com.codename1.designimport.ImportWizard"/>
+        </Or>
+        <Or>
+            <Bug pattern="EI_EXPOSE_REP"/>
+            <Bug pattern="EI_EXPOSE_REP2"/>
+        </Or>
+    </Match>
+
+    <!--
+        Result holders filled field by field by the stage that makes them (the
+        emitter, the preview builder, the scope stage) before anything reads them;
+        a constructor taking every field would only restate the stage.
+    -->
+    <Match>
+        <Or>
+            <Class name="com.codename1.designimport.GeneratedCode"/>
+            <Class name="com.codename1.designimport.Preview"/>
+            <Class name="com.codename1.designimport.ScopeStage$Frame"/>
+            <Class name="com.codename1.designimport.StyleStage"/>
+        </Or>
+        <Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR"/>
+    </Match>
+
+    <!--
+        The window is the process: a build tool forks it, and the exit status is how it tells
+        the build whether the wizard wrote a form (0), was closed first (4) or had no display
+        to open on (2).
+    -->
+    <Match>
+        <Class name="~com\.codename1\.designimport\.DesignImportWindow(\$.*)?"/>
+        <Bug pattern="DM_EXIT"/>
+    </Match>
+    <!-- A rectangle that is null is "nothing to outline": the element is not in the form or
+         has no size. An empty array would be a second spelling of the same thing for every
+         caller of the outline to test. -->
+    <Match>
+        <Class name="com.codename1.designimport.Workbench"/>
+        <Or>
+            <Method name="bounds"/>
+            <Method name="liveBounds"/>
+        </Or>
+        <Bug pattern="PZLA_PREFER_ZERO_LENGTH_ARRAYS"/>
+    </Match>
+</FindBugsFilter>

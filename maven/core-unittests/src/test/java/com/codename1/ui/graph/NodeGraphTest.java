@@ -184,6 +184,25 @@ class NodeGraphTest extends UITestBase {
     }
 
     @FormTest
+    void aRestingPointerShowsTheTooltipUnderItAndAPressHidesIt() {
+        DefaultGraphModel m = twoBoxes();
+        GraphEdge e = m.addEdge("a", "b");
+        e.setTooltip("a calls b");
+        m.getNode("a").setTooltip("box a");
+        NodeGraph g = show(m);
+        Component c = g.canvas();
+        c.pointerHover(new int[]{c.getAbsoluteX() + 190}, new int[]{c.getAbsoluteY() + 45});
+        assertEquals("a calls b", g.getVisibleTooltip(), "the edge under the pointer");
+        g.hoverAt(60, 40);
+        assertEquals("box a", g.getVisibleTooltip(), "a node wins over the background");
+        g.hoverAt(310, 40);
+        assertNull(g.getVisibleTooltip(), "b has no tooltip");
+        g.hoverAt(60, 40);
+        tap(g, 60, 40);
+        assertNull(g.getVisibleTooltip(), "a press hides it");
+    }
+
+    @FormTest
     void tappingAnEdgeSelectsItAndDeleteRemovesIt() {
         DefaultGraphModel m = twoBoxes();
         GraphEdge e = m.addEdge("a", "b");

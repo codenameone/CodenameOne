@@ -93,7 +93,7 @@ public final class ContextMenu {
         // A one-pixel rectangle at the pointer: the popup points at where the user clicked,
         // not at the middle of whatever they clicked on. Anchoring to the component would put
         // a menu for a full-width row in the centre of the screen.
-        menu.showPopupDialog(new Rectangle(x, y, 1, 1));
+        showUndimmed(menu, host != null ? host : CN.getCurrentForm(), new Rectangle(x, y, 1, 1), null);
         return chosen[0];
     }
 
@@ -115,8 +115,42 @@ public final class ContextMenu {
             return null;
         }
         Command[] chosen = new Command[1];
-        build(commands, chosen).showPopupDialog(anchor);
+        showUndimmed(build(commands, chosen), anchor.getTopLevelContainer(), null, anchor);
         return chosen[0];
+    }
+
+    /// Shows the popup without dimming what is behind it.
+    ///
+    /// A popup dialog dims its host with the host's tint, which suits a dialog that asks a
+    /// question and does not suit a context menu: no desktop or mobile platform greys the
+    /// window out for one, and it read as the whole application freezing. `ComboBox`
+    /// opts out the same way, by zeroing the host's tint while its popup is up.
+    ///
+    /// #### Parameters
+    ///
+    /// - `menu`: the popup
+    ///
+    /// - `host`: the top level it opens over, possibly null
+    ///
+    /// - `at`: the point to open at, or null to point at `anchor`
+    ///
+    /// - `anchor`: the component to point at when `at` is null
+    private static void showUndimmed(Dialog menu, TopLevelContainer host, Rectangle at, Component anchor) {
+        int tint = host != null ? host.getTintColor() : 0;
+        if (host != null) {
+            host.setTintColor(0);
+        }
+        try {
+            if (at != null) {
+                menu.showPopupDialog(at);
+            } else {
+                menu.showPopupDialog(anchor);
+            }
+        } finally {
+            if (host != null) {
+                host.setTintColor(tint);
+            }
+        }
     }
 
     /// True when the array holds at least one command to show.

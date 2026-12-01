@@ -26,7 +26,10 @@ import com.codename1.art.effects.Effect;
 import com.codename1.ui.geom.GeneralPath;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /// One element of an artwork: a group, shape, text, image or adjustment layer.
 ///
@@ -45,6 +48,49 @@ public abstract class ArtNode {
     private boolean luminanceMask;
     private boolean knockout;
     private final List<Effect> effects = new ArrayList<Effect>();
+    private Map<String, String> attributes;
+
+    /// A source attribute the reader kept, or null.
+    ///
+    /// Readers keep facts the rendering model has no field for, so that tools reading
+    /// the document as a design can still see them: Figma's auto-layout
+    /// (`layoutMode`, `itemSpacing`, `paddingLeft`...), resizing constraints
+    /// (`constraints.horizontal`), component instances (`componentId`), and the
+    /// source's own node type (`sourceType`). Rendering never reads them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the attribute name
+    public String getAttribute(String key) {
+        return attributes == null ? null : attributes.get(key);
+    }
+
+    /// Sets a source attribute; null removes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `key`: the attribute name
+    /// - `value`: the value, or null
+    public void setAttribute(String key, String value) {
+        if (value == null) {
+            if (attributes != null) {
+                attributes.remove(key);
+            }
+            return;
+        }
+        if (attributes == null) {
+            attributes = new LinkedHashMap<String, String>();
+        }
+        attributes.put(key, value);
+    }
+
+    /// Every source attribute, in the order they were set; read only.
+    public Map<String, String> getAttributes() {
+        if (attributes == null) {
+            return Collections.emptyMap();
+        }
+        return Collections.unmodifiableMap(attributes);
+    }
 
     /// The node's id, unique within a document when set.
     public String getId() {
@@ -226,6 +272,9 @@ public abstract class ArtNode {
         n.mask = mask == null ? null : mask.copy();
         n.luminanceMask = luminanceMask;
         n.knockout = knockout;
+        if (attributes != null) {
+            n.attributes = new LinkedHashMap<String, String>(attributes);
+        }
         for (int i = 0; i < effects.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
             n.effects.add(effects.get(i).copy());
         }

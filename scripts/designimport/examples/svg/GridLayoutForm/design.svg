@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="GridLayout — reorder" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">GridLayout — reorder cells</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<path data-name="Rectangle 7" d="M26 83L143 83Q149 83 149 89L149 354Q149 360 143 360L26 360Q20 360 20 354L20 89Q20 83 26 83Z" fill="#2563eb"/>
+<text data-name="Cell A" x="84.5" y="225" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Cell A</tspan></text>
+</g>
+<g data-name="Group 8">
+<path data-name="Rectangle 9" d="M165 83L282 83Q288 83 288 89L288 354Q288 360 282 360L165 360Q159 360 159 354L159 89Q159 83 165 83Z" fill="#2563eb"/>
+<text data-name="Cell B" x="223.5" y="225" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Cell B</tspan></text>
+</g>
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M26 370L143 370Q149 370 149 376L149 641Q149 647 143 647L26 647Q20 647 20 641L20 376Q20 370 26 370Z" fill="#2563eb"/>
+<text data-name="Cell C" x="84.5" y="512" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Cell C</tspan></text>
+</g>
+<g data-name="Group 12">
+<path data-name="Rectangle 13" d="M165 370L282 370Q288 370 288 376L288 641Q288 647 282 647L165 647Q159 647 159 641L159 376Q159 370 165 370Z" fill="#2563eb"/>
+<text data-name="Cell D" x="223.5" y="512" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Cell D</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

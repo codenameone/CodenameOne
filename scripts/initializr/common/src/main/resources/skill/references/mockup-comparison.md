@@ -19,6 +19,12 @@ to a predictable path for the comparison tool to read.
 > **independent reference**, so comparing against it actually measures whether you built the right
 > thing.
 
+> **Need a whole screen, not just a starting theme?** The Design Import tool
+> (`scripts/designimport`, see the developer guide's "Design Import" chapter) turns a Figma,
+> Sketch, PSD or SVG frame into a form, a stylesheet and a unit test, and serves the same steps
+> as `designimport_*` MCP tools. Its `designimport_score` gives the similarity this loop
+> measures. Use the tools below when you build the screen yourself.
+
 ## The loop
 
 1. **(Optional) Import the design** to seed your styling:

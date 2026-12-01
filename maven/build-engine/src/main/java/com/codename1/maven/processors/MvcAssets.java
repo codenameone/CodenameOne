@@ -61,7 +61,7 @@ final class MvcAssets {
         if (files == null) return;
         for (File file : files) {
             String name = file.getName();
-            if (!name.matches("(Views|Assets|Asset[0-9]+)\\.class")) continue;
+            if (!name.matches("(Views|Assets|Asset[0-9]+(_[0-9]+)?)\\.class")) continue;
             String type = "com.codename1.generated.mvc." + name.substring(0, name.length() - 6);
             if (!currentSources.contains(type)
                     && ClassScanner.readClass(file)
@@ -102,7 +102,17 @@ final class MvcAssets {
                 throw new IllegalArgumentException("Cannot read asset " + file, e);
             }
             checkSize(data.length, file);
-            String name = "Asset" + sources.size();
+            int index = 0;
+            for (String key : sources.keySet())
+                if (key.matches("com\\.codename1\\.generated\\.mvc\\.Asset[0-9]+")) index++;
+            // Numbered by asset, not by source: the part classes must not move
+            // the next asset's name, which incremental builds compare.
+            String name = "Asset" + index;
+            // One class per MiB of the asset, each with 1024 methods of 1 KiB:
+            // a method stays far below the JVM's 64 KiB code limit, the class
+            // below its method count, and load() makes one call per MiB -- so
+            // the size cap is a build-cost choice, not a class-file limit.
+            int groups = (data.length + GROUP - 1) / GROUP;
             StringBuilder s =
                     new StringBuilder(
                             "package com.codename1.generated.mvc;\n"
@@ -113,26 +123,40 @@ final class MvcAssets {
                                     + "static byte[] load() { byte[] data = new byte["
                                     + data.length
                                     + "];\n");
-            int chunks = (data.length + 1023) / 1024;
-            for (int chunk = 0; chunk < chunks; chunk++)
-                s.append("System.arraycopy(part")
-                        .append(chunk)
-                        .append("(), 0, data, ")
-                        .append(chunk * 1024)
-                        .append(", ")
-                        .append(Math.min(1024, data.length - chunk * 1024))
-                        .append(");\n");
-            s.append("return data; }\n");
-            for (int chunk = 0; chunk < chunks; chunk++) {
-                s.append("static byte[] part").append(chunk).append("() { return new byte[] {");
-                for (int i = chunk * 1024; i < Math.min(data.length, (chunk + 1) * 1024); i++) {
-                    if (i > chunk * 1024) s.append(',');
-                    s.append(data[i]);
-                }
-                s.append("}; }\n");
-            }
-            s.append("}\n");
+            for (int group = 0; group < groups; group++)
+                s.append(name).append('_').append(group).append(".fill(data);\n");
+            s.append("return data; }\n}\n");
             sources.put("com.codename1.generated.mvc." + name, s.toString());
+            for (int group = 0; group < groups; group++) {
+                String part = name + "_" + group;
+                int from = group * GROUP;
+                int to = Math.min(data.length, from + GROUP);
+                StringBuilder g =
+                        new StringBuilder(
+                                "package com.codename1.generated.mvc;\n"
+                                        + "@com.codename1.backend.annotations.Generated final class "
+                                        + part
+                                        + " {\nstatic void fill(byte[] data) {\n");
+                for (int chunk = from; chunk < to; chunk += 1024)
+                    g.append("System.arraycopy(part")
+                            .append(chunk)
+                            .append("(), 0, data, ")
+                            .append(chunk)
+                            .append(", ")
+                            .append(Math.min(1024, to - chunk))
+                            .append(");\n");
+                g.append("}\n");
+                for (int chunk = from; chunk < to; chunk += 1024) {
+                    g.append("static byte[] part").append(chunk).append("() { return new byte[] {");
+                    for (int i = chunk; i < Math.min(to, chunk + 1024); i++) {
+                        if (i > chunk) g.append(',');
+                        g.append(data[i]);
+                    }
+                    g.append("}; }\n");
+                }
+                g.append("}\n");
+                sources.put("com.codename1.generated.mvc." + part, g.toString());
+            }
             registry.append("if(")
                     .append(MvcForms.q(path))
                     .append(
@@ -148,10 +172,19 @@ final class MvcAssets {
         }
     }
 
+    /// Bytes per generated part class.
+    private static final int GROUP = 1024 * 1024;
+
+    /// The largest asset embedded in the jar. It was 2 MiB, which a Codename
+    /// One JavaScript-port bundle outgrows (issue 6353); past this the build's
+    /// own cost (about four characters of source per byte) argues for serving
+    /// the file from disk.
+    static final int MAX_ASSET = 32 * 1024 * 1024;
+
     private static void checkSize(long size, File file) {
-        if (size > 2 * 1024 * 1024)
+        if (size > MAX_ASSET)
             throw new IllegalArgumentException(
-                    "Embedded MVC assets must be at most 2 MiB; serve larger files with"
+                    "Embedded MVC assets must be at most 32 MiB; serve larger files with"
                             + " cn1.static.root: "
                             + file);
     }

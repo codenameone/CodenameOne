@@ -33,6 +33,7 @@ import java.util.List;
 public class GraphNode {
     private final String id;
     private String label;
+    private String tooltip;
     private String description;
     private double x;
     private double y;
@@ -298,5 +299,16 @@ public class GraphNode {
     /// True when the world point lies inside the node's bounds.
     public boolean contains(double px, double py) {
         return px >= x && py >= y && px < x + width && py < y + height;
+    }
+
+    /// The text a `NodeGraph` shows beside the pointer while it rests on this node, or null for
+    /// none. Desktop and other hovering pointers only; a touch screen never shows it.
+    public String getTooltip() {
+        return tooltip;
+    }
+
+    /// Sets the hover text; null removes it.
+    public void setTooltip(String tooltip) {
+        this.tooltip = tooltip;
     }
 }

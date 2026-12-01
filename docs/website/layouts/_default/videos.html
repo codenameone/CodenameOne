@@ -1,5 +1,5 @@
 {{- define "main" -}}
-{{- $videos := site.Data.videos -}}
+{{- $videos := hugo.Data.videos -}}
 <article class="post-single post-single--videos">
   <header class="post-header">
     {{ partial "breadcrumbs.html" . }}

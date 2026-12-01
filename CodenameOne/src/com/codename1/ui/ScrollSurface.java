@@ -1151,7 +1151,11 @@ public abstract class ScrollSurface extends Component {
             pinchBase = 1f;
         }
         float step = scale / pinchBase;
-        if (zoomBy(step, lastX, lastY)) {
+        // A trackpad pinch comes with no button down: zoom around the pointer, not the
+        // place last pressed.
+        int ax = pressed || hoverX < 0 ? lastX : hoverX;
+        int ay = pressed || hoverX < 0 ? lastY : hoverY;
+        if (zoomBy(step, ax, ay)) {
             pinchBase = scale;
             pinching = true;
             if (gesture == EDIT) {

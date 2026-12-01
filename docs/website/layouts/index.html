@@ -451,7 +451,7 @@ app.show();</code></pre>
 
     </div>
     <ul class="cn1-platform-grid" aria-label="Supported deployment targets">
-      {{- range site.Data.port_status_support.deployment_support }}
+      {{- range hugo.Data.port_status_support.deployment_support }}
       <li>
         <strong>{{ .platform }}</strong>
         <span>{{ index (dict "android" "Phones &amp; tablets" "ios" "iPhone &amp; iPad" "macos" "Native desktop" "web" "Browser JavaScript" "linux" "Native desktop" "windows" "Native desktop" "watchos" "Apple Watch" "tvos" "Apple TV") .id | htmlUnescape }}</span>

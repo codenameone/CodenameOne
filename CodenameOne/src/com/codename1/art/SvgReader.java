@@ -494,6 +494,10 @@ public final class SvgReader {
         if (label == null) {
             label = e.attr("label");
         }
+        if (label == null) {
+            // Illustrator, and SvgWriter, keep a layer name that is not a valid id here.
+            label = e.attr("data-name");
+        }
         node.setName(label != null ? label : (e.attr("id") != null ? e.attr("id") : e.name));
         Matrix t = transform(e.attr("transform"));
         if ("use".equals(e.name)) {

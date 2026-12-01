@@ -50,10 +50,21 @@ public final class OAuth2AuthorizationEndpointFilter implements SecurityFilter {
         SecurityExchange exchange = SecurityExchange.of(request);
         Object sessionAuthentication = exchange == null ? null
                 : exchange.getAttribute(SecurityExchange.SESSION_AUTHENTICATION);
+        // A user is signed in here when the session says so, or when a
+        // remember-me cookie does. Spring Authorization Server accepts both (it
+        // asks only that the principal is authenticated and not anonymous), and
+        // refusing remember-me made every silent OIDC refresh (prompt=none in a
+        // hidden iframe) answer login_required once the session had gone -- after
+        // a restart or a timeout -- although the browser held a valid cookie
+        // (issue 6353). Remember-me is a browser credential, so it carries the
+        // same provenance as a session; what stays refused is a credential sent
+        // with the request itself (a bearer token, HTTP basic), which signs in no
+        // browser and must not grant a code.
+        boolean rememberedBrowser = authentication instanceof RememberMeAuthenticationToken;
         if (authentication == null || authentication instanceof AnonymousAuthenticationToken
-                || authentication instanceof RememberMeAuthenticationToken
                 || !authentication.isAuthenticated()
-                || authentication != sessionAuthentication) { //NOPMD CompareObjectsWithEquals - session provenance
+                || !rememberedBrowser
+                && authentication != sessionAuthentication) { //NOPMD CompareObjectsWithEquals - session provenance
             authentication = null;
         }
         CsrfToken token = CsrfFilter.getToken(request);

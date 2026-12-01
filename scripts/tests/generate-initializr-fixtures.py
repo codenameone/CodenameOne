@@ -118,7 +118,7 @@ TEMPLATE_HINT = {
     'DASH': None,
     'SPLAT': None,
     'PAPERCUT': None,
-    'PARLEY': 'codename1.arg.ios.NSLocationWhenInUseUsageDescription=',
+    'PARLEY': 'codename1.arg.ios.NSMicrophoneUsageDescription=',
     'BASTION': 'codename1.arg.ios.detectJailbreak=true',
     'REEL': None,
     'PULSE': 'codename1.arg.ios.NSHealthShareUsageDescription=',

@@ -67,6 +67,94 @@ class CoachMarksTest extends UITestBase {
     }
 
     @FormTest
+    void aTourStartedByAButtonStartsAtItsFirstStep() {
+        Form f = new Form(BoxLayout.y());
+        Button help = new Button("Help");
+        Button b = new Button("B");
+        f.add(help).add(b);
+        f.show();
+        final CoachMarks tour = new CoachMarks(f).add(help, "A", "First").add(b, null, "Second");
+        help.addActionListener(e -> tour.show());
+        int x = help.getAbsoluteX() + help.getWidth() / 2;
+        int y = help.getAbsoluteY() + help.getHeight() / 2;
+        f.pointerPressed(x, y);
+        f.pointerReleased(x, y);
+        assertTrue(tour.isShowing());
+        assertEquals(0, tour.getCurrentStep(), "the release that started the tour is not a tap on it");
+        f.pointerPressed(5, f.getHeight() - 5);
+        f.pointerReleased(5, f.getHeight() - 5);
+        assertEquals(1, tour.getCurrentStep());
+    }
+
+    @FormTest
+    void aLongTextOnAWideFormKeepsItsButtons() {
+        Form f = new Form(BoxLayout.y());
+        f.setWidth(1400);
+        f.setHeight(900);
+        Button a = new Button("A");
+        f.add(a);
+        f.show();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 1; i++) {
+            sb.append("A sentence that has to wrap inside the bubble. ");
+        }
+        CoachMarks tour = new CoachMarks(f).add(a, "Title", sb.toString()).add(a, null, "Second");
+        tour.show();
+        f.revalidate();
+        com.codename1.ui.Container pane = f.getFormLayeredPane(CoachMarks.class, false);
+        com.codename1.ui.Container overlay = (com.codename1.ui.Container) pane.getComponentAt(0);
+        overlay.layoutContainer();
+        Button next = find(overlay, "Next");
+        assertNotNull(next);
+        assertTrue(next.getHeight() > 0, "the Next button is cut off");
+        com.codename1.ui.Container bubble = next.getParent();
+        while (bubble.getParent() != overlay) {
+            bubble = bubble.getParent();
+        }
+        assertTrue(next.getAbsoluteY() + next.getHeight() <= bubble.getAbsoluteY() + bubble.getHeight(),
+                "the Next button lies inside the bubble: next " + next.getAbsoluteY() + "+" + next.getHeight()
+                + " bubble " + bubble.getAbsoluteY() + "+" + bubble.getHeight() + " w " + bubble.getWidth()
+                + " pref " + bubble.getPreferredH() + " overlay " + overlay.getHeight());
+    }
+
+    private static Button find(com.codename1.ui.Container c, String text) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            if (k instanceof Button && text.equals(((Button) k).getText())) {
+                return (Button) k;
+            }
+            if (k instanceof com.codename1.ui.Container) {
+                Button b = find((com.codename1.ui.Container) k, text);
+                if (b != null) {
+                    return b;
+                }
+            }
+        }
+        return null;
+    }
+
+    @FormTest
+    void anAreaStepLightsOnlyThatPartOfTheTarget() {
+        Form f = new Form(BoxLayout.y());
+        Button a = new Button("A wide button with a long label");
+        f.add(a);
+        f.show();
+        CoachMarks tour = new CoachMarks(f).add(a, new com.codename1.ui.geom.Rectangle(4, 2, 10, 6), "Part",
+                "Just this").add(a, new com.codename1.ui.geom.Rectangle(a.getWidth() + 50, 0, 10, 10), null,
+                "Off the target");
+        tour.show();
+        int[] whole = new int[]{a.getWidth(), a.getHeight()};
+        int[] lit = tour.litArea();
+        assertNotNull(lit);
+        int pad = com.codename1.ui.CN.convertToPixels(1.5f);
+        assertEquals(10 + pad * 2, lit[2], "the area's width, padded, not the button's " + whole[0]);
+        assertEquals(6 + pad * 2, lit[3]);
+        tour.next();
+        assertNull(tour.litArea(), "an area outside the target lights nothing");
+        tour.dismiss();
+    }
+
+    @FormTest
     void showBeforeTheFormIsShownStillPaints() {
         Form f = new Form(BoxLayout.y());
         Button a = new Button("A");

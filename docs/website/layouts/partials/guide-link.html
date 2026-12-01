@@ -2,7 +2,7 @@
 {{- $destination := . -}}
 {{- $local := replaceRE `^https?://(www\.)?codenameone\.com` "" $destination -}}
 {{- if findRE `^/(manual|developer-guide)(/|#|\?|\.html|$)` $local -}}
-  {{- with index site.Data "guide-links" -}}
+  {{- with index hugo.Data "guide-links" -}}
     {{- $url := urls.Parse $local -}}
     {{- $target := "" -}}
     {{- if and $url.Fragment (index .paths $url.Path) -}}

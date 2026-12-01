@@ -16,13 +16,13 @@
     {{ partial "guide-pagination.html" (dict "page" . "position" "top") }}
     <nav class="cn1-guide-topic-index" aria-labelledby="guide-topics-title">
       <h2 id="guide-topics-title">Jump to a topic</h2>
-      <ul>{{ range index site.Data "developer-guide" }}
+      <ul>{{ range index hugo.Data "developer-guide" }}
         <li><a href="#{{ .id }}">{{ .title }}</a></li>
       {{ end }}</ul>
     </nav>
     <div class="cn1-guide-contents">
       {{ $number := 0 }}
-      {{ range index site.Data "developer-guide" }}
+      {{ range index hugo.Data "developer-guide" }}
       <section id="{{ .id }}">
         <h2>{{ .title }}</h2>
         <ol start="{{ add $number 1 }}">{{ range .chapters }}

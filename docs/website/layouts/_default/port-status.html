@@ -1,10 +1,10 @@
 {{- define "main" -}}
-{{- $contract := site.Data.port_status -}}
-{{- $reports := site.Data.port_status_reports -}}
-{{- $supplement := site.Data.port_status_supplement -}}
-{{- $support := site.Data.port_status_support -}}
-{{- $environment := site.Data.port_status_environment -}}
-{{- $flutterBench := site.Data.port_status_flutter_benchmark -}}
+{{- $contract := hugo.Data.port_status -}}
+{{- $reports := hugo.Data.port_status_reports -}}
+{{- $supplement := hugo.Data.port_status_supplement -}}
+{{- $support := hugo.Data.port_status_support -}}
+{{- $environment := hugo.Data.port_status_environment -}}
+{{- $flutterBench := hugo.Data.port_status_flutter_benchmark -}}
 {{- $snapshotTime := now.UTC -}}
 <article class="post-single cn1-port-status" data-port-status>
   <header class="post-header cn1-port-status__header">
@@ -323,7 +323,7 @@
   {{- /* Rendered by scripts/website/build.sh from vm/selfhost/perf-baseline: the ratios
          every platform build's performance gate holds ParparVM to, so this table and the
          gate cannot disagree. Absent from a bare `hugo` run, hence the guard. */ -}}
-  {{- with site.Data.port_status_jdk25 }}
+  {{- with hugo.Data.port_status_jdk25 }}
   {{- $jdk := . -}}
   <section class="cn1-port-status__performance" data-jdk25-evidence aria-labelledby="jdk25-title">
     <header>

@@ -211,6 +211,42 @@ public final class FigmaReader {
         }
     }
 
+    private static final String[] LAYOUT_KEYS = {
+        "type", "layoutMode", "layoutWrap", "itemSpacing", "counterAxisSpacing",
+        "paddingLeft", "paddingRight", "paddingTop", "paddingBottom",
+        "primaryAxisAlignItems", "counterAxisAlignItems", "primaryAxisSizingMode",
+        "counterAxisSizingMode", "layoutAlign", "layoutGrow", "layoutPositioning",
+        "layoutSizingHorizontal", "layoutSizingVertical", "componentId", "cornerRadius",
+        "minWidth", "maxWidth"
+    };
+
+    /// Keeps the auto-layout, constraint and component facts the render model has no
+    /// field for, so a design tool reading the document can still use them.
+    private static void layoutAttributes(Map<String, Object> n, ArtNode out) {
+        for (String k : LAYOUT_KEYS) {
+            Object v = n.get(k);
+            if (v instanceof String || v instanceof Number || v instanceof Boolean) {
+                String key = "type".equals(k) ? "sourceType" : k;
+                out.setAttribute(key, number(v));
+            }
+        }
+        Map<String, Object> c = Json.obj(n, "constraints");
+        if (c != null) {
+            out.setAttribute("constraints.horizontal", Json.str(c, "horizontal"));
+            out.setAttribute("constraints.vertical", Json.str(c, "vertical"));
+        }
+    }
+
+    private static String number(Object v) {
+        if (v instanceof Number) {
+            double d = ((Number) v).doubleValue();
+            if (d == Math.floor(d) && Math.abs(d) < 1e15) {
+                return String.valueOf((long) d);
+            }
+        }
+        return String.valueOf(v);
+    }
+
     private static double[] box(Map<String, Object> n) {
         Map<String, Object> b = Json.obj(n, "absoluteBoundingBox");
         if (b == null) {
@@ -243,6 +279,49 @@ public final class FigmaReader {
         double px = parentBox == null ? 0 : parentBox[0];
         double py = parentBox == null ? 0 : parentBox[1];
         return Matrix.translate(abs[0] - px, abs[1] - py);
+    }
+
+    /// Whether a group's children carry relativeTransforms in the group's parent's space rather
+    /// than the group's. Files differ: the REST API has been seen to send both, so the absolute
+    /// boxes decide. An unrotated child's offset says which space it is in: its box minus the
+    /// group's box, or minus the parent's. With nothing to compare, the group's space is taken,
+    /// which is what current files send.
+    private static boolean childrenInParentSpace(Map<String, Object> n, double[] abs, double[] parentBox) {
+        if (abs == null || parentBox == null) {
+            return false;
+        }
+        List<Object> kids = Json.list(n, "children");
+        if (kids == null) {
+            return false;
+        }
+        for (int i = 0; i < kids.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+            if (!(kids.get(i) instanceof Map)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> k = (Map<String, Object>) kids.get(i);
+            double[] kb = box(k);
+            List<Object> rt = Json.list(k, "relativeTransform");
+            if (kb == null || rt == null || rt.size() != 2 || !(rt.get(0) instanceof List)
+                    || !(rt.get(1) instanceof List)) {
+                continue;
+            }
+            List<?> r0 = (List<?>) rt.get(0);
+            List<?> r1 = (List<?>) rt.get(1);
+            if (r0.size() != 3 || r1.size() != 3 || Math.abs(d(r0.get(0)) - 1) > 0.001
+                    || Math.abs(d(r1.get(1)) - 1) > 0.001 || Math.abs(d(r0.get(1))) > 0.001) {
+                continue;
+            }
+            double tx = d(r0.get(2));
+            double ty = d(r1.get(2));
+            double inGroup = Math.abs(kb[0] - abs[0] - tx) + Math.abs(kb[1] - abs[1] - ty);
+            double inParent = Math.abs(kb[0] - parentBox[0] - tx) + Math.abs(kb[1] - parentBox[1] - ty);
+            // A child at the group's own corner fits both readings and decides nothing.
+            if (inGroup >= 0.5 || inParent >= 0.5) {
+                return inParent < inGroup;
+            }
+        }
+        return false;
     }
 
     private static double d(Object o) {
@@ -299,8 +378,10 @@ public final class FigmaReader {
         // A group in the REST API is positioned in its parent's space but its children are
         // positioned relative to it, so groups need their own offset like any other node.
         out.setTransform(transform(n, abs, parentBox));
-        if ("GROUP".equals(type) && Json.list(n, "relativeTransform") != null) {
-            // With relativeTransform, children of a group are relative to the group's parent.
+        if ("GROUP".equals(type) && Json.list(n, "relativeTransform") != null
+                && childrenInParentSpace(n, abs, parentBox)) {
+            // Here the group's children are positioned in the group's parent's space, not the
+            // group's: take the group's own offset back out of them.
             Matrix t = out.getTransform();
             Matrix inv = t.invert();
             if (inv != null) {
@@ -312,6 +393,7 @@ public final class FigmaReader {
         }
         out.setName(name);
         out.setId(Json.str(n, "id"));
+        layoutAttributes(n, out);
         out.setVisible(Json.bool(n, "visible", true));
         out.setLocked(Json.bool(n, "locked", false));
         out.setOpacity((float) Json.num(n, "opacity", 1));

@@ -67,7 +67,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2
-          key: ${{ runner.os }}-m2-flutter-acceptance-${{ hashFiles('**/pom.xml') }}
+          key: ${{ runner.os }}-m2-flutter-acceptance-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-flutter-acceptance-
             ${{ runner.os }}-m2

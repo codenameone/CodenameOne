@@ -64,6 +64,18 @@ public interface Greeter extends NativeInterface {
     String greet(String name);
 }
 EOF
+# importDesign resolves codenameone-design-import on demand, forks it, and the form it
+# writes must then compile with the app, stylesheet included.
+DESIGN="$SCRIPTPATH/../../docs/developer-guide/sketch/new-gui-builder-property-sheet.sketch"
+run_gradle "$APP" importDesign -Pcn1.design="$DESIGN" -Pcn1.design.class=SheetForm > "$WORKDIR/design.log" 2>&1 \
+  || { cat "$WORKDIR/design.log"; fail "importDesign"; }
+grep -q "\[design-import\] emit:" "$WORKDIR/design.log" || { cat "$WORKDIR/design.log"; fail "importDesign printed no progress"; }
+[ -n "$(find "$APP/src/main/java" -name SheetFormBase.java)" ] || fail "importDesign wrote no form"
+run_gradle "$APP" classes cn1Css > "$WORKDIR/design-build.log" 2>&1 \
+  || { cat "$WORKDIR/design-build.log"; fail "the imported design does not build"; }
+find "$APP/src" \( -name 'SheetForm*' -o -name 'sheet*' -o -name 'newguibuilderpropertysheet*' \) -exec rm -f {} +
+sed -i.bak '/SheetForm.css/d' "$APP/src/main/css/theme.css" && rm -f "$APP/src/main/css/theme.css.bak"
+
 run_gradle "$APP" generateNativeInterfaces > "$WORKDIR/ni.log" 2>&1 || { cat "$WORKDIR/ni.log"; fail "generateNativeInterfaces"; }
 ANDROID_IMPL="$APP/src/android/java/$PKG_PATH/GreeterImpl.java"
 IOS_IMPL="$APP/src/ios/objectivec/com_acme_gradleapp_GreeterImpl.m"

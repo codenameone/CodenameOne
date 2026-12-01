@@ -87,10 +87,25 @@ public final class FigmaClient {
     ///
     /// - `fileKey`: the key in the file's URL, `figma.com/design/KEY/...`
     public ArtDocument fetch(String fileKey) throws IOException {
+        Map<String, byte[]> images = new HashMap<String, byte[]>();
+        byte[] json = fetchJson(fileKey, images);
+        return FigmaReader.read(json, images);
+    }
+
+    /// Downloads a file without reading it: its JSON is returned and the pictures its fills
+    /// name are put in `images`, keyed by image ref. `FigmaReader.read(json, images)` turns the
+    /// pair into the same document `fetch` returns, so a caller can keep a copy of a file and
+    /// read it again without asking Figma, whose quota on whole-file reads is small.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fileKey`: the key in the file's URL, `figma.com/design/KEY/...`
+    ///
+    /// - `images`: receives the pictures the file uses
+    public byte[] fetchJson(String fileKey, Map<String, byte[]> images) throws IOException {
         checkKey(fileKey);
         byte[] json = get(API + "files/" + fileKey + "?geometry=paths");
         Map<String, Object> parsed = JSONParser.parseJSON(json);
-        Map<String, byte[]> images = new HashMap<String, byte[]>();
         List<String> refs = FigmaReader.imageRefs(parsed);
         if (!refs.isEmpty()) {
             Map<String, Object> fills = JSONParser.parseJSON(get(API + "files/" + fileKey + "/images"));
@@ -108,7 +123,7 @@ public final class FigmaClient {
                 }
             }
         }
-        return FigmaReader.read(json, images);
+        return json;
     }
 
     /// The raw JSON of any API path, such as `files/KEY/nodes?ids=1:2&geometry=paths`.
@@ -167,7 +182,7 @@ public final class FigmaClient {
             throw new IOException("Figma file not found (404)");
         }
         if (code == 429) {
-            throw new IOException("Figma rate limit reached (429); try again later");
+            throw new IOException("Figma rate limit reached (429); " + retryAfter(r.retryAfter));
         }
         if (code < 200 || code >= 300 || data == null) {
             throw new IOException("Figma request failed with HTTP " + code);
@@ -175,8 +190,40 @@ public final class FigmaClient {
         return data;
     }
 
+    /// How long Figma asks a refused caller to wait, from its `Retry-After` seconds. On the
+    /// Starter plan that is days, not seconds, and "try again later" hides it.
+    static String retryAfter(String seconds) {
+        long s = -1;
+        if (seconds != null) {
+            try {
+                s = Long.parseLong(seconds.trim());
+            } catch (NumberFormatException e) {
+                s = -1;
+            }
+        }
+        if (s < 0) {
+            return "try again later";
+        }
+        if (s < 120) {
+            return "Figma asks to wait " + s + " seconds";
+        }
+        if (s < 2 * 3600) {
+            return "Figma asks to wait " + (s / 60) + " minutes";
+        }
+        if (s < 2 * 86400) {
+            return "Figma asks to wait " + (s / 3600) + " hours";
+        }
+        return "Figma asks to wait " + (s / 86400) + " days";
+    }
+
     private static final class Request extends ConnectionRequest {
         private Exception failure;
+        private String retryAfter;
+
+        @Override
+        protected void readHeaders(Object connection) throws IOException {
+            retryAfter = getHeader(connection, "Retry-After");
+        }
 
         @Override
         protected void handleException(Exception err) {

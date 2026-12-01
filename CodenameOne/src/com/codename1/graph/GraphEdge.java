@@ -54,6 +54,7 @@ public class GraphEdge {
     private final String targetId;
     private final String targetPortId;
     private String label;
+    private String tooltip;
     private boolean directed = true;
     private String styleKey;
     private Object userData;
@@ -214,5 +215,16 @@ public class GraphEdge {
     /// True when the edge touches the node with this id.
     public boolean touches(String nodeId) {
         return nodeId != null && (nodeId.equals(sourceId) || nodeId.equals(targetId));
+    }
+
+    /// The text a `NodeGraph` shows beside the pointer while it rests on this edge, or null for
+    /// none. Desktop and other hovering pointers only; a touch screen never shows it.
+    public String getTooltip() {
+        return tooltip;
+    }
+
+    /// Sets the hover text; null removes it.
+    public void setTooltip(String tooltip) {
+        this.tooltip = tooltip;
     }
 }

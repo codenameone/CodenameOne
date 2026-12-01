@@ -37,7 +37,7 @@ import com.codename1.annotations.buildhints.Toggle;
 @DesktopBuild(titleBar = DesktopTitleBar.NATIVE, width = 1280, height = 800)
 @Ios(themeMode = ThemeMode.MODERN,
      newStorageLocation = Toggle.ON,
-     pods = {"Intercom", "AFNetworking"})
+     pods = {"Intercom", "MBProgressHUD"})
 public class BuildHintAnnotationSnippet {
 }
 // end::buildHintAnnotations[]

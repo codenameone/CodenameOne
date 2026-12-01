@@ -261,6 +261,15 @@ async function storefrontExtras() {
     // page says so.
     await shop.goto(origin + '/s/' + store, { waitUntil: 'load' });
     await shop.locator('details[data-pick]:has(form[action="/lang"]) > summary').click();
+    // The page flips aria-expanded from the details element's toggle event,
+    // which the browser queues as a task after the click, so read it by
+    // waiting rather than the instant the click returns.
+    try {
+      await shop.locator('details[data-pick] > summary[aria-expanded=true]').first()
+        .waitFor({ state: 'attached', timeout: 5000 });
+    } catch (e) {
+      throw new Error('the language menu does not say it is open');
+    }
     if (await shop.locator('details[data-pick] > summary[aria-expanded=true]').count() !== 1) {
       throw new Error('the language menu does not say it is open');
     }
@@ -498,7 +507,7 @@ async function productControls() {
     const shot = name => shop.screenshot({ path: path.join(out, name + '.png') });
 
     await shop.goto(origin + '/app/?store=littleclay&product=speckled-morning-mug', { waitUntil: 'load' });
-    const add = await wait('the product page', startSeconds, labelled('Add to cart'));
+    await wait('the product page', startSeconds, labelled('Add to cart'));
     await shop.waitForTimeout(1500);
     await tap(await wait('the second gallery dot', stepSeconds, labelled('Picture 2 of 2')));
     await wait('the second picture to show', stepSeconds, labelled('Picture 2 of 2, showing'));
@@ -511,7 +520,9 @@ async function productControls() {
         || c.label === 'Link copied'));
     say('a gallery dot, a variant chip and Share (copied over http) work on the product page');
     await shop.waitForTimeout(3500);
-    await tap(add);
+    // Find the button again: the gallery, chip and Share steps above can move
+    // the layout, and the position read before them can miss it.
+    await tap(await wait('the Add to cart button', stepSeconds, labelled('Add to cart')));
     await wait('the guest cart on the server', stepSeconds, () => tokens.length > 0);
     await tap(await wait('the rating row', stepSeconds, list => list.find(c => c.text === 'See reviews'
         || (typeof c.label === 'string' && c.label.indexOf('See reviews') >= 0))));

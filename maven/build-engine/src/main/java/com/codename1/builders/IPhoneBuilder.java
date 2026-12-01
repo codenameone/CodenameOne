@@ -60,6 +60,34 @@ import java.io.DataInputStream;
 import java.util.regex.Pattern;
 
 public class IPhoneBuilder extends Executor {
+    /// The phone-only orientation list in ByteCodeTranslator's template-Info.plist,
+    /// byte for byte. It leaves out upside-down: an iPhone that allows it turns
+    /// the interface over whenever the device reports PortraitUpsideDown, and a
+    /// foldable phone can report that while being opened. Must stay in sync
+    /// with the template; IPhoneBuilderOrientationTemplateTest holds it.
+    /// Whether the template's phone-only orientation list stays in the plist.
+    /// An iPhone reads UISupportedInterfaceOrientations~iphone instead of the
+    /// base array, so the default goes whenever the developer states their own
+    /// orientations: through the ios.interface_orientation hint, or by injecting
+    /// either the base array (an iPhone would otherwise ignore it) or a ~iphone
+    /// array (the key would otherwise appear twice).
+    static boolean keepsPhoneOrientationDefault(String orientationHint, String plistInject) {
+        if (orientationHint != null) {
+            return false;
+        }
+        String live = plistWithoutComments(plistInject == null ? "" : plistInject);
+        return plistKeyNamed(live, "UISupportedInterfaceOrientations", 0) < 0
+                && plistKeyNamed(live, "UISupportedInterfaceOrientations~iphone", 0) < 0;
+    }
+
+    static final String IPHONE_DEFAULT_ORIENTATIONS =
+            "\t<key>UISupportedInterfaceOrientations~iphone</key>\n"
+            + "\t<array>\n"
+            + "\t\t<string>UIInterfaceOrientationPortrait</string>\n"
+            + "\t\t<string>UIInterfaceOrientationLandscapeLeft</string>\n"
+            + "\t\t<string>UIInterfaceOrientationLandscapeRight</string>\n"
+            + "\t</array>\n";
+
     /// The application's own library jars, listed right after its sources are
     /// unzipped -- before any port archive lands beside them -- for native-theme pruning.
     private java.util.List<java.io.File> appLibraryJars = new java.util.ArrayList<java.io.File>();
@@ -83,7 +111,7 @@ public class IPhoneBuilder extends Executor {
     /// generated stub. Package-private so WatchNativeBuilder and
     /// MacOSNativeBuilder emit the SAME value -- a phone and its watch resolving
     /// to different generations would be a skew nobody would think to look for.
-    String iosThemeGeneration = "26";
+    String iosThemeGeneration = "27";
 
 
     /// Where each entry-point stub lives once they have been separated, or null when there is one
@@ -2437,11 +2465,11 @@ public class IPhoneBuilder extends Executor {
         // design generation the modern theme targets.
         //
         // An unrecognised value is a build error rather than a silent fallback.
-        // Falling back would ship the 26 look to someone who asked for 27 and
+        // Falling back would ship the default look to someone who asked for another and
         // say nothing, and a theme is exactly the kind of thing nobody notices
         // is wrong until it is in front of users -- the same failure the
         // nativeTheme comment above records for iosMode.
-        iosThemeGeneration = request.getArg("ios.themeGeneration", "26").trim();
+        iosThemeGeneration = request.getArg("ios.themeGeneration", "27").trim();
         if (!"26".equals(iosThemeGeneration) && !"27".equals(iosThemeGeneration)) {
             throw new BuildException("ios.themeGeneration must be 26 or 27, got '"
                     + iosThemeGeneration + "'");
@@ -4865,7 +4893,13 @@ public class IPhoneBuilder extends Executor {
             if (usesPurchaseAPI) {
                 File CodenameOne_GLViewController_h = new File(buildinRes, "CodenameOne_GLViewController.h");
                 replaceInFile(CodenameOne_GLViewController_h, "//#define CN1_USE_STOREKIT", "#define CN1_USE_STOREKIT");
-
+                // StoreKit 2's Swift bridge, beside the port natives so the
+                // translator adds it to the app target (as with the system
+                // LLM bridge). CN1StoreKit.m uses it where the OS has StoreKit 2.
+                // Only with ios.storeKit2=true; otherwise StoreKit 1 everywhere.
+                if (StoreKit2Injector.enabled(request, false)) {
+                    StoreKit2Injector.injectApple(this, buildinRes);
+                }
             }
             if (usesAppReview) {
                 File CodenameOne_GLViewController_h = new File(buildinRes, "CodenameOne_GLViewController.h");
@@ -7222,6 +7256,10 @@ public class IPhoneBuilder extends Executor {
             stopwatch.split("ParparVM Execution");
             try {
                 String orientations = request.getArg("ios.interface_orientation", null);
+                if (!keepsPhoneOrientationDefault(orientations, request.getArg("ios.plistInject", ""))) {
+                    File plist = new File(tmpFile, "dist/" + request.getMainClass() + "-src/" + request.getMainClass() + "-Info.plist");
+                    replaceInFile(plist, IPHONE_DEFAULT_ORIENTATIONS, "");
+                }
                 if (orientations != null && orientations.split(":").length < 4) {
                     orientations = orientations.toLowerCase();
                     File infoPlist = new File(tmpFile, "dist/" + request.getMainClass() + "-src/" + request.getMainClass() + "-Info.plist");
@@ -13697,6 +13735,20 @@ public class IPhoneBuilder extends Executor {
                 "true".equals(request.getArg("ios.invite.appClip", "true"));
     }
 
+    /// The App Clip's deployment target: its own iOS 14 minimum, raised to the SDK's floor.
+    ///
+    /// The clip is a separate target with a fixed target of its own, so the floor the app
+    /// target gets through addMinDeploymentTarget never reached it: on Xcode 27, whose iOS
+    /// floor is 15.0, every project with the invite clip failed in target CN1InviteClip
+    /// while the app target built. On an older Xcode the floor is below 14.0 (or unknown)
+    /// and the clip is unchanged.
+    ///
+    /// @param sdkFloor the SDK's minimum iOS deployment target, or null when unknown
+    /// @return the deployment target to write for the clip
+    static String inviteAppClipDeploymentTarget(String sdkFloor) {
+        return AppleSdkFloor.raiseTo(InviteAppClipBuilder.DEPLOYMENT_TARGET, sdkFloor);
+    }
+
     /// Emits the App Clip target into the schemes ruby.
     ///
     /// Modelled on [#appendMatterExtensionTarget], with one structural
@@ -13736,8 +13788,13 @@ public class IPhoneBuilder extends Executor {
         buildSettingsMap.put("PRODUCT_NAME", "$(TARGET_NAME)");
         buildSettingsMap.put("INFOPLIST_FILE", name + "/Info.plist");
         buildSettingsMap.put("CODE_SIGN_ENTITLEMENTS", name + "/" + name + ".entitlements");
-        buildSettingsMap.put("IPHONEOS_DEPLOYMENT_TARGET",
-                InviteAppClipBuilder.DEPLOYMENT_TARGET);
+        String clipDeploymentTarget = inviteAppClipDeploymentTarget(sdkDeploymentFloor);
+        if (!InviteAppClipBuilder.DEPLOYMENT_TARGET.equals(clipDeploymentTarget)) {
+            log("App Clip " + name + " asks for iOS " + InviteAppClipBuilder.DEPLOYMENT_TARGET
+                    + ", but this Xcode's iOS SDK accepts nothing below " + sdkDeploymentFloor
+                    + "; building the clip against " + clipDeploymentTarget + " instead.");
+        }
+        buildSettingsMap.put("IPHONEOS_DEPLOYMENT_TARGET", clipDeploymentTarget);
         // The HOST's families, through the same helper every other embedded
         // target here uses. Hard-coding iPhone was wrong twice over: App Clips
         // do run on iPad, and an ios.project_type=ipad build has an iPad-only
@@ -13805,7 +13862,7 @@ public class IPhoneBuilder extends Executor {
         // integration.
         sb.append("\nif xcproj.targets.find{|e| e.name=='" + name + "'}.nil?\n"
                 + "clip_target = xcproj.new_target(:application, '" + name + "', :ios, '"
-                + InviteAppClipBuilder.DEPLOYMENT_TARGET + "')\n"
+                + clipDeploymentTarget + "')\n"
                 + "clip_target.product_type = '" + InviteAppClipBuilder.PRODUCT_TYPE + "'\n"
                 + "clip_target.add_system_framework('UIKit')\n"
                 // SKOverlay is the install affordance, and it is what carries

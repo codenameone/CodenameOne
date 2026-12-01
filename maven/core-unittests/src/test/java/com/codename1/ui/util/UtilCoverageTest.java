@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.ui.util;
 
 import com.codename1.io.Util;
@@ -122,17 +144,21 @@ class UtilCoverageTest extends UITestBase {
             }
         });
 
-        CN.callSerially(new Runnable() {
+        // showOn blocks in a modal dialog. A single dispose queued up front can
+        // run before that dialog is current and then nothing ever closes it, so
+        // the test hung until its timeout on a loaded runner. Ask again on every
+        // poll until showOn has returned.
+        Runnable disposeDialog = new Runnable() {
             public void run() {
                 Form current = Display.getInstance().getCurrent();
                 if (current instanceof Dialog) {
                     ((Dialog) current).dispose();
                 }
             }
-        });
-
+        };
         int attempts = 0;
-        while (!finished[0] && attempts < 40) {
+        while (!finished[0] && attempts < 60) {
+            CN.callSerially(disposeDialog);
             TestUtils.waitFor(50);
             attempts++;
         }

@@ -136,14 +136,18 @@ public class CEFBrowserComponent extends Peer implements IBrowserComponent  {
      * Chromium back to the FreeType backend. Only the JavaSE simulator's bundled CEF is
      * affected; the iOS (WKWebView) and Android (system WebView) ports are untouched.</p>
      *
-     * <p>Gated to macOS so Windows/Linux behavior is unchanged. Passed as a jcef arg
+     * <p>Applied on every platform. On Linux x86-64 the CEF 146 simulator died with
+     * SIGILL inside libcef.so -- the trap instruction a Rust panic or a Chromium CHECK
+     * compiles to on that architecture -- at one fixed offset, in a full-stack sample
+     * that had just loaded a custom TrueType font. That is the macOS failure's
+     * signature on another CPU, so the font backend is switched off there too. Passed as a jcef arg
      * (see {@code CN1JcefRuntime.createBuilder}); Chromium propagates {@code --disable-features}
      * to the CEF helper subprocesses automatically via its FeatureList mechanism. The
      * {@code -Dcef.disableFeatures=...} system property overrides this on any platform
      * (an empty value disables it entirely).</p>
      */
     private static String defaultDisableFeatures() {
-        return isMac ? "FontationsFontBackend" : null;
+        return "FontationsFontBackend";
     }
 
     private static String[] createArgs() {

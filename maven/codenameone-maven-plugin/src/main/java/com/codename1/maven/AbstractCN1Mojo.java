@@ -988,7 +988,7 @@ public abstract class AbstractCN1Mojo extends AbstractMojo {
     /// The version this plugin was built at, which is the version its ports were
     /// published at. Not `cn1.plugin.version`: that is a property a project sets by
     /// convention, and a project that names the plugin's version directly has none.
-    private String ownVersion() {
+    protected String ownVersion() {
         if (pluginVersion != null && pluginVersion.length() > 0) {
             return pluginVersion;
         }

@@ -64,7 +64,7 @@ jobs:
     needs: [golden-plan, build-port]
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 35
     env:
       GITHUB_TOKEN: ${{ secrets.CN1SS_GH_TOKEN }}
@@ -121,7 +121,10 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/.m2/repository
-          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          # Not '**/pom.xml': the post step evaluates the key again after the build,
+          # and walking the generated Xcode and Pods trees took past GitHub's 120s
+          # limit on a macOS runner, failing a job whose tests had passed.
+          key: ${{ runner.os }}-m2-${{ hashFiles('maven/**/pom.xml', 'vm/*/pom.xml') }}
           restore-keys: |
             ${{ runner.os }}-m2-
 

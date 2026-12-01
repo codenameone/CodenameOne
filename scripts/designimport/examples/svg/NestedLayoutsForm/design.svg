@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Nested hierarchy" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Nested hierarchy</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Nested Border → Box " x="20" y="93" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Nested Border → Box X → Grid</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Group 8">
+<g data-name="Group 9">
+<path data-name="Rectangle 10" d="M26 106L52 106Q58 106 58 112L58 365Q58 371 52 371L26 371Q20 371 20 365L20 112Q20 106 26 106Z" fill="#2563eb"/>
+<text data-name="A" x="39" y="242" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">A</tspan></text>
+</g>
+<g data-name="Group 11">
+<path data-name="Rectangle 12" d="M74 106L100 106Q106 106 106 112L106 365Q106 371 100 371L74 371Q68 371 68 365L68 112Q68 106 74 106Z" fill="#2563eb"/>
+<text data-name="B" x="87" y="242" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">B</tspan></text>
+</g>
+<g data-name="Group 13">
+<path data-name="Rectangle 14" d="M26 381L52 381Q58 381 58 387L58 640Q58 646 52 646L26 646Q20 646 20 640L20 387Q20 381 26 381Z" fill="#2563eb"/>
+<text data-name="C" x="39" y="517" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">C</tspan></text>
+</g>
+<g data-name="Group 15">
+<path data-name="Rectangle 16" d="M74 381L100 381Q106 381 106 387L106 640Q106 646 100 646L74 646Q68 646 68 640L68 387Q68 381 74 381Z" fill="#2563eb"/>
+<text data-name="D" x="87" y="517" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">D</tspan></text>
+</g>
+</g>
+<g data-name="Group 17">
+<g data-name="Group 18">
+<text data-name="Drag components betw" x="116" y="116" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Drag components between both nested containers.</tspan></text>
+</g>
+<g data-name="Group 19">
+<path data-name="Rectangle 20" d="M122 129L282 129Q288 129 288 135L288 156Q288 162 282 162L122 162Q116 162 116 156L116 135Q116 129 122 129Z" fill="#2563eb"/>
+<text data-name="Action" x="202" y="149" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Action</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

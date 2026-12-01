@@ -137,6 +137,14 @@ browser closes; how long the session lasts is the server's decision.
   Anything else stops the server at start-up.
 |===
 
+An application ported from Spring Boot can keep its own keys. When the
+`cn1.session.*` key is unset, `server.servlet.session.timeout` sets the timeout as
+a Boot duration (`1800`, `30m`, `12h`, `7d` or `PT30M`), the
+`server.servlet.session.cookie.name`, `.same-site` and `.secure` keys set the
+cookie, and `spring.session.store-type` picks the store (`jdbc` is `db`, `redis`
+is `kv`, `none` is `memory`). The server prints a line at start-up for any other
+`server.servlet.session.*` key, such as `persistent`, because it does nothing here.
+
 === Where sessions are kept
 
 `cn1.session.store=memory` keeps sessions in the server's own memory. It needs
@@ -150,8 +158,12 @@ called `cn1_http_session` that the server creates on first use. Every instance o
 the server then sees every session, a restart loses nothing, and a deployment can
 add or replace instances at will. The price is in what an attribute can be: the
 attributes are stored as JSON, so a value must be a string, a number, a boolean, or
-a map or list of those. Anything else is written as JSON can write it and read back
-as whatever JSON reads, which isn't the object that was stored.
+a map or list of those, or a class the build has written a JSON codec for. The
+build writes one for the type of every value passed to `setAttribute`, so a record
+or a plain class put in the session is stored as its fields. It comes back as the
+JSON tree, a `Map`; `getAttribute(name, Type.class)` reads it into the class, and
+under the memory store it returns the stored object, so code that uses it works
+with every store.
 
 Each row belongs to a namespace, and a server only reads the rows of its own.
 By default the namespace is empty, so every server that uses the database shares

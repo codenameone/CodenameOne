@@ -375,6 +375,34 @@ public class MvcTemplatesTest {
         assertNull(assets.handle(request("POST", "/static/probe.bin", null, false)));
     }
 
+    /// Issue 6353: an asset past the old 2 MiB cap (a JavaScript-port bundle)
+    /// is embedded across several part classes and served byte for byte.
+    @Test
+    public void assetsLargerThanOneGroupAreEmbeddedExactly() throws Exception {
+        setup();
+        File asset = new File(project, "src/main/resources/static/bundle.js");
+        asset.getParentFile().mkdirs();
+        byte[] data = new byte[3 * 1024 * 1024 + 17];
+        java.util.Random random = new java.util.Random(6353);
+        random.nextBytes(data);
+        Files.write(asset.toPath(), data);
+        java.util.Map<String, String> sources = MvcAssets.sources(project);
+        assertTrue(sources.containsKey("com.codename1.generated.mvc.Asset0_3"));
+        JavaSourceCompiler.compile(sources, classes, classpath());
+        loader =
+                new URLClassLoader(
+                        new URL[] {classes.toURI().toURL()}, getClass().getClassLoader());
+        HttpServer.Handler assets =
+                (HttpServer.Handler)
+                        loader.loadClass("com.codename1.generated.mvc.Assets").newInstance();
+        assertArrayEquals(
+                data,
+                (byte[])
+                        field(
+                                assets.handle(request("GET", "/static/bundle.js", null, false)),
+                                "body"));
+    }
+
     @Test
     public void nullsBooleanAttributesAndUnsafeContexts() throws Exception {
         setup();
@@ -1170,7 +1198,7 @@ public class MvcTemplatesTest {
             MvcAssets.sources(project);
             fail("Oversize asset accepted");
         } catch (IllegalArgumentException expected) {
-            assertTrue(expected.getMessage().contains("2 MiB"));
+            assertTrue(expected.getMessage().contains("32 MiB"));
         } catch (OutOfMemoryError allocation) {
             fail("Asset size was not checked before allocation");
         }

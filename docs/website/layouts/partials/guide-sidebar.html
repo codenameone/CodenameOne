@@ -9,7 +9,7 @@
         <a href="/search/?scope=guide">Search Developer Guide</a>
       </div>
       {{ $page := . }}
-      {{ range index site.Data "developer-guide" }}
+      {{ range index hugo.Data "developer-guide" }}
       <details class="cn1-guide-part" {{ if or (eq .title $page.Params.guide_group) (and (eq $page.Layout "guide-index") (eq .id "_getting_started")) }}open{{ end }}>
         <summary>{{ .title }}</summary>
         <ul>{{ range .chapters }}

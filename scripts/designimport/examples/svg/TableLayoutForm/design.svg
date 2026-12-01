@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="TableLayout — explic" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">TableLayout — explicit cells</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Name" x="20" y="105" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Name</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Rectangle 8">
+<path d="M63 83L219 83Q223 83 223 87L223 116Q223 120 219 120L63 120Q59 120 59 116L59 87Q59 83 63 83Z" fill="#ffffff"/>
+<path d="M63 83L219 83Q223 83 223 87L223 116Q223 120 219 120L63 120Q59 120 59 116L59 87Q59 83 63 83Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+</g>
+</g>
+<g data-name="Group 9">
+<text data-name="Role" x="20" y="150" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Role</tspan></text>
+</g>
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M65 130L127 130Q133 130 133 136L133 157Q133 163 127 163L65 163Q59 163 59 157L59 136Q59 130 65 130Z" fill="#2563eb"/>
+<text data-name="Designer" x="96" y="150" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Designer</tspan></text>
+</g>
+<g data-name="Group 12">
+<path data-name="Rectangle 13" d="M149 130L217 130Q223 130 223 136L223 157Q223 163 217 163L149 163Q143 163 143 157L143 136Q143 130 149 130Z" fill="#2563eb"/>
+<text data-name="Developer" x="183" y="150" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Developer</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

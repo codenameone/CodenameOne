@@ -10,7 +10,7 @@ install.
 This chapter walks through the wizard and explains what each step
 contributes to the generated `.skin`. If you only want a skin and
 don't care how it's built: pick a device, accept the defaults, click
-*Finish*, then *Download skin*. The file is ready to load via *Add*
+*Finish*, then *Download skin*. The file is ready to load via *Add Skin*
 in the simulator's *Skins* menu.
 
 NOTE: The wizard is intentionally opinionated. It ships with a
@@ -216,9 +216,8 @@ browser's download dialog. The button is the only reliable trigger
 because the browser's user-gesture window expires during the heavy
 image-generation step that *Finish* runs.
 
-After the file is on disk, drop it into your simulator's skins
-folder (or use the *Add* command in the simulator's *Skins* menu)
-and your new device should appear in the picker.
+After the file is on disk, use the *Add Skin* command in the simulator's *Skins* menu
+and your new device appears in that menu.
 
 === File layout of a generated skin
 

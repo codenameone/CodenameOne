@@ -1,0 +1,159 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+/* Design Import app theme: a calm dark desktop tool. Every font size is in mm, so the app's
+   text size control scales them all by rewriting this file before it is compiled. */
+#Constants {
+    includeNativeBool: true;
+    /* Desktop scrollbars: a track that pages on a click and a thumb that drags. */
+    interactiveScrollBool: true;
+}
+:root {
+    --bg: #17181b;
+    --pane: #1f2125;
+    --card: #272a2f;
+    --raised: #30343a;
+    --line: #363a41;
+    --text: #e4e6ea;
+    --muted: #9298a2;
+    --accent: #5b8cff;
+    --accent-soft: #263a66;
+    --mark: #ff5ca8;
+}
+Workbench { background-color: var(--bg); color: var(--text); padding: 0; margin: 0; }
+TitleArea { background-color: var(--pane); padding: 0; margin: 0; border-bottom: 1px solid var(--line); }
+Title { background-color: transparent; color: var(--text); font-size: 2.6mm; font-weight: bold; padding: 1.5mm; }
+WorkbenchTop, WorkbenchBottom { background-color: var(--pane); padding: 1.5mm 2mm; border-top: 1px solid var(--line); }
+WorkbenchPaneFrame { background-color: var(--pane); margin: 1mm; border-radius: 2mm; }
+WorkbenchPaneTitle { color: var(--muted); font-size: 2mm; font-weight: bold; padding: 1.5mm 2mm 1mm 2mm; background-color: transparent; }
+WorkbenchPane { background-color: var(--pane); padding: 1mm; }
+WorkbenchCanvas { background-color: #111214; padding: 2mm; margin: 0 1mm 1mm 1mm; border-radius: 1.5mm; }
+WorkbenchCard { background-color: var(--card); padding: 2.5mm; margin: 1mm; border-radius: 2mm; }
+WorkbenchCardTitle { background-color: transparent; color: var(--text); font-size: 2.8mm; font-weight: bold; padding: 0 0 1mm 0; }
+WorkbenchGuideText { background-color: transparent; color: var(--text); font-size: 2.5mm; padding: 1mm 0; }
+WorkbenchImage { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; padding: 1.2mm 1.5mm; margin: 0.5mm 0; font-size: 2.5mm; }
+WorkbenchButton { background-color: var(--raised); color: var(--text); border-radius: 1.5mm; padding: 1.2mm 3mm; margin: 0.5mm; font-size: 2.4mm; }
+WorkbenchButton.pressed { background-color: var(--line); }
+WorkbenchPrimary { background-color: var(--accent); color: #ffffff; border-radius: 1.5mm; padding: 1.2mm 3.5mm; margin: 0.5mm; font-size: 2.4mm; font-weight: bold; }
+WorkbenchPrimary.pressed { background-color: #4373e0; }
+WorkbenchPrimary.disabled { background-color: var(--raised); color: var(--muted); }
+WorkbenchIcon { background-color: transparent; color: var(--text); border-radius: 1.5mm; padding: 1mm; margin: 0.5mm; font-size: 3mm; }
+WorkbenchIcon.pressed { background-color: var(--raised); }
+WorkbenchIcon.disabled { color: #4a4f57; }
+WorkbenchLink { background-color: transparent; color: var(--accent); font-size: 2.3mm; padding: 1mm 0; margin: 0; text-align: left; }
+WorkbenchSegments { background-color: var(--bg); border-radius: 1.5mm; padding: 0.4mm; }
+WorkbenchSegment { background-color: transparent; color: var(--muted); font-size: 2.3mm; padding: 1mm 3mm; margin: 0; border-radius: 1.2mm; }
+WorkbenchSegmentOn { background-color: var(--raised); color: var(--text); font-size: 2.3mm; font-weight: bold; padding: 1mm 3mm; margin: 0; border-radius: 1.2mm; }
+WorkbenchLayer { background-color: transparent; color: var(--text); font-size: 2.2mm; padding: 0.6mm 1mm; margin: 0; text-align: left; border-radius: 1mm; }
+WorkbenchLayer.pressed { background-color: var(--raised); }
+WorkbenchLayerSelected { background-color: var(--accent-soft); color: #ffffff; font-size: 2.2mm; padding: 0.6mm 1mm; margin: 0; text-align: left; border-radius: 1mm; }
+WorkbenchHeading { background-color: transparent; color: var(--text); font-size: 3mm; font-weight: bold; }
+WorkbenchHint, WorkbenchStatus { color: var(--muted); font-size: 2.2mm; background-color: transparent; padding: 1mm 1mm; margin: 0.5mm 0; }
+WorkbenchFieldLabel { background-color: transparent; color: var(--muted); font-size: 2mm; margin-top: 1.5mm; }
+WorkbenchStage { background-color: transparent; color: var(--muted); font-size: 2mm; font-weight: bold; margin-top: 2mm; padding: 0 1mm; }
+WorkbenchIssueinfo, WorkbenchIssuewarning, WorkbenchIssuetodo, WorkbenchIssueDone, WorkbenchIssueOn {
+    background-color: transparent; font-size: 2.1mm; padding: 1mm; margin: 0; text-align: left; border-radius: 1mm;
+}
+WorkbenchIssueinfo { color: var(--text); }
+WorkbenchIssuewarning { color: #f2c35b; }
+WorkbenchIssuetodo { color: #9fd3ff; }
+WorkbenchIssueDone { color: #5b5f66; }
+WorkbenchIssueOn { color: #ffffff; background-color: var(--accent-soft); }
+WorkbenchChipinfo, WorkbenchChipwarning, WorkbenchChiptodo { font-size: 1.9mm; font-weight: bold; padding: 0.4mm 1.5mm; border-radius: 3mm; }
+WorkbenchChipinfo { background-color: #33383f; color: var(--text); }
+WorkbenchChipwarning { background-color: #4d3d14; color: #f2c35b; }
+WorkbenchChiptodo { background-color: #1d3a52; color: #9fd3ff; }
+WorkbenchSurface { background-color: #ffffff; padding: 0; margin: 0; }
+Slider { background-color: var(--raised); padding: 0; margin: 1.5mm 1mm; border: none; }
+SliderFull { background-color: var(--accent); padding: 0; margin: 1.5mm 1mm; border: none; }
+/* Every state of a combo box and its popup, so the native theme never shows through
+   (it drew the selected row white on white). */
+ComboBox { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 1mm; font-size: 2.4mm; padding: 1mm 1.5mm; margin: 0.5mm 0; }
+ComboBox.pressed, ComboBox.selected { background-color: var(--raised); color: var(--text); border: 1px solid var(--accent); }
+ComboBoxItem, PopupItem { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1.2mm 2mm; margin: 0; }
+ComboBoxItem.selected, ComboBoxItem.pressed, PopupItem.selected, PopupItem.pressed { background-color: transparent; color: #ffffff; font-weight: bold; }
+ComboBoxFocus, PopupFocus { background-color: var(--accent-soft); border-radius: 1mm; padding: 0; margin: 0; }
+ComboBoxList { background-color: var(--card); padding: 0.5mm; margin: 0; }
+ComboBoxPopup { background-color: var(--card); border: 1px solid var(--line); border-radius: 1.5mm; padding: 0.5mm; margin: 0; }
+ComboBoxPopupTitle { background-color: transparent; color: var(--muted); font-size: 2.2mm; }
+PopupContentPane { background-color: var(--card); padding: 0; margin: 0; }
+TextField { background-color: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 2.4mm; }
+TextHint { color: var(--muted); font-size: 2.4mm; background-color: transparent; }
+WizardHeader { background-color: var(--pane); padding: 1.5mm 2mm; border-bottom: 1px solid var(--line); }
+WizardSteps { background-color: transparent; padding: 0; }
+WizardStep { background-color: transparent; color: var(--muted); font-size: 2.4mm; padding: 1mm 2mm; }
+WizardStepDone { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1mm 2mm; }
+WizardStepOn { background-color: var(--accent-soft); color: #ffffff; font-size: 2.4mm; font-weight: bold; padding: 1mm 2.5mm; border-radius: 3mm; }
+WizardPage { background-color: var(--bg); padding: 4mm 6mm; }
+WizardHeading { background-color: transparent; color: var(--text); font-size: 4.2mm; font-weight: bold; margin-bottom: 1mm; }
+WizardCard { background-color: var(--card); color: var(--text); padding: 1.5mm; margin: 1mm; border-radius: 2mm; border: 1px solid var(--card); }
+WizardCard.pressed { background-color: var(--raised); }
+WizardCardOn { background-color: var(--accent-soft); color: #ffffff; padding: 1.5mm; margin: 1mm; border-radius: 2mm; border: 1px solid var(--accent); }
+WizardCardName { background-color: transparent; color: var(--text); font-size: 2.3mm; font-weight: bold; padding: 1mm 0 0 0; }
+WizardCardMeta { background-color: transparent; color: var(--muted); font-size: 2mm; padding: 0; }
+WizardThumb { background-color: #111214; padding: 0; margin: 0; border-radius: 1mm; }
+EmptyState { background-color: transparent; padding: 6mm; }
+EmptyStateIcon { color: var(--accent); background-color: transparent; font-size: 14mm; }
+EmptyStateTitle { color: var(--text); background-color: transparent; font-size: 4mm; font-weight: bold; }
+EmptyStateText { color: var(--muted); background-color: transparent; font-size: 2.5mm; }
+CoachMarkOverlay { background-color: rgba(0,0,0,0.6); }
+CoachMarkBubble { background-color: var(--card); padding: 3mm; border-radius: 2mm; border: 1px solid var(--line); }
+CoachMarkTitle { color: var(--text); background-color: transparent; font-size: 3mm; font-weight: bold; }
+CoachMarkText { color: var(--text); background-color: transparent; font-size: 2.4mm; }
+CoachMarkStep { color: var(--muted); background-color: transparent; font-size: 2mm; }
+CoachMarkButton { background-color: var(--accent); color: #ffffff; font-size: 2.4mm; padding: 1mm 3mm; border-radius: 1.5mm; margin: 0.5mm; }
+
+/* The interactive scrollbars' track and thumb. */
+Scroll, HorizontalScroll {
+    background-color: var(--pane);
+    margin: 0;
+    padding: 0.4mm;
+}
+ScrollThumb, HorizontalScrollThumb {
+    background-color: #5a606a;
+    border: 1px solid #5a606a;
+    border-radius: 1mm;
+    margin: 0.3mm;
+}
+
+/* The live form: a bar of screen sizes and modes over the screen itself. */
+WorkbenchViewBar { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchViewStage { background-color: transparent; padding: 1mm; margin: 0; }
+WorkbenchViewport { background-color: #ffffff; padding: 0; margin: 0; border: 1px solid var(--line); }
+WorkbenchHandle { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchHandle.pressed { background-color: var(--raised); }
+WizardScreenPick { background-color: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 1.5mm; font-size: 2.3mm; font-weight: bold; padding: 0.8mm 2mm; margin: 0 0.5mm; }
+WizardScreenPick.pressed, WizardScreenPick.selected { background-color: var(--raised); color: var(--text); border: 1px solid var(--accent); }
+WizardScreenPickItem { background-color: transparent; color: var(--text); font-size: 2.3mm; font-weight: bold; padding: 0; margin: 0; }
+WizardScreenPickItem.selected, WizardScreenPickItem.pressed { background-color: transparent; color: var(--text); }
+WizardScreenPickFocus { background-color: transparent; padding: 0; margin: 0; }
+WorkbenchCode { background-color: #0d0e10; padding: 1.5mm; margin: 0.5mm 0 1.5mm 0; border-radius: 1mm; border: 1px solid var(--line); }
+WorkbenchCodeLine { background-color: transparent; color: #c9d1d9; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; }
+WorkbenchCodeKeyword { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #ff7b72; }
+WorkbenchCodeString { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #a5d6ff; }
+WorkbenchCodeComment { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #8b949e; }
+WorkbenchCodeNumber { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #79c0ff; }
+WorkbenchCodeType { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #ffa657; }
+WorkbenchCodeProperty { background-color: transparent; font-family: "native:MainLight"; font-size: 2.1mm; padding: 0; margin: 0; color: #7ee787; }
+WorkbenchCheck { background-color: transparent; color: var(--text); font-size: 2.4mm; padding: 1mm 0; margin: 0; }
+WorkbenchDialog { background-color: var(--card); padding: 2mm; border-radius: 2mm; border: 1px solid var(--line); }

@@ -2255,6 +2255,7 @@ public class NodeGraph extends Container {
         if (minimapVisible) {
             paintMinimap(g, w, h);
         }
+        paintTooltip(g, w, h);
         g.setAntiAliased(aa);
     }
 
@@ -2582,7 +2583,111 @@ public class NodeGraph extends Container {
 
     // ---------------------------------------------------------------- pointer
 
+    // ------------------------------------------------------------------ hover tooltip
+
+    /// The item under a resting pointer whose tooltip is showing, a node or an edge, or null.
+    private Object tipItem;
+    private int tipX;
+    private int tipY;
+
+    /// A hovering pointer at `sx, sy` of the view: shows the tooltip of the node or edge
+    /// there, the node winning where they overlap.
+    void hovered(int sx, int sy) {
+        if (gesture != G_NONE) {
+            return;
+        }
+        Object item = null;
+        GraphNode n = nodeAt(sx, sy);
+        if (n != null) {
+            item = n.getTooltip() == null ? null : n;
+        } else {
+            GraphEdge e = edgeAt(sx, sy);
+            item = e == null || e.getTooltip() == null ? null : e;
+        }
+        boolean same = item == tipItem; // NOPMD CompareObjectsWithEquals - the same node or edge
+        if (!same || item != null && (Math.abs(sx - tipX) > GraphLook.mm(4)
+                || Math.abs(sy - tipY) > GraphLook.mm(4))) {
+            tipItem = item;
+            tipX = sx;
+            tipY = sy;
+            canvas.repaint();
+        }
+    }
+
+    private void hideTooltip() {
+        if (tipItem != null) {
+            tipItem = null;
+            canvas.repaint();
+        }
+    }
+
+    /// The text of the tooltip showing, or null: what a test or an accessibility layer reads.
+    public String getVisibleTooltip() {
+        if (tipItem instanceof GraphNode) {
+            return ((GraphNode) tipItem).getTooltip();
+        }
+        return tipItem instanceof GraphEdge ? ((GraphEdge) tipItem).getTooltip() : null;
+    }
+
+    /// Simulates a hovering pointer at `x, y` of the view, as a desktop mouse would.
+    public void hoverAt(int x, int y) {
+        hovered(x, y);
+    }
+
+    private void paintTooltip(Graphics g, int w, int h) {
+        String text = getVisibleTooltip();
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        Font f = GraphLook.font("NodeGraphNode", 1f);
+        int pad = GraphLook.mm(1.8f);
+        int maxW = Math.min(GraphLook.mm(80), w - pad * 4);
+        List<String> lines = wrapTooltip(f, text, maxW);
+        int lh = f.getHeight();
+        int tw = 0;
+        for (int i = 0; i < lines.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: painted every frame
+            tw = Math.max(tw, f.stringWidth(lines.get(i)));
+        }
+        int bw = tw + pad * 2;
+        int bh = lh * lines.size() + pad * 2;
+        int bx = Math.max(pad, Math.min(tipX + GraphLook.mm(3), w - bw - pad));
+        int by = tipY + GraphLook.mm(4);
+        if (by + bh > h - pad) {
+            by = Math.max(pad, tipY - bh - GraphLook.mm(2));
+        }
+        int alpha = g.getAlpha();
+        g.setAlpha(240);
+        g.setColor(0x26282c);
+        g.fillRoundRect(bx, by, bw, bh, pad * 2, pad * 2);
+        g.setAlpha(alpha);
+        g.setColor(0xf2f2f2);
+        g.setFont(f);
+        for (int i = 0; i < lines.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: painted every frame
+            g.drawString(lines.get(i), bx + pad, by + pad + i * lh);
+        }
+    }
+
+    private static List<String> wrapTooltip(Font f, String text, int maxW) {
+        List<String> out = new ArrayList<String>();
+        for (String para : com.codename1.util.StringUtil.tokenize(text, '\n')) {
+            StringBuilder line = new StringBuilder();
+            for (String word : com.codename1.util.StringUtil.tokenize(para, ' ')) {
+                if (line.length() > 0 && f.stringWidth(line + " " + word) > maxW) {
+                    out.add(line.toString());
+                    line.setLength(0);
+                }
+                if (line.length() > 0) {
+                    line.append(' ');
+                }
+                line.append(word);
+            }
+            out.add(line.toString());
+        }
+        return out;
+    }
+
     void pressed(int x, int y) {
+        hideTooltip();
         endLabelEdit();
         gesture = G_NONE;
         shiftDown = Display.getInstance().isShiftKeyDown();
@@ -3441,6 +3546,12 @@ public class NodeGraph extends Container {
         @Override
         protected void pressStarted(int x, int y) {
             pressed(x, y);
+        }
+
+        @Override
+        public void pointerHover(int[] x, int[] y) {
+            super.pointerHover(x, y);
+            hovered(x[0] - getAbsoluteX(), y[0] - getAbsoluteY());
         }
 
         @Override

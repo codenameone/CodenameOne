@@ -1,5 +1,5 @@
 {{- define "main" -}}
-{{- $data := site.Data.cn1libs -}}
+{{- $data := hugo.Data.cn1libs -}}
 {{- $libs := $data.libs | default (slice) -}}
 {{- $count := len $libs -}}
 

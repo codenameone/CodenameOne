@@ -50,6 +50,12 @@
 /// common/target/cn1-agent.port (Gradle: build/cn1-agent.port; run Sim from
 /// the project root), else 8765.
 ///
+/// --visualizer talks to the Code Visualizer (`./mvnw cn1:visualize`) instead: its
+/// port is CN1_VISUALIZER_PORT, else what it wrote to target/cn1-visualizer.port
+/// (Gradle: build/cn1-visualizer.port). Use `tools` and `call` with it,
+/// e.g. `java Sim.java --visualizer call visualizer_listen` (see
+/// references/code-visualizer.md).
+///
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -65,19 +71,27 @@ import java.util.regex.Pattern;
 
 public class Sim {
     private static int port = 8765;
+    private static boolean visualizer;
     private static int nextId = 1;
 
     public static void main(String[] argv) throws Exception {
         List<String> args = new ArrayList<>(List.of(argv));
-        String env = System.getenv("CN1_MCP_PORT");
+        visualizer = args.remove("--visualizer");
+        String env = System.getenv(visualizer ? "CN1_VISUALIZER_PORT" : "CN1_MCP_PORT");
+        boolean found = false;
         if (env != null && !env.isBlank()) {
             port = Integer.parseInt(env.trim());
+            found = true;
         } else {
             // cn1:agent records the port it chose (8765, or a free one when 8765 is taken).
-            for (String f : new String[] {"common/target/cn1-agent.port", "target/cn1-agent.port", "build/cn1-agent.port"}) {
+            String[] files = visualizer
+                    ? new String[] {"target/cn1-visualizer.port", "build/cn1-visualizer.port"}
+                    : new String[] {"common/target/cn1-agent.port", "target/cn1-agent.port", "build/cn1-agent.port"};
+            for (String f : files) {
                 Path pf = Path.of(f);
                 if (Files.isRegularFile(pf)) {
                     port = Integer.parseInt(Files.readString(pf).trim());
+                    found = true;
                     break;
                 }
             }
@@ -87,6 +101,15 @@ public class Sim {
             port = Integer.parseInt(args.get(p + 1));
             args.remove(p + 1);
             args.remove(p);
+            found = true;
+        }
+        if (visualizer && !found) {
+            // The window writes the file once it serves; without it there is nothing to
+            // reach, and a guessed port may belong to some other program.
+            System.err.println("The Code Visualizer is not running: no target/cn1-visualizer.port"
+                    + " (Gradle: build/cn1-visualizer.port) here. Start `./mvnw cn1:visualize &`"
+                    + " (Gradle: ./gradlew visualize &) from the project root, or pass --port.");
+            System.exit(1);
         }
         if (args.isEmpty()) {
             usage();
@@ -94,8 +117,12 @@ public class Sim {
         }
         try {
             dispatch(args);
-        } catch (java.net.ConnectException ex) {
-            System.err.println("Nothing is listening on 127.0.0.1:" + port + ". Start `./mvnw cn1:agent &` first"
+        } catch (java.net.SocketException ex) {
+            System.err.println(visualizer
+                    ? "The Code Visualizer is not answering on 127.0.0.1:" + port + ". If it is still opening, try"
+                    + " again in a few seconds; otherwise a window that was killed left target/cn1-visualizer.port"
+                    + " behind: delete it and start `./mvnw cn1:visualize &` (Gradle: ./gradlew visualize &)."
+                    : "Nothing is listening on 127.0.0.1:" + port + ". Start `./mvnw cn1:agent &` first"
                     + " (a cn1-agent.port file left by a run that was killed can point at a dead port; delete it).");
             System.exit(1);
         } catch (RpcError ex) {
@@ -279,7 +306,8 @@ public class Sim {
     /** One short-lived connection per call; the server accepts reconnects. */
     private static String request(String method, String paramsJson) throws Exception {
         try (Socket s = new Socket("127.0.0.1", port)) {
-            s.setSoTimeout(120_000);
+            // visualizer_listen waits up to ten minutes for the user's question.
+            s.setSoTimeout(visualizer ? 660_000 : 120_000);
             OutputStream out = s.getOutputStream();
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
             send(out, "{\"jsonrpc\":\"2.0\",\"id\":" + (nextId++) + ",\"method\":\"initialize\",\"params\":"

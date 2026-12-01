@@ -43,6 +43,8 @@ include::appendix_goal_prepare_simulator_classpath.adoc[]
 
 include::appendix_goal_settings.adoc[]
 
+include::appendix_goal_visualize.adoc[]
+
 include::appendix_goal_test.adoc[]
 
 include::appendix_goal_update.adoc[]
