@@ -136,17 +136,24 @@ public final class OdfCrypto {
         byte[] key = Argon2.argon2id(Hash.sha256(StringUtil.getBytes(password)), salt, passes, memoryKiB,
                 lanes, 32);
         byte[] iv = SecureRandom.bytes(12);
-        byte[] enc = Aes.gcmEncrypt(key, iv, null, deflate(pkg));
+        byte[] sealed = Aes.gcmEncrypt(key, iv, null, deflate(pkg));
+        // XML Encryption 1.1, which defines the aes-gcm algorithm URIs, puts the IV in front
+        // of the cipher text, and LibreOffice reads and writes it there (it also repeats it
+        // in the manifest). Without the prefix LibreOffice cannot open the file.
+        byte[] enc = new byte[iv.length + sealed.length];
+        System.arraycopy(iv, 0, enc, 0, iv.length);
+        System.arraycopy(sealed, 0, enc, iv.length, sealed.length);
         String version = "1.3";
         StringBuilder manifest = new StringBuilder();
         manifest.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=")
                 .append("\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"")
                 .append(version).append("\" xmlns:loext=\"").append(LOEXT).append("\">\n")
-                .append(" <manifest:file-entry manifest:full-path=\"/\" manifest:version=\"").append(version)
-                .append("\" manifest:media-type=\"").append(mime == null ? "" : xml(StringUtil.newString(mime)))
-                .append("\"/>\n")
+                // As LibreOffice writes it: the document's media type on the one entry and no
+                // root entry. LibreOffice refuses a wholesome package whose root entry carries
+                // the type while encrypted-package has an empty one.
                 .append(" <manifest:file-entry manifest:full-path=\"").append(WHOLESOME)
-                .append("\" manifest:media-type=\"\" manifest:size=\"").append(pkg.length).append("\">\n")
+                .append("\" manifest:media-type=\"").append(mime == null ? "" : xml(StringUtil.newString(mime)))
+                .append("\" manifest:size=\"").append(pkg.length).append("\">\n")
                 .append("  <manifest:encryption-data>\n")
                 .append("   <manifest:algorithm manifest:algorithm-name=\"").append(AES256_GCM)
                 .append("\" manifest:initialisation-vector=\"").append(b64(iv)).append("\"/>\n")
@@ -388,7 +395,17 @@ public final class OdfCrypto {
             if (iv.length < 1) {
                 throw new IOException("The encrypted document is damaged");
             }
-            byte[] plain = Aes.gcmDecrypt(key, iv, null, enc);
+            // The cipher text starts with the IV (XML Encryption 1.1), as LibreOffice writes
+            // it; packages that hold the bare cipher text are still accepted.
+            byte[] plain = null;
+            if (enc.length >= iv.length + 16 && startsWith(enc, iv)) {
+                byte[] body = new byte[enc.length - iv.length];
+                System.arraycopy(enc, iv.length, body, 0, body.length);
+                plain = Aes.gcmDecrypt(key, iv, null, body);
+            }
+            if (plain == null) {
+                plain = Aes.gcmDecrypt(key, iv, null, enc);
+            }
             if (plain == null) {
                 throw new EncryptedFileException("The password is incorrect", true);
             }
@@ -581,5 +598,14 @@ public final class OdfCrypto {
         }
         return StringUtil.replaceAll(StringUtil.replaceAll(StringUtil.replaceAll(s, "&lt;", "<"),
                 "&quot;", "\""), "&amp;", "&");
+    }
+
+    private static boolean startsWith(byte[] data, byte[] prefix) {
+        for (int i = 0; i < prefix.length; i++) {
+            if (data[i] != prefix[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 }

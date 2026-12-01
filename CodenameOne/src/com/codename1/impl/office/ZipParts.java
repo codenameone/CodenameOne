@@ -22,12 +22,17 @@
  */
 package com.codename1.impl.office;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.zip.CRC32;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 /// The entries of an office package (DOCX, ODT), read whole into memory under a budget.
@@ -61,6 +66,158 @@ public final class ZipParts {
     /// - `kind`: what the package is, for error messages
     /// - `maxTotal`: the most bytes the entries may unpack to, together
     public static Map<String, byte[]> read(InputStream in, String kind, long maxTotal) throws IOException {
+        // Buffered whole so a package the sequential reader refuses can be read again from
+        // its central directory. LibreOffice writes the entries of a password-protected ODF
+        // package STORED with a data descriptor (sizes after the data), which a sequential
+        // reader cannot delimit and java.util.zip.ZipInputStream rejects on every platform.
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        long rawLeft = maxTotal;
+        for (int n = in.read(chunk); n > 0; n = in.read(chunk)) {
+            rawLeft -= n;
+            if (rawLeft < 0) {
+                throw new IOException("The " + kind + " is larger than " + maxTotal + " bytes");
+            }
+            raw.write(chunk, 0, n);
+        }
+        byte[] data = raw.toByteArray();
+        try {
+            return readSequential(new ByteArrayInputStream(data), kind, maxTotal);
+        } catch (ZipException e) {
+            if (findEndOfCentralDirectory(data) < 0) {
+                throw e;
+            }
+            return readCentral(data, kind, maxTotal);
+        }
+    }
+
+    /// The offset of the end-of-central-directory record, or -1 when there is none.
+    private static int findEndOfCentralDirectory(byte[] d) {
+        int stop = Math.max(0, d.length - 22 - 65535);
+        for (int p = d.length - 22; p >= stop; p--) {
+            if (u32(d, p) == 0x06054b50L) {
+                return p;
+            }
+        }
+        return -1;
+    }
+
+    private static int u16(byte[] d, int p) {
+        return (d[p] & 0xff) | ((d[p + 1] & 0xff) << 8);
+    }
+
+    private static long u32(byte[] d, int p) {
+        return (u16(d, p) | ((long) u16(d, p + 2) << 16)) & 0xffffffffL;
+    }
+
+    /// Reads the entries through the central directory, which records every size up front.
+    /// Package-private for the regression test.
+    static Map<String, byte[]> readCentral(byte[] d, String kind, long maxTotal) throws IOException {
+        Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
+        try {
+            int end = findEndOfCentralDirectory(d);
+            if (end < 0) {
+                throw new IOException("Not a " + kind + ": the file is not a ZIP package");
+            }
+            int count = u16(d, end + 10);
+            long offset = u32(d, end + 16);
+            if (count > MAX_ENTRIES) {
+                throw new IOException("The " + kind + " has more than " + MAX_ENTRIES + " entries");
+            }
+            if (offset > d.length) {
+                throw new IOException("The " + kind + " is damaged: bad central directory");
+            }
+            int p = (int) offset;
+            long left = maxTotal;
+            byte[] buffer = new byte[8192];
+            for (int i = 0; i < count; i++) {
+                if (u32(d, p) != 0x02014b50L) {
+                    throw new IOException("The " + kind + " is damaged: bad central directory");
+                }
+                int p0 = p;
+                int flags = u16(d, p + 8);
+                int method = u16(d, p + 10);
+                long csize = u32(d, p + 20);
+                int nameLen = u16(d, p + 28);
+                int next = p + 46 + nameLen + u16(d, p + 30) + u16(d, p + 32);
+                long local = u32(d, p + 42);
+                String name = new String(d, p + 46, nameLen, "UTF-8");
+                p = next;
+                if (name.endsWith("/")) {
+                    continue;
+                }
+                if ((flags & 1) != 0) {
+                    throw new IOException("The " + kind + " uses ZIP encryption, which is not supported");
+                }
+                if (local + 30 > d.length || u32(d, (int) local) != 0x04034b50L) {
+                    throw new IOException("The " + kind + " is damaged: bad local header");
+                }
+                // Only an entry that defers its sizes to a data descriptor may leave them out
+                // of its local header; any other disagreement is a lying archive.
+                if ((u16(d, (int) local + 6) & 8) == 0 && (u32(d, (int) local + 18) != csize
+                        || u32(d, (int) local + 22) != u32(d, p0 + 24))) {
+                    throw new IOException("The " + kind + " is damaged: local and central sizes differ");
+                }
+                long start = local + 30 + u16(d, (int) local + 26) + u16(d, (int) local + 28);
+                if (start + csize > d.length) {
+                    throw new IOException("The " + kind + " is damaged: truncated entry");
+                }
+                while (name.startsWith("/")) {
+                    name = name.substring(1);
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                if (method == 0) {
+                    left -= csize;
+                    if (left < 0) {
+                        throw new IOException("The " + kind + " unpacks to more than " + maxTotal + " bytes");
+                    }
+                    out.write(d, (int) start, (int) csize);
+                } else if (method == 8) {
+                    Inflater inf = new Inflater(true);
+                    try {
+                        inf.setInput(d, (int) start, (int) csize);
+                        while (!inf.finished()) {
+                            int n = inf.inflate(buffer);
+                            if (n == 0 && (inf.needsInput() || inf.needsDictionary())) {
+                                break;
+                            }
+                            left -= n;
+                            if (left < 0) {
+                                throw new IOException("The " + kind + " unpacks to more than " + maxTotal
+                                        + " bytes");
+                            }
+                            out.write(buffer, 0, n);
+                        }
+                    } catch (DataFormatException e) {
+                        IOException io = new IOException("The " + kind + " is damaged: " + e.getMessage());
+                        io.initCause(e);
+                        throw io;
+                    } finally {
+                        inf.end();
+                    }
+                } else {
+                    throw new IOException("The " + kind + " uses an unsupported ZIP compression method");
+                }
+                byte[] bytes = out.toByteArray();
+                CRC32 crc = new CRC32();
+                crc.update(bytes, 0, bytes.length);
+                if (crc.getValue() != u32(d, p0 + 16)) {
+                    throw new IOException("The " + kind + " is damaged: " + name + " fails its CRC");
+                }
+                if (isSafeName(name)) {
+                    parts.put(name, bytes);
+                }
+            }
+        } catch (IndexOutOfBoundsException e) {
+            throw damaged(kind, e);
+        }
+        if (parts.isEmpty()) {
+            throw new IOException("Not a " + kind + ": the file is not a ZIP package");
+        }
+        return parts;
+    }
+
+    private static Map<String, byte[]> readSequential(InputStream in, String kind, long maxTotal) throws IOException {
         ZipInputStream zip = new ZipInputStream(in);
         Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
         long left = maxTotal;
