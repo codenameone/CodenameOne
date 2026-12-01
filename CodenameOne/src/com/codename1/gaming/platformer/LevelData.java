@@ -55,13 +55,15 @@ import java.util.Map;
 /// abilities in processing order (names on `Abilities`); omitted, the hero gets
 /// move, ladder, walljump, jump, crouch and dash. `tuning` keys are listed on
 /// `applyTuning`. `health` gives the hero hit points (otherwise one hit kills) and
-/// `lives` limits retries (otherwise unlimited).
+/// `lives` limits retries (otherwise unlimited). `players` (default 1) makes that
+/// many heroes, `hero`, `hero2`, ..., side by side at the spawn, for a
+/// shared-screen game.
 ///
 /// `entities` places everything else, each with `"type"` and `"at": [col, row]`:
 /// `coin`, `gem`, `heart`, `life`, `key` and `powerup` (`name`: the key or the
 /// ability), `spring` (`power`), `checkpoint`, `door` (`key`, `h`), `gate`
 /// (`channel`, `w`, `h`, `inverted`), `lever` and `plate` (`channel`), `crumble`
-/// (`w`, `delay`, `respawn`) and `enemy` (`kind`, `brain`, `hp`, `damage`,
+/// (`w`, `delay`, `respawn`), `crate` (a `PushBlock`) and `enemy` (`kind`, `brain`, `hp`, `damage`,
 /// `speed`, `range`, `stompable`, and `opens`: a channel its defeat turns on).
 /// Other types go to an `EntityFactory`.
 @com.codename1.impl.SharedWithBackend
@@ -289,7 +291,29 @@ public final class LevelData {
         for (int i = 0; i < plats.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             world.addPlatform(platform(plats.get(i), ts));
         }
-        Actor hero = new Actor("hero", sx, sy, heroW, heroH);
+        int players = Math.max(1, LevelJson.integer(json, "players", 1));
+        for (int p = 0; p < players; p++) {
+            String id = p == 0 ? "hero" : "hero" + (p + 1);
+            world.addActor(makeHero(id, sx + p * ts, sy, heroW, heroH, ts));
+        }
+        world.setPlayerCount(players);
+        world.setLives(LevelJson.integer(json, "lives", -1));
+        List<Object> ents = LevelJson.list(json, "entities");
+        for (int i = 0; i < ents.size(); i++) {
+            addEntity(world, ents.get(i), i, ts, factory);
+        }
+        // Entities are queued until the first tick; a world handed out
+        // unstepped -- to a level preview, an editor icon -- would
+        // otherwise report none. Flushing here is what that tick would do.
+        world.flushPending();
+        return world;
+    }
+
+    private Actor makeHero(String id, int x, int y, int heroW, int heroH, int ts) {
+        Actor hero = new Actor(id, x, y, heroW, heroH);
+        if (!"hero".equals(id)) {
+            hero.setKind(id);
+        }
         hero.getBody().setStepHeight(Math.max(Fx.of(1), ts / 2 - Fx.of(1)));
         List<Object> names = LevelJson.list(json, "abilities");
         if (names.isEmpty()) {
@@ -310,17 +334,7 @@ public final class LevelData {
         if (hp > 0) {
             hero.setHealth(new Health(hp));
         }
-        world.setLives(LevelJson.integer(json, "lives", -1));
-        world.addActor(hero);
-        List<Object> ents = LevelJson.list(json, "entities");
-        for (int i = 0; i < ents.size(); i++) {
-            addEntity(world, ents.get(i), i, ts, factory);
-        }
-        // Entities are queued until the first tick; a world handed out
-        // unstepped -- to a level preview, an editor icon -- would
-        // otherwise report none. Flushing here is what that tick would do.
-        world.flushPending();
-        return world;
+        return hero;
     }
 
     @SuppressWarnings("unchecked")
@@ -384,6 +398,9 @@ public final class LevelData {
             boolean plate = "plate".equals(type);
             int sh = plate ? ts / 4 : ts;
             return new Switch(id, x, y + ts - sh, w, sh, LevelJson.integer(m, "channel", 0), plate);
+        }
+        if ("crate".equals(type)) {
+            return new PushBlock(id, x, y, ts);
         }
         if ("crumble".equals(type)) {
             return new CrumbleBlock(id, x, y, w, h, LevelJson.integer(m, "delay", 30),

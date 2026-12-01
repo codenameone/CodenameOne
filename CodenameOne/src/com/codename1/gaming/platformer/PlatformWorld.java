@@ -68,6 +68,14 @@ public class PlatformWorld {
     private int channels;
     private int stompBounce = Fx.ratio(7, 2);
     private int tileSizeForAbilities;
+    private GameRules rules;
+    private int playerCount = 1;
+    private final int[] counters = new int[COUNTERS];
+    private boolean countersUsed;
+    private Actor winner;
+
+    /// How many game counters a world keeps.
+    public static final int COUNTERS = 16;
 
     /// Creates a world over a grid.
     ///
@@ -121,6 +129,168 @@ public class PlatformWorld {
         pending.clear();
     }
 
+    /// Sets the game's rules. Call before the first step.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rules`: the rules, or null for a classic platformer
+    public void setRules(GameRules rules) {
+        this.rules = rules;
+    }
+
+    /// The game's rules.
+    ///
+    /// #### Returns
+    ///
+    /// the rules, or null
+    public GameRules getRules() {
+        return rules;
+    }
+
+    /// Sets how many of the first actors are players: they take input, and
+    /// each respawns on death instead of dying. Two for a shared-screen game.
+    ///
+    /// #### Parameters
+    ///
+    /// - `count`: one or more
+    public void setPlayerCount(int count) {
+        playerCount = Math.max(1, count);
+    }
+
+    /// How many of the first actors are players.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int getPlayerCount() {
+        return playerCount;
+    }
+
+    /// Whether an actor is one of the players.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the actor
+    ///
+    /// #### Returns
+    ///
+    /// true for one of the first `getPlayerCount()` actors
+    public boolean isPlayer(Actor c) {
+        int n = Math.min(playerCount, actors.size());
+        for (int i = 0; i < n; i++) {
+            if (actors.get(i) == c) { // NOPMD CompareObjectsWithEquals - identity is intended
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The live player closest to an actor, for enemies that chase or aim.
+    /// With one player it is that player while alive.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the actor looking
+    ///
+    /// #### Returns
+    ///
+    /// the nearest live player, or the first player when none is alive, or
+    /// null with no actors
+    public Actor nearestPlayer(Actor from) {
+        int n = Math.min(playerCount, actors.size());
+        if (n == 0) {
+            return null;
+        }
+        Actor best = null;
+        long bestD = Long.MAX_VALUE;
+        Body fb = from.getBody();
+        for (int i = 0; i < n; i++) {
+            Actor a = actors.get(i);
+            if (!a.isAlive()) {
+                continue;
+            }
+            long dx = a.getBody().x - fb.x;
+            long dy = a.getBody().y - fb.y;
+            long d = dx * dx + dy * dy;
+            if (d < bestD) {
+                bestD = d;
+                best = a;
+            }
+        }
+        return best == null ? actors.get(0) : best;
+    }
+
+    /// Completes the level, won by an actor. Rules call this for a win that
+    /// is not the goal rectangle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `by`: the winner, may be null
+    public void complete(Actor by) {
+        if (complete || gameOver) {
+            return;
+        }
+        complete = true;
+        winner = by;
+        Body b = by == null ? null : by.getBody();
+        emit(WorldEvent.COMPLETE, b == null ? 0 : b.x + b.w / 2, b == null ? 0 : b.y, by == null ? null : by.getId(), null);
+    }
+
+    /// Ends the game as lost. Rules call this for a loss that is not running
+    /// out of lives.
+    public void endGame() {
+        if (gameOver || complete) {
+            return;
+        }
+        gameOver = true;
+        emit(WorldEvent.GAME_OVER, 0, 0, null, null);
+    }
+
+    /// The actor that completed the level.
+    ///
+    /// #### Returns
+    ///
+    /// the winner, or null
+    public Actor getWinner() {
+        return winner;
+    }
+
+    /// A game counter: a number the rules keep that the engine does not
+    /// interpret (distance run, blocks on targets, rounds won). Counters are
+    /// part of `hash()`, so a replay checks them too.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    ///
+    /// #### Returns
+    ///
+    /// the value
+    public int getCounter(int index) {
+        return counters[index];
+    }
+
+    /// Sets a game counter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    /// - `value`: the value
+    public void setCounter(int index, int value) {
+        counters[index] = value;
+        countersUsed = true;
+    }
+
+    /// Adds to a game counter.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: 0 to `COUNTERS - 1`
+    /// - `delta`: the amount
+    public void addCounter(int index, int delta) {
+        setCounter(index, counters[index] + delta);
+    }
+
     /// Sets where the player starts and comes back after dying.
     ///
     /// #### Parameters
@@ -156,6 +326,9 @@ public class PlatformWorld {
     public void step(int[] inputs) {
         if (tick == 0) {
             flushPending();
+            if (rules != null) {
+                rules.onStart(this);
+            }
         }
         tick++;
         events.clear();
@@ -219,12 +392,19 @@ public class PlatformWorld {
             }
         }
         flushPending();
-        if (!complete && !actors.isEmpty() && goalW > 0) {
-            Actor p = actors.get(0);
-            if (p.isAlive() && p.getBody().overlaps(goalX, goalY, goalW, goalH)) {
-                complete = true;
-                emit(WorldEvent.COMPLETE, goalX + goalW / 2, goalY + goalH / 2, p.getId(), null);
+        if (!complete && !gameOver && goalW > 0) {
+            for (int i = 0; i < actors.size() && !complete; i++) {
+                Actor p = actors.get(i);
+                if (p.isAlive() && p.getBody().overlaps(goalX, goalY, goalW, goalH)
+                        && (rules == null ? i == 0 : rules.reachesGoal(this, p))) {
+                    complete = true;
+                    winner = p;
+                    emit(WorldEvent.COMPLETE, goalX + goalW / 2, goalY + goalH / 2, p.getId(), null);
+                }
             }
+        }
+        if (rules != null && !complete && !gameOver) {
+            rules.onStep(this);
         }
     }
 
@@ -335,7 +515,10 @@ public class PlatformWorld {
     protected void onDeath(Actor c) {
         Body b = c.getBody();
         emit(WorldEvent.DEATH, b.x + b.w / 2, b.y + b.h / 2, c.getId(), c.getKind());
-        if (!actors.isEmpty() && c == actors.get(0)) { // NOPMD CompareObjectsWithEquals - identity is intended
+        if (rules != null && rules.onDeath(this, c)) {
+            return;
+        }
+        if (isPlayer(c)) {
             deaths++;
             if (lives > 0) {
                 lives--;
@@ -673,6 +856,11 @@ public class PlatformWorld {
         h = Ability.mix(h, lives);
         h = Ability.mix(h, channels);
         h = Ability.mix(h, keys.size());
+        if (countersUsed) {
+            for (int i = 0; i < COUNTERS; i++) {
+                h = Ability.mix(h, counters[i]);
+            }
+        }
         for (int i = 0; i < platforms.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             MovingPlatform p = platforms.get(i);
             h = Ability.mix(h, p.getX());

@@ -59,6 +59,16 @@ public class Switch extends Entity {
     @Override
     public void step(PlatformWorld world) {
         if (plate) {
+            if (!pressed) {
+                java.util.List<Entity> es = world.getEntities();
+                for (int i = 0; i < es.size() && !pressed; i++) {
+                    Entity e = es.get(i);
+                    if (e instanceof PushBlock && e.isActive() && !((PushBlock) e).isMoving()
+                            && e.x < x + w && e.x + e.w > x && e.y < y + h && e.y + e.h > y) {
+                        pressed = true;
+                    }
+                }
+            }
             if (on != pressed) {
                 on = pressed;
                 world.setChannel(channel, on);
@@ -72,7 +82,7 @@ public class Switch extends Entity {
     public void onTouch(PlatformWorld world, Actor c) {
         if (plate) {
             pressed = true;
-        } else if (c == world.getPlayer() && c.pressed(Input.ACTIVATE)) { // NOPMD CompareObjectsWithEquals - identity is intended
+        } else if (world.isPlayer(c) && c.pressed(Input.ACTIVATE)) {
             on = !on;
             world.setChannel(channel, on);
             world.emit(WorldEvent.SWITCH, x + w / 2, y, getId(), on ? "on" : "off");

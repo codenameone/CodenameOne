@@ -23,6 +23,7 @@
 
 package com.codename1.gaming.platformer.view;
 
+import com.codename1.gaming.AnimatedModel;
 import com.codename1.gaming.GameView;
 import com.codename1.gaming.Model;
 import com.codename1.gaming.Sprite;
@@ -124,6 +125,12 @@ public class PlatformView extends GameView {
         double size;
     }
     private double visibleRows = 12;
+    private double minVisibleCols;
+    private double zoom = 1;
+    private double shownZoom = 1;
+    private boolean frameAllPlayers = true;
+    private PlatformModels models;
+    private double lastDelta;
     private double artScale = 1;
     private double scale = 1;
     private final Map<Object, Shown> shown = new HashMap<Object, Shown>();
@@ -170,6 +177,10 @@ public class PlatformView extends GameView {
         double x;
         double y;
         boolean seen;
+        AnimatedModel model;
+        boolean noModel;
+        float modelScale;
+        float modelFloor;
 
         Shown(Sprite sprite, boolean actor) {
             this.sprite = sprite;
@@ -463,6 +474,57 @@ public class PlatformView extends GameView {
     /// - `rows`: rows, 12 by default
     public void setVisibleRows(double rows) {
         visibleRows = Math.max(2, rows);
+    }
+
+    /// Keeps at least this many tile columns in view, so a narrow screen (a
+    /// phone held upright) zooms out instead of hiding what is ahead. The
+    /// view shows `setVisibleRows` rows or this many columns, whichever needs
+    /// the smaller tiles. 0, the default, fits rows only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cols`: columns, or 0
+    public void setMinVisibleColumns(double cols) {
+        minVisibleCols = Math.max(0, cols);
+    }
+
+    /// Draws actors as 3D models in depth mode. See `PlatformModels`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `models`: the models, or null for billboards
+    public void setModels(PlatformModels models) {
+        this.models = models;
+    }
+
+    /// Zooms the view: 2 shows half as much at twice the size. The change is
+    /// eased over a few frames.
+    ///
+    /// #### Parameters
+    ///
+    /// - `zoom`: above 0
+    public void setZoom(double zoom) {
+        this.zoom = Math.max(0.1, zoom);
+    }
+
+    /// The zoom set by `setZoom`.
+    ///
+    /// #### Returns
+    ///
+    /// the zoom
+    public double getZoom() {
+        return zoom;
+    }
+
+    /// Whether, with more than one player (`PlatformWorld.setPlayerCount`),
+    /// the camera frames all of them and zooms out as they spread. On by
+    /// default; off follows the first player only.
+    ///
+    /// #### Parameters
+    ///
+    /// - `all`: true to frame every player
+    public void setFrameAllPlayers(boolean all) {
+        frameAllPlayers = all;
     }
 
     /// The camera, to tune its dead zone, look-ahead and smoothing.
@@ -811,7 +873,11 @@ public class PlatformView extends GameView {
             }
         }
         for (int i = 0; i < gone.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
-            getScene().remove(shown.remove(gone.get(i)).sprite);
+            Shown g = shown.remove(gone.get(i));
+            getScene().remove(g.sprite);
+            if (g.model != null) {
+                g.model.removeFrom(this);
+            }
         }
     }
 
@@ -844,6 +910,34 @@ public class PlatformView extends GameView {
         }
     }
 
+    /// The box around every live player, interpolated, or null with one player.
+    private double[] playersBox(double alpha) {
+        int n = Math.min(world.getPlayerCount(), world.getActors().size());
+        if (n < 2) {
+            return null;
+        }
+        double[] box = null;
+        for (int i = 0; i < n; i++) {
+            Actor a = world.getActors().get(i);
+            if (!a.isAlive()) {
+                continue;
+            }
+            Body b = a.getBody();
+            Shown ps = shown.get(a);
+            double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;
+            double cy = ps == null ? (b.y + b.h / 2) / 65536.0 : ps.prevY + (ps.y - ps.prevY) * alpha;
+            if (box == null) {
+                box = new double[] {cx, cy, cx, cy};
+            } else {
+                box[0] = Math.min(box[0], cx);
+                box[1] = Math.min(box[1], cy);
+                box[2] = Math.max(box[2], cx);
+                box[3] = Math.max(box[3], cy);
+            }
+        }
+        return box;
+    }
+
     private void snapCamera() {
         Actor p = world.getPlayer();
         if (p != null) {
@@ -856,14 +950,31 @@ public class PlatformView extends GameView {
     @Override
     public void frame(double deltaSeconds) {
         super.frame(deltaSeconds);
+        lastDelta = deltaSeconds;
         int vw = Math.max(1, getWidth());
         int vh = Math.max(1, getHeight());
         TileGrid g = world.getGrid();
-        scale = vh / (visibleRows * (g.getTileSize() >> 16));
-        camera.setViewSize(vw / scale, vh / scale);
+        int tpx = g.getTileSize() >> 16;
+        double fit = vh / (visibleRows * tpx);
+        if (minVisibleCols > 0) {
+            fit = Math.min(fit, vw / (minVisibleCols * tpx));
+        }
         double alpha = getInterpolationAlpha();
+        double want = zoom;
+        double[] spread = frameAllPlayers ? playersBox(alpha) : null;
+        if (spread != null) {
+            double needW = (spread[2] - spread[0]) + 6 * tpx;
+            double needH = (spread[3] - spread[1]) + 5 * tpx;
+            want = Math.min(want, Math.min(vw / (fit * needW), vh / (fit * needH)));
+            want = Math.max(want, 0.35);
+        }
+        shownZoom += (want - shownZoom) * Math.min(1, deltaSeconds * 4);
+        scale = fit * shownZoom;
+        camera.setViewSize(vw / scale, vh / scale);
         Actor p = world.getPlayer();
-        if (p != null && p.isAlive()) {
+        if (spread != null) {
+            camera.update((spread[0] + spread[2]) / 2, (spread[1] + spread[3]) / 2, 0, deltaSeconds);
+        } else if (p != null && p.isAlive()) {
             Shown ps = shown.get(p);
             Body b = p.getBody();
             double cx = ps == null ? (b.x + b.w / 2) / 65536.0 : ps.prevX + (ps.x - ps.prevX) * alpha;
@@ -979,6 +1090,38 @@ public class PlatformView extends GameView {
         return (visibleRows / 2) / Math.tan(Math.toRadians(fov / 2));
     }
 
+    /// Places an actor's model, making it on first use. False keeps the
+    /// billboard.
+    private boolean placeModel(Actor a, Shown s, double x, double y) {
+        if (models == null || s.noModel || device == null) {
+            return false;
+        }
+        if (s.model == null) {
+            s.model = models.model(device, a);
+            if (s.model == null) {
+                s.noModel = true;
+                return false;
+            }
+            float[] bounds = s.model.getBounds();
+            float tall = bounds == null ? 1f : Math.max(0.001f, bounds[4] - bounds[1]);
+            s.modelScale = models.height(a) / tall;
+            s.modelFloor = bounds == null ? 0f : bounds[1];
+            s.model.setScale(s.modelScale);
+            s.model.addTo(this);
+        }
+        String clip = models.clip(a);
+        if (clip != null && !clip.equals(s.model.getClipName())) {
+            s.model.crossFade(clip, 0.15f, true);
+        }
+        s.model.update((float) lastDelta);
+        s.model.setVisible(s.sprite.getAlpha() > 0);
+        s.model.setTint(s.sprite.getAlpha() < 255 ? (s.sprite.getAlpha() << 24) | 0xffffff : 0xffffffff);
+        s.model.setRotation(0, a.getFacing() < 0 ? -90 : 90, 0);
+        s.model.setPosition((float) x, (float) y - s.modelFloor * s.modelScale, 0.5f);
+        s.model.pose();
+        return true;
+    }
+
     private void positionFlat(double alpha) {
         double camX = camera.getX();
         double camY = camera.getY();
@@ -999,6 +1142,10 @@ public class PlatformView extends GameView {
             double y = s.prevY + (s.y - s.prevY) * alpha;
             s.sprite.setPosition(x * scale, y * scale, 0);
             s.sprite.setSize(0, 0);
+            if (s.model != null) {
+                s.model.setVisible(false);
+                s.sprite.setVisible(true);
+            }
             boolean flip = en.getKey() instanceof Actor && Boolean.TRUE.equals(s.sprite.getUserData());
             float k = (float) (scale / artScale);
             s.sprite.setScale(flip ? -k : k, k);
@@ -1024,6 +1171,14 @@ public class PlatformView extends GameView {
             double x = s.prevX + (s.x - s.prevX) * alpha;
             double y = s.prevY + (s.y - s.prevY) * alpha;
             boolean isActor = en.getKey() instanceof Actor;
+            if (isActor && placeModel((Actor) en.getKey(), s, x / ts, -y / ts)) {
+                s.sprite.setVisible(false);
+                continue;
+            }
+            if (s.model != null) {
+                s.model.setVisible(false);
+                s.sprite.setVisible(true);
+            }
             s.sprite.setPosition(x / ts, -y / ts, isActor ? 0.6 : 0.55);
             Image img = s.sprite.getImage();
             if (img != null) {

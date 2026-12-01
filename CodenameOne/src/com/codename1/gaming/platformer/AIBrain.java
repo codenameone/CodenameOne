@@ -274,7 +274,7 @@ public final class AIBrain {
 
         @Override
         public int act(AIBrain brain, Actor self, PlatformWorld world) {
-            Actor t = world.getPlayer();
+            Actor t = world.nearestPlayer(self);
             if (t == null || t == self) { // NOPMD CompareObjectsWithEquals - identity is intended
                 return 0;
             }
@@ -312,7 +312,7 @@ public final class AIBrain {
 
         @Override
         public int act(AIBrain brain, Actor self, PlatformWorld world) {
-            Actor t = world.getPlayer();
+            Actor t = world.nearestPlayer(self);
             if (t != null) {
                 int dx = t.getBody().x - self.getBody().x;
                 self.setFacing(dx < 0 ? -1 : 1);
@@ -393,7 +393,7 @@ public final class AIBrain {
 
         @Override
         public boolean decide(AIBrain brain, Actor self, PlatformWorld world) {
-            Actor t = world.getPlayer();
+            Actor t = world.nearestPlayer(self);
             if (t == null || t == self || !t.isAlive()) { // NOPMD CompareObjectsWithEquals - identity is intended
                 return false;
             }

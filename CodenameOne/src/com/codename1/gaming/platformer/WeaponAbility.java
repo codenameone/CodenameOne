@@ -50,6 +50,12 @@ public class WeaponAbility extends Ability {
     public boolean eightWay = true;
     /// Whether the trigger can be held for automatic fire.
     public boolean automatic;
+    /// Whether the shot is instant (a laser, a rifle): it travels `range` in
+    /// the tick it is fired, stops at the first solid tile and hits the first
+    /// actor of another team on the way. No projectile is made.
+    public boolean hitscan;
+    /// How far a hitscan shot reaches, fixed point.
+    public int range = Fx.of(160);
 
     private int cooldown;
     private int shots;
@@ -102,10 +108,47 @@ public class WeaponAbility extends Ability {
             px = b.x + b.w / 2 - size / 2 + dx * (b.w / 2);
         }
         shots++;
+        if (hitscan) {
+            fireHitscan(c, world, b, dx, dy);
+            return;
+        }
         Projectile p = new Projectile(c.getId() + "#" + shots, projectileType, px, py, size, vx, vy,
                 gravity, c.getTeam(), damage, lifeTicks);
         world.addEntity(p);
         world.emit(WorldEvent.FIRE, px, py, c.getId(), projectileType);
+    }
+
+    private void fireHitscan(Actor c, PlatformWorld world, Body b, int dx, int dy) {
+        int ox = b.x + b.w / 2;
+        int oy = b.y + b.h / 2;
+        int stepLen = Math.max(Fx.ONE, world.getGrid().getTileSize() / 4);
+        int sx = dx * stepLen;
+        int sy = dy * stepLen;
+        if (dx != 0 && dy != 0) {
+            sx = Fx.mul(sx, 46341);
+            sy = Fx.mul(sy, 46341);
+        }
+        int x = ox;
+        int y = oy;
+        int steps = Math.max(1, range / stepLen);
+        java.util.List<Actor> actors = world.getActors();
+        for (int i = 0; i < steps; i++) {
+            x += sx;
+            y += sy;
+            if (world.getGrid().blocked(x - Fx.ONE, y - Fx.ONE, 2 * Fx.ONE, 2 * Fx.ONE)) {
+                break;
+            }
+            for (int k = 0; k < actors.size(); k++) {
+                Actor a = actors.get(k);
+                if (a != c && a.isAlive() && a.getTeam() != c.getTeam() // NOPMD CompareObjectsWithEquals - identity
+                        && a.getBody().overlaps(x - Fx.ONE, y - Fx.ONE, 2 * Fx.ONE, 2 * Fx.ONE)) {
+                    world.damage(a, damage, ox);
+                    world.emit(WorldEvent.FIRE, ox, oy, c.getId(), projectileType + ":" + (x >> 16) + "," + (y >> 16));
+                    return;
+                }
+            }
+        }
+        world.emit(WorldEvent.FIRE, ox, oy, c.getId(), projectileType + ":" + (x >> 16) + "," + (y >> 16));
     }
 
     @Override
