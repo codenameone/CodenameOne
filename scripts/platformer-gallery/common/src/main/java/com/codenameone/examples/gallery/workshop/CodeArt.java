@@ -51,6 +51,28 @@ final class CodeArt extends GameArt {
         art.setPalette(p[0], p[1], p[2]);
     }
 
+    /// Sets the palette part way from palette `from` to palette `to`
+    /// (`mix` 0 to 1) and answers the sky colour at that point.
+    int blend(int from, int to, float mix) {
+        int[] a = PALETTES[from % PALETTES.length];
+        int[] b = PALETTES[to % PALETTES.length];
+        art.setPalette(lerp(a[0], b[0], mix), lerp(a[1], b[1], mix), lerp(a[2], b[2], mix));
+        return lerp(a[3], b[3], mix);
+    }
+
+    private static int lerp(int a, int b, float t) {
+        if (t >= 1) {
+            return b;
+        }
+        int r = 0;
+        for (int s = 0; s <= 16; s += 8) {
+            int x = (a >> s) & 0xff;
+            int y = (b >> s) & 0xff;
+            r |= ((int) (x + (y - x) * t) & 0xff) << s;
+        }
+        return r;
+    }
+
     @Override
     public Image tile(TileGrid g, int c, int r) {
         return art.tile(g, c, r);

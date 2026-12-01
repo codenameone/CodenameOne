@@ -72,6 +72,45 @@ public final class WorkshopForm {
             + "\"######################\"],"
             + "\"spawn\":[4,7],\"goal\":[19,1,1,1],\"abilities\":[\"move\",\"jump\",\"crouch\"]}";
 
+    /// The art-in-code room: every kind of tile ProceduralArt draws --
+    /// ground, slopes, a one-way ledge, a ladder, spikes -- and coins.
+    private static final String SHOWCASE = "{\"name\":\"Showcase\",\"tileSize\":16,\"tiles\":["
+            + "\"##############################\","
+            + "\"#............................#\","
+            + "\"#............................#\","
+            + "\"#.....====.........H.........#\","
+            + "\"#..................H.........#\","
+            + "\"#..................H.........#\","
+            + "\"#........../##\\....H.........#\","
+            + "\"#........./####\\...H...^^^...#\","
+            + "\"##############################\"],"
+            + "\"spawn\":[3,7],\"goal\":[27,1,1,1],\"abilities\":[\"move\",\"jump\",\"crouch\"],"
+            + "\"entities\":[{\"type\":\"coin\",\"at\":[12,4]},{\"type\":\"coin\",\"at\":[23,5]},"
+            + "{\"type\":\"coin\",\"at\":[24,4]},{\"type\":\"coin\",\"at\":[25,5]},"
+            + "{\"type\":\"coin\",\"at\":[7,2]}]}";
+
+    /// Paces the showcase room end to end, jumping the spikes both ways.
+    static int pace(GameView v, int[] state) {
+        com.codename1.gaming.platformer.Actor p = v.getWorld().getPlayer();
+        if (p == null) {
+            return 0;
+        }
+        com.codename1.gaming.platformer.Body b = p.getBody();
+        int col = ((b.x + b.w / 2) >> 16) / 16;
+        if (state[0] == 0 && col >= 27) {
+            state[0] = 1;
+        } else if (state[0] == 1 && col <= 2) {
+            state[0] = 0;
+        }
+        boolean right = state[0] == 0;
+        if (state[1] > 0) {
+            state[1]--;
+        } else if (right ? col == 21 : col == 27) {
+            state[1] = 20;
+        }
+        return (right ? Input.RIGHT : Input.LEFT) | (state[1] > 0 ? Input.JUMP : 0);
+    }
+
     private WorkshopForm() {
     }
 
@@ -397,15 +436,21 @@ public final class WorkshopForm {
             Component src = BoxLayout.encloseY(new Label("ProceduralArt", "Mono"),
                     new SpanLabel("No image files: tiles, the hero, coins and the goal are drawn by code, "
                             + "and setPalette re-colours them while the level runs.", "CardText"), swatches);
-            Stage s = new Stage("ws-code", "none", LevelData.parse(ROOM), art, 7)
+            final int[] pacing = new int[2];
+            // Every six seconds the palette eases into the next over half a
+            // second, re-colouring the running level as it goes.
+            Stage s = new Stage("ws-code", "none", LevelData.parse(SHOWCASE), art, 7)
                     .script((v, t) -> {
-                        if (t % 300 == 0) {
-                            art.palette(t / 300);
-                            v.setClearColor(0xff000000 | CodeArt.PALETTES[t / 300 % CodeArt.PALETTES.length][3]);
+                        int k = t % 360;
+                        if (t == 0 || k < 30 && k % 3 == 0) {
+                            int from = t / 360 + CodeArt.PALETTES.length - 1;
+                            float mix = t < 360 ? 1f : (k + 3) / 30f;
+                            v.setClearColor(0xff000000 | art.blend(from, from + 1, mix));
+                            v.refreshTiles();
                         }
-                        return tour(t);
+                        return pace(v, pacing);
                     })
-                    .hud(v -> "palette " + (v.getWorld().getTick() / 300 % CodeArt.PALETTES.length + 1)
+                    .hud(v -> "palette " + (v.getWorld().getTick() / 360 % CodeArt.PALETTES.length + 1)
                             + " of " + CodeArt.PALETTES.length);
             page(page, "Art in code",
                     "A level is playable before anyone draws anything.", src, stage(s, "ProceduralArt"));

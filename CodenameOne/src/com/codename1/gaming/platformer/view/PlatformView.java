@@ -464,6 +464,16 @@ public class PlatformView extends GameView {
         }
     }
 
+    /// Draws every tile again from the art on the next frame. Call it when
+    /// the art changes what a tile looks like -- a new palette, a new
+    /// tileset -- since the view keeps the tiles it has drawn.
+    public void refreshTiles() {
+        for (int i = 0; i < dirty.length; i++) {
+            dirty[i] = true;
+        }
+        blocksDirty = true;
+    }
+
     /// Art pixels per world pixel.
     ///
     /// #### Returns

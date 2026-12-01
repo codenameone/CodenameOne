@@ -28,7 +28,6 @@ import com.codename1.gaming.platformer.TileGrid;
 import com.codename1.io.Storage;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
-import com.codename1.ui.Command;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
@@ -478,10 +477,33 @@ public final class EditorForm extends Form {
     private void describe() {
         final TextField field = new TextField("", "A long cave with ladders and spikes", 40, TextField.ANY);
         field.setName("describeField");
-        Command make = new Command("Make it");
-        Command cancel = new Command("Cancel");
-        Command picked = Dialog.show("Describe a level", field, make, cancel);
-        if (picked != make) {
+        // Built by hand rather than with Dialog.show(title, component, ...),
+        // which gave the field no height: the request was typed into a
+        // field nobody could see.
+        final Dialog dialog = new Dialog("Describe a level", new BorderLayout());
+        field.setUIID("TextField");
+        Dimension pref = field.getPreferredSize();
+        field.setPreferredH(Math.max(pref.getHeight(), CN.convertToPixels(9)));
+        final boolean[] made = new boolean[1];
+        Button make = new Button("Make it", "DialogAction");
+        make.setName("describeMake");
+        make.addActionListener(e -> {
+            made[0] = true;
+            dialog.dispose();
+        });
+        Button cancel = new Button("Cancel", "DialogAction");
+        cancel.addActionListener(e -> dialog.dispose());
+        dialog.add(BorderLayout.CENTER, BoxLayout.encloseY(
+                new com.codename1.components.SpanLabel("Say what to build; the solver proves it before you get it.", "DialogBody"), field));
+        dialog.add(BorderLayout.SOUTH, GridLayout.encloseIn(2, cancel, make));
+        // Margins rather than show(): a packed dialog shrinks to the title
+        // and clips both actions on a phone.
+        int side = CN.getDisplayWidth() / 12;
+        int h = dialog.getDialogComponent().getPreferredH() + dialog.getTitleComponent().getPreferredH()
+                + CN.convertToPixels(14);
+        int top = Math.max(0, (CN.getDisplayHeight() - h) / 2);
+        dialog.show(top, top, side, side);
+        if (!made[0]) {
             return;
         }
         final String words = field.getText();

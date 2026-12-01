@@ -20,21 +20,25 @@ package com.codenameone.examples.ledge;
 
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
+import com.codenameone.examples.ledge.play.LedgeView;
 import com.codename1.ui.Display;
 import com.codename1.ui.Image;
 import com.codename1.ui.util.ImageIO;
 import java.io.OutputStream;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/// Films the app's own screen for the template's videos: the screen is
-/// captured fifteen times a second into numbered PNGs, each named after the
-/// moment it shows, so a capture that runs late leaves a gap the encoder
-/// fills with the previous picture instead of speeding the film up. Only
+/// Films the app's own screen for the template's videos, fifteen pictures a
+/// second, into PNGs numbered by the moment they show. Screens of forms and
+/// dialogs are filmed against the clock: a capture that runs late leaves a
+/// gap the encoder fills with the previous picture. While a game is on
+/// screen the game is stepped instead, exactly one fifteenth of a second
+/// per capture, so play is smooth however slowly the machine captures. Only
 /// the app is filmed -- no simulator window, menu or cursor.
 final class Film implements Runnable {
     private static final int FPS = 15;
     private final String dir;
-    private final long start = System.currentTimeMillis();
     private final AtomicBoolean running = new AtomicBoolean(true);
     private final Thread thread;
 
@@ -61,32 +65,76 @@ final class Film implements Runnable {
 
     @Override
     public void run() {
+        // The film's own clock: real time while forms are shown, one
+        // fifteenth of a second per capture while a game is.
+        long filmMillis = 0;
+        long lastReal = System.currentTimeMillis();
         int last = -1;
         final Image[] img = new Image[1];
-        while (running.get()) {
-            long due = start + (last + 1) * 1000L / FPS;
-            long wait = due - System.currentTimeMillis();
-            if (wait > 0) {
-                try {
-                    Thread.sleep(wait);
-                } catch (InterruptedException e) {
+        final boolean[] stepped = new boolean[1];
+        LedgeView.setFilm(true);
+        try {
+            while (running.get()) {
+                CN.callSeriallyAndWait(() -> {
+                    LedgeView v = find(Display.getInstance().getCurrent());
+                    stepped[0] = v != null;
+                    if (v != null) {
+                        v.filmStep(1.0 / FPS);
+                    }
+                    img[0] = Display.getInstance().captureScreen();
+                });
+                long now = System.currentTimeMillis();
+                filmMillis += stepped[0] ? 1000 / FPS : Math.max(1000 / FPS, now - lastReal);
+                lastReal = now;
+                int index = Math.max(last + 1, (int) (filmMillis * FPS / 1000));
+                last = index;
+                if (!save(img[0], index)) {
                     return;
                 }
-            }
-            int index = (int) ((System.currentTimeMillis() - start) * FPS / 1000);
-            CN.callSeriallyAndWait(() -> img[0] = Display.getInstance().captureScreen());
-            last = index;
-            try {
-                OutputStream out = FileSystemStorage.getInstance().openOutputStream(
-                        dir + "/f" + String.valueOf(1000000 + index).substring(1) + ".png");
-                try {
-                    ImageIO.getImageIO().save(img[0], out, ImageIO.FORMAT_PNG, 1f);
-                } finally {
-                    out.close();
+                if (!stepped[0]) {
+                    long wait = 1000 / FPS - (System.currentTimeMillis() - now);
+                    if (wait > 0) {
+                        try {
+                            Thread.sleep(wait);
+                        } catch (InterruptedException e) {
+                            return;
+                        }
+                    }
                 }
-            } catch (java.io.IOException e) {
-                return;
+            }
+        } finally {
+            LedgeView.setFilm(false);
+        }
+    }
+
+    private boolean save(Image img, int index) {
+        try {
+            OutputStream out = FileSystemStorage.getInstance().openOutputStream(
+                    dir + "/f" + String.valueOf(1000000 + index).substring(1) + ".png");
+            try {
+                ImageIO.getImageIO().save(img, out, ImageIO.FORMAT_PNG, 1f);
+            } finally {
+                out.close();
+            }
+            return true;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
+    private static LedgeView find(Component c) {
+        if (c instanceof LedgeView) {
+            return (LedgeView) c;
+        }
+        if (c instanceof Container) {
+            Container k = (Container) c;
+            for (int i = 0; i < k.getComponentCount(); i++) {
+                LedgeView v = find(k.getComponentAt(i));
+                if (v != null) {
+                    return v;
+                }
             }
         }
+        return null;
     }
 }

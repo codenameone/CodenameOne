@@ -44,6 +44,7 @@ public class AiTest extends E2e {
     @Override
     protected boolean run() throws Exception {
         Film film = Film.start(System.getProperty("ledge.film.dir"));
+        filming = film != null;
         try {
             return walk();
         } finally {
@@ -53,15 +54,27 @@ public class AiTest extends E2e {
         }
     }
 
+    private boolean filming;
+
+    /// Lets a filmed screen be seen before the walk moves on.
+    private void dwell(int millis) {
+        if (filming) {
+            waitFor(millis);
+        }
+    }
+
     private boolean walk() throws Exception {
         click("signIn");
         waitForForm("signin");
+        dwell(1200);
         click("registerButton");
         waitForForm("register");
+        dwell(1000);
         String stamp = String.valueOf(System.currentTimeMillis() % 100000);
         type("displayName", "Painter" + stamp);
         type("email", "ai" + stamp + "@ledge.example");
         type("password", "a-long-password");
+        dwell(1200);
         click("createButton");
         until(() -> Session.user() != null, 30000, "the new account");
         waitForForm("home");
@@ -69,6 +82,7 @@ public class AiTest extends E2e {
         onEdt(EditorForm::open);
         waitForForm("editor");
         shot("ai-editor");
+        dwell(2000);
         until(() -> has("describe"), 20000, "the Ask AI button");
         // Not click(): the press opens a modal dialog, which does not return
         // until it closes, and waiting for it here would wait forever.
@@ -80,6 +94,7 @@ public class AiTest extends E2e {
         until(() -> has("describeField"), 20000, "the describe dialog");
         type("describeField", "A cavern climb with ladders, spikes and a few coins");
         shot("ai-describe");
+        dwell(2000);
         onEdt(() -> {
             Button make = button(Display.getInstance().getCurrent(), "Make it");
             make.pressed();
@@ -91,15 +106,18 @@ public class AiTest extends E2e {
                 600000, "the level from words");
         log("AI level: " + status());
         shot("ai-level");
+        dwell(3000);
         click("check");
         until(() -> ((Button) findByName("watch")).isEnabled(), 120000, "the solver's proof");
         shot("ai-proven");
+        dwell(2500);
         click("watch");
         waitForForm("play");
         LedgeView view = level();
         shot("ai-watch", view, 3000);
-        assertTrue(playFor(view, 90000), "the solver's run finishes the level made from words");
+        assertTrue(playFor(view, filming ? 900000 : 90000), "the solver's run finishes the level made from words");
         until(() -> has("backToEditor"), 30000, "the play-test card");
+        dwell(3000);
         click("backToEditor");
         waitForForm("editor");
         onEdt(com.codenameone.examples.ledge.ui.Nav::signOut);

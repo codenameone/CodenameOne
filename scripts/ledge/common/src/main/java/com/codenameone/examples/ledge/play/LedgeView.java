@@ -218,6 +218,31 @@ public class LedgeView extends PlatformView {
         return log;
     }
 
+    private static boolean film;
+    private boolean filmStepping;
+
+    /// Film mode, for the template's videos: views stop following the clock
+    /// and move only when `#filmStep(double)` says so, so a capture that
+    /// takes half a second still shows exactly the next moment of the game.
+    public static void setFilm(boolean on) {
+        film = on;
+    }
+
+    /// Advances this view by `seconds` while in film mode.
+    public void filmStep(double seconds) {
+        filmStepping = true;
+        try {
+            super.frame(seconds);
+        } finally {
+            filmStepping = false;
+        }
+    }
+
+    @Override
+    public void frame(double deltaSeconds) {
+        super.frame(film && !filmStepping ? 0 : deltaSeconds);
+    }
+
     @Override
     protected void onTick(int localInput) {
         PlatformWorld w = getWorld();
