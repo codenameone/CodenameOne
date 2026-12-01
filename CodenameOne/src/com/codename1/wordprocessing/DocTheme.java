@@ -310,6 +310,167 @@ public final class DocTheme {
         return -1;
     }
 
+    /// Builds the theme reference `TextStyle.themeColor` keeps: the scheme name, then the
+    /// `w:themeTint` and `w:themeShade` hex bytes when present, separated by `/`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `scheme`: the `w:themeColor` value
+    ///
+    /// - `tint`: the `w:themeTint` value, or null
+    ///
+    /// - `shade`: the `w:themeShade` value, or null
+    ///
+    /// #### Returns
+    ///
+    /// the reference, or null when `scheme` is null or empty
+    public static String themeRef(String scheme, String tint, String shade) {
+        if (scheme == null || scheme.length() == 0) {
+            return null;
+        }
+        if ((tint == null || tint.length() == 0) && (shade == null || shade.length() == 0)) {
+            return scheme;
+        }
+        return scheme + "/" + (tint == null ? "" : tint) + "/" + (shade == null ? "" : shade);
+    }
+
+    /// The part of a theme reference: 0 the scheme name, 1 the tint, 2 the shade.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ref`: the reference `themeRef` built
+    ///
+    /// - `part`: 0, 1 or 2
+    ///
+    /// #### Returns
+    ///
+    /// the part, or an empty string when absent
+    public static String refPart(String ref, int part) {
+        if (ref == null) {
+            return "";
+        }
+        int start = 0;
+        for (int i = 0; i < part; i++) {
+            int slash = ref.indexOf('/', start);
+            if (slash < 0) {
+                return "";
+            }
+            start = slash + 1;
+        }
+        int end = ref.indexOf('/', start);
+        return end < 0 ? ref.substring(start) : ref.substring(start, end);
+    }
+
+    /// Resolves a theme reference to RGB against this palette, applying the tint and shade in
+    /// HSL as ECMA-376 defines `w:themeTint` and `w:themeShade`: a tint moves the luminance
+    /// toward white, `L * t + (1 - t)`, and a shade scales it, `L * s`, both with the byte
+    /// divided by 255.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ref`: the reference `themeRef` built
+    ///
+    /// #### Returns
+    ///
+    /// the RGB colour, or -1 when the scheme name is not a theme colour
+    public int resolve(String ref) {
+        int rgb = schemeColor(refPart(ref, 0));
+        if (rgb < 0) {
+            return -1;
+        }
+        int tint = hexByte(refPart(ref, 1));
+        int shade = hexByte(refPart(ref, 2));
+        if (tint < 0 && shade < 0) {
+            return rgb;
+        }
+        float[] hsl = toHsl(rgb);
+        if (shade >= 0) {
+            hsl[2] = hsl[2] * (shade / 255f);
+        }
+        if (tint >= 0) {
+            float t = tint / 255f;
+            hsl[2] = hsl[2] * t + (1 - t);
+        }
+        return fromHsl(hsl[0], hsl[1], Math.max(0, Math.min(1, hsl[2])));
+    }
+
+    private static int hexByte(String s) {
+        if (s == null || s.length() == 0 || s.length() > 2) {
+            return -1;
+        }
+        int v = 0;
+        for (int i = 0; i < s.length(); i++) {
+            int d = Character.digit(s.charAt(i), 16);
+            if (d < 0) {
+                return -1;
+            }
+            v = v * 16 + d;
+        }
+        return v;
+    }
+
+    static float[] toHsl(int rgb) {
+        float r = ((rgb >> 16) & 255) / 255f;
+        float g = ((rgb >> 8) & 255) / 255f;
+        float b = (rgb & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float l = (max + min) / 2;
+        float h = 0;
+        float sat = 0;
+        float d = max - min;
+        if (d > 0) {
+            sat = l > 0.5f ? d / (2 - max - min) : d / (max + min);
+            if (max == r) {
+                h = (g - b) / d + (g < b ? 6 : 0);
+            } else if (max == g) {
+                h = (b - r) / d + 2;
+            } else {
+                h = (r - g) / d + 4;
+            }
+            h /= 6;
+        }
+        return new float[] {h, sat, l};
+    }
+
+    static int fromHsl(float h, float sat, float l) {
+        float r;
+        float g;
+        float b;
+        if (sat <= 0) {
+            r = l;
+            g = l;
+            b = l;
+        } else {
+            float q = l < 0.5f ? l * (1 + sat) : l + sat - l * sat;
+            float p = 2 * l - q;
+            r = hue(p, q, h + 1f / 3);
+            g = hue(p, q, h);
+            b = hue(p, q, h - 1f / 3);
+        }
+        return (Math.round(r * 255) << 16) | (Math.round(g * 255) << 8) | Math.round(b * 255);
+    }
+
+    private static float hue(float p, float q, float t) {
+        float u = t;
+        if (u < 0) {
+            u += 1;
+        }
+        if (u > 1) {
+            u -= 1;
+        }
+        if (u < 1f / 6) {
+            return p + (q - p) * 6 * u;
+        }
+        if (u < 0.5f) {
+            return q;
+        }
+        if (u < 2f / 3) {
+            return p + (q - p) * (2f / 3 - u) * 6;
+        }
+        return p;
+    }
+
     /// The scheme name of a palette index, as `a:clrScheme` spells its child.
     ///
     /// #### Parameters

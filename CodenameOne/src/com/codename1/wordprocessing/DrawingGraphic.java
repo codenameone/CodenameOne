@@ -84,6 +84,11 @@ public final class DrawingGraphic {
     /// The outline, the data table or the strokes.
     public final String body;
 
+    /// The DOCX SmartArt parts this diagram was read from, written back unchanged while the
+    /// diagram is; every `with` method makes a copy without them. Set once, by the reader,
+    /// before the instance is handed out.
+    SmartArtParts docxParts;
+
     private DrawingGraphic(String kind, String style, int color, int flags, String title,
             String body) {
         this.kind = SMART_ART.equals(kind) || CHART.equals(kind) || GROUP.equals(kind) ? kind : INK;
@@ -567,6 +572,58 @@ public final class DrawingGraphic {
         }
         b.append(text == null ? "" : text);
         l.add(at + 1, b.toString());
+        return withBody(join(l));
+    }
+
+    /// A copy without outline line `line`; the lines nested under it move up one level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the line
+    ///
+    /// #### Returns
+    ///
+    /// the copy, or this when there is no such line
+    public DrawingGraphic withoutItem(int line) {
+        List<String> l = lines();
+        if (line < 0 || line >= l.size()) {
+            return this;
+        }
+        int lv = level(l.get(line));
+        l.remove(line);
+        for (int i = line; i < l.size() && level(l.get(i)) > lv; i++) {
+            l.set(i, l.get(i).substring(1));
+        }
+        return withBody(join(l));
+    }
+
+    /// A copy with the text of outline line `line` replaced, keeping its level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the line
+    ///
+    /// - `text`: the new text; tabs and line breaks become spaces
+    ///
+    /// #### Returns
+    ///
+    /// the copy, or this when there is no such line
+    public DrawingGraphic withItemText(int line, String text) {
+        List<String> l = lines();
+        if (line < 0 || line >= l.size()) {
+            return this;
+        }
+        StringBuilder b = new StringBuilder();
+        int lv = level(l.get(line));
+        for (int i = 0; i < lv; i++) {
+            b.append('\t');
+        }
+        String t = text == null ? "" : text;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            b.append(c == '\t' || c == '\n' || c == '\r' ? ' ' : c);
+        }
+        l.set(line, b.toString());
         return withBody(join(l));
     }
 

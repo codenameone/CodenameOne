@@ -282,6 +282,13 @@ final class DocGraphics {
         set.add(cmd("smartArt.demote", SMART, "Create Graphic", "Demote", FontImage.MATERIAL_FORMAT_INDENT_INCREASE,
                 k, NO_SMART, a -> ask("Demote", "The line to demote, from 1", "", v -> level(v, 1)))
                 .arg("the line to demote, from 1", v -> level(v, 1)));
+        set.add(cmd("smartArt.removeShape", SMART, "Create Graphic", "Remove shape", FontImage.MATERIAL_DELETE,
+                k, NO_SMART, a -> ask("Remove shape", "The line to remove, from 1", "", this::removeShape))
+                .arg("the line to remove, from 1", this::removeShape));
+        set.add(cmd("smartArt.editShape", SMART, "Create Graphic", "Edit shape text", FontImage.MATERIAL_EDIT,
+                k, NO_SMART, a -> ask("Edit shape text", "The line from 1, a space, then the new text", "1 ",
+                        this::editShape))
+                .arg("the line from 1, a space, then the new text", this::editShape));
         set.add(cmd("smartArt.textPane", SMART, "Create Graphic", "Text pane", FontImage.MATERIAL_SUBJECT, k,
                 NO_SMART, a -> {
                     Found f = find(k);
@@ -300,6 +307,50 @@ final class DocGraphics {
 
     private String addShape(String v) {
         return editGraphic(DocGraphics::smart, NO_SMART, g -> g.withItem(-1, v));
+    }
+
+    // the outline line a 1-based argument names, or -1
+    private static int line(DrawingGraphic g, String v) {
+        int lines = g.lines().size();
+        int line = v == null || v.trim().length() == 0 ? lines - 1 : (int) Ask.number(v.trim(), 0) - 1;
+        return line < 0 || line >= lines ? -1 : line;
+    }
+
+    private String removeShape(String v) {
+        Found f = find(DocGraphics::smart);
+        if (f == null) {
+            return NO_SMART;
+        }
+        DrawingGraphic g = f.picture.shape.graphic;
+        int line = line(g, v);
+        if (line < 0) {
+            return "There is no such line";
+        }
+        if (g.lines().size() == 1) {
+            return "A graphic keeps at least one shape";
+        }
+        replace(f, f.picture.withShape(f.picture.shape.withGraphic(g.withoutItem(line))));
+        return null;
+    }
+
+    private String editShape(String v) {
+        Found f = find(DocGraphics::smart);
+        if (f == null) {
+            return NO_SMART;
+        }
+        String t = v == null ? "" : v.trim();
+        int space = t.indexOf(' ');
+        if (space <= 0) {
+            return "Give the line number, a space, then the text";
+        }
+        DrawingGraphic g = f.picture.shape.graphic;
+        int line = line(g, t.substring(0, space));
+        if (line < 0) {
+            return "There is no such line";
+        }
+        replace(f, f.picture.withShape(f.picture.shape.withGraphic(g.withItemText(line,
+                t.substring(space + 1).trim()))));
+        return null;
     }
 
     private String level(String v, int delta) {

@@ -55,7 +55,7 @@ final class DocxWriter {
             + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
             + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\""
             + " xmlns:m=\"" + MathXml.OMML_NS + "\"";
-    private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+    static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
     private final Document doc;
     private final Map<String, String> media = new LinkedHashMap<String, String>();
@@ -138,6 +138,12 @@ final class DocxWriter {
                 + "core-properties\" Target=\"docProps/core.xml\"/></Relationships>");
         entry(zip, "docProps/core.xml", core());
         entry(zip, "word/document.xml", body.toString());
+        for (int i = 0; i < diagramParts.size(); i++) {
+            byte[] d = diagramBytes.get(i);
+            zip.putNextEntry(new ZipEntry(diagramParts.get(i)[0]));
+            zip.write(d, 0, d.length);
+            zip.closeEntry();
+        }
         entry(zip, "word/styles.xml", styles());
         entry(zip, "word/numbering.xml", numbering());
         entry(zip, "word/theme/theme1.xml", themeXml(doc.theme));
@@ -392,6 +398,12 @@ final class DocxWriter {
             override(b, "/word/" + name, wp + (name.startsWith("header") ? "header" : "footer")
                     + "+xml");
         }
+        for (String[] d : diagramParts) {
+            override(b, "/" + d[0], "drawing".equals(d[1])
+                    ? "application/vnd.ms-office.drawingml.diagramDrawing+xml"
+                    : "application/vnd.openxmlformats-officedocument.drawingml."
+                    + ("diagramQuickStyle".equals(d[1]) ? "diagramStyle" : d[1]) + "+xml");
+        }
         override(b, "/docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml");
         return b.append("</Types>").toString();
     }
@@ -487,7 +499,8 @@ final class DocxWriter {
 
     private static void rel(StringBuilder b, String id, String type, String target,
             boolean external) {
-        b.append("<Relationship Id=\"").append(id).append("\" Type=\"").append(REL).append(type)
+        b.append("<Relationship Id=\"").append(id).append("\" Type=\"")
+                .append(type.startsWith("http") ? "" : REL).append(type)
                 .append("\" Target=\"");
         esc(b, target);
         b.append('"');
@@ -1202,12 +1215,16 @@ final class DocxWriter {
             b.append(s.has(TextStyle.DOUBLE_STRIKE) ? "<w:dstrike/>" : "<w:strike/>");
         }
         effects(b, s, 2, EFFECT_NAMES.length);
-        b.append("<w:color w:val=\"").append(Ids.hex(s.color)).append("\"/>");
+        b.append("<w:color w:val=\"").append(Ids.hex(s.color)).append('"');
+        themeAttrs(b, s.themeColor, "w:themeColor", "w:themeTint", "w:themeShade");
+        b.append("/>");
         spacing(b, s);
         b.append("<w:sz w:val=\"").append(Math.max(2, Math.round(s.size * 2))).append("\"/>");
         if (s.background != TextStyle.NO_BACKGROUND) {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(s.background))
-                    .append("\"/>");
+                    .append('"');
+            themeAttrs(b, s.themeFill, "w:themeFill", "w:themeFillTint", "w:themeFillShade");
+            b.append("/>");
         }
         if (s.underline) {
             b.append(s.has(TextStyle.DOUBLE_UNDERLINE) ? "<w:u w:val=\"double\"/>"
@@ -1537,6 +1554,10 @@ final class DocxWriter {
         long cy = Math.round(p.height * 12700.0);
         int n = ++drawingCount;
         drawingStart(b, p, n, cx, cy, s.textBox ? "Text Box" : "Shape");
+        if (s.graphic != null && s.graphic.isSmartArt() && s.rotation == 0) {
+            smartArt(b, p, s.graphic);
+            return;
+        }
         if (s.graphic != null) {
             // SmartArt, a chart or ink: a group whose first shape carries the editable source
             // (and is what this reader takes back), followed by the shapes the painter draws,
@@ -1568,6 +1589,66 @@ final class DocxWriter {
     }
 
     private static final long EMU = 12700;
+
+    // the SmartArt parts to write: part name, content
+    private final List<String[]> diagramParts = new ArrayList<String[]>();
+    private final List<byte[]> diagramBytes = new ArrayList<byte[]>();
+
+    private static final String[] DIAGRAM_NAMES = {"data", "layout", "quickStyle", "colors", "drawing"};
+    private static final String[] DIAGRAM_TYPES = {"diagramData", "diagramLayout", "diagramQuickStyle",
+        "diagramColors", "drawing"};
+
+    // SmartArt as Word writes it: a dgm:relIds naming the data model, layout, quick style and
+    // colours, with the drawing part tied to the data model. A diagram nobody edited keeps the
+    // parts it was read from; an edited one gets them generated from the outline, the drawing
+    // laid out by our own layout code
+    private void smartArt(StringBuilder b, Picture p, DrawingGraphic g) {
+        int k = diagramParts.size() / 5 + 1;
+        String[] ids = new String[5];
+        for (int i = 0; i < 5; i++) {
+            ids[i] = "rIdDgm" + k + DIAGRAM_NAMES[i];
+            String name = "diagrams/" + DIAGRAM_NAMES[i] + k + ".xml";
+            String type = i == 4 ? SmartArtParts.DRAWING_REL : DIAGRAM_TYPES[i];
+            rels.add(new String[] {ids[i], type, name, ""});
+            diagramParts.add(new String[] {"word/" + name, DIAGRAM_TYPES[i]});
+        }
+        SmartArtParts kept = g.docxParts;
+        if (kept != null && kept.describes(g) && kept.original[4] != null) {
+            // the original data model names its drawing part by its own relationship id;
+            // rewrite only that attribute so the kept drawing stays attached
+            byte[] data = kept.original[0];
+            String dm = utf8(data);
+            int at = dm.indexOf("dataModelExt");
+            int rel = at < 0 ? -1 : dm.indexOf("relId=\"", at);
+            int end = rel < 0 ? -1 : dm.indexOf('"', rel + 7);
+            if (end > 0) {
+                data = utf8(dm.substring(0, rel + 7) + ids[4] + dm.substring(end));
+            }
+            diagramBytes.add(data);
+            for (int i = 1; i < 5; i++) {
+                diagramBytes.add(kept.original[i]);
+            }
+        } else {
+            diagramBytes.add(utf8(SmartArtParts.dataXml(g, ids[4])));
+            diagramBytes.add(utf8(SmartArtParts.layoutXml(g)));
+            diagramBytes.add(utf8(SmartArtParts.styleXml()));
+            diagramBytes.add(utf8(SmartArtParts.colorsXml(g)));
+            diagramBytes.add(utf8(SmartArtParts.drawingXml(g, p.width, p.height)));
+        }
+        b.append("<a:graphic><a:graphicData uri=\"").append(SmartArtParts.DGM).append("\"><dgm:relIds ")
+                .append("xmlns:dgm=\"").append(SmartArtParts.DGM).append("\" r:dm=\"").append(ids[0])
+                .append("\" r:lo=\"").append(ids[1]).append("\" r:qs=\"").append(ids[2]).append("\" r:cs=\"")
+                .append(ids[3]).append("\"/></a:graphicData></a:graphic>")
+                .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");
+    }
+
+    private static byte[] utf8(String s) {
+        return StringUtil.getBytes(s);
+    }
+
+    private static String utf8(byte[] b) {
+        return StringUtil.newString(b);
+    }
 
     // one painted mark of SmartArt, a chart or ink as a group member: a freeform path with its
     // fill and line, or a frameless text box
@@ -1605,10 +1686,21 @@ final class DocxWriter {
             b.append("<wps:cNvSpPr/><wps:spPr/><wps:bodyPr/></wps:wsp>");
             return;
         }
+        b.append("<wps:cNvSpPr/><wps:spPr>");
+        markGeometry(b, m);
+        b.append("</wps:spPr><wps:bodyPr/></wps:wsp>");
+    }
+
+    // the transform, freeform geometry, fill and line of a painted mark, the inside of a spPr
+    static void markGeometry(StringBuilder b, DrawingGraphic.Mark m) {
+        com.codename1.ui.geom.GeneralPath path = m.path;
+        if (path == null) {
+            return;
+        }
         float[] box = DrawingGraphic.pathBounds(path);
         long w = Math.max(1, Math.round((box[2] - box[0]) * EMU));
         long h = Math.max(1, Math.round((box[3] - box[1]) * EMU));
-        b.append("<wps:cNvSpPr/><wps:spPr><a:xfrm><a:off x=\"").append(Math.round(box[0] * EMU))
+        b.append("<a:xfrm><a:off x=\"").append(Math.round(box[0] * EMU))
                 .append("\" y=\"").append(Math.round(box[1] * EMU)).append("\"/><a:ext cx=\"")
                 .append(w).append("\" cy=\"").append(h).append("\"/></a:xfrm><a:custGeom><a:avLst/>")
                 .append("<a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"0\" t=\"0\" r=\"r\" b=\"b\"/>")
@@ -1642,7 +1734,7 @@ final class DocxWriter {
         if (m.line >= 0) {
             b.append("<a:round/>");
         }
-        b.append("</a:ln></wps:spPr><wps:bodyPr/></wps:wsp>");
+        b.append("</a:ln>");
     }
 
     private static void markColor(StringBuilder b, int color, float alpha) {
@@ -1914,5 +2006,21 @@ final class DocxWriter {
             return "<wp:posOffset>" + Math.round(p.offsetX * 12700.0) + "</wp:posOffset>";
         }
         return "<wp:align>" + p.align + "</wp:align>";
+    }
+
+    /// Writes a theme colour reference back as the `w:themeColor` family of attributes.
+    private static void themeAttrs(StringBuilder b, String ref, String scheme, String tint, String shade) {
+        if (ref == null || ref.length() == 0) {
+            return;
+        }
+        b.append(' ').append(scheme).append("=\"").append(DocTheme.refPart(ref, 0)).append('"');
+        String t = DocTheme.refPart(ref, 1);
+        if (t.length() > 0) {
+            b.append(' ').append(tint).append("=\"").append(t).append('"');
+        }
+        String h = DocTheme.refPart(ref, 2);
+        if (h.length() > 0) {
+            b.append(' ').append(shade).append("=\"").append(h).append('"');
+        }
     }
 }

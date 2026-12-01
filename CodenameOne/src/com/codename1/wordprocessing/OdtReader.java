@@ -663,6 +663,14 @@ final class OdtReader {
         if (t.background != null) {
             p.background = t.background;
         }
+        String themeColor = x.attr("cn1-theme-color");
+        if (themeColor != null && p.color != null) {
+            p.themeColor = themeColor;
+        }
+        String themeFill = x.attr("cn1-theme-fill");
+        if (themeFill != null && p.background != null) {
+            p.themeFill = themeFill;
+        }
         if (t.size != null) {
             p.size = t.size;
         }
@@ -1175,7 +1183,7 @@ final class OdtReader {
                 .withScale(p.scale == null ? 100 : p.scale.intValue())
                 .withRuby(p.ruby)
                 .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue())
-                .withCharStyle(p.charStyle);
+                .withCharStyle(p.charStyle).withThemeRefs(p.themeColor, p.themeFill);
     }
 
     /// Reads mixed content to the end of the current element.

@@ -112,6 +112,8 @@ final class DocxReader {
         Float size;
         Integer color;
         Integer background;
+        String themeColor;
+        String themeFill;
         Boolean bold;
         Boolean italic;
         Boolean underline;
@@ -147,8 +149,14 @@ final class DocxReader {
                 fontTheme = p.fontTheme;
             }
             size = p.size != null ? p.size : size;
-            color = p.color != null ? p.color : color;
-            background = p.background != null ? p.background : background;
+            if (p.color != null) {
+                color = p.color;
+                themeColor = p.themeColor;
+            }
+            if (p.background != null) {
+                background = p.background;
+                themeFill = p.themeFill;
+            }
             bold = p.bold != null ? p.bold : bold;
             italic = p.italic != null ? p.italic : italic;
             underline = p.underline != null ? p.underline : underline;
@@ -1232,6 +1240,10 @@ final class DocxReader {
                             borderWidth = x.intAttr("sz", 4) / 8f;
                             String bc = x.attr("color");
                             borderColor = bc == null || "auto".equals(bc) ? 0 : hex(bc, 0);
+                            int themed = themeRgb(x, "themeColor", "themeTint", "themeShade");
+                            if (themed >= 0) {
+                                borderColor = themed;
+                            }
                         }
                         x.skipElement();
                     }
@@ -1587,6 +1599,10 @@ final class DocxReader {
             } else if ("shd".equals(n)) {
                 String fill = x.attr("fill");
                 p.shading = Integer.valueOf(fill == null || "auto".equals(fill) ? -1 : hex(fill, -1));
+                int themed = themeRgb(x, "themeFill", "themeFillTint", "themeFillShade");
+                if (themed >= 0) {
+                    p.shading = Integer.valueOf(themed);
+                }
             } else if ("pBdr".equals(n)) {
                 p.border = borders(x);
                 continue;
@@ -1648,6 +1664,7 @@ final class DocxReader {
                 String v = x.attr("val");
                 p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
                         : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));
+                runThemeColor(x, p);
             } else if ("sz".equals(n)) {
                 int half = x.intAttr("val", 0);
                 if (half > 0 && half <= 3276) {
@@ -1660,6 +1677,7 @@ final class DocxReader {
                 if (fill != null && !"auto".equals(fill)) {
                     p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
                 }
+                runThemeFill(x, p);
             } else if ("vertAlign".equals(n)) {
                 String v = x.attr("val");
                 p.script = "superscript".equals(v) ? TextStyle.SUPERSCRIPT : "subscript".equals(v)
@@ -1757,6 +1775,34 @@ final class DocxReader {
         return TextStyle.NO_BACKGROUND;
     }
 
+    /// Resolves a run's `w:themeColor` (with `w:themeTint` and `w:themeShade`) against the
+    /// document theme, keeping the reference so a save writes it back.
+    private void runThemeColor(XmlScanner x, Props p) {
+        String ref = DocTheme.themeRef(x.attr("themeColor"), x.attr("themeTint"), x.attr("themeShade"));
+        int rgb = ref == null ? -1 : docTheme.resolve(ref);
+        p.themeColor = rgb < 0 ? null : ref;
+        if (rgb >= 0) {
+            p.color = Integer.valueOf(rgb);
+        }
+    }
+
+    /// The RGB a theme colour attribute family resolves to, or -1 when there is none.
+    private int themeRgb(XmlScanner x, String scheme, String tint, String shade) {
+        String ref = DocTheme.themeRef(x.attr(scheme), x.attr(tint), x.attr(shade));
+        return ref == null ? -1 : docTheme.resolve(ref);
+    }
+
+    /// Resolves a `w:shd` `w:themeFill` (with `w:themeFillTint` and `w:themeFillShade`).
+    private void runThemeFill(XmlScanner x, Props p) {
+        String ref = DocTheme.themeRef(x.attr("themeFill"), x.attr("themeFillTint"),
+                x.attr("themeFillShade"));
+        int rgb = ref == null ? -1 : docTheme.resolve(ref);
+        p.themeFill = rgb < 0 ? null : ref;
+        if (rgb >= 0) {
+            p.background = Integer.valueOf(rgb);
+        }
+    }
+
     private TextStyle style(Props p, String link, Revision revision) {
         String font = p.font;
         if (font == null) {
@@ -1770,7 +1816,7 @@ final class DocxReader {
             font = "Monospace";
         }
         float size = p.size == null ? 11 : p.size.floatValue();
-        return new TextStyle(font, size, p.color == null ? TextStyle.DEFAULT.color
+        TextStyle t = new TextStyle(font, size, p.color == null ? TextStyle.DEFAULT.color
                 : p.color.intValue(), Boolean.TRUE.equals(p.bold), Boolean.TRUE.equals(p.italic),
                 Boolean.TRUE.equals(p.underline), Boolean.TRUE.equals(p.strike),
                 p.background == null ? TextStyle.NO_BACKGROUND : p.background.intValue(), link,
@@ -1781,6 +1827,13 @@ final class DocxReader {
                 .withScale(p.scale == null ? 100 : p.scale.intValue())
                 .withRuby(p.ruby)
                 .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue());
+        if (p.themeColor != null && p.color != null) {
+            t = t.withThemeColor(p.themeColor, p.color.intValue());
+        }
+        if (p.themeFill != null && p.background != null) {
+            t = t.withThemeFill(p.themeFill, p.background.intValue());
+        }
+        return t;
     }
 
     /// A `w:ruby`: the base text with its phonetic guide.
@@ -2340,6 +2393,7 @@ final class DocxReader {
             String v = x.attr("val");
             p.color = v == null || "auto".equals(v) ? Integer.valueOf(TextStyle.DEFAULT.color)
                     : Integer.valueOf(hex(v, TextStyle.DEFAULT.color));
+            runThemeColor(x, p);
         } else if ("sz".equals(n)) {
             int half = x.intAttr("val", 0);
             if (half > 0 && half <= 3276) {
@@ -2352,6 +2406,7 @@ final class DocxReader {
             if (fill != null && !"auto".equals(fill)) {
                 p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
             }
+            runThemeFill(x, p);
         } else if ("vertAlign".equals(n)) {
             String v = x.attr("val");
             p.script = "superscript".equals(v) ? TextStyle.SUPERSCRIPT : "subscript".equals(v)
@@ -2416,7 +2471,7 @@ final class DocxReader {
     // ------------------------------------------------------------------ pictures
 
     // A paragraph's pBdr as {sides, colour, width in eighths of a point}.
-    private static int[] borders(XmlScanner x) throws IOException {
+    private int[] borders(XmlScanner x) throws IOException {
         int[] out = {0, 0, 4};
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -2435,6 +2490,10 @@ final class DocxReader {
                 String c = x.attr("color");
                 if (c != null && !"auto".equals(c)) {
                     out[1] = hex(c, 0);
+                }
+                int themed = themeRgb(x, "themeColor", "themeTint", "themeShade");
+                if (themed >= 0) {
+                    out[1] = themed;
                 }
                 out[2] = Math.max(2, Math.min(96, x.intAttr("sz", 4)));
             }
@@ -2733,6 +2792,7 @@ final class DocxReader {
         float h = 0;
         String alt = null;
         String embed = null;
+        String[] diagram = null;
         String wrap = null;
         String align = Picture.LEFT;
         float offsetY = 0;
@@ -2815,6 +2875,14 @@ final class DocxReader {
                 }
             } else if ("blip".equals(x.name) && embed == null) {
                 embed = x.attr("embed");
+            } else if ("relIds".equals(x.name) && diagram == null) {
+                diagram = new String[] {x.attr("dm"), x.attr("lo"), x.attr("qs"), x.attr("cs")};
+            }
+        }
+        if (diagram != null && !shape.found && w > 0 && h > 0) {
+            Picture art = smartArt(diagram, w, h, alt);
+            if (art != null) {
+                return art.withFormat(look.format());
             }
         }
         Picture pic = shape.found && w > 0 && h > 0
@@ -2828,6 +2896,36 @@ final class DocxReader {
             pic = pic.withWrap(wrap, align, offsetY, distance).withOffsetX(offsetX);
         }
         return pic == null ? null : pic.withFormat(look.format());
+    }
+
+    // SmartArt: the data model and its companions by relationship id, the drawing part by the
+    // data model's dsp:dataModelExt, or by the one diagramDrawing relationship there is
+    private Picture smartArt(String[] ids, float w, float h, String alt) throws IOException {
+        byte[][] parts = new byte[5][];
+        for (int i = 0; i < 4; i++) {
+            String[] rel = ids[i] == null ? null : rels.get(ids[i]);
+            parts[i] = rel == null || rel[2].length() > 0 ? null : this.parts.get(rel[1]);
+        }
+        String drawingId = null;
+        if (parts[0] != null) {
+            XmlScanner x = new XmlScanner(new ByteArrayInputStream(parts[0]), budget);
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e == XmlScanner.START && "dataModelExt".equals(x.name)) {
+                    drawingId = x.attr("relId");
+                    break;
+                }
+            }
+        }
+        String[] rel = drawingId == null ? null : rels.get(drawingId);
+        parts[4] = rel == null || rel[2].length() > 0 ? null : this.parts.get(rel[1]);
+        SmartArtParts read = SmartArtParts.read(parts, budget);
+        if (read == null) {
+            return null;
+        }
+        DrawingGraphic g = read.graphic;
+        g.docxParts = read;
+        return Picture.shape(this.ids.next('i'), DrawingShape.of(g), w, h)
+                .withWrap(Picture.INLINE, Picture.LEFT, 0, 0).withDescription(alt);
     }
 
     private Picture vml(XmlScanner x) throws IOException {

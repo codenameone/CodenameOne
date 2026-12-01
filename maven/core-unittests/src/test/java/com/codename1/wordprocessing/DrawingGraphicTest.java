@@ -139,9 +139,12 @@ class DrawingGraphicTest extends UITestBase {
     void otherApplicationsSeeTheContent() throws IOException {
         DrawingGraphic[] g = samples();
         // SmartArt: filled shapes and every outline item's text, in both formats
+        // DOCX writes real SmartArt: the data model Word edits, and a drawing part it shows
         String docx = part(pic(DrawingShape.of(g[0])), Document.Format.DOCX, "word/document.xml");
-        assertTrue(docx.contains("<wpg:wgp>"), "a drawing group");
-        assertTrue(docx.contains("urn:codenameone:drawing"), "the editable source");
+        assertTrue(docx.contains("<dgm:relIds "), "a SmartArt diagram");
+        String data = part(pic(DrawingShape.of(g[0])), Document.Format.DOCX, "word/diagrams/data1.xml");
+        assertTrue(data.contains("<dgm:dataModel "), "the data model");
+        docx = part(pic(DrawingShape.of(g[0])), Document.Format.DOCX, "word/diagrams/drawing1.xml");
         assertTrue(count(docx, "<a:custGeom>") >= 3, "the boxes as freeform shapes");
         assertTrue(docx.contains("<a:solidFill><a:srgbClr"), "filled boxes");
         String odt = part(pic(DrawingShape.of(g[0])), Document.Format.ODT, "content.xml");

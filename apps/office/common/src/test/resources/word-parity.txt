@@ -400,6 +400,8 @@ arrange.rotation	yes
 smartArt.addShape	yes
 smartArt.promote	yes
 smartArt.demote	yes
+smartArt.removeShape	yes
+smartArt.editShape	yes
 smartArt.textPane	yes
 smartArt.layout	yes
 smartArt.colors	yes

@@ -565,8 +565,25 @@ final class OdtWriter {
         b.append('>');
         int at = b.length();
         OdfText.textProperties(b, s);
+        StringBuilder extra = new StringBuilder();
         if (s.enclose != TextStyle.ENCLOSE_NONE) {
             // ODF has no enclosed characters: kept as an attribute this reader takes back
+            extra.append(s.enclose == TextStyle.ENCLOSE_CIRCLE
+                    ? " loext:char-enclose=\"circle\"" : " loext:char-enclose=\"square\"");
+        }
+        // ODF colours are plain RGB, which fo:color already holds resolved; the theme reference
+        // rides along so a document saved as ODT and opened again keeps following the theme
+        if (s.themeColor.length() > 0) {
+            extra.append(" loext:cn1-theme-color=\"");
+            DocxWriter.esc(extra, s.themeColor);
+            extra.append('"');
+        }
+        if (s.themeFill.length() > 0) {
+            extra.append(" loext:cn1-theme-fill=\"");
+            DocxWriter.esc(extra, s.themeFill);
+            extra.append('"');
+        }
+        if (extra.length() > 0) {
             int close = -1;
             for (int i = b.length() - 2; i >= at; i--) {
                 if (b.charAt(i) == '/' && b.charAt(i + 1) == '>') {
@@ -575,8 +592,7 @@ final class OdtWriter {
                 }
             }
             if (close >= 0) {
-                b.insert(close, s.enclose == TextStyle.ENCLOSE_CIRCLE
-                        ? " loext:char-enclose=\"circle\"" : " loext:char-enclose=\"square\"");
+                b.insert(close, extra.toString());
             }
         }
         b.append("</style:style>");

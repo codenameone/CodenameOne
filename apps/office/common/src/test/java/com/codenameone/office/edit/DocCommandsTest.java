@@ -721,6 +721,11 @@ public class DocCommandsTest {
             org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.promote", "4"));
             org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.textPane", "A; >B; C"));
             assertEquals("A\n\tB\nC", graphic(d, "smartart").body);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.editShape", "2 Beta"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.removeShape", "1"));
+            assertEquals("Beta\nC", graphic(d, "smartart").body);
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("smartArt.removeShape", "9"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.textPane", "A; >B; C"));
             org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.reset", null));
             assertEquals(1, graphic(d, "smartart").color);
 
