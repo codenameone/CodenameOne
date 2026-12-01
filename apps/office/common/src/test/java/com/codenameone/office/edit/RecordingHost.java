@@ -41,6 +41,12 @@ final class RecordingHost implements HostCommands.Host {
     }
 
     @Override
+    public String protect(String password) {
+        log.add("protect " + password);
+        return null;
+    }
+
+    @Override
     public void open() {
         log.add("open");
     }

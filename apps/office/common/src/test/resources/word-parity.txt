@@ -463,5 +463,5 @@ fields.previous	yes
 tools.autocorrect	todo
 tools.customizeRibbon	todo
 tools.customizeKeyboard	todo
-file.encrypt	todo
+file.encrypt	yes
 tools.templates	yes

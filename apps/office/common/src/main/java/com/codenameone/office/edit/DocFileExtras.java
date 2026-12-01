@@ -34,6 +34,9 @@ import com.codename1.wordprocessing.TextPosition;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
+import com.codenameone.office.model.VersionStore;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -62,8 +65,8 @@ final class DocFileExtras {
     private static final List<String> CLIPBOARD = new ArrayList<String>();
 
     private final DocumentView view;
-    private final List<String> versionNames = new ArrayList<String>();
-    private final List<Document> versions = new ArrayList<Document>();
+    // versions when the host gave the view no store of its own (a document opened by itself)
+    private final MemoryVersions memory = new MemoryVersions();
     private Document opened;
 
     DocFileExtras(DocumentView view) {
@@ -245,18 +248,25 @@ final class DocFileExtras {
 
     // ---- versions ----
 
+    private VersionStore store() {
+        Object o = view.getClientProperty(VersionStore.KEY);
+        return o instanceof VersionStore ? (VersionStore) o : memory;
+    }
+
     private void versionPane(Component a) {
+        List<VersionStore.Version> versions = store().getVersions();
         String[] labels = new String[versions.size() + 1];
         Runnable[] acts = new Runnable[labels.length];
         labels[0] = "Save this version";
         acts[0] = () -> {
-            saveVersion(null);
-            Ask.tell("Version history", "Saved " + versionNames.get(versionNames.size() - 1) + ".");
+            String err = saveVersion(null);
+            Ask.tell("Version history", err != null ? err : "Saved the version.");
         };
         for (int i = 0; i < versions.size(); i++) {
             final int n = i;
-            labels[i + 1] = "Restore " + versionNames.get(i);
-            acts[i + 1] = () -> restoreVersion(n);
+            VersionStore.Version v = versions.get(i);
+            labels[i + 1] = "Restore " + v.name + " (" + new java.util.Date(v.time) + ")";
+            acts[i + 1] = () -> tellError("Version history", restoreVersion(n));
         }
         Ask.choose(a, "Version history", labels, -1, acts);
     }
@@ -265,26 +275,52 @@ final class DocFileExtras {
         String s = v.trim();
         if (s.regionMatches(true, 0, "restore ", 0, 8)) {
             int n = (int) Ask.number(s.substring(8).trim(), -1);
-            if (n < 1 || n > versions.size()) {
+            if (n < 1 || n > store().getVersions().size()) {
                 return "No version " + s.substring(8).trim();
             }
-            restoreVersion(n - 1);
-            return null;
+            return restoreVersion(n - 1);
         }
         if (s.regionMatches(true, 0, "save", 0, 4)) {
-            saveVersion(s.substring(4).trim());
-            return null;
+            return saveVersion(s.substring(4).trim());
         }
         return "Give save NAME, or restore N";
     }
 
-    private void saveVersion(String name) {
-        versions.add(doc());
-        versionNames.add(name == null || name.length() == 0 ? "Version " + versions.size() : name);
+    private String saveVersion(String name) {
+        VersionStore st = store();
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        try {
+            doc().write(bo, Document.Format.NATIVE);
+        } catch (IOException ex) {
+            return "Cannot save the version: " + ex.getMessage();
+        }
+        String n = name == null || name.length() == 0 ? "Version " + (st.getVersions().size() + 1) : name;
+        st.addVersion(new VersionStore.Version(n, System.currentTimeMillis(), bo.toByteArray()));
+        return null;
     }
 
-    private void restoreVersion(int n) {
-        view.getModel().setDocument(versions.get(n));
+    private String restoreVersion(int n) {
+        try {
+            view.getModel().setDocument(Document.read(new ByteArrayInputStream(store().getVersions().get(n).data),
+                    Document.Format.NATIVE));
+            return null;
+        } catch (IOException ex) {
+            return "Cannot restore the version: " + ex.getMessage();
+        }
+    }
+
+    private static final class MemoryVersions implements VersionStore {
+        private final List<Version> list = new ArrayList<Version>();
+
+        @Override
+        public List<Version> getVersions() {
+            return new ArrayList<Version>(list);
+        }
+
+        @Override
+        public void addVersion(Version v) {
+            list.add(v);
+        }
     }
 
     private void recover() {

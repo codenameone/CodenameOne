@@ -72,6 +72,17 @@ public final class HostCommands {
 
         /// Opens the file's scripts.
         void scripts();
+
+        /// Saves the file under `password` from now on; empty removes the protection.
+        ///
+        /// #### Parameters
+        ///
+        /// - `password`: the password, or empty
+        ///
+        /// #### Returns
+        ///
+        /// an error, or null
+        String protect(String password);
     }
 
     private HostCommands() {
@@ -142,6 +153,16 @@ public final class HostCommands {
             set.add(new OfficeCommand("file.print", "File", "File", "Print", FontImage.MATERIAL_PRINT,
                     a -> host.print()).hide().keywords("printer paper"));
         }
+        set.add(new OfficeCommand("file.encrypt", "File", "Info", "Encrypt with password", FontImage.MATERIAL_LOCK,
+                a -> {
+                    String pw = Ask.value("Encrypt with password", "Password (empty removes it)", "");
+                    if (pw != null) {
+                        String err = host.protect(pw);
+                        Ask.tell("Encrypt with password", err != null ? err
+                                : pw.length() == 0 ? "The file is no longer protected." : "The file is saved under the password.");
+                    }
+                }).hide().arg("the password, or empty to remove it", host::protect)
+                .keywords("password protect lock encrypt"));
         set.add(new OfficeCommand("file.share", "File", "File", "Share", FontImage.MATERIAL_IOS_SHARE,
                 a -> host.share()).hide());
         set.add(new OfficeCommand("file.close", "File", "File", "Close", FontImage.MATERIAL_CLOSE,

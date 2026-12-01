@@ -43,7 +43,7 @@ import java.util.zip.ZipEntry;
 ///
 /// Each part is stored in its kind's own native format (`cn1doc`, `xlsx`, `cn1slides`,
 /// the art native format), so a part can be lifted out and opened by itself.
-public final class OfficeFile {
+public final class OfficeFile implements VersionStore {
     /// The manifest entry: one line per part, `id kind`, the root first.
     static final String MANIFEST = "manifest.txt";
     static final String THUMBNAIL = "thumbnail.png";
@@ -59,6 +59,9 @@ public final class OfficeFile {
     private final Map<String, String> macros = new java.util.TreeMap<String, String>();
     private String idSuffix = "";
     private int nextId = 1;
+    private String password;
+    private final List<Version> versions = new ArrayList<Version>();
+    static final String VERSIONS = "versions/";
 
     /// A part: its kind and its bytes in the kind's native format.
     public static final class Part {
@@ -117,6 +120,34 @@ public final class OfficeFile {
     }
 
     private OfficeFile() {
+    }
+
+    /// The password the file is saved under, or null when it is saved in the clear.
+    ///
+    /// #### Returns
+    ///
+    /// the password or null
+    public String getPassword() {
+        return password;
+    }
+
+    /// Sets the password `toBytes` seals the file with; null or empty removes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the password
+    public void setPassword(String value) {
+        password = value == null || value.length() == 0 ? null : value;
+    }
+
+    @Override
+    public List<Version> getVersions() {
+        return new ArrayList<Version>(versions);
+    }
+
+    @Override
+    public void addVersion(Version v) {
+        versions.add(v);
     }
 
     /// The markup format the document is restricted to.
@@ -320,6 +351,11 @@ public final class OfficeFile {
         for (Part p : parts.values()) {
             manifest.append(p.getId()).append(' ').append(p.getKind().getId()).append('\n');
         }
+        for (int i = 0; i < versions.size(); i++) {
+            Version v = versions.get(i);
+            manifest.append("version ").append(i).append(' ').append(v.time).append(' ')
+                    .append(v.name.replace('\n', ' ')).append('\n');
+        }
         zip.putNextEntry(new ZipEntry(MANIFEST));
         zip.write(manifest.toString().getBytes(StandardCharsets.UTF_8));
         zip.closeEntry();
@@ -331,6 +367,11 @@ public final class OfficeFile {
         for (Map.Entry<String, String> m : macros.entrySet()) {
             zip.putNextEntry(new ZipEntry(MACROS + m.getKey()));
             zip.write(m.getValue().getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        for (int i = 0; i < versions.size(); i++) {
+            zip.putNextEntry(new ZipEntry(VERSIONS + i));
+            zip.write(versions.get(i).data);
             zip.closeEntry();
         }
         if (thumbnail != null) {
@@ -408,7 +449,7 @@ public final class OfficeFile {
     public byte[] toBytes() throws IOException {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         write(bo);
-        return bo.toByteArray();
+        return password == null ? bo.toByteArray() : FileCrypto.encrypt(bo.toByteArray(), password);
     }
 
     /// Reads a file written by `write`.
@@ -435,6 +476,10 @@ public final class OfficeFile {
         for (String line : lines) {
             if (line.startsWith("title ")) {
                 f.title = line.substring(6);
+                continue;
+            }
+            if (line.startsWith("version ")) {
+                readVersion(f, line.substring(8), entries);
                 continue;
             }
             if (line.startsWith("markup ")) {
@@ -491,6 +536,53 @@ public final class OfficeFile {
     ///
     /// - `IOException`: when it is not an Office file
     public static OfficeFile read(byte[] data) throws IOException {
+        if (FileCrypto.isEncrypted(data)) {
+            throw new IOException("This file is protected by a password.");
+        }
         return read(new ByteArrayInputStream(data));
+    }
+
+    /// Reads a file that may be protected by a password; the file keeps the password, so
+    /// it is saved protected again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the saved bytes
+    ///
+    /// - `password`: the password, ignored when the file is not protected
+    ///
+    /// #### Returns
+    ///
+    /// the file
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: `FileCrypto.WrongPasswordException` for a wrong password, or when it is not an Office file
+    public static OfficeFile read(byte[] data, String password) throws IOException {
+        if (!FileCrypto.isEncrypted(data)) {
+            return read(data);
+        }
+        OfficeFile f = read(new ByteArrayInputStream(FileCrypto.decrypt(data, password)));
+        f.password = password;
+        return f;
+    }
+
+    private static void readVersion(OfficeFile f, String rest, Map<String, byte[]> entries) {
+        int a = rest.indexOf(' ');
+        int b = a < 0 ? -1 : rest.indexOf(' ', a + 1);
+        if (b < 0) {
+            return;
+        }
+        byte[] data = entries.get(VERSIONS + rest.substring(0, a));
+        if (data == null) {
+            return;
+        }
+        long time;
+        try {
+            time = Long.parseLong(rest.substring(a + 1, b));
+        } catch (NumberFormatException ex) {
+            return;
+        }
+        f.versions.add(new Version(rest.substring(b + 1), time, data));
     }
 }

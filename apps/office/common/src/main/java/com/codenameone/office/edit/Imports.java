@@ -39,6 +39,7 @@ import com.codename1.wordprocessing.DocumentLayout;
 import com.codename1.wordprocessing.LayoutPage;
 import com.codename1.wordprocessing.LayoutPainter;
 import com.codename1.wordprocessing.ScreenMeasurer;
+import com.codenameone.office.model.FileCrypto;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import java.io.ByteArrayInputStream;
@@ -118,6 +119,40 @@ public final class Imports {
         return dot > 0 ? name.substring(0, dot) : name;
     }
 
+    /// Reads a saved Office file, asking for its password when it is protected. A wrong
+    /// password asks again, three times at most; cancelling or running out of tries is an
+    /// `IOException` that says so, never a crash.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the saved bytes
+    ///
+    /// #### Returns
+    ///
+    /// the file, which keeps its password so it is saved protected again
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the password is not given or the file is damaged
+    public static OfficeFile unlock(byte[] data) throws IOException {
+        if (!FileCrypto.isEncrypted(data)) {
+            return OfficeFile.read(data);
+        }
+        String hint = "This file is protected. Its password";
+        for (int i = 0; i < 3; i++) {
+            String pw = com.codenameone.office.commands.Ask.value("Password", hint, "");
+            if (pw == null) {
+                throw new IOException("The file was not opened: it is protected by a password.");
+            }
+            try {
+                return OfficeFile.read(data, pw);
+            } catch (FileCrypto.WrongPasswordException ex) {
+                hint = "Wrong password. Try again";
+            }
+        }
+        throw new IOException("Wrong password. The file was not opened.");
+    }
+
     /// Reads a file of any supported kind into an Office file.
     ///
     /// #### Parameters
@@ -134,8 +169,8 @@ public final class Imports {
     /// - `IOException`: when the file is not one that can be opened, or is damaged
     public static OfficeFile read(String path, byte[] data) throws IOException {
         String ext = extension(path);
-        if ("cn1office".equalsIgnoreCase(ext)) {
-            return OfficeFile.read(data);
+        if ("cn1office".equalsIgnoreCase(ext) || FileCrypto.isEncrypted(data)) {
+            return unlock(data);
         }
         String title = title(path);
         if (PartEditors.markupFormat(ext) != null) {

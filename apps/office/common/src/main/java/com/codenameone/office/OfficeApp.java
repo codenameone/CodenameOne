@@ -252,7 +252,7 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void open(FileEntry fe) {
                 try {
-                    OfficeApp.this.open(fe.getId(), OfficeFile.read(storage.load(fe.getId())));
+                    OfficeApp.this.open(fe.getId(), com.codenameone.office.edit.Imports.unlock(storage.load(fe.getId())));
                 } catch (IOException ex) {
                     Dialog.show("Cannot open", ex.getMessage(), "OK", null);
                 }
@@ -719,7 +719,22 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public void export(String ext) {
+                if (file.getPassword() != null && "docx".equals(ext)) {
+                    // Word's own protection (ECMA-376 agile encryption in an OLE compound file)
+                    // is not written; a DOCX copy of a protected file would be readable by anyone
+                    Dialog.show("Cannot export", "A password-protected file cannot be exported as DOCX:"
+                            + " the copy would not be protected. Remove the password first.", "OK", null);
+                    return;
+                }
                 doc.export(ext);
+            }
+
+            @Override
+            public String protect(String password) {
+                file.setPassword(password);
+                doc.edited();
+                doc.save();
+                return null;
             }
 
             @Override
@@ -743,6 +758,23 @@ public class OfficeApp extends Lifecycle {
             }
         });
         current.setCommands(doc.commands);
+        DocumentView versionsView = doc.documentView();
+        if (versionsView != null) {
+            // saved versions travel inside the .cn1office file, so they survive reopening
+            versionsView.putClientProperty(com.codenameone.office.model.VersionStore.KEY,
+                    new com.codenameone.office.model.VersionStore() {
+                        @Override
+                        public List<Version> getVersions() {
+                            return file.getVersions();
+                        }
+
+                        @Override
+                        public void addVersion(Version v) {
+                            file.addVersion(v);
+                            doc.edited();
+                        }
+                    });
+        }
         doc.shell = new EditorShell(f, editor.getKind(), file.getTitle(), editor.getComponent(), strip,
                 new EditorShell.Host() {
                     @Override
