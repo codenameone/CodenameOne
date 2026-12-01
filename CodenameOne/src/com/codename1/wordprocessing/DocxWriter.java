@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.RawXml;
 import com.codename1.ui.geom.PathIterator;
 import com.codename1.util.StringUtil;
 import com.codename1.io.zip.ZipArchiveOutputStream;
@@ -146,14 +147,15 @@ final class DocxWriter {
         }
         entry(zip, "word/styles.xml", styles());
         entry(zip, "word/numbering.xml", numbering());
-        entry(zip, "word/theme/theme1.xml", themeXml(doc.theme));
+        entry(zip, "word/theme/theme1.xml", keptTheme(doc.theme));
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
                 + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
                 + "<w:defaultTabStop w:val=\"720\"/>"
                 + (doc.page.has(PageSpec.HYPHENATE) ? "<w:autoHyphenation/>" : "")
                 + (doc.page.has(PageSpec.COMPRESS_PUNCTUATION)
-                ? "<w:characterSpacingControl w:val=\"compressPunctuation\"/>" : "")
+                ? "<w:characterSpacingControl w:val=\"compressPunctuation\"/>"
+                : "<w:characterSpacingControl w:val=\"doNotCompress\"/>")
                 + "<w:compat><w:compatSetting w:name="
                 + "\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" "
                 + "w:val=\"15\"/></w:compat></w:settings>");
@@ -244,6 +246,8 @@ final class DocxWriter {
         if (p.columns > 1) {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
                     .append(tw(p.columnGap)).append("\"/>");
+        } else {
+            b.append("<w:cols w:space=\"").append(tw(p.columnGap)).append("\"/>");
         }
         if (p.verticalAlign != PageSpec.VALIGN_TOP) {
             b.append("<w:vAlign w:val=\"").append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "center" : "bottom")
@@ -270,6 +274,9 @@ final class DocxWriter {
                         .append('"');
             }
             b.append("/>");
+        } else {
+            // no grid: Word's own spelling of it
+            b.append("<w:docGrid w:linePitch=\"360\"/>");
         }
         b.append("</w:sectPr>");
     }
@@ -408,6 +415,50 @@ final class DocxWriter {
         return b.append("</Types>").toString();
     }
 
+    /// The theme part: the one the document was read from when the theme is unedited, that
+    /// part with the edited colour and font schemes put in when it is, and [#themeXml(DocTheme)]
+    /// for a theme that came from nowhere.
+    static String keptTheme(DocTheme t) {
+        String src = t.source();
+        DocTheme was = t.original();
+        if (src == null || was == null) {
+            return themeXml(t);
+        }
+        if (was.encode().equals(t.encode())) {
+            return src;
+        }
+        int lt = src.indexOf("<a:theme");
+        if (lt < 0 || src.indexOf("<a:clrScheme") < 0 || src.indexOf("<a:fontScheme") < 0) {
+            return themeXml(t);
+        }
+        String made = themeXml(t);
+        String out = src;
+        boolean colors = false;
+        for (int i = 0; i < DocTheme.COLORS; i++) {
+            colors |= was.color(i) != t.color(i);
+        }
+        if (colors) {
+            out = RawXml.replace(out, "a:clrScheme", RawXml.element(made, "a:clrScheme"));
+        }
+        if (!was.majorFont.equals(t.majorFont) || !was.minorFont.equals(t.minorFont)) {
+            out = RawXml.replace(out, "a:fontScheme", RawXml.element(made, "a:fontScheme"));
+        }
+        String ext = "<a:ext uri=\"urn:codenameone:theme\">";
+        int at = made.indexOf(ext);
+        String mine = made.substring(at, made.indexOf("</a:ext>", at) + 8);
+        int had = out.indexOf(ext);
+        if (had >= 0) {
+            return out.substring(0, had) + mine + out.substring(out.indexOf("</a:ext>", had) + 8);
+        }
+        int end = out.lastIndexOf("</a:theme>");
+        int list = out.lastIndexOf("</a:extLst>");
+        if (list >= 0 && end > list && out.substring(list + 11, end).trim().length() == 0) {
+            return out.substring(0, list) + mine + out.substring(list);
+        }
+        return end < 0 ? made : out.substring(0, end) + "<a:extLst>" + mine + "</a:extLst>"
+                + out.substring(end);
+    }
+
     /// The theme part: the palette as `a:clrScheme`, the fonts as `a:fontScheme`, the minimal
     /// format scheme Word requires, and the style set, spacing and effects, which DOCX keeps
     /// in styles rather than the theme, in an extension other readers skip.
@@ -464,11 +515,9 @@ final class DocxWriter {
         StringBuilder b = new StringBuilder(XML);
         b.append("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/")
                 .append("metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">");
-        if (doc.title != null && doc.title.length() > 0) {
-            b.append("<dc:title>");
-            esc(b, doc.title);
-            b.append("</dc:title>");
-        }
+        b.append("<dc:title>");
+        esc(b, doc.title == null ? "" : doc.title);
+        b.append("</dc:title>");
         return b.append("</cp:coreProperties>").toString();
     }
 

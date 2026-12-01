@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.RawXml;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.wordprocessing.Block;
@@ -281,7 +282,33 @@ final class PptxWriter {
         }
         x.raw("</a:effectStyleLst><a:bgFillStyleLst>").raw(solid).raw(solid).raw(solid)
                 .raw("</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>");
+        x.flush();
+        String src = t.source();
+        Theme was = t.original();
+        if (src != null && was != null && src.indexOf("<a:clrScheme") >= 0
+                && src.indexOf("<a:fontScheme") >= 0) {
+            // the part the deck was read from, with only what was edited put in
+            String made = new String(b.toByteArray(), "UTF-8");
+            String out = src;
+            if (!java.util.Arrays.equals(colorsOf(was), colorsOf(t))) {
+                out = RawXml.replace(out, "a:clrScheme", RawXml.element(made, "a:clrScheme"));
+            }
+            if (!was.majorFont.equals(t.majorFont) || !was.minorFont.equals(t.minorFont)) {
+                out = RawXml.replace(out, "a:fontScheme", RawXml.element(made, "a:fontScheme"));
+            }
+            b.reset();
+            byte[] o = out.getBytes("UTF-8");
+            b.write(o, 0, o.length);
+        }
         part(name, CT + "theme+xml", b, x);
+    }
+
+    private static int[] colorsOf(Theme t) {
+        int[] c = new int[Theme.NAMES.length];
+        for (int i = 0; i < c.length; i++) {
+            c[i] = t.color(i);
+        }
+        return c;
     }
 
     private static void fonts(XmlOut x, String tag, String face) throws IOException {
@@ -307,9 +334,7 @@ final class PptxWriter {
         x = new XmlOut(b);
         x.raw(XML).raw("<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/"
                 + "2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\">");
-        if (pres.title != null && pres.title.length() > 0) {
-            x.raw("<dc:title>").text(pres.title, false).raw("</dc:title>");
-        }
+        x.raw("<dc:title>").text(pres.title == null ? "" : pres.title, false).raw("</dc:title>");
         x.raw("</cp:coreProperties>");
         part("docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml",
                 b, x);

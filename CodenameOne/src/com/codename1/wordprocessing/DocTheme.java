@@ -111,6 +111,10 @@ public final class DocTheme {
 
     private final int[] colors;
 
+    private String source;
+
+    private String sourceKey;
+
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private DocTheme(String name, int[] colors, String majorFont, String minorFont,
             String styleSet, String spacing, String effects) {
@@ -494,8 +498,8 @@ public final class DocTheme {
     ///
     /// the changed theme
     public DocTheme withColors(DocTheme palette) {
-        return new DocTheme(name, palette.colors, majorFont, minorFont, styleSet, spacing,
-                effects);
+        return carry(new DocTheme(name, palette.colors, majorFont, minorFont, styleSet, spacing,
+                effects));
     }
 
     /// A copy with other theme fonts.
@@ -510,7 +514,7 @@ public final class DocTheme {
     ///
     /// the changed theme
     public DocTheme withFonts(String major, String minor) {
-        return new DocTheme(name, colors, major, minor, styleSet, spacing, effects);
+        return carry(new DocTheme(name, colors, major, minor, styleSet, spacing, effects));
     }
 
     /// A copy with another style set.
@@ -523,7 +527,7 @@ public final class DocTheme {
     ///
     /// the changed theme
     public DocTheme withStyleSet(String value) {
-        return new DocTheme(name, colors, majorFont, minorFont, value, spacing, effects);
+        return carry(new DocTheme(name, colors, majorFont, minorFont, value, spacing, effects));
     }
 
     /// A copy with another paragraph spacing preset.
@@ -536,7 +540,7 @@ public final class DocTheme {
     ///
     /// the changed theme
     public DocTheme withSpacing(String value) {
-        return new DocTheme(name, colors, majorFont, minorFont, styleSet, value, effects);
+        return carry(new DocTheme(name, colors, majorFont, minorFont, styleSet, value, effects));
     }
 
     /// A copy with other shape effects.
@@ -549,7 +553,7 @@ public final class DocTheme {
     ///
     /// the changed theme
     public DocTheme withEffects(String value) {
-        return new DocTheme(name, colors, majorFont, minorFont, styleSet, spacing, value);
+        return carry(new DocTheme(name, colors, majorFont, minorFont, styleSet, spacing, value));
     }
 
     /// A copy with the palette, fonts and name of another theme, keeping this one's style set,
@@ -706,6 +710,40 @@ public final class DocTheme {
     /// #### Returns
     ///
     /// the encoded theme
+    /// A copy of this theme that remembers the theme part it was read from, so a save that
+    /// leaves it alone writes that part back as it was (with every effect, gradient and font
+    /// script the model does not represent) and one that edits it changes only what it edited.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the theme part as the file had it
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    DocTheme withSource(String xml) {
+        DocTheme t = new DocTheme(name, colors, majorFont, minorFont, styleSet, spacing, effects);
+        t.source = xml;
+        t.sourceKey = encode();
+        return t;
+    }
+
+    /// The theme part this theme was read from, or null.
+    String source() {
+        return source;
+    }
+
+    /// The theme as it was read from [#source()], or null.
+    DocTheme original() {
+        return source == null ? null : decode(sourceKey);
+    }
+
+    private DocTheme carry(DocTheme t) {
+        t.source = source;
+        t.sourceKey = sourceKey;
+        return t;
+    }
+
     public String encode() {
         StringBuilder b = new StringBuilder();
         b.append(name).append(';').append(majorFont).append(';').append(minorFont).append(';')

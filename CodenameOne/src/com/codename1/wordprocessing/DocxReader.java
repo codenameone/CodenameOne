@@ -598,6 +598,14 @@ final class DocxReader {
                     .withEffects(kept.effects);
         }
         docTheme = t;
+        // kept verbatim unless it names parts of its own (a picture fill), which a save would
+        // not carry along with it
+        byte[] raw = parts.get(part);
+        String rels = part.substring(0, part.lastIndexOf('/') + 1) + "_rels/"
+                + part.substring(part.lastIndexOf('/') + 1) + ".rels";
+        if (raw != null && !parts.containsKey(rels)) {
+            docTheme = t.withSource(new String(raw, "UTF-8"));
+        }
     }
 
     /// The document's theme, as `theme1.xml` gives it.

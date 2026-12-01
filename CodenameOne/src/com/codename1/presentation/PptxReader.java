@@ -182,6 +182,11 @@ final class PptxReader {
         Part th = themePath == null ? null : part(themePath);
         if (th != null) {
             theme = theme(th.root);
+            byte[] raw = parts.get(themePath);
+            if (raw != null && !parts.containsKey(themePath.substring(0, themePath.lastIndexOf('/') + 1) + "_rels/"
+                    + themePath.substring(themePath.lastIndexOf('/') + 1) + ".rels")) {
+                theme = theme.withSource(new String(raw, "UTF-8"));
+            }
         }
         String title = null;
         String corePath = pkg.byType("/core-properties");

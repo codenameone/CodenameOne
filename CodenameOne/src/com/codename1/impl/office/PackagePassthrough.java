@@ -62,7 +62,13 @@ public final class PackagePassthrough {
     private static final String[] CARRY = {"customXml", "vbaProject", "people", "fontTable",
         "glossaryDocument", "webSettings", "extended-properties", "custom-properties", "thumbnail",
         "extensibility", "keyMapCustomizations", "attachedToolbars", "presProps", "viewProps",
-        "tableStyles", "commentAuthors", "customData", "core-properties"};
+        "tableStyles", "commentAuthors", "customData", "core-properties", "theme"};
+
+    /// Part types (the end of the content type) whose absence loses nothing: caches
+    /// the next application to save recomputes (the calculation chain), a copy of the styles
+    /// part kept for Word 2010 alone, and printer driver state recorded per machine.
+    private static final String[] DERIVED = {"calcChain+xml", "stylesWithEffects+xml",
+        "printerSettings"};
 
     /// Elements that carry content a person would miss, by local name, with what to call them.
     /// Only these are named: a writer spells much of what it keeps differently (a bold run
@@ -274,8 +280,78 @@ public final class PackagePassthrough {
             }
         }
         result.put(CT, utf8(types));
+        Map<String, String> outOv = new HashMap<String, String>();
+        Map<String, String> outDef = new HashMap<String, String>();
+        contentTypes(out.get(CT), outOv, outDef);
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            byte[] was = src.get(e.getKey());
+            String type = typeOf(e.getKey(), outOv, outDef);
+            if (was != null && type != null
+                    && type.equals(typeOf(e.getKey(), srcOverrides, srcDefaults))) {
+                byte[] merged = mergePart(type, was, e.getValue());
+                if (merged != null) {
+                    result.put(e.getKey(), merged);
+                }
+            }
+        }
         result.putAll(carried);
         return zip(result);
+    }
+
+    /// Parts whose source children the writer does not represent are put back into what it
+    /// wrote, as `{content type suffix, known local names, descend paths}`; known names are the
+    /// writer's own (an absence may be an edit) or would be stale (save stamps, references to
+    /// regenerated parts). See [RawXml#merge(String, String, String[], String[])].
+    private static final String[][][] MERGE = {
+        {{"core-properties+xml"}, {"title", "modified", "revision", "lastModifiedBy",
+                "lastPrinted"}, {}},
+        {{"wordprocessingml.settings+xml"}, {"trackRevisions", "documentProtection",
+                "evenAndOddHeaders", "defaultTabStop", "autoHyphenation", "characterSpacingControl",
+                "compat", "footnotePr", "endnotePr", "rsids", "attachedTemplate", "mailMerge",
+                "documentType", "writeProtection", "view", "zoom", "proofState"}, {}},
+        {{"wordprocessingml.styles+xml"}, {"rStyle", "rFonts", "b", "i", "u", "strike",
+                "dstrike", "color", "sz", "shd", "vertAlign", "position", "pStyle", "jc", "ind",
+                "spacing", "keepNext", "keepLines", "pageBreakBefore", "widowControl", "numPr",
+                "outlineLvl", "pBdr", "tabs", "bidi", "framePr", "textDirection", "style",
+                "latentStyles", "name", "basedOn", "next", "qFormat", "pPr", "rPr", "tblPr",
+                "tblStylePr", "tblBorders", "tblW", "tblLook", "tcPr", "tcBorders", "tcMar",
+                "tcW", "vAlign", "trPr", "trHeight", "tblHeader"},
+                {"w:docDefaults/w:rPrDefault/w:rPr", "w:docDefaults/w:pPrDefault/w:pPr", "*w:style",
+                    "*w:style/w:pPr", "*w:style/w:rPr", "*w:style/w:tblPr"}},
+        {{"wordprocessingml.document.main+xml"}, {"cols", "docGrid", "pgSz", "pgMar",
+                "pgNumType", "lnNumType", "vAlign", "titlePg", "bidi", "type", "pgBorders",
+                "headerReference", "footerReference", "textDirection", "sectPrChange"},
+                {"w:body/w:sectPr$"}},
+        // ODF: the style and meta parts; content.xml declarations at the head of the text
+        {{"styles.xml"}, {"style", "list-style", "page-layout", "master-page",
+                "page-layout-properties", "text-properties", "paragraph-properties",
+                "graphic-properties", "table-properties", "header-style", "footer-style",
+                "font-face", "number-style", "date-style", "time-style", "currency-style",
+                "percentage-style", "boolean-style", "text-style", "header", "footer",
+                "header-first", "footer-first", "header-left", "footer-left"},
+                {"office:styles", "office:automatic-styles", "*office:automatic-styles/style:page-layout",
+                    "office:styles/*style:default-style"}},
+        {{"meta.xml"}, {"title", "editing-cycles", "editing-duration", "document-statistic",
+                "generator", "date", "user-defined"}, {"office:meta"}},
+        {{"content.xml"}, {"p", "h", "list", "table", "section", "table-of-content", "frame",
+                "soft-page-break", "bookmark", "illustration-index", "alphabetical-index",
+                "bibliography", "user-index", "object-index", "table-index", "page",
+                "table:table", "tracked-changes", "font-face", "style", "list-style", "shapes",
+                "custom-shape", "rect", "line", "ellipse", "g", "connector", "image",
+                "named-expressions", "database-ranges", "data-pilot-tables", "calculation-settings",
+                "content-validations", "label-ranges", "presentation", "settings"},
+                {"office:body/office:text", "office:body/office:spreadsheet"}},
+    };
+
+    private static byte[] mergePart(String type, byte[] src, byte[] out) {
+        for (String[][] m : MERGE) {
+            if (type.equals(m[0][0]) || type.endsWith("." + m[0][0])) {
+                String o = str(out);
+                String r = RawXml.merge(str(src), o, m[1], m[2]);
+                return r.equals(o) ? null : utf8(r);
+            }
+        }
+        return null;
     }
 
     private static void carryFrom(Map<String, byte[]> src, Map<String, byte[]> out, String owner,
@@ -390,7 +466,7 @@ public final class PackagePassthrough {
                 continue;
             }
             if (!outTypes.contains(t)) {
-                if (!out.containsKey(name)) {
+                if (!out.containsKey(name) && !derived(t)) {
                     labels.add(partLabel(t));
                 }
             } else if (xml(t)) {
@@ -470,6 +546,15 @@ public final class PackagePassthrough {
         Map<String, byte[]> result = new LinkedHashMap<String, byte[]>(out);
         if (entries.length() > 0) {
             result.put(MANIFEST, insertBefore(out.get(MANIFEST), "</manifest:manifest>", entries));
+        }
+        String[] merged = {"content.xml", "styles.xml", "meta.xml"};
+        for (String name : merged) {
+            if (src.containsKey(name) && out.containsKey(name)) {
+                byte[] m = mergePart(name, src.get(name), out.get(name));
+                if (m != null) {
+                    result.put(name, m);
+                }
+            }
         }
         result.putAll(carried);
         return zip(result);
@@ -770,6 +855,15 @@ public final class PackagePassthrough {
 
     private static String tail(String type) {
         return type.substring(type.lastIndexOf('/') + 1);
+    }
+
+    private static boolean derived(String type) {
+        for (String d : DERIVED) {
+            if (type.endsWith(d)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean in(String s, String[] list) {
