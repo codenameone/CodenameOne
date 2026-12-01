@@ -220,10 +220,10 @@ public final class Query {
             q.put("orderBy", new ArrayList<Object>(orders));
         }
         if (offset > 0) {
-            q.put("offset", new Integer(offset));
+            q.put("offset", Integer.valueOf(offset));
         }
         if (limit >= 0) {
-            q.put("limit", new Integer(limit));
+            q.put("limit", Integer.valueOf(limit));
         }
         return q;
     }

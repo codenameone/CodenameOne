@@ -126,6 +126,16 @@ public class ConnectionRequestTransport implements FirestoreTransport {
             finish(status == 0 ? getResponseCode() : status, text);
         }
 
+        @Override
+        public boolean equals(Object o) {
+            return super.equals(o);
+        }
+
+        @Override
+        public int hashCode() {
+            return super.hashCode();
+        }
+
         void finish(int code, String t) {
             if (done) {
                 return;

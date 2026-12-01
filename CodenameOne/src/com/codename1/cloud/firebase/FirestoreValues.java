@@ -86,7 +86,7 @@ public final class FirestoreValues {
             } else if (Double.isInfinite(d)) {
                 m.put("doubleValue", d > 0 ? "Infinity" : "-Infinity");
             } else {
-                m.put("doubleValue", new Double(d));
+                m.put("doubleValue", Double.valueOf(d));
             }
         } else if (v instanceof String) {
             m.put("stringValue", v);
@@ -97,8 +97,8 @@ public final class FirestoreValues {
         } else if (v instanceof GeoPoint) {
             GeoPoint g = (GeoPoint) v;
             Map<String, Object> p = new LinkedHashMap<String, Object>();
-            p.put("latitude", new Double(g.getLatitude()));
-            p.put("longitude", new Double(g.getLongitude()));
+            p.put("latitude", Double.valueOf(g.getLatitude()));
+            p.put("longitude", Double.valueOf(g.getLongitude()));
             m.put("geoPointValue", p);
         } else if (v instanceof DocumentReference) {
             m.put("referenceValue", ((DocumentReference) v).getName());
@@ -186,10 +186,10 @@ public final class FirestoreValues {
             return asString(m.get("stringValue"));
         }
         if (m.containsKey("integerValue")) {
-            return new Long(parseLong(m.get("integerValue")));
+            return Long.valueOf(parseLong(m.get("integerValue")));
         }
         if (m.containsKey("doubleValue")) {
-            return new Double(parseDouble(m.get("doubleValue")));
+            return Double.valueOf(parseDouble(m.get("doubleValue")));
         }
         if (m.containsKey("booleanValue")) {
             Object b = m.get("booleanValue");
@@ -200,7 +200,14 @@ public final class FirestoreValues {
         }
         if (m.containsKey("bytesValue")) {
             String s = asString(m.get("bytesValue"));
-            return Base64.decode(s == null ? new byte[0] : s.getBytes());
+            if (s == null) {
+                return new byte[0];
+            }
+            byte[] ascii = new byte[s.length()];
+            for (int i = 0; i < ascii.length; i++) {
+                ascii[i] = (byte) s.charAt(i);
+            }
+            return Base64.decode(ascii);
         }
         if (m.containsKey("referenceValue")) {
             return new DocumentReference(asString(m.get("referenceValue")));

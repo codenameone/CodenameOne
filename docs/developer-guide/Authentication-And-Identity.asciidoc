@@ -221,6 +221,45 @@ Refresh the Firebase session at app launch:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/AuthenticationAndIdentityJava020Snippet.java[tag=authentication-and-identity-java-020,indent=0]
 ----
 
+[[firestore-section]]
+=== Cloud Firestore
+
+`com.codename1.cloud.firebase.Firestore` is a Firestore client written in Java over the REST API. It needs no native SDK, Gradle dependency or pod, so it works the same on every platform. Requests carry the ID token of the user signed in with `FirebaseAuth`, so your security rules apply as usual.
+
+Paths are relative to the database root. `cities` is a collection and `cities/SF` is a document. Values map to Java types: numbers, strings, booleans, `Date`, `byte[]`, `GeoPoint`, `DocumentReference`, `List` and `Map`.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firestore-basics,indent=0]
+----
+
+`update` changes only the fields you pass. `set` replaces the whole document. A `WriteBatch` applies several writes in one atomic commit.
+
+==== Live updates
+
+A snapshot listener receives the current state first and then every change:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=firestore-listen,indent=0]
+----
+
+The listener speaks the Firestore `Listen` protocol over WebChannel, the HTTP channel the JavaScript SDK uses. If the channel fails, stalls or a proxy blocks it, the listener switches to polling. It reads the document or runs the query every 10 seconds and reports the differences by update time. It keeps retrying the channel with growing delays and returns to it once it works. Your listener receives the same callbacks either way. `QuerySnapshot.isFromPolling()` and `ListenerRegistration.isLive()` tell you which mode is active.
+
+An open listener holds one network thread. If your app makes other requests while it listens, call `NetworkManager.getInstance().setThreadCount(2)` or more at startup.
+
+[[remote-config-section]]
+=== Remote Config and feature flags
+
+`com.codename1.cloud.RemoteConfig` adds remote values and feature flags with local defaults. `fetch()` downloads values into a pending set, and `activate()` makes them visible. This way a screen doesn't change while the user is looking at it. Both sets persist across restarts, and a fetch within the minimum interval makes no request.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CloudSnippets.java[tag=remote-config,indent=0]
+----
+
+`FirebaseRemoteConfigProvider` reads Firebase Remote Config over REST. The project ID, Web API key and app ID are in `google-services.json` or the Firebase console. To host the values yourself, use `JsonUrlRemoteConfigProvider` with the URL of a flat JSON object.
+
 === Passkeys / WebAuthn
 
 Codename One ships a portable WebAuthn client at `com.codename1.io.webauthn.WebAuthnClient`. It wraps the OS public-key credential APIs (`ASAuthorizationPlatformPublicKeyCredentialProvider` on iOS 16+, `androidx.credentials.CredentialManager` on Android API 28+) behind a JSON-friendly Java surface so you can talk to any relying-party server with the same code on every supported platform.

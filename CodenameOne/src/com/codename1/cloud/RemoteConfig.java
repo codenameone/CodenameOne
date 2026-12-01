@@ -138,12 +138,7 @@ public class RemoteConfig {
                 Preferences.set(key("fetchTime"), System.currentTimeMillis());
                 out.complete(Boolean.TRUE);
             }
-        }).except(new SuccessCallback<Throwable>() {
-            @Override
-            public void onSucess(Throwable t) {
-                out.error(t);
-            }
-        });
+        }).except(new ForwardError(out));
         return out;
     }
 
@@ -177,12 +172,7 @@ public class RemoteConfig {
             public void onSucess(Boolean b) {
                 out.complete(Boolean.valueOf(activate()));
             }
-        }).except(new SuccessCallback<Throwable>() {
-            @Override
-            public void onSucess(Throwable t) {
-                out.error(t);
-            }
-        });
+        }).except(new ForwardError(out));
         return out;
     }
 
@@ -324,5 +314,18 @@ public class RemoteConfig {
             }
         }
         return out;
+    }
+
+    private static final class ForwardError implements SuccessCallback<Throwable> {
+        private final AsyncResource<Boolean> out;
+
+        ForwardError(AsyncResource<Boolean> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onSucess(Throwable t) {
+            out.error(t);
+        }
     }
 }

@@ -71,8 +71,18 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
         final AsyncResource<Map<String, String>> out = new AsyncResource<Map<String, String>>();
         Map<String, String> h = new LinkedHashMap<String, String>();
         h.put("Accept", "application/json");
-        transport.send("GET", url, h, null, new FirestoreTransport.ResponseHandler() {
-            @Override
+        transport.send("GET", url, h, null, new JsonHandler(out));
+        return out;
+    }
+
+    private static final class JsonHandler implements FirestoreTransport.ResponseHandler {
+        private final AsyncResource<Map<String, String>> out;
+
+        JsonHandler(AsyncResource<Map<String, String>> out) {
+            this.out = out;
+        }
+
+        @Override
             public void onResponse(int status, String body, Map<String, String> headers) {
                 if (status < 200 || status >= 300) {
                     out.error(new FirestoreException(status, body));
@@ -84,11 +94,9 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
                     p.setUseLongsInstance(true);
                     Map m = p.parseJSON(new InputStreamReader(new ByteArrayInputStream(body.getBytes("UTF-8")), "UTF-8"));
                     out.complete(RemoteConfig.flatten(m));
-                } catch (Exception ex) {
+                } catch (java.io.IOException ex) {
                     out.error(ex);
                 }
-            }
-        });
-        return out;
+        }
     }
 }

@@ -209,7 +209,7 @@ final class ListenController implements ListenerRegistration {
             d.put("documents", names);
             target.put("documents", d);
         }
-        target.put("targetId", new Integer(TARGET_ID));
+        target.put("targetId", Integer.valueOf(TARGET_ID));
         Map<String, Object> req = new LinkedHashMap<String, Object>();
         req.put("database", db.getDatabaseName());
         req.put("addTarget", target);

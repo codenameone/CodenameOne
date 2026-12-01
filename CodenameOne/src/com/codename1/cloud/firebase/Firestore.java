@@ -514,7 +514,7 @@ public class Firestore {
         try {
             b = s.getBytes("UTF-8");
         } catch (IOException ex) {
-            b = s.getBytes();
+            return s;
         }
         StringBuilder sb = new StringBuilder(b.length);
         for (int i = 0; i < b.length; i++) {

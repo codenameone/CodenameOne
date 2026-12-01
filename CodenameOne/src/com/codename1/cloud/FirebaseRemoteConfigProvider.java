@@ -47,6 +47,7 @@ import java.util.Random;
 /// console (`google-services.json` holds all three).
 public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
     private static final String PREF = "cn1.firebase.installation.";
+    private static final Random RANDOM = new Random();
     private final String projectId;
     private final String apiKey;
     private final String appId;
@@ -111,7 +112,7 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
 
     static String generateFid() {
         byte[] b = new byte[17];
-        new Random().nextBytes(b);
+        RANDOM.nextBytes(b);
         b[0] = (byte) (0x70 | (b[0] & 0x0f));
         String s = Base64.encodeUrlSafe(b);
         return s.length() > 22 ? s.substring(0, 22) : s;
@@ -185,9 +186,18 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
             body.put("languageCode", lang);
         }
         String url = configUrl + "/v1/projects/" + projectId + "/namespaces/firebase:fetch?key=" + apiKey;
-        transport.send("POST", url, headers(), JSONParser.toJson(body), new FirestoreTransport.ResponseHandler() {
-            @Override
-            public void onResponse(int status, String text, Map<String, String> h) {
+        transport.send("POST", url, headers(), JSONParser.toJson(body), new FetchHandler(out));
+    }
+
+    private static final class FetchHandler implements FirestoreTransport.ResponseHandler {
+        private final AsyncResource<Map<String, String>> out;
+
+        FetchHandler(AsyncResource<Map<String, String>> out) {
+            this.out = out;
+        }
+
+        @Override
+        public void onResponse(int status, String text, Map<String, String> h) {
                 if (status == 401 || status == 403) {
                     Preferences.delete(PREF + "token");
                 }
@@ -196,8 +206,7 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
                     return;
                 }
                 out.complete(RemoteConfig.flatten(parse(text).get("entries")));
-            }
-        });
+        }
     }
 
     static Map parse(String text) {
@@ -206,7 +215,7 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
             p.setUseBooleanInstance(true);
             p.setUseLongsInstance(true);
             return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(text.getBytes("UTF-8")), "UTF-8"));
-        } catch (Exception ex) {
+        } catch (java.io.IOException ex) {
             return new LinkedHashMap();
         }
     }
