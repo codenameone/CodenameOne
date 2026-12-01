@@ -3632,7 +3632,7 @@ The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(tru
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=barcodes,indent=0]
 ----
 
-The image keeps the quiet zone the format needs and uses a whole number of pixels per module, so make it wide enough for the data. A 1D code fills the height you ask for, and a 2D code stays square. Data the format cannot hold, such as a letter in an EAN or a wrong check digit, throws `IllegalArgumentException`. `BarcodeImage.encode` answers the module grid itself, for a printer driver or a custom painter, and `checkDigit` computes the EAN and UPC check digit.
+The image keeps the quiet zone the format needs and uses a whole number of pixels per module, so make it wide enough for the data. A 1D code fills the height you ask for, and a 2D code stays square. Data the format can't hold, such as a letter in an EAN or a wrong check digit, throws `IllegalArgumentException`. `BarcodeImage.encode` answers the module grid itself, for a printer driver or a custom painter, and `checkDigit` computes the EAN and UPC check digit.
 
 PDF417 and Aztec are the 2D codes of boarding passes, identity cards and transit tickets. Both take any text, encoded as UTF-8:
 
@@ -3653,7 +3653,7 @@ PDF417 stacks rows of codewords. Each row is three modules tall in the grid `enc
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=country-picker,indent=0]
 ----
 
-Countries go by their ISO 3166-1 two letter code. The static `getCountryName`, `getDialingCode` and `getFlag` methods answer the same data for any code. A flag is a pair of Unicode regional indicators, so it shows as an emoji where the font has one and as two letters elsewhere.
+Countries go by their ISO 3166-1 two-letter code. The static `getCountryName`, `getDialingCode` and `getFlag` methods answer the same data for any code. A flag is a pair of Unicode regional indicators, so it shows as an emoji where the font has one and as two letters elsewhere.
 
 [[icon-morph-section]]
 === Icon morph

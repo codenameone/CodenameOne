@@ -32,7 +32,6 @@ import com.codename1.cloud.supabase.SupabaseRealtime;
 import com.codename1.cloud.supabase.SupabaseSession;
 import com.codename1.cloud.firebase.Firestore;
 import com.codename1.cloud.firebase.ListenerRegistration;
-import com.codename1.cloud.firebase.Query;
 import com.codename1.cloud.firebase.QuerySnapshot;
 import com.codename1.cloud.firebase.SnapshotListener;
 import com.codename1.cloud.firebase.WriteBatch;
@@ -57,7 +56,7 @@ public class CloudSnippets {
         city.put("population", 870000);
         db.set("cities/SF", city);
 
-        db.runQuery(Query.collection("cities")
+        db.runQuery(com.codename1.cloud.firebase.Query.collection("cities")
                 .where("state", "==", "CA")
                 .orderBy("population", false)
                 .limit(10)).ready(new SuccessCallback<List<DocumentSnapshot>>() {
@@ -76,9 +75,11 @@ public class CloudSnippets {
         // end::firestore-basics[]
     }
 
-    public ListenerRegistration firestoreListen(Firestore db) {
+    public ListenerRegistration firestoreListen() {
         // tag::firestore-listen[]
-        ListenerRegistration reg = db.addSnapshotListener(Query.collection("messages"),
+        Firestore db = new Firestore("my-project");
+        db.setTokenProvider(new FirebaseAuthTokenProvider());
+        ListenerRegistration reg = db.addSnapshotListener(com.codename1.cloud.firebase.Query.collection("messages"),
                 new SnapshotListener() {
                     public void onSnapshot(QuerySnapshot snap) {
                         for (DocumentSnapshot added : snap.getAdded()) {
@@ -113,8 +114,9 @@ public class CloudSnippets {
         // end::remote-config[]
     }
 
-    public void firebaseStorage(byte[] photo) {
+    public void firebaseStorage() {
         // tag::firebase-storage[]
+        byte[] photo = new byte[0]; // the JPEG bytes from the camera or gallery
         FirebaseStorage storage = new FirebaseStorage("my-project.appspot.com");
         storage.setTokenProvider(new FirebaseAuthTokenProvider());
         storage.uploadResumable("photos/beach.jpg", photo, "image/jpeg", new FirebaseStorage.UploadProgress() {
@@ -155,8 +157,9 @@ public class CloudSnippets {
         // end::supabase-queries[]
     }
 
-    public void supabaseRealtime(Supabase supabase) {
+    public void supabaseRealtime() {
         // tag::supabase-realtime[]
+        Supabase supabase = new Supabase("https://xyzcompany.supabase.co", "public-anon-key");
         supabase.realtime().channel("todos")
                 .onPostgresChanges("*", "public", "todos", null, new SupabaseRealtime.ChangeListener() {
                     public void onChange(String type, Map<String, Object> record, Map<String, Object> oldRecord) {

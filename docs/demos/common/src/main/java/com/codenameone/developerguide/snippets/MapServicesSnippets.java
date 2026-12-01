@@ -34,13 +34,17 @@ import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.util.SuccessCallback;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /// Snippets for the marker clustering and place search sections of the Maps chapter.
 public class MapServicesSnippets {
 
-    public void clustering(List<LatLng> stops) {
+    public void clustering() {
         // tag::marker-clusterer[]
+        List<LatLng> stops = new ArrayList<LatLng>();
+        stops.add(new LatLng(37.7749, -122.4194));
+        stops.add(new LatLng(37.7790, -122.4170));
         MapView map = new MapView();
         MarkerClusterer clusterer = new MarkerClusterer(map);
         clusterer.setGridSize(80);
@@ -51,8 +55,9 @@ public class MapServicesSnippets {
         // end::marker-clusterer[]
     }
 
-    public void placeSearch(final MapView map) {
+    public void placeSearch() {
         // tag::places-autocomplete[]
+        final MapView map = new MapView();
         Form form = new Form("Where to?", new BorderLayout());
         PlacesAutocomplete search = new PlacesAutocomplete(new GooglePlacesProvider("YOUR_API_KEY"));
         search.setLocationBias(map.getCenter());

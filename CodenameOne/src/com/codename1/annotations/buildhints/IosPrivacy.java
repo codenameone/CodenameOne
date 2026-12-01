@@ -135,6 +135,13 @@ public @interface IosPrivacy {
     @Hint(name = "ios.NSNearbyInteractionUsageDescription")
     String nearbyInteractionUsageDescription() default "";
 
+    /// The text iOS shows when the app first asks to save into the photo library,
+    /// as `MediaLibrary` does. It becomes the `NSPhotoLibraryAddUsageDescription`
+    /// key in `Info.plist`. The App Store rejects an app that saves photos without
+    /// one.
+    @Hint(name = "ios.NSPhotoLibraryAddUsageDescription")
+    String photoLibraryAddUsageDescription() default "";
+
     /// The text iOS shows when the app first asks for the reminders full access.
     /// It becomes the `NSRemindersFullAccessUsageDescription` key in `Info.plist`.
     /// The App Store rejects an app that touches this resource without one.

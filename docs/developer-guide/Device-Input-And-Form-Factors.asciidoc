@@ -218,7 +218,7 @@ required.
 [[device-services-section]]
 === Haptics, system bars, brightness and battery
 
-A few small device services have their own classes. Each one degrades gracefully: on a platform that lacks the feature the call does nothing, or answers a value that means "unknown". Every class has an `isSupported()` method for code that needs to know.
+A few small device services have their own classes. On a platform that lacks the feature the call does nothing, or answers a value that means unknown. Every class has an `isSupported()` method for code that needs to know.
 
 ==== Haptic feedback
 
@@ -282,7 +282,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=permissions,indent=0]
 ----
 
-`request` blocks until the user answers. On iOS it covers the camera, the microphone, location, contacts, photos and notifications. Photos and notifications answer `UNKNOWN` unless the app also uses the gallery or push API that links their framework. Any other permission answers `UNKNOWN` on iOS; use the feature's own API there, which asks on first use.
+`request` blocks until the user answers. On iOS it covers the camera, the microphone, location, contacts, photos, and notifications. Photos and notifications answer `UNKNOWN` unless the app also uses the gallery or push API that links their framework. Any other permission answers `UNKNOWN` on iOS; use the feature's own API there, which asks on first use.
 
 ==== Saving to the gallery
 
@@ -293,7 +293,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=media-library,indent=0]
 ----
 
-Using `MediaLibrary` makes the build declare what it needs. On iOS that is the `NSPhotoLibraryAddUsageDescription` string, which the `ios.NSPhotoLibraryAddUsageDescription` build hint can replace. On Android it is `WRITE_EXTERNAL_STORAGE` for Android 9 and older only, because newer versions need no permission. Android puts the file in a folder named after the album. iOS saves to the camera roll and ignores the album. The simulator copies the file into a `gallery` folder in the app home.
+Using `MediaLibrary` makes the build declare what it needs. On iOS that's the `NSPhotoLibraryAddUsageDescription` string, which the `ios.NSPhotoLibraryAddUsageDescription` build hint can replace. On Android it's `WRITE_EXTERNAL_STORAGE` for Android 9 and older only, because newer versions need no permission. Android puts the file in a folder named after the album. iOS saves to the camera roll and ignores the album. The simulator copies the file into a `gallery` folder in the app home.
 
 ==== App updates
 
@@ -348,9 +348,9 @@ Android plays the pattern with the vibrator. iOS has no vibration pattern call, 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=platform-pay,indent=0]
 ----
 
-On iOS the token is the base64 form of the Apple Pay `paymentData`. On Android it is the Google Pay token for the gateway you set with `setGateway`. Use `Purchase` for digital goods, because the stores don't allow wallet payments for those.
+On iOS the token is the base64 form of the Apple Pay `paymentData`. On Android it's the Google Pay token for the gateway you set with `setGateway`. Use `Purchase` for digital goods, because the stores don't allow wallet payments for those.
 
-Using the class makes the iOS build link PassKit. Apple Pay also needs the merchant id in the app's entitlements. List your merchant ids in the `ios.applePayMerchantIds` build hint, separated by commas, and the build writes the `com.apple.developer.in-app-payments` entitlement. The Android build adds Google Play services wallet and enables the Google Pay API in the manifest.
+Using the class makes the iOS build link PassKit. Apple Pay also needs the merchant id in the app's entitlements. List your merchant ids in the `ios.applePayMerchantIds` build hint, separated by commas, and the build writes the `com.apple.developer.in-app-payments` entitlement. The Android build adds the Google Play Services wallet library and enables the Google Pay API in the manifest.
 
 ==== Casting media
 

@@ -409,7 +409,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 [[desktop-system-tray]]
 === System tray icon
 
-`com.codename1.desktop.SystemTray` puts an icon in the system tray. That is the menu bar on
+`com.codename1.desktop.SystemTray` puts an icon in the system tray. That's the menu bar on
 macOS and the notification area on Windows and Linux. The icon has a tooltip, a menu and a
 click listener. Every listener runs on the EDT:
 

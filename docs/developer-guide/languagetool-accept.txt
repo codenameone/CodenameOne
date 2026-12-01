@@ -967,3 +967,12 @@ Shamiko
 callees
 supertypes
 Laza
+# Feature-gap components and cloud clients: product, algorithm and class names.
+Luhn
+Paginator
+Linkify
+clusterer
+Firestore
+Supabase
+upserts
+Realtime

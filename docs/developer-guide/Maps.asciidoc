@@ -96,7 +96,7 @@ Hundreds of markers in one area hide the map and slow it down. `MarkerClusterer`
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/MapServicesSnippets.java[tag=marker-clusterer,indent=0]
 ----
 
-The clusterer cuts the world into a grid of square cells, 60 pixels wide by default, at the current zoom level. The markers in one cell form a cluster at their average position. Panning keeps the clusters, and a zoom change regroups them. Tapping a cluster zooms in on it. Above `setMaxZoom` every marker shows on its own. The clusterer works with `MapView` and `NativeMap` alike, since it only uses the `MapSurface` API.
+The clusterer cuts the world into a grid of square cells, 60 pixels wide by default, at the current zoom level. The markers in one cell make up a cluster at their average position. Panning keeps the clusters, and a zoom change regroups them. Tapping a cluster zooms in on it. Above `setMaxZoom` every marker shows on its own. The clusterer works with `MapView` and `NativeMap` alike, since it only uses the `MapSurface` API.
 
 [[place-search-section]]
 === Place search

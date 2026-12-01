@@ -30,7 +30,7 @@ import java.util.Map;
 /// Builds a Firestore structured query.
 ///
 /// ```java
-/// Query q = Query.collection("cities")
+/// com.codename1.cloud.firebase.Query q = com.codename1.cloud.firebase.Query.collection("cities")
 ///         .where("state", "==", "CA")
 ///         .where("population", ">", 100000)
 ///         .orderBy("population", false)

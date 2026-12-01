@@ -1031,7 +1031,7 @@ final class BuildHintsIos {
                 .doc("Comma separated Apple Pay merchant ids, such as `merchant.com.example.shop`. When the app "
                         + "uses `com.codename1.payment.PlatformPay` the build writes them into the "
                         + "`com.apple.developer.in-app-payments` entitlement. Without it the Apple Pay sheet "
-                        + "does not open."));
+                        + "doesn't open."));
 
         h.add(new Hint("ios.wallet.extension")
                 .group(HintGroup.IOS)
