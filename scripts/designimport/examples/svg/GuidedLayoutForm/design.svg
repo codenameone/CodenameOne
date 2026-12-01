@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Guided Layout" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Guided Layout</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Guided Layout" x="44" y="125" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#111827">Guided Layout</tspan></text>
+</g>
+<g data-name="Group 7">
+<text data-name="Drag components by t" x="15" y="100" xml:space="preserve"><tspan font-size="10.4" fill="#4b5563">Drag components by their body. Drag the blue edge and corner handles to resize. Snap edges, centers, baselines, and matching sizes to build a responsive arbitrary UI.</tspan></text>
+</g>
+<g data-name="Group 8">
+<path data-name="Rectangle 9" d="M26 107L114 107Q120 107 120 113L120 134Q120 140 114 140L26 140Q20 140 20 134L20 113Q20 107 26 107Z" fill="#2563eb"/>
+<text data-name="Primary action" x="70" y="127" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Primary action</tspan></text>
+</g>
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M26 95L282 95Q288 95 288 101L288 122Q288 128 282 128L26 128Q20 128 20 122L20 101Q20 95 26 95Z" fill="#2563eb"/>
+<text data-name="Same width" x="154" y="115" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Same width</tspan></text>
+</g>
+<g data-name="Group 12">
+<text data-name="Baseline aligned" x="20" y="111" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Baseline aligned</tspan></text>
+</g>
+<g data-name="Group 13">
+<path data-name="Rectangle 14" d="M38 83L86 83Q92 83 92 89L92 110Q92 116 86 116L38 116Q32 116 32 110L32 89Q32 83 38 83Z" fill="#2563eb"/>
+<text data-name="Action" x="62" y="103" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Action</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

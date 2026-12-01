@@ -256,7 +256,7 @@ with no way of signing in answers 403. A signed-in caller that's denied gets a
 Spring Boot's default error body,
 `{"timestamp":"...","status":401,"error":"Unauthorized","path":"/api/me"}`, so a
 client that reads the error body learns why it was refused. Spring's entry point
-sends an empty response body; a Codename One client's `RequestBuilder` needs one to report
+sends an empty body; a Codename One client's `RequestBuilder` needs one to report
 the error.
 
 [source,java,role=cn1-no-try]

@@ -180,6 +180,9 @@ public final class NativeFormat {
         if (n.isKnockout()) {
             m.put("knockout", Boolean.TRUE);
         }
+        if (!n.getAttributes().isEmpty()) {
+            m.put("attributes", new LinkedHashMap<String, Object>(n.getAttributes()));
+        }
         if (!n.getEffects().isEmpty()) {
             List<Object> fx = new ArrayList<Object>();
             for (int i = 0; i < n.getEffects().size(); i++) {
@@ -544,6 +547,14 @@ public final class NativeFormat {
             }
             if (Json.bool(m, "knockout", false)) {
                 n.setKnockout(true);
+            }
+            Map<String, Object> attrs = Json.obj(m, "attributes");
+            if (attrs != null) {
+                for (Map.Entry<String, Object> e : attrs.entrySet()) {
+                    if (e.getValue() != null) {
+                        n.setAttribute(e.getKey(), String.valueOf(e.getValue()));
+                    }
+                }
             }
             List<Object> fx = Json.list(m, "effects");
             if (fx != null) {
