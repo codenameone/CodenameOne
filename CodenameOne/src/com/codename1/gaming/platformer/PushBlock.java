@@ -125,6 +125,12 @@ public class PushBlock extends BlockEntity {
         }
         pushedThisTick = true;
         pushing++;
+        // Touches resolve after the pusher has stepped, so its state for this tick
+        // is settled: leaning on a crate is pushing, whatever moving claimed.
+        MovementState s = c.getState();
+        if (s == MovementState.IDLE || s == MovementState.WALKING || s == MovementState.RUNNING) {
+            c.forceState(MovementState.PUSHING);
+        }
         if (pushing >= pushTicks && canEnter(world, dir, 0)) {
             pushing = 0;
             start(world, dir, 0);

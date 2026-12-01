@@ -28,7 +28,7 @@ package com.codename1.gaming.platformer;
 @com.codename1.impl.SharedWithBackend
 public final class Abilities {
     private static final String[] HERO_ORDER = {
-        "move", "ladder", "swim", "walljump", "jump", "glide", "jetpack", "crouch", "dash", "look", "weapon"
+        "move", "ladder", "swim", "walljump", "grip", "jump", "glide", "jetpack", "crouch", "dash", "look", "weapon"
     };
 
     /// Every stock ability name, in a sensible processing order for a hero.
@@ -50,7 +50,7 @@ public final class Abilities {
     /// #### Parameters
     ///
     /// - `name`: `move`, `jump`, `crouch`, `ladder`, `walljump`, `dash`, `jetpack`,
-    ///   `glide`, `swim`, `fly`, `look`, `weapon` or `sword`
+    ///   `glide`, `swim`, `fly`, `look`, `weapon`, `sword` or `grip`
     /// - `tileSize`: the level's tile size, fixed point, for size-relative tuning
     ///
     /// #### Returns
@@ -73,6 +73,9 @@ public final class Abilities {
         }
         if ("walljump".equals(name)) {
             return new WallJumpAbility();
+        }
+        if ("grip".equals(name)) {
+            return new GripAbility();
         }
         if ("dash".equals(name)) {
             return new DashAbility();

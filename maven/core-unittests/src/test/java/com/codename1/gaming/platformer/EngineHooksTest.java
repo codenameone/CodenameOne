@@ -141,10 +141,13 @@ class EngineHooksTest {
         assertNotNull(crate);
         assertEquals(Tile.SOLID, w.getGrid().get(4, 3));
         int ticks = 0;
+        boolean pushing = false;
         while (Fx.floor(crate.x) < 5 * 16 && ticks < 200) {
             w.step(Input.RIGHT);
+            pushing |= w.getPlayer().getState() == MovementState.PUSHING;
             ticks++;
         }
+        assertTrue(pushing, "leaning on the crate reads as pushing, so a push animation plays");
         assertTrue(ticks > 8, "a brush does not push");
         run(w, 20, 0);
         assertEquals(5 * 16, Fx.floor(crate.x));
@@ -152,6 +155,41 @@ class EngineHooksTest {
         assertEquals(Tile.SOLID, w.getGrid().get(5, 3));
         run(w, 2, 0);
         assertTrue(w.isChannelOn(2));
+    }
+
+    @Test
+    void aFallingHeroGripsALedgeHangsAndClimbsUp() {
+        String level = "{\"tileSize\":16,\"tiles\":[\"..........\",\"..........\",\"......####\","
+                + "\"......####\",\"......####\",\"......####\",\"......####\",\"......####\",\"......####\",\"##########\"],\"spawn\":[5,1],"
+                + "\"abilities\":[\"move\",\"grip\",\"jump\"]}";
+        PlatformWorld w = LevelData.parse(level).createWorld(1);
+        Actor hero = w.getPlayer();
+        run(w, 40, Input.RIGHT);
+        assertEquals(MovementState.GRIPPING, hero.getState());
+        int y = hero.getBody().y;
+        assertEquals(2 * 16, Fx.floor(y), "hangs with its head at the corner");
+        run(w, 60, Input.RIGHT);
+        assertEquals(y, hero.getBody().y, "hanging does not slip");
+        run(w, 1, Input.UP);
+        run(w, 4, 0);
+        assertTrue(hero.getBody().isGrounded());
+        assertTrue(Fx.floor(hero.getBody().x) >= 6 * 16, "stands on the ledge");
+        assertEquals(2 * 16, Fx.floor(hero.getBody().y + hero.getBody().h));
+    }
+
+    @Test
+    void lettingGoOfALedgeFallsAndDoesNotRegrabAtOnce() {
+        String level = "{\"tileSize\":16,\"tiles\":[\"..........\",\"..........\",\"......####\","
+                + "\"......####\",\"......####\",\"......####\",\"......####\",\"......####\",\"......####\",\"##########\"],\"spawn\":[5,1],"
+                + "\"abilities\":[\"move\",\"grip\",\"jump\"]}";
+        PlatformWorld w = LevelData.parse(level).createWorld(1);
+        Actor hero = w.getPlayer();
+        run(w, 40, Input.RIGHT);
+        assertEquals(MovementState.GRIPPING, hero.getState());
+        run(w, 1, Input.DOWN | Input.RIGHT);
+        run(w, 6, Input.RIGHT);
+        assertTrue(hero.getState() != MovementState.GRIPPING);
+        assertTrue(Fx.floor(hero.getBody().y) > 2 * 16);
     }
 
     @Test

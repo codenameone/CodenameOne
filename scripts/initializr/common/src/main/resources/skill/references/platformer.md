@@ -3,7 +3,9 @@
 A deterministic 2D / 2.5D platformer engine in core: character controller, abilities,
 enemies, interactables, a JSON level format, and input recording that replays
 bit-for-bit on the server. The Ledge template (`scripts/ledge`) is the full game
-built on it. Levels: `platformer-levels.md`. Art: `platformer-art.md`.
+built on it; `scripts/platformer-gallery` holds four more games of different genres
+(Metroidvania, auto-runner, two-player co-op puzzle, 2.5D with glTF models) and a
+Workshop showing each tool live. Levels: `platformer-levels.md`. Art: `platformer-art.md`.
 
 ## The two halves
 
@@ -91,6 +93,40 @@ to `createWorld(seed, factory)`.
 `Health` gives hit points and invulnerability frames; `world.setLives(n)` limits
 retries. `WorldEvent`s (cleared every step) report jumps, pickups, damage, deaths
 (`detail` is the actor kind, e.g. `"hero"`), checkpoints and the finish.
+
+## Making it your game, not Ledge
+
+Nothing genre-specific is hard-wired; a game supplies it:
+
+- **`GameRules`** (`world.setRules(r)`): `onStart`, `onStep` (per tick), `reachesGoal(world,
+  actor)` (default: the player touching the goal rectangle) and `onDeath` (return true to
+  handle it yourself). An auto-runner ends on distance, a co-op game when *both* heroes are
+  home, a Metroidvania keeps its portal sealed until every relic is found.
+  `world.endGame()` finishes from code.
+- **Counters**: `getCounter/setCounter/addCounter(index, ...)` -- game-defined int slots that
+  are hashed and replayed, instead of per-game fields in the engine.
+- **`EntityFactory`**: your own entity types from the level JSON, no engine edit.
+- **Two players on one screen**: `world.step(int[] inputs)`, `view.setPlayerMappers(
+  InputMapper.forPlayer(0), InputMapper.forPlayer(1))`, `view.setFrameAllPlayers(true)`.
+- **Camera**: `setVisibleRows`, `setMinVisibleColumns` (portrait phones), `setZoom`;
+  `PlatformCamera` has dead zone, look-ahead, bounds and shake.
+- **Weapons**: projectile, melee, hitscan, 8-way aim, ammo (`WeaponAbility`, tuning keys).
+- **2.5D**: `setDepth(true)`, `setDepthLook(fov, tilt, blockDepth)`, `setDepthTextures(...)`;
+  `setModels(PlatformModels)` draws actors as skinned glTF models (`model`, `clip`, `height`
+  per actor) instead of billboards. The simulation is identical in 2D and 2.5D.
+- **Gamepad**: `Gamepads` reports pads; `InputMapper` maps d-pad, A jump, B dash, X fire,
+  Y activate, RB run, LB alt. Hide `TouchControls` while `Gamepads.isAnyConnected()`.
+
+## Importing assets
+
+- **Aseprite sheets**: `SheetImport.read(image, json)` -- tags named after states
+  (`idle run jump fall crouch climb wall dash hurt ...`, `SheetImport.stateFor`) become
+  `getSheet()` + `getAnimator()`; frame durations are honoured.
+- **Tiled maps**: `TiledImport.toLevelJson(tmjText)` -> level JSON. Tile property
+  `collision` = `solid`, `oneway`, `slope_up`, `slope_down`, `ladder`, `hazard` or `water`; objects `spawn`, `goal`,
+  `coin`, `enemy` (`brain`, `kind`); map properties `name`, `abilities`, `lives`.
+- **glTF**: load with `GltfScene`, hand `AnimatedModel`s to `PlatformModels`.
+- **No art yet**: `ProceduralArt(tileSize)` draws everything; `setPalette(ground, top, accent)`.
 
 ## Rules that keep it working on every port
 

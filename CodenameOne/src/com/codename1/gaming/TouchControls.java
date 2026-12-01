@@ -147,6 +147,26 @@ public class TouchControls {
         return joystick;
     }
 
+    /// The button that holds `keyCode`, to place a hint beside it or to press
+    /// it from a test.
+    ///
+    /// #### Parameters
+    ///
+    /// - `keyCode`: the key code the button was added with
+    ///
+    /// #### Returns
+    ///
+    /// the button, or null when there is none
+    public VirtualButton findButton(int keyCode) {
+        for (int i = 0; i < buttons.size(); i++) {
+            Object o = buttons.get(i);
+            if (o instanceof VirtualButton && ((VirtualButton) o).getKeyCode() == keyCode) {
+                return (VirtualButton) o;
+            }
+        }
+        return null;
+    }
+
     int getButtonCount() {
         return buttons.size();
     }

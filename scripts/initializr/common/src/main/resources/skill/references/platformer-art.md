@@ -42,6 +42,20 @@ that knows file names; the engine asks it through `PlatformArt`.
 - **Sounds**: `make_sfx` builds each `sfx_*.wav` from oscillators and envelopes;
   the game plays them by name (`Sfx.play("jump")`).
 
+## Character sheets from anywhere
+
+Any tool that exports Aseprite's JSON (Aseprite itself, LibreSprite, TexturePacker's
+Aseprite format, or a script like the gallery's) works: one equal-size frame per cell,
+untrimmed, tags named after movement states. Check a sheet before shipping it:
+
+```bash
+python3 tools/sheet-check.py            # platformer-gallery: every *_hero*.json
+```
+
+It fails on frames outside the image, trimmed or rotated frames, unknown tag names,
+missing idle/jump/run-or-walk, and frames no tag plays. `tools/make-art.py` in the
+gallery redraws every game's art and ends with this check.
+
 ## Image-model prompts (if replacing the procedural art)
 
 Ask for a transparent PNG, side view, flat shading with a dark outline, the subject

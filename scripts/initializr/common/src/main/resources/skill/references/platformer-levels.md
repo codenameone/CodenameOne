@@ -93,7 +93,14 @@ The recorder runs `Solver` (a search over the real simulation) and writes
 level's attract-mode demo, its regression test and its first ghost. If the solver
 finds nothing, simplify the level (narrower gaps, a checkpoint, an extra ledge).
 
-In code: `LevelGenerator.check(sketch, budgetTicks)` returns the route or null;
+The solver is in core: `new Solver(level, seed, searchSeed)`, `setMaxTicks(n)`,
+`solve(budgetTicks)` returns an `InputLog` or null (`getClosest()` is the inputs of the run that got furthest).
+Games with their own controls give it `setChords(int[])` (the input combinations worth
+trying), `setWorlds(Worlds)` (build the world with your `EntityFactory`/`GameRules`)
+and `setProgress(Progress)` (what "closer to winning" means, e.g. relics collected).
+Run it off the EDT. Levels drawn in Tiled go through `TiledImport` first, then the solver.
+
+Ledge in code: `LevelGenerator.check(sketch, budgetTicks)` returns the route or null;
 `LevelGenerator.solvable(request, seed, budget)` builds a proven level from words.
 
 ## Generating levels with a model
