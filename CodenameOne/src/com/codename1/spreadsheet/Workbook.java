@@ -164,6 +164,9 @@ public final class Workbook {
     /// as a rectangle and tested when a cell changes.
     private static final int POINT_LIMIT = 64;
 
+    /// The XLSX source's default font as written there, kept for a save.
+    String xlsxDefaultFont;
+
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
     WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();

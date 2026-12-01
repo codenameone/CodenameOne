@@ -575,18 +575,19 @@ final class XlsxWriter {
         // and 1 are the two every file has
         ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
         HashMap<String, Integer> fontIds = new HashMap<String, Integer>();
-        ArrayList<Integer> fills = new ArrayList<Integer>();
+        ArrayList<Object> fills = new ArrayList<Object>();
         int[] fontOf = new int[n];
         int[] fillOf = new int[n];
         // border 0 is none; one entry for each set of sides the cells use
-        ArrayList<Integer> borders = new ArrayList<Integer>();
+        ArrayList<Object> borders = new ArrayList<Object>();
         borders.add(Integer.valueOf(0));
         int[] borderOf = new int[n];
         fonts.add(CellStyle.DEFAULT);
         fontIds.put(fontKey(CellStyle.DEFAULT), Integer.valueOf(0));
         for (int i = 0; i < n; i++) {
             CellStyle s = xfStyles.get(i);
-            String k = fontKey(s);
+            String[] raw = s.xlsxSource;
+            String k = raw != null && raw[0] != null ? raw[0] : fontKey(s);
             Integer f = fontIds.get(k);
             if (f == null) {
                 f = Integer.valueOf(fonts.size());
@@ -594,15 +595,15 @@ final class XlsxWriter {
                 fontIds.put(k, f);
             }
             fontOf[i] = f.intValue();
-            Integer sides = Integer.valueOf(s.getBorders());
+            Object sides = raw != null && raw[2] != null ? (Object) raw[2] : Integer.valueOf(s.getBorders());
             int b = borders.indexOf(sides);
             if (b < 0) {
                 b = borders.size();
                 borders.add(sides);
             }
             borderOf[i] = b;
-            if (s.getFillColor() != CellStyle.NO_COLOR) {
-                Integer color = Integer.valueOf(s.getFillColor());
+            if (raw != null && raw[1] != null || s.getFillColor() != CellStyle.NO_COLOR) {
+                Object color = raw != null && raw[1] != null ? (Object) raw[1] : Integer.valueOf(s.getFillColor());
                 int at = fills.indexOf(color);
                 if (at < 0) {
                     at = fills.size();
@@ -612,18 +613,33 @@ final class XlsxWriter {
             }
         }
         x.raw("<fonts").attr("count", fonts.size()).raw(">");
-        for (CellStyle s : fonts) {
-            writeFont(x, s);
+        for (int i = 0; i < fonts.size(); i++) {
+            CellStyle s = fonts.get(i);
+            String raw = i == 0 ? book.xlsxDefaultFont : s.xlsxSource == null ? null : s.xlsxSource[0];
+            if (raw != null) {
+                x.raw(raw);
+            } else {
+                writeFont(x, s);
+            }
         }
         x.raw("</fonts><fills").attr("count", fills.size() + 2).raw("><fill><patternFill patternType=\"none\"/></fill>")
                 .raw("<fill><patternFill patternType=\"gray125\"/></fill>");
-        for (Integer color : fills) {
-            x.raw("<fill><patternFill patternType=\"solid\"><fgColor").attr("rgb", argb(color.intValue()))
+        for (Object fill : fills) {
+            if (fill instanceof String) {
+                x.raw((String) fill);
+                continue;
+            }
+            int color = ((Integer) fill).intValue();
+            x.raw("<fill><patternFill patternType=\"solid\"><fgColor").attr("rgb", argb(color))
                     .raw("/><bgColor indexed=\"64\"/></patternFill></fill>");
         }
         x.raw("</fills><borders").attr("count", borders.size()).raw(">");
-        for (Integer sides : borders) {
-            int b = sides.intValue();
+        for (Object sides : borders) {
+            if (sides instanceof String) {
+                x.raw((String) sides);
+                continue;
+            }
+            int b = ((Integer) sides).intValue();
             x.raw("<border>").raw(side("left", b, CellStyle.BORDER_LEFT)).raw(side("right", b, CellStyle.BORDER_RIGHT))
                     .raw(side("top", b, CellStyle.BORDER_TOP)).raw(side("bottom", b, CellStyle.BORDER_BOTTOM))
                     .raw("<diagonal/></border>");
@@ -647,6 +663,18 @@ final class XlsxWriter {
             }
             if (fillOf[i] != 0) {
                 x.raw(" applyFill=\"1\"");
+            }
+            String body = s.xlsxSource == null ? null : s.xlsxSource[3];
+            if (body != null) {
+                // the source's own alignment and protection, for a look nobody edited
+                if (body.indexOf("<alignment") >= 0) {
+                    x.raw(" applyAlignment=\"1\"");
+                }
+                if (body.indexOf("<protection") >= 0) {
+                    x.raw(" applyProtection=\"1\"");
+                }
+                x.raw(">").raw(body).raw("</xf>");
+                continue;
             }
             boolean aligned = s.getAlignment() != CellStyle.ALIGN_GENERAL
                     || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap() || s.getRotation() != 0;

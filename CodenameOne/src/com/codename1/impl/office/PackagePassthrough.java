@@ -1056,6 +1056,7 @@ public final class PackagePassthrough {
             if (type.equals(m[0][0]) || type.endsWith("." + m[0][0])) {
                 String o = str(out);
                 String from = str(src);
+                o = openRoot(o);
                 if (!samePrefixes(from, o)) {
                     // the merge matches elements by qualified name; a source that binds
                     // a namespace to another prefix (or as the default) would have its
@@ -1086,6 +1087,25 @@ public final class PackagePassthrough {
             }
         }
         return true;
+    }
+
+    /// `xml` with an empty root written as an open and a close tag, so children can be put
+    /// back into it (a spreadsheet writer's style part has none of its own).
+    private static String openRoot(String xml) {
+        int lt = xml.indexOf('<');
+        while (lt >= 0 && lt + 1 < xml.length()
+                && (xml.charAt(lt + 1) == '?' || xml.charAt(lt + 1) == '!')) {
+            lt = xml.indexOf('<', lt + 1);
+        }
+        int end = lt < 0 ? -1 : tagEnd(xml, lt);
+        if (end < 1 || xml.charAt(end - 1) != '/' || xml.substring(end + 1).trim().length() > 0) {
+            return xml;
+        }
+        int n = lt + 1;
+        while (n < end && !space(xml.charAt(n)) && xml.charAt(n) != '/') {
+            n++;
+        }
+        return xml.substring(0, end - 1) + "></" + xml.substring(lt + 1, n) + ">";
     }
 
     /// The `xmlns` declarations of the first element of `xml`, by attribute name.
@@ -1309,9 +1329,6 @@ public final class PackagePassthrough {
                     && (slash < 0 || !outDirs.contains(name.substring(0, slash)))) {
                 carried.put(name, e.getValue());
             }
-        }
-        if (carried.isEmpty()) {
-            return zip(out);
         }
         StringBuilder entries = new StringBuilder();
         for (Map<String, String> f : tags(src.get(MANIFEST), "file-entry")) {

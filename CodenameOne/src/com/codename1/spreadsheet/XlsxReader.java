@@ -109,6 +109,12 @@ final class XlsxReader {
                 readMedia(path, zip);
             } else if (path.endsWith(".rels")) {
                 readRelations(path, new XmlScanner(zip, budget));
+            } else if ("xl/styles.xml".equals(path)) {
+                byte[] data = readStyleBytes(zip);
+                if (data != null) {
+                    readPart(path, new XmlScanner(new java.io.ByteArrayInputStream(data), budget));
+                    sourceStyles(new String(data, "UTF-8"));
+                }
             } else if (path.endsWith(".xml") && path.indexOf('/') >= 0) {
                 readPart(path, new XmlScanner(zip, budget));
             }
@@ -136,6 +142,107 @@ final class XlsxReader {
         }
         mediaBudget -= out.size();
         media.put(path, out.toByteArray());
+    }
+
+    /// The style sheet's bytes, or null past what a document may hold.
+    private byte[] readStyleBytes(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            if (out.size() + n > budget[0]) {
+                return null;
+            }
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    /// Attaches the style sheet's own markup to each cell look read from it, so what the
+    /// model does not hold is written back unchanged while the look is not edited.
+    private void sourceStyles(String xml) {
+        if (xml.indexOf("<styleSheet") < 0) {
+            // a prefixed style sheet cannot be copied into the writer's
+            return;
+        }
+        List<String> fontRaw = children(xml, "fonts", "font");
+        List<String> fillRaw = children(xml, "fills", "fill");
+        List<String> borderRaw = children(xml, "borders", "border");
+        List<String> xfRaw = children(xml, "cellXfs", "xf");
+        if (!fontRaw.isEmpty()) {
+            book.xlsxDefaultFont = fontRaw.get(0);
+        }
+        int n = Math.min(xfRaw.size(), styleLooks.size());
+        for (int i = 0; i < n; i++) {
+            String xf = xfRaw.get(i);
+            if (xf == null) {
+                continue;
+            }
+            int gt = xf.indexOf('>');
+            String open = xf.substring(0, gt + 1);
+            String body = xf.endsWith("/>") && gt == xf.length() - 1 ? "" : xf.substring(gt + 1, xf.length() - 5);
+            int font = rawInt(open, "fontId");
+            int fill = rawInt(open, "fillId");
+            int border = rawInt(open, "borderId");
+            String[] src = {
+                font >= 0 && font < fontRaw.size() ? fontRaw.get(font) : null,
+                fill >= 2 && fill < fillRaw.size() ? fillRaw.get(fill) : null,
+                border >= 1 && border < borderRaw.size() ? borderRaw.get(border) : null,
+                body.length() == 0 ? null : body
+            };
+            styleLooks.set(i, styleLooks.get(i).sourced(src));
+        }
+    }
+
+    /// The children named `child` of the first `parent` element, each as written, or null
+    /// for one that names a namespace the writer would not declare.
+    private static List<String> children(String xml, String parent, String child) {
+        ArrayList<String> out = new ArrayList<String>();
+        int[] p = com.codename1.impl.office.RawXml.span(xml, parent, 0);
+        if (p == null) {
+            return out;
+        }
+        int from = p[0] + 1;
+        while (true) {
+            int[] c = com.codename1.impl.office.RawXml.span(xml, child, from);
+            if (c == null || c[0] >= p[1]) {
+                return out;
+            }
+            String raw = xml.substring(c[0], c[1]);
+            out.add(prefixed(raw) ? null : raw);
+            from = c[1];
+        }
+    }
+
+    /// Whether markup uses a namespace prefix outside its attribute values.
+    private static boolean prefixed(String raw) {
+        char quote = 0;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == ':') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int rawInt(String tag, String attr) {
+        int i = tag.indexOf(' ' + attr + "=\"");
+        if (i < 0) {
+            return 0;
+        }
+        int s = i + attr.length() + 3;
+        int e = tag.indexOf('"', s);
+        try {
+            return e < 0 ? -1 : Integer.parseInt(tag.substring(s, e));
+        } catch (NumberFormatException ex) {
+            return -1;
+        }
     }
 
     private void readPart(String path, XmlScanner x) throws IOException {

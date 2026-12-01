@@ -108,6 +108,20 @@ public final class CellStyle {
                 ? VALIGN_BOTTOM : verticalAlignment;
     }
 
+    /// The source file's own markup for this look, as `{font, fill, border, xf body}`, any of
+    /// them null: what a reader saw beyond the model (theme colours, font schemes, protection)
+    /// is written back as it was. Never copied by the `with` methods, so an edited look is
+    /// written from the model alone; not part of [#equals(Object)].
+    String[] xlsxSource;
+
+    /// A copy of this look that carries `source` markup.
+    CellStyle sourced(String[] source) {
+        CellStyle c = new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName,
+                fontSize, borders, rotation);
+        c.xlsxSource = source;
+        return c;
+    }
+
     private CellStyle flag(int bit, boolean on) {
         int f = on ? flags | bit : flags & ~bit;
         return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
