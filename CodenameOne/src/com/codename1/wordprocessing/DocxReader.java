@@ -1327,7 +1327,7 @@ final class DocxReader {
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
         }
-        if (spec != null && spec != page) {
+        if (spec != null && spec != page) { // NOPMD CompareObjectsWithEquals - built here
             spec.typeXml = typeXml;
             spec.pgNumTypeXml = pgNumTypeXml;
         }
