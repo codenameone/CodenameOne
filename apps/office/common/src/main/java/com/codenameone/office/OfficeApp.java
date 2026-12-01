@@ -252,7 +252,7 @@ public class OfficeApp extends Lifecycle {
             @Override
             public void open(FileEntry fe) {
                 try {
-                    OfficeApp.this.open(fe.getId(), com.codenameone.office.edit.Imports.unlock(storage.load(fe.getId())));
+                    OfficeApp.this.open(fe.getId(), Imports.unlock(storage.load(fe.getId())));
                 } catch (IOException ex) {
                     Dialog.show("Cannot open", ex.getMessage(), "OK", null);
                 }
@@ -402,6 +402,28 @@ public class OfficeApp extends Lifecycle {
                         .execute("https://www.codenameone.com/developer-guide/"))
                 .item("Report a Problem", () -> Display.getInstance()
                         .execute("https://github.com/codenameone/CodenameOne/issues"));
+    }
+
+    // an open file's versions: kept in the file, and adding one marks it edited so it is saved
+    private static final class FileVersions implements com.codenameone.office.model.VersionStore {
+        private final OfficeFile file;
+        private final OpenDoc doc;
+
+        FileVersions(OfficeFile file, OpenDoc doc) {
+            this.file = file;
+            this.doc = doc;
+        }
+
+        @Override
+        public List<Version> getVersions() {
+            return file.getVersions();
+        }
+
+        @Override
+        public void addVersion(Version v) {
+            file.addVersion(v);
+            doc.edited();
+        }
     }
 
     /// An open file and what its menus and tools act on.
@@ -761,19 +783,7 @@ public class OfficeApp extends Lifecycle {
         DocumentView versionsView = doc.documentView();
         if (versionsView != null) {
             // saved versions travel inside the .cn1office file, so they survive reopening
-            versionsView.putClientProperty(com.codenameone.office.model.VersionStore.KEY,
-                    new com.codenameone.office.model.VersionStore() {
-                        @Override
-                        public List<Version> getVersions() {
-                            return file.getVersions();
-                        }
-
-                        @Override
-                        public void addVersion(Version v) {
-                            file.addVersion(v);
-                            doc.edited();
-                        }
-                    });
+            versionsView.putClientProperty(com.codenameone.office.model.VersionStore.KEY, new FileVersions(file, doc));
         }
         doc.shell = new EditorShell(f, editor.getKind(), file.getTitle(), editor.getComponent(), strip,
                 new EditorShell.Host() {

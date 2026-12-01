@@ -2,6 +2,7 @@
 file.new	yes
 file.open	yes
 file.save	yes
+file.encrypt	yes
 file.exportPptx	yes
 file.exportOdp	yes
 file.exportPdf	yes

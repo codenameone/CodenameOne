@@ -56,6 +56,9 @@ import java.util.Map;
 /// has none. Pictures other than PNG and JPEG are drawn as frames.
 public final class PdfExport {
     private static final int INSERT_COLOR = 0x1f6feb;
+    private static final float MARKUP_PANEL = 180;
+    private static final float MARKUP_FONT = 8;
+    private static final int MARKUP_COLOR = 0xc8932b;
     private static final int DELETE_COLOR = 0xc0392b;
 
     private PdfExport() {
@@ -100,6 +103,128 @@ public final class PdfExport {
             throws IOException {
         toPdf(layout, fonts).save(out);
         out.flush();
+    }
+
+    /// Writes `doc` as a PDF with its markup: tracked insertions and deletions as in
+    /// [#write(Document, OutputStream)], and every comment in a balloon in a panel to the
+    /// right of each page, joined by a line to the text it is anchored to.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    /// - `out`: the stream, flushed and left open
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static void writeWithMarkup(Document doc, OutputStream out) throws IOException {
+        PdfMeasurer fonts = new PdfMeasurer();
+        PdfDocument pdf = toPdfWithMarkup(new DocumentLayout(doc, fonts), fonts, doc.comments);
+        if (doc.title != null && doc.title.length() > 0) {
+            pdf.setTitle(doc.title);
+        }
+        pdf.save(out);
+        out.flush();
+    }
+
+    /// Builds a PDF of a laid-out document with a comment panel beside every page that has
+    /// comments anchored on it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layout`: the laid-out document
+    /// - `fonts`: the measurer the layout was made with
+    /// - `comments`: the comments to print
+    ///
+    /// #### Returns
+    ///
+    /// the PDF, not yet saved
+    public static PdfDocument toPdfWithMarkup(DocumentLayout layout, PdfMeasurer fonts, List<Comment> comments) {
+        PdfDocument pdf = new PdfDocument();
+        Map<String, PdfImage> images = new HashMap<String, PdfImage>();
+        for (int i = 0; i < layout.getPageCount(); i++) {
+            LayoutPage lp = layout.getPage(i);
+            PdfPage page = pdf.addPage(lp.getWidth() + MARKUP_PANEL, lp.getHeight());
+            PdfCanvas c = page.getCanvas();
+            for (LayoutItem it : lp.getItems()) {
+                paint(page, c, it, fonts, images);
+            }
+            balloons(c, lp, fonts, comments);
+        }
+        return pdf;
+    }
+
+    private static void balloons(PdfCanvas c, LayoutPage lp, PdfMeasurer fonts, List<Comment> comments) {
+        TextStyle st = TextStyle.DEFAULT.withSize(MARKUP_FONT);
+        float left = lp.getWidth() + 8;
+        float width = MARKUP_PANEL - 16;
+        float nextY = 0;
+        for (Comment cm : comments) {
+            LayoutItem at = anchor(lp, cm);
+            if (at == null) {
+                continue;
+            }
+            List<String> lines = wrap((cm.author == null ? "" : cm.author + ": ") + cm.text, fonts, st, width - 8);
+            float line = MARKUP_FONT + 2;
+            float h = lines.size() * line + 6;
+            float y = Math.max(at.y, nextY);
+            c.setStrokeColor(MARKUP_COLOR).setLineWidth(0.5f).setDash(new float[]{2, 2}, 0)
+                    .moveTo(at.x, at.baseline + 1).lineTo(left, y + line).stroke().setDash(null, 0);
+            c.setFillColor(cm.resolved ? 0xf2f2f2 : 0xfdf1d8).fillRect(left, y, width, h);
+            c.setStrokeColor(MARKUP_COLOR).rect(left, y, width, h).stroke();
+            c.setFillColor(0x202833).setFont(fonts.font(st), MARKUP_FONT);
+            for (int k = 0; k < lines.size(); k++) {
+                c.drawText(lines.get(k), left + 4, y + 3 + (k + 1) * line - 2);
+            }
+            nextY = y + h + 4;
+        }
+    }
+
+    private static LayoutItem anchor(LayoutPage lp, Comment cm) {
+        LayoutItem first = null;
+        for (LayoutItem it : lp.getItems()) {
+            if (it.text != null && cm.startId != null && cm.startId.equals(it.paragraphId)) {
+                if (it.start <= cm.start && it.start + it.text.length() >= cm.start) {
+                    return it;
+                }
+                if (first == null) {
+                    first = it;
+                }
+            }
+        }
+        return first;
+    }
+
+    private static List<String> wrap(String text, PdfMeasurer fonts, TextStyle st, float width) {
+        List<String> out = new java.util.ArrayList<String>();
+        StringBuilder line = new StringBuilder();
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            int e = i;
+            while (e < n && text.charAt(e) != ' ' && text.charAt(e) != '\n') {
+                e++;
+            }
+            String word = text.substring(i, e);
+            String tried = line.length() == 0 ? word : line + " " + word;
+            if (line.length() > 0 && fonts.width(tried, st) > width) {
+                out.add(line.toString());
+                line.setLength(0);
+                line.append(word);
+            } else {
+                line.setLength(0);
+                line.append(tried);
+            }
+            if (e < n && text.charAt(e) == '\n') {
+                out.add(line.toString());
+                line.setLength(0);
+            }
+            i = e + 1;
+        }
+        if (line.length() > 0 || out.isEmpty()) {
+            out.add(line.toString());
+        }
+        return out;
     }
 
     /// Draws a layout into a new PDF document, for callers that add metadata or pages of

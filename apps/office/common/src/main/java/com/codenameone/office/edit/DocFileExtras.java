@@ -187,6 +187,9 @@ final class DocFileExtras {
         set.add(new OfficeCommand("file.versions", FILE, "Info", "Version history", FontImage.MATERIAL_HISTORY,
                 a -> versionPane(a)).arg("save NAME, or restore N", this::versionArg)
                 .keywords("history snapshot restore"));
+        set.add(new OfficeCommand("file.printMarkup", FILE, "Print", "Print with markup", FontImage.MATERIAL_PRINT,
+                a -> printMarkup()).arg("the PDF file to write", this::writeMarkup)
+                .keywords("print comments revisions tracked changes balloons pdf"));
         set.add(new OfficeCommand("file.recover", FILE, "Info", "Recover opened version", FontImage.MATERIAL_RESTORE,
                 a -> recover()).arg("yes", v -> {
                     recover();
@@ -220,6 +223,34 @@ final class DocFileExtras {
             }
             return "Give autosave on or autosave off";
         }).keywords("settings preferences"));
+    }
+
+    // the PDF with the tracked changes and the comments in a panel beside each page
+    String writeMarkup(String path) {
+        try {
+            OutputStream out = FileSystemStorage.getInstance().openOutputStream(path.trim());
+            try {
+                com.codename1.wordprocessing.PdfExport.writeWithMarkup(doc(), out);
+            } finally {
+                out.close();
+            }
+            return null;
+        } catch (IOException ex) {
+            return "Cannot write the PDF: " + ex.getMessage();
+        }
+    }
+
+    private void printMarkup() {
+        final String path = FileSystemStorage.getInstance().getAppHomePath() + "markup-" + System.currentTimeMillis() + ".pdf";
+        String err = writeMarkup(path);
+        if (err != null) {
+            Ask.tell("Print with markup", err);
+        } else if (com.codename1.printing.Printer.isPrintingSupported()) {
+            com.codename1.printing.Printer.printPDF(path, r -> FileSystemStorage.getInstance().delete(path));
+            Ask.tell("Print with markup", "Sent the document with its tracked changes and comments to the printer.");
+        } else {
+            Ask.tell("Print with markup", "Saved the PDF with markup to " + path);
+        }
     }
 
     private Document doc() {

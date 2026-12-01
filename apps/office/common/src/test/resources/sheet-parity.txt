@@ -2,6 +2,7 @@
 file.new	yes
 file.open	yes
 file.save	yes
+file.encrypt	yes
 file.exportXlsx	yes
 file.exportOds	yes
 file.exportCsv	yes
