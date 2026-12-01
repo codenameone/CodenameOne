@@ -150,4 +150,141 @@ class HeaderFooterModeTest extends UITestBase {
         v.closeHeaderFooter();
         assertFalse(v.isEditingHeaderFooter(), "the close command leaves the mode");
     }
+
+    // a view in header mode on page 0 whose header reads text, caret at its end
+    private DocumentView headerWith(String text) {
+        DocumentView v = view();
+        v.editHeaderFooter(0, true);
+        v.typeText(text);
+        return v;
+    }
+
+    private static String header(DocumentView v) {
+        return story(v.getModel().getDocument().headerFooters().header);
+    }
+
+    private static void key(DocumentView v, int command, boolean shift) {
+        v.onKeyCommand(command, shift ? com.codename1.ui.TextInputClient.MOD_SHIFT : 0);
+    }
+
+    @Test
+    void tapPlacesTheCaretAtTheTappedCharacter() {
+        DocumentView v = headerWith("Acme Corporation");
+        int[] head = pointAt(v, 0);
+        assertTrue(head != null);
+        // the header row: scan down until a tap lands mid-text
+        int seenZero = 0;
+        int seenMiddle = 0;
+        int last = -1;
+        boolean monotonic = true;
+        for (int dy = 0; dy < 60 && seenMiddle == 0; dy += 2) {
+            last = -1;
+            for (int x = 0; x < v.getWidth(); x += 3) {
+                if (v.headerFooterAreaAt(x, head[1] + dy) != 1) {
+                    continue;
+                }
+                v.tapped(x, head[1] + dy, false);
+                assertTrue(v.isEditingHeaderFooter());
+                int off = v.getHeaderFooterCaret().offset;
+                if (off < last) {
+                    monotonic = false;
+                }
+                last = off;
+                if (off == 0) {
+                    seenZero++;
+                }
+                if (off > 2 && off < 14) {
+                    seenMiddle++;
+                }
+            }
+        }
+        assertTrue(seenMiddle > 0, "some tap lands inside the text");
+        assertTrue(seenZero > 0, "a tap left of the text lands at its start");
+        assertTrue(monotonic, "the caret follows the tap from left to right");
+    }
+
+    @Test
+    void insertBackspaceDeleteAndEnterAtTheCaret() {
+        DocumentView v = headerWith("Acme Corp");
+        key(v, com.codename1.ui.TextInputClient.KEY_HOME, false);
+        assertEquals(0, v.getHeaderFooterCaret().offset);
+        for (int i = 0; i < 4; i++) {
+            key(v, com.codename1.ui.TextInputClient.KEY_RIGHT, false);
+        }
+        v.typeText("!");
+        assertEquals("Acme! Corp", header(v));
+        v.deleteBackward();
+        v.deleteBackward();
+        assertEquals("Acm Corp", header(v));
+        v.deleteForward();
+        assertEquals("AcmCorp", header(v));
+        v.typeText("e\n");
+        assertEquals("Acme|Corp", header(v));
+        assertEquals(0, v.getHeaderFooterCaret().offset, "the caret starts the new paragraph");
+        v.deleteBackward();
+        assertEquals("AcmeCorp", header(v), "Backspace at a paragraph start joins");
+        key(v, com.codename1.ui.TextInputClient.KEY_END, false);
+        assertEquals(8, v.getHeaderFooterCaret().offset);
+        assertEquals("Body text", ((Paragraph) v.getModel().getBlock(0)).text.plainText());
+    }
+
+    @Test
+    void shiftSelectionIsReplacedByTyping() {
+        DocumentView v = headerWith("Acme Corp");
+        key(v, com.codename1.ui.TextInputClient.KEY_LEFT, true);
+        key(v, com.codename1.ui.TextInputClient.KEY_LEFT, true);
+        key(v, com.codename1.ui.TextInputClient.KEY_LEFT, true);
+        key(v, com.codename1.ui.TextInputClient.KEY_LEFT, true);
+        TextPosition[] sel = v.getHeaderFooterSelection();
+        assertTrue(sel != null);
+        assertEquals(5, sel[0].offset);
+        assertEquals(9, sel[1].offset);
+        v.typeText("Inc");
+        assertEquals("Acme Inc", header(v));
+        assertTrue(v.getHeaderFooterSelection() == null);
+    }
+
+    @Test
+    void undoRevertsHeaderEdits() {
+        DocumentView v = headerWith("Acme");
+        key(v, com.codename1.ui.TextInputClient.KEY_HOME, false);
+        v.typeText("X");
+        assertEquals("XAcme", header(v));
+        key(v, com.codename1.ui.TextInputClient.KEY_UNDO, false);
+        assertEquals("Acme", header(v));
+        key(v, com.codename1.ui.TextInputClient.KEY_REDO, false);
+        assertEquals("XAcme", header(v));
+        assertTrue(v.isEditingHeaderFooter());
+    }
+
+    @Test
+    void eachSectionUsesItsOwnMargins() {
+        DocumentView v = view();
+        PageSpec small = new PageSpec(300, 400, 20, 20, 20, 20);
+        PageSpec deep = new PageSpec(300, 400, 120, 20, 20, 20);
+        java.util.List<Block> blocks = new java.util.ArrayList<Block>();
+        blocks.add(new Paragraph("p1", RichText.of("One")));
+        blocks.add(new SectionBreak("s1", deep, true));
+        blocks.add(new Paragraph("p2", RichText.of("Two")));
+        v.getModel().setDocument(new Document(blocks, small, "t", 10));
+        flushSerialCalls();
+        assertEquals(2, v.getLayout().getPageCount());
+        assertEquals(120f, v.getLayout().getPageSpec(1).top, 0.01f);
+        // walk down the middle and measure each page's header band
+        int x = v.getWidth() / 2;
+        java.util.List<Integer> bands = new java.util.ArrayList<Integer>();
+        int run = 0;
+        int maxY = (int) (900 * v.getScale()) + 40;
+        for (int y = 0; y < maxY; y++) {
+            int zone = v.headerFooterAreaAt(x, y);
+            if (zone == 1) {
+                run++;
+            } else if (run > 0) {
+                bands.add(run);
+                run = 0;
+            }
+        }
+        assertTrue(bands.size() >= 2, "both pages show a header band");
+        assertTrue(bands.get(1) > bands.get(0) * 4, "the second section's deeper top margin");
+    }
 }

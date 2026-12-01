@@ -1208,7 +1208,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
                 }
             }
             if (sel != null) {
-                paintSelection(g, l, p, sel, left, top, scale);
+                paintSelection(g, l, p, sel, left, top, scale, model.getDocument().blocks);
             }
             if (p == 0 && hint != null && isEmptyDocument()) {
                 paintHint(g, l, left, top, scale);
@@ -1487,9 +1487,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     private void paintSelection(Graphics g, DocumentLayout l, int page, TextPosition[] sel,
-            int left, int top, float scale) {
+            int left, int top, float scale, List<Block> story) {
         List<String> order = new ArrayList<String>();
-        DocumentModel.collectIds(model.getDocument().blocks, order);
+        DocumentModel.collectIds(story, order);
         int a = order.indexOf(sel[0].paragraphId);
         int b = order.indexOf(sel[1].paragraphId);
         g.setColor(SELECTION);
@@ -2262,6 +2262,19 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return true;
         }
         touchEdit = trigger != EditTrigger.DRAG;
+        if (hfMode != 0) {
+            // a drag in the mode selects within the story; a finger drag elsewhere pans
+            if (trigger == EditTrigger.HANDLE_DRAG || headerFooterAreaAt(x, y) == 0) {
+                return false;
+            }
+            TextPosition at = hfPositionAt(x, y);
+            if (at == null) {
+                return false;
+            }
+            hfPlace(at, false);
+            hfAnchor = at;
+            return true;
+        }
         if (trigger == EditTrigger.HANDLE_DRAG) {
             // a finger drag pans unless it starts on a selection handle
             TextPosition[] sel = getSelection();
@@ -2310,6 +2323,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             block[2] = x + getOffsetX();
             block[3] = y + getOffsetY();
             repaint();
+            return;
+        }
+        if (hfMode != 0) {
+            TextPosition at = hfPositionAt(x, y);
+            if (at != null) {
+                hfCaret = at;
+                repaint();
+            }
             return;
         }
         TextPosition p = positionAt(x, y);
@@ -2513,7 +2534,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return;
         }
         stopInput();
-        hfMode = header ? HF_HEADER : HF_FOOTER;
+        int mode = header ? HF_HEADER : HF_FOOTER;
+        if (mode != hfMode || Math.max(0, page) != hfPage) {
+            hfCaret = null;
+            hfAnchor = null;
+        }
+        hfMode = mode;
         hfPage = Math.max(0, page);
         repaint();
     }
@@ -2575,7 +2601,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         int page = pageAtPoint(cx, cy);
         float py = (cy - pageTop(page)) / getScale();
         float h = l.getPage(page).getHeight();
-        PageSpec spec = l.getPageSpec();
+        PageSpec spec = l.getPageSpec(page);
         if (py >= 0 && py < spec.top) {
             return HF_HEADER;
         }
@@ -2601,6 +2627,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         if (zone != 0) {
             editHeaderFooter(pageAtPoint(x + getOffsetX(), y + getOffsetY()), zone == HF_HEADER);
+            hfPlace(hfPositionAt(x, y), false);
         } else if (doubleTap) {
             closeHeaderFooter();
         }
@@ -2630,66 +2657,336 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         repaint();
     }
 
-    // types into the story being edited, at its end; a line break starts a paragraph
-    private void hfType(String text) {
+    // the caret and selection anchor inside the story being edited; null caret means its end
+    private TextPosition hfCaret;
+    private TextPosition hfAnchor;
+    private static final String HF_PLACEHOLDER = "hf-empty";
+
+    /// The caret inside the header or footer being edited.
+    ///
+    /// #### Returns
+    ///
+    /// the caret, or null when the mode is off
+    public TextPosition getHeaderFooterCaret() {
+        if (hfMode == 0) {
+            return null;
+        }
+        return hfValid(hfCaret, hfStory());
+    }
+
+    /// The selection inside the header or footer being edited, in document order.
+    ///
+    /// #### Returns
+    ///
+    /// the two ends, or null when nothing is selected
+    public TextPosition[] getHeaderFooterSelection() {
+        if (hfMode == 0 || hfAnchor == null || hfCaret == null || hfAnchor.equals(hfCaret)) {
+            return null;
+        }
+        DocumentModel tmp = new DocumentModel(hfScratch(hfStory()));
+        List<Block> blocks = tmp.getDocument().blocks;
+        return tmp.order(hfValid(hfAnchor, blocks), hfValid(hfCaret, blocks));
+    }
+
+    // the story, with at least one paragraph to hold a caret
+    private List<Block> hfStory() {
         List<Block> blocks = new ArrayList<Block>(hfRead());
-        int last = -1;
-        for (int i = blocks.size() - 1; i >= 0; i--) {
-            if (blocks.get(i) instanceof Paragraph) {
-                last = i;
-                break;
+        List<String> ids = new ArrayList<String>();
+        DocumentModel.collectIds(blocks, ids);
+        if (ids.isEmpty()) {
+            blocks.add(new Paragraph(HF_PLACEHOLDER, RichText.of("")));
+        }
+        return blocks;
+    }
+
+    // a position clamped into the story: a missing paragraph or null means the story's end
+    private static TextPosition hfValid(TextPosition at, List<Block> blocks) {
+        List<String> ids = new ArrayList<String>();
+        DocumentModel.collectIds(blocks, ids);
+        DocumentModel tmp = new DocumentModel(new Document().withBlocks(blocks));
+        if (at != null && ids.contains(at.paragraphId)) {
+            Paragraph p = tmp.findParagraph(at.paragraphId);
+            if (p != null) {
+                return new TextPosition(p.id, Math.max(0, Math.min(at.offset, p.text.length())));
             }
         }
-        Paragraph p;
-        if (last < 0) {
-            p = new Paragraph(model.newId('p'), RichText.of(""));
-            blocks.add(p);
-            last = blocks.size() - 1;
+        for (int i = ids.size() - 1; i >= 0; i--) {
+            Paragraph p = tmp.findParagraph(ids.get(i));
+            if (p != null) {
+                return new TextPosition(p.id, p.text.length());
+            }
+        }
+        return null;
+    }
+
+    // the edited page's own section sheet
+    private PageSpec hfSheet() {
+        return getLayout().getPageSpec(hfPage);
+    }
+
+    // the story as a document of its own, carrying the document's styles and ids
+    private Document hfScratch(List<Block> blocks) {
+        List<Block> none = new ArrayList<Block>();
+        return model.getDocument().withBlocks(blocks).withWatermark("")
+                .withHeaderFooters(new HeaderFooters(none, none, none, none, none, none));
+    }
+
+    // the story laid out as the page lays out its furniture: the section's text width, one column
+    private DocumentLayout hfLayout(List<Block> blocks) {
+        PageSpec s = hfSheet();
+        PageSpec sheet = new PageSpec(s.width, 100000, 0, s.right, 0, s.left);
+        sheet = sheet.withTextFlags(s.textFlags & ~PageSpec.RTL);
+        return new DocumentLayout(hfScratch(blocks), getLayout().getMeasurer(), sheet);
+    }
+
+    // where the story's top lies on its page, in points, as the layout places the furniture
+    private float hfTop(DocumentLayout l) {
+        PageSpec s = hfSheet();
+        if (hfMode == HF_HEADER) {
+            return s.headerEdge();
+        }
+        float h = 0;
+        for (LayoutItem it : l.getPage(0).getItems()) {
+            if (it.kind != LayoutItem.FILL) {
+                h = Math.max(h, it.y + it.height);
+            }
+        }
+        return s.height - s.footerEdge() - h;
+    }
+
+    // the story position under a point in the component's coordinates, or null
+    private TextPosition hfPositionAt(int x, int y) {
+        if (hfPage >= getLayout().getPageCount()) {
+            return null;
+        }
+        float scale = getScale();
+        DocumentLayout l = hfLayout(hfStory());
+        float px = (x + getOffsetX() - pageLeft(hfPage)) / scale;
+        float py = (y + getOffsetY() - pageTop(hfPage)) / scale - hfTop(l);
+        return l.positionAt(0, px, Math.max(0, py));
+    }
+
+    private void hfPlace(TextPosition at, boolean extend) {
+        if (at == null) {
+            return;
+        }
+        if (extend) {
+            if (hfAnchor == null) {
+                hfAnchor = hfValid(hfCaret, hfStory());
+            }
         } else {
-            p = (Paragraph) blocks.get(last);
+            hfAnchor = null;
         }
-        int start = 0;
-        for (int i = 0; i <= text.length(); i++) {
-            if (i == text.length() || text.charAt(i) == '\n') {
-                if (i > start) {
-                    TextStyle st = p.text.length() == 0 ? TextStyle.DEFAULT
-                            : p.text.styleAt(p.text.length() - 1);
-                    p = p.withText(p.text.append(RichText.of(text.substring(start, i), st)));
-                    blocks.set(last, p);
-                }
-                if (i < text.length()) {
-                    p = new Paragraph(model.newId('p'), RichText.of("")).withAlign(p.align);
-                    blocks.add(last + 1, p);
-                    last++;
-                }
-                start = i + 1;
-            }
-        }
-        hfWrite(blocks);
+        hfCaret = at;
+        repaint();
     }
 
-    // removes the story's last character, or its last empty paragraph
+    // one edit of the story, made with the body's own editing code on a scratch model
+    private abstract static class HfEdit {
+        abstract TextPosition apply(DocumentModel m, TextPosition caret);
+    }
+
+    // runs an edit and writes the result back as one step of the document's history
+    private void hfEdit(HfEdit edit) {
+        List<Block> story = hfStory();
+        DocumentModel tmp = new DocumentModel(hfScratch(story));
+        if (story.size() == 1 && story.get(0) instanceof Paragraph
+                && HF_PLACEHOLDER.equals(story.get(0).id())) {
+            // an empty story gets a real paragraph id once something is typed into it
+            tmp.setBlock(0, ((Paragraph) story.get(0)).withId(tmp.newId('p')));
+            story = new ArrayList<Block>();
+            hfCaret = null;
+        }
+        TextPosition c = hfValid(hfCaret, tmp.getDocument().blocks);
+        TextPosition[] sel = getHeaderFooterSelection();
+        if (sel != null) {
+            c = tmp.delete(sel[0], sel[1]);
+        }
+        hfAnchor = null;
+        TextPosition next = edit.apply(tmp, c);
+        if (next != null) {
+            c = next;
+        }
+        hfCaret = c;
+        Document out = tmp.getDocument();
+        if (out.blocks.equals(story)) {
+            repaint();
+            return;
+        }
+        model.beginGroup();
+        try {
+            if (out.nextId > model.getDocument().nextId) {
+                model.setDocument(model.getDocument().withNextId(out.nextId));
+            }
+            hfWrite(out.blocks);
+        } finally {
+            model.endGroup();
+        }
+    }
+
+    // types into the story at the caret, replacing the selection; a line break splits the
+    // paragraph
+    private void hfType(final String text) {
+        hfEdit(new HfEdit() {
+            @Override
+            TextPosition apply(DocumentModel m, TextPosition caret) {
+                TextPosition c = caret;
+                int start = 0;
+                for (int i = 0; i <= text.length(); i++) {
+                    if (i == text.length() || text.charAt(i) == '\n') {
+                        if (i > start) {
+                            c = m.insertText(c, text.substring(start, i), null);
+                        }
+                        if (i < text.length()) {
+                            c = m.splitParagraph(c);
+                        }
+                        start = i + 1;
+                    }
+                }
+                return c;
+            }
+        });
+    }
+
+    // removes the selection, or the character before the caret, joining at a paragraph start
     private void hfBackspace() {
-        List<Block> blocks = new ArrayList<Block>(hfRead());
-        for (int i = blocks.size() - 1; i >= 0; i--) {
-            Block b = blocks.get(i);
-            if (b instanceof Paragraph) {
-                Paragraph p = (Paragraph) b;
-                if (p.text.length() > 0) {
-                    blocks.set(i, p.withText(p.text.delete(p.text.length() - 1, p.text.length())));
-                } else {
-                    blocks.remove(i);
+        final boolean selected = getHeaderFooterSelection() != null;
+        hfEdit(new HfEdit() {
+            @Override
+            TextPosition apply(DocumentModel m, TextPosition c) {
+                if (selected) {
+                    return c;
                 }
-                hfWrite(blocks);
-                return;
+                if (c.offset > 0) {
+                    return m.delete(new TextPosition(c.paragraphId, c.offset - 1), c);
+                }
+                return m.joinWithPrevious(c.paragraphId);
             }
+        });
+    }
+
+    // removes the selection, or the character after the caret, joining at a paragraph end
+    private void hfDeleteForward() {
+        final boolean selected = getHeaderFooterSelection() != null;
+        hfEdit(new HfEdit() {
+            @Override
+            TextPosition apply(DocumentModel m, TextPosition c) {
+                if (selected) {
+                    return c;
+                }
+                Paragraph p = m.findParagraph(c.paragraphId);
+                if (p != null && c.offset < p.text.length()) {
+                    return m.delete(c, new TextPosition(c.paragraphId, c.offset + 1));
+                }
+                List<String> ids = new ArrayList<String>();
+                DocumentModel.collectIds(m.getDocument().blocks, ids);
+                int k = ids.indexOf(c.paragraphId);
+                if (k >= 0 && k + 1 < ids.size()) {
+                    return m.joinWithPrevious(ids.get(k + 1));
+                }
+                return c;
+            }
+        });
+    }
+
+    // the caret moves one character, crossing paragraph ends
+    private void hfMove(boolean forward, boolean extend) {
+        TextPosition[] sel = getHeaderFooterSelection();
+        if (sel != null && !extend) {
+            hfPlace(forward ? sel[1] : sel[0], false);
+            return;
+        }
+        List<Block> story = hfStory();
+        TextPosition c = hfValid(hfCaret, story);
+        DocumentModel tmp = new DocumentModel(new Document().withBlocks(story));
+        Paragraph p = tmp.findParagraph(c.paragraphId);
+        List<String> ids = new ArrayList<String>();
+        DocumentModel.collectIds(story, ids);
+        int k = ids.indexOf(c.paragraphId);
+        TextPosition next = c;
+        if (forward && c.offset < p.text.length()) {
+            next = new TextPosition(c.paragraphId, c.offset + 1);
+        } else if (!forward && c.offset > 0) {
+            next = new TextPosition(c.paragraphId, c.offset - 1);
+        } else if (forward && k + 1 < ids.size()) {
+            next = new TextPosition(ids.get(k + 1), 0);
+        } else if (!forward && k > 0) {
+            Paragraph q = tmp.findParagraph(ids.get(k - 1));
+            if (q != null) {
+                next = new TextPosition(q.id, q.text.length());
+            }
+        }
+        hfPlace(next, extend);
+    }
+
+    // Home and End go to the ends of the caret's line, Up and Down to the line above or below
+    private void hfMoveLine(int command, boolean extend) {
+        List<Block> story = hfStory();
+        DocumentLayout l = hfLayout(story);
+        float[] r = l.caretRect(hfValid(hfCaret, story));
+        if (r == null) {
+            return;
+        }
+        float mid = r[2] + r[3] / 2;
+        TextPosition next;
+        if (command == TextInputClient.KEY_HOME) {
+            next = l.positionAt(0, -100000, mid);
+        } else if (command == TextInputClient.KEY_END) {
+            next = l.positionAt(0, 100000, mid);
+        } else if (command == TextInputClient.KEY_UP) {
+            next = r[2] - 1 < 0 ? null : l.positionAt(0, r[1], r[2] - 1);
+        } else {
+            next = l.positionAt(0, r[1], r[2] + r[3] + 1);
+        }
+        hfPlace(next, extend);
+    }
+
+    // a key command while the mode is on
+    private void hfKey(int command, boolean shift) {
+        switch (command) {
+            case TextInputClient.KEY_ESCAPE:
+                closeHeaderFooter();
+                break;
+            case TextInputClient.KEY_LEFT:
+                hfMove(false, shift);
+                break;
+            case TextInputClient.KEY_RIGHT:
+                hfMove(true, shift);
+                break;
+            case TextInputClient.KEY_HOME:
+            case TextInputClient.KEY_END:
+            case TextInputClient.KEY_UP:
+            case TextInputClient.KEY_DOWN:
+                hfMoveLine(command, shift);
+                break;
+            case TextInputClient.KEY_BACKSPACE:
+                hfBackspace();
+                break;
+            case TextInputClient.KEY_DELETE:
+                hfDeleteForward();
+                break;
+            case TextInputClient.KEY_UNDO:
+                model.undo();
+                hfAnchor = null;
+                repaint();
+                break;
+            case TextInputClient.KEY_REDO:
+                model.redo();
+                hfAnchor = null;
+                repaint();
+                break;
+            case TextInputClient.KEY_TAB:
+                hfType("\t");
+                break;
+            default:
+                break;
         }
     }
 
-    // dims the body of every visible page and underlines the story being edited
+    // dims the body of every visible page by its own section's margins, underlines the story
+    // being edited and draws its caret or selection
     private void hfPaint(Graphics g) {
         DocumentLayout l = getLayout();
-        PageSpec spec = l.getPageSpec();
         float scale = getScale();
         int oldAlpha = g.getAlpha();
         int oldColor = g.getColor();
@@ -2697,22 +2994,40 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         g.setAlpha(140);
         int ox = getX() - getOffsetX();
         int oy = getY() - getOffsetY();
-        int bodyTop = Math.round(spec.top * scale);
         for (int i = 0; i < l.getPageCount(); i++) {
             int top = pageTop(i);
             int h = pageHeightPx(i);
             if (top + h < getOffsetY() || top > getOffsetY() + getHeight()) {
                 continue;
             }
+            PageSpec spec = l.getPageSpec(i);
+            int bodyTop = Math.round(spec.top * scale);
             int bodyBottom = h - Math.round(spec.bottom * scale);
             g.fillRect(ox + pageLeft(i), oy + top + bodyTop, pageWidthPx(i), Math.max(0, bodyBottom - bodyTop));
         }
         if (hfPage < l.getPageCount()) {
+            PageSpec spec = l.getPageSpec(hfPage);
             g.setColor(0x3070d0);
             g.setAlpha(255);
-            int edge = hfMode == HF_HEADER ? bodyTop : pageHeightPx(hfPage) - Math.round(spec.bottom * scale);
+            int edge = hfMode == HF_HEADER ? Math.round(spec.top * scale)
+                    : pageHeightPx(hfPage) - Math.round(spec.bottom * scale);
             int left = ox + pageLeft(hfPage);
-            g.drawLine(left, oy + pageTop(hfPage) + edge, left + pageWidthPx(hfPage), oy + pageTop(hfPage) + edge);
+            int pageY = oy + pageTop(hfPage);
+            g.drawLine(left, pageY + edge, left + pageWidthPx(hfPage), pageY + edge);
+            List<Block> story = hfStory();
+            DocumentLayout hl = hfLayout(story);
+            int storyTop = pageY + Math.round(hfTop(hl) * scale);
+            TextPosition[] sel = getHeaderFooterSelection();
+            if (sel != null) {
+                paintSelection(g, hl, 0, sel, left, storyTop, scale, story);
+            } else {
+                float[] r = hl.caretRect(hfValid(hfCaret, story));
+                if (r != null && editable) {
+                    g.setColor(CARET);
+                    g.fillRect(left + Math.round(r[1] * scale), storyTop + Math.round(r[2] * scale),
+                            Math.max(1, Math.round(scale)), Math.max(1, Math.round(r[3] * scale)));
+                }
+            }
         }
         g.setAlpha(oldAlpha);
         g.setColor(oldColor);
@@ -3239,6 +3554,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Deletes the selection, or the character after the caret.
     public void deleteForward() {
+        if (hfMode != 0 && editable) {
+            hfDeleteForward();
+            return;
+        }
         if (!editable || caret == null) {
             return;
         }
@@ -3484,8 +3803,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void onKeyCommand(int command, int modifiers) {
         boolean shift = (modifiers & TextInputClient.MOD_SHIFT) != 0;
-        if (hfMode != 0 && command == TextInputClient.KEY_ESCAPE) {
-            closeHeaderFooter();
+        if (hfMode != 0) {
+            hfKey(command, shift);
             return;
         }
         switch (command) {

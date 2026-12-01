@@ -65,6 +65,8 @@ public final class DocumentLayout {
     /// The page of the section being sliced or paged.
     private PageSpec cur;
     private final List<LayoutPage> pages = new ArrayList<LayoutPage>();
+    // the sheet of each page: its section's size and margins
+    private final List<PageSpec> pageSpecs = new ArrayList<PageSpec>();
     private final int[] listCounters = new int[9];
     // the format each level last counted in: a list of another format is another list, and
     // starts again, as the separate list definitions it is written with do in Word
@@ -147,6 +149,7 @@ public final class DocumentLayout {
 
     private void run(Document doc) {
         pages.clear();
+        pageSpecs.clear();
         hfActive = doc.headerFooters();
         hfPending = null;
         hfFirstNumber = 1;
@@ -193,6 +196,23 @@ public final class DocumentLayout {
     /// the document's page, or A4 when it has none
     public PageSpec getPageSpec() {
         return spec;
+    }
+
+    /// The sheet one page was laid out on: the size and margins of its own section, which may
+    /// differ from the document's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page index
+    ///
+    /// #### Returns
+    ///
+    /// the page's section sheet, or the document's page when the index is out of range
+    public PageSpec getPageSpec(int page) {
+        if (page < 0 || page >= pageSpecs.size()) {
+            return spec;
+        }
+        return pageSpecs.get(page);
     }
 
     /// The number of pages; at least one.
@@ -2042,6 +2062,7 @@ public final class DocumentLayout {
         if (override == null && ps.lineNumbers > 0) {
             lineNumbers(ps, page.items, all);
         }
+        pageSpecs.add(page.page);
         pages.add(new LayoutPage(pages.size(), page.page.width, page.page.height, all));
     }
 
