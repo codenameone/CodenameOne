@@ -1052,6 +1052,16 @@ public final class PackagePassthrough {
     }
 
     private static byte[] mergePart(String type, byte[] src, byte[] out) {
+        if (type.endsWith("wordprocessingml.footnotes+xml")
+                || type.endsWith("wordprocessingml.endnotes+xml")) {
+            String o = str(out);
+            String r = separatorNotes(str(src), o, "separator");
+            r = separatorNotes(str(src), r, "continuationSeparator");
+            if (!r.equals(o)) {
+                r = RawXml.declareFrom(str(src), r);
+            }
+            return r.equals(o) ? null : utf8(r);
+        }
         for (String[][] m : MERGE) {
             if (type.equals(m[0][0]) || type.endsWith("." + m[0][0])) {
                 String o = str(out);
@@ -1067,8 +1077,14 @@ public final class PackagePassthrough {
                     from = separatorsOnly(separatorsOnly(from, "w:footnotePr", "w:footnote"),
                             "w:endnotePr", "w:endnote");
                 }
+                if (type.endsWith("wordprocessingml.styles+xml")) {
+                    o = styleContainers(from, o);
+                } else if (type.endsWith("wordprocessingml.settings+xml")) {
+                    o = sourceCompat(from, o);
+                }
                 String r = RawXml.merge(from, o, m[1], m[2]);
-                return r.equals(o) ? null : utf8(r);
+                r = replaceAll(replaceAll(r, "<w:pPr></w:pPr>", ""), "<w:rPr></w:rPr>", "");
+                return r.equals(str(out)) ? null : utf8(r);
             }
         }
         return null;
@@ -1128,6 +1144,131 @@ public final class PackagePassthrough {
             }
         }
         return ns;
+    }
+
+    /// The source's compatibility options in place of the writer's: they say how the document
+    /// was laid out, which the model never edits.
+    private static String sourceCompat(String src, String out) {
+        String was = RawXml.element(src, "w:compat");
+        return was == null || RawXml.element(out, "w:compat") == null ? out
+                : RawXml.replace(out, "w:compat", was);
+    }
+
+    /// Each style the writer wrote without paragraph or run properties that the source style
+    /// has gets an empty container, so the merge that follows can put back what it held.
+    private static String styleContainers(String src, String out) {
+        StringBuilder r = new StringBuilder(out.length() + 256);
+        int pos = 0;
+        String open = "<w:style ";
+        for (int i = out.indexOf(open); i >= 0; i = out.indexOf(open, i + 1)) {
+            int end = out.indexOf("</w:style>", i);
+            int gt = out.indexOf('>', i);
+            if (end < 0 || gt < 0 || gt > end) {
+                continue;
+            }
+            String id = attrValue(out.substring(i, gt + 1), "w:styleId");
+            String was = id == null ? null : sourceStyle(src, id);
+            if (was == null) {
+                continue;
+            }
+            String body = out.substring(gt + 1, end);
+            if (was.indexOf("<w:pPr>") >= 0 && body.indexOf("<w:pPr>") < 0) {
+                body = before(body, "<w:pPr></w:pPr>", new String[] {"<w:rPr>", "<w:tblPr>",
+                    "<w:trPr>", "<w:tcPr>", "<w:tblStylePr"});
+            }
+            if (was.indexOf("<w:rPr>") >= 0 && body.indexOf("<w:rPr>") < 0) {
+                body = before(body, "<w:rPr></w:rPr>", new String[] {"<w:tblPr>", "<w:trPr>",
+                    "<w:tcPr>", "<w:tblStylePr"});
+            }
+            r.append(out, pos, gt + 1).append(body);
+            pos = end;
+            i = end;
+        }
+        return r.append(out.substring(pos)).toString();
+    }
+
+    private static String sourceStyle(String src, String id) {
+        String mark = "w:styleId=\"" + id + "\"";
+        int at = src.indexOf(mark);
+        if (at < 0) {
+            return null;
+        }
+        int lt = src.lastIndexOf("<w:style ", at);
+        int end = src.indexOf("</w:style>", at);
+        return lt < 0 || end < 0 ? null : src.substring(lt, end);
+    }
+
+    /// `body` with `add` before the first of `after` it holds, or at its end.
+    private static String before(String body, String add, String[] after) {
+        int at = body.length();
+        for (String a : after) {
+            int k = body.indexOf(a);
+            if (k >= 0 && k < at) {
+                at = k;
+            }
+        }
+        return body.substring(0, at) + add + body.substring(at);
+    }
+
+    /// The writer's separator note of `kind` replaced by the source's, which the model never
+    /// edits, keeping the writer's id so the settings still name it.
+    private static String separatorNotes(String src, String out, String kind) {
+        String mark = "w:type=\"" + kind + "\"";
+        int[] s = noteAt(src, mark);
+        int[] o = noteAt(out, mark);
+        if (s == null || o == null) {
+            return out;
+        }
+        String note = src.substring(s[0], s[1]);
+        String id = attrValue(out.substring(o[0], o[1]), "w:id");
+        String had = attrValue(note, "w:id");
+        if (id == null || had == null) {
+            return out;
+        }
+        int gt = note.indexOf('>');
+        String head = note.substring(0, gt);
+        int at = head.indexOf("w:id=\"" + had + "\"");
+        if (at < 0) {
+            return out;
+        }
+        note = head.substring(0, at) + "w:id=\"" + id + "\"" + head.substring(at + 7 + had.length())
+                + note.substring(gt);
+        return out.substring(0, o[0]) + note + out.substring(o[1]);
+    }
+
+    /// The bounds of the first `w:footnote` or `w:endnote` whose start tag holds `mark`.
+    private static int[] noteAt(String xml, String mark) {
+        String[] names = {"w:footnote", "w:endnote"};
+        for (String n : names) {
+            String open = '<' + n + ' ';
+            int i = xml.indexOf(open);
+            int gt = i < 0 ? -1 : xml.indexOf('>', i);
+            while (gt > 0 && xml.substring(i, gt).indexOf(mark) < 0) {
+                i = xml.indexOf(open, gt);
+                gt = i < 0 ? -1 : xml.indexOf('>', i);
+            }
+            if (gt > 0) {
+                if (xml.charAt(gt - 1) == '/') {
+                    return new int[] {i, gt + 1};
+                }
+                String close = "</" + n + '>';
+                int end = xml.indexOf(close, gt);
+                return end < 0 ? null : new int[] {i, end + close.length()};
+            }
+        }
+        return null;
+    }
+
+    private static String attrValue(String tag, String name) {
+        int gt = tag.indexOf('>');
+        String head = gt < 0 ? tag : tag.substring(0, gt);
+        int at = head.indexOf(' ' + name + "=\"");
+        if (at < 0) {
+            return null;
+        }
+        int from = at + name.length() + 3;
+        int end = head.indexOf('"', from);
+        return end < 0 ? null : head.substring(from, end);
     }
 
     /// The settings' note properties name the separator notes by id; the writer's are -1

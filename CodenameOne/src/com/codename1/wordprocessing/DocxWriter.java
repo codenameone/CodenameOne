@@ -59,6 +59,10 @@ final class DocxWriter {
     static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
     private final Document doc;
+    // Where this writer's own list ids start: past those of the numbering the document was read
+    // with, which is written back beside them.
+    private final int absOffset;
+    private final int numOffset;
     private final Map<String, String> media = new LinkedHashMap<String, String>();
     private final List<byte[]> mediaData = new ArrayList<byte[]>();
     /// The relationships of the part being written; a header has its own.
@@ -82,6 +86,8 @@ final class DocxWriter {
 
     private DocxWriter(Document doc) {
         this.doc = doc;
+        this.absOffset = maxId(doc.sourceNumbering, "w:abstractNum", "w:abstractNumId") + 1;
+        this.numOffset = Math.max(0, maxId(doc.sourceNumbering, "w:num", "w:numId"));
     }
 
     static void write(Document doc, OutputStream out) throws IOException {
@@ -678,30 +684,86 @@ final class DocxWriter {
     }
 
     private String numbering() {
-        StringBuilder b = new StringBuilder(XML);
-        b.append("<w:numbering").append(NS).append('>');
-        abstractNum(b, 0, true);
-        abstractNum(b, 1, false);
-        b.append("<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>")
-                .append("<w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num>");
+        StringBuilder defs = new StringBuilder();
+        abstractNum(defs, absOffset, true);
+        abstractNum(defs, absOffset + 1, false);
         for (int i = 0; i < formatKeys.size(); i++) {
             String k = formatKeys.get(i);
             int colon = k.indexOf(':');
-            customNum(b, 2 + i, k.substring(0, colon), k.substring(colon + 1));
+            customNum(defs, absOffset + 2 + i, k.substring(0, colon), k.substring(colon + 1));
         }
+        StringBuilder nums = new StringBuilder();
+        nums.append("<w:num w:numId=\"").append(numOffset + 1).append("\"><w:abstractNumId w:val=\"")
+                .append(absOffset).append("\"/></w:num><w:num w:numId=\"").append(numOffset + 2)
+                .append("\"><w:abstractNumId w:val=\"").append(absOffset + 1).append("\"/></w:num>");
         for (int i = 0; i < formatKeys.size(); i++) {
-            b.append("<w:num w:numId=\"").append(1000 + i).append("\"><w:abstractNumId w:val=\"")
-                    .append(2 + i).append("\"/></w:num>");
+            nums.append("<w:num w:numId=\"").append(numOffset + 1000 + i)
+                    .append("\"><w:abstractNumId w:val=\"").append(absOffset + 2 + i)
+                    .append("\"/></w:num>");
         }
         for (int i = 0; i < restarts.size(); i += 3) {
             int level = restarts.get(i + 2).intValue() >> 16;
             int start = restarts.get(i + 2).intValue() & 0xffff;
-            b.append("<w:num w:numId=\"").append(restarts.get(i)).append("\"><w:abstractNumId ")
+            nums.append("<w:num w:numId=\"").append(restarts.get(i)).append("\"><w:abstractNumId ")
                     .append("w:val=\"").append(restarts.get(i + 1)).append("\"/><w:lvlOverride w:ilvl=\"")
                     .append(level).append("\"><w:startOverride w:val=\"").append(start)
                     .append("\"/></w:lvlOverride></w:num>");
         }
-        return b.append("</w:numbering>").toString();
+        String src = doc.sourceNumbering;
+        if (src != null) {
+            // the file's own definitions stay as they were, ids included (styles and kept
+            // paragraphs name them); ours follow, every abstract definition before any num
+            int end = src.lastIndexOf("</w:numbering>");
+            int cleanup = src.indexOf("<w:numIdMacAtCleanup");
+            int numsAt = cleanup >= 0 ? cleanup : end;
+            int firstNum = src.indexOf("<w:num ");
+            if (end > 0 && numsAt <= end) {
+                int defsAt = firstNum >= 0 && firstNum < numsAt ? firstNum : numsAt;
+                return src.substring(0, defsAt) + defs + src.substring(defsAt, numsAt) + nums
+                        + src.substring(numsAt);
+            }
+        }
+        return XML + "<w:numbering" + NS + '>' + defs + nums + "</w:numbering>";
+    }
+
+    /// The largest value of `attr` on an element named `tag` in `xml`, or -1.
+    static int maxId(String xml, String tag, String attr) {
+        int max = -1;
+        if (xml == null) {
+            return max;
+        }
+        String open = '<' + tag + ' ';
+        for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+            int gt = xml.indexOf('>', i);
+            int a = xml.indexOf(' ' + attr + "=\"", i);
+            if (gt < 0 || a < 0 || a > gt) {
+                continue;
+            }
+            int from = a + attr.length() + 3;
+            int to = xml.indexOf('"', from);
+            try {
+                max = Math.max(max, Integer.parseInt(xml.substring(from, to)));
+            } catch (NumberFormatException ignored) {
+                // not a number: such an id names nothing
+            }
+        }
+        return max;
+    }
+
+    /// The numbering the file gave this paragraph, when the paragraph is still the list item
+    /// it was read as and that file's definitions are being written; null otherwise.
+    private String keptList(Paragraph p) {
+        if (doc.sourceNumbering == null || p.sourceList.length() == 0) {
+            return null;
+        }
+        int bar = p.sourceList.indexOf('|');
+        String id = p.sourceList.substring(0, bar);
+        String now = "|" + p.list + '|' + p.listFormat + '|' + p.listLevel + '|' + p.listStart;
+        if (!p.sourceList.substring(bar).equals(now)
+                || doc.sourceNumbering.indexOf("w:numId=\"" + id + "\"") < 0) {
+            return null;
+        }
+        return id;
     }
 
     private static void abstractNum(StringBuilder b, int id, boolean bullet) {
@@ -901,6 +963,7 @@ final class DocxWriter {
     private void paragraph(StringBuilder b, Paragraph p) {
         dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
+        int inner = b.length();
         if (!"Normal".equals(p.style)) {
             if (!builtIn(p.style)) {
                 styleNames.add(p.style);
@@ -927,31 +990,39 @@ final class DocxWriter {
             int abs;
             int base;
             if (p.listFormat.length() == 0) {
-                abs = bullet ? 0 : 1;
-                base = bullet ? 1 : 2;
+                abs = absOffset + (bullet ? 0 : 1);
+                base = numOffset + (bullet ? 1 : 2);
             } else {
                 int i = formatKeys.indexOf(key);
                 if (i < 0) {
                     i = formatKeys.size();
                     formatKeys.add(key);
                 }
-                abs = 2 + i;
-                base = 1000 + i;
+                abs = absOffset + 2 + i;
+                base = numOffset + 1000 + i;
             }
             int num = base;
-            if (!bullet) {
+            String kept = keptList(p);
+            if (kept != null) {
+                num = -1;
+            } else if (!bullet) {
                 Integer cur = currentNum.get(key);
                 num = cur == null ? base : cur.intValue();
                 if (p.listStart > 0) {
-                    num = 3 + restarts.size() / 3;
+                    num = numOffset + 3 + restarts.size() / 3;
                     restarts.add(Integer.valueOf(num));
                     restarts.add(Integer.valueOf(abs));
                     restarts.add(Integer.valueOf(p.listLevel << 16 | Math.min(0xffff, p.listStart)));
                     currentNum.put(key, Integer.valueOf(num));
                 }
             }
-            b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel).append("\"/><w:numId w:val=\"")
-                    .append(num).append("\"/></w:numPr>");
+            b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel).append("\"/><w:numId w:val=\"");
+            if (kept != null) {
+                esc(b, kept);
+            } else {
+                b.append(num);
+            }
+            b.append("\"/></w:numPr>");
         }
         if (p.borders != 0) {
             b.append("<w:pBdr>");
@@ -1011,6 +1082,11 @@ final class DocxWriter {
         }
         if (p.outlineLevel > 0 && !p.isHeading()) {
             b.append("<w:outlineLvl w:val=\"").append(p.outlineLevel - 1).append("\"/>");
+        }
+        if (p.propMarkup.length() > 0) {
+            String sorted = schemaOrder(b.substring(inner) + p.propMarkup, PPR_ORDER);
+            b.setLength(inner);
+            b.append(sorted);
         }
         b.append("</w:pPr>");
         if (p.columnBreak) {
@@ -1232,6 +1308,15 @@ final class DocxWriter {
         esc(b, s);
         b.append("</w:").append(name).append('>');
     }
+
+    /// The children of CT_PPr in schema order.
+    private static final String[] PPR_ORDER = {"pStyle", "keepNext", "keepLines",
+        "pageBreakBefore", "framePr", "widowControl", "numPr", "suppressLineNumbers", "pBdr",
+        "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap", "overflowPunct",
+        "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid",
+        "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
+        "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle",
+        "rPr", "sectPr", "pPrChange"};
 
     /// The children of CT_RPr in schema order, which a reader may insist on.
     private static final String[] RPR_ORDER = {"rStyle", "rFonts", "b", "bCs", "i", "iCs",

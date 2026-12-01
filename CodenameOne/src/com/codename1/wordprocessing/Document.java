@@ -273,6 +273,15 @@ public final class Document {
         this(blocks, page, title, nextId, comments, trackChanges, null, null, null, null, null, null, null, null, null, null, null);
     }
 
+    // The numbering part of the file this document was read from, so lists it defined keep
+    // their definitions (levels, fonts, tabs, ids) through a save. Carried by every copy.
+    String sourceNumbering;
+
+    private Document keep(Document d) {
+        d.sourceNumbering = sourceNumbering;
+        return d;
+    }
+
     private Document(List<Block> blocks, PageSpec page, String title, long nextId,
             List<Comment> comments, boolean trackChanges, List<Block> header, List<Block> footer,
             List<Block> firstHeader, List<Block> firstFooter, List<Source> sources, String protection,
@@ -360,9 +369,9 @@ public final class Document {
     ///
     /// the copy
     public Document withEvenHeaders(List<Block> evenPageHeader, List<Block> evenPageFooter) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, styles, evenPageHeader,
-                evenPageFooter, watermark, theme);
+                evenPageFooter, watermark, theme));
     }
 
     /// A copy with a different watermark.
@@ -375,9 +384,9 @@ public final class Document {
     ///
     /// the copy
     public Document withWatermark(String value) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter,
-                value, theme);
+                value, theme));
     }
 
     /// The document's own headers and footers: those of every section up to the first break
@@ -402,9 +411,9 @@ public final class Document {
     public Document withHeaderFooters(HeaderFooters value) {
         HeaderFooters v = value == null ? new HeaderFooters(null, null, null, null, null, null)
                 : value;
-        return new Document(blocks, page, title, nextId, comments, trackChanges, v.header,
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, v.header,
                 v.footer, v.firstHeader, v.firstFooter, sources, protection, styles,
-                v.evenHeader, v.evenFooter, watermark, theme);
+                v.evenHeader, v.evenFooter, watermark, theme));
     }
 
     /// The headers and footers in force for each section: element 0 for the blocks before the
@@ -449,9 +458,9 @@ public final class Document {
     /// the copy
     public Document withHeaders(List<Block> pageHeader, List<Block> pageFooter,
             List<Block> firstPageHeader, List<Block> firstPageFooter) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, pageHeader,
                 pageFooter, firstPageHeader, firstPageFooter, sources, protection, styles, evenHeader,
-                evenFooter, watermark, theme);
+                evenFooter, watermark, theme));
     }
 
     /// A copy under another theme. Text refers to the theme and restyles by itself; every
@@ -474,17 +483,17 @@ public final class Document {
             changed |= r != b; //NOPMD CompareObjectsWithEquals - same copy
             nb.add(r);
         }
-        return new Document(changed ? nb : blocks, page, title, nextId, comments, trackChanges,
+        return keep(new Document(changed ? nb : blocks, page, title, nextId, comments, trackChanges,
                 header, footer, firstHeader, firstFooter, sources, protection, styles,
-                evenHeader, evenFooter, watermark, t);
+                evenHeader, evenFooter, watermark, t));
     }
 
     /// A copy under another theme that leaves every shape as it is, for readers that resolved
     /// the shapes' colours against that theme already.
     Document withThemeKept(DocTheme value) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
                 firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter,
-                watermark, value);
+                watermark, value));
     }
 
     private static Block rethemed(Block b, DocTheme from, DocTheme to) {
@@ -639,7 +648,7 @@ public final class Document {
     ///
     /// the copy
     public Document withBlocks(List<Block> value) {
-        return new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(value, page, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with one block replaced.
@@ -701,7 +710,7 @@ public final class Document {
     ///
     /// the copy
     public Document withPage(PageSpec value) {
-        return new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, value, title, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with a different title.
@@ -714,7 +723,7 @@ public final class Document {
     ///
     /// the copy
     public Document withTitle(String value) {
-        return new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, value, nextId, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with a different next id.
@@ -727,7 +736,7 @@ public final class Document {
     ///
     /// the copy
     public Document withNextId(long value) {
-        return new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, value, comments, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with different review comments.
@@ -740,7 +749,7 @@ public final class Document {
     ///
     /// the new document
     public Document withComments(List<Comment> value) {
-        return new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, nextId, value, trackChanges, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with change tracking turned on or off.
@@ -753,7 +762,7 @@ public final class Document {
     ///
     /// the new document
     public Document withTrackChanges(boolean value) {
-        return new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, nextId, comments, value, header, footer, firstHeader, firstFooter, sources, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with different bibliography sources.
@@ -766,8 +775,8 @@ public final class Document {
     ///
     /// the new document
     public Document withSources(List<Source> value) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, value, protection, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, value, protection, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with a different editing restriction.
@@ -780,8 +789,8 @@ public final class Document {
     ///
     /// the new document
     public Document withProtection(String value) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, value, styles, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, value, styles, evenHeader, evenFooter, watermark, theme));
     }
 
     /// A copy with different named style definitions.
@@ -794,8 +803,8 @@ public final class Document {
     ///
     /// the new document
     public Document withStyles(List<StyleDef> value) {
-        return new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
-                firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark, theme);
+        return keep(new Document(blocks, page, title, nextId, comments, trackChanges, header, footer,
+                firstHeader, firstFooter, sources, protection, value, evenHeader, evenFooter, watermark, theme));
     }
 
     /// The style definition with a name.

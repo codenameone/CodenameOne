@@ -200,6 +200,14 @@ public final class Paragraph implements Block {
     // what makes an edit fall back to the canonical form. Not part of equals.
     MarkupSource markup;
 
+    // Paragraph properties a file gave that the model does not hold, as markup of that file's
+    // format, written back beside the modelled ones. Not part of equals.
+    final String propMarkup;
+
+    // The list a file numbered this paragraph by and what it decoded to, so a writer can keep
+    // that file's list definition while the paragraph's list is unchanged. Not part of equals.
+    final String sourceList;
+
     /// A `Normal` paragraph with default layout.
     ///
     /// #### Parameters
@@ -312,6 +320,17 @@ public final class Paragraph implements Block {
         this.bookmarks = Collections.unmodifiableList(bm);
         this.dropCapLines = Math.max(0, Math.min(10, x.dropCapLines));
         this.dropCapMargin = this.dropCapLines > 0 && x.dropCapMargin;
+        this.propMarkup = x.propMarkup == null ? "" : x.propMarkup;
+        this.sourceList = x.sourceList == null ? "" : x.sourceList;
+    }
+
+    /// A copy carrying what a file said that the model does not hold: paragraph properties
+    /// as markup a writer puts back, and the list the paragraph was numbered by.
+    Paragraph withSourceProps(String markup, String list) {
+        Ext x = ext();
+        x.propMarkup = markup;
+        x.sourceList = list;
+        return with(x);
     }
 
     // The attributes added after the public constructors were fixed, carried as one value so a
@@ -331,6 +350,8 @@ public final class Paragraph implements Block {
         List<String> bookmarks;
         int dropCapLines;
         boolean dropCapMargin;
+        String propMarkup = "";
+        String sourceList = "";
     }
 
     private Ext ext() {
@@ -349,6 +370,8 @@ public final class Paragraph implements Block {
         x.bookmarks = bookmarks;
         x.dropCapLines = dropCapLines;
         x.dropCapMargin = dropCapMargin;
+        x.propMarkup = propMarkup;
+        x.sourceList = sourceList;
         return x;
     }
 

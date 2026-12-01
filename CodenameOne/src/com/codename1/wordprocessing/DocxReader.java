@@ -185,6 +185,8 @@ final class DocxReader {
 
     /// Paragraph formatting a style or a paragraph sets.
     static final class Para {
+        /// Paragraph properties the model does not hold, as markup; never inherited.
+        String markup;
         String align;
         Float before;
         Float after;
@@ -365,10 +367,19 @@ final class DocxReader {
         if (watermark != null && watermark.length() > 0) {
             d = d.withWatermark(watermark);
         }
-        if (!docTheme.isDefault()) {
+        // a default-looking theme read from the file is kept too, so its effects and fills survive
+        if (!docTheme.isDefault() || docTheme.source() != null) {
             d = d.withThemeKept(docTheme);
         }
-        return d.withNextId(Math.max(d.nextId, ids.peek()));
+        d = d.withNextId(Math.max(d.nextId, ids.peek()));
+        String numbering = relPart("numbering");
+        byte[] raw = numbering == null ? null : parts.get(numbering);
+        if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
+                + "_rels/" + numbering.substring(numbering.lastIndexOf('/') + 1) + ".rels")) {
+            // kept unless it names parts of its own (picture bullets), which a save would drop
+            d.sourceNumbering = new String(raw, "UTF-8");
+        }
+        return d;
     }
 
     /// The set a section's references give. A default slot it does not name is inherited from
@@ -1483,7 +1494,10 @@ final class DocxReader {
                 .withBorders(p.border == null ? 0 : p.border[0], p.border == null ? 0 : p.border[1],
                         p.border == null ? 0.5f : p.border[2] / 8f)
                 .withOutlineLevel(p.outline != null && p.outline.intValue() >= 0 && p.outline.intValue() < 9
-                        && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0));
+                        && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0)
+                .withSourceProps(direct.markup == null ? "" : direct.markup,
+                        Paragraph.NO_LIST.equals(list) ? "" : p.numId + '|' + list + '|'
+                                + listFormat + '|' + level + '|' + start));
     }
 
     // A definition whose levels show their parents' numbers, as 1.2, is a multilevel list at
@@ -1632,9 +1646,47 @@ final class DocxReader {
             } else if ("tabs".equals(n)) {
                 p.tabs = tabs(x);
                 continue;
+            } else if (in(n, UNMODELED_PARA)) {
+                String raw = x.rawElement();
+                if (mainNamespaceOnly(raw)) {
+                    p.markup = p.markup == null ? raw : p.markup + raw;
+                }
+                continue;
             }
             x.skipElement();
         }
+    }
+
+    /// Paragraph properties nothing in the model stands for, kept as markup so a save writes
+    /// them back: East Asian line breaking, hyphenation, spacing between like paragraphs, the
+    /// paragraph mark's own run properties. Only names of the main namespace.
+    private static final String[] UNMODELED_PARA = {"contextualSpacing", "suppressAutoHyphens",
+        "kinsoku", "wordWrap", "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN",
+        "adjustRightInd", "snapToGrid", "mirrorIndents", "suppressOverlap", "textDirection",
+        "textAlignment", "textboxTightWrap", "suppressLineNumbers", "divId", "cnfStyle", "rPr"};
+
+    /// Whether every prefixed name in `raw` is of the main namespace, which is all the writer
+    /// declares.
+    private static boolean mainNamespaceOnly(String raw) {
+        for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
+            if (i < 2 || raw.charAt(i - 1) != 'w') {
+                return false;
+            }
+            char c = raw.charAt(i - 2);
+            if (c != '<' && c != ' ' && c != '/') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean in(String n, String[] names) {
+        for (String k : names) {
+            if (k.equals(n)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void runProps(XmlScanner x, Props p) throws IOException {

@@ -426,6 +426,24 @@ public final class RawXml {
         return end < 0 ? "" : tag.substring(q + 1, end);
     }
 
+    /// `out` with every namespace declaration (and an `mc:Ignorable`) of the root of `src`
+    /// that its own root lacks, for markup of `src` spliced into it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the part the markup came from
+    ///
+    /// - `out`: the part it went into
+    ///
+    /// #### Returns
+    ///
+    /// `out`, declaring what the spliced markup may use
+    public static String declareFrom(String src, String out) {
+        int[] sr = root(src);
+        int[] or = root(out);
+        return sr == null || or == null ? out : declare(src, sr, out, or);
+    }
+
     /// Adds to the root start tag of `out` every namespace declaration (and an `mc:Ignorable`)
     /// of the source root that it lacks.
     private static String declare(String src, int[] sr, String out, int[] or) {
