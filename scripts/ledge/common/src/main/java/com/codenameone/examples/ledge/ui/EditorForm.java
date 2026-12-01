@@ -107,7 +107,10 @@ public final class EditorForm extends Form {
         watchButton = tool(FontImage.MATERIAL_SMART_DISPLAY, "Watch", "watch", e -> play(true));
         watchButton.setEnabled(false);
         Button play = tool(FontImage.MATERIAL_PLAY_ARROW, "Play", "playTest", e -> play(false));
-        Container actions = new Container(new GridLayout(1, 8));
+        // Eight labelled tools in one row clip their labels on a phone; two
+        // rows of four there.
+        boolean roomy = CN.getDisplayWidth() >= CN.convertToPixels(100);
+        Container actions = new Container(roomy ? new GridLayout(1, 8) : new GridLayout(2, 4));
         actions.addAll(modeButton, theme, wider, surprise, ai, check, watchButton, play);
 
         status.setName("editorStatus");

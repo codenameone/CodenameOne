@@ -21,6 +21,7 @@ package com.codenameone.examples.ledge.ai;
 import com.codename1.backend.Json;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.Web;
+import com.codename1.backend.WebClient;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Value;
 import com.codename1.gaming.platformer.InputLog;
@@ -136,6 +137,13 @@ public class LevelAi {
         return fence >= 0 ? s.substring(0, fence) : s;
     }
 
+    /// A model writing a whole level takes longer than Web's 30 second read
+    /// timeout, especially one running on a CPU; two minutes, then the
+    /// pieces-built fallback.
+    private static final WebClient MODEL_CLIENT = new WebClient()
+            .setReadTimeoutMillis(120000)
+            .setRequestTimeoutMillis(150000);
+
     private String ask(String words) throws IOException {
         List<Map<String, Object>> messages = new ArrayList<Map<String, Object>>();
         messages.add(message("system", SYSTEM));
@@ -147,7 +155,7 @@ public class LevelAi {
         List<String> headers = new ArrayList<String>();
         headers.add("Authorization: Bearer " + key);
         headers.add("Content-Type: application/json");
-        Web.Result answer = Web.request("POST", base() + "/chat/completions", headers,
+        Web.Result answer = MODEL_CLIENT.request("POST", base() + "/chat/completions", headers,
                 Json.write(out).getBytes("UTF-8"));
         if (answer.getStatus() < 200 || answer.getStatus() >= 300) {
             return null;

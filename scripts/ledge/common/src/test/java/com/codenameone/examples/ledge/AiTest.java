@@ -18,13 +18,10 @@
  */
 package com.codenameone.examples.ledge;
 
-import com.codename1.io.Storage;
-import com.codename1.ui.Button;
-import com.codename1.components.SpanLabel;
-
 import com.codename1.components.SpanLabel;
 import com.codename1.io.Storage;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
@@ -61,7 +58,14 @@ public class AiTest extends E2e {
         onEdt(EditorForm::open);
         waitForForm("editor");
         shot("ai-editor");
-        click("describe");
+        until(() -> has("describe"), 20000, "the Ask AI button");
+        // Not click(): the press opens a modal dialog, which does not return
+        // until it closes, and waiting for it here would wait forever.
+        CN.callSerially(() -> {
+            Button ask = (Button) findByName("describe");
+            ask.pressed();
+            ask.released();
+        });
         until(() -> has("describeField"), 20000, "the describe dialog");
         type("describeField", "A cavern climb with ladders, spikes and a few coins");
         shot("ai-describe");
@@ -71,7 +75,8 @@ public class AiTest extends E2e {
             make.released();
         });
         waitForForm("editor");
-        until(() -> status().startsWith("Drawn by the model") || status().startsWith("Built from your words"),
+        until(() -> status().startsWith("Drawn by the model") || status().contains("built from your words")
+                || status().startsWith("Built from your words"),
                 600000, "the level from words");
         log("AI level: " + status());
         shot("ai-level");

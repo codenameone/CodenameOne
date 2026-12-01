@@ -120,4 +120,11 @@ public class JumpAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(mix(h, jumpsUsed), buffer), rising ? 1 : 0);
     }
+
+    @Override
+    public void reset() {
+        jumpsUsed = 0;
+        buffer = 0;
+        rising = false;
+    }
 }

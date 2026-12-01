@@ -96,4 +96,12 @@ public class DashAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(mix(mix(h, remaining), cooldown), airUsed), direction);
     }
+
+    @Override
+    public void reset() {
+        remaining = 0;
+        cooldown = 0;
+        airUsed = 0;
+        direction = 0;
+    }
 }

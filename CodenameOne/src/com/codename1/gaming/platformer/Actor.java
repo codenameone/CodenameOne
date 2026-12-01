@@ -111,12 +111,12 @@ public class Actor {
     ///
     /// #### Returns
     ///
-    /// the first ability of that class, or null
+    /// the first ability of that class or a subclass of it, or null
     @SuppressWarnings("unchecked")
     public <T extends Ability> T getAbility(Class<T> type) {
         for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Ability a = abilities.get(i);
-            if (a.getClass() == type) {
+            if (type.isInstance(a)) {
                 return (T) a;
             }
         }
@@ -597,6 +597,9 @@ public class Actor {
         airTicks = 0;
         if (health != null) {
             health.reset();
+        }
+        for (int i = 0; i < abilities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per respawn
+            abilities.get(i).reset();
         }
     }
 

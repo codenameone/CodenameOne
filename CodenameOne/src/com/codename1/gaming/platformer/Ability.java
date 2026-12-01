@@ -75,6 +75,12 @@ public abstract class Ability {
     /// - `world`: the world
     public abstract void process(Actor c, PlatformWorld world);
 
+    /// Forgets what the ability was in the middle of, when its actor
+    /// respawns: a dash, a buffered jump or a grip does not outlive a death.
+    /// The default does nothing; an ability with per-run state overrides it.
+    public void reset() {
+    }
+
     /// Runs after the body moved, with the new contacts.
     ///
     /// #### Parameters

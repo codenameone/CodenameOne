@@ -35,6 +35,7 @@ public final class TileGrid {
     private final int rows;
     private final int tileSize;
     private final byte[] cells;
+    private long edits;
 
     /// Creates an empty grid.
     ///
@@ -166,7 +167,18 @@ public final class TileGrid {
     public void set(int c, int r, int kind) {
         if (c >= 0 && c < cols && r >= 0 && r < rows) {
             cells[r * cols + c] = (byte) kind;
+            edits = Ability.mix(Ability.mix(Ability.mix(edits, c), r), kind);
         }
+    }
+
+    /// A digest of every change made with `set`, in order, so a replay's hash
+    /// covers broken blocks without walking the whole grid each time.
+    ///
+    /// #### Returns
+    ///
+    /// the digest; 0 while the grid is as it was loaded
+    public long editsHash() {
+        return edits;
     }
 
     /// The column containing a fixed-point x.

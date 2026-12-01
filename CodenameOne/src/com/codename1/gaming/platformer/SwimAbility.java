@@ -71,4 +71,9 @@ public class SwimAbility extends Ability {
     public long hashState(long h) {
         return mix(h, inWater ? 1 : 0);
     }
+
+    @Override
+    public void reset() {
+        inWater = false;
+    }
 }

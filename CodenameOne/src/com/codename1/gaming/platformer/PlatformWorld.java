@@ -461,7 +461,7 @@ public class PlatformWorld {
             return;
         }
         if (grid.overlaps(b.x + Fx.of(1), b.y + Fx.of(1), b.w - Fx.of(2), b.h - Fx.of(1), Tile.HAZARD)) {
-            damage(c, 1, b.x + b.w / 2 - c.getFacing());
+            damage(c, 1, b.x + b.w / 2 + c.getFacing());
         }
     }
 
@@ -856,6 +856,10 @@ public class PlatformWorld {
         h = Ability.mix(h, lives);
         h = Ability.mix(h, channels);
         h = Ability.mix(h, keys.size());
+        h = Ability.mix(h, secrets);
+        h = Ability.mix(h, gameOver ? 1 : 0);
+        h = Ability.mix(h, winner == null ? -1 : actors.indexOf(winner));
+        h = Ability.mix(h, grid.editsHash());
         if (countersUsed) {
             for (int i = 0; i < COUNTERS; i++) {
                 h = Ability.mix(h, counters[i]);

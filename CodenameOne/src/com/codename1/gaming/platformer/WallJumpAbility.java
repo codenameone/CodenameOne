@@ -97,4 +97,10 @@ public class WallJumpAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(h, wallSide), grace);
     }
+
+    @Override
+    public void reset() {
+        wallSide = 0;
+        grace = 0;
+    }
 }

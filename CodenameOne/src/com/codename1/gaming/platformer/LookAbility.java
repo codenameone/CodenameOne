@@ -59,4 +59,10 @@ public class LookAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(h, held), look);
     }
+
+    @Override
+    public void reset() {
+        held = 0;
+        look = 0;
+    }
 }

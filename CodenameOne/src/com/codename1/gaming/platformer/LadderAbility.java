@@ -101,4 +101,9 @@ public class LadderAbility extends Ability {
     public long hashState(long h) {
         return mix(h, climbing ? 1 : 0);
     }
+
+    @Override
+    public void reset() {
+        climbing = false;
+    }
 }

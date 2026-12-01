@@ -211,6 +211,9 @@ public final class WorkshopForm {
         @Override
         public void finished(GameView view) {
             // Every page loops: the run ends, the page starts again.
+            if (view.getClientProperty("follower") != null) {
+                return;
+            }
             final int page = current;
             CN.setTimeout(1500, () -> {
                 if (current == page && form == CN.getCurrentForm()) {
@@ -408,6 +411,10 @@ public final class WorkshopForm {
             a.setDemo(flat.demo());
             b.setDemo(deep.demo());
             a.setHost(this);
+            // The 2.5D side needs the host too, or its HUD never moves past
+            // the first tick; the 2D side alone restarts the page.
+            b.setHost(this);
+            b.putClientProperty("follower", Boolean.TRUE);
             running.add(a);
             running.add(b);
             boolean wide = CN.getDisplayWidth() > CN.getDisplayHeight() * 2;

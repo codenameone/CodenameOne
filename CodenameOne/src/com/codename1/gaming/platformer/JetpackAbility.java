@@ -71,4 +71,9 @@ public class JetpackAbility extends Ability {
     public long hashState(long h) {
         return mix(h, fuel);
     }
+
+    @Override
+    public void reset() {
+        fuel = -1;
+    }
 }

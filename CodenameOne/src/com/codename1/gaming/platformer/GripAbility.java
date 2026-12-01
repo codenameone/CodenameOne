@@ -142,4 +142,12 @@ public class GripAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(mix(mix(h, side), ledgeX), ledgeY), cooldown);
     }
+
+    @Override
+    public void reset() {
+        side = 0;
+        ledgeX = 0;
+        ledgeY = 0;
+        cooldown = 0;
+    }
 }

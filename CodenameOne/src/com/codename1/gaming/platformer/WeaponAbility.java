@@ -155,4 +155,10 @@ public class WeaponAbility extends Ability {
     public long hashState(long h) {
         return mix(mix(mix(h, cooldown), ammo), shots);
     }
+
+    @Override
+    public void reset() {
+        // Ammo carries over a death; only the trigger cools.
+        cooldown = 0;
+    }
 }

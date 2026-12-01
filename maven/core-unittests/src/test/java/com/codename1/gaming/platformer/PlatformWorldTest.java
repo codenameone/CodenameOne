@@ -269,7 +269,7 @@ class PlatformWorldTest {
         assertEquals(live.hash(), r.getHash());
         // Golden: a change to this number is a change to how every recorded run plays.
         // Bump the rules version of any game that stores runs when it moves.
-        assertEquals(0x7f68405691d581e0L, r.getHash());
+        assertEquals(0xa3216f74bd562860L, r.getHash());
     }
 
     @Test
@@ -493,5 +493,34 @@ class PlatformWorldTest {
         String[] rows = {"#./\\abcd#", "=H^~....#"};
         assertArrayEquals(rows, TileGrid.parse(rows, 16).toLines());
         assertThrows(IllegalArgumentException.class, () -> TileGrid.parse(new String[] {"#X#"}, 16));
+    }
+
+    @Test
+    void spikesKnockTheHeroBackTheWayItCame() {
+        PlatformWorld w = world(",\"health\":3", ROW, ROW, ROW, "........^.....................", FLOOR);
+        int t = 0;
+        while (w.getPlayer().getHealth().getCurrent() == 3 && t++ < 240) {
+            w.step(Input.RIGHT);
+        }
+        assertEquals(2, w.getPlayer().getHealth().getCurrent(), "the spikes hurt");
+        assertTrue(hero(w).vx < 0, "running right into spikes throws the hero left, out of them");
+    }
+
+    @Test
+    void aRespawnEndsADashInProgress() {
+        PlatformWorld w = flat("");
+        w.step(Input.DASH | Input.RIGHT);
+        assertEquals(MovementState.DASHING, w.getPlayer().getState());
+        Body b = hero(w);
+        w.getPlayer().respawn(b.x, b.y);
+        w.step(0);
+        assertTrue(w.getPlayer().getState() != MovementState.DASHING, "the dash died with the hero");
+        assertTrue(Math.abs(hero(w).vx) < Fx.of(1), "no leftover dash speed");
+    }
+
+    @Test
+    void anAbilityIsFoundByItsBaseClass() {
+        PlatformWorld w = flat("");
+        assertNotNull(w.getPlayer().getAbility(Ability.class), "a subclass matches the class asked for");
     }
 }
