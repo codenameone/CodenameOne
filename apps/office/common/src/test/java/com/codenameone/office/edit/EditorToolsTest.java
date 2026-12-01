@@ -32,6 +32,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The tools the assistant and MCP clients call, against real editors.
@@ -58,6 +59,24 @@ public class EditorToolsTest {
         assertTrue(out.contains("2.0\\t=A1*3"), out);
         assertTrue(e.undo(), "a tool edit is undoable like a user's");
         assertTrue(tool(l, "office_open_file").invoke("{}").contains("\"kind\":\"sheet\""));
+    }
+
+    /// An agent opens a file by path the way the Open dialog does, and hears why when it cannot.
+    @Test
+    public void anAgentOpensAFileByPath() throws Exception {
+        EditorTools.Current c = new EditorTools.Current();
+        final java.util.List<String> asked = new java.util.ArrayList<String>();
+        List<Tool> l = EditorTools.create(c, path -> {
+            asked.add(path);
+            return path.endsWith(".docx") ? null : "not a document";
+        });
+        assertTrue(tool(l, "office_open_path").invoke("{\"path\":\"/tmp/a.docx\"}").contains("\"opened\":true"));
+        assertTrue(tool(l, "office_open_path").invoke("{\"path\":\"/tmp/a.bin\"}").contains("not a document"));
+        assertTrue(tool(l, "office_open_path").invoke("{}").contains("path is required"));
+        assertEquals(2, asked.size());
+        for (Tool t : EditorTools.create(c)) {
+            assertFalse("office_open_path".equals(t.getName()), "no opener, no tool");
+        }
     }
 
     /// The menus, the command search and an agent run the same registered commands: the

@@ -82,7 +82,7 @@ public class OfficeApp extends Lifecycle {
     private static final int AUTOSAVE_DELAY = 1500;
     // the file open in an editor, written before the app goes to the background
     private OpenDoc openDoc;
-    private final List<com.codename1.ai.Tool> tools = EditorTools.create(current);
+    private final List<com.codename1.ai.Tool> tools = EditorTools.create(current, this::openPath);
 
     @Override
     public void stop() {
@@ -318,27 +318,34 @@ public class OfficeApp extends Lifecycle {
             if (result == null || result.isCancelled() || result.getPath() == null) {
                 return;
             }
-            String path = result.getPath();
-            try {
-                byte[] data = readAll(path);
-                OfficeFile opened = Imports.read(path, data);
-                String ext = Imports.extension(path);
-                if (!"cn1office".equalsIgnoreCase(ext) && opened.getPassword() == null) {
-                    // edited in place: Save writes the file back in its own format, or asks
-                    // for a writable one when its format can only be read
-                    LocalStorageProvider device = deviceStorage();
-                    SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
-                    target.setSource(data);
-                    if (!target.needsName()) {
-                        device.remember(path);
-                    }
-                    targets.put(opened, target);
-                }
-                open(null, opened);
-            } catch (IOException ex) {
-                Dialog.show("Cannot open", ex.getMessage(), "OK", null);
+            String problem = openPath(result.getPath());
+            if (problem != null) {
+                Dialog.show("Cannot open", problem, "OK", null);
             }
         });
+    }
+
+    // opens a file from the device, edited in place: Save writes it back in its own format, or
+    // asks for a writable one when its format can only be read. Null when opened, else why not
+    private String openPath(String path) {
+        try {
+            byte[] data = readAll(path);
+            OfficeFile opened = Imports.read(path, data);
+            String ext = Imports.extension(path);
+            if (!"cn1office".equalsIgnoreCase(ext) && opened.getPassword() == null) {
+                LocalStorageProvider device = deviceStorage();
+                SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
+                target.setSource(data);
+                if (!target.needsName()) {
+                    device.remember(path);
+                }
+                targets.put(opened, target);
+            }
+            open(null, opened);
+            return null;
+        } catch (IOException ex) {
+            return ex.getMessage() == null ? "The file could not be read." : ex.getMessage();
+        }
     }
 
     private static byte[] readAll(String path) throws IOException {

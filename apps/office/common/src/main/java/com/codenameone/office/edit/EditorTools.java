@@ -81,7 +81,21 @@ public final class EditorTools {
     private EditorTools() {
     }
 
-    /// The tools, bound to `current`.
+    /// Opens a file by its path on the device.
+    public interface PathOpener {
+        /// Opens a file.
+        ///
+        /// #### Parameters
+        ///
+        /// - `path`: the file's path
+        ///
+        /// #### Returns
+        ///
+        /// null when opened, otherwise why not
+        String open(String path);
+    }
+
+    /// The tools, bound to `current`, without opening files by path.
     ///
     /// #### Parameters
     ///
@@ -90,8 +104,43 @@ public final class EditorTools {
     /// #### Returns
     ///
     /// the tools
-    public static List<Tool> create(final Current current) {
+    public static List<Tool> create(Current current) {
+        return create(current, null);
+    }
+
+    /// The tools, bound to `current`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `current`: the holder the app updates as files open and close
+    /// - `opener`: opens a file by path, as the Open dialog does, or null for no such tool
+    ///
+    /// #### Returns
+    ///
+    /// the tools
+    public static List<Tool> create(final Current current, final PathOpener opener) {
         List<Tool> t = new ArrayList<Tool>();
+        if (opener != null) {
+            // the Open dialog for an agent: the file is edited in place and saved back in its format
+            t.add(new Tool("office_open_path", "Opens a file from the device by its path, as the Open dialog does.",
+                    "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\"}},\"required\":[\"path\"]}",
+                    onEdt(new ToolHandler() {
+                        @Override
+                        public String invoke(String args) {
+                            String path;
+                            try {
+                                path = arg(args, "path");
+                            } catch (IOException bad) {
+                                path = null;
+                            }
+                            if (path == null || path.length() == 0) {
+                                return "{\"error\":\"path is required\"}";
+                            }
+                            String problem = opener.open(path);
+                            return problem == null ? "{\"opened\":true}" : "{\"error\":\"" + esc(problem) + "\"}";
+                        }
+                    })));
+        }
         t.add(new Tool("office_open_file", "Describes the open file: its title and kind.", "{\"type\":\"object\",\"properties\":{}}",
                 onEdt(new ToolHandler() {
                     @Override
