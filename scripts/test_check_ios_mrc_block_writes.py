@@ -91,6 +91,44 @@ class MrcBlockWritesTest(unittest.TestCase):
                       decl="    __block JAVA_ARRAY_INT *data = 0;\n")
         self.assertEqual([], findings(body))
 
+    def test_unowned_store_read_by_a_later_completion_is_reported(self):
+        # CN1SmartHome.m's mode-write key: stored outside, read in a callback.
+        body = ("void f(void) {\n    __block NSString *key = nil;\n"
+                "    void (^write)(void) = ^{\n"
+                "        [c writeValue:v completionHandler:^(NSError *e) { use(key); }];\n"
+                "    };\n"
+                "    key = [NSString stringWithFormat:@\"%d\", 1];\n"
+                "    write();\n}\n")
+        self.assertEqual(1, len(findings(body)))
+        self.assertEqual([], findings(body.replace(
+            "[NSString stringWithFormat:", "[[NSString alloc] initWithFormat:")))
+
+
+class ArcFlagTest(unittest.TestCase):
+
+    def flagged(self, line):
+        code = gate.re.sub(r"(^|\s)(#|//).*$", "", line)
+        return bool(gate.ARC_FLAG.search(code)) and not gate.ARC_FLAG_PER_FILE.search(code)
+
+    def test_compiles_with_arc_are_flagged(self):
+        for line in ('subprocess.run(["xcrun", "clang", "-fobjc-arc", "-fblocks"])',
+                     '    "$CC" $FLAGS -fobjc-arc -c "$F" -o out.o',
+                     '                  -fobjc-arc \\',
+                     'for O in -fno-objc-arc -fobjc-arc; do',
+                     '    clang -fobjc-arc'):
+            self.assertTrue(self.flagged(line), line)
+
+    def test_mrc_prose_and_per_file_choice_pass(self):
+        for line in ('clang -fno-objc-arc -c x.m',
+                     '"-fobjc-arc" if name in arc else "-fno-objc-arc",',
+                     'print("%d file(s) built with -fobjc-arc (%s)")',
+                     'them with a per-file `-fobjc-arc` because the port',
+                     '# NO -fobjc-arc. The production target'):
+            self.assertFalse(self.flagged(line), line)
+
+    def test_tree_has_no_arc_compiles(self):
+        self.assertEqual([], gate.check_arc_flags())
+
 
 if __name__ == "__main__":
     sys.exit(0 if unittest.main(exit=False).result.wasSuccessful() else 1)

@@ -109,6 +109,6 @@ int main(void) {
 with tempfile.TemporaryDirectory(prefix="cn1-titlebar-appkit-") as directory:
     path = pathlib.Path(directory)
     (path / "test.m").write_text(harness)
-    subprocess.run(["xcrun", "clang", "-fobjc-arc", "-fblocks", "-framework", "AppKit",
+    subprocess.run(["xcrun", "clang", "-fno-objc-arc", "-fblocks", "-framework", "AppKit",
                     str(path / "test.m"), "-o", str(path / "test")], check=True)
     subprocess.run([str(path / "test")], check=True)

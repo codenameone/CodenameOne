@@ -205,6 +205,21 @@ def check_file(path):
         for m in assign.finditer(code, decl.end(), scope_end):
             inside = [b for b in bodies if b[0] < m.start() < b[1] and b[0] > decl.start()]
             if not inside:
+                # Stored outside any block: a problem only if a block that may
+                # run later -- a completion handler -- reads it.
+                value = m.group(1).strip()
+                if OWNED.search(value):
+                    continue
+                readers = [b for b in bodies if b[0] > decl.end() and b[0] < scope_end
+                           and re.search(r"(?<![\w.>])" + re.escape(var) + r"\b", code[b[0]:b[1]])]
+                if not readers:
+                    continue
+                line_no = line_of(m.start())
+                if line_no in arc_only or ANNOTATION.search(lines[line_no - 1]):
+                    continue
+                findings.append("%s:%d: __block %s %s is assigned an unowned value a later block reads: %s"
+                                % (os.path.relpath(path, ROOT), line_no, typ, var,
+                                   " ".join(value.split())[:100]))
                 continue
             body_end = min(b[1] for b in inside)
             value = m.group(1).strip()
@@ -230,9 +245,48 @@ def tracked_sources(dirs):
     return [os.path.join(ROOT, p) for p in out.splitlines() if p.endswith((".m", ".mm"))]
 
 
+# Where a test, lint or bench could compile port sources. The builders are
+# not here: IPhoneBuilder gives -fobjc-arc to a cn1lib pod that asks for it,
+# which is how that code really ships.
+ARC_FLAG_DIRS = ["scripts", ".github"]
+# As an argument: a quoted list element, or a shell word followed by another
+# argument, a line continuation or the end of the line. Prose that names the
+# flag ("built with -fobjc-arc (%s)") is not a compile.
+ARC_FLAG = re.compile(r"[\"']-fobjc-arc[\"']|(?<![\w`-])-fobjc-arc(?=\s+[-\\\"'$]|\s*[;|&)]|\s*$)")
+# Choosing the flag per file, from the file's own "requires ARC" marker, is
+# how the target compiles those files, so it is allowed.
+ARC_FLAG_PER_FILE = re.compile(r"[\"']-fobjc-arc[\"']\s+if\s+\w")
+
+
+def check_arc_flags():
+    """No test, lint or bench compiles with -fobjc-arc across the board.
+
+    The port, the watch, tv and mac slices and the extensions that build its
+    sources all set CLANG_ENABLE_OBJC_ARC = NO. A check compiled with ARC is
+    checking a memory model the app never builds with -- and it is the one
+    model under which a missing retain is correct. identity-stack.yml linted
+    CN1OidcBrowser.m that way while every device sign-in crashed.
+    """
+    here = os.path.relpath(os.path.abspath(__file__), ROOT)
+    skip = {here, "scripts/test_check_ios_mrc_block_writes.py"}
+    out = subprocess.run(["git", "-C", ROOT, "grep", "-n", "-I", "-e", "-fobjc-arc", "--"] + ARC_FLAG_DIRS,
+                         capture_output=True, text=True).stdout
+    findings = []
+    for row in out.splitlines():
+        path, line_no, text = row.split(":", 2)
+        if path in skip or path.endswith(".md"):
+            continue
+        code = re.sub(r"(^|\s)(#|//).*$", "", text)
+        if not ARC_FLAG.search(code) or ARC_FLAG_PER_FILE.search(code):
+            continue
+        findings.append("%s:%s: compiles with -fobjc-arc; the port builds without ARC "
+                        "(use -fno-objc-arc): %s" % (path, line_no, text.strip()[:100]))
+    return findings
+
+
 def main(argv):
     paths = [os.path.abspath(p) for p in argv[1:]] or tracked_sources(DEFAULT_DIRS)
-    findings = []
+    findings = [] if argv[1:] else check_arc_flags()
     for path in paths:
         findings.extend(check_file(path))
     findings = list(dict.fromkeys(findings))  # two #if branches can declare one name

@@ -94,7 +94,7 @@ jobs:
         shell: bash
         run: python3 scripts/test_check_ios_mrc_block_writes.py
 
-      - name: iOS natives store only owned objects into __block variables
+      - name: iOS natives own their __block stores, and no check compiles them with ARC
         if: ${{ !cancelled() }}
         shell: bash
         run: scripts/check-ios-mrc-block-writes.py

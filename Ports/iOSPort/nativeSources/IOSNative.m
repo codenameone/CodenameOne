@@ -9414,7 +9414,7 @@ static NSString *cn1FileDialogCopyToTemp(NSURL *url) {
                 }
             }];
             if (coordError != nil && error == nil) {
-                error = coordError;
+                error = coordError; // mrr: the accessor block already ran, synchronously
             }
 #if !__has_feature(objc_arc)
             [coordinator release];
@@ -12890,6 +12890,44 @@ void com_codename1_impl_ios_IOSNative_nsDataToByteArray___long_byte_1ARRAY(CN1_T
 }
 
 
+#if defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_OSX
+// Asks for (or reads) the record permission and waits for the answer.
+// requestRecordPermission: answers asynchronously, on an arbitrary thread, so
+// the recorders below used to ask from inside their main-queue block and
+// return before the answer arrived: a first prompt produced no recorder, a
+// denial was never reported, and createMediaRecorder waited forever for
+// finishedCreatingAudioRecorder. Called from the Java thread that invoked the
+// native, never the main thread -- the answer may be delivered there.
+static BOOL cn1WaitForRecordPermission(void) {
+    if (!isIOS7()) {
+        return YES;
+    }
+    AVAudioSession *audioSession = [AVAudioSession sharedInstance];
+    if ([NSThread isMainThread]) {
+        // Waiting here could deadlock; answer from the recorded decision.
+        return [audioSession recordPermission] == AVAudioSessionRecordPermissionGranted;
+    }
+    __block BOOL granted = NO;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    [audioSession requestRecordPermission:^(BOOL answer) {
+        granted = answer;
+        dispatch_semaphore_signal(sem);
+    }];
+    dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);
+#if !OS_OBJECT_USE_OBJC
+    dispatch_release(sem);
+#endif
+    return granted;
+}
+
+static void cn1ThrowIOException(CN1_THREAD_STATE_MULTI_ARG NSString *message) {
+    JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
+    java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
+            fromNSString(CN1_THREAD_GET_STATE_PASS_ARG message));
+    throwException(threadStateData, ex);
+}
+#endif
+
 JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_int_float_float_1ARRAY_R_long(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject,
     JAVA_OBJECT path, JAVA_INT audioChannels, JAVA_FLOAT sampleRate, JAVA_OBJECT sampleBuffer) {
 #if defined(INCLUDE_MICROPHONE_USAGE) && TARGET_OS_OSX
@@ -12914,6 +12952,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV && !TARGET_OS_WATCH
         __block CN1AudioUnit* recorder = nil;
          
+        if (!cn1WaitForRecordPermission()) {
+            cn1ThrowIOException(CN1_THREAD_STATE_PASS_ARG @"Denied access to use the microphone");
+            return (JAVA_LONG)0;
+        }
         __block NSString *exStr = nil;
         dispatch_sync(dispatch_get_main_queue(), ^{
             POOL_BEGIN();
@@ -12936,20 +12978,8 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
                 return;
             }
             
-            if (isIOS7()) {
-                CN1Log(@"Asking for record permission");
-                [audioSession requestRecordPermission:^(BOOL granted) {
-                    POOL_BEGIN();
-                    if (granted) {
-                         recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
-                    } else {
-                        exStr = [@"Denied access to use the microphone" copy];
-                    }
-                    POOL_END();
-                }];
-            } else {
-                recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
-            }
+            // Permission was settled before this block (cn1WaitForRecordPermission).
+            recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
             POOL_END();
         });
         if (exStr != nil) {
@@ -13058,6 +13088,10 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
     }
     return (JAVA_LONG)((BRIDGE_CAST void*)recorder);
 #elif defined(INCLUDE_MICROPHONE_USAGE) && !TARGET_OS_TV
+    if (!cn1WaitForRecordPermission()) {
+        cn1ThrowIOException(CN1_THREAD_STATE_PASS_ARG @"Permission to record was denied");
+        return (JAVA_LONG)0;
+    }
     __block AVAudioRecorder* recorder = nil;
      
     __block NSString *exStr = nil;
@@ -13080,76 +13114,44 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
             POOL_END();
             return;
         }
-        if (isIOS7()) {
-            CN1Log(@"Asking for record permission");
-            [audioSession requestRecordPermission:^(BOOL granted) {
-                POOL_BEGIN();
-                if (granted) {
-                    NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
-                    
-                    // cleanup older file if it exists in this location
-                    NSFileManager* fm = [[NSFileManager alloc] init];
-                    NSString* ns = fixFilePath(filePath);
-                    if([fm fileExistsAtPath:ns]) {
-                        [fm removeItemAtPath:ns error:nil];
-                    }
-                    
-                    CN1Log(@"Recording audio to: %@", filePath);
-                    
-                    // Ignoring bit rate setting as ios doesn't have direct equivalent
-                    // We only support the one mimetype for now also.
-                    NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
-                                                    [NSNumber numberWithFloat: (JAVA_FLOAT)sampleRate], AVSampleRateKey,     
-                                                    [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
-                                                    [NSNumber numberWithInt: channels], AVNumberOfChannelsKey,
-                                                    nil];
-                    NSError *error = nil;
-                    recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:ns]
-                                                           settings: recordSettings
-                                                              error: &error];
-                    if(error != nil) {
-                        CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                        exStr = [[error localizedDescription] copy];
-                        POOL_END();
-                        return;
-                    }
-                    recorder.delegate = [CodenameOne_GLViewController instance];
-                    com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException(CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
-                } else {
-                    recorder = nil;
-                    exStr = [@"Permission to record was denied" copy];
-                    
-                }
-                POOL_END();
-            }];
-        } else {
-            NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
-            
-            // cleanup older file if it exists in this location
-            NSFileManager* fm = [[NSFileManager alloc] init];
-            NSString* ns = fixFilePath(filePath);
-            if([fm fileExistsAtPath:ns]) {
-                [fm removeItemAtPath:ns error:nil];
-            }
-            
-            CN1Log(@"Recording audio to: %@", filePath);
-            NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
-                                            [NSNumber numberWithFloat: 16000.0], AVSampleRateKey,
-                                            [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
-                                            [NSNumber numberWithInt: 1], AVNumberOfChannelsKey,
-                                            nil];
-            NSError *error = nil;
-            recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:filePath]
-                                                   settings: recordSettings
-                                                      error: &error];
-            if(error != nil) {
-                CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                exStr = [[error localizedDescription] copy];
-                POOL_END();
-                return;
-            }
-            recorder.delegate = [CodenameOne_GLViewController instance];
+        // Permission was settled before this block (cn1WaitForRecordPermission).
+        NSString * filePath = toNSString(CN1_THREAD_GET_STATE_PASS_ARG destinationFile);
+
+        // cleanup older file if it exists in this location
+        NSFileManager* fm = [[NSFileManager alloc] init];
+        NSString* ns = fixFilePath(filePath);
+        if([fm fileExistsAtPath:ns]) {
+            [fm removeItemAtPath:ns error:nil];
         }
+#ifndef CN1_USE_ARC
+        [fm release];
+#endif
+
+        CN1Log(@"Recording audio to: %@", filePath);
+
+        // Ignoring bit rate setting as ios doesn't have direct equivalent
+        // We only support the one mimetype for now also.
+        NSDictionary *recordSettings = [[NSDictionary alloc] initWithObjectsAndKeys:
+                                        [NSNumber numberWithFloat: (JAVA_FLOAT)sampleRate], AVSampleRateKey,     
+                                        [NSNumber numberWithInt: kAudioFormatMPEG4AAC],AVFormatIDKey,
+                                        [NSNumber numberWithInt: channels], AVNumberOfChannelsKey,
+                                        nil];
+        NSError *error = nil;
+        recorder = [[AVAudioRecorder alloc] initWithURL: [NSURL fileURLWithPath:ns]
+                                               settings: recordSettings
+                                                  error: &error];
+#ifndef CN1_USE_ARC
+        [recordSettings release];
+#endif
+        if(error != nil) {
+            CN1Log(@"Error in recording: %@", [error localizedDescription]);
+            exStr = [[error localizedDescription] copy];
+            POOL_END();
+            return;
+        }
+        recorder.delegate = [CodenameOne_GLViewController instance];
+        // finishedCreatingAudioRecorder is called once, on the Java thread,
+        // after this block returns.
         POOL_END();
     });
     if (exStr != nil) {
