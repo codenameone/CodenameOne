@@ -82,14 +82,17 @@ public final class OdfCrypto {
     private static final int ARGON_PASSES = 3;
     private static final int ARGON_KIB = 65536;
     private static final int ARGON_LANES = 4;
-    /// Caps on what an opened file may ask of Argon2id. The file chooses its own parameters, so
-    /// without them a hostile document could demand gigabytes or minutes of work before the
-    /// password is even checked. 256 MiB is four times LibreOffice's default and still fits a
-    /// phone; the work cap bounds passes times memory to 16 passes over that.
-    private static final int MAX_ARGON_PASSES = 64;
-    private static final int MAX_ARGON_KIB = 262144;
-    private static final long MAX_ARGON_WORK_KIB = 16L * 262144;
-    private static final int MAX_ITERATIONS = 10000000;
+    /// Caps on what an opened file may ask of its key derivation, checked before any work. The
+    /// file chooses its own parameters, so without them a hostile document could demand
+    /// gigabytes or minutes before the password is even checked. LibreOffice writes Argon2id
+    /// with 3 passes over 64 MiB and 4 lanes, or PBKDF2 with 100000 rounds. The caps are twice
+    /// that memory, four times that Argon2 work and five times those rounds: measured on a
+    /// desktop JVM 1M PBKDF2-SHA1 rounds took 1.2 s and 3 passes over 64 MiB 0.13 s, and a
+    /// phone is several times slower and has far less memory to spare.
+    private static final int MAX_ARGON_PASSES = 16;
+    private static final int MAX_ARGON_KIB = 131072;
+    private static final long MAX_ARGON_WORK_KIB = 12L * 65536;
+    private static final int MAX_ITERATIONS = 500000;
 
     private OdfCrypto() {
     }

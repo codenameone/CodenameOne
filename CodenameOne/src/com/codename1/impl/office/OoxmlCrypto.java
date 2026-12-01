@@ -44,7 +44,10 @@ import java.util.Map;
 /// writes it.
 public final class OoxmlCrypto {
     private static final int SPIN = 100000;
-    private static final int MAX_SPIN = 10000000;
+    /// The most spins an opened file may ask for, checked before any work. The format allows ten
+    /// million, which a phone needs about a minute for; Office writes 100000, and ten times that
+    /// took 0.26 s on a desktop JVM, a few seconds on a phone.
+    private static final int MAX_SPIN = 1000000;
     private static final int SEGMENT = 4096;
     private static final byte[] VERIFIER_INPUT_KEY = hex("fea7d2763b4b9e79");
     private static final byte[] VERIFIER_VALUE_KEY = hex("d7aa0f6d3061344e");
@@ -174,6 +177,13 @@ public final class OoxmlCrypto {
         if (keyData == null || encKey == null) {
             throw new IOException("The document's encryption information is damaged");
         }
+        if (integrity == null) {
+            // Agile encryption requires dataIntegrity (MS-OFFCRYPTO 2.3.4.10). Without it the
+            // package would be decrypted unauthenticated, and CBC lets whoever strips the
+            // element change the plaintext unnoticed. Standard encryption has no HMAC by
+            // design and stays readable.
+            throw new IOException("The document's encryption has no integrity check, so it cannot be trusted");
+        }
         checkCipher(keyData);
         checkCipher(encKey);
         String keyHash = hashName(attr(keyData, "hashAlgorithm"));
@@ -198,16 +208,14 @@ public final class OoxmlCrypto {
         }
         byte[] secret = trim(decryptBlocks(blockKey(pwHash, h, SECRET_KEY, keyBits / 8), pwIv,
                 unb64(attr(encKey, "encryptedKeyValue"))), dataKeyBits / 8);
-        if (integrity != null) {
-            byte[] hmacKey = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_KEY),
-                    unb64(attr(integrity, "encryptedHmacKey")));
-            byte[] hmacValue = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_VALUE),
-                    unb64(attr(integrity, "encryptedHmacValue")));
-            Hmac mac = Hmac.create(keyHash, trim(hmacKey, Hash.create(keyHash).digestLength()));
-            byte[] tag = mac.doFinal(pkg);
-            if (hmacValue.length < tag.length || !Hmac.constantTimeEquals(tag, trim(hmacValue, tag.length))) {
-                throw new IOException("The document failed its integrity check: it was changed or damaged");
-            }
+        byte[] hmacKey = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_KEY),
+                unb64(attr(integrity, "encryptedHmacKey")));
+        byte[] hmacValue = decryptBlocks(secret, iv(keyHash, keySalt, HMAC_VALUE),
+                unb64(attr(integrity, "encryptedHmacValue")));
+        Hmac mac = Hmac.create(keyHash, trim(hmacKey, Hash.create(keyHash).digestLength()));
+        byte[] tag = mac.doFinal(pkg);
+        if (hmacValue.length < tag.length || !Hmac.constantTimeEquals(tag, trim(hmacValue, tag.length))) {
+            throw new IOException("The document failed its integrity check: it was changed or damaged");
         }
         long size = u32(pkg, 0) | ((long) u32(pkg, 4) << 32);
         if (size < 0 || size > pkg.length - 8) {

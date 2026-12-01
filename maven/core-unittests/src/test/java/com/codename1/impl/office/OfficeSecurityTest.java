@@ -825,6 +825,45 @@ class OfficeSecurityTest extends UITestBase {
     }
 
     @Test
+    void agileWithoutDataIntegrityIsRefused() throws IOException {
+        // stripping dataIntegrity must not turn the HMAC check off
+        byte[] agile = OoxmlCrypto.encrypt(docx(), "pw");
+        Map<String, byte[]> streams = CompoundFile.read(agile);
+        byte[] raw = streams.get("EncryptionInfo");
+        String info = new String(raw, 8, raw.length - 8, "UTF-8");
+        int a = info.indexOf("<dataIntegrity");
+        int z = info.indexOf("/>", a) + 2;
+        assertTrue(a > 0 && z > a, info);
+        String stripped = info.substring(0, a) + info.substring(z);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        bo.write(raw, 0, 8);
+        bo.write(b(stripped));
+        streams.put("EncryptionInfo", bo.toByteArray());
+        byte[] file = CompoundFileWriter.write(streams);
+        IOException e = assertThrows(IOException.class, () -> OoxmlCrypto.decrypt(file, "pw"));
+        assertFalse(e instanceof EncryptedFileException, "a missing HMAC is not a wrong password");
+        assertTrue(e.getMessage().indexOf("integrity") >= 0, e.getMessage());
+        // the untouched file still opens
+        assertNotNull(OoxmlCrypto.decrypt(agile, "pw"));
+    }
+
+    @Test
+    void realWorldKeyDerivationDefaultsStillOpen() throws IOException {
+        // LibreOffice's PBKDF2 default of 100000 rounds and its Argon2id default (what encrypt
+        // writes) both fit under the lowered caps; one past each cap is refused up front
+        byte[] pbkdf2 = OdfCrypto.encrypt(odt(), "pw", new byte[16], 100000);
+        assertNotNull(OdfCrypto.decrypt(pbkdf2, "pw"));
+        assertNotNull(OdfCrypto.decrypt(OdfCrypto.encrypt(odt(), "pw"), "pw"));
+        Map<String, byte[]> parts = unzip(pbkdf2);
+        String man = s(parts.get("META-INF/manifest.xml"));
+        parts.put("META-INF/manifest.xml", b(replaceAttr(man, "iteration-count", "500001")));
+        byte[] over = zip(parts);
+        long t = System.currentTimeMillis();
+        assertThrows(IOException.class, () -> OdfCrypto.decrypt(over, "pw"));
+        assertTrue(System.currentTimeMillis() - t < 1000);
+    }
+
+    @Test
     void wrongPasswordAndTamperingAreTold() throws IOException {
         byte[] agile = OoxmlCrypto.encrypt(docx(), "pw");
         EncryptedFileException wrong = assertThrows(EncryptedFileException.class,
