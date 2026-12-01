@@ -57,7 +57,7 @@ import java.util.Map;
 public final class WorkshopForm {
     /// Page names, in order; tests select pages by these.
     public static final String[] PAGES = {"sheet", "tiled", "gltf", "code", "compare", "ghost"};
-    private static final String[] TITLES = {"Sheet", "Tiled", "glTF", "Code", "2D/2.5D", "Ghost"};
+    private static final String[] TITLES = {"Sheet", "Tiled", "glTF", "Code", "2.5D", "Ghost"};
 
     /// A small room with a ledge, to watch a character move about in.
     private static final String ROOM = "{\"name\":\"Room\",\"tileSize\":16,\"tiles\":["
@@ -133,6 +133,14 @@ public final class WorkshopForm {
                 stages[i] = new Container(new BorderLayout());
                 stages[i].setName("page-" + PAGES[i]);
                 tabs.addTab(TITLES[i], stages[i]);
+            }
+            // A selected tab whose label does not fit scrolls it like a
+            // ticker, which on a phone slid the title out of sight.
+            for (int i = 0; i < tabs.getTabCount(); i++) {
+                Component tab = tabs.getTabsContainer().getComponentAt(i);
+                if (tab instanceof Label) {
+                    ((Label) tab).setTickerEnabled(false);
+                }
             }
             tabs.setName("workshopTabs");
             tabs.setSwipeActivated(false);
