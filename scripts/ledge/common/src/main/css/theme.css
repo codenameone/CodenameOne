@@ -63,6 +63,13 @@ Toolbar {
     padding: 1mm 2mm 1mm 2mm;
     border: none;
 }
+/* The status bar and the notch's safe area sit above the title: without
+   this they keep the native theme's white. */
+StatusBar, TitleArea {
+    background-color: var(--sky-dark);
+    background-image: none;
+    border: none;
+}
 Title {
     font-family: "Lilita One";
     font-size: 4.6mm;

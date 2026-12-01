@@ -43,6 +43,17 @@ public class AiTest extends E2e {
 
     @Override
     protected boolean run() throws Exception {
+        Film film = Film.start(System.getProperty("ledge.film.dir"));
+        try {
+            return walk();
+        } finally {
+            if (film != null) {
+                film.stop();
+            }
+        }
+    }
+
+    private boolean walk() throws Exception {
         click("signIn");
         waitForForm("signin");
         click("registerButton");

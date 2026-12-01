@@ -31,7 +31,7 @@ public class WorkshopTest extends TourTest {
 
     @Override
     public boolean runTest() throws Exception {
-        if (!"true".equals(System.getProperty("gallery.workshop"))) {
+        if (System.getProperty("gallery.film") != null || !"true".equals(System.getProperty("gallery.workshop"))) {
             return true;
         }
         CN.callSeriallyAndWait(() -> Sfx.setMuted(true));

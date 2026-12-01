@@ -179,6 +179,32 @@ public class GameView extends PlatformView {
         this.host = host;
     }
 
+    private static boolean film;
+    private boolean filmStepping;
+
+    /// Film mode, for the gallery's videos: the views stop following the
+    /// clock and move only when `#filmStep()` says so, one sixtieth of a
+    /// second at a time, so each captured picture is exactly one frame
+    /// however slowly the machine paints.
+    public static void setFilm(boolean on) {
+        film = on;
+    }
+
+    /// Advances this view by exactly one frame while in film mode.
+    public void filmStep() {
+        filmStepping = true;
+        try {
+            super.frame(1.0 / 60);
+        } finally {
+            filmStepping = false;
+        }
+    }
+
+    @Override
+    public void frame(double deltaSeconds) {
+        super.frame(film && !filmStepping ? 0 : deltaSeconds);
+    }
+
     @Override
     protected void update(double deltaSeconds) {
         if (driver != null && demo == null && !getWorld().isComplete() && !getWorld().isGameOver()) {
