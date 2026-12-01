@@ -309,9 +309,13 @@ echo "All selected local gates passed. Left to CI: device and screenshot suites,
 # and the hook then demands a full pass.
 # Untracked files under the trees the gates read count too: a new .java or
 # chapter the checks saw but HEAD lacks.
-DIRTY="$(git status --porcelain --untracked-files=all -- CodenameOne Ports maven vm docs scripts .github \
-  | grep -v '^?? maven/\.m2-repo/')"
-if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ -n "$DIRTY" ]; then
+DIRTY="$( { git status --porcelain --untracked-files=no
+  git status --porcelain --untracked-files=all -- CodenameOne Ports maven vm docs scripts .github \
+    | grep '^?? ' | grep -v '^?? maven/\.m2-repo/' \
+    | grep -E '\.(java|kt|py|sh|js|ts|css|html|adoc|asciidoc|md|ya?ml|json|xml|properties|png|svg|jpe?g|gif)$'
+} )"
+# (an untracked scratch .db or log is nothing a gate reads; a source or doc file is)
+if [ -n "$DIRTY" ]; then
   echo "Not recorded for push: uncommitted or untracked files the gates may have read:"
   printf '%s\n' "$DIRTY" | head -10
   echo "Commit (or remove) them and run again."
