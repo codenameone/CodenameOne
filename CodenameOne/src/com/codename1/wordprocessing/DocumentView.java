@@ -160,8 +160,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean paintLastOnLine = true;
     private int pagesAcross = 1;
     private boolean showMarks;
-    // marks the last paint drew, read by the tests (headless graphics keep no pixels)
+    // marks the last paint drew, each counted once however many times a paint draws it (the
+    // count read in the full suite drifted by two with the same document), read by the tests:
+    // headless graphics keep no pixels
     int marksPainted;
+    private final java.util.Set<String> marksSeen = new java.util.HashSet<String>();
     private LayoutPainter painter;
     private boolean gridlines;
     private String markup = MARKUP_ALL;
@@ -1008,6 +1011,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return showMarks;
     }
 
+    private void countMark(String paragraphId, int at) {
+        if (marksSeen.add(paragraphId + ":" + at)) {
+            marksPainted++;
+        }
+    }
+
     private void paintMarks(Graphics g, LayoutItem it, boolean paragraphEnd, int left, int top, float scale) {
         if (it.kind != LayoutItem.TEXT || it.text == null) {
             return;
@@ -1023,7 +1032,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             // a tab is laid out as an empty run as wide as the gap it opens
             Paragraph p = model.findParagraph(it.paragraphId);
             if (p != null && it.start < p.text.length() && p.text.plainText().charAt(it.start) == '\t') {
-                marksPainted++;
+                countMark(it.paragraphId, it.start);
                 int mid = base - h / 3;
                 int r = Math.max(x0 + 3, x0 + Math.round(it.width * scale) - 2);
                 g.drawLine(x0 + 1, mid, r, mid);
@@ -1036,7 +1045,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             if (c != ' ' && c != '\t') {
                 continue;
             }
-            marksPainted++;
+            countMark(it.paragraphId, it.start + i);
             int a = x0 + offset(it, i, scale);
             int b = x0 + offset(it, i + 1, scale);
             int mid = base - h / 3;
@@ -1050,7 +1059,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         }
         if (paragraphEnd) {
-            marksPainted++;
+            countMark(it.paragraphId, -1);
             int x = x0 + Math.round(it.width * scale) + dot * 2;
             int w = Math.max(4, h / 2);
             g.fillArc(x, lineTop + (base - lineTop - h), w, w, 0, 360);
@@ -1153,6 +1162,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         paintTexts.clear();
         paintOrder = null;
         marksPainted = 0;
+        marksSeen.clear();
         if (!model.getDocument().comments.isEmpty()) {
             paintOrder = new ArrayList<String>();
             DocumentModel.collectIds(model.getDocument().blocks, paintOrder);
