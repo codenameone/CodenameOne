@@ -22,7 +22,13 @@
  */
 package com.codenameone.developerguide.snippets;
 
-import com.codename1.components.DateRangePicker;
+import com.codename1.components.Avatar;
+import com.codename1.components.AvatarGroup;
+import com.codename1.components.CreditCardField;
+import com.codename1.components.RatingBar;
+import com.codename1.components.SearchablePicker;
+import com.codename1.ui.InputMask;
+com.codename1.components.DateRangePicker;
 import com.codename1.ui.Sheet;
 import com.codename1.components.ToastBar;
 import com.codename1.components.SpanLabel;
@@ -42,6 +48,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
+import com.codename1.ui.Button;
 import com.codename1.ui.TextField;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -192,6 +199,32 @@ public class InputAndProgressSnippets {
         // end::activity-timeline-horizontal[]
     }
 
+    public void inputMask() {
+        // tag::input-mask[]
+        TextField phone = new TextField();
+        phone.setInputMask(new InputMask("(999) 999-9999"));
+        CreditCardField card = new CreditCardField();
+        Button pay = new Button("Pay");
+        card.addDataChangedListener((type, index) -> pay.setEnabled(card.isValidNumber()));
+        // end::input-mask[]
+    }
+
+    public void ratingAndAvatars() {
+        // tag::rating-avatars[]
+        RatingBar rating = new RatingBar(5);
+        rating.setStep(0.5f);
+        rating.addActionListener(e -> Log.p("Rated " + rating.getValue()));
+
+        AvatarGroup team = new AvatarGroup(4);
+        team.addAvatar(new Avatar("Ada Lovelace", null));
+        team.addAvatar(new Avatar("Grace Hopper", null));
+        team.addAvatar(new Avatar("Alan Turing", null));
+
+        SearchablePicker currency = new SearchablePicker("Currency", "USD", "EUR", "GBP", "JPY");
+        currency.addActionListener(e -> Log.p("Picked " + currency.getSelected()));
+        // end::rating-avatars[]
+    }
+
     public void dateRange() {
         // tag::date-range[]
         DateRangePicker stay = new DateRangePicker();
@@ -211,8 +244,9 @@ public class InputAndProgressSnippets {
         // end::large-title[]
     }
 
-    public void collapsingHeader(Image cover) {
+    public void collapsingHeader() {
         // tag::collapsing-header[]
+        Image cover = Image.createImage(1200, 600, 0xff3f6e8c);
         Form form = new Form("Lisbon", BoxLayout.y());
         form.getToolbar().setCollapsingHeader(new ScaleImageLabel(cover));
         form.add(new SpanLabel("Seven hills, yellow trams and the best custard tarts."));

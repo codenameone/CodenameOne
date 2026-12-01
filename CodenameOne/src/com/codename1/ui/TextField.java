@@ -896,6 +896,70 @@ public class TextField extends TextArea {
         }
     }
 
+    private InputMask inputMask;
+    private DataChangedListener inputMaskListener;
+    private boolean applyingMask;
+
+    /// Formats the text against a mask as it is typed -- a phone number, an expiry
+    /// date, a postal code. `getText()` answers the formatted text;
+    /// `InputMask#unmask(String)` takes the literals back out.
+    ///
+    /// #### Parameters
+    ///
+    /// - `mask`: the mask, or null to remove it
+    public void setInputMask(InputMask mask) {
+        if (inputMaskListener != null) {
+            removeDataChangedListener(inputMaskListener);
+            inputMaskListener = null;
+        }
+        inputMask = mask;
+        if (mask == null) {
+            return;
+        }
+        setMaxSize(mask.getLength());
+        inputMaskListener = new DataChangedListener() {
+            @Override
+            public void dataChanged(int type, int index) {
+                reapplyInputMask();
+            }
+        };
+        addDataChangedListener(inputMaskListener);
+        reapplyInputMask();
+    }
+
+    /// The mask set with `#setInputMask(InputMask)`.
+    ///
+    /// #### Returns
+    ///
+    /// the mask, or null
+    public InputMask getInputMask() {
+        return inputMask;
+    }
+
+    private void reapplyInputMask() {
+        if (applyingMask || inputMask == null) {
+            return;
+        }
+        String t = getText();
+        String f = inputMask.apply(t);
+        if (f.equals(t)) {
+            return;
+        }
+        InputMask applied = inputMask;
+        applyingMask = true;
+        try {
+            setText(f);
+            setCursorPosition(f.length());
+        } finally {
+            applyingMask = false;
+        }
+        // a data listener may swap the mask while this text is set (a card field
+        // changes grouping with the brand); format again against the new one
+        if (inputMask != applied) { //NOPMD CompareObjectsWithEquals
+            reapplyInputMask();
+        }
+    }
+
     private void updateCursorLocation(int pos) {
         if (isSingleLineTextArea()) {
             cursorX = pos;

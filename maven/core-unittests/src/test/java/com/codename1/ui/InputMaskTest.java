@@ -1,0 +1,66 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class InputMaskTest extends UITestBase {
+
+    @Test
+    void formatsUnmasksAndIsIdempotent() {
+        InputMask m = new InputMask("(999) 999-9999");
+        assertEquals("(555) 123-4567", m.apply("5551234567"));
+        assertEquals("(555) 123-4567", m.apply("(555) 123-4567"));
+        assertEquals("(555) 12", m.apply("55512"));
+        assertEquals("(555", m.apply("555"));
+        assertEquals("(55", m.apply("5x5"));
+        assertEquals("5551234567", m.unmask("(555) 123-4567"));
+        assertTrue(m.isComplete("5551234567"));
+        assertFalse(m.isComplete("555"));
+        assertEquals("(555) 123-4567", m.apply("55512345678999"));
+    }
+
+    @Test
+    void lettersAndEscapes() {
+        InputMask postal = new InputMask("a9a 9a9");
+        assertEquals("K1A 0B1", postal.apply("K1A0B1"));
+        InputMask esc = new InputMask("\\9-99");
+        assertEquals("9-12", esc.apply("12"));
+        assertEquals(4, esc.getLength());
+    }
+
+    @FormTest
+    void textFieldReformatsOnSetText() {
+        TextField tf = new TextField();
+        tf.setInputMask(new InputMask("99/99"));
+        tf.setText("1226");
+        assertEquals("12/26", tf.getText());
+        tf.setInputMask(null);
+        tf.setText("1226");
+        assertEquals("1226", tf.getText());
+    }
+}
