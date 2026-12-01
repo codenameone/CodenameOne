@@ -3667,6 +3667,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-01T01:01:15+00:00"
+      },
+      "devto": {
+        "id": 5156229,
+        "url": "https://dev.to/codenameone/fieldline-launch-your-own-field-service-app-with-a-scheduler-that-plans-the-week-1faj",
+        "syndicated_at": "2026-12-01T04:11:34+00:00"
       }
     }
   }
