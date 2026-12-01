@@ -192,7 +192,8 @@ final class DocFileExtras {
         set.add(new OfficeCommand("file.saveTemplate", FILE, "Save", "Save as template", (char) 0, a -> {
             String v = Ask.value("Save as template", "Template name", doc().title);
             if (v != null) {
-                tellError("Save as template", saveTemplate(v));
+                String err = saveTemplate(v);
+                Ask.tell("Save as template", err != null ? err : "Saved the template " + v.trim() + ".");
             }
         }).arg("the template's name", this::saveTemplate));
         set.add(new OfficeCommand("file.newFromTemplate", FILE, "New", "New from template", (char) 0,
@@ -248,7 +249,10 @@ final class DocFileExtras {
         String[] labels = new String[versions.size() + 1];
         Runnable[] acts = new Runnable[labels.length];
         labels[0] = "Save this version";
-        acts[0] = () -> saveVersion(null);
+        acts[0] = () -> {
+            saveVersion(null);
+            Ask.tell("Version history", "Saved " + versionNames.get(versionNames.size() - 1) + ".");
+        };
         for (int i = 0; i < versions.size(); i++) {
             final int n = i;
             labels[i + 1] = "Restore " + versionNames.get(i);
@@ -379,7 +383,10 @@ final class DocFileExtras {
         Runnable[] acts = new Runnable[labels.length];
         for (int i = 0; i < labels.length; i++) {
             final String n = labels[i];
-            acts[i] = () -> tellError("Templates", useTemplate(n));
+            acts[i] = () -> {
+                String err = useTemplate(n);
+                Ask.tell("Templates", err != null ? err : "Started from the template " + n + ".");
+            };
         }
         Ask.choose(a, "Templates", labels, -1, acts);
     }
