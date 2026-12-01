@@ -1,0 +1,202 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates.
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to
+ * deal in the Software without restriction, including without limitation the
+ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+ * sell copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+ * IN THE SOFTWARE.
+ */
+package com.codenameone.examples.gallery;
+
+import com.codename1.gaming.platformer.InputLog;
+import com.codename1.gaming.platformer.PlatformWorld;
+import com.codename1.gaming.platformer.WorldEvent;
+import com.codename1.gaming.platformer.view.Feedback;
+import com.codename1.gaming.platformer.view.PlatformView;
+import com.codename1.ui.CN;
+import com.codename1.ui.Image;
+
+/// The engine's `PlatformView` with what every game here shares: the
+/// game's backdrops, sound, on-screen controls on a touch screen, a recorded
+/// demo that can play the game, and the screen's callbacks.
+public class GameView extends PlatformView {
+    /// What the screen hears from the view.
+    public interface Host {
+        /// The HUD's numbers changed.
+        void hudChanged(GameView view);
+
+        /// The run ended, won or lost.
+        void finished(GameView view);
+    }
+
+    private final Game game;
+    private final long seed;
+    private final InputLog log = new InputLog();
+    private Host host;
+    private int[][] demo;
+    private boolean reported;
+    private String lastHud;
+
+    /// A run of `game` with `seed`.
+    public GameView(Game game, long seed) {
+        super(game.createWorld(seed), game.art());
+        this.game = game;
+        this.seed = seed;
+        setArtScale(GameArt.ART_SCALE);
+        setVisibleRows(game.visibleRows());
+        setFeedbackSink(new Feedback.Sink() {
+            @Override
+            public void sound(String name, double x, double y) {
+                if (!"pickup".equals(name)) {
+                    // pickups are voiced by onEvent, which knows what was picked up
+                    Sfx.play(name);
+                }
+            }
+
+            @Override
+            public void burst(double x, double y, int count, int color) {
+                // The view draws its own sprite particles for every burst.
+            }
+        });
+        GameArt art = game.art();
+        double levelHeight = getWorld().getGrid().getRows() * (getWorld().getGrid().getTileSize() >> 16);
+        Image far = art.image("bg_0");
+        if (far != null) {
+            // Clear to the far backdrop's own top colour, so a camera that
+            // looks above the backdrops sees more sky rather than black.
+            setClearColor(0xff000000 | far.subImage(0, 0, 1, 1, false).getRGB()[0]);
+        }
+        float[] factors = game.parallax();
+        for (int i = 0; i < factors.length; i++) {
+            Image bg = art.image("bg_" + i);
+            if (bg != null) {
+                // Rest each backdrop's bottom on the level's floor.
+                addBackground(bg, factors[i], levelHeight - bg.getHeight() / (double) GameArt.ART_SCALE);
+            }
+        }
+        game.configure(this);
+        setInputSource(new InputSource() {
+            @Override
+            public int[] next(PlatformWorld world, int local) {
+                int[] in;
+                if (demo != null) {
+                    int t = world.getTick();
+                    in = new int[demo.length];
+                    for (int i = 0; i < demo.length; i++) {
+                        in[i] = t < demo[i].length ? demo[i][t] : 0;
+                    }
+                } else {
+                    in = GameView.this.game.input(GameView.this, local);
+                }
+                log.add(in[0]);
+                return in;
+            }
+        });
+        if (touchScreen()) {
+            float unit = Math.min(CN.getDisplayWidth(), CN.getDisplayHeight()) / 10f;
+            game.touchControls(this, getControls(), unit);
+        }
+    }
+
+    /// Whether to show on-screen controls: on a phone or tablet, or when the
+    /// `gallery.touch` property says so (to show them on a desktop).
+    public static boolean touchScreen() {
+        String forced = CN.getProperty("gallery.touch", null);
+        if (forced != null) {
+            return "true".equals(forced);
+        }
+        return !CN.isDesktop();
+    }
+
+    /// The game this view plays.
+    public Game getGame() {
+        return game;
+    }
+
+    /// The seed of this run.
+    public long getSeed() {
+        return seed;
+    }
+
+    /// Player one's input so far.
+    public InputLog getLog() {
+        return log;
+    }
+
+    /// Plays recorded runs instead of reading the devices, one per player.
+    public void setDemo(InputLog[] runs) {
+        if (runs == null) {
+            demo = null;
+        } else {
+            demo = new int[runs.length][];
+            for (int i = 0; i < runs.length; i++) {
+                demo[i] = runs[i].toArray();
+            }
+        }
+        getControls().setVisible(demo == null);
+    }
+
+    /// True while a recorded run plays.
+    public boolean isDemo() {
+        return demo != null;
+    }
+
+    /// Sets who hears about the HUD and the end of the run.
+    public void setHost(Host host) {
+        this.host = host;
+    }
+
+    @Override
+    protected void onTick(int localInput) {
+        game.onTick(this);
+        PlatformWorld w = getWorld();
+        String hud = game.hud(w);
+        if (!hud.equals(lastHud)) {
+            lastHud = hud;
+            if (host != null) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        host.hudChanged(GameView.this);
+                    }
+                });
+            }
+        }
+        if (!reported && (w.isComplete() || w.isGameOver())) {
+            reported = true;
+            if (host != null) {
+                CN.callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        host.finished(GameView.this);
+                    }
+                });
+            }
+        }
+    }
+
+    /// The HUD's current line.
+    public String getHud() {
+        return lastHud == null ? game.hud(getWorld()) : lastHud;
+    }
+
+    @Override
+    protected void onEvent(WorldEvent e) {
+        if (e.getType() == WorldEvent.PICKUP && "coin".equals(e.getDetail())) {
+            // A rising pitch over a row of coins, as the genre expects.
+            Sfx.play("coin", 0.8f, 1f + (getWorld().getCoins() % 8) * 0.06f);
+        } else if (e.getType() == WorldEvent.PICKUP) {
+            Sfx.play("pickup");
+        }
+    }
+}
