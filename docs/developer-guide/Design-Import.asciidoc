@@ -14,7 +14,7 @@ things:
 The tool doesn't pretend the result is finished. Every guess it makes and every effect
 that CSS can't express is recorded as an issue, with the layer it applies to and how to fix it.
 
-image::img/design-import/workbench.png[The review step: layers on the left, the design and the live form side by side, the selected text field outlined in both, the issue guide and the inspector on the right,role="text-center"]
+image::img/design-import/workbench.png["The review step: layers on the left, the design and the live form side by side, the selected text field outlined in both, the issue guide and the inspector on the right",role="text-center"]
 
 === Importing a design into your project
 
@@ -36,7 +36,7 @@ This opens the import wizard. It takes four steps:
 . *Write*: confirm the package, and the forms go into the project, each named after its
   screen.
 
-image::img/design-import/wizard.png[The wizard's screens step: a card for each screen of the design with its thumbnail, all of them chosen,role="text-center"]
+image::img/design-import/wizard.png["The wizard's screens step: a card for each screen of the design with its thumbnail, all of them chosen",role="text-center"]
 
 The screens shown here and below come from the Laza E-commerce UI Kit, a Figma Community file
 published under CC BY 4.0.
@@ -49,7 +49,7 @@ what it's for. Press *?* in the title bar to play the tour of the step you're on
 through it and *Skip* to close it. The review step's tour plays by itself the first time you
 reach it.
 
-image::img/design-import/tour.png[The review step's tour: the design pane is outlined and a bubble explains it, with Skip and Next buttons and a step count,role="text-center"]
+image::img/design-import/tour.png["The review step's tour: the design pane is outlined and a bubble explains it, with Skip and Next buttons and a step count",role="text-center"]
 
 Name the design to skip the window and import it as it comes:
 
