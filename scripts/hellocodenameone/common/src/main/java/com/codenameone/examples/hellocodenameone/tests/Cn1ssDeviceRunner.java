@@ -561,6 +561,7 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new LoadingPlaceholdersScreenshotTest(),
             new PickersAndInputsScreenshotTest(),
             new ProgressAndMediaScreenshotTest(),
+            new StepFlowScreenshotTest(),
             new MasonryGridScreenshotTest(),
             new EmojiAndMentionScreenshotTest(),
             new CoachMarksScreenshotTest(),

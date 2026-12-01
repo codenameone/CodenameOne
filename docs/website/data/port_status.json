@@ -623,6 +623,7 @@
         "LoadingPlaceholdersScreenshotTest",
         "PickersAndInputsScreenshotTest",
         "ProgressAndMediaScreenshotTest",
+        "StepFlowScreenshotTest",
         "MasonryGridScreenshotTest",
         "EmojiAndMentionScreenshotTest",
         "DialogThemeScreenshotTest",
@@ -1878,6 +1879,10 @@
     {
       "pattern": "ProgressAndMedia*",
       "test": "ProgressAndMediaScreenshotTest"
+    },
+    {
+      "pattern": "StepFlow*",
+      "test": "StepFlowScreenshotTest"
     },
     {
       "pattern": "MasonryGrid*",

@@ -3588,6 +3588,24 @@ Pass `true` to the constructor for a horizontal timeline, the step indicator of 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=activity-timeline-horizontal,indent=0]
 ----
 
+[[step-flow-section]]
+=== StepFlow
+
+https://www.codenameone.com/javadoc/com/codename1/components/StepFlow.html[StepFlow] walks the user through a task in steps: a checkout, a sign-up or a setup wizard. Each step has a title, an optional subtitle and a body. Numbered markers show the progress, and Back and Continue buttons move between the steps:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=step-flow,indent=0]
+----
+
+The validator runs before the user leaves a step forwards. When it returns false, the flow stays on that step and marks it as an error. Going back never validates. On the last step the Continue button reads Finish and notifies the finish listeners.
+
+Steps before the current one show a check. Call `setError(index, true)` to mark a step yourself, and `setStepEnabled(index, false)` to skip one. A tap on a step's marker moves to it; moving forwards that way validates every step in between, and `setTapToJump(false)` turns the taps off.
+
+Pass `true` to the constructor to stack the steps in a column. The current step's body and buttons then open under its title. For a progress display with no bodies, such as order tracking, use <<activity-timeline-section,ActivityTimeline>>.
+
+The UIIDs are `StepFlow`, `StepFlowHeader`, `StepFlowTitle`, `StepFlowSubtitle`, `StepFlowContent`, `StepFlowNavigation`, `StepFlowBackButton`, `StepFlowNextButton`, `StepFlowMarker` and `StepFlowMarkerError`.
+
 [[emoji-picker-section]]
 === EmojiPicker
 

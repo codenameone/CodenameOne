@@ -22,6 +22,9 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.components.ToastBar;
+import com.codename1.components.SpanLabel;
+import com.codename1.components.StepFlow;
 import com.codename1.components.ActivityTimeline;
 import com.codename1.components.AudioWaveform;
 import com.codename1.components.Chip;
@@ -185,6 +188,21 @@ public class InputAndProgressSnippets {
         form.add(checkout);
         form.show();
         // end::activity-timeline-horizontal[]
+    }
+
+    public void stepFlow() {
+        // tag::step-flow[]
+        Form form = new Form("Checkout", new BorderLayout());
+        TextField address = new TextField("", "Address");
+        StepFlow flow = new StepFlow()
+                .addStep("Shipping", "Where it goes", BoxLayout.encloseY(address))
+                .addStep("Payment", null, new SpanLabel("Card ending 4242"))
+                .addStep("Review", null, new SpanLabel("Total 42.00"));
+        flow.setStepValidator((f, step) -> step != 0 || address.getText().length() > 0);
+        flow.addFinishListener(e -> ToastBar.showInfoMessage("Order placed"));
+        form.add(BorderLayout.CENTER, flow);
+        form.show();
+        // end::step-flow[]
     }
 
     public void emojiPicker() {

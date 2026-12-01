@@ -896,6 +896,20 @@
       ]
     },
     {
+      "test": "StepFlowScreenshotTest",
+      "reason": "The step flow baseline is a phone-sized screen with a horizontal checkout flow above a vertical setup flow. The watch form factor has no comparable layout to capture.",
+      "platform_support": "StepFlow has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
+      "verification": "Every phone, desktop and browser leg renders the screen in both light and dark themes and compares it against stored goldens.",
+      "reason_codes": [
+        {
+          "prefix": "phone-layout-on-watch",
+          "ports": [
+            "watchos"
+          ]
+        }
+      ]
+    },
+    {
       "test": "MasonryGridScreenshotTest",
       "reason": "The masonry baseline is a phone-width grid of tiles packed into columns. The watch form factor has no comparable layout to capture.",
       "platform_support": "MasonryLayout has no watchOS-specific restriction; only this phone-geometry baseline does not apply there.",
