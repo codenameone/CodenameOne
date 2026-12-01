@@ -181,6 +181,62 @@ class BytecodeComplianceTest {
         org.junit.jupiter.api.Assertions.assertTrue(rewritten.contains(r + "StringRegex"));
     }
 
+    /// Issue #6363: a dependency jar calling String.replaceAll was merged into
+    /// the staged jar unrewritten and reached the iOS translator as a call to a
+    /// method vm/JavaAPI does not have.
+    @Test
+    public void stagedJarDependencyRegexCallsAreRewritten(@TempDir Path dir) throws Exception {
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V1_8, Opcodes.ACC_PUBLIC, "dep/Squash", null, "java/lang/Object", null);
+        MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "sq",
+                "(Ljava/lang/String;)Ljava/lang/String;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitLdcInsn(" +");
+        mv.visitLdcInsn(" ");
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "replaceAll",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", false);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        writer.visitEnd();
+        File jar = dir.resolve("staged.jar").toFile();
+        JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar.toPath()));
+        out.putNextEntry(new JarEntry("dep/Squash.class"));
+        out.write(writer.toByteArray());
+        out.closeEntry();
+        out.putNextEntry(new JarEntry("res.txt"));
+        out.write("kept".getBytes("UTF-8"));
+        out.closeEntry();
+        out.close();
+        // The staged jar is merged by Ant, which keeps duplicate entries.
+        org.apache.tools.zip.ZipOutputStream dup = new org.apache.tools.zip.ZipOutputStream(
+                dir.resolve("dup.jar").toFile());
+        java.util.zip.ZipFile single = new java.util.zip.ZipFile(jar);
+        for (String name : new String[] {"dep/Squash.class", "res.txt", "res.txt"}) {
+            dup.putNextEntry(new org.apache.tools.zip.ZipEntry(name));
+            dup.write(org.apache.commons.io.IOUtils.toByteArray(single.getInputStream(single.getEntry(name))));
+            dup.closeEntry();
+        }
+        single.close();
+        dup.close();
+        Files.move(dir.resolve("dup.jar"), jar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+
+        assertEquals(1, BytecodeCompliance.rewriteInvocationsInJar(jar));
+        java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar);
+        try {
+            String cls = new String(org.apache.commons.io.IOUtils.toByteArray(
+                    zip.getInputStream(zip.getEntry("dep/Squash.class"))), "ISO-8859-1");
+            assertTrue(cls.contains("com/codename1/util/regex/StringRegex"));
+            assertEquals("kept", new String(org.apache.commons.io.IOUtils.toByteArray(
+                    zip.getInputStream(zip.getEntry("res.txt"))), "UTF-8"));
+        } finally {
+            zip.close();
+        }
+        // Idempotent: a second pass finds nothing to do.
+        assertEquals(0, BytecodeCompliance.rewriteInvocationsInJar(jar));
+    }
+
     /// A class whose methods are native: present for the compliance index,
     /// nothing to run. A method spec is `[static ]name descriptor`.
     private void writeStub(Path root, String className, String... methods) throws Exception {
