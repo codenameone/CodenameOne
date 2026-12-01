@@ -93,9 +93,10 @@ final class XlsxReader {
     }
 
     void read(InputStream in) throws IOException {
-        ZipInputStream zip = new ZipInputStream(in);
+        com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
+                new ZipInputStream(in), "Excel workbook");
         boolean any = false;
-        for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        for (ZipEntry entry = zip.next(); entry != null; entry = zip.next()) {
             String path = entry.getName();
             if (path.startsWith("/")) {
                 path = path.substring(1);

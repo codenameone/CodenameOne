@@ -291,8 +291,9 @@ final class NativeSlidesFormat {
     // ------------------------------------------------------------------ reading
 
     static Presentation read(InputStream in) throws IOException {
-        ZipInputStream zip = new ZipInputStream(in);
-        for (ZipEntry e = zip.getNextEntry(); e != null; e = zip.getNextEntry()) {
+        com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
+                new ZipInputStream(in), ".cn1slides file");
+        for (ZipEntry e = zip.next(); e != null; e = zip.next()) {
             if (ENTRY.equals(e.getName())) {
                 return parse(new XmlScanner(zip));
             }

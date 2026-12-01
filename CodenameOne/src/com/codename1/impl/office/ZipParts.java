@@ -79,6 +79,17 @@ public final class ZipParts {
                 while (name.startsWith("/")) {
                     name = name.substring(1);
                 }
+                if (!isSafeName(name)) {
+                    // drained through the budget below and dropped: see isSafeName
+                    for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
+                        left -= n;
+                        if (left < 0) {
+                            throw new IOException("The " + kind + " unpacks to more than " + maxTotal
+                                    + " bytes");
+                        }
+                    }
+                    continue;
+                }
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 for (int n = zip.read(buffer); n > 0; n = zip.read(buffer)) {
                     left -= n;
@@ -100,6 +111,151 @@ public final class ZipParts {
             throw new IOException("Not a " + kind + ": the file is not a ZIP package");
         }
         return parts;
+    }
+
+    /// Whether an entry name (with any leading slash already removed) is one a package may
+    /// carry. A name with a `..` segment, a backslash, a drive or scheme colon or a control
+    /// character is the zip-slip shape: harmless while parts live only in memory, but a part
+    /// passed through to a saved file, or extracted by any later tool, would land outside
+    /// where it belongs. Such entries are dropped on reading, so nothing downstream sees them.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the entry name
+    ///
+    /// #### Returns
+    ///
+    /// true when the name is a plain relative path
+    public static boolean isSafeName(String name) {
+        if (name == null || name.length() == 0) {
+            return false;
+        }
+        int segment = 0;
+        for (int i = 0; i <= name.length(); i++) {
+            char c = i == name.length() ? '/' : name.charAt(i);
+            if (c == '/') {
+                if (i - segment == 2 && name.charAt(segment) == '.' && name.charAt(segment + 1) == '.') {
+                    return false;
+                }
+                segment = i + 1;
+            } else if (c < 0x20 || c == 0x7f || c == '\\' || c == ':') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The entries of a package read one at a time, as the streaming readers do, under the
+    /// same caps as [#read(InputStream, String)]: no more than `MAX_ENTRIES` entries and
+    /// `MAX_TOTAL` bytes unpacked in all. Bytes an entry is skipped over count too, since
+    /// skipping an entry still inflates it. Entries whose names fail [#isSafeName(String)] are
+    /// never returned. The guard is itself the stream of the current entry; closing it does
+    /// nothing.
+    public static final class Guard extends InputStream {
+        private final ZipInputStream zip;
+        private final String kind;
+        private final byte[] skip = new byte[8192];
+        private long left = MAX_TOTAL;
+        private int entries;
+
+        /// Guards a ZIP stream.
+        ///
+        /// #### Parameters
+        ///
+        /// - `zip`: the archive
+        /// - `kind`: what the package is, for error messages
+        public Guard(ZipInputStream zip, String kind) {
+            this.zip = zip;
+            this.kind = kind;
+        }
+
+        /// The next entry with a safe name, after draining what is left of the current one.
+        ///
+        /// #### Returns
+        ///
+        /// the entry, or null at the end of the archive
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: past a cap, or when the archive is damaged
+        public ZipEntry next() throws IOException {
+            while (true) {
+                drain();
+                ZipEntry e;
+                try {
+                    e = zip.getNextEntry();
+                } catch (IllegalArgumentException err) {
+                    throw damaged(kind, err);
+                }
+                if (e == null) {
+                    return null;
+                }
+                if (++entries > MAX_ENTRIES) { //NOPMD AssignmentInOperand - the entry count bounds a hostile archive
+                    throw new IOException("The " + kind + " has more than " + MAX_ENTRIES + " entries");
+                }
+                String name = e.getName();
+                while (name.startsWith("/")) {
+                    name = name.substring(1);
+                }
+                if (isSafeName(name)) {
+                    return e;
+                }
+            }
+        }
+
+        /// Drains the current entry through the budget and closes it.
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: past the byte cap
+        public void closeEntry() throws IOException {
+            drain();
+            zip.closeEntry();
+        }
+
+        private void drain() throws IOException {
+            int n = read(skip, 0, skip.length);
+            while (n > 0) {
+                n = read(skip, 0, skip.length);
+            }
+        }
+
+        private void count(int n) throws IOException {
+            left -= n;
+            if (left < 0) {
+                throw new IOException("The " + kind + " unpacks to more than " + MAX_TOTAL + " bytes");
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            int c = zip.read();
+            if (c >= 0) {
+                count(1);
+            }
+            return c;
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
+            int n;
+            try {
+                n = zip.read(b, off, len);
+            } catch (IllegalArgumentException err) {
+                throw damaged(kind, err);
+            } catch (IndexOutOfBoundsException err) {
+                throw damaged(kind, err);
+            }
+            if (n > 0) {
+                count(n);
+            }
+            return n;
+        }
+
+        @Override
+        public void close() {
+            // the archive outlives each entry
+        }
     }
 
     private static IOException damaged(String kind, RuntimeException cause) {

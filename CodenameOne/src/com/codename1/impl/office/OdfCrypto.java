@@ -47,8 +47,9 @@ import java.util.zip.ZipEntry;
 
 /// Password encryption of OpenDocument packages (ODT, ODS, ODP).
 ///
-/// Writing follows LibreOffice 24.8 and later, whose default (an "extended" ODF format version)
-/// writes it; 24.2 reads it but wrote the older scheme by default: wholesome
+/// Writing follows LibreOffice, which since 24.8 uses this whenever the ODF format version is
+/// the latest "extended" one, its default (`UseODFWholesomeEncryption` in `sfx2/source/doc/objstor.cxx`);
+/// 24.2 already reads it: wholesome
 /// encryption, where the whole plain package is deflated and stored as one part,
 /// `encrypted-package`, encrypted with AES-256-GCM under a key from Argon2id (3 passes, 64 MiB,
 /// 4 lanes) over the SHA-256 of the password. The GCM tag is what tells a wrong password from

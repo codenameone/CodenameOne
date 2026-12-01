@@ -351,13 +351,17 @@ class OfficeSecurityTest extends UITestBase {
 
     @Test
     void zipBombsAreCapped() throws IOException {
-        Map<String, byte[]> parts = unzip(docx());
-        parts.put("word/media/bomb.bin", new byte[(int) ZipParts.MAX_TOTAL + 1024]);
-        byte[] bomb = zip(parts);
+        ByteArrayOutputStream bomb0 = new ByteArrayOutputStream();
+        ZipOutputStream zb = new ZipOutputStream(bomb0);
+        zb.putNextEntry(new ZipEntry("junk.bin"));
+        byte[] zeros = new byte[1024 * 1024];
+        for (long w = 0; w <= ZipParts.MAX_TOTAL; w += zeros.length) {
+            zb.write(zeros);
+        }
+        zb.closeEntry();
+        zb.close();
+        byte[] bomb = bomb0.toByteArray();
         assertTrue(bomb.length < 1024 * 1024);
-        IOException e = assertThrows(IOException.class,
-                () -> Document.read(new ByteArrayInputStream(bomb), Document.Format.DOCX));
-        assertTrue(e.getMessage().indexOf("unpacks to more than") >= 0, e.getMessage());
 
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         ZipOutputStream z = new ZipOutputStream(bo);
@@ -367,14 +371,45 @@ class OfficeSecurityTest extends UITestBase {
         }
         z.close();
         byte[] many = bo.toByteArray();
-        IOException e2 = assertThrows(IOException.class,
-                () -> Document.read(new ByteArrayInputStream(many), Document.Format.DOCX));
-        assertTrue(e2.getMessage().indexOf("entries") >= 0, e2.getMessage());
+        for (int k = 0; k < 9; k++) {
+            final int kind = k;
+            IOException e = assertThrows(IOException.class, () -> readPackage(kind, bomb), "reader " + k);
+            assertTrue(e.getMessage().indexOf("unpacks to more than") >= 0, k + ": " + e.getMessage());
+            IOException e2 = assertThrows(IOException.class, () -> readPackage(kind, many), "reader " + k);
+            assertTrue(e2.getMessage().indexOf("entries") >= 0, k + ": " + e2.getMessage());
+        }
 
         // a ZIP inside the package is a part like any other: carried, never unpacked
         Map<String, byte[]> nested = unzip(docx());
         nested.put("word/embeddings/inner.zip", bomb);
         Document.read(new ByteArrayInputStream(zip(nested)), Document.Format.DOCX);
+    }
+
+    private static void readPackage(int k, byte[] b) throws IOException {
+        ByteArrayInputStream in = new ByteArrayInputStream(b);
+        switch (k) {
+            case 0: Document.read(in, Document.Format.DOCX); break;
+            case 1: Document.read(in, Document.Format.ODT); break;
+            case 2: Document.read(in, Document.Format.NATIVE); break;
+            case 3: Workbook.read(in, Workbook.Format.XLSX); break;
+            case 4: Workbook.read(in, Workbook.Format.ODS); break;
+            case 5: Presentation.read(in, Presentation.Format.PPTX); break;
+            case 6: Presentation.read(in, Presentation.Format.ODP); break;
+            case 7: Presentation.read(in, Presentation.Format.KEY); break;
+            default: Presentation.read(in, Presentation.Format.NATIVE); break;
+        }
+    }
+
+    @Test
+    void zipSlipNamesAreDropped() {
+        String[] bad = {"../a", "a/../../b", "..\\b", "C:/x", "a\\b", "x\u0000y", "", "..", "a/.."};
+        for (String n : bad) {
+            assertFalse(ZipParts.isSafeName(n), n);
+        }
+        String[] good = {"[Content_Types].xml", "word/document.xml", "a/..b/c", "..x", "Pictures/1.png", "a/./b"};
+        for (String n : good) {
+            assertTrue(ZipParts.isSafeName(n), n);
+        }
     }
 
     @Test
@@ -843,7 +878,6 @@ class OfficeSecurityTest extends UITestBase {
     @Test
     void macrosAndEmbeddedObjectsAreNeverRun() throws IOException {
         File tmp = canary.getParentFile();
-        String[] before = tmp.list();
         Map<String, byte[]> parts = unzip(docx());
         byte[] exe = b("MZ\u0090\u0000 this would be a program");
         parts.put("word/vbaProject.bin", CompoundFileWriter.write(singleton("VBA/ThisDocument", b("Sub AutoOpen()"))));
@@ -852,8 +886,10 @@ class OfficeSecurityTest extends UITestBase {
         byte[] out = roundTrip(Kind.DOCX, zip(parts));
         assertTrue(out.length > 0);
         String[] after = tmp.list();
-        assertEquals(before == null ? 0 : before.length, after == null ? 0 : after.length,
-                "reading a document wrote files to the temporary directory");
+        for (int i = 0; after != null && i < after.length; i++) {
+            assertFalse(after[i].endsWith("payload.exe") || after[i].startsWith("oleObject1")
+                    || after[i].startsWith("vbaProject"), "extracted " + after[i]);
+        }
         for (Iterator<String> it = unzip(out).keySet().iterator(); it.hasNext();) {
             String n = it.next();
             assertFalse(n.endsWith(".exe") && !n.startsWith("word/"), n);

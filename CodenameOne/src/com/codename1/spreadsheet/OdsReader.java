@@ -66,9 +66,10 @@ final class OdsReader {
     }
 
     void read(InputStream in) throws IOException {
-        ZipInputStream zip = new ZipInputStream(in);
+        com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
+                new ZipInputStream(in), "OpenDocument spreadsheet");
         boolean content = false;
-        for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        for (ZipEntry entry = zip.next(); entry != null; entry = zip.next()) {
             String path = entry.getName();
             if ("content.xml".equals(path)) {
                 content = true;
