@@ -2190,6 +2190,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (hfTap(x, y, doubleTap)) {
             return;
         }
+        if (shapeTap(x, y, doubleTap)) {
+            return;
+        }
         if (getSelection() != null
                 && touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY())
                 != TouchSelection.MISSED) {
@@ -2454,6 +2457,14 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void paint(Graphics g) {
         super.paint(g);
+        float[] sc = getShapeCaretLine();
+        if (sc != null) {
+            int oldColor = g.getColor();
+            g.setColor(0x202020);
+            g.drawLine(getX() + Math.round(sc[0]), getY() + Math.round(sc[1]),
+                    getX() + Math.round(sc[2]), getY() + Math.round(sc[3]));
+            g.setColor(oldColor);
+        }
         if (block != null) {
             int bx = getX() - getOffsetX() + Math.min(block[0], block[2]);
             int by = getY() - getOffsetY() + Math.min(block[1], block[3]);
@@ -3039,6 +3050,177 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         g.setColor(oldColor);
     }
 
+    // ------------------------------------------------------------------ text in a drawing
+
+    // the floating drawing whose text is edited in place, and the caret in that text
+    private String shapeEditId;
+    private int shapeCaret;
+
+    /// Edits the text of a floating drawing (a text box or a shape with text) in place, as a
+    /// double tap on it does: typing, Backspace and Delete then change that text, at a caret
+    /// painted through the rotation of vertical text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pictureId`: the floating picture holding the drawing
+    ///
+    /// #### Returns
+    ///
+    /// true when the drawing is on a page and can hold text
+    public boolean editShapeText(String pictureId) {
+        LayoutItem it = pictureId == null ? null : objectItem(pictureId);
+        if (it == null || it.picture.shape == null || it.picture.shape.graphic != null) {
+            return false;
+        }
+        shapeEditId = pictureId;
+        shapeCaret = it.picture.shape.text.length();
+        repaint();
+        return true;
+    }
+
+    /// Leaves in-place editing of a drawing's text.
+    public void closeShapeText() {
+        shapeEditId = null;
+        repaint();
+    }
+
+    /// The picture whose drawing's text is being edited.
+    ///
+    /// #### Returns
+    ///
+    /// its id, or null when no drawing's text is being edited
+    public String getEditedShapeId() {
+        return shapeEditId;
+    }
+
+    /// The caret in the edited drawing's text.
+    ///
+    /// #### Returns
+    ///
+    /// the offset in the text
+    public int getShapeTextCaret() {
+        return shapeCaret;
+    }
+
+    /// Moves the caret in the edited drawing's text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the new offset, clamped to the text
+    public void setShapeTextCaret(int offset) {
+        LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
+        if (it != null) {
+            shapeCaret = Math.max(0, Math.min(it.picture.shape.text.length(), offset));
+            repaint();
+        }
+    }
+
+    /// The caret line in the edited drawing, turned with vertical text, in the component's
+    /// coordinates.
+    ///
+    /// #### Returns
+    ///
+    /// `{x1, y1, x2, y2}`, or null when no drawing's text is being edited
+    public float[] getShapeCaretLine() {
+        LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
+        if (it == null) {
+            return null;
+        }
+        int[] b = itemBounds(pageOf(it), it);
+        return painter().shapeCaret(it.picture.shape, b[0], b[1], b[2], b[3], getScale(), shapeCaret);
+    }
+
+    /// The offset in the edited drawing's text under a point, the rotation of vertical text
+    /// undone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: in the component's coordinates
+    /// - `y`: in the component's coordinates
+    ///
+    /// #### Returns
+    ///
+    /// the offset, or -1 when no drawing's text is edited or the point is outside it
+    public int shapeTextOffsetAt(int x, int y) {
+        LayoutItem it = shapeEditId == null ? null : objectItem(shapeEditId);
+        if (it == null) {
+            return -1;
+        }
+        int[] b = itemBounds(pageOf(it), it);
+        if (x < b[0] || y < b[1] || x >= b[0] + b[2] || y >= b[1] + b[3]) {
+            return -1;
+        }
+        return painter().shapeOffsetAt(it.picture.shape, b[0], b[1], b[2], b[3], getScale(), x, y);
+    }
+
+    private int pageOf(LayoutItem item) {
+        DocumentLayout l = getLayout();
+        for (int p = 0; p < l.getPageCount(); p++) {
+            if (l.getPage(p).getItems().contains(item)) {
+                return p;
+            }
+        }
+        return 0;
+    }
+
+    // a tap in the edited drawing places its caret, outside leaves the mode; a double tap on a
+    // drawing that holds text starts editing it
+    private boolean shapeTap(int x, int y, boolean doubleTap) {
+        if (shapeEditId != null) {
+            int at = shapeTextOffsetAt(x, y);
+            if (at >= 0) {
+                setShapeTextCaret(at);
+                return true;
+            }
+            closeShapeText();
+        }
+        if (doubleTap && editable) {
+            DocumentLayout l = getLayout();
+            for (int p = 0; p < l.getPageCount(); p++) {
+                for (LayoutItem it : l.getPage(p).getItems()) {
+                    if (it.kind != LayoutItem.PICTURE || it.picture == null || it.picture.shape == null
+                            || !it.picture.isFloating() || it.paragraphId == null) {
+                        continue;
+                    }
+                    int[] b = itemBounds(p, it);
+                    if (x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3]
+                            && editShapeText(it.picture.id)) {
+                        setShapeTextCaret(shapeTextOffsetAt(x, y));
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // types into, or deletes from, the edited drawing's text as one undoable edit
+    private void shapeEdit(String text, int direction) {
+        LayoutItem it = objectItem(shapeEditId);
+        Picture p = it == null ? null : modelPicture(it);
+        if (p == null || p.shape == null) {
+            closeShapeText();
+            return;
+        }
+        String t = p.shape.text;
+        int c = Math.max(0, Math.min(t.length(), shapeCaret));
+        String next;
+        if (text != null) {
+            next = t.substring(0, c) + text + t.substring(c);
+            c += text.length();
+        } else if (direction < 0 && c > 0) {
+            next = t.substring(0, c - 1) + t.substring(c);
+            c--;
+        } else if (direction > 0 && c < t.length()) {
+            next = t.substring(0, c) + t.substring(c + 1);
+        } else {
+            return;
+        }
+        replaceObject(it, p.withShape(p.shape.withText(next)));
+        shapeCaret = c;
+        repaint();
+    }
+
     // ------------------------------------------------------------------ block selection
 
     /// Selects a rectangle of text across lines, as an Alt-drag does: every line the
@@ -3486,6 +3668,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             hfType(text);
             return;
         }
+        if (shapeEditId != null && editable && text != null && text.length() > 0) {
+            shapeEdit(text, 0);
+            return;
+        }
         if (block != null && editable && text != null && text.length() > 0) {
             blockEdit(text, 0);
             return;
@@ -3717,6 +3903,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             hfBackspace();
             return;
         }
+        if (shapeEditId != null && editable) {
+            shapeEdit(null, -1);
+            return;
+        }
         if (block != null && editable) {
             blockEdit(null, -1);
             return;
@@ -3749,6 +3939,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     public void deleteForward() {
         if (hfMode != 0 && editable) {
             hfDeleteForward();
+            return;
+        }
+        if (shapeEditId != null && editable) {
+            shapeEdit(null, 1);
             return;
         }
         if (block != null && editable) {

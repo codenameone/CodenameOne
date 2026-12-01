@@ -631,6 +631,150 @@ public class LayoutPainter {
         g.setAntiAliased(aa);
     }
 
+    /// Where the caret at `offset` of a shape's text is painted, mapped through the rotation
+    /// of vertical text: the two ends of the caret line, in the coordinates the shape is
+    /// painted in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    /// - `x`: the shape's left
+    /// - `y`: the shape's top
+    /// - `w`: the shape's width
+    /// - `h`: the shape's height
+    /// - `scale`: pixels per point
+    /// - `offset`: the caret's offset in the shape's text
+    ///
+    /// #### Returns
+    ///
+    /// `{x1, y1, x2, y2}`
+    public float[] shapeCaret(DrawingShape s, int x, int y, int w, int h, float scale, int offset) {
+        float[] frame = shapeFrame(s, x, y, w, h);
+        float[] line = shapeCaretInFrame(s, frame, scale, offset);
+        float[] a = rotate(s, x, y, w, h, line[0], line[1], false);
+        float[] b = rotate(s, x, y, w, h, line[0], line[1] + line[2], false);
+        return new float[] {a[0], a[1], b[0], b[1]};
+    }
+
+    /// The offset in a shape's text nearest a point, the rotation of vertical text undone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the shape
+    /// - `x`: the shape's left
+    /// - `y`: the shape's top
+    /// - `w`: the shape's width
+    /// - `h`: the shape's height
+    /// - `scale`: pixels per point
+    /// - `px`: the point's x, in the coordinates the shape is painted in
+    /// - `py`: the point's y
+    ///
+    /// #### Returns
+    ///
+    /// the offset, from 0 to the text's length
+    public int shapeOffsetAt(DrawingShape s, int x, int y, int w, int h, float scale, int px, int py) {
+        float[] frame = shapeFrame(s, x, y, w, h);
+        float[] p = rotate(s, x, y, w, h, px, py, true);
+        Font f = shapeFont(s, scale);
+        List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
+        int[] starts = lineStarts(s.text, lines);
+        int lh = f.getHeight();
+        float top = shapeTextTop(s, frame, scale, lh * lines.size());
+        int row = Math.max(0, Math.min(lines.size() - 1, (int) Math.floor((p[1] - top) / lh)));
+        String line = lines.get(row);
+        float left = shapeLineLeft(s, frame, scale, f, line);
+        int best = 0;
+        float bestD = Float.MAX_VALUE;
+        for (int k = 0; k <= line.length(); k++) {
+            float d = Math.abs(left + f.stringWidth(line.substring(0, k)) - p[0]);
+            if (d < bestD) {
+                bestD = d;
+                best = k;
+            }
+        }
+        return Math.min(s.text.length(), starts[row] + best);
+    }
+
+    // the box the text is laid out in: the shape's own, or its turned box for vertical text
+    private static float[] shapeFrame(DrawingShape s, int x, int y, int w, int h) {
+        if (s.verticalText) {
+            return new float[] {x + (w - h) / 2, y + (h - w) / 2, h, w};
+        }
+        return new float[] {x, y, w, h};
+    }
+
+    // turns a point of the text frame onto the page, or back with inverse
+    private static float[] rotate(DrawingShape s, int x, int y, int w, int h, float px, float py,
+            boolean inverse) {
+        if (!s.verticalText) {
+            return new float[] {px, py};
+        }
+        double q = s.upwardText ? -Math.PI / 2 : Math.PI / 2;
+        if (inverse) {
+            q = -q;
+        }
+        float cx = x + w / 2;
+        float cy = y + h / 2;
+        float c = (float) Math.cos(q);
+        float sn = (float) Math.sin(q);
+        float dx = px - cx;
+        float dy = py - cy;
+        return new float[] {cx + dx * c - dy * sn, cy + dx * sn + dy * c};
+    }
+
+    private Font shapeFont(DrawingShape s, float scale) {
+        TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor).withBold(s.bold);
+        return font(st, Math.max(4, Math.round(s.textSize * scale)));
+    }
+
+    private static float shapeTextTop(DrawingShape s, float[] frame, float scale, int total) {
+        int pad = Math.round(3.6f * scale);
+        return DrawingShape.TOP.equals(s.anchor) ? frame[1] + pad
+                : DrawingShape.BOTTOM.equals(s.anchor) ? frame[1] + frame[3] - total - pad
+                : frame[1] + (frame[3] - total) / 2;
+    }
+
+    private static float shapeLineLeft(DrawingShape s, float[] frame, float scale, Font f, String line) {
+        int inset = Math.round(7.2f * scale);
+        return s.textBox ? frame[0] + inset : frame[0] + (frame[2] - f.stringWidth(line)) / 2;
+    }
+
+    // where each painted line starts in the text; the painted lines are trimmed
+    static int[] lineStarts(String text, List<String> lines) {
+        int[] out = new int[lines.size()];
+        int pos = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            int at = line.length() == 0 ? -1 : text.indexOf(line, pos);
+            if (at < 0) {
+                // an empty line follows a newline
+                int nl = text.indexOf('\n', pos);
+                at = i == 0 ? 0 : nl < 0 ? pos : nl + 1;
+            }
+            out[i] = at;
+            pos = at + line.length();
+        }
+        return out;
+    }
+
+    // the caret in the text frame: its top and height, as {x, y, height}
+    private float[] shapeCaretInFrame(DrawingShape s, float[] frame, float scale, int offset) {
+        Font f = shapeFont(s, scale);
+        List<String> lines = DrawingShape.lines(s.text, frame[2] - 2 * Math.round(7.2f * scale), new FontWidths(f));
+        int[] starts = lineStarts(s.text, lines);
+        int row = 0;
+        for (int i = 0; i < starts.length; i++) {
+            if (offset >= starts[i]) {
+                row = i;
+            }
+        }
+        String line = lines.get(row);
+        int k = Math.max(0, Math.min(line.length(), offset - starts[row]));
+        int lh = f.getHeight();
+        float top = shapeTextTop(s, frame, scale, lh * lines.size()) + row * lh;
+        return new float[] {shapeLineLeft(s, frame, scale, f, line) + f.stringWidth(line.substring(0, k)), top, lh};
+    }
+
     private static final class FontWidths implements DrawingShape.Widths {
         private final Font font;
 
