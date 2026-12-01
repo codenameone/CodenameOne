@@ -257,7 +257,9 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    gate "Hugo site build (scripts/website/build.sh)" on17 scripts/website/build.sh
+    # CI (website-docs.yml) builds against this tree's snapshots; without it the
+    # Skin Designer compiles this tree's JavaScript port against a published core.
+    gate "Hugo site build (scripts/website/build.sh)" on17 env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true scripts/website/build.sh
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
