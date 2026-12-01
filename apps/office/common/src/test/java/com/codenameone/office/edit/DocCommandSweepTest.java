@@ -92,6 +92,9 @@ public class DocCommandSweepTest {
         if ("view.printLayout".equals(id)) {
             d.set.run("view.webLayout", null);
         }
+        if ("view.vertical".equals(id)) {
+            d.set.run("view.sideToSide", null);
+        }
         if ("edit.repeat".equals(id)) {
             d.set.run("format.bold", null);
         }
