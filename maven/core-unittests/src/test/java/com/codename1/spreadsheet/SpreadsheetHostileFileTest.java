@@ -1920,6 +1920,14 @@ class SpreadsheetHostileFileTest extends UITestBase {
         w.recalculate();
         assertEquals(CellError.NUM, sh.getValueAt(0, 0));
         assertTrue(System.currentTimeMillis() - t < 20000, "the budget did not stop the calculation");
+        // a sheet full of cheap whole-column formulas shares the empty rows and stays quick
+        Sheet many = w.addSheet("M");
+        for (int r = 0; r < 2000; r++) {
+            many.setValueAt(r, 0, "=SUMPRODUCT(--(S!B:B=0))");
+        }
+        t = System.currentTimeMillis();
+        w.recalculate();
+        assertTrue(System.currentTimeMillis() - t < 20000, "2000 whole-column formulas took too long");
         // the budget is per calculation: an edit afterwards calculates normally
         sh.setValueAt(2, 3, "=SUM(B1:B3)");
         assertEquals(Double.valueOf(3), sh.getValueAt(2, 3));

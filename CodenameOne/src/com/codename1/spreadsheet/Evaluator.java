@@ -396,9 +396,21 @@ final class Evaluator {
         Object[][] y = arrayB ? (Object[][]) b : null;
         int rows = Math.max(x == null ? 1 : x.length, y == null ? 1 : y.length);
         int cols = Math.max(x == null ? 1 : width(x), y == null ? 1 : width(y));
-        Object[][] out = elements(rows, cols);
+        Object[][] out = rowsOf(rows, cols);
+        Object[] pair = {a, b};
         for (int r = 0; r < rows; r++) {
+            if (sameRows(pair, r)) {
+                // past a whole column's data: the shared empty row gives the row before
+                out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
+                continue;
+            }
+            out[r] = new Object[cols];
             for (int c = 0; c < cols; c++) {
+                charge();
                 out[r][c] = apply(op, x == null ? a : element(x, r, c), y == null ? b : element(y, r, c));
             }
         }
@@ -670,7 +682,7 @@ final class Evaluator {
         if (rows == 0) {
             return callScalar(info, name, args);
         }
-        Object[][] out = elements(rows, cols);
+        Object[][] out = rowsOf(rows, cols);
         Object[] scalars = new Object[args.length];
         // Each element of REPT over a million-cell array may be the longest text there is;
         // what the whole array holds is capped as a cell's text is.
@@ -685,9 +697,14 @@ final class Evaluator {
                     return CellError.VALUE;
                 }
                 out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
                 continue;
             }
             rowChars = 0;
+            out[r] = new Object[cols];
             for (int c = 0; c < cols; c++) {
                 for (int i = 0; i < args.length; i++) {
                     Object v = args[i];
@@ -1048,6 +1065,10 @@ final class Evaluator {
                 // past the data of a whole column: MATCH(B:B,B:B,0) is one call per row of
                 // data, not a million
                 out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
                 continue;
             }
             for (int c = 0; c < out[r].length; c++) {
@@ -1131,6 +1152,14 @@ final class Evaluator {
     /// The values of an argument as rows and columns, a range at its full size.
     /// A new array of the given size, refused with `#NUM!` past the most elements an array
     /// holds: arithmetic over every cell of a sheet would otherwise allocate a value per cell.
+    /// Like elements, but only the outer array: each row is filled in, or shared, by the caller.
+    static Object[][] rowsOf(int rows, int cols) {
+        if ((long) rows * cols > ArrayFunctions.MAX_CELLS) {
+            throw EvalError.NUM;
+        }
+        return new Object[rows][];
+    }
+
     static Object[][] elements(int rows, int cols) {
         if ((long) rows * cols > ArrayFunctions.MAX_CELLS) {
             throw EvalError.NUM;

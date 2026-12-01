@@ -297,7 +297,9 @@ public final class Workbook {
             }
             evaluator.evaluate(c.formula, c.sheet, c.row, c.col, c.arrayFormula, c.implicit);
             if (evaluator.spent) {
-                // too costly to find out; the file's own array mark stands
+                // too costly to find out; the file's own array mark stands, and is not
+                // asked again (a writer asks for every cell)
+                c.spreadsKnown = true;
                 return c.spreads;
             }
             c.spreads = evaluator.lastSpread;
@@ -1562,6 +1564,7 @@ public final class Workbook {
                     // out of budget: the value cached in the file stands until the next full
                     // recalculation tries again
                     v = c.value == null ? CellError.NUM : c.value;
+                    c.spreadsKnown = true;
                 } else {
                     c.spreads = evaluator.lastSpread;
                     c.spreadsKnown = true;

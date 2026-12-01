@@ -637,17 +637,56 @@ class OfficeSecurityTest extends UITestBase {
         assertNeverRead(Kind.ODT, zip(o));
 
         // PPTX: the same image rels on a slide
-        Map<String, byte[]> p = unzip(pptx());
+        ByteArrayOutputStream pptOut = new ByteArrayOutputStream();
+        new Presentation().withSlides(java.util.Collections.singletonList(new com.codename1.presentation.Slide("s1"))).write(pptOut, Presentation.Format.PPTX);
+        Map<String, byte[]> p = unzip(pptOut.toByteArray());
         String slide = firstSlide(p);
-        if (slide != null) {
-            String sr = "ppt/slides/_rels/" + slide.substring("ppt/slides/".length()) + ".rels";
-            p.put("ppt/media/evil.svg", b(svg));
-            p.put(sr, b("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-                    + "<Relationship Id=\"rIdS\" Type=\"" + rel + "\" Target=\"../media/evil.svg\"/>"
-                    + "<Relationship Id=\"rIdU\" Type=\"" + rel + "\" Target=\"" + up + "\"/>"
-                    + "<Relationship Id=\"rIdF\" Type=\"" + rel + "\" Target=\"" + canary.toURI() + "\"/></Relationships>"));
-            assertNeverRead(Kind.PPTX, zip(p));
+        assertNotNull(slide, "a new presentation has a slide");
+        String sr = "ppt/slides/_rels/" + slide.substring("ppt/slides/".length()) + ".rels";
+        p.put("ppt/media/evil.svg", b(svg));
+        String slideRels = p.get(sr) == null ? "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"></Relationships>"
+                : s(p.get(sr));
+        p.put(sr, b(slideRels.replace("</Relationships>",
+                "<Relationship Id=\"rIdS\" Type=\"" + rel + "\" Target=\"../media/evil.svg\"/>"
+                + "<Relationship Id=\"rIdU\" Type=\"" + rel + "\" Target=\"" + up + "\"/>"
+                + "<Relationship Id=\"rIdN\" Type=\"" + rel + "\" Target=\"" + url() + "\"/>"
+                + "<Relationship Id=\"rIdF\" Type=\"" + rel + "\" Target=\"" + canary.toURI() + "\"/></Relationships>")));
+        StringBuilder spics = new StringBuilder();
+        String[] sids = {"rIdS", "rIdU", "rIdN", "rIdF"};
+        for (int i = 0; i < sids.length; i++) {
+            spics.append("<p:pic><p:nvPicPr><p:cNvPr id=\"").append(50 + i).append("\" name=\"p\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>"
+                    + "<p:blipFill><a:blip xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:embed=\"")
+                    .append(sids[i]).append("\"/></p:blipFill><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/></a:xfrm>"
+                    + "</p:spPr></p:pic>");
         }
+        String sx = s(p.get(slide));
+        int tree = sx.lastIndexOf("</p:spTree>");
+        assertTrue(tree > 0, sx);
+        String withPics = sx.substring(0, tree) + spics + sx.substring(tree);
+        if (withPics.indexOf("xmlns:a=") < 0) {
+            withPics = withPics.replaceFirst("<p:sld ", "<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ");
+        }
+        p.put(slide, b(withPics));
+        assertNeverRead(Kind.PPTX, zip(p));
+
+        // ODP: draw:image resolved by the presentation reader itself
+        ByteArrayOutputStream odpOut = new ByteArrayOutputStream();
+        new Presentation().withSlides(java.util.Collections.singletonList(new com.codename1.presentation.Slide("s1"))).write(odpOut, Presentation.Format.ODP);
+        Map<String, byte[]> op = unzip(odpOut.toByteArray());
+        op.put("Pictures/evil.svg", b(svg));
+        StringBuilder oframes = new StringBuilder();
+        for (int i = 0; i < hrefs.length; i++) {
+            oframes.append("<draw:frame svg:x=\"0cm\" svg:y=\"0cm\" svg:width=\"1cm\" svg:height=\"1cm\"><draw:image xlink:href=\"")
+                    .append(hrefs[i]).append("\" xlink:type=\"simple\"/></draw:frame>");
+        }
+        String oc = s(op.get("content.xml"));
+        int page = oc.indexOf("</draw:page>");
+        assertTrue(page > 0, "an ODP page");
+        op.put("content.xml", b(oc.substring(0, page) + oframes + oc.substring(page)));
+        ByteArrayOutputStream back = new ByteArrayOutputStream();
+        Presentation.read(new ByteArrayInputStream(zip(op)), Presentation.Format.ODP).write(back, Presentation.Format.ODP);
+        assertFalse(allText(back.toByteArray()).contains(CANARY), "ODP read a local file");
+        assertNoConnection();
 
         // HTML: img sources that are files and URLs stay links nobody opens
         String html = "<html><body><p>" + MARK + "</p><img src=\"" + canary.toURI() + "\"><img src=\"" + path
