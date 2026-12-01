@@ -217,6 +217,24 @@ public final class PlatformFeatureCatalog {
                 .androidPermissions("android.permission.VIBRATE")
                 .description("Typed haptic feedback"));
 
+        // Saving to the gallery. iOS uses the UIKit camera roll save
+        // functions, which need only the add-only photo library string. The
+        // Android WRITE_EXTERNAL_STORAGE permission needs a maxSdkVersion 28
+        // cap this table cannot express (MediaStore needs no permission from
+        // Android 10), so AndroidGradleBuilder writes it for the same class.
+        e.add(new Entry("com/codename1/media/MediaLibrary")
+                .iosPlist("NSPhotoLibraryAddUsageDescription",
+                         "Used to save photos and videos to your library.")
+                .description("Save images and videos to the gallery"));
+
+        // Google Play in-app updates. AndroidGradleBuilder keeps the provider
+        // package and registers it for the same class; iOS needs nothing, as
+        // the App Store lookup is a plain HTTPS request.
+        e.add(new Entry("com/codename1/system/AppUpdates")
+                .androidGradle("com.google.android.play:app-update:2.1.0")
+                .androidMinimumSdk(21)
+                .description("In-app updates"));
+
         // Compatibility mappings for the retired AI cn1libs. The artifacts
         // already published with these package names remain usable even
         // though new applications should use the built-in vision, language,

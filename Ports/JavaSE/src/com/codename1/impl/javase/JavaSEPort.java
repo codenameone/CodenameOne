@@ -13167,6 +13167,41 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     @Override
+    public boolean isMediaLibrarySupported() {
+        return true;
+    }
+
+    // The simulator's gallery is a "gallery" folder in the app home, with the
+    // album as a subfolder, so a developer can see what an app saved.
+    @Override
+    public void saveToMediaLibrary(String path, String album, boolean video,
+            com.codename1.util.SuccessCallback<Boolean> callback) {
+        com.codename1.io.FileSystemStorage fs = com.codename1.io.FileSystemStorage.getInstance();
+        String dir = fs.getAppHomePath() + "gallery";
+        if (album != null && album.length() > 0) {
+            dir += "/" + album;
+        }
+        InputStream in = null;
+        OutputStream out = null;
+        boolean ok = false;
+        try {
+            fs.mkdir(fs.getAppHomePath() + "gallery");
+            fs.mkdir(dir);
+            in = fs.openInputStream(path);
+            out = fs.openOutputStream(dir + "/" + path.substring(path.lastIndexOf('/') + 1));
+            com.codename1.io.Util.copyNoClose(in, out, 8192);
+            ok = true;
+            System.out.println("MediaLibrary: saved " + path + " to " + dir);
+        } catch (IOException err) {
+            com.codename1.io.Log.e(err);
+        } finally {
+            com.codename1.io.Util.cleanup(in);
+            com.codename1.io.Util.cleanup(out);
+        }
+        callback.onSucess(Boolean.valueOf(ok));
+    }
+
+    @Override
     public int getBatteryState() {
         return com.codename1.system.Battery.STATE_FULL;
     }

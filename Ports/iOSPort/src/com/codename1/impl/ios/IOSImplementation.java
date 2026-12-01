@@ -12419,6 +12419,57 @@ public class IOSImplementation extends CodenameOneImplementation {
     public boolean isLowPowerMode() {
         return nativeInstance.isLowPowerMode();
     }
+
+    // Pending gallery saves by request id. Touched on the EDT only: the
+    // native completion is marshalled there by mediaLibrarySaved.
+    private static final java.util.Map<Integer, com.codename1.util.SuccessCallback<Boolean>> MEDIA_SAVES =
+            new java.util.HashMap<Integer, com.codename1.util.SuccessCallback<Boolean>>();
+    private static int mediaSaveCounter;
+
+    @Override
+    public boolean isMediaLibrarySupported() {
+        return true;
+    }
+
+    // The album is ignored: the UIKit save functions write to the camera
+    // roll and need only NSPhotoLibraryAddUsageDescription, while albums
+    // need the Photos framework and full library access.
+    @Override
+    public void saveToMediaLibrary(String path, String album, boolean video,
+            com.codename1.util.SuccessCallback<Boolean> callback) {
+        mediaSaveCounter++;
+        MEDIA_SAVES.put(Integer.valueOf(mediaSaveCounter), callback);
+        nativeInstance.saveToPhotoLibrary(unfile(path), video, mediaSaveCounter);
+    }
+
+    /// Called from native code when a gallery save finishes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `requestId`: the id passed to the native save
+    ///
+    /// - `success`: true when the file was saved
+    public static void mediaLibrarySaved(int requestId, boolean success) {
+        Display.getInstance().callSerially(new MediaSaveDelivery(requestId, success));
+    }
+
+    private static final class MediaSaveDelivery implements Runnable {
+        private final int requestId;
+        private final boolean success;
+
+        MediaSaveDelivery(int requestId, boolean success) {
+            this.requestId = requestId;
+            this.success = success;
+        }
+
+        @Override
+        public void run() {
+            com.codename1.util.SuccessCallback<Boolean> cb = MEDIA_SAVES.remove(Integer.valueOf(requestId));
+            if (cb != null) {
+                cb.onSucess(Boolean.valueOf(success));
+            }
+        }
+    }
     
     @Override
     public PeerComponent createNativePeer(Object nativeComponent) {

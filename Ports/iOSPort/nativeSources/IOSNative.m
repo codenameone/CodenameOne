@@ -4793,6 +4793,55 @@ void com_codename1_impl_ios_IOSNative_setScreenBrightness___float(CN1_THREAD_STA
 #endif
 }
 
+#if TARGET_OS_IOS
+@interface CN1PhotoSaveTarget : NSObject
+@property (nonatomic, assign) int requestId;
+@end
+
+@implementation CN1PhotoSaveTarget
+- (void)saved:(id)item didFinishSavingWithError:(NSError *)error contextInfo:(void *)ctx {
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG self.requestId, error == nil ? JAVA_TRUE : JAVA_FALSE);
+    CFRelease((BRIDGE_CAST CFTypeRef)self);
+}
+@end
+#endif
+
+// UIKit's camera roll save functions need only the
+// NSPhotoLibraryAddUsageDescription string that PlatformFeatureCatalog adds
+// for com.codename1.media.MediaLibrary, and no framework beyond UIKit.
+void com_codename1_impl_ios_IOSNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
+#if TARGET_OS_IOS
+    NSString *file = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        CN1PhotoSaveTarget *target = [[CN1PhotoSaveTarget alloc] init];
+        target.requestId = requestId;
+        // Held until the completion selector releases it.
+        CFRetain((BRIDGE_CAST CFTypeRef)target);
+#if !__has_feature(objc_arc)
+        [target release];
+#endif
+        if (video) {
+            if (file == nil || !UIVideoAtPathIsCompatibleWithSavedPhotosAlbum(file)) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UISaveVideoAtPathToSavedPhotosAlbum(file, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        } else {
+            UIImage *img = file == nil ? nil : [UIImage imageWithContentsOfFile:file];
+            if (img == nil) {
+                com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+                CFRelease((BRIDGE_CAST CFTypeRef)target);
+                return;
+            }
+            UIImageWriteToSavedPhotosAlbum(img, target, @selector(saved:didFinishSavingWithError:contextInfo:), NULL);
+        }
+    });
+#else
+    com_codename1_impl_ios_IOSImplementation_mediaLibrarySaved___int_boolean(CN1_THREAD_GET_STATE_PASS_ARG requestId, JAVA_FALSE);
+#endif
+}
+
 JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS
     UIDevice *d = [UIDevice currentDevice];
@@ -12674,7 +12723,7 @@ void com_codename1_impl_ios_IOSNative_registerPush__(CN1_THREAD_STATE_MULTI_ARG 
                     [invocation getReturnValue:&settingsInstance];
 
                     // Retain an instance so it can live after quitting method and prevent crash :-)
-                    CFRetain((__bridge CFTypeRef)(settingsInstance));
+                    CFRetain((BRIDGE_CAST CFTypeRef)(settingsInstance));
 
                     // Finally call the desired method with proper settings
                     if (settingsInstance) {

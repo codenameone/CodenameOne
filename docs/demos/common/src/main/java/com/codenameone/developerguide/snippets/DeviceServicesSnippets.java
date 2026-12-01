@@ -1,5 +1,11 @@
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.io.BackgroundTransfer;
+import com.codename1.io.FileSystemStorage;
+import com.codename1.media.MediaLibrary;
+import com.codename1.media.PictureInPicture;
+import com.codename1.system.AppUpdates;
+import com.codename1.util.SuccessCallback;
 import com.codename1.io.Log;
 import com.codename1.system.Battery;
 import com.codename1.system.Permissions;
@@ -73,5 +79,58 @@ public class DeviceServicesSnippets {
             Log.p("Ask the user to enable the camera in Settings");
         }
         // end::permissions[]
+    }
+
+    public void mediaLibrary() {
+        // tag::media-library[]
+        String photo = FileSystemStorage.getInstance().getAppHomePath() + "receipt.jpg";
+        MediaLibrary.saveImage(photo, "Receipts", new SuccessCallback<Boolean>() {
+            public void onSucess(Boolean saved) {
+                Log.p(saved ? "Saved to Photos" : "Could not save");
+            }
+        });
+        // end::media-library[]
+    }
+
+    public void appUpdates() {
+        // tag::app-updates[]
+        AppUpdates.check(new SuccessCallback<AppUpdates.UpdateInfo>() {
+            public void onSucess(AppUpdates.UpdateInfo info) {
+                if (info.isUpdateAvailable()) {
+                    // false: a flexible update that downloads in the background
+                    AppUpdates.startUpdate(false);
+                }
+            }
+        });
+        // end::app-updates[]
+    }
+
+    public void backgroundTransfer() {
+        // tag::background-transfer[]
+        String dest = FileSystemStorage.getInstance().getAppHomePath() + "episode.mp3";
+        BackgroundTransfer.download("https://example.com/episode.mp3", dest,
+                new BackgroundTransfer.Listener() {
+            public void onProgress(BackgroundTransfer.Transfer t, long done, long total) {
+                Log.p("Downloaded " + done + " of " + total);
+            }
+
+            public void onComplete(BackgroundTransfer.Transfer t, boolean success, int status) {
+                Log.p("Finished: " + success + ", HTTP " + status);
+            }
+        });
+        // end::background-transfer[]
+    }
+
+    public void pictureInPicture() {
+        // tag::picture-in-picture[]
+        if (PictureInPicture.isSupported()) {
+            PictureInPicture.setListener(new SuccessCallback<Boolean>() {
+                public void onSucess(Boolean active) {
+                    Log.p("Hide the player controls: " + active);
+                }
+            });
+            PictureInPicture.enter(16, 9);
+        }
+        // end::picture-in-picture[]
     }
 }

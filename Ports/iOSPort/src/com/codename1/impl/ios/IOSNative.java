@@ -284,6 +284,8 @@ public class IOSNative {
     native int getBatteryState();
     native boolean isLowPowerMode();
 
+    native void saveToPhotoLibrary(String path, boolean video, int requestId);
+
     native boolean isMotionSensorSupported(int type);
 
     native void startMotionSensor(int type, int rateMillis);

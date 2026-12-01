@@ -158,6 +158,11 @@
                                      the dependency or the Play service bind
                                      permission that comes with it. -->
                                 <exclude>com/codename1/impl/android/referrer/**</exclude>
+                                <!-- Google Play in-app updates for AppUpdates: compiled
+                                     in the generated app only when the app references
+                                     com.codename1.system.AppUpdates, which is also what
+                                     adds the app-update dependency. -->
+                                <exclude>com/codename1/impl/android/appupdate/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries

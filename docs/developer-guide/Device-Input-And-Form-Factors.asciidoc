@@ -283,3 +283,47 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 ----
 
 `request` blocks until the user answers. On iOS the status is `UNKNOWN` for now; use the feature's own API there, which asks on first use.
+
+==== Saving to the gallery
+
+`MediaLibrary` saves an image or a video file to the photo gallery. The callback runs on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=media-library,indent=0]
+----
+
+Using `MediaLibrary` makes the build declare what it needs. On iOS that is the `NSPhotoLibraryAddUsageDescription` string, which the `ios.NSPhotoLibraryAddUsageDescription` build hint can replace. On Android it is `WRITE_EXTERNAL_STORAGE` for Android 9 and older only, because newer versions need no permission. Android puts the file in a folder named after the album. iOS saves to the camera roll and ignores the album. The simulator copies the file into a `gallery` folder in the app home.
+
+==== App updates
+
+`AppUpdates` finds out whether the store has a newer version of the app:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=app-updates,indent=0]
+----
+
+On Android the build adds the Google Play in-app update library, and `startUpdate` shows the Play update flow. Pass `true` for an immediate update that blocks the app until it's installed. On iOS the check asks the App Store lookup service for the version published under the bundle ID, and `startUpdate` opens the store page.
+
+==== Background transfers
+
+`BackgroundTransfer` downloads a URL to a file, or uploads a file as a form post, and reports progress and completion on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=background-transfer,indent=0]
+----
+
+A transfer keeps running while the app is in the background, for as long as the system keeps the app process alive. It doesn't survive the end of the process: `isProcessIndependent()` answers false. Check for incomplete files when the app starts and restart those transfers.
+
+==== Picture in picture
+
+`PictureInPicture` shrinks the app into a floating window, so a video keeps playing while the user works in another app:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=picture-in-picture,indent=0]
+----
+
+It works on Android 8 and newer. The whole app window becomes the floating window, so hide everything but the video while the listener reports `true`. Using the class makes the Android build mark the main activity as supporting picture in picture. On iOS and in the simulator `isSupported()` answers false.

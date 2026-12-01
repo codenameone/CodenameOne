@@ -134,6 +134,15 @@ public class CodenameOneActivity extends Activity {
     }
 
     @Override
+    public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode);
+        com.codename1.impl.CodenameOneImplementation impl = com.codename1.impl.DeviceServices.get();
+        if (impl != null) {
+            impl.firePictureInPictureChanged(isInPictureInPictureMode);
+        }
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {

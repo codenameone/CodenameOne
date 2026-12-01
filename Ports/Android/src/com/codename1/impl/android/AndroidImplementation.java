@@ -4012,6 +4012,149 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     @Override
+    public boolean isMediaLibrarySupported() {
+        return true;
+    }
+
+    @Override
+    public void saveToMediaLibrary(final String path, final String album, final boolean video,
+            final com.codename1.util.SuccessCallback<Boolean> callback) {
+        new Thread(new Runnable() {
+            public void run() {
+                boolean ok;
+                try {
+                    ok = writeToMediaStore(path, album, video);
+                } catch (Throwable t) {
+                    com.codename1.io.Log.e(t);
+                    ok = false;
+                }
+                callback.onSucess(Boolean.valueOf(ok));
+            }
+        }, "MediaLibrarySave").start();
+    }
+
+    private static String mediaMimeType(String name, boolean video) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot + 1);
+        if (video) {
+            if (ext.equalsIgnoreCase("mov")) {
+                return "video/quicktime";
+            }
+            if (ext.equalsIgnoreCase("webm")) {
+                return "video/webm";
+            }
+            return "video/mp4";
+        }
+        if (ext.equalsIgnoreCase("png")) {
+            return "image/png";
+        }
+        if (ext.equalsIgnoreCase("gif")) {
+            return "image/gif";
+        }
+        if (ext.equalsIgnoreCase("webp")) {
+            return "image/webp";
+        }
+        return "image/jpeg";
+    }
+
+    // Writes a file into the shared media collection. From API 29 the
+    // MediaStore insert needs no permission and the file is placed with the
+    // relative_path / is_pending columns, named by literal because the
+    // android.jar the port compiles against predates them. Below 29 the file
+    // is copied into the public directory, which needs WRITE_EXTERNAL_STORAGE
+    // (declared with maxSdkVersion 28 through PlatformFeatureCatalog), and
+    // handed to the media scanner.
+    private boolean writeToMediaStore(String path, String album, boolean video) throws java.io.IOException {
+        String name = path.substring(path.lastIndexOf('/') + 1);
+        String mime = mediaMimeType(name, video);
+        String dirName = video ? android.os.Environment.DIRECTORY_MOVIES : android.os.Environment.DIRECTORY_PICTURES;
+        String relative = album == null || album.length() == 0 ? dirName : dirName + "/" + album;
+        InputStream in = FileSystemStorage.getInstance().openInputStream(path);
+        OutputStream out = null;
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentResolver resolver = getContext().getContentResolver();
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+                values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime);
+                values.put("relative_path", relative);
+                values.put("is_pending", Integer.valueOf(1));
+                Uri collection = video ? android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                        : android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                Uri item = resolver.insert(collection, values);
+                if (item == null) {
+                    return false;
+                }
+                out = resolver.openOutputStream(item);
+                if (out == null) {
+                    return false;
+                }
+                com.codename1.io.Util.copyNoClose(in, out, 8192);
+                out.close();
+                out = null;
+                values.clear();
+                values.put("is_pending", Integer.valueOf(0));
+                resolver.update(item, values, null, null);
+                return true;
+            }
+            java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(dirName),
+                    album == null ? "" : album);
+            if (!dir.exists() && !dir.mkdirs()) {
+                return false;
+            }
+            java.io.File dest = new java.io.File(dir, name);
+            out = new java.io.FileOutputStream(dest);
+            com.codename1.io.Util.copyNoClose(in, out, 8192);
+            out.close();
+            out = null;
+            android.media.MediaScannerConnection.scanFile(getContext(),
+                    new String[]{dest.getAbsolutePath()}, new String[]{mime}, null);
+            return true;
+        } finally {
+            com.codename1.io.Util.cleanup(in);
+            com.codename1.io.Util.cleanup(out);
+        }
+    }
+
+    @Override
+    public boolean isPictureInPictureSupported() {
+        if (Build.VERSION.SDK_INT < 26) {
+            return false;
+        }
+        android.app.Activity a = getActivity();
+        return a != null && a.getPackageManager().hasSystemFeature("android.software.picture_in_picture");
+    }
+
+    @Override
+    public boolean enterPictureInPicture(int aspectWidth, int aspectHeight) {
+        final android.app.Activity a = getActivity();
+        if (a == null || Build.VERSION.SDK_INT < 26) {
+            return false;
+        }
+        final android.app.PictureInPictureParams params = new android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(new android.util.Rational(aspectWidth, aspectHeight)).build();
+        // Throws IllegalStateException when the manifest lacks
+        // supportsPictureInPicture, which the builder adds only when the app
+        // references com.codename1.media.PictureInPicture.
+        a.runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    a.enterPictureInPictureMode(params);
+                } catch (Throwable t) {
+                    com.codename1.io.Log.e(t);
+                }
+            }
+        });
+        return true;
+    }
+
+    @Override
+    public boolean isInPictureInPicture() {
+        android.app.Activity a = getActivity();
+        return a != null && Build.VERSION.SDK_INT >= 24 && a.isInPictureInPictureMode();
+    }
+
+    @Override
     public boolean isLowPowerMode() {
         if (Build.VERSION.SDK_INT < 21) {
             return false;

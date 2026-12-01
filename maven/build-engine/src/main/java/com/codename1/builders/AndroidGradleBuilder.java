@@ -511,6 +511,9 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesAppleSignIn;
     private boolean usesWebauthn;
     private boolean usesAppReview;
+    private boolean usesAppUpdates;
+    private boolean usesPictureInPicture;
+    private boolean usesMediaLibrary;
     private boolean vibratePermission;
     private boolean smsPermission;
     private boolean gpsPermission;
@@ -2983,6 +2986,18 @@ public class AndroidGradleBuilder extends Executor {
                     if (!usesAppReview && cls.indexOf("com/codename1/appreview") == 0) {
                         usesAppReview = true;
                     }
+                    // AppUpdates keeps the Play in-app update provider (its
+                    // dependency comes from PlatformFeatureCatalog); PictureInPicture
+                    // adds supportsPictureInPicture to the main activity.
+                    if ("com/codename1/system/AppUpdates".equals(cls)) {
+                        usesAppUpdates = true;
+                    }
+                    if ("com/codename1/media/PictureInPicture".equals(cls)) {
+                        usesPictureInPicture = true;
+                    }
+                    if ("com/codename1/media/MediaLibrary".equals(cls)) {
+                        usesMediaLibrary = true;
+                    }
                     if (cls.indexOf("com/codename1/location/Geofence") > -1) {
                         if (!"true".equals(playServicesValue)) {
                             // If play services are not currently "blanket" enabled
@@ -3619,6 +3634,12 @@ public class AndroidGradleBuilder extends Executor {
         // additionalDependencies is written to build.gradle below.
         StringBuilder aiExtraGradleDependencies = new StringBuilder();
         String aiApplicationMetaData = "";
+        if (usesMediaLibrary) {
+            // MediaLibrary writes through MediaStore from Android 10, which
+            // needs no permission; older versions copy into the public folder.
+            xPermissions += permissionAdd(request, "android.permission.WRITE_EXTERNAL_STORAGE",
+                    "    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"28\" />\n");
+        }
         for (PlatformFeatureCatalog.Entry entry : aiAcc.hits()) {
             for (String perm : entry.androidPermissions()) {
                 String addString = "    <uses-permission android:name=\"" + perm + "\" />\n";
@@ -5515,6 +5536,20 @@ public class AndroidGradleBuilder extends Executor {
             cipherPackage.delete();
         }
 
+        if (!usesAppUpdates) {
+            // The Play in-app update provider compiles against
+            // com.google.android.play:app-update, which the catalog adds only
+            // for an app that references AppUpdates.
+            File updatePackage = new File(srcDir, "com/codename1/impl/android/appupdate");
+            File[] updateFiles = updatePackage.listFiles();
+            if (updateFiles != null) {
+                for (File f : updateFiles) {
+                    f.delete();
+                }
+            }
+            updatePackage.delete();
+        }
+
         if (!usesInvites) {
             // The Play Install Referrer implementation compiles against
             // com.android.installreferrer, which is only on the classpath when
@@ -6705,6 +6740,13 @@ public class AndroidGradleBuilder extends Executor {
 
         String launchMode = request.getArg("android.activity.launchMode", "singleTop");
         String xActivity = request.getArg("android.xactivity", "");
+        if (usesPictureInPicture && !xActivity.contains("supportsPictureInPicture")) {
+            // PictureInPicture.enter throws on an activity without this; the
+            // activity's configChanges already include screenSize,
+            // smallestScreenSize and screenLayout, so entering does not
+            // restart it.
+            xActivity += " android:supportsPictureInPicture=\"true\" android:resizeableActivity=\"true\"";
+        }
         if (!xActivity.contains("android:exported")) {
             xActivity += " android:exported=\"true\"";
         }
@@ -7139,6 +7181,10 @@ public class AndroidGradleBuilder extends Executor {
             inviteRegisterInstall = "            com.codename1.analytics.invite.Invites"
                     + ".registerInstallReferrerSource(new "
                     + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
+        }
+        if (usesAppUpdates) {
+            inviteRegisterInstall += "            com.codename1.system.AppUpdates.setProvider(new "
+                    + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n";
         }
 
         String consumableCode;
