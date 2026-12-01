@@ -26,6 +26,7 @@ import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentView;
 import com.codename1.wordprocessing.PageSpec;
+import com.codename1.wordprocessing.TextStyle;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.OfficeCommand;
@@ -94,6 +95,85 @@ final class DocDesign {
                     }
                     Ask.choose(a, "Line numbers", labels, current, acts);
                 }).arg("number every N lines, or none", this::lineNumbers));
+        asian(set, "format.phonetic", "Phonetic guide", "the guide text over the selection, or none",
+                this::phonetic);
+        asian(set, "format.enclose", "Enclose characters", "circle, square or none", this::enclose);
+        asian(set, "para.asianTypography", "Asian typography",
+                "compress punctuation on or off", this::compress);
+        asian(set, "layout.documentGrid", "Document grid",
+                "lines per page and characters per line, as \"36 40\"; or none", this::grid);
+        asian(set, "layout.hyphenation", "Hyphenation", "automatic or none", this::hyphenation);
+    }
+
+    private void asian(CommandSet set, String id, String label, String hint,
+            OfficeCommand.ArgAction apply) {
+        set.add(new OfficeCommand(id, "Layout", "Asian layout", label, (char) 0, a -> {
+            String v = Ask.value(label, hint, "");
+            if (v != null) {
+                tellError(label, apply.run(v));
+            }
+        }).arg(hint, apply));
+    }
+
+    String phonetic(String v) {
+        if (v == null) {
+            return "Give the guide text";
+        }
+        final String t = "none".equals(v.trim()) ? "" : v.trim();
+        view.formatSelection(s -> s.withRuby(t));
+        return null;
+    }
+
+    String enclose(String v) {
+        String t = v == null ? "" : v.trim();
+        final int kind = "circle".equals(t) ? TextStyle.ENCLOSE_CIRCLE : "square".equals(t)
+                ? TextStyle.ENCLOSE_SQUARE : "none".equals(t) ? TextStyle.ENCLOSE_NONE : -1;
+        if (kind < 0) {
+            return "Not an enclosure: " + v;
+        }
+        view.formatSelection(s -> s.withEnclose(kind));
+        return null;
+    }
+
+    String compress(String v) {
+        String t = v == null ? "" : v.trim();
+        int on = t.endsWith("on") ? 1 : t.endsWith("off") ? 0 : -1;
+        if (on < 0) {
+            return "Say on or off";
+        }
+        PageSpec p = page();
+        setPage(p.withTextFlags(on == 1 ? p.textFlags | PageSpec.COMPRESS_PUNCTUATION
+                : p.textFlags & ~PageSpec.COMPRESS_PUNCTUATION));
+        return null;
+    }
+
+    String hyphenation(String v) {
+        String t = v == null ? "" : v.trim();
+        int on = "automatic".equals(t) || "on".equals(t) ? 1 : "none".equals(t) || "off".equals(t)
+                ? 0 : -1;
+        if (on < 0) {
+            return "Say automatic or none";
+        }
+        PageSpec p = page();
+        setPage(p.withTextFlags(on == 1 ? p.textFlags | PageSpec.HYPHENATE
+                : p.textFlags & ~PageSpec.HYPHENATE));
+        return null;
+    }
+
+    String grid(String v) {
+        String t = v == null ? "" : v.trim();
+        if ("none".equals(t)) {
+            setPage(page().withGrid(0, 0));
+            return null;
+        }
+        int sp = t.indexOf(' ');
+        int lines = (int) Ask.number(sp < 0 ? t : t.substring(0, sp), -1);
+        int chars = sp < 0 ? 0 : (int) Ask.number(t.substring(sp + 1).trim(), -1);
+        if (lines < 0 || lines > 200 || chars < 0 || chars > 200) {
+            return "Not a grid: " + v;
+        }
+        setPage(page().withGrid(lines, chars));
+        return null;
     }
 
     String distances(String v) {

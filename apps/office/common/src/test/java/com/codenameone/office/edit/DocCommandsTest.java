@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 26;
+    static final int TODO_CEILING = 21;
 
     @AfterEach
     public void reset() {
@@ -575,6 +575,30 @@ public class DocCommandsTest {
             assertEquals(null, d.run("layout.lineNumbers", "none"));
             assertEquals(0, doc(d).page.lineNumbers);
             assertTrue(d.run("layout.lineNumbers", "-3") != null);
+        });
+    }
+
+    /// Phonetic guides and enclosures format the selection; Asian typography, the grid and
+    /// hyphenation set the page.
+    @Test
+    public void asianLayoutCommands() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            d.view.selectAll();
+            assertEquals(null, d.run("format.phonetic", "kan"));
+            assertEquals(null, d.run("format.enclose", "circle"));
+            assertTrue(d.run("format.enclose", "star") != null);
+            assertEquals(null, d.run("para.asianTypography", "compress on"));
+            assertEquals(null, d.run("layout.hyphenation", "automatic"));
+            assertEquals(null, d.run("layout.documentGrid", "36 40"));
+            assertTrue(d.run("layout.documentGrid", "lots") != null);
+            com.codename1.wordprocessing.PageSpec p = doc(d).page;
+            assertEquals(36, p.linesPerPage);
+            assertEquals(40, p.charsPerLine);
+            assertTrue(p.has(com.codename1.wordprocessing.PageSpec.HYPHENATE));
+            assertTrue(p.has(com.codename1.wordprocessing.PageSpec.COMPRESS_PUNCTUATION));
+            assertEquals(null, d.run("layout.hyphenation", "none"));
+            assertTrue(!doc(d).page.has(com.codename1.wordprocessing.PageSpec.HYPHENATE));
         });
     }
 

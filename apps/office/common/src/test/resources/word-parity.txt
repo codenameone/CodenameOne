@@ -67,8 +67,8 @@ format.spacing	yes
 format.scale	yes
 format.position	yes
 format.border	yes
-format.phonetic	todo
-format.enclose	todo
+format.phonetic	yes
+format.enclose	yes
 para.bullets	yes
 para.numbering	yes
 para.multilevel	yes
@@ -103,7 +103,7 @@ para.outlineLevel	yes
 para.hangingIndent	yes
 para.rtl	yes
 para.ltr	yes
-para.asianTypography	todo
+para.asianTypography	yes
 para.style	yes
 para.normal	yes
 para.heading1	yes
@@ -201,10 +201,10 @@ layout.size	yes
 layout.columns	yes
 layout.break	yes
 layout.lineNumbers	yes
-layout.hyphenation	todo
+layout.hyphenation	yes
 layout.pageSetup	yes
 layout.verticalAlign	yes
-layout.documentGrid	todo
+layout.documentGrid	yes
 layout.sectionRtl	todo
 layout.textDirection	todo
 para.indents	yes
