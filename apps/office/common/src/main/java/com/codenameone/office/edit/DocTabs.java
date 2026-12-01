@@ -122,6 +122,22 @@ final class DocTabs {
 
     // ---- Insert ----
 
+    // what Insert > Object can embed: a live part of any kind, a document included
+    private static final PartKind[] OBJECT_KINDS = {PartKind.DOCUMENT, PartKind.SHEET, PartKind.DECK,
+        PartKind.DRAWING};
+
+    /// Embeds a new live part of a kind, named by its label, at the caret.
+    String insertObject(String v) {
+        String name = v == null ? "" : v.trim();
+        for (PartKind k : OBJECT_KINDS) {
+            if (k.getLabel().equalsIgnoreCase(name) || k.name().equalsIgnoreCase(name)) {
+                insert.insert(k);
+                return null;
+            }
+        }
+        return "Not a kind of object: " + v;
+    }
+
     private void insertTab(final CommandSet set) {
         gate(set.add(new OfficeCommand("insert.pageBreak", INSERT, "Pages", "Page break",
                 FontImage.MATERIAL_INSERT_PAGE_BREAK, a -> pageBreak())), MarkupProfile.Feature.PAGE_FEATURES);
@@ -150,6 +166,18 @@ final class DocTabs {
                 tables::quickTable).keywords("calendar matrix list")), MarkupProfile.Feature.TABLES);
         gate(set.add(new OfficeCommand("insert.spreadsheet", INSERT, "Tables", "Spreadsheet",
                 FontImage.MATERIAL_GRID_ON, a -> insert.insert(PartKind.SHEET)).keywords("excel live")),
+                MarkupProfile.Feature.EMBEDS);
+        gate(set.add(new OfficeCommand("insert.object", INSERT, "Text", "Object", FontImage.MATERIAL_ADD_BOX, a -> {
+            Runnable[] acts = new Runnable[OBJECT_KINDS.length];
+            String[] labels = new String[OBJECT_KINDS.length];
+            for (int i = 0; i < acts.length; i++) {
+                final PartKind k = OBJECT_KINDS[i];
+                labels[i] = k.getLabel();
+                acts[i] = () -> insert.insert(k);
+            }
+            com.codenameone.office.commands.Ask.choose(a, "Object", labels, -1, acts);
+        }).keywords("embed ole part spreadsheet presentation drawing document")
+                .arg("the kind of object: Document, Spreadsheet, Presentation or Drawing", this::insertObject)),
                 MarkupProfile.Feature.EMBEDS);
         gate(set.add(new OfficeCommand("insert.picture", INSERT, "Illustrations", "Pictures",
                 FontImage.MATERIAL_IMAGE, a -> DocInserts.image(view)).keywords("image photo")),

@@ -105,4 +105,36 @@ public class DocThemesTest {
             assertTrue(d.run("wordArt.transform", "spiral") != null);
         });
     }
+
+    private static String shapeLink(Document doc) {
+        for (int k = 0; k < doc.size(); k++) {
+            Object b = doc.get(k);
+            if (b instanceof Paragraph) {
+                com.codename1.wordprocessing.RichText t = ((Paragraph) b).text;
+                for (int i = 0; i < t.length(); i++) {
+                    if (t.objectAt(i) instanceof Picture) {
+                        return t.styleAt(i).link;
+                    }
+                }
+            }
+        }
+        return "missing";
+    }
+
+    @Test
+    public void shapeLinkSetsAndClearsTheHyperlink() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            assertNull(d.run("insert.shape", "Rectangle") == null ? null : d.run("insert.shape", "rect"));
+            assertNull(d.run("shape.link", "https://example.com/x"));
+            assertEquals("https://example.com/x", shapeLink(d.view.getModel().getDocument()));
+            assertNotNull(shape(d.view.getModel().getDocument()));
+            assertNull(d.run("shape.link", "none"));
+            assertNull(shapeLink(d.view.getModel().getDocument()));
+            assertNull(d.run("insert.object", "Spreadsheet"));
+            assertNull(d.run("insert.object", "document"));
+            assertEquals("[SHEET, DOCUMENT]", d.inserted.toString());
+            assertNotNull(d.run("insert.object", "Hologram"));
+        });
+    }
 }

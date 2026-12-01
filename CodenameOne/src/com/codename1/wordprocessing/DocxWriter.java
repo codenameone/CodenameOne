@@ -1388,7 +1388,9 @@ final class DocxWriter {
             open(b, style);
             b.append("<w:r>");
             runProps(b, style, null);
+            drawingLink = style.link;
             drawing(b, (Picture) o);
+            drawingLink = null;
             b.append("</w:r>");
             close(b, style);
         } else if (o instanceof EmbeddedComponent) {
@@ -1492,8 +1494,20 @@ final class DocxWriter {
         b.append("<wp:docPr id=\"").append(n).append("\" name=\"").append(kind).append(' ').append(n)
                 .append("\" descr=\"");
         esc(b, p.description);
-        b.append("\"/>");
+        if (drawingLink != null && drawingLink.length() > 0 && !drawingLink.startsWith("#")) {
+            // the shape's own hyperlink, which is how Word records a linked drawing; the
+            // w:hyperlink around the run carries it for readers that look only there
+            String id = "rIdL" + rels.size();
+            rels.add(new String[] {id, "hyperlink", drawingLink, "1"});
+            b.append("\"><a:hlinkClick xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/")
+                    .append("main\" r:id=\"").append(id).append("\"/></wp:docPr>");
+        } else {
+            b.append("\"/>");
+        }
     }
+
+    // the hyperlink of the run whose drawing is being written, or null
+    private String drawingLink;
 
     private static void solid(StringBuilder b, int color) {
         if (color < 0) {

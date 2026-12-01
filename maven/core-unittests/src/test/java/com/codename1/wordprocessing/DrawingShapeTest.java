@@ -93,6 +93,48 @@ class DrawingShapeTest extends UITestBase {
     }
 
     @Test
+    void shapeHyperlinkSurvivesEveryFormat() throws IOException {
+        Document.Format[] fs = {Document.Format.DOCX, Document.Format.ODT, Document.Format.NATIVE};
+        for (Document.Format f : fs) {
+            List<Block> blocks = new ArrayList<Block>();
+            blocks.add(new Paragraph("p1", RichText.of("x", TextStyle.DEFAULT)
+                    .append(RichText.of(shape(), TextStyle.DEFAULT.withLink("https://example.com/a")))));
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            new Document(blocks, PageSpec.LETTER, "t", 1, new ArrayList<Comment>(), false).write(out, f);
+            byte[] bytes = out.toByteArray();
+            if (f == Document.Format.DOCX) {
+                java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(bytes));
+                String xml = null;
+                for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+                    if ("word/document.xml".equals(e.getName())) {
+                        ByteArrayOutputStream b = new ByteArrayOutputStream();
+                        byte[] buf = new byte[4096];
+                        for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                            b.write(buf, 0, n);
+                        }
+                        xml = new String(b.toByteArray(), "UTF-8");
+                    }
+                }
+                assertNotNull(xml);
+                assertTrue(xml.indexOf("<a:hlinkClick") > 0, "Word's own drawing hyperlink is written");
+            }
+            Document d = Document.read(new ByteArrayInputStream(bytes), f);
+            String link = null;
+            for (int i = 0; i < d.size(); i++) {
+                if (d.get(i) instanceof Paragraph) {
+                    RichText t = ((Paragraph) d.get(i)).text;
+                    for (int c = 0; c < t.length(); c++) {
+                        if (t.objectAt(c) instanceof Picture) {
+                            link = t.styleAt(c).link;
+                        }
+                    }
+                }
+            }
+            assertEquals("https://example.com/a", link, f + " keeps the shape's hyperlink");
+        }
+    }
+
+    @Test
     void valuesAreClamped() {
         DrawingShape s = DrawingShape.of("noSuchShape").withLine(0xff, 99).withTextLook(-5, -7, 1,
                 false);

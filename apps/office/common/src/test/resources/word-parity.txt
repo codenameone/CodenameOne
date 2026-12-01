@@ -169,7 +169,7 @@ insert.wordArt	yes
 insert.dropCap	yes
 insert.signatureLine	yes
 insert.dateTime	yes
-insert.object	todo
+insert.object	yes
 insert.textFromFile	yes
 insert.equation	yes
 insert.symbol	yes
@@ -418,7 +418,7 @@ wordArt.textOutline	yes
 wordArt.transform	yes
 shape.textDirection	yes
 shape.alignText	yes
-shape.link	todo
+shape.link	yes
 hf.previous	yes
 hf.next	yes
 hf.position	yes

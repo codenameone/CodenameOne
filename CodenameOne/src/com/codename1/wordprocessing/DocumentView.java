@@ -1640,6 +1640,76 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     }
 
     /// The laid out embedded component under a point, or null.
+    /// Receives a hyperlink the user followed from a linked picture or shape, so an
+    /// application can open it in its own way (a bookmark link starts with `#`).
+    public interface LinkListener {
+        /// The user followed a hyperlink.
+        ///
+        /// #### Parameters
+        ///
+        /// - `link`: the link target
+        void linkActivated(String link);
+    }
+
+    /// Sets the listener told when a linked picture or shape is followed: a tap in a
+    /// read-only view, a double tap in an editable one. Without one an external link opens
+    /// with `Display.execute`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null for none
+    public void setLinkListener(LinkListener l) {
+        linkListener = l;
+    }
+
+    private LinkListener linkListener;
+
+    /// Follows a hyperlink the way a tap on a linked drawing does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `link`: the target
+    public void followLink(String link) {
+        if (link == null || link.length() == 0) {
+            return;
+        }
+        if (linkListener != null) {
+            linkListener.linkActivated(link);
+        } else if (!link.startsWith("#")) {
+            Display.getInstance().execute(link);
+        }
+    }
+
+    // the hyperlink of the picture or shape drawn under a point, or null
+    String pictureLinkAt(int x, int y) {
+        DocumentLayout l = getLayout();
+        if (l.getPageCount() == 0) {
+            return null;
+        }
+        int cx = x + getOffsetX();
+        int cy = y + getOffsetY();
+        int page = pageAtPoint(cx, cy);
+        float scale = getScale();
+        float lx = (cx - pageLeft(page)) / scale;
+        float ly = (cy - pageTop(page)) / scale;
+        List<LayoutItem> items = l.getPage(page).getItems();
+        LayoutItem hit = null;
+        // the last item drawn is on top
+        for (int i = items.size() - 1; i >= 0 && hit == null; i--) {
+            LayoutItem it = items.get(i);
+            if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
+                    && lx >= it.x && lx < it.x + it.width && ly >= it.y && ly < it.y + it.height) {
+                hit = it;
+            }
+        }
+        Paragraph para = hit == null ? null : model.findParagraph(hit.paragraphId);
+        if (para == null || hit.start >= para.text.length()) {
+            return null;
+        }
+        String link = para.text.styleAt(hit.start).link;
+        return link == null || link.length() == 0 ? null : link;
+    }
+
     private LayoutItem componentAt(int x, int y) {
         DocumentLayout l = getLayout();
         if (l.getPageCount() == 0) {
@@ -1691,6 +1761,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (getSelection() != null
                 && touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY())
                 != TouchSelection.MISSED) {
+            return;
+        }
+        String link = pictureLinkAt(x, y);
+        if (link != null && (doubleTap || !editable)) {
+            followLink(link);
             return;
         }
         LayoutItem obj = componentAt(x, y);

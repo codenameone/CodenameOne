@@ -2218,17 +2218,19 @@ final class DocxReader {
                     }
                 }
             } else if ("drawing".equals(n)) {
+                drawingLink = null;
                 Picture pic = drawing(x);
                 if (pic != null) {
-                    st.append(pic, style);
+                    st.append(pic, drawingLink == null ? style : style.withLink(drawingLink));
                 }
                 continue;
             } else if ("AlternateContent".equals(n)) {
                 // Word wraps a shape in a choice of a drawing and a VML fallback: read the
                 // drawing, never both
+                drawingLink = null;
                 Picture pic = alternate(x);
                 if (pic != null) {
-                    st.append(pic, style);
+                    st.append(pic, drawingLink == null ? style : style.withLink(drawingLink));
                 }
                 continue;
             } else if ("pict".equals(n) && skipPict) {
@@ -2573,6 +2575,9 @@ final class DocxReader {
         }
     }
 
+    // the hyperlink the last drawing read carries on itself, or null
+    private String drawingLink;
+
     private Picture drawing(XmlScanner x) throws IOException {
         ShapeState shape = new ShapeState();
         shape.theme = docTheme;
@@ -2643,6 +2648,13 @@ final class DocxReader {
                 alt = x.attr("descr");
                 if (alt == null || alt.length() == 0) {
                     alt = x.attr("title");
+                }
+            } else if ("hlinkClick".equals(x.name) && drawingLink == null) {
+                // a hyperlink on the drawing itself (wp:docPr/a:hlinkClick), which Word writes
+                // for a linked shape or picture instead of a w:hyperlink around the run
+                String[] rel = x.attr("id") == null ? null : rels.get(x.attr("id"));
+                if (rel != null && "1".equals(rel[2]) && rel[1].length() > 0) {
+                    drawingLink = rel[1];
                 }
             } else if ("blip".equals(x.name) && embed == null) {
                 embed = x.attr("embed");

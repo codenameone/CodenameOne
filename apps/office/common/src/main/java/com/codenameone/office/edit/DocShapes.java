@@ -195,6 +195,12 @@ final class DocShapes {
                 say("Text outline", textOutline(v));
             }
         }).arg("a color as #rrggbb, or none", this::textOutline));
+        set.add(shapeCommand("shape.link", "Shape Styles", "Link", FontImage.MATERIAL_LINK, a -> {
+            String v = Ask.value("Link", "A web address or #bookmark; empty removes the link", "https://");
+            if (v != null) {
+                say("Link", link(v));
+            }
+        }).keywords("hyperlink url").arg("a web address or #bookmark, or none", this::link));
         set.add(shapeCommand("wordArt.transform", "WordArt Styles", "Transform", FontImage.MATERIAL_TEXT_ROTATION_ANGLEUP,
                 a -> {
                     Runnable[] acts = new Runnable[WARPS.length];
@@ -204,6 +210,23 @@ final class DocShapes {
                     }
                     Ask.choose(a, "Transform", WARP_LABELS, -1, acts);
                 }).arg(join(WARPS), this::transform));
+    }
+
+    /// Sets or removes the hyperlink on the shape: a web address, or `#bookmark`. A tap
+    /// follows it in a read-only view, a double tap in an editable one.
+    String link(String v) {
+        Found f = target();
+        if (f == null) {
+            return NO_SHAPE;
+        }
+        String url = v == null ? "" : v.trim();
+        com.codename1.wordprocessing.TextStyle st = f.paragraph.text.styleAt(f.offset);
+        com.codename1.wordprocessing.RichText t = f.paragraph.text;
+        com.codename1.wordprocessing.RichText one = com.codename1.wordprocessing.RichText.of(f.picture,
+                st.withLink(url.length() == 0 || "none".equals(url) ? null : url));
+        t = t.delete(f.offset, f.offset + 1).insert(f.offset, one);
+        model().replaceParagraph(f.paragraph.withText(t));
+        return null;
     }
 
     private static final String[] WARPS = {DrawingShape.NO_WARP, DrawingShape.ARCH_UP, DrawingShape.ARCH_DOWN,
