@@ -1,0 +1,213 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.components;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.Component;
+import com.codename1.ui.Form;
+import com.codename1.ui.Image;
+import com.codename1.ui.Label;
+import com.codename1.ui.geom.Rectangle;
+import com.codename1.ui.layouts.BorderLayout;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class Phase1cGestureComponentsTest extends UITestBase {
+
+    private static Form showCentered(Component c) {
+        Form f = new Form(new BorderLayout());
+        f.add(BorderLayout.CENTER, c);
+        f.show();
+        f.revalidate();
+        return f;
+    }
+
+    @FormTest
+    void swipeDeckDismissesUndoesAndSpringsBack() {
+        SwipeDeck deck = new SwipeDeck();
+        Label a = new Label("A");
+        Label b = new Label("B");
+        Label c = new Label("C");
+        Label d = new Label("D");
+        deck.addCard(a);
+        deck.addCard(b);
+        deck.addCard(c);
+        deck.addCard(d);
+        assertEquals(3, deck.getComponentCount(), "only the top three cards are children");
+        showCentered(deck);
+        final List<Integer> dirs = new ArrayList<Integer>();
+        final List<Component> gone = new ArrayList<Component>();
+        deck.setSwipeListener((card, direction) -> {
+            gone.add(card);
+            dirs.add(direction);
+        });
+        assertSame(a, deck.getTopCard());
+        assertTrue(b.getWidth() < a.getWidth(), "the card behind is drawn smaller");
+
+        int x = deck.getAbsoluteX() + deck.getWidth() / 2;
+        int y = deck.getAbsoluteY() + deck.getHeight() / 2;
+        // a short drag springs back
+        deck.pointerPressed(x, y);
+        deck.pointerDragged(x + 5, y);
+        deck.pointerReleased(x + 5, y);
+        deck.finishAnimation();
+        assertSame(a, deck.getTopCard());
+        assertTrue(dirs.isEmpty());
+
+        // a long drag to the right dismisses
+        deck.pointerPressed(x, y);
+        deck.pointerDragged(x + deck.getWidth() / 2, y);
+        assertTrue(deck.tilt() > 0f, "the card tilts with the drag");
+        deck.pointerReleased(x + deck.getWidth() / 2, y);
+        deck.finishAnimation();
+        assertSame(b, deck.getTopCard());
+        assertEquals(Integer.valueOf(SwipeDeck.RIGHT), dirs.get(0));
+        assertSame(a, gone.get(0));
+
+        deck.swipeLeft();
+        deck.finishAnimation();
+        assertEquals(Integer.valueOf(SwipeDeck.LEFT), dirs.get(1));
+        assertEquals(2, deck.getCardCount());
+
+        assertTrue(deck.undo());
+        assertSame(b, deck.getTopCard());
+        assertEquals(3, deck.getCardCount());
+
+        assertEquals(0, deck.directionFor(0, -deck.getHeight()), "up is off by default");
+        deck.setUpEnabled(true);
+        assertEquals(SwipeDeck.UP, deck.directionFor(0, -deck.getHeight()));
+        assertEquals(SwipeDeck.LEFT, deck.directionFor(-deck.getWidth(), 0));
+    }
+
+    @FormTest
+    void zoomContainerPinchPanAndDoubleTap() {
+        Label content = new Label("Zoom me");
+        ZoomContainer z = new ZoomContainer(content);
+        z.setMaxScale(4f);
+        showCentered(z);
+        assertSame(z, z.getComponentAt(z.getAbsoluteX() + 5, z.getAbsoluteY() + 5));
+        z.setScale(10f);
+        assertEquals(4f, z.getScale(), 0.0001f, "clamped to the maximum");
+        z.setScale(0.1f);
+        assertEquals(1f, z.getScale(), 0.0001f, "clamped to the minimum");
+
+        assertTrue(z.pinch(2f));
+        assertEquals(2f, z.getScale(), 0.0001f);
+        z.pinch(3f);
+        assertEquals(3f, z.getScale(), 0.0001f, "pinch scales from where it started");
+        z.pinchReleased(0, 0);
+        // zoomed around the center: the center of the content stays at the center
+        assertEquals(-z.getWidth(), z.getPanX(), 1f);
+
+        int x = z.getAbsoluteX() + z.getWidth() / 2;
+        int y = z.getAbsoluteY() + z.getHeight() / 2;
+        z.pointerPressed(x, y);
+        z.pointerDragged(x + 10000, y + 10000);
+        z.pointerReleased(x + 10000, y + 10000);
+        assertEquals(0f, z.getPanX(), 0.001f, "panning stops at the edge");
+        assertEquals(0f, z.getPanY(), 0.001f);
+
+        z.pointerPressed(x, y);
+        z.pointerReleased(x, y);
+        z.pointerPressed(x, y);
+        z.pointerReleased(x, y);
+        assertEquals(1f, z.getScale(), 0.0001f, "a double tap while zoomed zooms out");
+        z.pointerPressed(x, y);
+        z.pointerReleased(x, y);
+        z.pointerPressed(x, y);
+        z.pointerReleased(x, y);
+        assertEquals(2f, z.getScale(), 0.0001f, "a double tap zooms in");
+    }
+
+    @FormTest
+    void imageCropperBoundsAspectAndCrop() {
+        Image img = Image.createImage(200, 100, 0xffff0000);
+        ImageCropper cropper = new ImageCropper(img);
+        showCentered(cropper);
+        cropper.setCropBounds(20, 10, 50, 40);
+        Rectangle r = cropper.getCropBounds();
+        assertEquals(20, r.getX(), 1);
+        assertEquals(50, r.getWidth(), 1);
+        Image out = cropper.getCroppedImage();
+        assertEquals(r.getWidth(), out.getWidth());
+        assertEquals(r.getHeight(), out.getHeight());
+
+        cropper.setAspectRatio(1f);
+        r = cropper.getCropBounds();
+        assertEquals(r.getWidth(), r.getHeight(), 1, "the aspect ratio squares the rectangle");
+
+        // drag inside the rectangle moves it
+        float s = cropper.getImageScale();
+        Rectangle before = cropper.getCropBounds();
+        int px = cropper.getAbsoluteX() + Math.round((before.getX() + before.getWidth() / 2f) * s
+                + (cropper.getWidth() - img.getWidth() * s) / 2f);
+        int py = cropper.getAbsoluteY() + Math.round((before.getY() + before.getHeight() / 2f) * s
+                + (cropper.getHeight() - img.getHeight() * s) / 2f);
+        cropper.pointerPressed(px, py);
+        cropper.pointerDragged(px + Math.round(10 * s), py);
+        cropper.pointerReleased(px + Math.round(10 * s), py);
+        assertEquals(before.getX() + 10, cropper.getCropBounds().getX(), 1);
+        assertEquals(before.getWidth(), cropper.getCropBounds().getWidth(), 1);
+
+        cropper.setImageScale(s * 2);
+        assertEquals(s * 2, cropper.getImageScale(), 0.001f);
+        cropper.setCircle(true);
+        Image round = cropper.getCroppedImage();
+        assertTrue(round.getWidth() > 0);
+        assertNotNull(cropper.getAccessibilityText());
+    }
+
+    @FormTest
+    void circularSliderAnglesKeysAndPointer() {
+        CircularSlider c = new CircularSlider(0, 100);
+        assertEquals(225.0, c.angleForValue(0), 0.001);
+        assertEquals(-45.0, c.angleForValue(100), 0.001);
+        assertEquals(50, c.valueAtAngle(90), "the top of the default arc is the middle");
+        assertEquals(0, c.valueAtAngle(250), "past the start snaps to the start");
+        assertEquals(100, c.valueAtAngle(-60), "past the end snaps to the end");
+        c.setStep(10);
+        assertEquals(30, c.valueAtAngle(225 - 270 * 0.31));
+        c.setStep(1);
+
+        showCentered(c);
+        final int[] fired = {0};
+        c.addActionListener(e -> fired[0]++);
+        int cx = c.getAbsoluteX() + c.getWidth() / 2;
+        int cy = c.getAbsoluteY() + c.getHeight() / 2;
+        c.pointerPressed(cx, cy - 40);
+        assertEquals(50, c.getValue(), "pressing above the center picks the middle");
+        assertEquals(1, fired[0]);
+        c.pointerDragged(cx + 40, cy);
+        assertEquals(83, c.getValue(), 1, "three o clock is 225 of 270 degrees along");
+        c.setValue(500);
+        assertEquals(100, c.getValue());
+        assertEquals("100 of 0 to 100", c.getAccessibilityText());
+        c.setEditable(false);
+        c.pointerPressed(cx - 40, cy);
+        assertEquals(100, c.getValue());
+    }
+}

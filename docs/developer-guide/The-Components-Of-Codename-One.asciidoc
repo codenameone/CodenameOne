@@ -3713,6 +3713,54 @@ image::img/generated/components-mention-field.png[A text field suggesting names 
 
 A name matches when it, or any word in it, starts with what follows the `@`, ignoring case. An `@` inside a word, as in an email address, doesn't start a mention. `setTrigger('#')` makes it a tag field. For a directory too large to pass up front, override `suggest(String)` and return the matches for the query.
 
+[[swipe-deck-section]]
+=== SwipeDeck
+
+https://www.codenameone.com/javadoc/com/codename1/components/SwipeDeck.html[SwipeDeck] is a stack of cards the user swipes away one at a time. The top card follows the finger and tilts as it moves. Past a third of the width it flies off, and the listener learns the direction.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=swipe-deck,indent=0]
+----
+
+The next two cards show behind the top one, a little smaller. `swipeLeft()`, `swipeRight()` and `swipeUp()` dismiss the top card from code. `undo()` brings back the last card. An upward swipe is off until you call `setUpEnabled(true)`. The deck takes the pointer events over its area, so buttons inside a card don't respond.
+
+[[zoom-container-section]]
+=== ZoomContainer
+
+https://www.codenameone.com/javadoc/com/codename1/components/ZoomContainer.html[ZoomContainer] shows one component that the user can zoom with a pinch or a double tap. While zoomed, a drag pans it, and the content can't leave the viewport.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=zoom-container,indent=0]
+----
+
+The content is laid out once and drawn scaled, so text grows instead of reflowing. `getScale()` and `setScale(float)` read and set the zoom, within `setMinScale` and `setMaxScale`. A double tap goes to the `setDoubleTapScale` zoom and back.
+
+[[image-cropper-section]]
+=== ImageCropper
+
+https://www.codenameone.com/javadoc/com/codename1/components/ImageCropper.html[ImageCropper] shows an image under a crop rectangle. A drag inside the rectangle moves it, and a drag on a corner resizes it. A drag outside it pans the image, and a pinch zooms the image.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=image-cropper,indent=0]
+----
+
+`setAspectRatio(1f)` keeps the rectangle square, the usual choice for a profile picture. With `setCircle(true)` the cropper draws a round outline, and `getCroppedImage()` makes the corners transparent. `getCropBounds()` returns the rectangle in pixels of the source image.
+
+[[circular-slider-section]]
+=== CircularSlider
+
+https://www.codenameone.com/javadoc/com/codename1/components/CircularSlider.html[CircularSlider] picks a value by dragging a thumb along an arc, like a thermostat dial. A tap anywhere on it moves the thumb to the nearest point of the arc.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=circular-slider,indent=0]
+----
+
+By default the arc starts at the lower left and runs clockwise over the top to the lower right. `setArc(start, sweep)` changes it, with angles in degrees as `Graphics.drawArc` uses them. The arrow keys change the value by `setStep`, and screen readers announce the value and the range.
+
 [[masonry-layout-section]]
 === MasonryLayout
 

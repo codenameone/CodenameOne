@@ -43,6 +43,10 @@ import com.codename1.components.EmojiPicker;
 import com.codename1.components.ExpandableText;
 import com.codename1.components.MentionField;
 import com.codename1.components.ScaleImageLabel;
+import com.codename1.components.SwipeDeck;
+import com.codename1.components.ZoomContainer;
+import com.codename1.components.ImageCropper;
+import com.codename1.components.CircularSlider;
 import com.codename1.io.Log;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.Container;
@@ -340,5 +344,50 @@ public class InputAndProgressSnippets {
         form.add(new Label(ean)).add(new Label(tracking)).add(new Label(part));
         form.show();
         // end::barcodes[]
+    }
+
+    public void swipeDeck() {
+        // tag::swipe-deck[]
+        SwipeDeck deck = new SwipeDeck();
+        deck.addCard(new Label("First"));
+        deck.addCard(new Label("Second"));
+        deck.addCard(new Label("Third"));
+        deck.setSwipeListener((card, direction) ->
+                Log.p(direction == SwipeDeck.RIGHT ? "Liked" : "Passed"));
+        Button undo = new Button("Undo");
+        undo.addActionListener(e -> deck.undo());
+        // end::swipe-deck[]
+    }
+
+    public void zoomContainer() {
+        // tag::zoom-container[]
+        Label picture = new Label(Image.createImage(400, 300, 0xff336699));
+        ZoomContainer zoom = new ZoomContainer(picture);
+        zoom.setMaxScale(4f);
+        Form f = new Form("Zoom", new BorderLayout());
+        f.add(BorderLayout.CENTER, zoom);
+        // end::zoom-container[]
+        f.show();
+    }
+
+    public void imageCropper() {
+        // tag::image-cropper[]
+        ImageCropper cropper = new ImageCropper(Image.createImage(600, 400, 0xff336699));
+        cropper.setAspectRatio(1f);
+        cropper.setCircle(true);
+        Button done = new Button("Use photo");
+        done.addActionListener(e -> {
+            Image avatar = cropper.getCroppedImage();
+            Log.p("Cropped to " + avatar.getWidth() + "x" + avatar.getHeight());
+        });
+        // end::image-cropper[]
+    }
+
+    public void circularSlider() {
+        // tag::circular-slider[]
+        CircularSlider dial = new CircularSlider(10, 30);
+        dial.setValue(21);
+        dial.addActionListener(e -> Log.p("Thermostat at " + dial.getValue()));
+        // end::circular-slider[]
     }
 }
