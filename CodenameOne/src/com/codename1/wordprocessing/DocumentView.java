@@ -1307,7 +1307,6 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // ------------------------------------------------------------------ pointer
 
-<<<<<<< HEAD
     /// Receives the strokes drawn while an ink tool is active.
     public interface InkListener {
         /// A stroke was drawn: a drag, or a tap as a single point.
@@ -1398,7 +1397,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             System.arraycopy(pts, 0, exact, 0, inkCount);
             inkListener.inkStroke(inkPage, exact);
         }
-=======
+    }
+
     /// Receives a tap on a content control whose value is picked rather than typed: a drop-down
     /// list, a combo box, a date, a picture or a building block. A check box needs no listener;
     /// a tap toggles it.
@@ -1452,7 +1452,6 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             return true;
         }
         return false;
->>>>>>> 0b705f747a (Word processing: content controls (rich/plain text, picture, building block, check box, combo, drop-down, date, repeating section) with layout boundary, design mode and DOCX/ODT/native round trip)
     }
 
     /// Receives a double click on an embedded component, so an application can open
