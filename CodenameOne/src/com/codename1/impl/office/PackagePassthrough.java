@@ -34,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
@@ -80,6 +81,77 @@ public final class PackagePassthrough {
         {"event-listeners", "macro bindings"}, {"tracked-changes", "tracked changes"},
         {"annotation", "comments"}, {"table-of-content", "tables of contents"},
         {"ruby", "ruby text"}, {"protectedRange", "protected ranges"}};
+
+    private static final String W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private static final String W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
+    private static final String W15 = "http://schemas.microsoft.com/office/word/2012/wordml";
+    private static final String M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    private static final String X = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static final String XR = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
+    private static final String X15AC = "http://schemas.microsoft.com/office/spreadsheetml/2010/11/ac";
+    private static final String XCALC = "http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures";
+    private static final String P = "http://schemas.openxmlformats.org/presentationml/2006/main";
+    private static final String P14 = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+    private static final String P15 = "http://schemas.microsoft.com/office/powerpoint/2012/main";
+    private static final String A14 = "http://schemas.microsoft.com/office/drawing/2010/main";
+    private static final String A16 = "http://schemas.microsoft.com/office/drawing/2014/main";
+    private static final String VML_O = "urn:schemas-microsoft-com:office:office";
+    private static final String EP = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+    private static final String VT = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+    private static final String CP = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+    private static final String DCTERMS = "http://purl.org/dc/terms/";
+    private static final String META = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+    private static final String CONFIG = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+    private static final String OFFICE = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static final String STYLE = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+
+    /// How many unnamed element kinds one label lists before it stops.
+    private static final int MAX_NAMED = 6;
+
+    /// Source elements whose absence from the written file is a re-encoding, not a loss, as
+    /// `{namespace, local name}` (an empty namespace matches any, `*` any name). Every element of
+    /// the source that is neither here nor in [#WATCH] and is missing after a save is named, so
+    /// nothing is lost unnamed; this list keeps real files from asking for nothing. It was
+    /// derived by saving every OOXML and ODF file of a real-world corpus (LibreOffice, Apache POI,
+    /// ODF Toolkit and msoffcrypto-tool test documents) and reading each element the save dropped.
+    private static final String[][] EQUIVALENT = {
+        // revision and proofing bookkeeping Word rewrites on every save: editing session ids,
+        // spelling state, where the last layout broke a page, document ids
+        {W, "rsid"}, {W, "rsids"}, {W, "rsidRoot"}, {W, "proofErr"}, {W, "proofState"},
+        {W, "lastRenderedPageBreak"}, {W, "noProof"}, {W14, "docId"}, {W15, "docId"},
+        {W15, "chartTrackingRefBased"}, {P14, "creationId"}, {P14, "modId"}, {A16, "creationId"},
+        {P15, "chartTrackingRefBased"}, {XR, "revisionPtr"}, {X15AC, "absPath"},
+        // the style gallery's presentation of styles, not their formatting
+        {W, "latentStyles"}, {W, "lsdException"}, {W, "semiHidden"}, {W, "unhideWhenUsed"},
+        {W, "uiPriority"}, {W, "stylePaneFormatFilter"},
+        // settings that only steer the editor: zoom, the theme's spelling languages, the
+        // separators the UI shows, the drawing grid, VML shape id bookkeeping
+        {W, "zoom"}, {W, "themeFontLang"}, {W, "decimalSymbol"}, {W, "listSeparator"},
+        {W, "shapeDefaults"}, {W, "hdrShapeDefaults"}, {W, "clrSchemeMapping"},
+        {W, "doNotIncludeSubdocsInStats"}, {W, "displayHorizontalDrawingGridEvery"},
+        {W, "displayVerticalDrawingGridEvery"}, {W, "drawingGridHorizontalSpacing"},
+        {W, "drawingGridVerticalSpacing"}, {W, "removePersonalInformation"}, {W, "removeDateAndTime"},
+        {VML_O, "shapedefaults"}, {VML_O, "shapelayout"}, {VML_O, "idmap"},
+        // the default equation settings of the settings part (equations themselves are oMath)
+        {M, "mathPr"}, {M, "mathFont"}, {M, "brkBin"}, {M, "brkBinSub"}, {M, "smallFrac"},
+        {M, "dispDef"}, {M, "lMargin"}, {M, "rMargin"}, {M, "defJc"}, {M, "wrapIndent"},
+        {M, "intLim"}, {M, "naryLim"},
+        // application statistics and save stamps, recomputed by whoever saves next
+        {EP, "*"}, {VT, "*"}, {CP, "revision"}, {CP, "lastModifiedBy"}, {CP, "lastPrinted"},
+        {DCTERMS, "modified"}, {META, "editing-cycles"}, {META, "editing-duration"},
+        {META, "document-statistic"}, {META, "generator"},
+        // spreadsheet caches and view state: the calculation chain, the version of the
+        // application, the selected cell, the calculation features it used
+        {X, "calcChain"}, {X, "fileVersion"}, {X, "selection"}, {X, "calcPr"},
+        {XCALC, "calcFeatures"}, {XCALC, "feature"},
+        // presentation view state (viewProps.xml is regenerated) and image editing caches
+        {P, "slideViewPr"}, {P, "cSldViewPr"}, {P, "cViewPr"}, {P, "normalViewPr"},
+        {P, "restoredLeft"}, {P, "restoredTop"}, {P, "notesTextViewPr"}, {P, "gridSpacing"},
+        {P, "guideLst"}, {P, "origin"}, {P, "scale"}, {P14, "discardImageEditData"},
+        {P14, "defaultImageDpi"}, {A14, "useLocalDpi"},
+        // ODF settings.xml and font declarations, which the writer emits for the fonts it uses
+        {CONFIG, "*"}, {OFFICE, "font-face-decls"}, {STYLE, "font-face"}, {OFFICE, "scripts"},
+    };
 
     private PackagePassthrough() {
     }
@@ -454,14 +526,47 @@ public final class PackagePassthrough {
                 }
             }
         }
+        Set<String> other = new TreeSet<String>();
         for (String q : names) {
             String local = q.substring(q.indexOf('}') + 1);
+            boolean named = false;
             for (String[] w : WATCH) {
                 if (w[0].equals(local)) {
                     labels.add(w[1]);
+                    named = true;
                 }
             }
+            if (!named && !equivalent(q)) {
+                other.add(local);
+            }
         }
+        if (!other.isEmpty()) {
+            StringBuilder b = new StringBuilder("unsupported markup (");
+            int k = 0;
+            for (String local : other) {
+                if (k == MAX_NAMED) {
+                    b.append(", ...");
+                    break;
+                }
+                b.append(k == 0 ? "" : ", ").append(local);
+                k++;
+            }
+            labels.add(b.append(')').toString());
+        }
+    }
+
+    /// Whether a source element the written file lacks is only spelled differently there, so
+    /// its absence loses nothing. See [#EQUIVALENT].
+    private static boolean equivalent(String q) {
+        int close = q.indexOf('}');
+        String uri = q.substring(1, close);
+        String local = q.substring(close + 1);
+        for (String[] e : EQUIVALENT) {
+            if ((e[0].length() == 0 || e[0].equals(uri)) && ("*".equals(e[1]) || e[1].equals(local))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Adds `{namespace}local` for every element of an XML part to the set kept under `key`.

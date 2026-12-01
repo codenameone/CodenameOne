@@ -103,6 +103,18 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void namesUnknownElementsButNotReEncodings() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        // an element no list knows about, and spelling bookkeeping that is only re-encoded
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:t>x</w:t></w:r><w:proofErr w:type=\"spellStart\"/>"
+                + "<w:r><w:rPr><w:fooBar/></w:rPr><w:t>y</w:t></w:r></w:p>");
+        byte[] source = zip(p);
+        List<String> lost = PackagePassthrough.losses(source, PackagePassthrough.carry(source, docx(source)));
+        assertEquals(1, lost.size(), lost.toString());
+        assertEquals("unsupported markup (fooBar)", lost.get(0));
+    }
+
+    @Test
     void ownDocxLosesNothing() throws IOException {
         byte[] own = docx(fixture("/wordprocessing/pages.docx"));
         byte[] again = PackagePassthrough.carry(own, docx(own));
