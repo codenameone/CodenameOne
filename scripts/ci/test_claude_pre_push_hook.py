@@ -26,7 +26,7 @@ PUSHES = [
     "command git push", "time git push", "git push -o ci.skip origin",
     "gh pr create --fill", 'cd "$UNSET_DIR" && git push', "cat <<EOF\nhi\nEOF\ngit push",
     "for b in a; do git push origin $b; done", "if true; then git push; fi",
-    "echo a#b; git push", 'git -C "dir with space" push', "git  --no-pager push",
+    "echo a#b; git push", "sudo -u bob git push", "nice -n 5 git push", 'git -C "dir with space" push', "git  --no-pager push",
 ]
 NOT_PUSHES = [
     "git status", 'git commit -m "push it"', "git log --grep push",

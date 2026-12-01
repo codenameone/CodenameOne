@@ -122,9 +122,11 @@ def pushes(command, cwd, depth=0):
             if words and words[0] in KEYWORDS:
                 words, changed = words[1:], True
             if words and os.path.basename(words[0]) in WRAPPERS:
-                words, changed = words[1:], True
-                while words and words[0].startswith("-"):
-                    words = words[1:]  # the wrapper's own flags
+                # The wrapper's own options may take values (`sudo -u bob`,
+                # `nice -n 5`), so jump to the git it runs, if any.
+                rest = words[1:]
+                at = next((k for k, w in enumerate(rest) if os.path.basename(w) == "git"), None)
+                words, changed = (rest[at:] if at is not None else rest), True
         if not words:
             continue
         name = os.path.basename(words[0])
@@ -170,6 +172,8 @@ def pushes(command, cwd, depth=0):
             yield where, None  # every branch: require all local branch tips
             continue
         refspecs = positional[1:]  # the first is the remote
+        if refspecs[:1] == ["tag"]:
+            refspecs = ["refs/tags/" + t for t in refspecs[1:2]] + refspecs[2:]  # `push origin tag v1`
         yield where, refspecs or ["HEAD"]
 
 

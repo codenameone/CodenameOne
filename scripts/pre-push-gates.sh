@@ -329,5 +329,5 @@ JAVA=0; selected pr && JAVA=1
 MODE=quick; [ "$FULL" = 1 ] && MODE=full
 STAMP="$(git rev-parse --path-format=absolute --git-common-dir)/cn1-pre-push-gates"
 echo "$(git rev-parse HEAD) $MODE $JAVA" >> "$STAMP"
-tail -n 200 "$STAMP" > "$STAMP.tmp" && mv "$STAMP.tmp" "$STAMP"
+TMP_STAMP="$(mktemp "$STAMP.XXXXXX")" && tail -n 200 "$STAMP" > "$TMP_STAMP" && mv "$TMP_STAMP" "$STAMP"
 echo "Recorded $(git rev-parse --short HEAD) ($MODE) as cleared to push."
