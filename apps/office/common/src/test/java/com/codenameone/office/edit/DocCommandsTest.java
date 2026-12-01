@@ -125,6 +125,22 @@ public class DocCommandsTest {
         Ask.setAnswers(null);
     }
 
+    /// A double tap on a page's top margin edits its header in place; the close command leaves.
+    @Test
+    public void headerModeEditsInPlace() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            assertTrue(!d.set.get("insert.closeHeader").isEnabled(), "nothing to close yet");
+            d.view.editHeaderFooter(0, true);
+            assertTrue(d.view.isEditingHeaderFooter());
+            d.view.typeText("Acme");
+            List<com.codename1.wordprocessing.Block> h = d.view.getModel().getDocument().headerFooters().header;
+            assertEquals("Acme", ((com.codename1.wordprocessing.Paragraph) h.get(h.size() - 1)).text.plainText());
+            d.set.run("insert.closeHeader", null);
+            assertTrue(!d.view.isEditingHeaderFooter());
+        });
+    }
+
     /// Versions, recovery, templates, advanced find, AutoSave and the dialogs over existing
     /// commands all change the document or the setting they name.
     @Test

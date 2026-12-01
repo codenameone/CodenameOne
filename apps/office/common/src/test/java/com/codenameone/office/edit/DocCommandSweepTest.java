@@ -73,7 +73,10 @@ public class DocCommandSweepTest {
             "draw.replay", "review.hideInk", "tools.autocorrect", "view.newWindow",
             // numerals change only how digits are painted, a key binding only what a key runs;
             // DocCustomizeTest checks both
-            "view.numeral", "tools.customizeKeyboard"));
+            "view.numeral", "tools.customizeKeyboard",
+            // closing the header and footer mode only changes what typing edits; DocCommandsTest
+            // enters the mode, types into the header and closes it
+            "insert.closeHeader"));
 
     private final List<String> told = new ArrayList<String>();
 

@@ -437,7 +437,7 @@ final class DocTabs {
         }
         for (com.codename1.wordprocessing.LayoutItem it : view.getLayout().getPage(page).getItems()) {
             if (it.paragraphId != null && model().findParagraph(it.paragraphId) != null) {
-                view.setCaret(new com.codename1.wordprocessing.TextPosition(it.paragraphId, it.start));
+                view.setCaret(new TextPosition(it.paragraphId, it.start));
                 return;
             }
         }

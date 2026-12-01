@@ -2519,8 +2519,8 @@ final class DocxReader {
         // EMUs), the members read so far with their boxes, and the member being read
         int groupDepth;
         final double[] groupFrame = new double[8];
-        List<ShapeState> members;
-        List<double[]> memberBoxes;
+        final List<ShapeState> members = new ArrayList<ShapeState>();
+        final List<double[]> memberBoxes = new ArrayList<double[]>();
         ShapeState member;
         int memberDepth;
         int memberXfrmDepth;
@@ -2564,8 +2564,6 @@ final class DocxReader {
                 return false;
             } else if ("wgp".equals(n) && !found && groupDepth == 0) {
                 groupDepth = depth;
-                members = new ArrayList<ShapeState>();
-                memberBoxes = new ArrayList<double[]>();
                 return false;
             } else if (groupDepth > 0) {
                 return groupStart(x, depth);
@@ -2676,7 +2674,7 @@ final class DocxReader {
         }
 
         DrawingShape shape() {
-            if (members != null && !members.isEmpty()) {
+            if (!members.isEmpty()) {
                 ShapeState lead = members.get(0);
                 if (lead.extra != null || members.size() < 2) {
                     // a Codename One drawing carries its source on its first member
