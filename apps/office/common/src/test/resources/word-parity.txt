@@ -305,7 +305,7 @@ view.pageWidth	yes
 view.zoomIn	yes
 view.zoomOut	yes
 view.darkMode	yes
-view.newWindow	todo
+view.newWindow	yes
 view.split	yes
 tools.macros	yes
 tools.recordMacro	yes
@@ -460,7 +460,7 @@ fields.lock	yes
 fields.unlock	yes
 fields.next	yes
 fields.previous	yes
-tools.autocorrect	todo
+tools.autocorrect	yes
 tools.customizeRibbon	todo
 tools.customizeKeyboard	todo
 file.encrypt	yes

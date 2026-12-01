@@ -142,4 +142,18 @@ public class DocViewModesTest {
             assertEquals(1.5f, d.view.getZoom(), 0.01f);
         });
     }
+
+    @Test
+    public void newWindowSharesTheModel() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            com.codename1.ui.Form before = com.codename1.ui.CN.getCurrentForm();
+            assertNull(d.run("view.newWindow", null));
+            com.codename1.ui.Form f = com.codename1.ui.CN.getCurrentForm();
+            org.junit.jupiter.api.Assertions.assertNotSame(before, f);
+            com.codename1.ui.Component c = ((BorderLayout) f.getContentPane().getLayout()).getCenter();
+            org.junit.jupiter.api.Assertions.assertTrue(c instanceof com.codename1.wordprocessing.DocumentView);
+            org.junit.jupiter.api.Assertions.assertSame(d.view.getModel(), ((com.codename1.wordprocessing.DocumentView) c).getModel());
+        });
+    }
 }

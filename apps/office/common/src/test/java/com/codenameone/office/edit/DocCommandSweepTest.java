@@ -68,7 +68,7 @@ public class DocCommandSweepTest {
     /// hides with them.
     private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat",
             "draw.select", "draw.pen", "draw.pencil", "draw.highlighter", "draw.eraser", "draw.lasso",
-            "draw.replay", "review.hideInk"));
+            "draw.replay", "review.hideInk", "tools.autocorrect", "view.newWindow"));
 
     private final List<String> told = new ArrayList<String>();
 

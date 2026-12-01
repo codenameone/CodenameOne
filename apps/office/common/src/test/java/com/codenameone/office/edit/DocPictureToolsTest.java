@@ -72,6 +72,7 @@ public class DocPictureToolsTest {
             DocCommandsTest.Doc d = new DocCommandsTest.Doc();
             DocumentModel m = d.view.getModel();
             Assertions.assertNull(d.set.run("tools.autocorrect", "wrk=work"));
+            Assertions.assertNull(d.set.run("tools.autocorrect", "teh=the"));
             Assertions.assertNull(d.set.run("tools.autocorrect", "capitalize on"));
             Paragraph p = (Paragraph) m.getBlock(0);
             m.replaceParagraph(p.withText(com.codename1.wordprocessing.RichText.of("")));

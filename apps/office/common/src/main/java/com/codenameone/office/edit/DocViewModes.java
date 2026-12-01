@@ -62,6 +62,8 @@ final class DocViewModes {
     }
 
     void register(CommandSet set) {
+        set.add(new OfficeCommand("view.newWindow", VIEW, "Window", "New window", FontImage.MATERIAL_OPEN_IN_NEW,
+                a -> newWindow()));
         set.add(new OfficeCommand("view.vertical", VIEW, "Page movement", "Vertical", FontImage.MATERIAL_SWAP_VERT,
                 a -> across(1)).on(() -> !view.isReflow() && view.getPagesAcross() == 1));
         set.add(new OfficeCommand("view.sideToSide", VIEW, "Page movement", "Side to side",
@@ -140,6 +142,31 @@ final class DocViewModes {
             ruler = null;
         }
         relayout();
+    }
+
+    /// A second editor form over the same model: an edit in either window shows in both, and
+    /// Back returns to the form that opened it.
+    com.codename1.ui.Form newWindow() {
+        final com.codename1.ui.Form from = com.codename1.ui.CN.getCurrentForm();
+        String title = from == null || from.getTitle() == null || from.getTitle().length() == 0 ? "Document"
+                : from.getTitle();
+        com.codename1.ui.Form f = new com.codename1.ui.Form(title + ":2", new BorderLayout());
+        DocumentView other = new DocumentView(view.getModel());
+        other.setReflow(view.isReflow());
+        other.setZoom(view.getZoom());
+        other.setFitWidth(view.isFitWidth());
+        other.setEditable(view.isEditable());
+        f.add(BorderLayout.CENTER, other);
+        if (from != null) {
+            f.setBackCommand(new com.codename1.ui.Command("Back") {
+                @Override
+                public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
+                    from.showBack();
+                }
+            });
+        }
+        f.show();
+        return f;
     }
 
     // two panes over the same document, each scrolling on its own; an edit in either shows
