@@ -22,6 +22,7 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.impl.office.PackagePassthrough;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
@@ -46,6 +47,10 @@ public final class SaveTarget {
     private static final String[] SHEET = {"xlsx", "ods", "csv"};
     private static final String[] DECK = {"pptx", "odp"};
     private static final String[] DRAWING = {"svg", "psd"};
+    // macro-enabled files and templates save back as themselves, never offered for Save As
+    private static final String[] OWN_DOCUMENT = {"docm", "dotx"};
+    private static final String[] OWN_SHEET = {"xlsm"};
+    private static final String[] OWN_DECK = {"pptm"};
 
     private final StorageProvider provider;
     private final PartKind kind;
@@ -55,6 +60,8 @@ public final class SaveTarget {
     private String format;
     // the format whose losses the person accepted, so they are told once
     private String accepted;
+    // the file as it was opened, whose parts the writers do not know are carried into each save
+    private byte[] source;
 
     /// A file that saves back to where it was opened from.
     ///
@@ -97,7 +104,24 @@ public final class SaveTarget {
                 return w;
             }
         }
+        String[] own = kind == PartKind.DOCUMENT ? OWN_DOCUMENT : kind == PartKind.SHEET ? OWN_SHEET
+                : kind == PartKind.DECK ? OWN_DECK : new String[0];
+        for (String w : own) {
+            if (w.equalsIgnoreCase(ext)) {
+                return w;
+            }
+        }
         return null;
+    }
+
+    /// Remembers the file as it was opened, so a save keeps what the writers cannot produce --
+    /// custom XML, macros, embedded fonts, ODF macro libraries -- and names what it cannot keep.
+    ///
+    /// #### Parameters
+    ///
+    /// - `data`: the unencrypted package the file was opened from, or null
+    public void setSource(byte[] data) {
+        source = data;
     }
 
     /// The formats a kind can be saved back in, the default first.
@@ -202,6 +226,7 @@ public final class SaveTarget {
             return true;
         }
         List<String> lost = losses(file, editor, format);
+        lost.addAll(packageLosses(editor));
         if (lost.isEmpty()) {
             accepted = format;
             return true;
@@ -241,9 +266,33 @@ public final class SaveTarget {
     ///
     /// - `IOException`: when writing fails, or the format cannot carry the password
     public void save(PartEditor editor, String title, String password) throws IOException {
-        byte[] data = password == null || password.length() == 0 ? write(editor, format)
-                : Imports.export(editor, format, password);
+        byte[] data = carried(write(editor, format));
+        if (password != null && password.length() > 0) {
+            data = Imports.protect(data, format, password);
+        }
         id = provider.saveAs(id, title + "." + ext, data);
+    }
+
+    /// The written package with the parts of the opened file it does not know about carried in.
+    private byte[] carried(byte[] written) throws IOException {
+        return source == null || !format.equalsIgnoreCase(ext) ? written
+                : PackagePassthrough.carry(source, written);
+    }
+
+    /// What a save over the opened file would lose that the model never held: parts and
+    /// markup of the source the writer cannot produce and passthrough cannot keep.
+    List<String> packageLosses(PartEditor editor) {
+        List<String> out = new ArrayList<String>();
+        if (source == null || !format.equalsIgnoreCase(ext)) {
+            return out;
+        }
+        try {
+            out.addAll(PackagePassthrough.losses(source, carried(write(editor, format))));
+        } catch (IOException e) {
+            // the save itself reports a package that cannot be written
+            return out;
+        }
+        return out;
     }
 
     /// The content in a writable format.

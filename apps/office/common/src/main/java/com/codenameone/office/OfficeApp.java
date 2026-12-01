@@ -260,7 +260,11 @@ public class OfficeApp extends Lifecycle {
                     } else {
                         // a Word, Excel or other office file is saved back to itself, in its format
                         OfficeFile opened = Imports.read(fe.getTitle() + "." + ext, data);
-                        targets.put(opened, new SaveTarget(storage, fe.getId(), opened.getRoot().getKind(), ext));
+                        SaveTarget back = new SaveTarget(storage, fe.getId(), opened.getRoot().getKind(), ext);
+                        if (opened.getPassword() == null) {
+                            back.setSource(data);
+                        }
+                        targets.put(opened, back);
                         OfficeApp.this.open(null, opened);
                     }
                 } catch (IOException ex) {
@@ -324,6 +328,7 @@ public class OfficeApp extends Lifecycle {
                     // for a writable one when its format can only be read
                     LocalStorageProvider device = deviceStorage();
                     SaveTarget target = new SaveTarget(device, path, opened.getRoot().getKind(), ext);
+                    target.setSource(data);
                     if (!target.needsName()) {
                         device.remember(path);
                     }

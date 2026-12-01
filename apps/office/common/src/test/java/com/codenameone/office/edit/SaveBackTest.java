@@ -128,6 +128,7 @@ public class SaveBackTest {
                     ? ((PartEditors.DeckEditor) ed).getModel().getPresentation().getSlides().size() : 0;
             edit(ed);
             SaveTarget t = new SaveTarget(local, path, kind, ext);
+            t.setSource(load(path));
             assertFalse(t.needsName());
             assertTrue(t.prepare(f, ed, "file", false), ext);
             t.save(ed, "file", null);
@@ -324,6 +325,79 @@ public class SaveBackTest {
             assertNull(SaveTarget.writable(PartKind.DOCUMENT, "doc"));
             assertEquals("adoc", SaveTarget.writable(PartKind.DOCUMENT, "AsciiDoc"));
         });
+    }
+
+    @Test
+    public void docmKeepsItsMacrosAndAsksBeforeLosingMarkup() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            String d = dir("docm");
+            LocalStorageProvider local = new LocalStorageProvider(d + "store/");
+            java.util.Map<String, byte[]> p = unzip(source(PartKind.DOCUMENT, "docx"));
+            String rels = new String(p.get("word/_rels/document.xml.rels"), "UTF-8");
+            p.put("word/_rels/document.xml.rels", rels.replace("</Relationships>", "<Relationship Id=\"rIdVba\" "
+                    + "Type=\"http://schemas.microsoft.com/office/2006/relationships/vbaProject\" "
+                    + "Target=\"vbaProject.bin\"/></Relationships>").getBytes("UTF-8"));
+            p.put("word/vbaProject.bin", new byte[]{1, 2, 3});
+            String macro = "application/vnd.ms-word.document.macroEnabled.main+xml";
+            String ct = new String(p.get("[Content_Types].xml"), "UTF-8")
+                    .replace("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", macro)
+                    .replace("</Types>", "<Override PartName=\"/word/vbaProject.bin\" "
+                            + "ContentType=\"application/vnd.ms-office.vbaProject\"/></Types>");
+            p.put("[Content_Types].xml", ct.getBytes("UTF-8"));
+            String body = new String(p.get("word/document.xml"), "UTF-8");
+            p.put("word/document.xml", body.replace("<w:body>", "<w:body><w:p><w:permStart w:id=\"1\" "
+                    + "w:edGrp=\"everyone\"/><w:permEnd w:id=\"1\"/></w:p>").getBytes("UTF-8"));
+            String path = d + "file.docm";
+            store(path, zip(p));
+            OfficeFile f = Imports.read(path, load(path));
+            PartEditor ed = PartEditors.open(PartKind.DOCUMENT, f.getRoot().getData(), f.getMarkup());
+            edit(ed);
+            SaveTarget t = new SaveTarget(local, path, PartKind.DOCUMENT, "docm");
+            t.setSource(load(path));
+            assertFalse(t.needsName());
+            assertEquals("docm", t.getFormat());
+            // autosave never overwrites a file whose save loses something until confirmed once
+            assertThrows(IOException.class, () -> t.prepare(f, ed, "file", false));
+            List<String> lost = t.packageLosses(ed);
+            assertTrue(lost.contains("editing permissions"), lost.toString());
+            assertFalse(lost.contains("macros"), lost.toString());
+            List<String> asked = answer(null, 0);
+            assertTrue(t.prepare(f, ed, "file", true));
+            assertEquals("Save as .docm", asked.get(0));
+            assertTrue(t.prepare(f, ed, "file", false));
+            t.save(ed, "file", null);
+            java.util.Map<String, byte[]> saved = unzip(load(path));
+            assertTrue(saved.containsKey("word/vbaProject.bin"));
+            assertTrue(new String(saved.get("[Content_Types].xml"), "UTF-8").indexOf(macro) >= 0);
+            Document doc = Document.read(new ByteArrayInputStream(load(path)), Document.Format.DOCX);
+            assertTrue(doc.toString(Document.Format.TEXT).indexOf(EDIT) >= 0);
+        });
+    }
+
+    private static java.util.Map<String, byte[]> unzip(byte[] data) throws IOException {
+        java.util.Map<String, byte[]> m = new java.util.LinkedHashMap<String, byte[]>();
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(data));
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                b.write(buf, 0, n);
+            }
+            m.put(e.getName(), b.toByteArray());
+        }
+        return m;
+    }
+
+    private static byte[] zip(java.util.Map<String, byte[]> parts) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(out)) {
+            for (java.util.Map.Entry<String, byte[]> e : parts.entrySet()) {
+                z.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+                z.write(e.getValue());
+                z.closeEntry();
+            }
+        }
+        return out.toByteArray();
     }
 
     private static PartEditor sheetEditor(Workbook book) throws IOException {

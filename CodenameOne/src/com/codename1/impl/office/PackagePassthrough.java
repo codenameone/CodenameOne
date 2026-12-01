@@ -100,7 +100,7 @@ public final class PackagePassthrough {
     ///
     /// - `IOException`: when either package cannot be read
     public static byte[] carry(byte[] source, byte[] written) throws IOException {
-        if (source == null || written == null) {
+        if (!zipped(source) || !zipped(written)) {
             return written;
         }
         Map<String, byte[]> src = parts(source);
@@ -131,7 +131,7 @@ public final class PackagePassthrough {
     /// - `IOException`: when either package cannot be read
     public static List<String> losses(byte[] source, byte[] written) throws IOException {
         List<String> lost = new ArrayList<String>();
-        if (source == null || written == null) {
+        if (!zipped(source) || !zipped(written)) {
             return lost;
         }
         Map<String, byte[]> src = parts(source);
@@ -336,7 +336,8 @@ public final class PackagePassthrough {
             {"package", "embedded objects"}, {"vmlDrawing", "legacy drawings"},
             {"queryTable", "data queries"}, {"connections", "data connections"},
             {"customXml", "custom XML data"}, {"font", "embedded fonts"},
-            {"glossary", "building blocks"}, {"core-properties", "document properties"}, {"signature", "the digital signature"},
+            {"glossary", "building blocks"}, {"core-properties", "document properties"},
+            {"signature", "the digital signature"},
             {"tags", "slide tags"}};
         for (String[] k : known) {
             if (type.indexOf(k[0]) >= 0) {
@@ -750,6 +751,11 @@ public final class PackagePassthrough {
     }
 
     // ------------------------------------------------------------------ zip
+
+    /// Whether the bytes start like a ZIP package; text formats and encrypted files do not.
+    private static boolean zipped(byte[] data) {
+        return data != null && data.length > 4 && data[0] == 'P' && data[1] == 'K';
+    }
 
     private static Map<String, byte[]> parts(byte[] data) throws IOException {
         return ZipParts.read(new ByteArrayInputStream(data), "office package");

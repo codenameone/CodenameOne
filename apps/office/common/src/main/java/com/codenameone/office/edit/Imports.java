@@ -57,7 +57,7 @@ public final class Imports {
     private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "markdown",
         "adoc", "asciidoc", "asc", "html", "htm", "cn1doc"};
     private static final String[] SHEET_EXT = {"xlsx", "xlsm", "xls", "ods", "csv", "tsv"};
-    private static final String[] DECK_EXT = {"pptx", "odp", "key", "ppt", "cn1slides"};
+    private static final String[] DECK_EXT = {"pptx", "pptm", "odp", "key", "ppt", "cn1slides"};
     private static final String[] DRAWING_EXT = {"svg", "psd", "psb", "sketch", "cn1gfx"};
 
     /// The filters of the Open dialog: every file that can be opened, then each kind.
@@ -347,13 +347,34 @@ public final class Imports {
         if (password == null || password.length() == 0) {
             return export(editor, ext);
         }
+        return protect(export(editor, ext), ext, password);
+    }
+
+    /// Encrypts a written package with a password.
+    ///
+    /// #### Parameters
+    ///
+    /// - `plain`: the package as written
+    ///
+    /// - `ext`: its format
+    ///
+    /// - `password`: what opens it
+    ///
+    /// #### Returns
+    ///
+    /// the encrypted file
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the format has no password protection
+    public static byte[] protect(byte[] plain, String ext, String password) throws IOException {
         boolean odf = "odt".equals(ext) || "ods".equals(ext) || "odp".equals(ext);
         if (!canProtect(ext)) {
             throw new IOException("A password-protected file cannot be saved as ." + ext
                     + ": the format has no password protection, so the copy would be readable by anyone."
                     + " Choose DOCX, XLSX, PPTX, ODT, ODS or ODP, or remove the password first.");
         }
-        return PackageCrypto.lock(export(editor, ext), odf, password);
+        return PackageCrypto.lock(plain, odf, password);
     }
 
     /// Whether a format can carry a password: Office Open XML and OpenDocument are written
@@ -367,7 +388,8 @@ public final class Imports {
     ///
     /// true for DOCX, XLSX, PPTX, ODT, ODS and ODP
     public static boolean canProtect(String ext) {
-        return "docx".equals(ext) || "xlsx".equals(ext) || "pptx".equals(ext) || "odt".equals(ext)
+        return "docx".equals(ext) || "xlsx".equals(ext) || "pptx".equals(ext) || "docm".equals(ext)
+                || "dotx".equals(ext) || "xlsm".equals(ext) || "pptm".equals(ext) || "odt".equals(ext)
                 || "ods".equals(ext) || "odp".equals(ext);
     }
 
