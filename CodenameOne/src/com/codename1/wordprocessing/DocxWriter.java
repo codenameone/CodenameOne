@@ -1288,7 +1288,11 @@ final class DocxWriter {
         b.append("<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/word/2010/")
                 .append("wordprocessingShape\"><wps:wsp>");
         b.append(s.textBox ? "<wps:cNvSpPr txBox=\"1\"/>" : "<wps:cNvSpPr/>");
-        b.append("<wps:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
+        b.append("<wps:spPr><a:xfrm");
+        if (s.rotation != 0) {
+            b.append(" rot=\"").append(s.rotation * 60000L).append('"');
+        }
+        b.append("><a:off x=\"0\" y=\"0\"/><a:ext cx=\"").append(cx)
                 .append("\" cy=\"").append(cy).append("\"/></a:xfrm><a:prstGeom prst=\"")
                 .append(s.geometry).append("\"><a:avLst/></a:prstGeom>");
         solid(b, s.isLine() ? -1 : s.fill);
@@ -1298,6 +1302,15 @@ final class DocxWriter {
         if (s.shadow) {
             b.append("<a:effectLst><a:outerShdw blurRad=\"38100\" dist=\"38100\" dir=\"2700000\">")
                     .append("<a:srgbClr val=\"7F7F7F\"/></a:outerShdw></a:effectLst>");
+        }
+        String extra = s.extraValue();
+        if (extra != null) {
+            // the editable source, so SmartArt, a chart or ink re-opens editable here; Word
+            // ignores an extension it does not know
+            b.append("<a:extLst><a:ext uri=\"urn:codenameone:drawing\"><cn1:cn1drawing ")
+                    .append("xmlns:cn1=\"urn:codenameone:drawing\" v=\"");
+            esc(b, extra);
+            b.append("\"/></a:ext></a:extLst>");
         }
         b.append("</wps:spPr>");
         if (s.text.length() > 0) {
@@ -1323,7 +1336,7 @@ final class DocxWriter {
             }
             b.append("</w:txbxContent></wps:txbx>");
         }
-        b.append("<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
+        b.append(s.verticalText ? "<wps:bodyPr vert=\"vert\" anchor=\"" : "<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
                 : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append("\"/>");
         b.append("</wps:wsp></a:graphicData></a:graphic>")
                 .append(p.isFloating() ? "</wp:anchor></w:drawing>" : "</wp:inline></w:drawing>");

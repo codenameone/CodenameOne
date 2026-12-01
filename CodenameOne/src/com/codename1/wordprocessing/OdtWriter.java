@@ -1198,6 +1198,12 @@ final class OdtWriter {
         int n = ++frameCount;
         b.append(s.textBox ? "<draw:frame draw:name=\"Text" : "<draw:custom-shape draw:name=\"Shape")
                 .append(n).append("\" draw:style-name=\"").append(graphicStyleName(k.toString()));
+        String extra = s.extraValue();
+        if (extra != null) {
+            // the editable source of SmartArt, a chart or ink, and the rotation
+            b.append("\" xmlns:cn1=\"urn:codenameone:drawing\" cn1:cn1drawing=\"");
+            DocxWriter.esc(b, extra);
+        }
         if (p.isFloating()) {
             b.append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
         } else {

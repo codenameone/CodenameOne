@@ -383,7 +383,11 @@ final class NativeFormat {
             x.attr("format", PictureFormatXml.nativeValue(p.format));
         }
         if (p.shape != null) {
-            x.attr("shape", p.shape.nativeValue()).raw("/>");
+            x.attr("shape", p.shape.nativeValue());
+            if (p.shape.extraValue() != null) {
+                x.attr("shapeExtra", p.shape.extraValue());
+            }
+            x.raw("/>");
             return;
         }
         if (p.isLinked()) {
@@ -883,6 +887,9 @@ final class NativeFormat {
         String source = x.attr("source");
         PictureFormat look = PictureFormatXml.nativeRead(x.attr("format"));
         DrawingShape drawing = DrawingShape.fromNative(x.attr("shape"));
+        if (drawing != null) {
+            drawing = drawing.withExtra(x.attr("shapeExtra"));
+        }
         StringBuilder data = new StringBuilder();
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {

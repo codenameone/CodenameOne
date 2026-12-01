@@ -1,0 +1,1167 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.wordprocessing;
+
+import com.codename1.ui.geom.GeneralPath;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/// The editable source of a composite drawing: a SmartArt diagram, a chart or an ink drawing.
+/// A `DrawingShape` carrying one (see `DrawingShape#graphic`) is painted from the marks this
+/// source produces, and every format stores the source beside the drawing so it re-opens
+/// editable.
+///
+/// - **SmartArt**: `style` is the layout (`list`, `process`, `cycle`, `hierarchy`,
+///   `pyramid`), `color` the colour set and `body` a bullet outline, one item per line, each
+///   leading tab one level deeper.
+/// - **Chart**: `style` is the type (`column`, `bar`, `line`, `pie`), `title` its title and
+///   `body` a small table: tab separated cells, the first row naming the series and every
+///   other row a category and its values. Flag `LEGEND` shows a legend, `LABELS` the values.
+/// - **Ink**: `body` holds the strokes, one per line: tool, color, width, then `x,y` points in
+///   points from the drawing's top left corner.
+///
+/// Instances are immutable; every `with` method returns a changed copy.
+public final class DrawingGraphic {
+    /// The SmartArt kind.
+    public static final String SMART_ART = "smartart";
+    /// The chart kind.
+    public static final String CHART = "chart";
+    /// The ink kind.
+    public static final String INK = "ink";
+    /// The chart flag that shows a legend.
+    public static final int LEGEND = 1;
+    /// The chart flag that shows each value.
+    public static final int LABELS = 2;
+    /// The pen ink tool.
+    public static final String PEN = "pen";
+    /// The pencil ink tool, a thinner and lighter stroke.
+    public static final String PENCIL = "pencil";
+    /// The highlighter ink tool, broad and translucent.
+    public static final String HIGHLIGHTER = "highlighter";
+
+    private static final int[][] COLOR_SETS = {
+        {0x4472c4},
+        {0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5, 0x70ad47},
+        {0x70ad47, 0x548235, 0xa9d18e},
+        {0xed7d31, 0xc55a11, 0xf4b183},
+        {0x7f7f7f, 0x595959, 0xbfbfbf}};
+
+    /// What this is: `SMART_ART`, `CHART` or `INK`.
+    public final String kind;
+    /// The SmartArt layout or the chart type; empty for ink.
+    public final String style;
+    /// The SmartArt colour set, an index into the sets the layouts paint with.
+    public final int color;
+    /// The chart flags, `LEGEND` and `LABELS`.
+    public final int flags;
+    /// The chart title.
+    public final String title;
+    /// The outline, the data table or the strokes.
+    public final String body;
+
+    private DrawingGraphic(String kind, String style, int color, int flags, String title,
+            String body) {
+        this.kind = SMART_ART.equals(kind) || CHART.equals(kind) ? kind : INK;
+        this.style = style == null ? "" : style;
+        this.color = Math.max(0, Math.min(COLOR_SETS.length - 1, color));
+        this.flags = flags & (LEGEND | LABELS);
+        this.title = title == null ? "" : title;
+        this.body = body == null ? "" : body;
+    }
+
+    /// A SmartArt diagram.
+    ///
+    /// #### Parameters
+    ///
+    /// - `layout`: `list`, `process`, `cycle`, `hierarchy` or `pyramid`
+    ///
+    /// - `colors`: the colour set, 0 to `colorSetCount() - 1`
+    ///
+    /// - `outline`: one item per line, each leading tab one level deeper
+    ///
+    /// #### Returns
+    ///
+    /// the diagram
+    public static DrawingGraphic smartArt(String layout, int colors, String outline) {
+        return new DrawingGraphic(SMART_ART, knownLayout(layout), colors, 0, "", outline);
+    }
+
+    /// A chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: `column`, `bar`, `line` or `pie`
+    ///
+    /// - `title`: its title, or empty
+    ///
+    /// - `data`: the table, tab separated, the first row naming the series
+    ///
+    /// - `flags`: `LEGEND` and `LABELS`
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public static DrawingGraphic chart(String type, String title, String data, int flags) {
+        return new DrawingGraphic(CHART, knownType(type), 0, flags, title, data);
+    }
+
+    /// An ink drawing with no strokes yet.
+    ///
+    /// #### Returns
+    ///
+    /// the drawing
+    public static DrawingGraphic ink() {
+        return new DrawingGraphic(INK, "", 0, 0, "", "");
+    }
+
+    /// The number of SmartArt colour sets.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public static int colorSetCount() {
+        return COLOR_SETS.length;
+    }
+
+    private static String knownLayout(String s) {
+        return "process".equals(s) || "cycle".equals(s) || "hierarchy".equals(s)
+                || "pyramid".equals(s) ? s : "list";
+    }
+
+    private static String knownType(String s) {
+        return "bar".equals(s) || "line".equals(s) || "pie".equals(s) ? s : "column";
+    }
+
+    /// True for SmartArt.
+    ///
+    /// #### Returns
+    ///
+    /// whether this is a diagram
+    public boolean isSmartArt() {
+        return SMART_ART.equals(kind);
+    }
+
+    /// True for a chart.
+    ///
+    /// #### Returns
+    ///
+    /// whether this is a chart
+    public boolean isChart() {
+        return CHART.equals(kind);
+    }
+
+    /// True for ink.
+    ///
+    /// #### Returns
+    ///
+    /// whether this is ink
+    public boolean isInk() {
+        return INK.equals(kind);
+    }
+
+    /// A copy with another layout or chart type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the layout or type
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withStyle(String value) {
+        return new DrawingGraphic(kind, isChart() ? knownType(value) : isSmartArt()
+                ? knownLayout(value) : "", color, flags, title, body);
+    }
+
+    /// A copy with another colour set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the set
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withColor(int value) {
+        return new DrawingGraphic(kind, style, value, flags, title, body);
+    }
+
+    /// A copy with a flag on or off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `flag`: `LEGEND` or `LABELS`
+    ///
+    /// - `on`: whether it is set
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withFlag(int flag, boolean on) {
+        return new DrawingGraphic(kind, style, color, on ? flags | flag : flags & ~flag, title,
+                body);
+    }
+
+    /// A copy with another title.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the title
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withTitle(String value) {
+        return new DrawingGraphic(kind, style, color, flags, value, body);
+    }
+
+    /// A copy with another outline, table or set of strokes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the body
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withBody(String value) {
+        return new DrawingGraphic(kind, style, color, flags, title, value);
+    }
+
+    // ------------------------------------------------------------------ outline
+
+    /// The lines of the body.
+    ///
+    /// #### Returns
+    ///
+    /// the lines, never empty for a non-empty body
+    public List<String> lines() {
+        List<String> out = new ArrayList<String>();
+        if (body.length() == 0) {
+            return out;
+        }
+        int start = 0;
+        while (true) {
+            int nl = body.indexOf('\n', start);
+            out.add(nl < 0 ? body.substring(start) : body.substring(start, nl));
+            if (nl < 0) {
+                return out;
+            }
+            start = nl + 1;
+        }
+    }
+
+    private static String join(List<String> lines) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < lines.size(); i++) {
+            if (i > 0) {
+                b.append('\n');
+            }
+            b.append(lines.get(i));
+        }
+        return b.toString();
+    }
+
+    private static int level(String line) {
+        int n = 0;
+        while (n < line.length() && line.charAt(n) == '\t') {
+            n++;
+        }
+        return n;
+    }
+
+    /// A copy with a new outline item after line `after`, at that line's level.
+    ///
+    /// #### Parameters
+    ///
+    /// - `after`: the line, or -1 to add at the end
+    ///
+    /// - `text`: the item's text
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withItem(int after, String text) {
+        List<String> l = lines();
+        int at = after < 0 || after >= l.size() ? l.size() - 1 : after;
+        StringBuilder b = new StringBuilder();
+        int lv = at < 0 ? 0 : level(l.get(at));
+        for (int i = 0; i < lv; i++) {
+            b.append('\t');
+        }
+        b.append(text == null ? "" : text);
+        l.add(at + 1, b.toString());
+        return withBody(join(l));
+    }
+
+    /// A copy with line `line` one level shallower (`delta` -1) or deeper (`delta` 1). The
+    /// first line never goes deeper than level 0, and no line more than one level below the
+    /// one above it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `line`: the line
+    ///
+    /// - `delta`: -1 to promote, 1 to demote
+    ///
+    /// #### Returns
+    ///
+    /// the copy, or this when the line cannot move
+    public DrawingGraphic withLevel(int line, int delta) {
+        List<String> l = lines();
+        if (line < 0 || line >= l.size()) {
+            return this;
+        }
+        String s = l.get(line);
+        int lv = level(s);
+        int max = line == 0 ? 0 : level(l.get(line - 1)) + 1;
+        int want = Math.max(0, Math.min(max, lv + delta));
+        if (want == lv) {
+            return this;
+        }
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < want; i++) {
+            b.append('\t');
+        }
+        l.set(line, b.append(s.substring(lv)).toString());
+        return withBody(join(l));
+    }
+
+    // ------------------------------------------------------------------ ink
+
+    /// A copy with one more stroke.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tool`: `PEN`, `PENCIL` or `HIGHLIGHTER`
+    ///
+    /// - `rgb`: its color
+    ///
+    /// - `width`: its width in points
+    ///
+    /// - `points`: x and y pairs, in points from the drawing's top left corner
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic withStroke(String tool, int rgb, float width, float[] points) {
+        StringBuilder b = new StringBuilder(body);
+        if (b.length() > 0) {
+            b.append('\n');
+        }
+        b.append(PENCIL.equals(tool) || HIGHLIGHTER.equals(tool) ? tool : PEN).append(' ')
+                .append(DrawingShape.hex(rgb)).append(' ').append(num(width));
+        for (int i = 0; i + 1 < points.length; i += 2) {
+            b.append(' ').append(num(points[i])).append(',').append(num(points[i + 1]));
+        }
+        return withBody(b.toString());
+    }
+
+    /// One ink stroke.
+    public static final class InkStroke {
+        /// The tool.
+        public final String tool;
+        /// Its color.
+        public final int color;
+        /// Its width in points.
+        public final float width;
+        /// Its x and y pairs.
+        public final float[] points;
+
+        InkStroke(String tool, int color, float width, float[] points) {
+            this.tool = tool;
+            this.color = color;
+            this.width = width;
+            this.points = points;
+        }
+    }
+
+    /// The strokes of an ink drawing.
+    ///
+    /// #### Returns
+    ///
+    /// the strokes, in the order they were drawn
+    public List<InkStroke> strokes() {
+        List<InkStroke> out = new ArrayList<InkStroke>();
+        for (String line : lines()) {
+            List<String> t = tokens(line, ' ');
+            if (t.size() < 3) {
+                continue;
+            }
+            float[] pts = new float[(t.size() - 3) * 2];
+            int n = 0;
+            for (int i = 3; i < t.size(); i++) {
+                String p = t.get(i);
+                int comma = p.indexOf(',');
+                if (comma > 0) {
+                    pts[n++] = parse(p.substring(0, comma));
+                    pts[n++] = parse(p.substring(comma + 1));
+                }
+            }
+            float[] exact = new float[n];
+            System.arraycopy(pts, 0, exact, 0, n);
+            out.add(new InkStroke(t.get(0), DrawingShape.parseHex(t.get(1), 0), parse(t.get(2)),
+                    exact));
+        }
+        return out;
+    }
+
+    private DrawingGraphic withStrokes(List<InkStroke> keep) {
+        DrawingGraphic g = withBody("");
+        for (InkStroke s : keep) {
+            g = g.withStroke(s.tool, s.color, s.width, s.points);
+        }
+        return g;
+    }
+
+    /// A copy without every stroke that passes within `radius` of a point: the eraser.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the point, in points
+    ///
+    /// - `y`: the point, in points
+    ///
+    /// - `radius`: how near counts
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingGraphic erase(float x, float y, float radius) {
+        List<InkStroke> keep = new ArrayList<InkStroke>();
+        for (InkStroke s : strokes()) {
+            boolean hit = false;
+            for (int i = 0; i + 1 < s.points.length && !hit; i += 2) {
+                float dx = s.points[i] - x;
+                float dy = s.points[i + 1] - y;
+                hit = dx * dx + dy * dy <= radius * radius;
+            }
+            if (!hit) {
+                keep.add(s);
+            }
+        }
+        return withStrokes(keep);
+    }
+
+    /// The strokes lying wholly inside a rectangle, the lasso's selection, or the strokes
+    /// outside it when `inside` is false.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x0`: the rectangle, in points
+    ///
+    /// - `y0`: the rectangle
+    ///
+    /// - `x1`: the rectangle
+    ///
+    /// - `y1`: the rectangle
+    ///
+    /// - `inside`: which side to keep
+    ///
+    /// #### Returns
+    ///
+    /// an ink drawing of those strokes
+    public DrawingGraphic lasso(float x0, float y0, float x1, float y1, boolean inside) {
+        List<InkStroke> keep = new ArrayList<InkStroke>();
+        for (InkStroke s : strokes()) {
+            boolean in = s.points.length > 0;
+            for (int i = 0; i + 1 < s.points.length && in; i += 2) {
+                in = s.points[i] >= Math.min(x0, x1) && s.points[i] <= Math.max(x0, x1)
+                        && s.points[i + 1] >= Math.min(y0, y1) && s.points[i + 1] <= Math.max(y0, y1);
+            }
+            if (in == inside) {
+                keep.add(s);
+            }
+        }
+        return withStrokes(keep);
+    }
+
+    /// The total number of points in every stroke, the length of a replay.
+    ///
+    /// #### Returns
+    ///
+    /// the count
+    public int pointCount() {
+        int n = 0;
+        for (InkStroke s : strokes()) {
+            n += s.points.length / 2;
+        }
+        return n;
+    }
+
+    /// The drawing as it stood after its first `points` points: one frame of a replay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: how many points to keep
+    ///
+    /// #### Returns
+    ///
+    /// the partial drawing
+    public DrawingGraphic replay(int points) {
+        List<InkStroke> keep = new ArrayList<InkStroke>();
+        int left = points;
+        for (InkStroke s : strokes()) {
+            if (left <= 0) {
+                break;
+            }
+            int n = Math.min(left, s.points.length / 2);
+            float[] part = new float[n * 2];
+            System.arraycopy(s.points, 0, part, 0, n * 2);
+            keep.add(new InkStroke(s.tool, s.color, s.width, part));
+            left -= n;
+        }
+        return withStrokes(keep);
+    }
+
+    /// Recognizes a rough hand drawn stroke as a shape: a nearly straight stroke is a `line`,
+    /// a closed stroke whose points hug its bounding box a `rect`, any other closed stroke an
+    /// `ellipse`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: x and y pairs
+    ///
+    /// #### Returns
+    ///
+    /// a `ShapeGeometry` name, or null when the stroke is too short or open and curved
+    public static String recognize(float[] points) {
+        int n = points.length / 2;
+        if (n < 2) {
+            return null;
+        }
+        float[] b = bounds(points);
+        float w = b[2] - b[0];
+        float h = b[3] - b[1];
+        float big = Math.max(w, h);
+        if (big <= 0) {
+            return null;
+        }
+        float dx = points[0] - points[n * 2 - 2];
+        float dy = points[1] - points[n * 2 - 1];
+        boolean closed = dx * dx + dy * dy <= 0.09f * (w * w + h * h);
+        if (!closed) {
+            return Math.min(w, h) <= 0.2f * big ? "line" : null;
+        }
+        if (Math.min(w, h) <= 0.1f * big) {
+            return "line";
+        }
+        // the mean distance of a point from the nearest edge of the box, against its size
+        float sum = 0;
+        for (int i = 0; i < n; i++) {
+            float x = points[i * 2];
+            float y = points[i * 2 + 1];
+            sum += Math.min(Math.min(x - b[0], b[2] - x), Math.min(y - b[1], b[3] - y));
+        }
+        return sum / n <= 0.025f * Math.min(w, h) ? "rect" : "ellipse";
+    }
+
+    /// The bounding box of points, as left, top, right, bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `points`: x and y pairs
+    ///
+    /// #### Returns
+    ///
+    /// the box
+    public static float[] bounds(float[] points) {
+        float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+        for (int i = 0; i + 1 < points.length; i += 2) {
+            b[0] = Math.min(b[0], points[i]);
+            b[1] = Math.min(b[1], points[i + 1]);
+            b[2] = Math.max(b[2], points[i]);
+            b[3] = Math.max(b[3], points[i + 1]);
+        }
+        return b;
+    }
+
+    // ------------------------------------------------------------------ chart data
+
+    /// The chart table as rows of cells.
+    ///
+    /// #### Returns
+    ///
+    /// the rows, the first naming the series
+    public List<List<String>> table() {
+        List<List<String>> out = new ArrayList<List<String>>();
+        for (String line : lines()) {
+            out.add(tokensKeepEmpty(line, '\t'));
+        }
+        return out;
+    }
+
+    private static List<String> tokens(String s, char sep) {
+        List<String> out = new ArrayList<String>();
+        for (String t : tokensKeepEmpty(s, sep)) {
+            if (t.length() > 0) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    private static List<String> tokensKeepEmpty(String s, char sep) {
+        List<String> out = new ArrayList<String>();
+        int start = 0;
+        while (true) {
+            int i = s.indexOf(sep, start);
+            out.add(i < 0 ? s.substring(start) : s.substring(start, i));
+            if (i < 0) {
+                return out;
+            }
+            start = i + 1;
+        }
+    }
+
+    private static float parse(String s) {
+        try {
+            float f = Float.parseFloat(s.trim());
+            return Float.isNaN(f) || Float.isInfinite(f) ? 0 : f;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    static String num(float f) {
+        int r = Math.round(f * 10);
+        if (r % 10 == 0) {
+            return String.valueOf(r / 10);
+        }
+        return (r < 0 ? "-" : "") + Math.abs(r) / 10 + "." + Math.abs(r) % 10;
+    }
+
+    // ------------------------------------------------------------------ storage
+
+    /// The source as one line, safe in any attribute: `kind|style|color|flags|title|body`,
+    /// with backslash, bar, tab and newline escaped.
+    ///
+    /// #### Returns
+    ///
+    /// the encoded source
+    public String encode() {
+        return kind + "|" + style + "|" + color + "|" + flags + "|" + escape(title) + "|"
+                + escape(body);
+    }
+
+    /// Reads `encode`'s output.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the encoded source
+    ///
+    /// #### Returns
+    ///
+    /// the source, or null when `s` is not one
+    public static DrawingGraphic decode(String s) {
+        if (s == null) {
+            return null;
+        }
+        List<String> f = new ArrayList<String>();
+        StringBuilder cur = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' && i + 1 < s.length()) {
+                char e = s.charAt(++i);
+                cur.append(e == 'n' ? '\n' : e == 't' ? '\t' : e);
+            } else if (c == '|') {
+                f.add(cur.toString());
+                cur.setLength(0);
+            } else {
+                cur.append(c);
+            }
+        }
+        f.add(cur.toString());
+        if (f.size() != 6 || !(SMART_ART.equals(f.get(0)) || CHART.equals(f.get(0))
+                || INK.equals(f.get(0)))) {
+            return null;
+        }
+        try {
+            return new DrawingGraphic(f.get(0), f.get(1), Integer.parseInt(f.get(2)),
+                    Integer.parseInt(f.get(3)), f.get(4), f.get(5));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static String escape(String s) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '|') {
+                b.append('\\').append(c);
+            } else if (c == '\n') {
+                b.append("\\n");
+            } else if (c == '\t') {
+                b.append("\\t");
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// Plain text of the drawing for a reader that cannot draw it: the outline, the table or
+    /// nothing.
+    String plainText() {
+        return isInk() ? "" : (title.length() > 0 ? title + "\n" : "") + body;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof DrawingGraphic && encode().equals(((DrawingGraphic) o).encode());
+    }
+
+    @Override
+    public int hashCode() {
+        return encode().hashCode();
+    }
+
+    // ------------------------------------------------------------------ marks
+
+    /// One thing to paint: a path filled and or stroked, and optional text centered in a box.
+    static final class Mark {
+        GeneralPath path;
+        int fill = -1;
+        int line = -1;
+        float lineWidth;
+        float alpha = 1;
+        String text;
+        float tx;
+        float ty;
+        float tw;
+        float th;
+        float textSize;
+        int textColor;
+    }
+
+    /// The marks that paint this source into a `w` by `h` box. `scale` converts points to the
+    /// box's units.
+    List<Mark> marks(float w, float h, float scale) {
+        List<Mark> out = new ArrayList<Mark>();
+        if (isInk()) {
+            for (InkStroke s : strokes()) {
+                Mark m = new Mark();
+                m.path = new GeneralPath();
+                for (int i = 0; i + 1 < s.points.length; i += 2) {
+                    if (i == 0) {
+                        m.path.moveTo(s.points[0] * scale, s.points[1] * scale);
+                    } else {
+                        m.path.lineTo(s.points[i] * scale, s.points[i + 1] * scale);
+                    }
+                }
+                m.line = s.color;
+                m.lineWidth = Math.max(0.5f, s.width) * scale;
+                m.alpha = HIGHLIGHTER.equals(s.tool) ? 0.4f : PENCIL.equals(s.tool) ? 0.75f : 1;
+                out.add(m);
+            }
+        } else if (isChart()) {
+            chartMarks(out, w, h, scale);
+        } else {
+            smartArtMarks(out, w, h, scale);
+        }
+        return out;
+    }
+
+    private int colorOf(int i) {
+        int[] set = COLOR_SETS[color];
+        return set[i % set.length];
+    }
+
+    private static GeneralPath rect(float x, float y, float w, float h) {
+        GeneralPath p = new GeneralPath();
+        p.moveTo(x, y);
+        p.lineTo(x + w, y);
+        p.lineTo(x + w, y + h);
+        p.lineTo(x, y + h);
+        p.closePath();
+        return p;
+    }
+
+    private static GeneralPath ellipse(float x, float y, float w, float h) {
+        float k = 0.5523f;
+        float cx = x + w / 2;
+        float cy = y + h / 2;
+        float rx = w / 2;
+        float ry = h / 2;
+        GeneralPath p = new GeneralPath();
+        p.moveTo(cx + rx, cy);
+        p.curveTo(cx + rx, cy + k * ry, cx + k * rx, cy + ry, cx, cy + ry);
+        p.curveTo(cx - k * rx, cy + ry, cx - rx, cy + k * ry, cx - rx, cy);
+        p.curveTo(cx - rx, cy - k * ry, cx - k * rx, cy - ry, cx, cy - ry);
+        p.curveTo(cx + k * rx, cy - ry, cx + rx, cy - k * ry, cx + rx, cy);
+        p.closePath();
+        return p;
+    }
+
+    private static GeneralPath poly(float[] xy) {
+        GeneralPath p = new GeneralPath();
+        p.moveTo(xy[0], xy[1]);
+        for (int i = 2; i + 1 < xy.length; i += 2) {
+            p.lineTo(xy[i], xy[i + 1]);
+        }
+        p.closePath();
+        return p;
+    }
+
+    private static Mark shape(List<Mark> out, GeneralPath p, int fill, int line, float width) {
+        Mark m = new Mark();
+        m.path = p;
+        m.fill = fill;
+        m.line = line;
+        m.lineWidth = width;
+        out.add(m);
+        return m;
+    }
+
+    private static void text(List<Mark> out, String s, float x, float y, float w, float h,
+            float size, int rgb) {
+        Mark m = new Mark();
+        m.text = s;
+        m.tx = x;
+        m.ty = y;
+        m.tw = w;
+        m.th = h;
+        m.textSize = size;
+        m.textColor = rgb;
+        out.add(m);
+    }
+
+    private static final class Item {
+        final int level;
+        final String text;
+        final List<Item> children = new ArrayList<Item>();
+
+        Item(int level, String text) {
+            this.level = level;
+            this.text = text;
+        }
+
+        String label() {
+            StringBuilder b = new StringBuilder(text);
+            for (Item c : children) {
+                b.append('\n').append(c.text);
+            }
+            return b.toString();
+        }
+    }
+
+    private List<Item> items() {
+        List<Item> all = new ArrayList<Item>();
+        for (String line : lines()) {
+            int lv = level(line);
+            String t = line.substring(lv).trim();
+            if (t.length() > 0) {
+                all.add(new Item(lv, t));
+            }
+        }
+        return all;
+    }
+
+    private List<Item> topItems(List<Item> all) {
+        List<Item> top = new ArrayList<Item>();
+        for (Item it : all) {
+            if (it.level == 0 || top.isEmpty()) {
+                top.add(it);
+            } else {
+                top.get(top.size() - 1).children.add(it);
+            }
+        }
+        return top;
+    }
+
+    private void smartArtMarks(List<Mark> out, float w, float h, float scale) {
+        List<Item> all = items();
+        if (all.isEmpty()) {
+            return;
+        }
+        float line = 0.75f * scale;
+        if ("hierarchy".equals(style)) {
+            int depth = 0;
+            for (Item it : all) {
+                depth = Math.max(depth, Math.min(it.level, 3));
+            }
+            float rowH = h / (depth + 1);
+            float bh = rowH * 0.6f;
+            List<float[]> placed = new ArrayList<float[]>();
+            for (int lv = 0; lv <= depth; lv++) {
+                int count = 0;
+                for (Item it : all) {
+                    if (Math.min(it.level, 3) == lv) {
+                        count++;
+                    }
+                }
+                int k = 0;
+                float slot = w / count;
+                for (int i = 0; i < all.size(); i++) {
+                    Item it = all.get(i);
+                    if (Math.min(it.level, 3) != lv) {
+                        continue;
+                    }
+                    float bw = Math.min(slot * 0.85f, 120 * scale);
+                    float x = slot * k + (slot - bw) / 2;
+                    float y = rowH * lv + (rowH - bh) / 2;
+                    placed.add(new float[] {i, x, y, bw});
+                    k++;
+                }
+            }
+            for (float[] pl : placed) {
+                int i = (int) pl[0];
+                for (int j = i - 1; j >= 0; j--) {
+                    if (all.get(j).level < all.get(i).level) {
+                        float[] par = find(placed, j);
+                        GeneralPath c = new GeneralPath();
+                        c.moveTo(par[1] + par[3] / 2, par[2] + bh);
+                        c.lineTo(pl[1] + pl[3] / 2, pl[2]);
+                        shape(out, c, -1, 0x7f7f7f, line);
+                        break;
+                    }
+                }
+            }
+            for (float[] pl : placed) {
+                int i = (int) pl[0];
+                box(out, all.get(i).text, pl[1], pl[2], pl[3], bh, colorOf(i), scale, false);
+            }
+            return;
+        }
+        List<Item> top = topItems(all);
+        int n = top.size();
+        if ("process".equals(style)) {
+            float bw = w / (n + (n - 1) * 0.35f);
+            float gap = bw * 0.35f;
+            float bh = Math.min(h, bw * 0.75f);
+            float y = (h - bh) / 2;
+            for (int i = 0; i < n; i++) {
+                float x = i * (bw + gap);
+                box(out, top.get(i).label(), x, y, bw, bh, colorOf(i), scale, false);
+                if (i + 1 < n) {
+                    float ax = x + bw + gap * 0.2f;
+                    float aw = gap * 0.6f;
+                    shape(out, poly(new float[] {ax, h / 2 - aw / 2, ax + aw, h / 2, ax,
+                            h / 2 + aw / 2}), 0xa5a5a5, -1, 0);
+                }
+            }
+        } else if ("cycle".equals(style)) {
+            float r = Math.min(w, h) / 2;
+            float bs = Math.min(r * 0.9f, (float) (2 * Math.PI * r / Math.max(3, n)) * 0.55f);
+            float cx = w / 2;
+            float cy = h / 2;
+            float orbit = r - bs / 2;
+            shape(out, ellipse(cx - orbit, cy - orbit, orbit * 2, orbit * 2), -1, 0xa5a5a5,
+                    1.5f * scale);
+            for (int i = 0; i < n; i++) {
+                double a = -Math.PI / 2 + 2 * Math.PI * i / n;
+                float x = cx + (float) Math.cos(a) * orbit - bs / 2;
+                float y = cy + (float) Math.sin(a) * orbit - bs / 2;
+                box(out, top.get(i).label(), x, y, bs, bs, colorOf(i), scale, true);
+            }
+        } else if ("pyramid".equals(style)) {
+            float lh = h / n;
+            for (int i = 0; i < n; i++) {
+                float topW = w * i / n;
+                float botW = w * (i + 1) / n;
+                float y = lh * i;
+                shape(out, poly(new float[] {(w - topW) / 2, y, (w + topW) / 2, y,
+                        (w + botW) / 2, y + lh, (w - botW) / 2, y + lh}), colorOf(i), 0xffffff, line);
+
+                float tw = (topW + botW) / 2;
+                text(out, top.get(i).label(), (w - tw) / 2, y, tw, lh, size(lh, scale),
+                        0xffffff);
+            }
+        } else {
+            float rowH = h / n;
+            for (int i = 0; i < n; i++) {
+                box(out, top.get(i).label(), 0, rowH * i + rowH * 0.06f, w, rowH * 0.88f,
+                        colorOf(i), scale, false);
+            }
+        }
+    }
+
+    private static float[] find(List<float[]> placed, int index) {
+        for (float[] p : placed) {
+            if ((int) p[0] == index) {
+                return p;
+            }
+        }
+        return placed.get(0);
+    }
+
+    private static float size(float boxH, float scale) {
+        return Math.max(4 * scale, Math.min(14 * scale, boxH * 0.28f));
+    }
+
+    private static void box(List<Mark> out, String label, float x, float y, float w, float h,
+            int rgb, float scale, boolean round) {
+        shape(out, round ? ellipse(x, y, w, h) : rect(x, y, w, h), rgb, 0xffffff, 0.75f * scale);
+        text(out, label, x, y, w, h, size(h, scale), 0xffffff);
+    }
+
+    private void chartMarks(List<Mark> out, float w, float h, float scale) {
+        List<List<String>> t = table();
+        if (t.size() < 2) {
+            return;
+        }
+        List<String> head = t.get(0);
+        int series = Math.max(1, head.size() - 1);
+        int cats = t.size() - 1;
+        float[][] v = new float[cats][series];
+        float max = 0;
+        float min = 0;
+        for (int c = 0; c < cats; c++) {
+            List<String> row = t.get(c + 1);
+            for (int s = 0; s < series; s++) {
+                v[c][s] = s + 1 < row.size() ? parse(row.get(s + 1)) : 0;
+                max = Math.max(max, v[c][s]);
+                min = Math.min(min, v[c][s]);
+            }
+        }
+        float small = 9 * scale;
+        float top = 0;
+        if (title.length() > 0) {
+            text(out, title, 0, 0, w, 20 * scale, 12 * scale, 0x404040);
+            top = 22 * scale;
+        }
+        float bottom = h;
+        boolean pie = "pie".equals(style);
+        if ((flags & LEGEND) != 0) {
+            int n = pie ? cats : series;
+            float slot = w / n;
+            bottom = h - 16 * scale;
+            for (int i = 0; i < n; i++) {
+                float x = slot * i;
+                shape(out, rect(x + 4 * scale, bottom + 4 * scale, 8 * scale, 8 * scale),
+                        colorOf2(i), -1, 0);
+                text(out, pie ? cell(t, i + 1, 0) : cell(t, 0, i + 1), x + 14 * scale, bottom,
+                        slot - 16 * scale, 16 * scale, small, 0x404040);
+            }
+        }
+        if (pie) {
+            float total = 0;
+            for (int c = 0; c < cats; c++) {
+                total += Math.max(0, v[c][0]);
+            }
+            float d = Math.min(w, bottom - top) * 0.9f;
+            float cx = w / 2;
+            float cy = top + (bottom - top) / 2;
+            double a = -Math.PI / 2;
+            for (int c = 0; c < cats && total > 0; c++) {
+                double sweep = 2 * Math.PI * Math.max(0, v[c][0]) / total;
+                int steps = Math.max(2, (int) (sweep * 12));
+                float[] xy = new float[(steps + 2) * 2];
+                xy[0] = cx;
+                xy[1] = cy;
+                for (int k = 0; k <= steps; k++) {
+                    double b = a + sweep * k / steps;
+                    xy[2 + k * 2] = cx + (float) Math.cos(b) * d / 2;
+                    xy[3 + k * 2] = cy + (float) Math.sin(b) * d / 2;
+                }
+                shape(out, poly(xy), colorOf2(c), 0xffffff, scale);
+                if ((flags & LABELS) != 0) {
+                    double mid = a + sweep / 2;
+                    float lx = cx + (float) Math.cos(mid) * d / 3;
+                    float ly = cy + (float) Math.sin(mid) * d / 3;
+                    text(out, num(v[c][0]), lx - 20 * scale, ly - 8 * scale, 40 * scale,
+                            16 * scale, small, 0xffffff);
+                }
+                a += sweep;
+            }
+            return;
+        }
+        boolean bar = "bar".equals(style);
+        float left = bar ? 40 * scale : 8 * scale;
+        float plotBottom = bottom - (bar ? 4 * scale : 16 * scale);
+        float pw = w - left - 4 * scale;
+        float ph = plotBottom - top - 4 * scale;
+        float py = top + 4 * scale;
+        float range = max - min <= 0 ? 1 : max - min;
+        GeneralPath axis = new GeneralPath();
+        axis.moveTo(left, py);
+        axis.lineTo(left, plotBottom);
+        axis.lineTo(left + pw, plotBottom);
+        shape(out, axis, -1, 0x7f7f7f, 0.75f * scale);
+        for (int c = 0; c < cats; c++) {
+            String label = cell(t, c + 1, 0);
+            if (bar) {
+                float slot = ph / cats;
+                text(out, label, 0, py + slot * c, left - 2 * scale, slot, small, 0x404040);
+                for (int s = 0; s < series; s++) {
+                    float bh = slot * 0.8f / series;
+                    float y = py + slot * c + slot * 0.1f + bh * s;
+                    float x0 = left + (0 - min) / range * pw;
+                    float x1 = left + (v[c][s] - min) / range * pw;
+                    shape(out, rect(Math.min(x0, x1), y, Math.abs(x1 - x0), bh), colorOf2(s), -1, 0);
+                    if ((flags & LABELS) != 0) {
+                        text(out, num(v[c][s]), Math.max(x0, x1), y, 30 * scale, bh, small, 0x404040);
+                    }
+                }
+            } else {
+                float slot = pw / cats;
+                text(out, label, left + slot * c, plotBottom, slot, 16 * scale, small, 0x404040);
+            }
+        }
+        if (bar) {
+            return;
+        }
+        float slot = pw / cats;
+        for (int s = 0; s < series; s++) {
+            GeneralPath ln = new GeneralPath();
+            for (int c = 0; c < cats; c++) {
+                float y0 = py + ph - (0 - min) / range * ph;
+                float y1 = py + ph - (v[c][s] - min) / range * ph;
+                if ("line".equals(style)) {
+                    float x = left + slot * c + slot / 2;
+                    if (c == 0) {
+                        ln.moveTo(x, y1);
+                    } else {
+                        ln.lineTo(x, y1);
+                    }
+                    shape(out, ellipse(x - 2.5f * scale, y1 - 2.5f * scale, 5 * scale, 5 * scale),
+                            colorOf2(s), -1, 0);
+                } else {
+                    float bw = slot * 0.8f / series;
+                    float x = left + slot * c + slot * 0.1f + bw * s;
+                    shape(out, rect(x, Math.min(y0, y1), bw, Math.abs(y1 - y0)), colorOf2(s), -1, 0);
+                }
+                if ((flags & LABELS) != 0) {
+                    float x = left + slot * c + slot * 0.1f + slot * 0.8f / series * s;
+                    text(out, num(v[c][s]), x, y1 - 14 * scale, slot * 0.8f / series, 12 * scale,
+                            small, 0x404040);
+                }
+            }
+            if ("line".equals(style)) {
+                shape(out, ln, -1, colorOf2(s), 2 * scale);
+            }
+        }
+    }
+
+    private static int colorOf2(int i) {
+        int[] set = COLOR_SETS[1];
+        return set[i % set.length];
+    }
+
+    private static String cell(List<List<String>> t, int row, int col) {
+        List<String> r = t.get(row);
+        return col < r.size() ? r.get(col) : "";
+    }
+}

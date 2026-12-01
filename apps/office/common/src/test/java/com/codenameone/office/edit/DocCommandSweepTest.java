@@ -63,7 +63,12 @@ public class DocCommandSweepTest {
             "review.compare", "review.combine"));
 
     /// Copying formatting only feeds pasting it, which the sweep runs after a copy.
-    private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat"));
+    /// The ink tools only switch what a drag on the page does, hiding ink only changes what is
+    /// painted, and replay plays ink back in a window of its own; DocCommandsTest draws, erases and
+    /// hides with them.
+    private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat",
+            "draw.select", "draw.pen", "draw.pencil", "draw.highlighter", "draw.eraser", "draw.lasso",
+            "draw.replay", "review.hideInk"));
 
     private final List<String> told = new ArrayList<String>();
 
@@ -146,6 +151,17 @@ public class DocCommandSweepTest {
         m.insertObject(new TextPosition(after.id, after.text.length() + 1),
                 com.codename1.wordprocessing.Picture.shape(m.newId('i'),
                         com.codename1.wordprocessing.DrawingShape.of("rect").withText("Shape"), 60, 40));
+        // SmartArt, a chart and ink with a rectangle drawn in it, for their own commands
+        com.codename1.wordprocessing.DrawingGraphic[] graphics = {
+            com.codename1.wordprocessing.DrawingGraphic.smartArt("list", 1, "One\n\tTwo\nThree"),
+            com.codename1.wordprocessing.DrawingGraphic.chart("column", "T", "\tS\nA\t1\nB\t2", 0),
+            com.codename1.wordprocessing.DrawingGraphic.ink().withStroke("pen", 0, 1, new float[] {0, 0, 40, 0,
+                40, 20, 0, 20, 0, 1})};
+        for (int i = 0; i < graphics.length; i++) {
+            m.insertObject(new TextPosition(after.id, after.text.length() + 2 + i),
+                    com.codename1.wordprocessing.Picture.shape(m.newId('i'),
+                            com.codename1.wordprocessing.DrawingShape.of(graphics[i]), 120, 60));
+        }
         List<Block> note = new ArrayList<Block>();
         note.add(new Paragraph(m.newId('p'), RichText.of("A note.", TextStyle.DEFAULT)));
         m.insertObject(new TextPosition(body.id, body.text.length()), new Note(m.newId('n'), Note.FOOTNOTE, null, note));

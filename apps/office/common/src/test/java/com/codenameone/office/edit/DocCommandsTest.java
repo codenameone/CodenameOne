@@ -118,7 +118,7 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 106;
+    static final int TODO_CEILING = 79;
 
     @AfterEach
     public void reset() {
@@ -580,5 +580,99 @@ public class DocCommandsTest {
 
     private static com.codename1.wordprocessing.Document doc(Doc d) {
         return d.view.getModel().getDocument();
+    }
+
+    private static List<com.codename1.wordprocessing.Picture> drawings(Doc d) {
+        List<com.codename1.wordprocessing.Picture> out = new ArrayList<com.codename1.wordprocessing.Picture>();
+        for (Paragraph p : DocWalk.paragraphs(d.view.getModel().getDocument())) {
+            for (int i = 0; i < p.text.length(); i++) {
+                if (p.text.objectAt(i) instanceof com.codename1.wordprocessing.Picture
+                        && ((com.codename1.wordprocessing.Picture) p.text.objectAt(i)).shape != null) {
+                    out.add((com.codename1.wordprocessing.Picture) p.text.objectAt(i));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static com.codename1.wordprocessing.DrawingGraphic graphic(Doc d, String kind) {
+        for (com.codename1.wordprocessing.Picture p : drawings(d)) {
+            if (p.shape.graphic != null && kind.equals(p.shape.graphic.kind)) {
+                return p.shape.graphic;
+            }
+        }
+        return null;
+    }
+
+    /// SmartArt and charts insert as drawings whose outline and data stay editable; ink drawn on
+    /// the page becomes an ink drawing that erases, converts to shapes and hides.
+    @Test
+    public void smartArtChartsAndInk() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("insert.smartArt", "Process"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.addShape", "Four"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.demote", "4"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.layout", "Cycle"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.colors", "Green"));
+            com.codename1.wordprocessing.DrawingGraphic s = graphic(d, "smartart");
+            assertEquals("Step one\nStep two\nStep three\n\tFour", s.body);
+            assertEquals("cycle", s.style);
+            assertEquals(2, s.color);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.promote", "4"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.textPane", "A; >B; C"));
+            assertEquals("A\n\tB\nC", graphic(d, "smartart").body);
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("smartArt.reset", null));
+            assertEquals(1, graphic(d, "smartart").color);
+
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("insert.chart", "Pie"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("chart.type", "Bar"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("chart.editData", ", X; a, 3; b, 4"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("chart.title", "Hello"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("chart.legend", "off"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("chart.dataLabels", "on"));
+            com.codename1.wordprocessing.DrawingGraphic c = graphic(d, "chart");
+            assertEquals("bar", c.style);
+            assertEquals("\tX\na\t3\nb\t4", c.body);
+            assertEquals("Hello", c.title);
+            assertEquals(com.codename1.wordprocessing.DrawingGraphic.LABELS, c.flags);
+
+            d.set.run("draw.pen", null);
+            org.junit.jupiter.api.Assertions.assertTrue(d.view.isInking());
+            DocGraphics g = new DocGraphics(d.view);
+            g.stroke(0, new float[] {100, 90, 150, 90, 200, 90, 200, 120, 200, 150, 150, 150, 100, 150,
+                100, 120, 100, 91});
+            // the view lays out again on its own once it is on a form; here a markup switch does it
+            d.view.setMarkup(DocumentView.MARKUP_SIMPLE);
+            d.view.setMarkup(DocumentView.MARKUP_ALL);
+            g.stroke(0, new float[] {110, 100, 130, 110, 140, 104});
+            assertEquals(2, graphic(d, "ink").strokes().size());
+            d.view.setMarkup(DocumentView.MARKUP_SIMPLE);
+            d.view.setMarkup(DocumentView.MARKUP_ALL);
+            g.erase(0, new float[] {130, 107});
+            assertEquals(1, graphic(d, "ink").strokes().size(), "the eraser took the scribble");
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("draw.inkToShape", null));
+            assertEquals(0, graphic(d, "ink").strokes().size());
+            boolean rect = false;
+            for (com.codename1.wordprocessing.Picture p : drawings(d)) {
+                rect |= p.shape.graphic == null && "rect".equals(p.shape.geometry);
+            }
+            org.junit.jupiter.api.Assertions.assertTrue(rect, "the drawn rectangle became a shape");
+            d.set.run("review.hideInk", null);
+            org.junit.jupiter.api.Assertions.assertTrue(d.view.isInkHidden());
+            d.set.run("draw.select", null);
+            org.junit.jupiter.api.Assertions.assertFalse(d.view.isInking());
+
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("arrange.rotation", "30"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("arrange.rotate", "right"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("shape.textDirection", null));
+            boolean turned = false;
+            for (com.codename1.wordprocessing.Picture p : drawings(d)) {
+                turned |= p.shape.rotation == 120 && p.shape.verticalText;
+            }
+            org.junit.jupiter.api.Assertions.assertTrue(turned, "a drawing turned and its text vertical");
+            assertEquals("A; >B", DocGraphics.toPane("A\n\tB"));
+            assertEquals("\tX\na\t3", DocGraphics.fromRows(", X; a, 3"));
+        });
     }
 }

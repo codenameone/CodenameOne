@@ -103,6 +103,7 @@ final class DocTabs {
         new DocMailings(view).register(set);
         new DocEquations(view).register(set);
         new DocTableTools(view).register(set);
+        new DocGraphics(view).register(set);
         review(set);
         new DocReview(view).register(set);
         new DocExtras(view).register(set);

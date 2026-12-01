@@ -77,10 +77,32 @@ public final class DrawingShape {
     /// True for a text box rather than a shape holding text.
     public final boolean textBox;
 
+    /// The editable source a composite drawing paints from -- SmartArt, a chart or ink -- or
+    /// null for a plain shape.
+    public final DrawingGraphic graphic;
+
+    /// The clockwise rotation about the drawing's center, in degrees, 0 to 359.
+    public final int rotation;
+
+    /// True when the text runs top to bottom, turned a quarter clockwise.
+    public final boolean verticalText;
+
     @SuppressWarnings("PMD.ExcessiveParameterList")
     DrawingShape(String geometry, int fill, int line, float lineWidth, String text,
             int textColor, int textOutline, float textSize, boolean bold, String anchor,
             boolean shadow, boolean textBox) {
+        this(geometry, fill, line, lineWidth, text, textColor, textOutline, textSize, bold, anchor,
+                shadow, textBox, null, 0, false);
+    }
+
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    private DrawingShape(String geometry, int fill, int line, float lineWidth, String text,
+            int textColor, int textOutline, float textSize, boolean bold, String anchor,
+            boolean shadow, boolean textBox, DrawingGraphic graphic, int rotation,
+            boolean verticalText) {
+        this.graphic = graphic;
+        this.rotation = (rotation % 360 + 360) % 360;
+        this.verticalText = verticalText;
         this.geometry = geometry != null && ShapeGeometry.isKnown(geometry) ? geometry : "rect";
         this.fill = color(fill);
         this.line = color(line);
@@ -139,7 +161,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withGeometry(String value) {
         return new DrawingShape(value, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy with another fill.
@@ -153,7 +175,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withFill(int value) {
         return new DrawingShape(geometry, value, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy with another outline.
@@ -169,7 +191,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withLine(int color, float width) {
         return new DrawingShape(geometry, fill, color, width, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy with other text.
@@ -183,7 +205,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withText(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, value, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy whose text looks different.
@@ -203,7 +225,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withTextLook(int color, int outline, float size, boolean isBold) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, color, outline, size,
-                isBold, anchor, shadow, textBox);
+                isBold, anchor, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy with the text placed elsewhere.
@@ -217,7 +239,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withAnchor(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, value, shadow, textBox);
+                textSize, bold, value, shadow, textBox, graphic, rotation, verticalText);
     }
 
     /// A copy with or without a drop shadow.
@@ -231,7 +253,94 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withShadow(boolean value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, value, textBox);
+                textSize, bold, anchor, value, textBox, graphic, rotation, verticalText);
+    }
+
+    /// A drawing painted from a SmartArt diagram, a chart or ink, with no fill or outline of
+    /// its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: what it draws
+    ///
+    /// #### Returns
+    ///
+    /// the drawing
+    public static DrawingShape of(DrawingGraphic source) {
+        return new DrawingShape("rect", -1, -1, 0.75f, "", 0xffffff, -1, 12, false, MIDDLE, false, false,
+                source, 0, false);
+    }
+
+    /// A copy with another source; null makes it a plain shape again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the source
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withGraphic(DrawingGraphic value) {
+        return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
+                textSize, bold, anchor, shadow, textBox, value, rotation, verticalText);
+    }
+
+    /// A copy turned to another angle.
+    ///
+    /// #### Parameters
+    ///
+    /// - `degrees`: clockwise, any value; it is reduced to 0 to 359
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withRotation(int degrees) {
+        return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
+                textSize, bold, anchor, shadow, textBox, graphic, degrees, verticalText);
+    }
+
+    /// A copy whose text runs top to bottom, or across again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for vertical text
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withVerticalText(boolean value) {
+        return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, value);
+    }
+
+    /// The extra attributes the native and interchange formats store beside the shape:
+    /// `rotation;vertical;source`, or null when there are none.
+    String extraValue() {
+        if (graphic == null && rotation == 0 && !verticalText) {
+            return null;
+        }
+        return rotation + ";" + (verticalText ? 1 : 0) + ";"
+                + (graphic == null ? "" : graphic.encode());
+    }
+
+    /// A copy carrying what `extraValue` wrote; this when `v` is null or not one.
+    DrawingShape withExtra(String v) {
+        if (v == null) {
+            return this;
+        }
+        int a = v.indexOf(';');
+        int b = a < 0 ? -1 : v.indexOf(';', a + 1);
+        if (b < 0) {
+            return this;
+        }
+        try {
+            return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
+                    textSize, bold, anchor, shadow, textBox,
+                    DrawingGraphic.decode(v.substring(b + 1)), Integer.parseInt(v.substring(0, a)),
+                    "1".equals(v.substring(a + 1, b)));
+        } catch (NumberFormatException e) {
+            return this;
+        }
     }
 
     /// True when the geometry is an open line, which is stroked and never filled.
@@ -349,7 +458,9 @@ public final class DrawingShape {
                 && text.equals(s.text) && textColor == s.textColor && textOutline == s.textOutline
                 && Float.floatToIntBits(textSize) == Float.floatToIntBits(s.textSize)
                 && bold == s.bold && anchor.equals(s.anchor) && shadow == s.shadow
-                && textBox == s.textBox;
+                && textBox == s.textBox && rotation == s.rotation
+                && verticalText == s.verticalText
+                && (graphic == null ? s.graphic == null : graphic.equals(s.graphic));
     }
 
     @Override

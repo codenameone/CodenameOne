@@ -2089,6 +2089,7 @@ final class DocxReader {
         boolean bold;
         String anchor = DrawingShape.TOP;
         boolean shadow;
+        String extra;
 
         void end(int depth) {
             if (depth < lineDepth) {
@@ -2106,6 +2107,8 @@ final class DocxReader {
                 found = true;
             } else if (!found) {
                 return false;
+            } else if ("cn1drawing".equals(n)) {
+                extra = x.attr("v");
             } else if ("cNvSpPr".equals(n)) {
                 textBox = onOffAttr(x.attr("txBox"));
             } else if ("prstGeom".equals(n) && x.attr("prst") != null) {
@@ -2160,7 +2163,7 @@ final class DocxReader {
             return new DrawingShape(geometry, fill == -2 ? base.fill : fill,
                     line == -2 ? base.line : line, lineWidth, text.toString(),
                     textColor == -2 ? base.textColor : textColor, -1, textSize, bold, anchor,
-                    shadow, textBox);
+                    shadow, textBox).withExtra(extra);
         }
     }
 

@@ -142,6 +142,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean caretOn = true;
     private UITimer blinker;
     private EmbedListener embedListener;
+    private InkListener inkListener;
+    private boolean inkHidden;
+    private float[] inkPoints;
+    private int inkCount;
+    private int inkPage;
     private final Map<EmbeddedComponent, Image> embedPictures =
             new HashMap<EmbeddedComponent, Image>();
     private final ScreenMeasurer screenFonts = new ScreenMeasurer();
@@ -1109,6 +1114,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         Measurer m = getLayout().getMeasurer();
         if (painter == null || painter.getMeasurer() != m) { //NOPMD CompareObjectsWithEquals - a different measurer instance, not an equal one
             painter = new LayoutPainter(m);
+            painter.setInkHidden(inkHidden);
             painter.setGridlines(gridlines);
         }
         return painter;
@@ -1301,6 +1307,98 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     // ------------------------------------------------------------------ pointer
 
+    /// Receives the strokes drawn while an ink tool is active.
+    public interface InkListener {
+        /// A stroke was drawn: a drag, or a tap as a single point.
+        ///
+        /// #### Parameters
+        ///
+        /// - `page`: the page it was drawn on
+        ///
+        /// - `points`: x and y pairs, in points from the page's top left corner
+        void inkStroke(int page, float[] points);
+    }
+
+    /// Turns ink mode on with a listener, or off with null. While it is on, every drag and
+    /// tap on a page is a stroke handed to the listener instead of moving the caret.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener, or null
+    public void setInkListener(InkListener l) {
+        inkListener = l;
+        inkPoints = null;
+    }
+
+    /// Whether ink mode is on.
+    ///
+    /// #### Returns
+    ///
+    /// true while an ink listener is set
+    public boolean isInking() {
+        return inkListener != null;
+    }
+
+    /// Hides or shows every ink drawing on the page.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to hide ink
+    public void setInkHidden(boolean value) {
+        inkHidden = value;
+        if (painter != null) {
+            painter.setInkHidden(value);
+        }
+        repaint();
+    }
+
+    /// Whether ink drawings are hidden.
+    ///
+    /// #### Returns
+    ///
+    /// true while ink is hidden
+    public boolean isInkHidden() {
+        return inkHidden;
+    }
+
+    // the page under a point and the point in that page's points
+    private float[] pagePoint(int x, int y) {
+        int cx = x + getOffsetX();
+        int cy = y + getOffsetY();
+        int page = 0;
+        while (page + 1 < getLayout().getPageCount() && cy >= pageTop(page + 1) - gap() / 2) {
+            page++;
+        }
+        float scale = getScale();
+        return new float[] {page, (cx - pageLeft(page)) / scale, (cy - pageTop(page)) / scale};
+    }
+
+    private void inkAdd(int x, int y) {
+        float[] p = pagePoint(x, y);
+        if (inkPoints == null) {
+            inkPoints = new float[64];
+            inkCount = 0;
+            inkPage = (int) p[0];
+        }
+        if (inkCount + 2 > inkPoints.length) {
+            float[] grown = new float[inkPoints.length * 2];
+            System.arraycopy(inkPoints, 0, grown, 0, inkCount);
+            inkPoints = grown;
+        }
+        inkPoints[inkCount++] = p[1];
+        inkPoints[inkCount++] = p[2];
+    }
+
+    private void inkFinish(boolean committed) {
+        float[] pts = inkPoints;
+        inkPoints = null;
+        if (committed && pts != null && inkListener != null) {
+            float[] exact = new float[inkCount];
+            System.arraycopy(pts, 0, exact, 0, inkCount);
+            inkListener.inkStroke(inkPage, exact);
+        }
+    }
+
     /// Receives a double click on an embedded component, so an application can open
     /// the component in an editor of its own. The page shows an embedded component as a
     /// picture and never passes it pointer events, so this is the way into one.
@@ -1380,6 +1478,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected void tapped(int x, int y, boolean doubleTap) {
+        if (inkListener != null) {
+            inkPoints = null;
+            inkAdd(x, y);
+            inkFinish(true);
+            return;
+        }
         if (getSelection() != null
                 && touchChrome.press(this, x + getAbsoluteX(), y + getAbsoluteY())
                 != TouchSelection.MISSED) {
@@ -1430,6 +1534,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected boolean editStarted(int x, int y, EditTrigger trigger) {
+        if (inkListener != null) {
+            inkPoints = null;
+            inkAdd(x, y);
+            return true;
+        }
         touchEdit = trigger != EditTrigger.DRAG;
         if (trigger == EditTrigger.HANDLE_DRAG) {
             // a finger drag pans unless it starts on a selection handle
@@ -1462,6 +1571,12 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected void editMoved(int x, int y) {
+        if (inkListener != null) {
+            if (inkPoints != null) {
+                inkAdd(x, y);
+            }
+            return;
+        }
         TextPosition p = positionAt(x, y);
         if (p != null && anchor != null) {
             setSelection(anchor, p);
@@ -1470,6 +1585,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     protected void editEnded(boolean committed) {
+        if (inkListener != null) {
+            inkFinish(committed);
+            return;
+        }
         if (touchEdit) {
             touchChrome.setShown(getSelection() != null);
             repaint();

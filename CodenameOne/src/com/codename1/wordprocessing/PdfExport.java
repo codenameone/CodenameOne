@@ -242,6 +242,64 @@ public final class PdfExport {
     }
 
     private static void shape(PdfCanvas c, LayoutItem it, DrawingShape s, final PdfMeasurer fonts) {
+        float cx = it.x + it.width / 2;
+        float cy = it.y + it.height / 2;
+        if (s.rotation != 0) {
+            c.save().translate(cx, cy).rotate(s.rotation * Math.PI / 180).translate(-cx, -cy);
+        }
+        if (s.graphic != null) {
+            marks(c, it, s.graphic, fonts);
+        }
+        shapeBody(c, it, s, fonts);
+        if (s.rotation != 0) {
+            c.restore();
+        }
+    }
+
+    private static void marks(PdfCanvas c, LayoutItem it, DrawingGraphic source,
+            final PdfMeasurer fonts) {
+        c.save().translate(it.x, it.y);
+        for (DrawingGraphic.Mark m : source.marks(it.width, it.height, 1)) {
+            if (m.path != null && (m.fill >= 0 || m.line >= 0)) {
+                c.save().setFillAlpha(m.alpha).setStrokeAlpha(m.alpha);
+                walk(c, m.path);
+                if (m.line >= 0) {
+                    c.setStrokeColor(m.line).setLineWidth(m.lineWidth).setLineCap(1).setLineJoin(1);
+                }
+                if (m.fill >= 0) {
+                    c.setFillColor(m.fill);
+                }
+                if (m.fill >= 0 && m.line >= 0) {
+                    c.fillAndStroke();
+                } else if (m.fill >= 0) {
+                    c.fill();
+                } else {
+                    c.stroke();
+                }
+                c.restore();
+            }
+            if (m.text != null) {
+                final TextStyle st = TextStyle.DEFAULT.withSize(m.textSize).withColor(m.textColor);
+                List<String> lines = DrawingShape.lines(m.text, m.tw - 4, new DrawingShape.Widths() {
+                    @Override
+                    public float width(String t) {
+                        return fonts.width(t, st);
+                    }
+                });
+                float lh = m.textSize * 1.2f;
+                float ty = m.ty + (m.th - lh * lines.size()) / 2 + fonts.ascent(st);
+                c.setFillColor(m.textColor).setFont(fonts.font(st), m.textSize);
+                for (String line : lines) {
+                    c.drawText(line, m.tx + (m.tw - fonts.width(line, st)) / 2, ty);
+                    ty += lh;
+                }
+            }
+        }
+        c.restore();
+    }
+
+    private static void shapeBody(PdfCanvas c, LayoutItem it, DrawingShape s,
+            final PdfMeasurer fonts) {
         GeneralPath path = ShapeGeometry.path(s.geometry, it.width, it.height);
         boolean filled = s.fill >= 0 && !s.isLine();
         boolean stroked = s.line >= 0 && s.lineWidth > 0;
@@ -271,9 +329,22 @@ public final class PdfExport {
         if (s.text.length() == 0) {
             return;
         }
+        float bx = it.x;
+        float by = it.y;
+        float bw = it.width;
+        float bh = it.height;
+        if (s.verticalText) {
+            float cx = it.x + it.width / 2;
+            float cy = it.y + it.height / 2;
+            c.save().translate(cx, cy).rotate(Math.PI / 2).translate(-cx, -cy);
+            bx = cx - bh / 2;
+            by = cy - bw / 2;
+            bw = it.height;
+            bh = it.width;
+        }
         final TextStyle st = TextStyle.DEFAULT.withSize(s.textSize).withColor(s.textColor)
                 .withBold(s.bold);
-        List<String> lines = DrawingShape.lines(s.text, it.width - 14.4f, new DrawingShape.Widths() {
+        List<String> lines = DrawingShape.lines(s.text, bw - 14.4f, new DrawingShape.Widths() {
             @Override
             public float width(String t) {
                 return fonts.width(t, st);
@@ -281,15 +352,18 @@ public final class PdfExport {
         });
         float lh = s.textSize * 1.2f;
         float total = lh * lines.size();
-        float ty = DrawingShape.TOP.equals(s.anchor) ? it.y + 3.6f
-                : DrawingShape.BOTTOM.equals(s.anchor) ? it.y + it.height - total - 3.6f
-                : it.y + (it.height - total) / 2;
+        float ty = DrawingShape.TOP.equals(s.anchor) ? by + 3.6f
+                : DrawingShape.BOTTOM.equals(s.anchor) ? by + bh - total - 3.6f
+                : by + (bh - total) / 2;
         float ascent = fonts.ascent(st);
         c.setFillColor(s.textColor).setFont(fonts.font(st), s.textSize);
         for (String line : lines) {
-            float tx = s.textBox ? it.x + 7.2f : it.x + (it.width - fonts.width(line, st)) / 2;
+            float tx = s.textBox ? bx + 7.2f : bx + (bw - fonts.width(line, st)) / 2;
             c.drawText(line, tx, ty + ascent);
             ty += lh;
+        }
+        if (s.verticalText) {
+            c.restore();
         }
     }
 

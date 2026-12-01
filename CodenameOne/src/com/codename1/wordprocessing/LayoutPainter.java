@@ -407,12 +407,86 @@ public class LayoutPainter {
         }
     }
 
+    private boolean inkHidden;
+
+    /// Hides or shows every ink drawing; hidden ink is still laid out and saved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true to hide ink
+    public void setInkHidden(boolean value) {
+        inkHidden = value;
+    }
+
+    /// Whether ink drawings are hidden.
+    ///
+    /// #### Returns
+    ///
+    /// true while ink is hidden
+    public boolean isInkHidden() {
+        return inkHidden;
+    }
+
     private void paintShape(Graphics g, Picture p, int x, int y, int w, int h) {
         DrawingShape s = p.shape;
+        if (s.graphic != null && s.graphic.isInk() && inkHidden) {
+            return;
+        }
+        float turn = (float) (s.rotation * Math.PI / 180);
+        boolean rotated = s.rotation != 0 && g.isAffineSupported();
+        if (rotated) {
+            g.rotateRadians(turn, x + w / 2, y + h / 2);
+        }
+        paintShapeBody(g, p, s, x, y, w, h);
+        if (rotated) {
+            g.rotateRadians(-turn, x + w / 2, y + h / 2);
+        }
+    }
+
+    private void paintMarks(Graphics g, DrawingGraphic source, Picture p, int x, int y, int w,
+            int h) {
+        int alpha = g.getAlpha();
+        g.translate(x, y);
+        for (DrawingGraphic.Mark m : source.marks(w, h, w / p.width)) {
+            if (m.path != null && g.isShapeSupported()) {
+                g.setAlpha(Math.round(alpha * m.alpha));
+                if (m.fill >= 0) {
+                    g.setColor(m.fill);
+                    g.fillShape(m.path);
+                }
+                if (m.line >= 0 && m.lineWidth > 0) {
+                    g.setColor(m.line);
+                    g.drawShape(m.path, new Stroke(Math.max(1, m.lineWidth), Stroke.CAP_ROUND,
+                            Stroke.JOIN_ROUND, 4));
+                }
+                g.setAlpha(alpha);
+            }
+            if (m.text != null) {
+                Font f = font(TextStyle.DEFAULT.withSize(m.textSize).withColor(m.textColor),
+                        Math.max(4, Math.round(m.textSize)));
+                List<String> lines = DrawingShape.lines(m.text, m.tw - 4, new FontWidths(f));
+                int lh = f.getHeight();
+                int ty = Math.round(m.ty + (m.th - lh * lines.size()) / 2);
+                g.setFont(f);
+                g.setColor(m.textColor);
+                for (String line : lines) {
+                    g.drawString(line, Math.round(m.tx + (m.tw - f.stringWidth(line)) / 2), ty);
+                    ty += lh;
+                }
+            }
+        }
+        g.translate(-x, -y);
+    }
+
+    private void paintShapeBody(Graphics g, Picture p, DrawingShape s, int x, int y, int w,
+            int h) {
         float scale = h / p.height;
         boolean aa = g.isAntiAliased();
         int alpha = g.getAlpha();
         g.setAntiAliased(true);
+        if (s.graphic != null) {
+            paintMarks(g, s.graphic, p, x, y, w, h);
+        }
         boolean filled = s.fill >= 0 && !s.isLine();
         if (g.isShapeSupported()) {
             GeneralPath path = ShapeGeometry.path(s.geometry, w, h);
@@ -446,7 +520,12 @@ public class LayoutPainter {
                 g.drawRect(x, y, w - 1, h - 1);
             }
         }
-        if (s.text.length() > 0) {
+        if (s.text.length() > 0 && s.verticalText && g.isAffineSupported()) {
+            float q = (float) (Math.PI / 2);
+            g.rotateRadians(q, x + w / 2, y + h / 2);
+            paintShapeText(g, s, x + (w - h) / 2, y + (h - w) / 2, h, w, scale);
+            g.rotateRadians(-q, x + w / 2, y + h / 2);
+        } else if (s.text.length() > 0) {
             paintShapeText(g, s, x, y, w, h, scale);
         }
         g.setAntiAliased(aa);

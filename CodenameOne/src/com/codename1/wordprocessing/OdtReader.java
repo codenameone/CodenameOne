@@ -1417,7 +1417,7 @@ final class OdtReader {
     }
 
     private Picture shapeOf(StringBuilder text, String geometry, boolean custom, Style gs,
-            float w, float h, float y, String anchorType) {
+            float w, float h, float y, String anchorType, String extra) {
         if (Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 || w > 20000 || h > 20000) {
             return null;
         }
@@ -1430,7 +1430,7 @@ final class OdtReader {
                     gs.shapeTextSize, gs.shapeBold, gs.shapeAnchor == null ? base.anchor
                     : gs.shapeAnchor, gs.shapeShadow, !custom);
         }
-        Picture pic = Picture.shape(ids.next('i'), s, w, h);
+        Picture pic = Picture.shape(ids.next('i'), s.withExtra(extra), w, h);
         boolean floats = "paragraph".equals(anchorType) || "char".equals(anchorType);
         if (floats && gs != null && gs.wrap != null) {
             return pic.withWrap(gs.wrap, gs.horizontal, y, gs.distance < 0 ? 9 : gs.distance);
@@ -1451,6 +1451,7 @@ final class OdtReader {
         float w = length(x.attr("width"), 0);
         float h = length(x.attr("height"), 0);
         String alt = x.attr("name");
+        String extra = x.attr("cn1drawing");
         String anchor = x.attr("anchor-type");
         Style gs = styles.get(x.attr("style-name"));
         float y = length(x.attr("y"), 0);
@@ -1507,7 +1508,7 @@ final class OdtReader {
             }
         }
         if (href == null && (custom || text != null)) {
-            return shapeOf(text, geometry, custom, gs, w, h, y, anchor);
+            return shapeOf(text, geometry, custom, gs, w, h, y, anchor, extra);
         }
         if (href == null) {
             return null;
