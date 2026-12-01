@@ -855,4 +855,91 @@ public class MacImplementation extends IOSImplementation {
         }
         return windowManager;
     }
+
+    /// @inheritDoc
+    @Override
+    public boolean isSystemTraySupported() {
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
+        if (icon == null) {
+            macNative.macSetTray(null, 0, 0, null, null);
+            return;
+        }
+        macNative.macSetTray(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip,
+                menuLabels == null ? new String[0] : menuLabels);
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean isHotkeySupported() {
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean isHotkeyGlobal() {
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean registerHotkey(int id, int key, int modifiers) {
+        return macNative.macRegisterHotkey(id, key, modifiers);
+    }
+
+    /// @inheritDoc
+    @Override
+    public void unregisterHotkey(int id) {
+        macNative.macUnregisterHotkey(id);
+    }
+
+    /// Called by CN1MacTray.m on the AppKit main thread when the status item is
+    /// clicked while it has no menu.
+    public static void macTrayClicked() {
+        if (com.codename1.ui.Display.isInitialized()) {
+            com.codename1.ui.Display.getInstance().callSerially(new DesktopEvent(0, 0));
+        }
+    }
+
+    /// Called by CN1MacTray.m on the AppKit main thread when a tray menu item
+    /// is chosen.
+    public static void macTrayMenuItem(int index) {
+        if (com.codename1.ui.Display.isInitialized()) {
+            com.codename1.ui.Display.getInstance().callSerially(new DesktopEvent(1, index));
+        }
+    }
+
+    /// Called by CN1MacTray.m on the AppKit main thread when a registered
+    /// hotkey is pressed.
+    public static void macHotkey(int id) {
+        if (com.codename1.ui.Display.isInitialized()) {
+            com.codename1.ui.Display.getInstance().callSerially(new DesktopEvent(2, id));
+        }
+    }
+
+    /// Delivers a tray or hotkey event on the EDT.
+    private static final class DesktopEvent implements Runnable {
+        private final int kind;
+        private final int value;
+
+        DesktopEvent(int kind, int value) {
+            this.kind = kind;
+            this.value = value;
+        }
+
+        @Override
+        public void run() {
+            if (kind == 0) {
+                com.codename1.desktop.SystemTray.fireClicked();
+            } else if (kind == 1) {
+                com.codename1.desktop.SystemTray.fireMenuItem(value);
+            } else {
+                com.codename1.desktop.GlobalHotkeys.fireHotkey(value);
+            }
+        }
+    }
 }

@@ -425,6 +425,19 @@ JAVA_VOID com_codename1_impl_windows_WindowsNative_widgetSetPosition___long_int_
 JAVA_VOID com_codename1_impl_windows_WindowsNative_widgetUpdatePixels___long_int_1ARRAY_int_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer, JAVA_OBJECT argb, JAVA_INT w, JAVA_INT h) {
 }
 
+/* cn1_windows_systray.c */
+JAVA_VOID com_codename1_impl_windows_WindowsNative_traySet___int_1ARRAY_int_int_java_lang_String_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT argb, JAVA_INT width, JAVA_INT height, JAVA_OBJECT tooltip, JAVA_OBJECT labels) {
+}
+
+/* cn1_windows_systray.c */
+JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_hotkeyRegister___int_int_int_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_INT id, JAVA_INT key, JAVA_INT modifiers) {
+    return JAVA_FALSE;
+}
+
+/* cn1_windows_systray.c */
+JAVA_VOID com_codename1_impl_windows_WindowsNative_hotkeyUnregister___int(CODENAME_ONE_THREAD_STATE, JAVA_INT id) {
+}
+
 } /* extern "C" */
 
 #endif /* _WIN32 && CN1_WINDOWS_UWP */

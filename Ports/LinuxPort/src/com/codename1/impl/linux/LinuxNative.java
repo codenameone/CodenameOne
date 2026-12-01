@@ -1419,4 +1419,12 @@ public final class LinuxNative {
     public static native byte[] nfcTransmit(long card, byte[] apdu);
     /** Releases a card handle returned by nfcWaitCard(). */
     public static native void nfcDisconnect(long card);
+
+    /**
+     * Shows, updates or (null {@code argb}) removes the application tray icon
+     * through GtkStatusIcon (cn1_linux_systray.c). {@code labels} are the menu
+     * items joined with a newline, or null. Activation queues
+     * CN1_EVENT_TRAY_CLICK, a chosen item CN1_EVENT_TRAY_MENU with its index.
+     */
+    public static native void traySet(int[] argb, int width, int height, String tooltip, String labels);
 }

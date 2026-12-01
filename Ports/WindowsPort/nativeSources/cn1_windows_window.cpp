@@ -889,6 +889,20 @@ LRESULT CALLBACK cn1WinWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             /* The tray icon's own callback (balloon click etc.). */
             cn1WinTrayHandleMessage(wParam, lParam);
             return 0;
+        case WM_CN1_APPTRAY_SET:
+            /* Application tray icon add/update/remove (cn1_windows_systray.c). */
+            cn1WinAppTraySetHandleMessage(wParam);
+            return 0;
+        case WM_CN1_APPTRAY:
+            /* The application tray icon's callback: click or context menu. */
+            cn1WinAppTrayHandleMessage(wParam, lParam);
+            return 0;
+        case WM_CN1_HOTKEY_OP:
+            /* RegisterHotKey binds to the calling thread's window, so it runs here. */
+            return cn1WinHotkeyOpHandleMessage(wParam);
+        case WM_HOTKEY:
+            cn1WinPushEvent(CN1_EVENT_HOTKEY, 0, 0, (int) wParam);
+            return 0;
         case WM_CN1_SHARE:
             /* Show the WinRT share UI on this (window-owning) thread
              * (cn1_windows_winrt.cpp). */
