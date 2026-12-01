@@ -106,6 +106,57 @@ To use locally-built version, edit the generated `pom.xml`:
 - **Main JAVA_HOME (for building the framework)**: Must be JDK 8
 - **Runtime JDK for simulator / desktop run**: JDK 11 through 25 is supported. The Codename One Maven plugin checks this on entry to `cn1:run` and `cn1:debug` and aborts with a friendly error when an older JDK is in use. The build-time goals (`generate-desktop-app-wrapper`, `prepare-simulator-classpath`, the `executable-jar` profile) are not gated -- they still work on JDK 8 because they only generate icons / classpath metadata.
 
+### Before every push: `scripts/pre-push-gates.sh`
+
+CI is the final gate, not the QA. Most failed runs on pull requests were checks
+any machine can run: inline source blocks in the guide, image alt text cut short
+by a comma, a Vale or LanguageTool finding, a Playground snippet that does not
+compile (javadoc in `CodenameOne/src` counts), a near-miss class name, a
+copyright header, a PMD finding, a build hint named in Initializr skill text,
+launcher drift, an Initializr fixture rule. So before every push:
+
+1. **Commit.** CI judges commits, and the selector and header gate here read
+   `merge-base(origin/master)..HEAD`. `git fetch origin master` if it is old.
+2. **`scripts/pre-push-gates.sh`**, every time, whatever the change.
+3. **Add `--full`** when the branch changes Java (SpotBugs, PMD, Checkstyle,
+   build hint catalog, cast semantics), the website (Hugo build) or guide Java
+   snippets (compiled against the demos).
+4. **Push only with no `FAILED` line.** `NOT RUN` lines are not passes; name
+   them when you report.
+
+The script copies no commands. CI's own selector
+(`scripts/ci/select-ci-members.py`) picks the gates, and
+`scripts/ci/run-workflow-steps.py` executes the **workflow steps themselves**:
+`source-gates.yml` and `check-workflows.yml` in full, and the
+`developer-guide-docs.yml`, `blog-prose.yml` and `website-docs.yml` steps. They run with a real
+`GITHUB_ENV`, so the step that records a Vale count feeds the step that fails on
+it, as it does on the runner. Hand-run copies are how local and CI drifted: plain
+`vale` exits 0 on findings CI counts, a bare `check-copyright-headers.sh` sees
+only the working tree, and the guide checks without the final "Fail build on
+developer guide quality issues" step judge nothing.
+
+- **Agents cannot push without it.** A clean pass over a clean tree records
+  HEAD in `<git common dir>/cn1-pre-push-gates`, and the Claude Code hook in
+  `.claude/settings.json` (`scripts/ci/claude-pre-push-hook.py`) blocks a
+  `git push` of any commit not recorded there, or of a Java-changing commit
+  recorded without `--full`. Do not hand-write that file or route around the
+  hook; fix what the gate reports. Humans pushing from a terminal are not
+  affected, and the hook allows what it cannot parse: it guards against
+  forgetting the gate, not against evading it.
+- **Fix a mismatch by naming a workflow step**, never by pasting a command into
+  the script. `check-workflows.yml` runs `scripts/pre-push-gates.sh
+  --validate-steps`, so renaming a step the script names with `--step` fails
+  that PR; update the script's list in the same change. (`source-gates.yml`
+  and `check-workflows.yml` run with `--all-run-steps`: every step, whatever
+  its name.) Every selector member without a local gate is printed as NOT RUN.
+- Gates that compile against Codename One (the Playground snippets, the guide
+  snippet compile) install the snapshots into this checkout's `maven/.m2-repo`
+  (`mvn install -Plocal-dev-javase` on JDK 17, never `~/.m2`). They run it
+  once, and again only when the branch touches what it installs.
+- The script warns when local Vale or Hugo differs from the workflow's pin.
+- CI alone runs the device and screenshot suites, the perf gates, the Xcode and
+  Android builds, the guide figure comparison and the Initializr's Windows leg.
+
 ### Static Analysis Gates
 
 PR CI (`.github/workflows/pr.yml`, Java 8 leg) runs SpotBugs over
