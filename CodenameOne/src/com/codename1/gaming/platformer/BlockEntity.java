@@ -26,7 +26,7 @@ package com.codename1.gaming.platformer;
 /// Base for entities that are made of solid tiles which come and go: doors, gates
 /// and crumbling blocks. The rectangle must be aligned to whole tiles.
 @com.codename1.impl.SharedWithBackend
-public abstract class BlockEntity extends Entity {
+public abstract class BlockEntity extends LevelEntity {
     private boolean solid;
 
     /// Creates a block.

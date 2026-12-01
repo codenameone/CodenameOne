@@ -43,5 +43,5 @@ public interface EntityFactory {
     /// #### Returns
     ///
     /// the entity, or null if the type is not this factory's
-    Entity create(String id, String type, int x, int y, int tileSize, Map<String, Object> spec);
+    LevelEntity create(String id, String type, int x, int y, int tileSize, Map<String, Object> spec);
 }

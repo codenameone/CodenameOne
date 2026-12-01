@@ -133,7 +133,7 @@ class EngineHooksTest {
         PlatformWorld w = flat(",\"entities\":[{\"type\":\"crate\",\"at\":[4,3]},"
                 + "{\"type\":\"plate\",\"at\":[5,3],\"channel\":2}]");
         PushBlock crate = null;
-        for (Entity e : w.getEntities()) {
+        for (LevelEntity e : w.getEntities()) {
             if (e instanceof PushBlock) {
                 crate = (PushBlock) e;
             }

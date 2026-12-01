@@ -27,7 +27,7 @@ package com.codename1.gaming.platformer;
 /// damages the first actor of another team it touches. It disappears on a
 /// solid tile, on a hit, or when its range runs out.
 @com.codename1.impl.SharedWithBackend
-public class Projectile extends Entity {
+public class Projectile extends LevelEntity {
     private final int team;
     private final int damage;
     private final int gravity;

@@ -30,7 +30,7 @@ import com.codename1.gaming.Sprite;
 import com.codename1.gaming.SpriteSheet;
 import com.codename1.gaming.platformer.Actor;
 import com.codename1.gaming.platformer.Body;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.MovingPlatform;
 import com.codename1.gaming.platformer.PlatformWorld;
 import com.codename1.gaming.platformer.Tile;
@@ -53,8 +53,12 @@ import java.util.Map;
 /// `PlatformCamera` and plays each tick's events through `Feedback`.
 ///
 /// ```java
-/// LevelData level = LevelData.parse(json);
-/// PlatformWorld world = level.createWorld(seed);
+/// import com.codename1.gaming.platformer.*;
+/// import com.codename1.gaming.platformer.view.*;
+///
+/// LevelData level = LevelData.parse("{\"tileSize\":16,\"spawn\":[1,1],\"tiles\":[\"........\",\"........\",\"########\"]}");
+/// PlatformWorld world = level.createWorld(1);
+/// Form form = new Form("Level", new BorderLayout());
 /// PlatformView view = new PlatformView(world, new ProceduralArt(level.getTileSize()));
 /// form.add(BorderLayout.CENTER, view);
 /// form.show();
@@ -853,9 +857,9 @@ public class PlatformView extends GameView {
             s.sprite.setImage(art.platform(p));
             place(s, p.getX(), p.getY(), reset);
         }
-        List<Entity> ents = world.getEntities();
+        List<LevelEntity> ents = world.getEntities();
         for (int i = 0; i < ents.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
-            Entity e = ents.get(i);
+            LevelEntity e = ents.get(i);
             Image img = art.entity(e, world.getTick());
             Shown s = show(e, Z_ENTITIES, false);
             s.sprite.setVisible(img != null);

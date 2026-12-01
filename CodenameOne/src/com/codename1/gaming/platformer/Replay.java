@@ -27,6 +27,13 @@ package com.codename1.gaming.platformer;
 /// server verifies a score instead of trusting it.
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// // levelJson, seed, upload and claimedTicks arrive with the player's claim
+/// String levelJson = "{\"tileSize\":16,\"tiles\":[\"....\",\"####\"]}";
+/// long seed = 1;
+/// String upload = new InputLog().encode();
+/// int claimedTicks = 0;
 /// Replay.Result r = Replay.run(LevelData.parse(levelJson), seed, InputLog.decode(upload, 60 * 60 * 15));
 /// if (r.isComplete() && r.getTicks() == claimedTicks) {
 ///     // the time is real

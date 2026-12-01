@@ -332,7 +332,7 @@ public final class LevelData {
         applyTuning(hero, LevelJson.obj(json, "tuning"));
         int hp = LevelJson.integer(json, "health", 0);
         if (hp > 0) {
-            hero.setHealth(new Health(hp));
+            hero.setHealth(new HitPoints(hp));
         }
         return hero;
     }
@@ -357,7 +357,7 @@ public final class LevelData {
             world.addActor(enemy(id, m, x, y, ts));
             return;
         }
-        Entity e = null;
+        LevelEntity e = null;
         if (factory != null) {
             e = factory.create(id, type, x, y, ts, m);
         }
@@ -370,7 +370,7 @@ public final class LevelData {
         world.addEntity(e);
     }
 
-    private static Entity stockEntity(String id, String type, Map<String, Object> m, int x, int y,
+    private static LevelEntity stockEntity(String id, String type, Map<String, Object> m, int x, int y,
                                       int w, int h, int ts) {
         if ("coin".equals(type) || "gem".equals(type) || "heart".equals(type) || "life".equals(type)
                 || "key".equals(type) || "powerup".equals(type)) {
@@ -449,7 +449,7 @@ public final class LevelData {
         }
         int hp = LevelJson.integer(m, "hp", "boss".equals(brainName) ? 8 : 1);
         if (hp > 1) {
-            Health health = new Health(hp);
+            HitPoints health = new HitPoints(hp);
             health.invulnerableTicks = 30;
             c.setHealth(health);
         }

@@ -20,7 +20,7 @@ package com.codenameone.examples.ledge.play;
 
 import com.codename1.gaming.SpriteSheet;
 import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.MovementState;
 import com.codename1.gaming.platformer.MovingPlatform;
 import com.codename1.gaming.platformer.Pickup;
@@ -272,7 +272,7 @@ public class LedgeArt implements PlatformArt {
     }
 
     @Override
-    public Image entity(Entity e, int tick) {
+    public Image entity(LevelEntity e, int tick) {
         String t = e.getType();
         int phase = e.getPhase();
         if ("coin".equals(t)) {

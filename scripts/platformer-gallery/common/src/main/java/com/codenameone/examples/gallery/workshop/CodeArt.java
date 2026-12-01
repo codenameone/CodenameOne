@@ -20,7 +20,7 @@ package com.codenameone.examples.gallery.workshop;
 
 import com.codename1.gaming.SpriteSheet;
 import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.MovingPlatform;
 import com.codename1.gaming.platformer.TileGrid;
 import com.codename1.gaming.platformer.view.ActorAnimator;
@@ -39,6 +39,7 @@ final class CodeArt extends GameArt {
         {0x9c6644, 0xddb892, 0x4cc9f0, 0xf3e3c8},
     };
     private final ProceduralArt art = new ProceduralArt(16 * ART_SCALE);
+    private final java.util.Map<SpriteSheet, SpriteSheet> scaled = new java.util.HashMap<SpriteSheet, SpriteSheet>();
 
     CodeArt() {
         super("none");
@@ -57,7 +58,24 @@ final class CodeArt extends GameArt {
 
     @Override
     public SpriteSheet sheet(Actor a) {
-        return art.sheet(a);
+        // ProceduralArt draws actors one pixel per world pixel, while this
+        // gallery draws ART_SCALE pixels per world pixel: scale the frames up
+        // (once per sheet) or the hero is a quarter of its size.
+        SpriteSheet small = art.sheet(a);
+        SpriteSheet big = scaled.get(small);
+        if (big == null) {
+            int fw = small.getFrameWidth() * ART_SCALE;
+            int fh = small.getFrameHeight() * ART_SCALE;
+            int n = small.getFrameCount();
+            Image img = Image.createImage(fw * n, fh, 0);
+            com.codename1.ui.Graphics g = img.getGraphics();
+            for (int i = 0; i < n; i++) {
+                g.drawImage(small.getFrame(i), i * fw, 0, fw, fh);
+            }
+            big = new SpriteSheet(img, fw, fh);
+            scaled.put(small, big);
+        }
+        return big;
     }
 
     @Override
@@ -66,7 +84,7 @@ final class CodeArt extends GameArt {
     }
 
     @Override
-    public Image entity(Entity e, int tick) {
+    public Image entity(LevelEntity e, int tick) {
         return art.entity(e, tick);
     }
 

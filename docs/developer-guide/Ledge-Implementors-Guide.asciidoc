@@ -146,7 +146,7 @@ The pieces you work with:
   `CrouchAbility`, `LadderAbility`, `WallJumpAbility`, `DashAbility`, and
   `JetpackAbility`, `GlideAbility`, `SwimAbility` and `WeaponAbility` for
   power-ups. A level names the hero's abilities and tunes them.
-- `Health`, `Checkpoint`, `Pickup`, `Door`, `Gate`, `Switch`, `Spring`,
+- `HitPoints`, `Checkpoint`, `Pickup`, `Door`, `Gate`, `Switch`, `Spring`,
   `CrumbleBlock` and `MovingPlatform`: what a level is built of.
 - `AIBrain`: the enemies' patrol, chase, shoot and jump behaviours.
 - `PlatformWorld`: steps all that one tick from `Input` bits.

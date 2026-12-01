@@ -49,10 +49,14 @@ import java.util.Map;
 /// as `ActorAnimator` always does (run to walk, fall to jump, ...).
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.view.*;
+/// import com.codename1.io.Util;
+///
+/// Image sheetImage = Image.createImage(Display.getInstance().getResourceAsStream(null, "/hero.png"));
+/// String jsonText = Util.readToString(Display.getInstance().getResourceAsStream(null, "/hero.json"));
 /// SheetImport hero = SheetImport.read(sheetImage, jsonText);
-/// // in PlatformArt:
-/// public SpriteSheet sheet(Actor a) { return hero.getSheet(); }
-/// public ActorAnimator animator(Actor a) { return hero.getAnimator(); }
+/// // a PlatformArt then answers sheet(actor) with hero.getSheet()
+/// // and animator(actor) with hero.getAnimator()
 /// ```
 public final class SheetImport {
     private final SpriteSheet sheet;

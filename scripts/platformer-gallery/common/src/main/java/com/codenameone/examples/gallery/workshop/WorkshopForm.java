@@ -140,7 +140,9 @@ public final class WorkshopForm {
             form.add(BorderLayout.CENTER, tabs);
             form.addShowListener(e -> {
                 if (current < 0) {
-                    open(0);
+                    // After the first layout: text measured before the page has
+                    // a width wraps to one line and loses the rest.
+                    CN.callSerially(() -> open(0));
                 }
             });
         }
@@ -185,7 +187,7 @@ public final class WorkshopForm {
                     ghost(page);
                     break;
             }
-            page.revalidate();
+            form.revalidate();
             for (int k = 0; k < running.size(); k++) {
                 running.get(k).start();
             }
@@ -251,22 +253,23 @@ public final class WorkshopForm {
             Container body = new Container(new BorderLayout());
             if (source != null) {
                 source.setUIID("WorkshopSource");
-                Component side = source;
-                if (wide) {
-                    // A fixed third of the width: the source's own preferred
-                    // width (a long line of text) would squeeze the stage out.
-                    final int w = CN.getDisplayWidth() / 3;
-                    Container col = new Container(BoxLayout.y()) {
-                        @Override
-                        protected com.codename1.ui.geom.Dimension calcPreferredSize() {
-                            com.codename1.ui.geom.Dimension d = super.calcPreferredSize();
-                            return new com.codename1.ui.geom.Dimension(w, d.getHeight());
-                        }
-                    };
-                    col.setScrollableY(true);
-                    col.add(source);
-                    side = col;
-                }
+                // Wide: a fixed third of the width, since the source's own
+                // preferred width (a long line of text) would squeeze the
+                // stage out. Tall: at most a quarter of the height, scrolling, so
+                // the stage keeps the rest.
+                final boolean across = wide;
+                Container side = new Container(BoxLayout.y()) {
+                    @Override
+                    protected com.codename1.ui.geom.Dimension calcPreferredSize() {
+                        com.codename1.ui.geom.Dimension d = super.calcPreferredSize();
+                        return across
+                                ? new com.codename1.ui.geom.Dimension(CN.getDisplayWidth() / 3, d.getHeight())
+                                : new com.codename1.ui.geom.Dimension(d.getWidth(),
+                                        Math.min(d.getHeight(), CN.getDisplayHeight() / 4));
+                    }
+                };
+                side.setScrollableY(true);
+                side.add(source);
                 body.add(wide ? BorderLayout.WEST : BorderLayout.SOUTH, side);
             }
             body.add(BorderLayout.CENTER, result);

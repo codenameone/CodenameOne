@@ -39,6 +39,10 @@ import java.util.Map;
 /// CSV layer data (Tiled's defaults for JSON). Then:
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.*;
+/// import com.codename1.io.Util;
+///
+/// String tmjText = Util.readToString(Display.getInstance().getResourceAsStream(null, "/map.tmj"));
 /// LevelData level = LevelData.parse(TiledImport.toLevelJson(tmjText));
 /// ```
 ///

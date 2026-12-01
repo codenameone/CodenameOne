@@ -27,7 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /// The whole platformer simulation: a `TileGrid`, its `MovingPlatform`s, the
-/// `Actor`s and `Entity`s in it, advanced one fixed tick (1/60 s) at a time.
+/// `Actor`s and `LevelEntity`s in it, advanced one fixed tick (1/60 s) at a time.
 ///
 /// The world is deterministic. Given the same level and the same `Input` bits per
 /// tick it reaches the same `hash()` on every device and on the server, which is
@@ -46,8 +46,8 @@ public class PlatformWorld {
     private final TileGrid grid;
     private final List<MovingPlatform> platforms = new ArrayList<MovingPlatform>();
     private final List<Actor> actors = new ArrayList<Actor>();
-    private final List<Entity> entities = new ArrayList<Entity>();
-    private final List<Entity> pending = new ArrayList<Entity>();
+    private final List<LevelEntity> entities = new ArrayList<LevelEntity>();
+    private final List<LevelEntity> pending = new ArrayList<LevelEntity>();
     private final List<WorldEvent> events = new ArrayList<WorldEvent>();
     private final List<String> keys = new ArrayList<String>();
     private final Rng rng;
@@ -113,7 +113,7 @@ public class PlatformWorld {
     /// #### Parameters
     ///
     /// - `e`: the entity
-    public void addEntity(Entity e) {
+    public void addEntity(LevelEntity e) {
         pending.add(e);
     }
 
@@ -122,7 +122,7 @@ public class PlatformWorld {
     /// before it ever steps.
     void flushPending() {
         for (int i = 0; i < pending.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
-            Entity e = pending.get(i);
+            LevelEntity e = pending.get(i);
             entities.add(e);
             e.onAdded(this);
         }
@@ -340,7 +340,7 @@ public class PlatformWorld {
         }
         int n = entities.size();
         for (int i = 0; i < n; i++) {
-            Entity e = entities.get(i);
+            LevelEntity e = entities.get(i);
             if (e.isActive()) {
                 e.step(this);
             }
@@ -374,7 +374,7 @@ public class PlatformWorld {
         }
         interactActors();
         for (int i = 0; i < entities.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
-            Entity e = entities.get(i);
+            LevelEntity e = entities.get(i);
             if (!e.isActive()) {
                 continue;
             }
@@ -466,7 +466,7 @@ public class PlatformWorld {
     }
 
     /// Hurts an actor: removes hit points (respecting invulnerability), knocks it
-    /// away from `fromX`, and kills it at zero. An actor without `Health` dies
+    /// away from `fromX`, and kills it at zero. An actor without `HitPoints` dies
     /// at once.
     ///
     /// #### Parameters
@@ -482,7 +482,7 @@ public class PlatformWorld {
         if (!c.isAlive()) {
             return false;
         }
-        Health h = c.getHealth();
+        HitPoints h = c.getHealth();
         if (h == null) {
             emit(WorldEvent.HURT, c.getBody().x + c.getBody().w / 2, c.getBody().y, c.getId(), null);
             onDeath(c);
@@ -754,7 +754,7 @@ public class PlatformWorld {
     /// #### Returns
     ///
     /// the live list
-    public List<Entity> getEntities() {
+    public List<LevelEntity> getEntities() {
         return entities;
     }
 

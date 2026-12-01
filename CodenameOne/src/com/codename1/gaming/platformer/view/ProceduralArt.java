@@ -25,7 +25,7 @@ package com.codename1.gaming.platformer.view;
 
 import com.codename1.gaming.SpriteSheet;
 import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.MovementState;
 import com.codename1.gaming.platformer.MovingPlatform;
 import com.codename1.gaming.platformer.Tile;
@@ -279,7 +279,7 @@ public class ProceduralArt implements PlatformArt {
     }
 
     @Override
-    public Image entity(Entity e, int tick) {
+    public Image entity(LevelEntity e, int tick) {
         int w = Math.max(2, e.w >> 16);
         int h = Math.max(2, e.h >> 16);
         String type = e.getType();

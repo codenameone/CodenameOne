@@ -25,7 +25,7 @@ package com.codename1.gaming.platformer.view;
 
 import com.codename1.gaming.SpriteSheet;
 import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.MovingPlatform;
 import com.codename1.gaming.platformer.TileGrid;
 import com.codename1.ui.Image;
@@ -80,14 +80,14 @@ public interface PlatformArt {
     ///
     /// #### Parameters
     ///
-    /// - `entity`: the entity; `Entity#getType()` and `Entity#getPhase()` select
+    /// - `entity`: the entity; `LevelEntity#getType()` and `LevelEntity#getPhase()` select
     ///   the image
     /// - `tick`: the world tick, for animating
     ///
     /// #### Returns
     ///
     /// the image, drawn centered on the entity, or null to draw nothing
-    Image entity(Entity entity, int tick);
+    Image entity(LevelEntity entity, int tick);
 
     /// The image for a moving platform.
     ///

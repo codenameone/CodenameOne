@@ -28,7 +28,7 @@ package com.codename1.gaming.platformer;
 /// A lever toggles its channel when the player presses `Input#ACTIVATE` at it; a
 /// plate (`plate = true`) holds the channel on while any actor stands on it.
 @com.codename1.impl.SharedWithBackend
-public class Switch extends Entity {
+public class Switch extends LevelEntity {
     private final int channel;
     private final boolean plate;
     private boolean pressed;
@@ -60,9 +60,9 @@ public class Switch extends Entity {
     public void step(PlatformWorld world) {
         if (plate) {
             if (!pressed) {
-                java.util.List<Entity> es = world.getEntities();
+                java.util.List<LevelEntity> es = world.getEntities();
                 for (int i = 0; i < es.size() && !pressed; i++) {
-                    Entity e = es.get(i);
+                    LevelEntity e = es.get(i);
                     if (e instanceof PushBlock && e.isActive() && !((PushBlock) e).isMoving()
                             && e.x < x + w && e.x + e.w > x && e.y < y + h && e.y + e.h > y) {
                         pressed = true;
@@ -84,9 +84,9 @@ public class Switch extends Entity {
     }
 
     private boolean otherPlateHeld(PlatformWorld world) {
-        java.util.List<Entity> es = world.getEntities();
+        java.util.List<LevelEntity> es = world.getEntities();
         for (int i = 0; i < es.size(); i++) {
-            Entity e = es.get(i);
+            LevelEntity e = es.get(i);
             if (e != this && e instanceof Switch) {
                 Switch o = (Switch) e;
                 if (o.plate && o.channel == channel && o.on) {

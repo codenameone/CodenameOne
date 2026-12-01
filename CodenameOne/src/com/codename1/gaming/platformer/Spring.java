@@ -26,7 +26,7 @@ package com.codename1.gaming.platformer;
 /// A spring pad that launches whoever lands on it upward at `power`, restoring
 /// their air jumps.
 @com.codename1.impl.SharedWithBackend
-public class Spring extends Entity {
+public class Spring extends LevelEntity {
     private final int power;
     private int compressed;
 

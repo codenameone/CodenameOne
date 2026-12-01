@@ -29,7 +29,7 @@ package com.codename1.gaming.platformer;
 /// invulnerability window, knocks the actor away from the source, locks its
 /// control briefly and, at zero, hands it to `PlatformWorld#onDeath`.
 @com.codename1.impl.SharedWithBackend
-public final class Health {
+public final class HitPoints {
     /// Hit points when full.
     public int max;
     /// Ticks of invulnerability after a hit.
@@ -49,7 +49,7 @@ public final class Health {
     /// #### Parameters
     ///
     /// - `max`: hit points
-    public Health(int max) {
+    public HitPoints(int max) {
         this.max = max;
         this.current = max;
     }

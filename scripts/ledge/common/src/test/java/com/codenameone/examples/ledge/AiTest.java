@@ -37,6 +37,13 @@ import com.codenameone.examples.ledge.ui.EditorForm;
 /// it from the words itself), the solver proves it, and the solver's run
 /// finishes it. Either way the level is proven before it reaches the editor.
 public class AiTest extends E2e {
+    /// A model on a laptop can take minutes for one level; the simulator's
+    /// default three minutes would end the run while it is still drawing.
+    @Override
+    public int getTimeoutMillis() {
+        return 15 * 60 * 1000;
+    }
+
     @Override
     protected boolean run() throws Exception {
         click("signIn");
@@ -65,7 +72,7 @@ public class AiTest extends E2e {
         });
         waitForForm("editor");
         until(() -> status().startsWith("Drawn by the model") || status().startsWith("Built from your words"),
-                180000, "the level from words");
+                600000, "the level from words");
         log("AI level: " + status());
         shot("ai-level");
         click("check");

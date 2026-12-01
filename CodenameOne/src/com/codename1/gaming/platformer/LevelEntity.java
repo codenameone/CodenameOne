@@ -35,7 +35,7 @@ package com.codename1.gaming.platformer;
 /// Subclasses must be deterministic, like abilities, and fold any state that
 /// changes play into `hashState`.
 @com.codename1.impl.SharedWithBackend
-public abstract class Entity {
+public abstract class LevelEntity {
     private final String id;
     private final String type;
     /// Left edge, fixed point.
@@ -58,7 +58,7 @@ public abstract class Entity {
     /// - `y`: top, fixed point
     /// - `w`: width, fixed point
     /// - `h`: height, fixed point
-    protected Entity(String id, String type, int x, int y, int w, int h) {
+    protected LevelEntity(String id, String type, int x, int y, int w, int h) {
         this.id = id;
         this.type = type;
         this.x = x;

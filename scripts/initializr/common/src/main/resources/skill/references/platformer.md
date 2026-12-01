@@ -90,7 +90,7 @@ Entities come from the level's `entities` (see `platformer-levels.md`): pickups,
 `hopper`, `flyer`, `turret`, `boss`). Unknown types go to an `EntityFactory` passed
 to `createWorld(seed, factory)`.
 
-`Health` gives hit points and invulnerability frames; `world.setLives(n)` limits
+`HitPoints` gives hit points and invulnerability frames; `world.setLives(n)` limits
 retries. `WorldEvent`s (cleared every step) report jumps, pickups, damage, deaths
 (`detail` is the actor kind, e.g. `"hero"`), checkpoints and the finish.
 

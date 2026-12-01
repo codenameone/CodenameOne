@@ -20,7 +20,7 @@ package com.codenameone.examples.ledge.ui;
 
 import com.codename1.appkit.Net;
 import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.InputLog;
 import com.codename1.gaming.platformer.LevelData;
 import com.codename1.gaming.platformer.PlatformWorld;
@@ -360,7 +360,7 @@ public final class EditorForm extends Form {
                 } else if (ch == 'X') {
                     img = a.goal(1, 1, 0);
                 } else {
-                    for (Entity e : w.getEntities()) {
+                    for (LevelEntity e : w.getEntities()) {
                         Image ei = a.entity(e, 0);
                         if (ei != null) {
                             img = ei;
@@ -562,7 +562,7 @@ public final class EditorForm extends Form {
                 if (gi != null) {
                     sprite(g, gi, goal[0], goal[1], goal[2], goal[3], k);
                 }
-                for (Entity e : world.getEntities()) {
+                for (LevelEntity e : world.getEntities()) {
                     Image ei = a.entity(e, 0);
                     if (ei != null) {
                         sprite(g, ei, e.x, e.y, e.w, e.h, k);

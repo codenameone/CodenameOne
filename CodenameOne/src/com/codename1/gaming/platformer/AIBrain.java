@@ -36,6 +36,9 @@ import java.util.List;
 /// `Decision` that holds switches state.
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// Actor enemy = new Actor("slime", Fx.of(64), Fx.of(16), Fx.of(12), Fx.of(10));
 /// AIBrain brain = new AIBrain();
 /// AIBrain.State patrol = brain.addState("patrol", new AIBrain.Patrol());
 /// AIBrain.State chase = brain.addState("chase", new AIBrain.Chase(true));

@@ -35,6 +35,14 @@ import com.codename1.gpu.GraphicsDevice;
 /// replay, drawn with models.
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.*;
+/// import com.codename1.gaming.platformer.view.*;
+/// import com.codename1.gaming.AnimatedModel;
+/// import com.codename1.gpu.*;
+///
+/// LevelData level = LevelData.parse("{\"tileSize\":16,\"spawn\":[1,1],\"tiles\":[\"........\",\"........\",\"########\"]}");
+/// PlatformView view = new PlatformView(level.createWorld(1), new ProceduralArt(16));
+/// GltfScene heroScene = GltfLoader.loadScene(Display.getInstance().getResourceAsStream(null, "/hero.glb"));
 /// view.setModels(new PlatformModels() {
 ///     public AnimatedModel model(GraphicsDevice d, Actor a) {
 ///         return "hero".equals(a.getKind()) ? new AnimatedModel(d, heroScene) : null;

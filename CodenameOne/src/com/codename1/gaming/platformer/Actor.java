@@ -35,6 +35,10 @@ import java.util.List;
 /// 60 ticks per second.
 ///
 /// ```java
+/// import com.codename1.gaming.platformer.*;
+///
+/// LevelData level = LevelData.parse("{\"tileSize\":16,\"spawn\":[1,1],\"tiles\":[\"........\",\"........\",\"########\"]}");
+/// PlatformWorld world = level.createWorld(1);
 /// Actor hero = new Actor("hero", Fx.of(32), Fx.of(80), Fx.of(12), Fx.of(14));
 /// hero.addAbility(new MoveAbility());
 /// hero.addAbility(new LadderAbility());
@@ -64,7 +68,7 @@ public class Actor {
     private int defeatChannel;
     private final int standHeight;
     private int team;
-    private Health health;
+    private HitPoints health;
     private int contactDamage;
     private boolean stompable;
     private AIBrain brain;
@@ -252,7 +256,7 @@ public class Actor {
     /// #### Returns
     ///
     /// the health
-    public Health getHealth() {
+    public HitPoints getHealth() {
         return health;
     }
 
@@ -265,7 +269,7 @@ public class Actor {
     /// #### Returns
     ///
     /// this actor
-    public Actor setHealth(Health health) {
+    public Actor setHealth(HitPoints health) {
         this.health = health;
         return this;
     }

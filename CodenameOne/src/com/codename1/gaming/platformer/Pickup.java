@@ -39,7 +39,7 @@ package com.codename1.gaming.platformer;
 /// | `powerup` | enables the ability named `name` (`"dash"`, `"walljump"`, `"jetpack"`, ...) |
 /// | anything else | + `value` score |
 @com.codename1.impl.SharedWithBackend
-public class Pickup extends Entity {
+public class Pickup extends LevelEntity {
     private final int value;
     private final String name;
 

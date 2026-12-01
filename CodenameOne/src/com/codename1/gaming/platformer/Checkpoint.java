@@ -25,7 +25,7 @@ package com.codename1.gaming.platformer;
 
 /// A checkpoint: touching it moves the player's respawn point here.
 @com.codename1.impl.SharedWithBackend
-public class Checkpoint extends Entity {
+public class Checkpoint extends LevelEntity {
     private boolean reached;
 
     /// Creates a checkpoint.

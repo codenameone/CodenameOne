@@ -21,7 +21,7 @@ package com.codenameone.examples.gallery.hollowdeep;
 import com.codename1.gaming.TouchControls;
 import com.codename1.gaming.platformer.Actor;
 import com.codename1.gaming.platformer.Body;
-import com.codename1.gaming.platformer.Entity;
+import com.codename1.gaming.platformer.LevelEntity;
 import com.codename1.gaming.platformer.EntityFactory;
 import com.codename1.gaming.platformer.GameRules;
 import com.codename1.gaming.platformer.LevelData;
@@ -101,7 +101,7 @@ public class Hollowdeep extends Game {
         room = -1;
         PlatformWorld w = level.createWorld(seed, new EntityFactory() {
             @Override
-            public Entity create(String id, String type, int x, int y, int tileSize, Map<String, Object> spec) {
+            public LevelEntity create(String id, String type, int x, int y, int tileSize, Map<String, Object> spec) {
                 if ("relic".equals(type)) {
                     return new Relic(id, LevelJson.str(spec, "name", "dash"), x, y, tileSize);
                 }
