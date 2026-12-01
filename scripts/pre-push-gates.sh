@@ -279,6 +279,9 @@ if selected website-docs; then
     need_snapshots
     gate "Hugo site build (scripts/website/build.sh)" on25 \
       env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true __CN1_SNAPSHOTS_BOOTSTRAPPED=true scripts/website/build.sh
+    # build.sh restamps generated_at_utc in this file on every run; nothing
+    # else in it changes, and a dirty tree would keep the pass unrecorded.
+    git checkout -- docs/website/data/cn1libs.json 2>/dev/null || true
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
