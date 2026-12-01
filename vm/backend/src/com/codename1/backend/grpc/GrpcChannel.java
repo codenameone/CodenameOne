@@ -250,10 +250,13 @@ public final class GrpcChannel {
         }
         headers.addAll(metadata);
         boolean hasDeadline = deadlineMillis >= 0;
-        long deadline = hasDeadline ? System.nanoTime() + deadlineMillis * 1000000L : 0;
+        long now = System.nanoTime();
+        long span = deadlineMillis > Long.MAX_VALUE / 1000000L ? Long.MAX_VALUE : deadlineMillis * 1000000L;
+        long deadline = !hasDeadline ? 0 : span > Long.MAX_VALUE - Math.max(0, now)
+                ? Long.MAX_VALUE : now + span;
         try {
             return new Call<Q, R>(GrpcCallTransport.open(target + method, headers,
-                    connectTimeoutMillis, deadlineMillis), requestCodec, responseCodec, gzip, maxMessage,
+                    connectTimeoutMillis, Math.min(deadlineMillis, Long.MAX_VALUE / 4000000L)), requestCodec, responseCodec, gzip, maxMessage,
                     hasDeadline, deadline);
         } catch (IOException e) {
             throw new GrpcException(GrpcStatus.UNAVAILABLE, "could not reach " + target + ": "
@@ -275,6 +278,7 @@ public final class GrpcChannel {
         private final GrpcFrames.Decoder decoder;
         final List<byte[]> queued = new ArrayList<byte[]>();
         private boolean ended;
+        private GrpcException endedWith;
         private boolean closed;
         private Map<String, String> headers;
         private Map<String, String> trailers;
@@ -366,6 +370,11 @@ public final class GrpcChannel {
             awaitHeaders();
             while (queued.isEmpty()) {
                 if (ended) {
+                    if (endedWith != null) {
+                        // A caller that caught the failure and asks again must not
+                        // read it as a normal end of the stream.
+                        throw endedWith;
+                    }
                     return false;
                 }
                 byte[] bytes;
@@ -416,6 +425,15 @@ public final class GrpcChannel {
 
         private void finish() {
             ended = true;
+            try {
+                finishChecked();
+            } catch (GrpcException e) {
+                endedWith = e;
+                throw e;
+            }
+        }
+
+        private void finishChecked() {
             try {
                 trailers = transport.trailers();
             } catch (IOException e) {

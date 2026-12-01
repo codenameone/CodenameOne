@@ -484,6 +484,10 @@ public final class Http2 {
 
     /// "application/grpc" as a prefix, ASCII case folded by hand: toLowerCase is
     /// locale sensitive and there is no root locale to ask for.
+    ///
+    /// Must agree with the native `cn1H2IsGrpc`, which already routed the stream's
+    /// DATA to the streaming path: both test the same prefix on the first
+    /// content-type value (a joined repeat still starts with it).
     static boolean isGrpc(Object contentType) {
         if (!(contentType instanceof String)) {
             return false;

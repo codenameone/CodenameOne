@@ -763,10 +763,6 @@ public final class Web {
         }
     }
 
-    /// libcurl hands back the raw header block, status lines and all. Redirects
-    /// mean there can be several blocks; the LAST one describes the response the
-    /// caller got, so a later block replaces an earlier one rather than merging
-    /// with it.
     /// What libcurl appended to the header buffer after the final response's
     /// header block: the trailers. 1xx blocks come first, each opened by its own
     /// status line, so the block that matters is the one after the last one.
@@ -793,6 +789,10 @@ public final class Web {
         return blank < 0 ? null : raw.substring(blank + skip);
     }
 
+    /// libcurl hands back the raw header block, status lines and all. Redirects
+    /// mean there can be several blocks; the LAST one describes the response the
+    /// caller got, so a later block replaces an earlier one rather than merging
+    /// with it.
     static Map parseHeaders(String raw) {
         Map out = new LinkedHashMap();
         if (raw == null) {

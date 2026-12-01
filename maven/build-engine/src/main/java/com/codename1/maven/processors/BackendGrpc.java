@@ -208,6 +208,9 @@ final class BackendGrpc {
             return null;
         }
         String arg = BackendGraphQL.typeArgument(generic[index], 0);
+        if (arg != null && (arg.startsWith("+") || arg.startsWith("-"))) {
+            arg = arg.substring(1);   // Iterator<? extends Q>, StreamObserver<? super R>
+        }
         if (arg == null || !arg.startsWith("L")) {
             return null;
         }
@@ -259,7 +262,9 @@ final class BackendGrpc {
     }
 
     private static String codec(String binary) {
-        return binary.replace('$', '.') + "ProtoCodec.INSTANCE";
+        // ProtoMessageAnnotationProcessor writes the codec as a top-level class
+        // named after the binary name, so p.Outer$Inner's is p.Outer$InnerProtoCodec.
+        return binary + "ProtoCodec.INSTANCE";
     }
 
     static String adapter(BackendBeans.Bean b) {

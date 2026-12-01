@@ -108,6 +108,15 @@ targets negotiate HTTP/2 through ALPN.
   `GrpcChannel.withMaxMessageSize` change it.
 * The calls of one HTTP/2 connection are served one at a time, in the order
   they arrive. Separate connections are served in parallel.
+  Clients such as grpc-java put every call of a channel on one connection, so
+  a long-lived streaming call (a watch or a subscription) holds back every
+  call queued behind it. Give such calls a channel of their own.
+* Over gRPC-Web on HTTP/1.1, the response headers are sent before the handler
+  runs, so headers a handler adds through `GrpcContext` aren't sent; trailers
+  are. `GrpcContext.isCancelled` is answered only over HTTP/2; over gRPC-Web a
+  departed client shows up as a failed write.
+* A server-streaming call holds its connection until the stream is read to the
+  end or the call is closed: a caller that stops early calls `close()`.
 
 === OpenTelemetry over gRPC
 

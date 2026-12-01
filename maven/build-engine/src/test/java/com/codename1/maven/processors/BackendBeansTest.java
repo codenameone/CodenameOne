@@ -4301,6 +4301,34 @@ public class BackendBeansTest {
     }
 
     @Test
+    public void grpcServicesTakeNestedMessagesAndWildcards() throws Exception {
+        // A static nested message's codec is the top-level class
+        // ProtoMessageAnnotationProcessor writes, Outer$InnerProtoCodec, and a
+        // wildcard type argument names its message like a plain one.
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Outer", PKG + "public class Outer {\n"
+                + "    public static class Inner { public String text; }\n}\n");
+        s.put("com.example.Outer$InnerProtoCodec", PKG + GRPC_IMPORTS
+                + "public final class Outer$InnerProtoCodec implements ProtoCodec<Outer.Inner> {\n"
+                + "    public static final Outer$InnerProtoCodec INSTANCE = new Outer$InnerProtoCodec();\n"
+                + "    public void write(ProtoWriter w, Outer.Inner m) throws java.io.IOException {}\n"
+                + "    public Outer.Inner read(ProtoReader r) throws java.io.IOException {\n"
+                + "        while (!r.isAtEnd()) { r.skipField(r.readTag()); }\n"
+                + "        return new Outer.Inner();\n    }\n}\n");
+        s.put("com.example.Nested", PKG + GRPC_IMPORTS
+                + "@GrpcService(\"test.Nested\") public class Nested {\n"
+                + "    @Rpc(\"Say\") public Outer.Inner say(Outer.Inner m) { return m; }\n"
+                + "    @Rpc(\"Many\") public void many(Iterator<? extends Outer.Inner> in,\n"
+                + "            StreamObserver<? super Outer.Inner> out) {}\n}\n");
+        File classes = compile(s);
+        ProcessorContext ctx = process(classes);
+        assertNoErrors(ctx);
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        assertTrue(loader.loadClass("com.example.BackendWiring") != null);
+    }
+
+    @Test
     public void grpcMethodsGrpcCannotServeFailTheBuild() throws Exception {
         Map<String, String> s = grpcSample();
         s.put("com.example.Bad", PKG + GRPC_IMPORTS
