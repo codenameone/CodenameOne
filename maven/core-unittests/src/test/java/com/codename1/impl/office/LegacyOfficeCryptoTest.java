@@ -159,7 +159,7 @@ class LegacyOfficeCryptoTest extends UITestBase {
 
     @Test
     void keepsThePicturesOfAnEncryptedPpt() throws IOException {
-        // the fixture's Pictures stream is encrypted record by record with block 0 (MS-PPT 2.3.7)
+        // the fixture's Pictures stream is encrypted piece by piece, each from block 0 (MS-PPT 2.3.7)
         Presentation p = ppt(PW);
         com.codename1.presentation.PictureElement pic = null;
         for (int i = 0; i < p.slides.size() && pic == null; i++) {
@@ -171,7 +171,8 @@ class LegacyOfficeCryptoTest extends UITestBase {
         }
         assertTrue(pic != null, "the picture survives decryption");
         assertEquals("image/png", pic.picture.mimeType);
-        assertTrue(pic.picture.dataLength() > 8);
+        byte[] d = pic.picture.data();
+        assertTrue(d.length > 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G', "a PNG");
     }
 
     @Test

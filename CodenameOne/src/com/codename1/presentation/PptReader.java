@@ -388,20 +388,33 @@ final class PptReader {
         decryptPictures(rc4);
     }
 
-    /// Decrypts the Pictures stream in place (MS-PPT 2.3.7): each picture record, its header
-    /// included, is RC4 encrypted on its own from its first byte with block number 0. The
-    /// records follow one another, so each header, once decrypted, gives the next offset.
+    /// Decrypts the Pictures stream in place (MS-PPT 2.3.7). Each picture record is encrypted
+    /// in pieces, the key stream restarting at block 0 for each: the record header, each
+    /// 16 byte uid, then the 34 byte metafile header or the one byte tag, then the picture data.
+    /// The records follow one another, so each header, once decrypted, gives the next offset.
     private void decryptPictures(Rc4Crypto rc4) {
         int o = 0;
-        byte[] head = new byte[8];
         while (o + 8 <= pictures.length) {
-            System.arraycopy(pictures, o, head, 0, 8);
-            rc4.xorBlock(head, 0, 8, 0);
-            long n = (head[4] & 0xffL) | ((head[5] & 0xffL) << 8) | ((head[6] & 0xffL) << 16)
-                    | ((head[7] & 0xffL) << 24);
-            int total = (int) Math.min(8 + n, (long) pictures.length - o);
-            rc4.xorBlock(pictures, o, total, 0);
-            o += total;
+            rc4.xorBlock(pictures, o, 8, 0);
+            int inst = (pictures[o] & 0xff | (pictures[o + 1] & 0xff) << 8) >>> 4;
+            int recType = pictures[o + 2] & 0xff | (pictures[o + 3] & 0xff) << 8;
+            long n = i32(pictures, o + 4) & 0xffffffffL;
+            int end = (int) Math.min(o + 8 + n, (long) pictures.length);
+            int p = o + 8;
+            int uids = inst == 0x217 || inst == 0x3D5 || inst == 0x46B || inst == 0x543 || inst == 0x6E1
+                    || inst == 0x6E3 || inst == 0x6E5 || inst == 0x7A9 ? 2 : 1;
+            int[] pieces = {16, uids == 2 ? 16 : 0, recType >= 0xF01A && recType <= 0xF01C ? 34 : 1};
+            for (int piece : pieces) {
+                int k = Math.min(piece, end - p);
+                if (k > 0) {
+                    rc4.xorBlock(pictures, p, k, 0);
+                    p += k;
+                }
+            }
+            if (end > p) {
+                rc4.xorBlock(pictures, p, end - p, 0);
+            }
+            o = end;
         }
     }
 
