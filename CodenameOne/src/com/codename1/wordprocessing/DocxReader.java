@@ -1198,11 +1198,35 @@ final class DocxReader {
                 content(x, out, body);
             } else if ("sectPr".equals(n) && body) {
                 section(x);
+            } else if ("bookmarkStart".equals(n)) {
+                // a bookmark between blocks marks a point: it goes on the paragraph that follows
+                String name = x.attr("name");
+                if (name != null && blockBookmarks.size() < MAX_BLOCK_BOOKMARKS) {
+                    blockBookmarks.add(name);
+                }
+                x.skipElement();
             } else {
                 x.skipElement();
             }
         }
+        if (!blockBookmarks.isEmpty()) {
+            // none followed: the last paragraph of this content takes them
+            for (int i = out.size() - 1; i >= 0; i--) {
+                if (out.get(i) instanceof Paragraph) {
+                    Paragraph last = (Paragraph) out.get(i);
+                    List<String> names = new ArrayList<String>(last.bookmarks);
+                    names.addAll(blockBookmarks);
+                    blockBookmarks.clear();
+                    out.set(i, last.withBookmarks(names));
+                    break;
+                }
+            }
+        }
     }
+
+    /// Bookmarks read between blocks, waiting for the paragraph they go on.
+    private final List<String> blockBookmarks = new ArrayList<String>();
+    private static final int MAX_BLOCK_BOOKMARKS = 10000;
 
     /// A `w:sectPr` child as the source wrote it, for the writer to repeat while the section is
     /// unedited; null when it is in another namespace than the main one. Consumes the element.
@@ -1420,6 +1444,8 @@ final class DocxReader {
         Para direct = new Para();
         String styleId = null;
         ParaState st = new ParaState(ids.next('p'));
+        st.bookmarks.addAll(blockBookmarks);
+        blockBookmarks.clear();
         boolean propsDone = false;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -1489,9 +1515,12 @@ final class DocxReader {
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
                 && built.runStyle(0).revision == null) {
             out.add((Picture) built.objectAt(0));
+            // a picture block holds no bookmark: its names go on the paragraph that follows
+            blockBookmarks.addAll(0, st.bookmarks);
             return;
         }
         if (p.dropCap != null && direct.dropCap != null && built.length() > 0 && built.length() <= 2) {
+            blockBookmarks.addAll(0, st.bookmarks);
             // Word's drop cap frame: the letter joins the paragraph that follows
             pendingDropCap = built;
             pendingDropLines = p.dropCap.intValue();
