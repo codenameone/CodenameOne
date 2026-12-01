@@ -257,7 +257,11 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    gate "Hugo site build (scripts/website/build.sh)" scripts/website/build.sh
+    # As website-docs.yml runs it: against this checkout's snapshots, which is
+    # what switches the site apps (Skin Designer, Initializr) to JDK 17. Without
+    # it they compile with the JDK 8 above and fail on "invalid target release".
+    gate "Hugo site build (scripts/website/build.sh)" env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true \
+      JAVA17_HOME="$JDK17" scripts/website/build.sh
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
