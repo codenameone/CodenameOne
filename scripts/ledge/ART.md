@@ -13,7 +13,7 @@ a palette, a pose or an envelope and running the script again.
 | Seven enemies, from slime to the forge golem | `enemy_*.png` | `make_actors` |
 | Coins, gems, hearts, keys, springs, doors, gates, levers, plates, crumbling blocks, power-ups, the goal portal, shots | `item_*.png`, `shot_*.png` | `make_items` |
 | Three parallax layers per world | `bg_<theme>_<n>.png` | `make_backdrops` |
-| App icon and particle spark | `ledge_icon.png`, `fx_spark.png` | `make_ui` |
+| App icon and particle spark | `app_icon.png`, `fx_spark.png` | `make_ui` |
 | Nineteen sound effects | `sfx_*.wav` | `make_sfx` |
 
 The one thing that came from somewhere else is the type: **Lilita One** by Juan

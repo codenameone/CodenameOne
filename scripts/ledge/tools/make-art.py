@@ -1080,7 +1080,7 @@ def make_ui():
     icon = icon.resize((512, 512), Image.LANCZOS)
     m = shape(512, 512, lambda dd: dd.rounded_rectangle([0, 0, 512 * SS, 512 * SS], radius=110 * SS, fill=255))
     icon.putalpha(small(m))
-    save(icon, 'ledge_icon.png')
+    save(icon, 'app_icon.png')
     icon.save(os.path.join(HERE, '..', 'common', 'icon.png'))
     # a soft spark for particles and a vignette for the play screen
     spark = big(32, 32)
