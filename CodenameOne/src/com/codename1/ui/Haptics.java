@@ -101,6 +101,28 @@ public final class Haptics {
         play(type);
     }
 
+    /// Plays a vibration pattern. Android plays it as a waveform; iOS plays
+    /// an impact at the start of every "on" segment; elsewhere the first
+    /// "on" segment becomes a plain vibration.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timings`: alternating off and on durations in milliseconds,
+    ///   starting with an off duration, such as `{0, 40, 60, 40}`
+    public static void pattern(long[] timings) {
+        if (timings == null || timings.length == 0) {
+            throw new IllegalArgumentException("timings are required");
+        }
+        for (int i = 0; i < timings.length; i++) {
+            if (timings[i] < 0) {
+                throw new IllegalArgumentException("Negative timing at " + i);
+            }
+        }
+        if (Display.impl != null) {
+            Display.impl.hapticPattern(timings);
+        }
+    }
+
     /// The vibration length, in milliseconds, used for a type when the
     /// platform has no typed haptics.
     ///

@@ -512,6 +512,7 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesWebauthn;
     private boolean usesAppReview;
     private boolean usesAppUpdates;
+    private boolean usesPlatformPay;
     private boolean usesPictureInPicture;
     private boolean usesMediaLibrary;
     private boolean vibratePermission;
@@ -2991,6 +2992,9 @@ public class AndroidGradleBuilder extends Executor {
                     // adds supportsPictureInPicture to the main activity.
                     if ("com/codename1/system/AppUpdates".equals(cls)) {
                         usesAppUpdates = true;
+                    }
+                    if ("com/codename1/payment/PlatformPay".equals(cls)) {
+                        usesPlatformPay = true;
                     }
                     if ("com/codename1/media/PictureInPicture".equals(cls)) {
                         usesPictureInPicture = true;
@@ -5536,6 +5540,18 @@ public class AndroidGradleBuilder extends Executor {
             cipherPackage.delete();
         }
 
+        if (!usesPlatformPay) {
+            // The Google Pay provider compiles against play-services-wallet,
+            // which the catalog adds only for apps that reference PlatformPay.
+            File walletPackage = new File(srcDir, "com/codename1/impl/android/wallet");
+            File[] walletFiles = walletPackage.listFiles();
+            if (walletFiles != null) {
+                for (File f : walletFiles) {
+                    f.delete();
+                }
+            }
+            walletPackage.delete();
+        }
         if (!usesAppUpdates) {
             // The Play in-app update provider compiles against
             // com.google.android.play:app-update, which the catalog adds only
@@ -7181,6 +7197,10 @@ public class AndroidGradleBuilder extends Executor {
             inviteRegisterInstall = "            com.codename1.analytics.invite.Invites"
                     + ".registerInstallReferrerSource(new "
                     + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
+        }
+        if (usesPlatformPay) {
+            inviteRegisterInstall += "            com.codename1.payment.PlatformPay.setProvider(new "
+                    + "com.codename1.impl.android.wallet.GooglePayProvider());\n";
         }
         if (usesAppUpdates) {
             inviteRegisterInstall += "            com.codename1.system.AppUpdates.setProvider(new "

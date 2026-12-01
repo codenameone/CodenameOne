@@ -756,6 +756,114 @@ public abstract class CodenameOneImplementation {
         return checkPermission(permission);
     }
 
+    /// Plays a vibration pattern for `com.codename1.ui.Haptics#pattern(long[])`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `timings`: alternating off and on durations in milliseconds,
+    ///   starting with an off duration
+    public void hapticPattern(long[] timings) {
+        for (int i = 1; i < timings.length; i += 2) {
+            if (timings[i] > 0) {
+                vibrate((int) timings[i]);
+                return;
+            }
+        }
+    }
+
+    // ---- com.codename1.payment.PlatformPay: Apple Pay through the port. The
+    // Google Pay side is a PlatformPay.Provider the Android build installs.
+
+    public boolean isPlatformPaySupported() {
+        return false;
+    }
+
+    public void isPlatformPayReady(String merchantId, String networks, SuccessCallback<Boolean> callback) {
+        callback.onSucess(Boolean.FALSE);
+    }
+
+    /// Shows the platform payment sheet. The callback receives `ok:` and the
+    /// token, `cancel`, or `error:` and a message.
+    ///
+    /// #### Parameters
+    ///
+    /// - `merchantId`: the Apple Pay merchant id
+    ///
+    /// - `countryCode`: the merchant country
+    ///
+    /// - `currencyCode`: the currency
+    ///
+    /// - `label`: the summary line
+    ///
+    /// - `amount`: the decimal total
+    ///
+    /// - `networks`: comma separated card networks
+    ///
+    /// - `callback`: receives the encoded result
+    public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+            String label, String amount, String networks, SuccessCallback<String> callback) {
+        callback.onSucess("error:Platform payments are not supported here");
+    }
+
+    // ---- com.codename1.media.Cast and GoogleCast. kind is Cast.KIND_*.
+
+    public boolean isCastSupported(int kind) {
+        return false;
+    }
+
+    public boolean showCastRoutePicker(int kind) {
+        return false;
+    }
+
+    public boolean isCastSessionActive(int kind) {
+        return false;
+    }
+
+    public boolean castLoad(int kind, String url, String contentType, String title, String subtitle,
+            String imageUrl, long startMillis) {
+        return false;
+    }
+
+    public boolean castControl(int kind, int op, long arg) {
+        return false;
+    }
+
+    private final SuccessCallback[] castListeners = new SuccessCallback[2];
+
+    public void setCastStateListener(int kind, SuccessCallback<Integer> listener) {
+        if (kind >= 0 && kind < castListeners.length) {
+            castListeners[kind] = listener;
+        }
+    }
+
+    /// Reports a cast session state change from a port; delivered on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `kind`: the route kind
+    ///
+    /// - `state`: the new state
+    public void fireCastStateChanged(int kind, int state) {
+        if (kind >= 0 && kind < castListeners.length && castListeners[kind] != null) {
+            Display.getInstance().callSerially(new CastNotify(castListeners[kind], state));
+        }
+    }
+
+    private static final class CastNotify implements Runnable {
+        private final SuccessCallback listener;
+        private final int state;
+
+        CastNotify(SuccessCallback listener, int state) {
+            this.listener = listener;
+            this.state = state;
+        }
+
+        @Override
+        public void run() {
+            listener.onSucess(Integer.valueOf(state));
+        }
+    }
+
     /// Rumbles game controller `index`; motors are 0 to 1. A port with
     /// controller force feedback overrides this, the rest ignore it.
     public void rumbleGamepad(int index, float strong, float weak, int durationMillis) {

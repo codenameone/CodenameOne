@@ -230,6 +230,12 @@ public final class PlatformFeatureCatalog {
         // Google Play in-app updates. AndroidGradleBuilder keeps the provider
         // package and registers it for the same class; iOS needs nothing, as
         // the App Store lookup is a plain HTTPS request.
+        e.add(new Entry("com/codename1/payment/PlatformPay")
+                .androidGradle("com.google.android.gms:play-services-wallet:19.4.0")
+                .androidMinimumSdk(23)
+                .androidMetaData("com.google.android.gms.wallet.api.enabled", "true")
+                .description("Google Pay and Apple Pay payment tokens"));
+
         e.add(new Entry("com/codename1/system/AppUpdates")
                 .androidGradle("com.google.android.play:app-update:2.1.0")
                 .androidMinimumSdk(21)

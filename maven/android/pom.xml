@@ -163,6 +163,8 @@
                                      com.codename1.system.AppUpdates, which is also what
                                      adds the app-update dependency. -->
                                 <exclude>com/codename1/impl/android/appupdate/**</exclude>
+                                <!-- Google Pay for PlatformPay, kept only when the app uses it. -->
+                                <exclude>com/codename1/impl/android/wallet/**</exclude>
                                 <!-- BillingSupport is written against the Play
                                      Billing ProductDetails API, which needs
                                      billing 8 or newer; cn1-binaries carries

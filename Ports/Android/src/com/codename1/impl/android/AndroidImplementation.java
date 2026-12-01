@@ -3782,6 +3782,22 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     private static final int HFC_CONFIRM = 16;
     private static final int HFC_REJECT = 17;
 
+    // Vibrator.vibrate(long[], int) takes the same off/on waveform as
+    // VibrationEffect.createWaveform and exists on every API level, so the
+    // port needs no newer platform jar for it. VIBRATE comes from the
+    // Haptics catalog entry.
+    @Override
+    public void hapticPattern(long[] timings) {
+        vibrate(0);
+        if (v != null) {
+            try {
+                v.vibrate(timings, -1);
+            } catch (Throwable e) {
+                Log.e("Codename One", "problem with vibrator pattern", e);
+            }
+        }
+    }
+
     @Override
     public boolean isHapticsSupported() {
         return getActivity() != null;

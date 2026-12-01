@@ -1,0 +1,451 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.payment;
+
+import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.impl.DeviceServices;
+import com.codename1.ui.CN;
+import com.codename1.util.SuccessCallback;
+
+/// Apple Pay and Google Pay: shows the platform payment sheet and hands back
+/// the encrypted payment token for the app's payment service provider (PSP).
+///
+/// This class never charges anyone. It returns the token the wallet produced,
+/// and the app sends that token to its server, which passes it to Stripe,
+/// Adyen, Braintree or another PSP. In-app purchases of digital goods go
+/// through `Purchase` instead; the stores do not allow wallet payments for
+/// those.
+///
+/// Referencing this class makes the build add PassKit on iOS and
+/// `play-services-wallet` on Android. Apple Pay is not wired into the iOS
+/// port yet, so `#isSupported()` answers false there; the Android build
+/// installs the Google Pay provider.
+///
+/// ```java
+/// PlatformPay.Request req = new PlatformPay.Request("Coffee", "4.50", "USD", "US");
+/// req.setMerchantId("merchant.com.example.shop");
+/// req.setGateway("stripe", "pk_test_123");
+/// PlatformPay.requestPayment(req, new SuccessCallback<PlatformPay.Result>() {
+///     public void onSucess(PlatformPay.Result r) {
+///         if (r.getStatus() == PlatformPay.Result.SUCCESS) {
+///             Log.p("Send to the PSP: " + r.getToken());
+///         }
+///     }
+/// });
+/// ```
+public final class PlatformPay {
+    private static final ProviderHolder PROVIDER = new ProviderHolder();
+
+    private PlatformPay() {
+    }
+
+    /// The wallet integration of a port that needs a dependency the port jar
+    /// cannot carry. The Android build installs the Google Pay provider; apps
+    /// and tests may install their own.
+    public interface Provider {
+        /// Answers whether the user can pay with the wallet.
+        ///
+        /// #### Parameters
+        ///
+        /// - `googlePayJson`: the Google Pay `IsReadyToPayRequest` JSON
+        ///
+        /// - `test`: true for the wallet's test environment
+        ///
+        /// - `callback`: receives the answer
+        void isReadyToPay(String googlePayJson, boolean test, SuccessCallback<Boolean> callback);
+
+        /// Shows the payment sheet.
+        ///
+        /// #### Parameters
+        ///
+        /// - `googlePayJson`: the Google Pay `PaymentDataRequest` JSON
+        ///
+        /// - `test`: true for the wallet's test environment
+        ///
+        /// - `callback`: receives the encoded result, see `Result#decode(String)`
+        void requestPayment(String googlePayJson, boolean test, SuccessCallback<String> callback);
+    }
+
+    /// Installs the wallet provider, or removes it with null.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the provider
+    public static void setProvider(Provider provider) {
+        PROVIDER.provider = provider;
+    }
+
+    /// Answers whether this platform has a wallet integration at all.
+    ///
+    /// #### Returns
+    ///
+    /// true on iOS with PassKit and on Android with the Google Pay provider
+    public static boolean isSupported() {
+        if (PROVIDER.provider != null) {
+            return true;
+        }
+        CodenameOneImplementation impl = DeviceServices.get();
+        return impl != null && impl.isPlatformPaySupported();
+    }
+
+    /// Answers whether the user can pay for this request, for example to
+    /// decide whether to show an Apple Pay or Google Pay button.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the payment the button would start
+    ///
+    /// - `callback`: receives the answer on the EDT
+    public static void isReadyToPay(Request request, SuccessCallback<Boolean> callback) {
+        if (request == null || callback == null) {
+            throw new IllegalArgumentException("request and callback are required");
+        }
+        SuccessCallback<Boolean> edt = new EdtCallback<Boolean>(callback);
+        Provider p = PROVIDER.provider;
+        if (p != null) {
+            p.isReadyToPay(request.toGoogleReadyJson(), request.test, edt);
+            return;
+        }
+        CodenameOneImplementation impl = DeviceServices.get();
+        if (impl == null || !impl.isPlatformPaySupported()) {
+            edt.onSucess(Boolean.FALSE);
+            return;
+        }
+        impl.isPlatformPayReady(request.merchantId, request.joinNetworks(), edt);
+    }
+
+    /// Shows the platform payment sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: what to charge
+    ///
+    /// - `callback`: receives the result on the EDT
+    public static void requestPayment(Request request, SuccessCallback<Result> callback) {
+        if (request == null || callback == null) {
+            throw new IllegalArgumentException("request and callback are required");
+        }
+        SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback));
+        Provider p = PROVIDER.provider;
+        if (p != null) {
+            p.requestPayment(request.toGooglePayJson(), request.test, decode);
+            return;
+        }
+        CodenameOneImplementation impl = DeviceServices.get();
+        if (impl == null || !impl.isPlatformPaySupported()) {
+            decode.onSucess("error:Platform payments are not supported here");
+            return;
+        }
+        impl.requestPlatformPayment(request.merchantId, request.countryCode, request.currencyCode,
+                request.label, request.amount, request.joinNetworks(), decode);
+    }
+
+    /// A single payment: one total, in one currency.
+    public static final class Request {
+        private final String label;
+        private final String amount;
+        private final String currencyCode;
+        private final String countryCode;
+        private String merchantId;
+        private String merchantName;
+        private String gateway;
+        private String gatewayMerchantId;
+        private String[] networks = {"VISA", "MASTERCARD", "AMEX", "DISCOVER"};
+        private boolean test;
+
+        /// Creates a request.
+        ///
+        /// #### Parameters
+        ///
+        /// - `label`: the line the sheet shows next to the total
+        ///
+        /// - `amount`: the total as a decimal string, such as `"4.50"`
+        ///
+        /// - `currencyCode`: the ISO 4217 currency, such as `"USD"`
+        ///
+        /// - `countryCode`: the ISO 3166 country of the merchant, such as `"US"`
+        public Request(String label, String amount, String currencyCode, String countryCode) {
+            this.label = label;
+            this.amount = amount;
+            this.currencyCode = currencyCode;
+            this.countryCode = countryCode;
+        }
+
+        /// Sets the Apple Pay merchant id. It must be granted by the app.s
+        /// `com.apple.developer.in-app-payments` entitlement.
+        ///
+        /// #### Parameters
+        ///
+        /// - `merchantId`: the merchant id, such as `merchant.com.example`
+        public void setMerchantId(String merchantId) {
+            this.merchantId = merchantId;
+        }
+
+        /// Sets the merchant name Google Pay shows.
+        ///
+        /// #### Parameters
+        ///
+        /// - `merchantName`: the name
+        public void setMerchantName(String merchantName) {
+            this.merchantName = merchantName;
+        }
+
+        /// Sets the PSP that will decrypt the Google Pay token.
+        ///
+        /// #### Parameters
+        ///
+        /// - `gateway`: the Google Pay gateway id, such as `stripe`
+        ///
+        /// - `gatewayMerchantId`: the account id at that gateway
+        public void setGateway(String gateway, String gatewayMerchantId) {
+            this.gateway = gateway;
+            this.gatewayMerchantId = gatewayMerchantId;
+        }
+
+        /// Sets the card networks to accept: `VISA`, `MASTERCARD`, `AMEX`,
+        /// `DISCOVER`, `JCB` or `INTERAC`.
+        ///
+        /// #### Parameters
+        ///
+        /// - `networks`: the networks
+        public void setNetworks(String... networks) {
+            this.networks = networks;
+        }
+
+        /// Uses the wallet's test environment (Google Pay only; Apple Pay
+        /// uses a sandbox account instead).
+        ///
+        /// #### Parameters
+        ///
+        /// - `test`: true for test payments
+        public void setTest(boolean test) {
+            this.test = test;
+        }
+
+        String joinNetworks() {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < networks.length; i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                sb.append(networks[i]);
+            }
+            return sb.toString();
+        }
+
+        private void appendCardMethod(StringBuilder sb, boolean withToken) {
+            sb.append("{\"type\":\"CARD\",\"parameters\":{\"allowedAuthMethods\":[\"PAN_ONLY\",\"CRYPTOGRAM_3DS\"],"
+                    + "\"allowedCardNetworks\":[");
+            for (int i = 0; i < networks.length; i++) {
+                if (i > 0) {
+                    sb.append(',');
+                }
+                quote(sb, networks[i]);
+            }
+            sb.append("]}");
+            if (withToken) {
+                sb.append(",\"tokenizationSpecification\":{\"type\":\"PAYMENT_GATEWAY\",\"parameters\":{\"gateway\":");
+                quote(sb, gateway == null ? "example" : gateway);
+                sb.append(",\"gatewayMerchantId\":");
+                quote(sb, gatewayMerchantId == null ? "" : gatewayMerchantId);
+                sb.append("}}");
+            }
+            sb.append('}');
+        }
+
+        /// The Google Pay `IsReadyToPayRequest` this request maps to.
+        ///
+        /// #### Returns
+        ///
+        /// the JSON text
+        public String toGoogleReadyJson() {
+            StringBuilder sb = new StringBuilder("{\"apiVersion\":2,\"apiVersionMinor\":0,\"allowedPaymentMethods\":[");
+            appendCardMethod(sb, false);
+            sb.append("]}");
+            return sb.toString();
+        }
+
+        /// The Google Pay `PaymentDataRequest` this request maps to.
+        ///
+        /// #### Returns
+        ///
+        /// the JSON text
+        public String toGooglePayJson() {
+            StringBuilder sb = new StringBuilder("{\"apiVersion\":2,\"apiVersionMinor\":0,\"allowedPaymentMethods\":[");
+            appendCardMethod(sb, true);
+            sb.append("],\"transactionInfo\":{\"totalPriceStatus\":\"FINAL\",\"totalPriceLabel\":");
+            quote(sb, label == null ? "" : label);
+            sb.append(",\"totalPrice\":");
+            quote(sb, amount);
+            sb.append(",\"currencyCode\":");
+            quote(sb, currencyCode);
+            sb.append(",\"countryCode\":");
+            quote(sb, countryCode);
+            sb.append('}');
+            if (merchantName != null) {
+                sb.append(",\"merchantInfo\":{\"merchantName\":");
+                quote(sb, merchantName);
+                sb.append('}');
+            }
+            sb.append('}');
+            return sb.toString();
+        }
+    }
+
+    static void quote(StringBuilder sb, String s) {
+        sb.append('"');
+        int len = s == null ? 0 : s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '"' || c == '\\') {
+                sb.append('\\').append(c);
+            } else if (c < 0x20) {
+                String hex = Integer.toHexString(c);
+                sb.append("\\u00");
+                if (hex.length() < 2) {
+                    sb.append('0');
+                }
+                sb.append(hex);
+            } else {
+                sb.append(c);
+            }
+        }
+        sb.append('"');
+    }
+
+    /// The outcome of `#requestPayment(Request, SuccessCallback)`.
+    public static final class Result {
+        /// The user authorized the payment; `#getToken()` holds the token.
+        public static final int SUCCESS = 0;
+
+        /// The user dismissed the sheet.
+        public static final int CANCELLED = 1;
+
+        /// The wallet failed; `#getError()` says why.
+        public static final int FAILED = 2;
+
+        private final int status;
+        private final String token;
+        private final String error;
+
+        Result(int status, String token, String error) {
+            this.status = status;
+            this.token = token;
+            this.error = error;
+        }
+
+        /// Decodes the string a port reports: `ok:` followed by the token,
+        /// `cancel`, or `error:` followed by a message.
+        ///
+        /// #### Parameters
+        ///
+        /// - `s`: the encoded result
+        ///
+        /// #### Returns
+        ///
+        /// the result
+        public static Result decode(String s) {
+            if (s != null && s.startsWith("ok:")) {
+                return new Result(SUCCESS, s.substring(3), null);
+            }
+            if (s != null && s.startsWith("cancel")) {
+                return new Result(CANCELLED, null, null);
+            }
+            String msg = s != null && s.startsWith("error:") ? s.substring(6) : s;
+            return new Result(FAILED, null, msg);
+        }
+
+        /// The status: `SUCCESS`, `CANCELLED` or `FAILED`.
+        ///
+        /// #### Returns
+        ///
+        /// the status
+        public int getStatus() {
+            return status;
+        }
+
+        /// The payment token to forward to the PSP: the Apple Pay
+        /// `paymentData` JSON, or the Google Pay `PaymentData` JSON.
+        ///
+        /// #### Returns
+        ///
+        /// the token, or null unless the status is `SUCCESS`
+        public String getToken() {
+            return token;
+        }
+
+        /// The error message of a failed payment.
+        ///
+        /// #### Returns
+        ///
+        /// the message, or null
+        public String getError() {
+            return error;
+        }
+    }
+
+    private static final class ProviderHolder {
+        private Provider provider;
+    }
+
+    private static final class DecodeCallback implements SuccessCallback<String> {
+        private final SuccessCallback<Result> target;
+
+        DecodeCallback(SuccessCallback<Result> target) {
+            this.target = target;
+        }
+
+        @Override
+        public void onSucess(String value) {
+            target.onSucess(Result.decode(value));
+        }
+    }
+
+    private static final class EdtCallback<T> implements SuccessCallback<T> {
+        private final SuccessCallback<T> target;
+
+        EdtCallback(SuccessCallback<T> target) {
+            this.target = target;
+        }
+
+        @Override
+        public void onSucess(T value) {
+            CN.callSerially(new Deliver<T>(target, value));
+        }
+    }
+
+    private static final class Deliver<T> implements Runnable {
+        private final SuccessCallback<T> target;
+        private final T value;
+
+        Deliver(SuccessCallback<T> target, T value) {
+            this.target = target;
+            this.value = value;
+        }
+
+        @Override
+        public void run() {
+            target.onSucess(value);
+        }
+    }
+}
