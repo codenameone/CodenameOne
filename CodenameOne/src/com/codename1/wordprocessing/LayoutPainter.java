@@ -71,6 +71,82 @@ public class LayoutPainter {
         gridlines = value;
     }
 
+    /// Digit shapes: the European digits 0-9 as they are stored.
+    public static final int NUMERALS_ARABIC = 0;
+
+    /// Digit shapes: every digit drawn as an Arabic-Indic (Hindi) digit.
+    public static final int NUMERALS_HINDI = 1;
+
+    /// Digit shapes: Arabic-Indic digits in text that holds Arabic letters, European elsewhere.
+    public static final int NUMERALS_CONTEXT = 2;
+
+    private int numerals;
+
+    /// How digits are shown: `NUMERALS_ARABIC`, `NUMERALS_HINDI` or `NUMERALS_CONTEXT`. Only
+    /// the drawing changes; the document keeps the digits it stores.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the digit shape
+    public void setNumerals(int value) {
+        numerals = value == NUMERALS_HINDI || value == NUMERALS_CONTEXT ? value : NUMERALS_ARABIC;
+    }
+
+    /// How digits are shown.
+    ///
+    /// #### Returns
+    ///
+    /// `NUMERALS_ARABIC`, `NUMERALS_HINDI` or `NUMERALS_CONTEXT`
+    public int getNumerals() {
+        return numerals;
+    }
+
+    /// Shapes the digits of `text` for display.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text to draw
+    ///
+    /// - `mode`: `NUMERALS_ARABIC`, `NUMERALS_HINDI` or `NUMERALS_CONTEXT`
+    ///
+    /// - `context`: the text around it, which decides `NUMERALS_CONTEXT`
+    ///
+    /// #### Returns
+    ///
+    /// the text with its digits shaped
+    public static String shapeDigits(String text, int mode, String context) {
+        if (mode == NUMERALS_ARABIC || text == null) {
+            return text;
+        }
+        if (mode == NUMERALS_CONTEXT && !hasArabicLetter(context == null ? text : context)) {
+            return text;
+        }
+        StringBuilder b = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '0' && c <= '9') {
+                if (b == null) {
+                    b = new StringBuilder(text.length());
+                    b.append(text.substring(0, i));
+                }
+                b.append((char) (0x0660 + c - '0'));
+            } else if (b != null) {
+                b.append(c);
+            }
+        }
+        return b == null ? text : b.toString();
+    }
+
+    private static boolean hasArabicLetter(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x0620 && c <= 0x064a) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Whether table gridlines are drawn.
     ///
     /// #### Returns
@@ -718,14 +794,14 @@ public class LayoutPainter {
             }
             int at = x + offset(it, start, scale);
             int box = x + offset(it, end, scale) - at;
-            String word = s.substring(start, end);
+            String word = shapeDigits(s.substring(start, end), numerals, s);
             if (perCharacter(it.style)) {
                 drawCharacters(g, it, x, y, start, end, scale);
             } else if (repeated(word) || ScreenMeasurer.isMonospace(it.style)) {
                 // a tab leader, or monospaced text: every character at its own measured place,
                 // centred in its cell, so a run of them cannot drift into the text after it
                 for (int k = start; k < end; k++) {
-                    String c = s.substring(k, k + 1);
+                    String c = shapeDigits(s.substring(k, k + 1), numerals, s);
                     int cx = x + offset(it, k, scale);
                     int cell = x + offset(it, k + 1, scale) - cx;
                     g.drawString(c, cx + (cell - g.getFont().stringWidth(c)) / 2, y);

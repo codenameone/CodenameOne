@@ -95,6 +95,24 @@ public final class DocumentLayout {
     ///
     /// - `page`: the page every section is laid out on, or null for the document's own
     public DocumentLayout(Document doc, Measurer measurer, PageSpec page) {
+        this(doc, measurer, page, false);
+    }
+
+    /// Lays a document out for the draft view: as the reflowing constructor, with no headers
+    /// or footers and every floating picture placed in line with the text where it is
+    /// anchored, so it stays in view and stays editable without covering any text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `doc`: the document
+    ///
+    /// - `measurer`: measures text
+    ///
+    /// - `page`: the page every section is laid out on, or null for the document's own
+    ///
+    /// - `draft`: true for the draft view
+    public DocumentLayout(Document doc, Measurer measurer, PageSpec page, boolean draft) {
+        this.draft = draft;
         if (doc == null || measurer == null) {
             throw new IllegalArgumentException("Document and measurer are required");
         }
@@ -113,6 +131,18 @@ public final class DocumentLayout {
 
     private static int digits(int n) {
         return String.valueOf(n).length();
+    }
+
+    /// True for the draft view: no headers or footers, every picture in line.
+    private final boolean draft;
+
+    /// True when this layout was made for the draft view.
+    ///
+    /// #### Returns
+    ///
+    /// true for the draft view
+    public boolean isDraft() {
+        return draft;
     }
 
     private void run(Document doc) {
@@ -315,7 +345,7 @@ public final class DocumentLayout {
                 made.addAll(table((Table) b, width, endnotes));
             } else if (b instanceof Picture) {
                 Picture p = (Picture) b;
-                if (p.isFloating()) {
+                if (p.isFloating() && !draft) {
                     Slice s = new Slice(0);
                     addFloat(flow, p, flow.y, s, flow.y, p.id, 0);
                     made.add(s);
@@ -529,7 +559,7 @@ public final class DocumentLayout {
             String s = text.runText(r);
             TextStyle st = scaled(defined(def, themed(heading, text.runStyle(r))), scale);
             Inline obj = text.runObject(r);
-            if (obj instanceof Picture && ((Picture) obj).isFloating()) {
+            if (!draft && obj instanceof Picture && ((Picture) obj).isFloating()) {
                 floats.add(new Anchored((Picture) obj, at));
                 at++;
                 continue;
@@ -1545,8 +1575,8 @@ public final class DocumentLayout {
             HeaderFooters hf = owner.headersFor(number);
             boolean first = number == owner.hfFirstNumber;
             boolean even = number % 2 == 0;
-            head = owner.furniture(hf.headerFor(first, even), page);
-            foot = owner.furniture(hf.footerFor(first, even), page);
+            head = owner.draft ? new ArrayList<Slice>() : owner.furniture(hf.headerFor(first, even), page);
+            foot = owner.draft ? new ArrayList<Slice>() : owner.furniture(hf.footerFor(first, even), page);
             float edge = page.headerEdge();
             float t = page.top;
             if (!head.isEmpty()) {

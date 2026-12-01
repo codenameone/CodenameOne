@@ -164,6 +164,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     private boolean chromeless;
     /// Text reflowed to the view's width, on one continuous sheet: a phone's view.
     private boolean reflow;
+    private boolean draft;
+    private int numerals;
     /// The width in pixels the reflowed layout was made for.
     private int reflowWidth;
     private float fixedScale;
@@ -286,7 +288,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             Document shown = shownDocument();
             if (reflow && getWidth() > 0) {
                 reflowWidth = getWidth();
-                layout = new DocumentLayout(shown, measurer, reflowPage());
+                layout = new DocumentLayout(shown, measurer, reflowPage(), draft);
             } else {
                 layout = new DocumentLayout(shown, measurer);
             }
@@ -729,6 +731,52 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             reflowWidth = 0;
             relayout();
         }
+    }
+
+    /// How digits are shown: `LayoutPainter.NUMERALS_ARABIC`, `NUMERALS_HINDI` or
+    /// `NUMERALS_CONTEXT`. Only what is drawn changes; the document keeps its digits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the digit shape
+    public void setNumerals(int value) {
+        numerals = value;
+        repaint();
+    }
+
+    /// How digits are shown.
+    ///
+    /// #### Returns
+    ///
+    /// one of the `LayoutPainter.NUMERALS_*` values
+    public int getNumerals() {
+        return numerals;
+    }
+
+    /// Shows the draft view: the text on one continuous sheet as `setReflow` shows it, with
+    /// no page boundaries, no headers or footers, and every floating picture in line with
+    /// the text where it is anchored. Editing works as in every other view; only what is
+    /// shown changes. Turning draft off leaves the view reflowed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: true for the draft view
+    public void setDraft(boolean value) {
+        if (draft != value) {
+            draft = value;
+            reflow = reflow || value;
+            reflowWidth = 0;
+            relayout();
+        }
+    }
+
+    /// True while the draft view is shown.
+    ///
+    /// #### Returns
+    ///
+    /// true in the draft view
+    public boolean isDraft() {
+        return draft && reflow;
     }
 
     /// True when the text is reflowed to the view's width.
@@ -1275,6 +1323,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             painter.setInkHidden(inkHidden);
             painter.setGridlines(gridlines);
         }
+        painter.setNumerals(numerals);
         return painter;
     }
 
