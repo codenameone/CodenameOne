@@ -21,20 +21,7 @@ and its signature says which shape the RPC has:
 
 [source,java,role=cn1-no-try]
 ----
-@GrpcService("demo.Greeter")
-public class Greeter {
-    @Rpc("SayHello")                       // unary
-    public HelloReply sayHello(HelloRequest request) { ... }
-
-    @Rpc("Countdown")                      // server streaming
-    public void countdown(HelloRequest request, StreamObserver<HelloReply> out) { ... }
-
-    @Rpc("Collect")                        // client streaming
-    public HelloReply collect(Iterator<HelloRequest> requests) { ... }
-
-    @Rpc("Chat")                           // bidirectional streaming
-    public void chat(Iterator<HelloRequest> in, StreamObserver<HelloReply> out) { ... }
-}
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/grpc/Greeter.java[tag=backend-grpc-service,indent=0]
 ----
 
 * A method may also take a trailing `GrpcContext`. It reads the request
@@ -58,8 +45,7 @@ other aspects, and is wired to the server by the build.
 
 [source,bash]
 ----
-mvn cn1:generate-grpc -Dcn1.grpc.proto=src/main/proto/greeter.proto \
-    -Dcn1.grpc.basePackage=com.example.greeter -Dcn1.grpc.target=backend
+include::../demos/common/src/main/snippets/developer-guide/backend-grpc.sh[tag=backend-grpc-generate,indent=0]
 ----
 
 * `GreeterService`, an interface with one `@Rpc` method per RPC. A
@@ -75,11 +61,7 @@ implementation. It's immutable, so one channel can be shared:
 
 [source,java,role=cn1-no-try]
 ----
-GrpcChannel channel = GrpcChannel.forTarget("https://greeter.internal:8443")
-        .withMetadata("authorization", "Bearer " + token)
-        .withDeadlineMillis(2000);
-HelloReply reply = channel.unary("/demo.Greeter/SayHello",
-        HelloRequestProtoCodec.INSTANCE, HelloReplyProtoCodec.INSTANCE, request);
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/grpc/GreeterCaller.java[tag=backend-grpc-client,indent=0]
 ----
 
 * `serverStreaming` answers a `GrpcChannel.Call`, an `Iterator` of the
