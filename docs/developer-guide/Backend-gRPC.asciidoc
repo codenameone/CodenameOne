@@ -78,7 +78,7 @@ targets negotiate HTTP/2 through ALPN.
 
 === Protocol details
 
-* Messages may be gzip compressed in either direction. `withGzip(true)`
+* Messages may be compressed with gzip in either direction. `withGzip(true)`
   compresses a channel's requests.
 * `-bin` metadata is base64 encoded on the wire and read as bytes by
   `GrpcContext.getBinary`.
