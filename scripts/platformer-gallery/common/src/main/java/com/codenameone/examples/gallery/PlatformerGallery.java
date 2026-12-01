@@ -36,17 +36,42 @@ import com.codename1.ui.CN;
 /// - `duo` -- two players on one screen pushing crates onto plates.
 ///
 /// `-Dgallery.game=<id>` opens a game straight away and `-Dgallery.demo=true`
-/// plays its recorded run, for captures.
+/// plays its recorded run, for captures. On the web the same works as a link:
+/// `?game=<id>&demo=1`.
 public class PlatformerGallery extends Lifecycle {
     @Override
     public void runApp() {
         Sfx.load();
-        String id = CN.getProperty("gallery.game", null);
+        String search = CN.getProperty("browser.window.location.search", null);
+        String id = CN.getProperty("gallery.game", query(search, "game"));
         Game g = id == null ? null : Games.byId(id);
         if (g != null) {
-            new GameScreen(g, 1, "true".equals(CN.getProperty("gallery.demo", null))).show();
+            boolean demo = "true".equals(CN.getProperty("gallery.demo", null)) || "1".equals(query(search, "demo"));
+            new GameScreen(g, 1, demo).show();
         } else {
             GalleryForm.show();
         }
+    }
+
+    /// The value of `name` in a URL query string, or null.
+    static String query(String search, String name) {
+        if (search == null) {
+            return null;
+        }
+        String s = search.startsWith("?") ? search.substring(1) : search;
+        int at = 0;
+        while (at <= s.length()) {
+            int end = s.indexOf('&', at);
+            if (end < 0) {
+                end = s.length();
+            }
+            String pair = s.substring(at, end);
+            int eq = pair.indexOf('=');
+            if (eq > 0 && pair.substring(0, eq).equals(name)) {
+                return pair.substring(eq + 1);
+            }
+            at = end + 1;
+        }
+        return null;
     }
 }

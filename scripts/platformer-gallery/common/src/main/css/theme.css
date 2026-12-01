@@ -158,4 +158,6 @@ TitleCommand {
 }
 Toolbar, TitleArea, StatusBar {
     background-color: #12142a;
+    background-image: none;
+    border: none;
 }
