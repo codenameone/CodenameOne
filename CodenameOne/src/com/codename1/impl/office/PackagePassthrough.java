@@ -162,6 +162,9 @@ public final class PackagePassthrough {
         {P14, "defaultImageDpi"}, {A14, "useLocalDpi"},
         // ODF settings.xml and font declarations, which the writer emits for the fonts it uses
         {CONFIG, "*"}, {OFFICE, "font-face-decls"}, {STYLE, "font-face"}, {OFFICE, "scripts"},
+        // a lone space a producer spelled as text:s; the writer spells every run of spaces it
+        // needs to keep that way, so one missing from the output was written as a plain space
+        {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", "s"},
     };
 
     private PackagePassthrough() {
