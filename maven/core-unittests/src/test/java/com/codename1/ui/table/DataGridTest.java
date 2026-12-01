@@ -208,6 +208,81 @@ class DataGridTest extends UITestBase {
                 "the fill ran over the neighbouring cell");
     }
 
+    /// A selected cell keeps its own fill: the selection is a translucent wash of the accent
+    /// and an accent border over it, and the text picks a colour that reads against both,
+    /// for a light fill and for a dark one (as a dark theme or inverted editing gives).
+    @FormTest
+    void selectedFilledCellKeepsItsFillUnderTheAccent() {
+        int[] fills = {0xfff2a0, 0x1e2a3a};
+        for (int f = 0; f < fills.length; f++) {
+            final int fill = fills[f];
+            DataGrid g = show(new DataGrid(people()));
+            g.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+            g.getColumn(0).setStyler(new GridCellStyler() {
+                public int getTextStyle(DataGrid grid, int row, GridColumn column) {
+                    return 0;
+                }
+
+                public int getTextColor(DataGrid grid, int row, GridColumn column) {
+                    return -1;
+                }
+
+                public int getFillColor(DataGrid grid, int row, GridColumn column) {
+                    return fill;
+                }
+
+                public int getAlignment(DataGrid grid, int row, GridColumn column) {
+                    return -1;
+                }
+
+                public int getVerticalAlignment(DataGrid grid, int row, GridColumn column) {
+                    return -1;
+                }
+            });
+            g.selectCells(0, 0, 0, 0);
+            Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
+            Graphics gr = img.getGraphics();
+            gr.translate(-g.getX(), -g.getY());
+            g.paintComponent(gr, true);
+            int[] rgb = img.getRGB();
+            int w = img.getWidth();
+            int[] b = new int[4];
+            g.getCellBounds(0, 0, b);
+            int x0 = b[0];
+            int accent = GridLook.selected("DataGridRow").getBgColor() & 0xffffff;
+            // the picture's rows sit under the column headers: find the cell by its top border
+            int y0 = -1;
+            for (int y = 0; y < img.getHeight() && y0 < 0; y++) {
+                if ((rgb[y * w + x0 + b[2] / 2] & 0xffffff) == accent) {
+                    y0 = y;
+                }
+            }
+            assertTrue(y0 >= 0, "no accent border over the selected filled cell");
+            int expected = GridLook.mix(fill, accent, DataGrid.SELECTED_FILL_TINT);
+            // a pixel inside the cell, clear of the border and the text (left padding)
+            int inside = rgb[(y0 + 3) * w + x0 + 2] & 0xffffff;
+            assertTrue(near(inside, expected, 24), "the wash over the fill is " + Integer.toHexString(inside)
+                    + ", expected about " + Integer.toHexString(expected));
+            assertTrue(!near(inside, accent, 8) || near(fill, accent, 8), "the selection hid the fill");
+            int border = rgb[y0 * w + x0 + b[2] / 2] & 0xffffff;
+            assertEquals(Integer.toHexString(accent), Integer.toHexString(border), "no accent border over the fill");
+            // the text colour picked for the cell contrasts with the washed fill
+            int text = DefaultGridCellRenderer.textOverSelectedFill(fill);
+            int contrast = Math.abs(luma(text) - luma(expected));
+            assertTrue(contrast > 90, "the selected filled cell's text is unreadable: contrast " + contrast);
+        }
+    }
+
+    private static boolean near(int a, int b, int tol) {
+        return Math.abs(((a >> 16) & 0xff) - ((b >> 16) & 0xff)) <= tol
+                && Math.abs(((a >> 8) & 0xff) - ((b >> 8) & 0xff)) <= tol
+                && Math.abs((a & 0xff) - (b & 0xff)) <= tol;
+    }
+
+    private static int luma(int rgb) {
+        return (((rgb >> 16) & 0xff) * 299 + ((rgb >> 8) & 0xff) * 587 + (rgb & 0xff) * 114) / 1000;
+    }
+
     private static void paint(DataGrid g) {
         Image img = Image.createImage(g.getWidth(), g.getHeight(), 0);
         Graphics gr = img.getGraphics();

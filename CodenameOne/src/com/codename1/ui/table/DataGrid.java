@@ -2157,14 +2157,25 @@ public class DataGrid extends ScrollSurface {
         if (styler != null && !rows.isGroup(r)) {
             int fill = styler.getFillColor(this, r, c);
             if (fill >= 0) {
-                g.setColor(sel ? GridLook.mix(fill, st.getBgColor(), SELECTED_FILL_TINT) : fill);
+                g.setColor(fill);
                 g.fillRect(x0, ry, w, h);
+                if (sel) {
+                    // the fill stays the fill: a translucent wash of the accent and an
+                    // accent border mark the selection over it, in a light theme or a dark one
+                    // (the wash is mixed here rather than painted with alpha, so every
+                    // port shows the same colour)
+                    int accent = zselected("DataGridRow").getBgColor();
+                    g.setColor(GridLook.mix(fill, accent, SELECTED_FILL_TINT));
+                    g.fillRect(x0, ry, w, h);
+                    g.setColor(accent);
+                    g.drawRect(x0, ry, w - 1, h - 1);
+                }
             }
         }
     }
 
-    /// How much of the selection's colour tints a filled cell in a selected row, of 255.
-    private static final int SELECTED_FILL_TINT = 72;
+    /// How much of the selection's colour washes over a filled cell in a selected row, of 255.
+    static final int SELECTED_FILL_TINT = 72;
 
     private void paintCell(Graphics g, int r, int i, int x0, int ry, int w, int h, Style st, boolean sel) {
         GridColumn c = vis[i];

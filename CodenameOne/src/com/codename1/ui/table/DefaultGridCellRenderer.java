@@ -90,7 +90,19 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             align = mirror(own, grid != null && grid.isRTL());
         }
         int valign = styler.getVerticalAlignment(grid, cell.getRow(), c);
-        int color = cell.isRowSelected() ? -1 : styler.getTextColor(grid, cell.getRow(), c);
+        int color = styler.getTextColor(grid, cell.getRow(), c);
+        if (cell.isRowSelected()) {
+            int fill = styler.getFillColor(grid, cell.getRow(), c);
+            if (fill >= 0) {
+                // a filled cell keeps its fill under the selection's wash, so its text
+                // reads against that, not against the selection colour
+                if (color < 0) {
+                    color = textOverSelectedFill(fill);
+                }
+            } else {
+                color = -1;
+            }
+        }
         Font f = styledFont(font(cell), bits);
         g.setFont(f);
         g.setColor(color >= 0 ? color : textColor(cell, st.getFgColor()));
@@ -253,5 +265,16 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             return x + (avail - w) / 2;
         }
         return x;
+    }
+
+    /// The text colour that reads on a filled cell under the selection's wash.
+    static int textOverSelectedFill(int fill) {
+        int under = GridLook.mix(fill, GridLook.selected("DataGridRow").getBgColor(), DataGrid.SELECTED_FILL_TINT);
+        return luma(under) > 140 ? 0x1a1a1a : 0xf2f2f2;
+    }
+
+    /// The rough brightness of an RGB colour, 0 to 255.
+    private static int luma(int rgb) {
+        return (((rgb >> 16) & 0xff) * 299 + ((rgb >> 8) & 0xff) * 587 + (rgb & 0xff) * 114) / 1000;
     }
 }
