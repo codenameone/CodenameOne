@@ -110,6 +110,29 @@ public final class Sheet extends AbstractTableModel {
         this.name = name;
     }
 
+    // how the sheet was written when its file was read, when the reader took one
+    long readFingerprint;
+    boolean fingerprinted;
+
+    /// Whether the sheet is known to be written exactly as it was when its file was read.
+    /// Only an Excel workbook with pivot tables keeps what this compares against, since what
+    /// a save carries over from such a file depends on which sheets were edited; for any
+    /// other sheet the answer is `false`.
+    ///
+    /// #### Returns
+    ///
+    /// true when the sheet is unedited since it was read
+    public boolean isUneditedSinceRead() {
+        if (!fingerprinted) {
+            return false;
+        }
+        try {
+            return XlsxWriter.fingerprint(workbook, this) == readFingerprint;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
+
     /// The name of the sheet, which formulas on other sheets refer to it by.
     ///
     /// #### Returns

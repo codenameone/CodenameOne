@@ -266,7 +266,7 @@ public final class SaveTarget {
     ///
     /// - `IOException`: when writing fails, or the format cannot carry the password
     public void save(PartEditor editor, String title, String password) throws IOException {
-        byte[] data = carried(write(editor, format));
+        byte[] data = carried(editor, write(editor, format));
         if (password != null && password.length() > 0) {
             data = Imports.protect(data, format, password);
         }
@@ -274,9 +274,21 @@ public final class SaveTarget {
     }
 
     /// The written package with the parts of the opened file it does not know about carried in.
-    private byte[] carried(byte[] written) throws IOException {
-        return source == null || !format.equalsIgnoreCase(ext) ? written
-                : PackagePassthrough.carry(source, written);
+    private byte[] carried(PartEditor editor, byte[] written) throws IOException {
+        if (source == null || !format.equalsIgnoreCase(ext)) {
+            return written;
+        }
+        // the sheets saved as they were read, which keep the pivot tables standing on them
+        java.util.Set<String> unedited = new java.util.HashSet<String>();
+        if (editor instanceof PartEditors.SheetEditor) {
+            Workbook book = ((PartEditors.SheetEditor) editor).getWorkbook();
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                if (book.getSheet(i).isUneditedSinceRead()) {
+                    unedited.add(book.getSheet(i).getName());
+                }
+            }
+        }
+        return PackagePassthrough.carry(source, written, unedited);
     }
 
     /// What a save over the opened file would lose that the model never held: parts and
@@ -287,7 +299,7 @@ public final class SaveTarget {
             return out;
         }
         try {
-            out.addAll(PackagePassthrough.losses(source, carried(write(editor, format))));
+            out.addAll(PackagePassthrough.losses(source, carried(editor, write(editor, format))));
         } catch (IOException e) {
             // the save itself reports a package that cannot be written
             return out;

@@ -271,6 +271,32 @@ final class XlsxWriter {
         zip.finish();
     }
 
+    /// A digest of what this writer saves for `sheet`: its worksheet part, the styles it uses
+    /// and the workbook's shared strings. Two equal digests mean the sheet is written the same;
+    /// a change elsewhere in the workbook can change it too, which only ever reads as an edit.
+    static long fingerprint(Workbook book, Sheet sheet) throws IOException {
+        XlsxWriter w = new XlsxWriter(book);
+        w.xf(0, CellStyle.DEFAULT);
+        w.collectStrings();
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        XmlOut x = new XmlOut(o);
+        w.writeSheet(x, sheet, !sheet.getCharts().isEmpty() || !sheet.getPictures().isEmpty());
+        w.writeStyles(x);
+        for (String text : w.strings) {
+            x.raw(text.length()).raw(":").raw(text);
+        }
+        x.flush();
+        byte[] b = o.toByteArray();
+        // two independent 32-bit hashes: FNV-1a and a polynomial one
+        int fnv = 0x811c9dc5;
+        int poly = 0;
+        for (byte v : b) {
+            fnv = (fnv ^ (v & 0xff)) * 0x01000193;
+            poly = 31 * poly + (v & 0xff);
+        }
+        return ((long) fnv << 32) ^ (poly & 0xffffffffL) ^ ((long) b.length << 48);
+    }
+
     private static XmlOut part(ZipArchiveOutputStream zip, String name) throws IOException {
         zip.putNextEntry(new ZipEntry(name));
         return new XmlOut(zip);

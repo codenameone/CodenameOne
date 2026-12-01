@@ -96,12 +96,14 @@ final class PptxNode {
                 }
                 count++;
                 if (stack.size() == 3 && "spTree".equals(stack.get(2).name)
-                        && ("sp".equals(x.name) || "cxnSp".equals(x.name))) {
+                        && ("sp".equals(x.name) || "cxnSp".equals(x.name)
+                        || "AlternateContent".equals(x.name))
+                        || stack.size() == 1 && "AlternateContent".equals(x.name)) {
                     String r = withNamespaces(x.rawElement(), stack.get(0).ns);
                     PptxNode n = parse(r.getBytes("UTF-8"), budget, warnings);
                     if (n != null) {
                         n.raw = r;
-                        stack.get(2).children.add(n);
+                        stack.get(stack.size() - 1).children.add(n);
                     }
                     continue;
                 }

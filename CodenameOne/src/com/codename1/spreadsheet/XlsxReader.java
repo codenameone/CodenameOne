@@ -105,6 +105,9 @@ final class XlsxReader {
                 continue;
             }
             any = true;
+            if (path.startsWith("xl/pivotTables/")) {
+                book.fingerprintSheets = true;
+            }
             if (path.startsWith("xl/media/")) {
                 readMedia(path, zip);
             } else if (path.endsWith(".rels")) {

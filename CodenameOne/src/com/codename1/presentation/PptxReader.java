@@ -421,7 +421,14 @@ final class PptxReader {
                 if (pick == null) {
                     pick = s.child("Choice");
                 }
-                out.addAll(shapes(pick, c, xf, depth + 1));
+                List<SlideElement> picked = shapes(pick, c, xf, depth + 1);
+                if (picked.size() == 1 && picked.get(0) instanceof ShapeElement && depth == 0
+                        && !c.inherited && s.raw != null) {
+                    // the whole choice as read: an application that reads the newer branch
+                    // keeps it, while the shape stays unedited
+                    picked.get(0).source = s.raw;
+                }
+                out.addAll(picked);
                 continue;
             }
             try {
@@ -982,10 +989,15 @@ final class PptxReader {
             } else if ("d".equals(d)) {
                 dir = Transition.FROM_TOP;
             }
-        } else if (after < 0 && click) {
+        } else if (after < 0 && click && (alt == null || alt.raw == null || sld.child("transition") != null)) {
+            // no transition; a choice of markups is kept as read even when it changes nothing
             return null;
         }
-        return new Transition(type, duration, dir, click, after);
+        Transition read = new Transition(type, duration, dir, click, after);
+        if (sld.child("transition") == null && alt != null && alt.raw != null) {
+            read.source = alt.raw;
+        }
+        return read;
     }
 
     private static String kind(PptxNode t) {

@@ -24,7 +24,6 @@ package com.codename1.impl.office;
 
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.impl.xml.XmlScanner;
-import com.codename1.spreadsheet.Workbook;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -184,13 +183,37 @@ public final class PackagePassthrough {
     ///
     /// - `IOException`: when either package cannot be read
     public static byte[] carry(byte[] source, byte[] written) throws IOException {
+        return carry(source, written, new HashSet<String>());
+    }
+
+    /// Returns `written` with the parts of `source` it does not know about carried into it,
+    /// including the parts that stay right only while the sheets they stand on are unedited:
+    /// the pivot tables of a workbook, with their caches.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the package as it was opened
+    ///
+    /// - `written`: the same document as a writer serialized it
+    ///
+    /// - `uneditedSheets`: the names of the sheets the writer saved exactly as they were read
+    ///   (`Sheet.isUneditedSinceRead`); any other sheet counts as edited
+    ///
+    /// #### Returns
+    ///
+    /// the package to save; `written` itself when the two are not the same kind of package
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when either package cannot be read
+    public static byte[] carry(byte[] source, byte[] written, Set<String> uneditedSheets) throws IOException {
         if (!zipped(source) || !zipped(written)) {
             return written;
         }
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return ooxml(src, out, pristine(source, src));
+            return ooxml(src, out, uneditedSheets);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out);
@@ -232,50 +255,22 @@ public final class PackagePassthrough {
 
     // ------------------------------------------------------------------ OOXML
 
-    /// The workbook as the writer saves it unedited, for a source with pivot tables, whose
-    /// carrying depends on which sheets an edit touched; null for any other package.
-    private static Map<String, byte[]> pristine(byte[] source, Map<String, byte[]> src) {
-        boolean pivots = false;
-        for (String name : src.keySet()) {
-            pivots |= name.startsWith("xl/pivotTables/");
-        }
-        if (!pivots) {
-            return null;
-        }
-        try {
-            Workbook.Format f = Workbook.Format.XLSX;
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
-            Workbook.read(new ByteArrayInputStream(source), f)
-                    .write(o, f);
-            return parts(o.toByteArray());
-        } catch (IOException e) {
-            return null;
-        } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - a workbook that cannot be read again carries no pivots
-            return null;
-        }
-    }
-
     /// Carries the pivot tables of the source, with their caches, onto the sheets of the same
     /// name, when neither the sheet a pivot table stands on nor the sheet its cache reads was
-    /// edited: the writer saves such a sheet exactly as `pristine` holds it. A pivot table on
+    /// edited, as the writer reported it. A pivot table on
     /// or over an edited sheet stays out, and the loss check names it.
     private static void pivots(Map<String, byte[]> src, Map<String, byte[]> out,
-            Map<String, byte[]> pristine, String srcMain, String outMain,
+            Set<String> unedited, String srcMain, String outMain,
             Map<String, byte[]> result, Map<String, byte[]> carried, Map<String, String> moved,
             Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
-        if (pristine == null || srcMain == null || outMain == null) {
+        if (srcMain == null || outMain == null) {
             return;
         }
-        String pMain = mainPart(pristine);
         Map<String, String> outSheets = sheets(out, outMain);
-        Map<String, String> pSheets = pMain == null ? new HashMap<String, String>()
-                : sheets(pristine, pMain);
         Set<String> edited = new HashSet<String>();
-        for (Map.Entry<String, String> e : sheets(src, srcMain).entrySet()) {
-            String o = outSheets.get(e.getKey());
-            String q = pSheets.get(e.getKey());
-            if (o == null || q == null || !java.util.Arrays.equals(out.get(o), pristine.get(q))) {
-                edited.add(e.getKey());
+        for (String name : sheets(src, srcMain).keySet()) {
+            if (outSheets.get(name) == null || !unedited.contains(name)) {
+                edited.add(name);
             }
         }
         // the caches the workbook lists, by relationship id
@@ -376,7 +371,7 @@ public final class PackagePassthrough {
     }
 
     private static byte[] ooxml(Map<String, byte[]> src, Map<String, byte[]> out,
-            Map<String, byte[]> pristine) throws IOException {
+            Set<String> unedited) throws IOException {
         String srcMain = mainPart(src);
         String outMain = mainPart(out);
         Map<String, String> moved = new LinkedHashMap<String, String>();
@@ -449,7 +444,7 @@ public final class PackagePassthrough {
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef);
-        pivots(src, out, pristine, srcMain, outMain, result, carried, moved, srcOverrides,
+        pivots(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);

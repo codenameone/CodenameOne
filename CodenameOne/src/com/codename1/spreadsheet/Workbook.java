@@ -335,6 +335,10 @@ public final class Workbook {
 
     private static long cellLimit = 1000000L;
     private long allocatedCells;
+    /// Set by a reader whose file holds parts that are carried only while the sheets they
+    /// stand on stay unedited (pivot tables): each sheet then keeps a fingerprint of how it is
+    /// written, taken once the read is done.
+    boolean fingerprintSheets;
     private boolean loading;
     private boolean excelLimitsEnforced = true;
 
@@ -486,6 +490,14 @@ public final class Workbook {
             book.attachedNames = null;
         }
         book.rebuildReaders();
+        if (book.fingerprintSheets) {
+            book.fingerprintSheets = false;
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                Sheet sheet = book.getSheet(i);
+                sheet.readFingerprint = XlsxWriter.fingerprint(book, sheet);
+                sheet.fingerprinted = true;
+            }
+        }
         return book;
     }
 

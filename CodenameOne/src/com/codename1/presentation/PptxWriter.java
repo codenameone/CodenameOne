@@ -560,6 +560,11 @@ final class PptxWriter {
     }
 
     private static void transition(XmlOut x, Transition t) throws IOException {
+        if (t != null && t.source != null) {
+            // the choice of transition markups exactly as read
+            x.raw(t.source);
+            return;
+        }
         if (t == null || Transition.DEFAULT.equals(t)) {
             return;
         }
@@ -769,14 +774,25 @@ final class PptxWriter {
 
     /// `xml` with the id of its first `cNvPr` set to `id`.
     static String withShapeId(String xml, int id) {
-        int nv = xml.indexOf("cNvPr ");
-        int end = nv < 0 ? -1 : xml.indexOf('>', nv);
-        int at = nv < 0 ? -1 : xml.indexOf(" id=\"", nv);
-        if (at < 0 || at > end) {
-            return xml;
+        // every cNvPr: a shape inside AlternateContent has one in each branch
+        String out = xml;
+        int from = 0;
+        while (true) {
+            int nv = out.indexOf("cNvPr ", from);
+            if (nv < 0) {
+                return out;
+            }
+            int end = out.indexOf('>', nv);
+            int at = out.indexOf(" id=\"", nv);
+            if (end < 0) {
+                return out;
+            }
+            if (at >= 0 && at < end) {
+                int close = out.indexOf('"', at + 5);
+                out = out.substring(0, at + 5) + id + out.substring(close);
+            }
+            from = nv + 6;
         }
-        int close = xml.indexOf('"', at + 5);
-        return xml.substring(0, at + 5) + id + xml.substring(close);
     }
 
     /// The child `qname` of a source shape when it uses no prefix but `p` and `a` and refers

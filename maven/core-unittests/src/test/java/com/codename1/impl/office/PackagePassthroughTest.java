@@ -147,6 +147,16 @@ class PackagePassthroughTest {
         assertTrue(PackagePassthrough.losses(source, saved).contains("pivot tables"));
     }
 
+    private static java.util.Set<String> unedited(Workbook book) {
+        java.util.Set<String> names = new java.util.HashSet<String>();
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (book.getSheet(i).isUneditedSinceRead()) {
+                names.add(book.getSheet(i).getName());
+            }
+        }
+        return names;
+    }
+
     @Test
     void pivotTablesStayWhileTheirSheetsAreUnedited() throws IOException {
         byte[] plain = xlsx(fixture("/spreadsheet-fixtures/calc.xlsx"));
@@ -174,8 +184,9 @@ class PackagePassthroughTest {
         addRel(p, "xl/worksheets/_rels/sheet1.xml.rels", R + "pivotTable", "../pivotTables/pivotTable1.xml");
         byte[] source = zip(p);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
-        Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX).write(o, Workbook.Format.XLSX);
-        byte[] kept = PackagePassthrough.carry(source, o.toByteArray());
+        Workbook same = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        same.write(o, Workbook.Format.XLSX);
+        byte[] kept = PackagePassthrough.carry(source, o.toByteArray(), unedited(same));
         assertFalse(PackagePassthrough.losses(source, kept).contains("pivot tables"));
         assertTrue(str(unzip(kept).get(book)).contains("<pivotCache cacheId=\"7\""));
         Workbook.read(new ByteArrayInputStream(kept), Workbook.Format.XLSX);
@@ -184,7 +195,7 @@ class PackagePassthroughTest {
         changed.getSheet(0).setCellValue(41, 0, "edited again");
         o.reset();
         changed.write(o, Workbook.Format.XLSX);
-        byte[] edited = PackagePassthrough.carry(source, o.toByteArray());
+        byte[] edited = PackagePassthrough.carry(source, o.toByteArray(), unedited(changed));
         assertTrue(PackagePassthrough.losses(source, edited).contains("pivot tables"));
     }
 
