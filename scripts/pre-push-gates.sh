@@ -236,6 +236,13 @@ if selected blog-prose; then
     --step "Every SVG in a post has a PNG for syndication" --step "Validate LinkedIn queue inputs" \
     --step "Run net-new prose gate" --step "Fail on net-new findings"
   if [ "$FULL" = 1 ]; then
+    # The workflow's "Install Playwright browsers" is npm ci plus apt-level OS
+    # deps for Linux; locally only the npm half applies (scripts/node_modules
+    # is gitignored).
+    if [ "$VALIDATE" = 0 ] && [ ! -d scripts/node_modules/playwright ]; then
+      note "installing Playwright into scripts/node_modules"
+      (cd scripts && npm ci && npx playwright install chromium firefox) || FAILED+=("installing Playwright")
+    fi
     gate "blog-prose.yml Mermaid diagrams" $RUN $WF/blog-prose.yml --job gate --keep-going --base "$BASE" \
       --step "Test Mermaid render gate" --step "Build minified blog pages including upcoming posts" \
       --step "Validate blog Mermaid diagrams"
@@ -261,8 +268,13 @@ fi
 if selected pr; then
   if [ "$FULL" = 1 ]; then
     rm -f maven/*/target/spotbugsXml.xml maven/*/target/pmd.xml vm/ByteCodeTranslator/target/spotbugsXml.xml
+    # pr.yml passes -Dcn1.binaries: the javase profile that puts jfxrt/jcef on
+    # the class path activates only on that property, not on the default path.
+    CN1BIN="${CN1_BINARIES:-$ROOT/maven/target/cn1-binaries}"
+    [ -f "$CN1BIN/jfxrt.jar" ] || CN1BIN="$ROOT/../cn1-binaries"
+    export CN1BIN
     gate "Maven verify (SpotBugs/PMD/Checkstyle reports)" bash -c '
-      cd maven && mvn -B -q -DskipTests=true -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify &&
+      cd maven && mvn -B -q -DskipTests=true -Dcn1.binaries="$CN1BIN" -Pcompile-android -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify &&
       mvn -B -q -DunitTests -DskipTests=true -pl core-unittests verify &&
       mvn -B -q -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify'
     gate "quality report (zero SpotBugs/PMD findings)" python3 .github/scripts/generate-quality-report.py
