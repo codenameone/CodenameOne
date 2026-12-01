@@ -68,7 +68,10 @@ public class DocCommandSweepTest {
     /// hides with them.
     private static final Set<String> STATE_ONLY = new HashSet<String>(Arrays.asList("edit.copyFormat",
             "draw.select", "draw.pen", "draw.pencil", "draw.highlighter", "draw.eraser", "draw.lasso",
-            "draw.replay", "review.hideInk", "tools.autocorrect", "view.newWindow"));
+            "draw.replay", "review.hideInk", "tools.autocorrect", "view.newWindow",
+            // numerals change only how digits are painted, a key binding only what a key runs;
+            // DocCustomizeTest checks both
+            "view.numeral", "tools.customizeKeyboard"));
 
     private final List<String> told = new ArrayList<String>();
 

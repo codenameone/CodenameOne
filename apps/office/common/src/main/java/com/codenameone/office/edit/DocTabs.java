@@ -735,7 +735,7 @@ final class DocTabs {
         if (client == null) {
             return "No model is set up for the Researcher. Choose one under Tools, Assistant Settings.";
         }
-        java.util.List<com.codename1.ai.ChatMessage> msgs = new ArrayList<com.codename1.ai.ChatMessage>();
+        List<com.codename1.ai.ChatMessage> msgs = new ArrayList<com.codename1.ai.ChatMessage>();
         msgs.add(com.codename1.ai.ChatMessage.user("Summarize what is known about \"" + topic
                 + "\" in one short paragraph. On a last line of its own write \"Source: \" and the"
                 + " best reference for it (title and address)."));
