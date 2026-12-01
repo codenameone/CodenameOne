@@ -351,9 +351,13 @@ public class OfficeScreensTest {
         for (int k = 0; k < 24; k++) {
             if (k == 8) {
                 com.codename1.ui.Desktop.getInstance().windowFocusChanged(0, false);
+                // the change is queued on the EDT; let it land before the next frame
+                CN.callSeriallyAndWait(() -> { });
             }
             if (k == 16) {
                 com.codename1.ui.Desktop.getInstance().windowFocusChanged(0, true);
+                // the change is queued on the EDT; let it land before the next frame
+                CN.callSeriallyAndWait(() -> { });
             }
             Thread.sleep(90);
             int[][] got = new int[1][];
@@ -384,7 +388,8 @@ public class OfficeScreensTest {
                         "frame " + k + " changed a box " + (y1 - y0) + "px tall");
                 // focus goes at k == 8 and comes back at k == 16, each before that
                 // frame is captured, so frames 9..15 are the ones in the background
-                assertTrue(k < 9 || k > 15, "frame " + k + " changed while the window was inactive");
+                assertTrue(k < 9 || k > 15, "frame " + k + " changed " + n + " pixels in rows " + y0 + ".." + y1
+                        + " while the window was inactive");
             }
         }
     }
