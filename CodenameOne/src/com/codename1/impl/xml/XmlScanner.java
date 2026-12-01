@@ -54,6 +54,8 @@ public final class XmlScanner {
 
     /// The element's name without a prefix, for START and END.
     public String name;
+    /// The element's name with its prefix, for START and END.
+    public String qname;
     /// The text, for TEXT.
     public String text = "";
     private String[] attrNames = new String[8];
@@ -306,8 +308,10 @@ public final class XmlScanner {
     private String readName(int first) throws IOException {
         sb.setLength(0);
         int c = first;
+        String prefix = null;
         while (c >= 0 && !isSpace(c) && c != '>' && c != '/' && c != '=') {
             if (c == ':') {
+                prefix = sb.toString();
                 sb.setLength(0);
             } else {
                 sb.append((char) c);
@@ -317,7 +321,9 @@ public final class XmlScanner {
         if (c >= 0) {
             pos--;
         }
-        return sb.toString();
+        String local = sb.toString();
+        qname = prefix == null ? local : prefix + ':' + local;
+        return local;
     }
 
     private String readQualifiedName(int first) throws IOException {
@@ -497,6 +503,74 @@ public final class XmlScanner {
     public boolean boolAttr(String attribute) {
         String v = attr(attribute);
         return "1".equals(v) || "true".equals(v);
+    }
+
+    /// The element that START was just answered for, to its end tag, written back as XML:
+    /// prefixes as they were, text and attribute values escaped, comments left out. Its
+    /// namespace declarations are those it carried itself; the caller declares the rest.
+    public String rawElement() throws IOException {
+        StringBuilder b = new StringBuilder();
+        rawStart(b);
+        int depth = 1;
+        boolean open = true;
+        while (depth > 0) {
+            int e = next();
+            if (e == EOF) {
+                break;
+            }
+            if (e == START) {
+                if (open) {
+                    b.append('>');
+                }
+                rawStart(b);
+                open = true;
+                depth++;
+            } else if (e == END) {
+                if (open) {
+                    b.append("/>");
+                    open = false;
+                } else {
+                    b.append("</").append(qname).append('>');
+                }
+                depth--;
+            } else if (e == TEXT) {
+                if (open) {
+                    b.append('>');
+                    open = false;
+                }
+                escape(b, text, false);
+            }
+        }
+        return b.toString();
+    }
+
+    private void rawStart(StringBuilder b) {
+        b.append('<').append(qname);
+        for (int i = 0; i < attrCount; i++) {
+            b.append(' ').append(attrNames[i]).append("=\"");
+            escape(b, attrValues[i], true);
+            b.append('"');
+        }
+    }
+
+    private static void escape(StringBuilder b, String s, boolean attribute) {
+        int n = s.length();
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '<') {
+                b.append("&lt;");
+            } else if (c == '>') {
+                b.append("&gt;");
+            } else if (attribute && c == '"') {
+                b.append("&quot;");
+            } else if (attribute && (c == '\n' || c == '\r' || c == '\t')) {
+                b.append("&#").append((int) c).append(';');
+            } else {
+                b.append(c);
+            }
+        }
     }
 
     /// Skips to the end of the element that START was just answered for.

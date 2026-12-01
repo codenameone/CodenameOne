@@ -127,6 +127,8 @@ final class DocxReader {
         Float positionPercent;
         Integer scale;
         String ruby;
+        /// Run properties the model does not hold, as markup; never inherited from a style.
+        String markup;
         String charStyle;
         Integer enclose;
 
@@ -2221,6 +2223,7 @@ final class DocxReader {
     private void run(XmlScanner x, ParaState st) throws IOException {
         Props p = st.base == null ? defaults.copy() : st.base.copy();
         Props direct = null;
+        String markup = null;
         String charStyle = null;
         Note pendingNote = null;
         TextStyle pendingStyle = null;
@@ -2235,6 +2238,7 @@ final class DocxReader {
             if ("rPr".equals(n)) {
                 direct = new Props();
                 charStyle = runPropsWithStyle(x, direct);
+                markup = direct.markup;
                 if (charStyle != null) {
                     p.overlay(styleRun(charStyle));
                 }
@@ -2242,6 +2246,9 @@ final class DocxReader {
                 continue;
             }
             TextStyle style = style(p, st.link, st.revision);
+            if (markup != null) {
+                style = style.withMarkup(markup);
+            }
             String charName = customCharStyle(charStyle);
             if (charName != null) {
                 style = style.withCharStyle(charName);
@@ -2361,6 +2368,9 @@ final class DocxReader {
             if ("rStyle".equals(x.name)) {
                 styleId = x.attr("val");
                 x.skipElement();
+            } else if (unmodeledRunProp(x)) {
+                String raw = x.rawElement();
+                p.markup = p.markup == null ? raw : p.markup + raw;
             } else {
                 Props one = new Props();
                 singleRunProp(x, one);
@@ -2368,6 +2378,22 @@ final class DocxReader {
             }
         }
         return styleId;
+    }
+
+    /// Run properties nothing in the model stands for, kept as markup so a save writes them
+    /// back: the language, the complex script and East Asian variants, proofing and layout
+    /// hints. Only names of the main namespace: the writer declares no extension namespace.
+    private static final String[] UNMODELED_RUN = {"lang", "szCs", "bCs", "iCs", "noProof",
+        "kern", "snapToGrid", "webHidden", "specVanish", "fitText", "cs",
+        "bdr", "oMath"};
+
+    private static boolean unmodeledRunProp(XmlScanner x) {
+        for (String n : UNMODELED_RUN) {
+            if (n.equals(x.name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Reads one property element of an rPr, the scanner on its start tag.

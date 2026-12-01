@@ -1233,8 +1233,71 @@ final class DocxWriter {
         b.append("</w:").append(name).append('>');
     }
 
+    /// The children of CT_RPr in schema order, which a reader may insist on.
+    private static final String[] RPR_ORDER = {"rStyle", "rFonts", "b", "bCs", "i", "iCs",
+        "caps", "smallCaps", "strike", "dstrike", "outline", "shadow", "emboss", "imprint",
+        "noProof", "snapToGrid", "vanish", "webHidden", "color", "spacing", "w", "kern",
+        "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText",
+        "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath"};
+
+    /// The top-level elements of `xml` sorted, stably, by the place of their local name in
+    /// `order`; a name not listed goes last.
+    static String schemaOrder(String xml, String[] order) {
+        List<String> parts = new ArrayList<String>();
+        List<Integer> ranks = new ArrayList<Integer>();
+        int depth = 0;
+        int start = -1;
+        int n = xml.length();
+        for (int i = xml.indexOf('<'); i >= 0 && i < n; i = xml.indexOf('<', i + 1)) {
+            int gt = xml.indexOf('>', i);
+            if (gt < 0) {
+                return xml;
+            }
+            boolean close = xml.charAt(i + 1) == '/';
+            boolean empty = xml.charAt(gt - 1) == '/';
+            if (!close && depth == 0) {
+                start = i;
+            }
+            if (close) {
+                depth--;
+            } else if (!empty) {
+                depth++;
+            }
+            if (depth == 0 && start >= 0) {
+                String part = xml.substring(start, gt + 1);
+                int e = start + 1;
+                while (e < n && xml.charAt(e) != ' ' && xml.charAt(e) != '/' && xml.charAt(e) != '>') {
+                    e++;
+                }
+                String q = xml.substring(start + 1, e);
+                String local = q.substring(q.indexOf(':') + 1);
+                int rank = order.length;
+                for (int k = 0; k < order.length; k++) {
+                    if (order[k].equals(local)) {
+                        rank = k;
+                        break;
+                    }
+                }
+                int at = ranks.size();
+                while (at > 0 && ranks.get(at - 1).intValue() > rank) {
+                    at--;
+                }
+                parts.add(at, part);
+                ranks.add(at, Integer.valueOf(rank));
+                start = -1;
+            }
+            i = gt;
+        }
+        StringBuilder r = new StringBuilder(xml.length());
+        for (String part : parts) {
+            r.append(part);
+        }
+        return r.toString();
+    }
+
     private static void runProps(StringBuilder b, TextStyle s, String charStyle) {
         b.append("<w:rPr>");
+        int inner = b.length();
         if (charStyle != null) {
             b.append("<w:rStyle w:val=\"").append(charStyle).append("\"/>");
         } else if (s.charStyle.length() > 0) {
@@ -1287,6 +1350,11 @@ final class DocxWriter {
             b.append("<w:eastAsianLayout w:id=\"1\" w:combineBrackets=\"")
                     .append(s.enclose == TextStyle.ENCLOSE_CIRCLE ? "round" : "square")
                     .append("\"/>");
+        }
+        if (s.markup.length() > 0) {
+            String sorted = schemaOrder(b.substring(inner) + s.markup, RPR_ORDER);
+            b.setLength(inner);
+            b.append(sorted);
         }
         b.append("</w:rPr>");
     }
