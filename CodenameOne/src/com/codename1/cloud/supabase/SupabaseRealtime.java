@@ -1,0 +1,408 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.cloud.supabase;
+
+import com.codename1.cloud.CloudHttp;
+import com.codename1.io.WebSocket;
+import com.codename1.ui.CN;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Timer;
+
+/// Supabase Realtime over `com.codename1.io.WebSocket`: Phoenix channels
+/// with database change events (`postgres_changes`).
+///
+/// One socket serves every channel. It joins channels, sends a heartbeat
+/// every 25 seconds and rejoins after a reconnect. On a port without
+/// WebSocket support, `isSupported()` is false and `subscribe()` does nothing.
+///
+/// ```java
+/// Supabase supabase = new Supabase("https://xyzcompany.supabase.co", "public-anon-key");
+/// supabase.realtime().channel("room1")
+///         .onPostgresChanges("INSERT", "public", "messages", null, new SupabaseRealtime.ChangeListener() {
+///             public void onChange(String type, Map<String, Object> record, Map<String, Object> oldRecord) {
+///                 Log.p("New message " + record.get("text"));
+///             }
+///         })
+///         .subscribe();
+/// ```
+public class SupabaseRealtime {
+    static final int HEARTBEAT_MS = 25000;
+
+    private final Supabase supabase;
+    private final List<Channel> channels = new ArrayList<Channel>();
+    private Connection connection;
+    private Timer heartbeat;
+    private boolean open;
+    private int ref;
+
+    /// Receives database changes.
+    public interface ChangeListener {
+        /// Called on the EDT for each change.
+        ///
+        /// #### Parameters
+        ///
+        /// - `type`: `INSERT`, `UPDATE` or `DELETE`
+        ///
+        /// - `record`: the new row, empty for a delete
+        ///
+        /// - `oldRecord`: the old row's key columns (all columns with replica identity full), empty for an insert
+        void onChange(String type, Map<String, Object> record, Map<String, Object> oldRecord);
+    }
+
+    /// The socket the client talks through, replaceable in tests.
+    interface Connection {
+        void send(String text);
+
+        void close();
+    }
+
+    SupabaseRealtime(Supabase supabase) {
+        this.supabase = supabase;
+    }
+
+    /// True when this port has a WebSocket client.
+    ///
+    /// #### Returns
+    ///
+    /// whether realtime works here
+    public static boolean isSupported() {
+        return WebSocket.isSupported();
+    }
+
+    /// Creates a channel. Add listeners, then call `subscribe()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the channel name
+    ///
+    /// #### Returns
+    ///
+    /// the channel
+    public Channel channel(String name) {
+        return new Channel(this, name);
+    }
+
+    /// Closes the socket and drops every channel.
+    public void disconnect() {
+        channels.clear();
+        stopHeartbeat();
+        if (connection != null) {
+            connection.close();
+            connection = null;
+            open = false;
+        }
+    }
+
+    String socketUrl() {
+        String u = supabase.getUrl();
+        if (u.startsWith("https://")) {
+            u = "wss://" + u.substring(8);
+        } else if (u.startsWith("http://")) {
+            u = "ws://" + u.substring(7);
+        }
+        return u + "/realtime/v1/websocket?apikey=" + CloudHttp.encodeComponent(supabase.getKey()) + "&vsn=1.0.0";
+    }
+
+    void setConnection(Connection c) {
+        connection = c;
+        open = c != null;
+    }
+
+    private void ensureConnected() {
+        if (connection != null) {
+            return;
+        }
+        final WebSocket ws = WebSocket.build(socketUrl());
+        connection = new WsConnection(ws);
+        ws.onConnect(new WebSocket.ConnectHandler() {
+            @Override
+            public void onConnect(WebSocket s) {
+                open = true;
+                for (int i = 0; i < channels.size(); i++) {
+                    sendJoin(channels.get(i));
+                }
+                startHeartbeat();
+            }
+        }).onTextMessage(new WebSocket.TextHandler() {
+            @Override
+            public void onText(WebSocket s, String message) {
+                onMessage(message);
+            }
+        }).onClose(new WebSocket.CloseHandler() {
+            @Override
+            public void onClose(WebSocket s, int statusCode, String reason) {
+                connectionLost();
+            }
+        }).onError(new WebSocket.ErrorHandler() {
+            @Override
+            public void onError(WebSocket s, Exception ex) {
+                connectionLost();
+            }
+        });
+        ws.connect();
+    }
+
+    private void connectionLost() {
+        connection = null;
+        open = false;
+        stopHeartbeat();
+        if (!channels.isEmpty()) {
+            CN.setTimeout(3000, new Reconnect(this));
+        }
+    }
+
+    void reconnect() {
+        if (connection == null && !channels.isEmpty()) {
+            ensureConnected();
+        }
+    }
+
+    private void startHeartbeat() {
+        stopHeartbeat();
+        heartbeat = CN.setInterval(HEARTBEAT_MS, new Heartbeat(this));
+    }
+
+    private void stopHeartbeat() {
+        if (heartbeat != null) {
+            heartbeat.cancel();
+            heartbeat = null;
+        }
+    }
+
+    void sendHeartbeat() {
+        if (connection != null && open) {
+            connection.send(message("phoenix", "heartbeat", new HashMap<String, Object>()));
+        }
+    }
+
+    String message(String topic, String event, Map<String, Object> payload) {
+        Map<String, Object> m = new HashMap<String, Object>();
+        m.put("topic", topic);
+        m.put("event", event);
+        m.put("payload", payload);
+        ref++;
+        m.put("ref", String.valueOf(ref));
+        return CloudHttp.string(CloudHttp.toJson(m));
+    }
+
+    void subscribe(Channel c) {
+        if (!channels.contains(c)) {
+            channels.add(c);
+        }
+        if (connection == null) {
+            if (!isSupported()) {
+                return;
+            }
+            ensureConnected();
+            return;
+        }
+        if (open) {
+            sendJoin(c);
+        }
+    }
+
+    void unsubscribe(Channel c) {
+        channels.remove(c);
+        if (connection != null && open) {
+            connection.send(message(c.topic(), "phx_leave", new HashMap<String, Object>()));
+        }
+    }
+
+    void sendJoin(Channel c) {
+        List<Object> changes = new ArrayList<Object>();
+        for (int i = 0; i < c.bindings.size(); i++) {
+            Binding b = c.bindings.get(i);
+            Map<String, Object> m = new HashMap<String, Object>();
+            m.put("event", b.event);
+            m.put("schema", b.schema);
+            if (b.table != null) {
+                m.put("table", b.table);
+            }
+            if (b.filter != null) {
+                m.put("filter", b.filter);
+            }
+            changes.add(m);
+        }
+        Map<String, Object> config = new HashMap<String, Object>();
+        config.put("postgres_changes", changes);
+        Map<String, Object> payload = new HashMap<String, Object>();
+        payload.put("config", config);
+        payload.put("access_token", supabase.bearer());
+        connection.send(message(c.topic(), "phx_join", payload));
+    }
+
+    /// Dispatches one incoming socket message to the channel listeners.
+    void onMessage(String text) {
+        Map<String, Object> m = CloudHttp.parseJson(CloudHttp.utf8(text));
+        if (!"postgres_changes".equals(CloudHttp.str(m, "event"))) {
+            return;
+        }
+        String topic = CloudHttp.str(m, "topic");
+        Map<String, Object> data = CloudHttp.map(CloudHttp.map(m, "payload"), "data");
+        if (data == null) {
+            return;
+        }
+        String type = CloudHttp.str(data, "type");
+        String table = CloudHttp.str(data, "table");
+        Map<String, Object> record = CloudHttp.map(data, "record");
+        Map<String, Object> old = CloudHttp.map(data, "old_record");
+        if (record == null) {
+            record = new HashMap<String, Object>();
+        }
+        if (old == null) {
+            old = new HashMap<String, Object>();
+        }
+        for (int i = 0; i < channels.size(); i++) {
+            Channel c = channels.get(i);
+            if (!c.topic().equals(topic)) {
+                continue;
+            }
+            for (int j = 0; j < c.bindings.size(); j++) {
+                Binding b = c.bindings.get(j);
+                boolean typeOk = "*".equals(b.event) || b.event.equalsIgnoreCase(type);
+                boolean tableOk = b.table == null || b.table.equals(table);
+                if (typeOk && tableOk) {
+                    b.listener.onChange(type, record, old);
+                }
+            }
+        }
+    }
+
+    static final class Binding {
+        final String event;
+        final String schema;
+        final String table;
+        final String filter;
+        final ChangeListener listener;
+
+        Binding(String event, String schema, String table, String filter, ChangeListener listener) {
+            this.event = event;
+            this.schema = schema;
+            this.table = table;
+            this.filter = filter;
+            this.listener = listener;
+        }
+    }
+
+    /// A Realtime channel: a set of change listeners joined together.
+    public static final class Channel {
+        private final SupabaseRealtime rt;
+        private final String name;
+        final List<Binding> bindings = new ArrayList<Binding>();
+
+        Channel(SupabaseRealtime rt, String name) {
+            this.rt = rt;
+            this.name = name;
+        }
+
+        String topic() {
+            return "realtime:" + name;
+        }
+
+        /// Listens to database changes.
+        ///
+        /// #### Parameters
+        ///
+        /// - `event`: `INSERT`, `UPDATE`, `DELETE` or `*`
+        ///
+        /// - `schema`: the schema, usually `public`
+        ///
+        /// - `table`: the table, or null for every table in the schema
+        ///
+        /// - `filter`: a row filter such as `id=eq.42`, or null
+        ///
+        /// - `listener`: receives the changes
+        ///
+        /// #### Returns
+        ///
+        /// this channel
+        public Channel onPostgresChanges(String event, String schema, String table, String filter,
+                                         ChangeListener listener) {
+            bindings.add(new Binding(event, schema, table, filter, listener));
+            return this;
+        }
+
+        /// Joins the channel, opening the socket when needed.
+        ///
+        /// #### Returns
+        ///
+        /// this channel
+        public Channel subscribe() {
+            rt.subscribe(this);
+            return this;
+        }
+
+        /// Leaves the channel.
+        public void unsubscribe() {
+            rt.unsubscribe(this);
+        }
+    }
+
+    private static final class WsConnection implements Connection {
+        private final WebSocket ws;
+
+        WsConnection(WebSocket ws) {
+            this.ws = ws;
+        }
+
+        @Override
+        public void send(String text) {
+            ws.send(text);
+        }
+
+        @Override
+        public void close() {
+            ws.close();
+        }
+    }
+
+    private static final class Heartbeat implements Runnable {
+        private final SupabaseRealtime rt;
+
+        Heartbeat(SupabaseRealtime rt) {
+            this.rt = rt;
+        }
+
+        @Override
+        public void run() {
+            rt.sendHeartbeat();
+        }
+    }
+
+    private static final class Reconnect implements Runnable {
+        private final SupabaseRealtime rt;
+
+        Reconnect(SupabaseRealtime rt) {
+            this.rt = rt;
+        }
+
+        @Override
+        public void run() {
+            rt.reconnect();
+        }
+    }
+}
