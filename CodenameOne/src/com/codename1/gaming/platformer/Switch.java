@@ -71,11 +71,30 @@ public class Switch extends Entity {
             }
             if (on != pressed) {
                 on = pressed;
-                world.setChannel(channel, on);
+                // Plates on one channel are an OR: letting go of one leaves
+                // the channel on while another plate of it is still held, so
+                // two players can hand a gate over without it slamming shut.
+                if (on || !otherPlateHeld(world)) {
+                    world.setChannel(channel, on);
+                }
                 world.emit(WorldEvent.SWITCH, x + w / 2, y, getId(), on ? "on" : "off");
             }
             pressed = false;
         }
+    }
+
+    private boolean otherPlateHeld(PlatformWorld world) {
+        java.util.List<Entity> es = world.getEntities();
+        for (int i = 0; i < es.size(); i++) {
+            Entity e = es.get(i);
+            if (e != this && e instanceof Switch) {
+                Switch o = (Switch) e;
+                if (o.plate && o.channel == channel && o.on) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override

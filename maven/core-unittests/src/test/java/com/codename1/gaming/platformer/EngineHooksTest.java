@@ -155,6 +155,26 @@ class EngineHooksTest {
     }
 
     @Test
+    void platesOnOneChannelHoldItTogether() {
+        // Two players each on a plate of channel 1: the first to step off must
+        // not close the gate while the other still stands on its plate.
+        PlatformWorld w = flat(",\"players\":2,\"entities\":[{\"type\":\"plate\",\"at\":[1,3],\"channel\":1},"
+                + "{\"type\":\"plate\",\"at\":[3,3],\"channel\":1}]");
+        for (int i = 0; i < 40; i++) {
+            w.step(new int[] {0, i < 14 ? Input.RIGHT : 0});
+        }
+        assertTrue(w.isChannelOn(1), "both plates held");
+        for (int i = 0; i < 60; i++) {
+            w.step(new int[] {Input.LEFT, 0});
+        }
+        assertTrue(w.isChannelOn(1), "the second plate keeps the channel on");
+        for (int i = 0; i < 60; i++) {
+            w.step(new int[] {0, Input.RIGHT});
+        }
+        assertFalse(w.isChannelOn(1), "off once nobody stands on either");
+    }
+
+    @Test
     void aCrateFallsWhenUnsupported() {
         StringBuilder sb = new StringBuilder("{\"tileSize\":16,\"tiles\":[");
         String[] rows = {"..........", "..........", "....#.....", "..........", "##########"};

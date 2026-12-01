@@ -1,31 +1,28 @@
 /*
- * Copyright (c) 2026, Codename One and/or its affiliates.
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
  *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to
- * deal in the Software without restriction, including without limitation the
- * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
- * sell copies of the Software, and to permit persons to whom the Software is
- * furnished to do so.
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
  *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
- * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
- * IN THE SOFTWARE.
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
  */
-package com.codenameone.examples.ledge.levels;
 
-import com.codename1.gaming.platformer.Actor;
-import com.codename1.gaming.platformer.Body;
-import com.codename1.gaming.platformer.GlideAbility;
-import com.codename1.gaming.platformer.Input;
-import com.codename1.gaming.platformer.InputLog;
-import com.codename1.gaming.platformer.JetpackAbility;
-import com.codename1.gaming.platformer.LevelData;
-import com.codename1.gaming.platformer.PlatformWorld;
+package com.codename1.gaming.platformer;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -44,12 +41,44 @@ import java.util.Random;
 /// new. This is the "Go-Explore" idea, and platformers suit it well: being
 /// somewhere new is almost always progress.
 ///
-/// The level editor runs it before a level is published, the server runs it on
-/// levels a language model wrote, and the template's tests run it over every
-/// shipped level. The run it finds also drives the menu's attract mode.
+/// Run it before a level is published (an editor, or a server checking a level
+/// a language model wrote), over every shipped level in a test, or offline to
+/// record the run a menu's attract mode plays.
+///
+/// A game whose progress is something the solver cannot see -- an ability
+/// picked up, a counter its `GameRules` keep -- says so with `setProgress`, so
+/// reaching the same tile with more of it counts as a new place.
+///
+/// It drives one player. A level for several players needs its own search.
+@com.codename1.impl.SharedWithBackend
 public final class Solver {
+    /// What a game counts as progress besides where the hero stands.
+    public interface Progress {
+        /// A small number, 0 to 1023, that grows with the game's progress.
+        ///
+        /// #### Parameters
+        ///
+        /// - `world`: the world
+        ///
+        /// #### Returns
+        ///
+        /// the progress
+        int progress(PlatformWorld world);
+    }
+
+    /// Makes the world each run starts from, for a game whose levels need more
+    /// than `LevelData#createWorld(long)`: an `EntityFactory`, `GameRules`.
+    public interface Worlds {
+        /// A new world at the start of the level.
+        ///
+        /// #### Returns
+        ///
+        /// the world, built the way the game builds it
+        PlatformWorld create();
+    }
+
     /// Button chords the solver holds, most of them heading right.
-    private static final int[] CHORDS = {
+    private static final int[] DEFAULT_CHORDS = {
         Input.RIGHT | Input.RUN,
         Input.RIGHT | Input.RUN | Input.JUMP,
         Input.RIGHT | Input.JUMP,
@@ -71,6 +100,7 @@ public final class Solver {
         Input.FIRE | Input.JUMP,
     };
 
+    private int[] chords = DEFAULT_CHORDS;
     private final LevelData level;
     private final long seed;
     private final Random random;
@@ -78,19 +108,28 @@ public final class Solver {
     private final List<Cell> cells = new ArrayList<Cell>();
     private int maxTicks = 60 * 60 * 5;
     private long simulatedTicks;
+    private Progress progress;
+    private Worlds worlds;
 
     private static final class Cell {
         final int[] input;
         final int distance;
         final int col;
         final int row;
+        final int progress;
         int chosen;
 
-        Cell(int[] input, int distance, int col, int row) {
+        Cell(int[] input, int distance, int col, int row, int progress) {
             this.input = input;
             this.distance = distance;
             this.col = col;
             this.row = row;
+            this.progress = progress;
+        }
+
+        /// Lower is more promising: furthest along first, then nearest the goal.
+        int score() {
+            return distance * 4 + chosen - progress * 100000;
         }
     }
 
@@ -107,6 +146,35 @@ public final class Solver {
         this.random = new Random(searchSeed);
     }
 
+    /// The button chords the search may hold, for a game whose input is not
+    /// the whole pad -- an auto-runner holds right and only chooses to jump.
+    ///
+    /// #### Parameters
+    ///
+    /// - `chords`: `Input` bit combinations; null restores the default set
+    public void setChords(int[] chords) {
+        if (chords == null || chords.length == 0) {
+            this.chords = DEFAULT_CHORDS;
+        } else {
+            this.chords = new int[chords.length];
+            System.arraycopy(chords, 0, this.chords, 0, chords.length);
+        }
+    }
+
+    /// Builds each run's world with `worlds` instead of the level alone. The
+    /// world must be the one the game plays, or a found route will not replay.
+    ///
+    /// #### Parameters
+    ///
+    /// - `worlds`: the world maker, or null for `LevelData#createWorld(long)`
+    public void setWorlds(Worlds worlds) {
+        this.worlds = worlds;
+    }
+
+    private PlatformWorld newWorld() {
+        return worlds != null ? worlds.create() : level.createWorld(seed);
+    }
+
     /// The longest run the solver will consider, in ticks. Five minutes by default.
     ///
     /// #### Parameters
@@ -114,6 +182,15 @@ public final class Solver {
     /// - `ticks`: the cap
     public void setMaxTicks(int ticks) {
         maxTicks = ticks;
+    }
+
+    /// Adds the game's own progress to what makes a place new.
+    ///
+    /// #### Parameters
+    ///
+    /// - `progress`: the game's measure, or null
+    public void setProgress(Progress progress) {
+        this.progress = progress;
     }
 
     /// Ticks simulated so far, the solver's measure of effort.
@@ -136,12 +213,12 @@ public final class Solver {
     /// the input of a run that reaches the goal, or null when none was found in
     /// the budget
     public InputLog solve(long budgetTicks) {
-        PlatformWorld start = level.createWorld(seed);
+        PlatformWorld start = newWorld();
         add(new int[0], start);
         while (simulatedTicks < budgetTicks) {
             Cell from = pick();
             from.chosen++;
-            PlatformWorld w = level.createWorld(seed);
+            PlatformWorld w = newWorld();
             int deaths = w.getDeaths();
             for (int i = 0; i < from.input.length; i++) {
                 w.step(from.input[i]);
@@ -153,7 +230,7 @@ public final class Solver {
             int segments = 1 + random.nextInt(6);
             boolean dead = false;
             for (int s = 0; s < segments && !dead; s++) {
-                int chord = CHORDS[random.nextInt(CHORDS.length)];
+                int chord = chords[random.nextInt(chords.length)];
                 int hold = 3 + random.nextInt(26);
                 for (int t = 0; t < hold; t++) {
                     if (n >= maxTicks || n >= buf.length) {
@@ -214,6 +291,8 @@ public final class Solver {
             }
         }
         key = key * 64 + Math.min(63, foes);
+        int made = progress == null ? 0 : Math.max(0, Math.min(1023, progress.progress(w)));
+        key = key * 1024 + made;
         Cell old = archive.get(Long.valueOf(key));
         if (old != null && old.input.length <= input.length) {
             return;
@@ -222,7 +301,7 @@ public final class Solver {
         int gc = (goal[0] + goal[2] / 2) / ts;
         int gr = (goal[1] + goal[3] / 2) / ts;
         int dist = Math.abs(col - gc) + Math.abs(row - gr);
-        Cell c = new Cell(input, dist, col, row);
+        Cell c = new Cell(input, dist, col, row, made);
         if (old != null) {
             c.chosen = old.chosen;
             cells.remove(old);
@@ -259,11 +338,11 @@ public final class Solver {
 
     private Cell pick() {
         if (random.nextInt(2) == 0) {
-            // Among the cells nearest the goal, the least tried.
+            // Among the cells furthest along and nearest the goal, the least tried.
             Cell best = null;
             for (int i = 0; i < cells.size(); i++) {
                 Cell c = cells.get(i);
-                if (best == null || c.distance * 4 + c.chosen < best.distance * 4 + best.chosen) {
+                if (best == null || c.score() < best.score()) {
                     best = c;
                 }
             }

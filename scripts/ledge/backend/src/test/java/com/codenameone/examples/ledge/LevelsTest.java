@@ -23,7 +23,7 @@ import com.codename1.gaming.platformer.LevelData;
 import com.codename1.gaming.platformer.Replay;
 import com.codenameone.examples.ledge.levels.LevelPack;
 import com.codenameone.examples.ledge.levels.LevelSketch;
-import com.codenameone.examples.ledge.levels.Solver;
+import com.codename1.gaming.platformer.Solver;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;

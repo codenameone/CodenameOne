@@ -34,7 +34,7 @@ import java.util.Map;
 
 /// Levels from a description. A language model draws the level as a sketch
 /// -- the same text format the shipped levels are written in -- and the
-/// [Solver] has to finish it before the player sees it. A model's level that
+/// engine's `com.codename1.gaming.platformer.Solver` has to finish it before the player sees it. A model's level that
 /// does not parse, or that the solver cannot finish, is replaced by one the
 /// [LevelGenerator] builds from the same words, and the note says so.
 ///

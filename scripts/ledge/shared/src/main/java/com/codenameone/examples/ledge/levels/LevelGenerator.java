@@ -20,12 +20,13 @@ package com.codenameone.examples.ledge.levels;
 
 import com.codename1.gaming.platformer.InputLog;
 import com.codename1.gaming.platformer.LevelData;
+import com.codename1.gaming.platformer.Solver;
 import java.util.Random;
 
 /// Builds a level sketch from hand-made pieces -- a gap, a pit of spikes under
 /// a ledge, a ladder up to a gem, a patrolling slime -- chosen by a seed and
 /// weighted by the words of a request ("a long cave full of spikes"), then
-/// has the [Solver] prove it can be finished.
+/// has the engine's `Solver` prove it can be finished.
 ///
 /// This is what the editor's "Surprise me" makes on the device, and what the
 /// server answers with when no language model is configured or the model's
