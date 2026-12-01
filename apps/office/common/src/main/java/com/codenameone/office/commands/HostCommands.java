@@ -154,14 +154,18 @@ public final class HostCommands {
                     a -> host.print()).hide().keywords("printer paper"));
         }
         set.add(new OfficeCommand("file.encrypt", "File", "Info", "Encrypt with password", FontImage.MATERIAL_LOCK,
-                a -> {
-                    String pw = Ask.value("Encrypt with password", "Password (empty removes it)", "");
-                    if (pw != null) {
-                        String err = host.protect(pw);
-                        Ask.tell("Encrypt with password", err != null ? err
-                                : pw.length() == 0 ? "The file is no longer protected." : "The file is saved under the password.");
-                    }
-                }).hide().arg("the password, or empty to remove it", host::protect)
+                a -> Ask.choose(a, "Encrypt with password", new String[]{"Set a password", "Remove the password"}, -1,
+                        new Runnable[]{() -> {
+                            String pw = Ask.password("Encrypt with password", "Password");
+                            if (pw != null) {
+                                String err = host.protect(pw);
+                                Ask.tell("Encrypt with password", err != null ? err : "The file is saved under the password.");
+                            }
+                        }, () -> {
+                            String err = host.protect("");
+                            Ask.tell("Encrypt with password", err != null ? err : "The file is no longer protected.");
+                        },
+                        })).hide().arg("the password, or empty to remove it", host::protect)
                 .keywords("password protect lock encrypt"));
         set.add(new OfficeCommand("file.share", "File", "File", "Share", FontImage.MATERIAL_IOS_SHARE,
                 a -> host.share()).hide());

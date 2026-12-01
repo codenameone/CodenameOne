@@ -115,6 +115,29 @@ public final class Ask {
         return t.length() == 0 ? null : t;
     }
 
+    /// Asks for a password in a masked field. Unlike `value` the answer is not trimmed:
+    /// spaces are part of a password.
+    ///
+    /// #### Parameters
+    ///
+    /// - `title`: the prompt's title
+    /// - `hint`: the field's hint
+    ///
+    /// #### Returns
+    ///
+    /// the password, or null when cancelled or empty
+    public static String password(String title, String hint) {
+        if (answers != null) {
+            return answers.value(title);
+        }
+        TextField f = new TextField("", hint, 20, TextField.PASSWORD);
+        if (!prompt(title, f, "OK", "Cancel", f)) {
+            return null;
+        }
+        String t = f.getText();
+        return t.length() == 0 ? null : t;
+    }
+
     /// The primary button of a value prompt says what it does: "Insert" for "Insert link".
     static String verb(String title) {
         String first = title.indexOf(' ') < 0 ? title : title.substring(0, title.indexOf(' '));

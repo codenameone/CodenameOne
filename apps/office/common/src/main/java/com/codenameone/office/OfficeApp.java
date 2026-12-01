@@ -583,7 +583,7 @@ public class OfficeApp extends Lifecycle {
         void saveCopy(String title) {
             try {
                 byte[] content = editor.save();
-                OfficeFile copy = OfficeFile.read(file.toBytes());
+                OfficeFile copy = OfficeFile.read(file.toBytes(), file.getPassword());
                 copy.setPartData(copy.getRoot().getId(), content);
                 copy.setTitle(title);
                 storage.save(null, title, copy.toBytes());
@@ -753,6 +753,10 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public String protect(String password) {
+                if (password.length() > 0 && sourcePaths.containsKey(file)) {
+                    // a Markdown or AsciiDoc file is written back to its own text file on every save
+                    return "A Markdown or AsciiDoc file is saved as plain text and cannot be protected.";
+                }
                 file.setPassword(password);
                 doc.edited();
                 doc.save();

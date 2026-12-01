@@ -140,7 +140,7 @@ public final class Imports {
         }
         String hint = "This file is protected. Its password";
         for (int i = 0; i < 3; i++) {
-            String pw = com.codenameone.office.commands.Ask.value("Password", hint, "");
+            String pw = com.codenameone.office.commands.Ask.password("Password", hint);
             if (pw == null) {
                 throw new IOException("The file was not opened: it is protected by a password.");
             }
