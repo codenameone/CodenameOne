@@ -30,13 +30,16 @@ import com.codename1.ui.Label;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.GridLayout;
 import com.codename1.ui.plaf.Style;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/// A vertical list of events joined by a line: order tracking ("Placed",
-/// "Packed", "Out for delivery"), an activity feed or a history.
+/// A list of events joined by a line: order tracking ("Placed",
+/// "Packed", "Out for delivery"), an activity feed or a history. Vertical by
+/// default; `new ActivityTimeline(true)` lays the steps out in a row instead,
+/// the step indicator of a checkout or a sign-up wizard.
 ///
 /// ![An order timeline with done, current and pending steps](https://www.codenameone.com/developer-guide/img/generated/components-activity-timeline.png)
 ///
@@ -56,6 +59,11 @@ import java.util.List;
 /// steps and the line after the current one are faded. Change a step later with
 /// `#setState(int, int)`.
 ///
+/// In the horizontal mode the steps share the width equally, the line runs
+/// through the markers along the top and each step's texts are centred under
+/// its marker. Keep titles short there; a step's detail text wraps within its
+/// column.
+///
 /// It is unrelated to `com.codename1.ui.animations.Timeline`, which sequences
 /// animation frames.
 ///
@@ -72,11 +80,31 @@ public class ActivityTimeline extends Container {
     public static final int PENDING = 2;
 
     private final List<Marker> markers = new ArrayList<Marker>();
+    private final boolean horizontal;
+
+    /// An empty vertical timeline.
+    public ActivityTimeline() {
+        this(false);
+    }
 
     /// An empty timeline.
-    public ActivityTimeline() {
-        super(BoxLayout.y());
+    ///
+    /// #### Parameters
+    ///
+    /// - `horizontal`: true to lay the steps out in a row, false for a column
+    public ActivityTimeline(boolean horizontal) {
+        super(horizontal ? new GridLayout(1, 1) : BoxLayout.y());
+        this.horizontal = horizontal;
         setUIID("ActivityTimeline");
+    }
+
+    /// Whether the steps are laid out in a row.
+    ///
+    /// #### Returns
+    ///
+    /// true for a horizontal timeline
+    public boolean isHorizontal() {
+        return horizontal;
     }
 
     @Override
@@ -107,6 +135,9 @@ public class ActivityTimeline extends Container {
     ///
     /// this, for chaining
     public ActivityTimeline addStep(String title, String text, String time, int state) {
+        if (horizontal) {
+            return addColumn(title, text, time, state);
+        }
         Container content = new Container(BoxLayout.y());
         Label titleLabel = new Label(title == null ? "" : title, themed("ActivityTimelineTitle", "Label"));
         if (time != null) {
@@ -125,6 +156,35 @@ public class ActivityTimeline extends Container {
         Container row = BorderLayout.center(content).add(BorderLayout.WEST, marker);
         add(row);
         markers.add(marker);
+        refreshMarkers();
+        return this;
+    }
+
+    // A horizontal step is a column: the marker across the top, the texts
+    // centred under it. The columns share one GridLayout row so every marker
+    // is the same width and the line segments of neighbours meet exactly.
+    private ActivityTimeline addColumn(String title, String text, String time, int state) {
+        Container content = new Container(BoxLayout.y());
+        Label titleLabel = new Label(title == null ? "" : title, themed("ActivityTimelineTitle", "Label"));
+        titleLabel.getAllStyles().setAlignment(CENTER);
+        content.add(titleLabel);
+        if (time != null) {
+            Label timeLabel = new Label(time, themed("ActivityTimelineTime", "Label"));
+            timeLabel.getAllStyles().setAlignment(CENTER);
+            content.add(timeLabel);
+        }
+        if (text != null) {
+            SpanLabel detail = new SpanLabel(text);
+            detail.setUIID("Container");
+            detail.setTextUIID(themed("ActivityTimelineText", "Label"));
+            detail.setTextBlockAlign(CENTER);
+            content.add(detail);
+        }
+        Marker marker = new Marker(state);
+        Container column = BorderLayout.center(content).add(BorderLayout.NORTH, marker);
+        add(column);
+        markers.add(marker);
+        setLayout(new GridLayout(1, markers.size()));
         refreshMarkers();
         return this;
     }
@@ -199,6 +259,10 @@ public class ActivityTimeline extends Container {
 
         @Override
         protected Dimension calcPreferredSize() {
+            if (horizontal) {
+                // the width is the column's, set by the GridLayout
+                return new Dimension(CN.convertToPixels(6), CN.convertToPixels(5));
+            }
             return new Dimension(CN.convertToPixels(8), CN.convertToPixels(6));
         }
 
@@ -214,13 +278,37 @@ public class ActivityTimeline extends Container {
             int color = g.getColor();
             boolean aa = g.isAntiAliased();
             g.setAntiAliased(true);
-            if (!first) {
-                g.setColor(state == PENDING ? faded : accent);
-                g.fillRect(cx - line / 2, getY(), line, cy - getY());
-            }
-            if (!last) {
-                g.setColor(nextReached ? accent : faded);
-                g.fillRect(cx - line / 2, cy, line, getY() + getHeight() - cy);
+            if (horizontal) {
+                // GridLayout mirrors the columns in RTL, so the previous step
+                // is then to the right and the link to it is the right half.
+                boolean rtl = ActivityTimeline.this.isRTL();
+                int leftW = cx - getX();
+                int rightW = getX() + getWidth() - cx;
+                if (!first) {
+                    g.setColor(state == PENDING ? faded : accent);
+                    if (rtl) {
+                        g.fillRect(cx, cy - line / 2, rightW, line);
+                    } else {
+                        g.fillRect(getX(), cy - line / 2, leftW, line);
+                    }
+                }
+                if (!last) {
+                    g.setColor(nextReached ? accent : faded);
+                    if (rtl) {
+                        g.fillRect(getX(), cy - line / 2, leftW, line);
+                    } else {
+                        g.fillRect(cx, cy - line / 2, rightW, line);
+                    }
+                }
+            } else {
+                if (!first) {
+                    g.setColor(state == PENDING ? faded : accent);
+                    g.fillRect(cx - line / 2, getY(), line, cy - getY());
+                }
+                if (!last) {
+                    g.setColor(nextReached ? accent : faded);
+                    g.fillRect(cx - line / 2, cy, line, getY() + getHeight() - cy);
+                }
             }
             if (state == DONE) {
                 g.setColor(accent);

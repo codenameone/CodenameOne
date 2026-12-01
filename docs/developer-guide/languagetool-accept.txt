@@ -965,3 +965,5 @@ fils
 Xposed
 EdXposed
 Shamiko
+callees
+supertypes

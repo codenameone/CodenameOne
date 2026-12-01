@@ -134,6 +134,7 @@
         <!-- Depends on javase (JavaSEPort/CN1Bootstrap for CEF rasterization),
              so it has to come after it. -->
         <module>css-cli</module>
+        <module>design-import</module>
         <module>android</module>
         <module>ios</module>
         <module>mac</module>
@@ -141,6 +142,7 @@
         <module>linux</module>
         <module>parparvm</module>
         <module>javac</module>
+        <module>code-model</module>
         <!-- The hardening engine builds before the plugin so the plugin's
              generate-resources step can embed its shaded standalone jar as a
              classpath resource. The engine is invoked as a forked process, never

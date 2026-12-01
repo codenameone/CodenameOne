@@ -3650,6 +3650,23 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-11-30T01:01:12+00:00"
+      },
+      "devto": {
+        "id": 5152355,
+        "url": "https://dev.to/codenameone/invoices-tickets-and-reports-generate-view-and-print-pdfs-from-one-java-codebase-3p75",
+        "syndicated_at": "2026-11-30T14:06:37+00:00"
+      }
+    },
+    "field-service-scheduling-template": {
+      "hashnode": {
+        "url": "https://debugagent.com/fieldline-launch-your-own-field-service-app-with-a-scheduler-that-plans-the-week",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b0e1c2158f0316f9777c90e",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-01T01:01:15+00:00"
       }
     }
   }
