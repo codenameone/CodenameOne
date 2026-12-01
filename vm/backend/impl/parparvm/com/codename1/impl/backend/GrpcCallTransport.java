@@ -39,6 +39,8 @@ import java.util.Map;
 public final class GrpcCallTransport {
     private final WebClient client;
     private final Web.Exchange exchange;
+    private boolean hasDeadline;
+    private long deadlineNanos;
     private OutputStream body;
     private InputStream in;
     private final byte[] buffer = new byte[16384];
@@ -64,17 +66,22 @@ public final class GrpcCallTransport {
         if (connectTimeoutMillis > 0) {
             client.setConnectTimeoutMillis(connectTimeoutMillis);
         }
-        if (deadlineMillis >= 0) {
-            // A stream ignores the request timeout, so the read timeout is what
-            // stops a peer that stalls past the deadline from blocking forever.
-            client.setReadTimeoutMillis((int) Math.max(1, Math.min(client.getReadTimeoutMillis(),
-                    deadlineMillis)));
-        }
+        // A stream ignores the request timeout. With a deadline, the read timeout
+        // bounds a peer that stalls past it, and read() checks the deadline itself
+        // so one that trickles bytes is stopped too. Without one, a quiet stream
+        // (a watch, a subscription) may wait as long as it likes, as gRPC allows.
+        client.setReadTimeoutMillis(deadlineMillis >= 0
+                ? (int) Math.max(1, Math.min(Integer.MAX_VALUE, deadlineMillis)) : 0);
         boolean ok = false;
         try {
             Web.Exchange exchange = client.open("POST", url, headers, -1);
             ok = true;
-            return new GrpcCallTransport(client, exchange);
+            GrpcCallTransport call = new GrpcCallTransport(client, exchange);
+            if (deadlineMillis >= 0) {
+                call.hasDeadline = true;
+                call.deadlineNanos = System.nanoTime() + deadlineMillis * 1000000L;
+            }
+            return call;
         } finally {
             if (!ok) {
                 client.close();
@@ -131,7 +138,9 @@ public final class GrpcCallTransport {
         if (in == null) {
             in = exchange.getResponseBody();
         }
+        checkDeadline();
         int n = in.read(buffer, 0, buffer.length);
+        checkDeadline();
         if (n < 0) {
             return null;
         }
@@ -144,6 +153,13 @@ public final class GrpcCallTransport {
     /// @throws IOException when the call failed
     public Map<String, String> trailers() throws IOException {
         return first(exchange.getTrailers());
+    }
+
+    private void checkDeadline() throws IOException {
+        if (hasDeadline && System.nanoTime() - deadlineNanos >= 0) {
+            close();
+            throw new IOException("gRPC deadline exceeded");
+        }
     }
 
     /// Ends the call, cancelling it when it has not finished.
