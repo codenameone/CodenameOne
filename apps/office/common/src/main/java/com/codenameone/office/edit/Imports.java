@@ -56,7 +56,7 @@ public final class Imports {
 
     private static final String[] DOCUMENT_EXT = {"docx", "docm", "dotx", "doc", "odt", "rtf", "txt", "md", "markdown",
         "adoc", "asciidoc", "asc", "html", "htm", "cn1doc"};
-    private static final String[] SHEET_EXT = {"xlsx", "xlsm", "ods", "csv", "tsv"};
+    private static final String[] SHEET_EXT = {"xlsx", "xlsm", "xls", "ods", "csv", "tsv"};
     private static final String[] DECK_EXT = {"pptx", "odp", "key", "ppt", "cn1slides"};
     private static final String[] DRAWING_EXT = {"svg", "psd", "psb", "sketch", "cn1gfx"};
 

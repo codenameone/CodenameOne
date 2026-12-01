@@ -93,7 +93,11 @@ public final class Workbook {
         /// sheet, values only.
         CSV,
         /// Text with a tab between values.
-        TSV;
+        TSV,
+        /// Excel 97-2003's binary workbook (BIFF8 in a compound file). Read only: values,
+        /// formulas, sheets, number formats, basic styles, merges, column widths and row
+        /// heights come through, and writing it throws.
+        XLS;
 
         /// Tells the format of a file from its name and its first bytes. The content wins:
         /// a zip archive is a spreadsheet whatever the file is called.
@@ -111,8 +115,9 @@ public final class Workbook {
             String name = fileName == null ? "" : fileName;
             boolean ods = endsWith(name, ".ods");
             if (com.codename1.impl.office.CompoundFile.hasSignature(head)) {
-                // the only compound file a workbook is read from: an encrypted XLSX
-                return XLSX;
+                // an Excel 97-2003 workbook or an encrypted XLSX; reading looks inside the
+                // file and tells them apart whichever of the two is named here
+                return endsWith(name, ".xls") ? XLS : XLSX;
             }
             if (head != null && head.length >= 4 && head[0] == 'P' && head[1] == 'K') {
                 // an OpenDocument archive starts with an uncompressed entry that names its type
@@ -357,6 +362,9 @@ public final class Workbook {
             return read(in, format);
         }
         byte[] data = PackageCrypto.readAll(in);
+        if (XlsReader.isXls(data)) {
+            return readXls(data);
+        }
         Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.XLSX : format;
         return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
     }
@@ -402,11 +410,36 @@ public final class Workbook {
     ///
     /// - `IOException`: when the stream fails or the file is not of that format
     public static Workbook read(InputStream in, Format format) throws IOException {
-        if (format == Format.XLSX || format == Format.ODS) {
+        if (format == Format.XLSX || format == Format.ODS || format == Format.XLS) {
             byte[] data = PackageCrypto.readAll(in);
-            return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, null)), format);
+            if (format != Format.ODS && XlsReader.isXls(data)) {
+                return readXls(data);
+            }
+            if (format == Format.XLS && !PackageCrypto.isEncryptedOoxml(data)) {
+                throw new IOException("Not an Excel 97-2003 workbook");
+            }
+            return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, null)),
+                    format == Format.XLS ? Format.XLSX : format);
         }
         return readPlain(in, format);
+    }
+
+    private static Workbook readXls(byte[] data) throws IOException {
+        Workbook book = new Workbook();
+        book.loading = true;
+        try {
+            new XlsReader(book).read(data);
+            book.applyArraySpans();
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Cannot read the spreadsheet: " + e.getMessage()); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+        } catch (IndexOutOfBoundsException e) {
+            throw new IOException("Cannot read the spreadsheet: the file is damaged"); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+        } finally {
+            book.loading = false;
+            book.attachedNames = null;
+        }
+        book.rebuildReaders();
+        return book;
     }
 
     private static Workbook readPlain(InputStream in, Format format) throws IOException {
@@ -503,6 +536,8 @@ public final class Workbook {
             case ODS:
                 new OdsWriter(this).write(out);
                 break;
+            case XLS:
+                throw new IOException("Excel 97-2003 workbooks are read only; save as XLSX");
             case TSV:
                 CsvFiles.write(this, out, '\t');
                 break;
