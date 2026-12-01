@@ -577,7 +577,7 @@ public class OfficeApp extends Lifecycle {
             if (target != null) {
                 if (target.prepare(file, editor, file.getTitle(), interactive)) {
                     // written back to its own file, in its format; no native copy is kept
-                    target.save(editor, file.getTitle());
+                    target.save(editor, file.getTitle(), file.getPassword());
                     edited = false;
                     shell.setSaveStatus("Saved to " + target.getStorageName());
                     return;
@@ -775,10 +775,11 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public String protect(String password) {
-                if (password.length() > 0 && doc.target != null) {
-                    // a file saved back in its own format cannot carry this password yet
-                    return "This file is saved back in its own format"
-                            + ", which cannot be protected with a password yet. Save it as a Codename One file first.";
+                if (password.length() > 0 && doc.target != null && !Imports.canProtect(doc.target.getFormat())) {
+                    // the file is written back in its own format, and that format has no protection
+                    return "This file is saved back as ." + doc.target.getFormat()
+                            + ", which cannot be protected with a password. Save it as DOCX, XLSX, PPTX, ODT, ODS,"
+                            + " ODP or a Codename One file first.";
                 }
                 file.setPassword(password);
                 doc.edited();

@@ -348,12 +348,27 @@ public final class Imports {
             return export(editor, ext);
         }
         boolean odf = "odt".equals(ext) || "ods".equals(ext) || "odp".equals(ext);
-        if (!odf && !"docx".equals(ext) && !"xlsx".equals(ext) && !"pptx".equals(ext)) {
+        if (!canProtect(ext)) {
             throw new IOException("A password-protected file cannot be saved as ." + ext
                     + ": the format has no password protection, so the copy would be readable by anyone."
                     + " Choose DOCX, XLSX, PPTX, ODT, ODS or ODP, or remove the password first.");
         }
         return PackageCrypto.lock(export(editor, ext), odf, password);
+    }
+
+    /// Whether a format can carry a password: Office Open XML and OpenDocument are written
+    /// encrypted, every other format would be readable by anyone.
+    ///
+    /// #### Parameters
+    ///
+    /// - `ext`: the extension of the format
+    ///
+    /// #### Returns
+    ///
+    /// true for DOCX, XLSX, PPTX, ODT, ODS and ODP
+    public static boolean canProtect(String ext) {
+        return "docx".equals(ext) || "xlsx".equals(ext) || "pptx".equals(ext) || "odt".equals(ext)
+                || "ods".equals(ext) || "odp".equals(ext);
     }
 
     /// Writes an editor's content in another format, unprotected.

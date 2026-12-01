@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /// A file opened in another format is saved back to that file, in that format, with no
 /// native copy in the app's storage; a format that can only be read asks for a new name, and
@@ -129,7 +130,7 @@ public class SaveBackTest {
             SaveTarget t = new SaveTarget(local, path, kind, ext);
             assertFalse(t.needsName());
             assertTrue(t.prepare(f, ed, "file", false), ext);
-            t.save(ed, "file");
+            t.save(ed, "file", null);
             assertEquals(path, t.getId());
             byte[] saved = load(path);
             if (kind == PartKind.DOCUMENT) {
@@ -160,7 +161,7 @@ public class SaveBackTest {
                 }
             }
             // a new title renames the file
-            t.save(ed, "renamed");
+            t.save(ed, "renamed", null);
             assertTrue(FileSystemStorage.getInstance().exists(d + "renamed." + ext));
             assertFalse(FileSystemStorage.getInstance().exists(path));
         });
@@ -230,6 +231,41 @@ public class SaveBackTest {
     }
 
     @Test
+    public void protectedDocxSavesBackEncrypted() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            String d = dir("enc");
+            LocalStorageProvider local = new LocalStorageProvider(d + "store/");
+            String path = d + "file.docx";
+            store(path, source(PartKind.DOCUMENT, "docx"));
+            OfficeFile f = Imports.read(path, load(path));
+            PartEditor ed = PartEditors.open(PartKind.DOCUMENT, f.getRoot().getData(), f.getMarkup());
+            edit(ed);
+            SaveTarget t = new SaveTarget(local, path, PartKind.DOCUMENT, "docx");
+            assertTrue(t.prepare(f, ed, "file", false));
+            t.save(ed, "file", "s3cret");
+            byte[] saved = load(path);
+            // an OLE compound file holding the encrypted package, never a readable zip
+            assertEquals((byte) 0xD0, saved[0]);
+            try {
+                Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX);
+                fail("an encrypted DOCX opened without its password");
+            } catch (com.codename1.io.EncryptedFileException expected) {
+                assertFalse(expected.isWrongPassword());
+            }
+            Document back = Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX, "s3cret");
+            assertTrue(back.toString(Document.Format.TEXT).indexOf(EDIT) >= 0);
+            // a format with no protection refuses rather than writing the content in the clear
+            SaveTarget csv = new SaveTarget(local, d + "file.md", PartKind.DOCUMENT, "md");
+            try {
+                csv.save(ed, "file", "s3cret");
+                fail("a password was written to Markdown");
+            } catch (java.io.IOException expected) {
+                assertTrue(expected.getMessage().indexOf("password") >= 0);
+            }
+        });
+    }
+
+    @Test
     public void docFirstSaveAsksForANameAndFormat() throws Throwable {
         DocCommandsTest.onEdt(() -> {
             String d = dir("doc");
@@ -247,7 +283,7 @@ public class SaveBackTest {
             assertTrue(t.prepare(f, ed, "legacy", true));
             assertEquals("Save as", asked.get(0));
             assertEquals("Format", asked.get(1));
-            t.save(ed, "Fresh");
+            t.save(ed, "Fresh", null);
             assertEquals(d + "Fresh.docx", t.getId());
             Document doc = Document.read(new ByteArrayInputStream(load(t.getId())), Document.Format.DOCX);
             assertTrue(doc.toString(Document.Format.TEXT).indexOf(EDIT) >= 0);

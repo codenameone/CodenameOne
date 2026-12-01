@@ -227,12 +227,16 @@ public final class SaveTarget {
     ///
     /// - `editor`: the editor
     /// - `title`: the title, which names the file
+    /// - `password`: the file's password, or null; an Office Open XML or OpenDocument file is
+    ///   written encrypted with it, and a format with no protection refuses to save
     ///
     /// #### Throws
     ///
-    /// - `IOException`: when writing fails
-    public void save(PartEditor editor, String title) throws IOException {
-        id = provider.saveAs(id, title + "." + ext, write(editor, format));
+    /// - `IOException`: when writing fails, or the format cannot carry the password
+    public void save(PartEditor editor, String title, String password) throws IOException {
+        byte[] data = password == null || password.length() == 0 ? write(editor, format)
+                : Imports.export(editor, format, password);
+        id = provider.saveAs(id, title + "." + ext, data);
     }
 
     /// The content in a writable format.
