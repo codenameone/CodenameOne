@@ -362,3 +362,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 ----
 
 `showRoutePicker` opens the system device picker. With Google Cast the receiver plays the URL you pass to `load`, and `play`, `pause`, `seek` and `stop` control it. AirPlay moves the app's own audio and video to the chosen device, so `load` answers false there: keep playing the media in the app. Where a route isn't available, `isSupported()` answers false, so the snippet falls back from Google Cast to the platform route.
+
+On Android, referencing `GoogleCast` adds the Google Cast framework to the build and raises the minimum SDK to 23. Apps that use only `Cast.getPlatform()` don't get the dependency. The device picker is a plain list of the Cast devices on the network. State listeners run on the EDT.
+
+The receiver is Google's Default Media Receiver, which plays a media URL with no setup. To use a custom or styled receiver, register it in the Google Cast SDK Developer Console and set its application ID with the `android.googleCastReceiverAppId` build hint.

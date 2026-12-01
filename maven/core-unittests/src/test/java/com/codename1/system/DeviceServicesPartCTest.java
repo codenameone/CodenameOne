@@ -28,6 +28,10 @@ import com.codename1.media.Cast;
 import com.codename1.media.GoogleCast;
 import com.codename1.payment.PlatformPay;
 import com.codename1.ui.Haptics;
+import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,6 +93,87 @@ class DeviceServicesPartCTest extends UITestBase {
         assertEquals(Cast.KIND_GOOGLE_CAST, GoogleCast.getInstance().getKind());
         assertFalse(Cast.getPlatform().load("http://x/y.mp4", "video/mp4", null, null, null, 0));
         assertFalse(Cast.getPlatform().play());
+    }
+
+    @FormTest
+    void googleCastProviderHookDelegatesAndPostsStates() {
+        GoogleCast cast = GoogleCast.getInstance();
+        FakeCastProvider p = new FakeCastProvider();
+        final List<Integer> states = new ArrayList<Integer>();
+        SuccessCallback<Integer> l = states::add;
+        cast.addStateListener(l);
+        try {
+            GoogleCast.setProvider(p);
+            assertTrue(cast.isSupported());
+            assertTrue(cast.showRoutePicker());
+            assertTrue(cast.load("http://x/y.mp4", "video/mp4", "T", null, null, 1500));
+            assertEquals("http://x/y.mp4@1500", p.loaded);
+            assertTrue(cast.play());
+            assertTrue(cast.seek(42));
+            assertEquals(42, p.seekedTo);
+            assertTrue(cast.stop());
+            assertEquals("pick play seek stop", p.ops.toString().trim());
+            assertThrows(IllegalArgumentException.class,
+                    () -> cast.load(null, null, null, null, null, 0));
+
+            p.listener.onSucess(Integer.valueOf(Cast.STATE_PLAYING));
+            flushSerialCalls();
+            assertEquals(Cast.STATE_PLAYING, cast.getState());
+            assertTrue(states.contains(Integer.valueOf(Cast.STATE_PLAYING)));
+            assertFalse(Cast.getPlatform().isSupported());
+        } finally {
+            GoogleCast.setProvider(null);
+            cast.removeStateListener(l);
+        }
+        assertFalse(cast.isSupported());
+        assertFalse(cast.play());
+    }
+
+    private static final class FakeCastProvider implements GoogleCast.Provider {
+        SuccessCallback<Integer> listener;
+        String loaded;
+        long seekedTo;
+        final StringBuilder ops = new StringBuilder();
+
+        public void setStateListener(SuccessCallback<Integer> l) {
+            listener = l;
+        }
+
+        public boolean showRoutePicker() {
+            ops.append("pick ");
+            return true;
+        }
+
+        public boolean isSessionActive() {
+            return loaded != null;
+        }
+
+        public boolean load(String url, String contentType, String title, String subtitle,
+                String imageUrl, long startMillis) {
+            loaded = url + "@" + startMillis;
+            return true;
+        }
+
+        public boolean play() {
+            ops.append("play ");
+            return true;
+        }
+
+        public boolean pause() {
+            ops.append("pause ");
+            return true;
+        }
+
+        public boolean seek(long millis) {
+            seekedTo = millis;
+            ops.append("seek ");
+            return true;
+        }
+
+        public boolean stop() {
+            ops.append("stop ");
+            return true;
+        }
     }
 
     @FormTest

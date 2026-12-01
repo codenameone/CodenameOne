@@ -512,6 +512,7 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesWebauthn;
     private boolean usesAppReview;
     private boolean usesAppUpdates;
+    private boolean usesGoogleCast;
     private boolean usesPlatformPay;
     private boolean usesPictureInPicture;
     private boolean usesMediaLibrary;
@@ -787,6 +788,29 @@ public class AndroidGradleBuilder extends Executor {
     /// #### Returns
     ///
     /// the same value with precise location left effective on every version
+    /// Whether a Google Cast receiver application id is safe to splice into a
+    /// Java string literal: Cast ids are short runs of letters and digits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id from the build hint
+    ///
+    /// #### Returns
+    ///
+    /// true when every character is an ASCII letter or digit
+    static boolean isCastReceiverAppId(String id) {
+        if (id == null || id.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static String uncapFineLocation(String xPermissions) {
         if (xPermissions == null
                 || xPermissions.indexOf("ACCESS_FINE_LOCATION") < 0) {
@@ -2992,6 +3016,11 @@ public class AndroidGradleBuilder extends Executor {
                     // adds supportsPictureInPicture to the main activity.
                     if ("com/codename1/system/AppUpdates".equals(cls)) {
                         usesAppUpdates = true;
+                    }
+                    // GoogleCast keeps the Cast framework provider; Cast alone
+                    // (AirPlay on iOS) does not.
+                    if ("com/codename1/media/GoogleCast".equals(cls)) {
+                        usesGoogleCast = true;
                     }
                     if ("com/codename1/payment/PlatformPay".equals(cls)) {
                         usesPlatformPay = true;
@@ -5565,6 +5594,34 @@ public class AndroidGradleBuilder extends Executor {
             }
             updatePackage.delete();
         }
+        File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
+        if (!usesGoogleCast) {
+            // The Google Cast provider compiles against
+            // play-services-cast-framework, which the catalog adds only for an
+            // app that references GoogleCast.
+            File[] castFiles = castPackage.listFiles();
+            if (castFiles != null) {
+                for (File f : castFiles) {
+                    f.delete();
+                }
+            }
+            castPackage.delete();
+        } else {
+            String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
+            File options = new File(castPackage, "CastOptionsProvider.java");
+            if (receiver.length() > 0 && options.exists()) {
+                if (!isCastReceiverAppId(receiver)) {
+                    throw new BuildException("android.googleCastReceiverAppId must be letters and digits, got "
+                            + receiver);
+                }
+                try {
+                    replaceInFile(options, "\"CC1AD845\"; // CN1_CAST_RECEIVER_APP_ID",
+                            "\"" + receiver + "\"; // CN1_CAST_RECEIVER_APP_ID");
+                } catch (IOException ex) {
+                    throw new BuildException("Failed to set the Google Cast receiver id", ex);
+                }
+            }
+        }
 
         if (!usesInvites) {
             // The Play Install Referrer implementation compiles against
@@ -7205,6 +7262,10 @@ public class AndroidGradleBuilder extends Executor {
         if (usesAppUpdates) {
             inviteRegisterInstall += "            com.codename1.system.AppUpdates.setProvider(new "
                     + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n";
+        }
+        if (usesGoogleCast) {
+            inviteRegisterInstall += "            com.codename1.media.GoogleCast.setProvider(new "
+                    + "com.codename1.impl.android.cast.GoogleCastProvider());\n";
         }
 
         String consumableCode;

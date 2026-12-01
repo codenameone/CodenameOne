@@ -242,6 +242,16 @@ public final class PlatformFeatureCatalog {
                 .androidMinimumSdk(21)
                 .description("In-app updates"));
 
+        // GoogleCast only: Cast on its own is AirPlay on iOS and needs nothing.
+        // The cast framework brings androidx.mediarouter with it, which the
+        // provider's route chooser uses.
+        e.add(new Entry("com/codename1/media/GoogleCast")
+                .androidGradle("com.google.android.gms:play-services-cast-framework:22.1.0")
+                .androidMinimumSdk(23)
+                .androidMetaData("com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME",
+                        "com.codename1.impl.android.cast.CastOptionsProvider")
+                .description("Google Cast"));
+
         // Compatibility mappings for the retired AI cn1libs. The artifacts
         // already published with these package names remain usable even
         // though new applications should use the built-in vision, language,

@@ -163,6 +163,11 @@
                                      com.codename1.system.AppUpdates, which is also what
                                      adds the app-update dependency. -->
                                 <exclude>com/codename1/impl/android/appupdate/**</exclude>
+                                <!-- Google Cast for GoogleCast: compiled in the generated
+                                     app only when the app references
+                                     com.codename1.media.GoogleCast, which is also what
+                                     adds play-services-cast-framework. -->
+                                <exclude>com/codename1/impl/android/cast/**</exclude>
                                 <!-- Google Pay for PlatformPay, kept only when the app uses it. -->
                                 <exclude>com/codename1/impl/android/wallet/**</exclude>
                                 <!-- BillingSupport is written against the Play
