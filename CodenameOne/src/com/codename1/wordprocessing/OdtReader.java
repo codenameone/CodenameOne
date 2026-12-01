@@ -1840,6 +1840,8 @@ final class OdtReader {
         Style tableStyle = styles.get(x.attr("style-name"));
         List<String> columnRaw = new ArrayList<String>();
         boolean anyColumnRaw = false;
+        boolean columnGroup = false;
+        int groupDepth = 0;
         String template = x.attr("template-name");
         String styleColors = x.attr("cn1-style-colors");
         boolean rtl = "true".equals(x.attr("cn1-rtl"));
@@ -1852,15 +1854,24 @@ final class OdtReader {
         List<int[]> anchors = new ArrayList<int[]>();
         int headerRows = 0;
         List<Float> grid = new ArrayList<Float>();
-        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+        for (int e = x.next(); e != XmlScanner.END || groupDepth > 0; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.END) {
+                // the end of a column group, whose columns were read in place
+                groupDepth--;
+                continue;
             }
             if (e != XmlScanner.START) {
                 continue;
             }
             String n = x.name;
-            if ("table-column".equals(n)) {
+            if (("table-columns".equals(n) || "table-header-columns".equals(n)
+                    || "table-column-group".equals(n)) && groupDepth < 4) {
+                columnGroup |= "table-columns".equals(n);
+                groupDepth++;
+            } else if ("table-column".equals(n)) {
                 Style st = styles.get(x.attr("style-name"));
                 int repeat = Math.max(1, Math.min(MAX_COLUMNS, x.intAttr("number-columns-repeated", 1)));
                 for (int i = 0; i < repeat && grid.size() < MAX_COLUMNS; i++) {
@@ -1931,6 +1942,9 @@ final class OdtReader {
                 .withFormatting(formats, heights).withStyle(template).withLook(look)
                 .withAltText(caption, description).withStored(styleColors, rtl), grid);
         String props = tableStyle == null ? null : tableStyle.tableRaw;
+        if (columnGroup) {
+            t = t.withOdtColumnGroup(true);
+        }
         if (props != null || anyColumnRaw) {
             t = t.withOdtMarkup(props, anyColumnRaw && columnRaw.size() == columns
                     ? columnRaw.toArray(new String[columnRaw.size()]) : null);

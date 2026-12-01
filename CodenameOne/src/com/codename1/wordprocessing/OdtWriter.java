@@ -1612,6 +1612,9 @@ final class OdtWriter {
         }
         List<Float> widths = t.columnWidths();
         String[] keptColumns = t.odtColumns();
+        if (t.odtColumnGroup()) {
+            b.append("<table:table-columns>");
+        }
         if (widths.size() != columns && keptColumns != null) {
             for (String k : keptColumns) {
                 b.append("<table:table-column");
@@ -1634,6 +1637,9 @@ final class OdtWriter {
         } else {
             b.append("<table:table-column table:number-columns-repeated=\"")
                     .append(Math.max(1, columns)).append("\"/>");
+        }
+        if (t.odtColumnGroup()) {
+            b.append("</table:table-columns>");
         }
         for (int r = 0; r < t.rows(); r++) {
             if (r == 0 && t.headerRows > 0) {

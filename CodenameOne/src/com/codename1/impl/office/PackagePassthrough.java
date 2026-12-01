@@ -565,7 +565,8 @@ public final class PackagePassthrough {
                 "headerReference", "footerReference", "sectPrChange"},
                 {"w:body/w:sectPr$"}},
         // ODF: the style and meta parts; content.xml declarations at the head of the text
-        {{"styles.xml"}, {"style", "list-style", "page-layout", "master-page",
+        // (a named list style is put back: the model keeps only the formats the text uses)
+        {{"styles.xml"}, {"style", "page-layout", "master-page",
                 "page-layout-properties", "text-properties", "paragraph-properties",
                 "table-properties",
                 "font-face", "number-style", "date-style", "time-style", "currency-style",

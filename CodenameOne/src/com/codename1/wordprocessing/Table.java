@@ -852,6 +852,7 @@ public final class Table implements Block {
         // an OpenDocument table style's properties and each column's, as read
         String odtProps = "";
         String[] odtColumns;
+        boolean odtColumnGroup;
         // w:tblLook as read, and the look it stood for: repeated only while that look holds
         String lookMarkup = "";
         int lookMarkupFor = -1;
@@ -872,6 +873,7 @@ public final class Table implements Block {
             x.propMarkup = propMarkup;
             x.odtProps = odtProps;
             x.odtColumns = odtColumns;
+            x.odtColumnGroup = odtColumnGroup;
             x.lookMarkup = lookMarkup;
             x.lookMarkupFor = lookMarkupFor;
             return x;
@@ -889,6 +891,7 @@ public final class Table implements Block {
                 x.propMarkup = in.propMarkup;
                 x.odtProps = in.odtProps == null ? "" : in.odtProps;
                 x.odtColumns = in.odtColumns;
+                x.odtColumnGroup = in.odtColumnGroup;
                 x.lookMarkup = in.lookMarkup;
                 x.lookMarkupFor = in.lookMarkupFor;
             }
@@ -1269,6 +1272,19 @@ public final class Table implements Block {
         x.odtProps = props == null ? "" : props;
         x.odtColumns = columns == null ? null : (String[]) columns.clone();
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy whose OpenDocument columns were read from a `table:table-columns` group, which
+    /// an OpenDocument writer repeats.
+    Table withOdtColumnGroup(boolean value) {
+        Extras x = ex.copy();
+        x.odtColumnGroup = value;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// Whether [#withOdtColumnGroup(boolean)] said the columns were grouped.
+    boolean odtColumnGroup() {
+        return ex.odtColumnGroup;
     }
 
     /// The table style children [#withOdtMarkup(String, String[])] gave, or empty.
