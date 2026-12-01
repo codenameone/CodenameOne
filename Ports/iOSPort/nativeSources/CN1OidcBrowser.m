@@ -95,17 +95,20 @@ API_AVAILABLE(ios(13.0))
 
 // Single static slot to keep the session strongly referenced for the
 // duration of a flow. The port compiles without ARC (CLANG_ENABLE_OBJC_ARC =
-// NO), so these hold the +1 reference from -alloc, and cn1OidcClearSession()
-// gives it up.
+// NO), so there these hold the +1 reference from -alloc, and
+// cn1OidcClearSession() gives it up. Under ARC (the iOS native-source lint
+// compiles with -fobjc-arc) the slots are strong and assigning nil is enough.
 static id g_cn1OidcCurrentSession = nil;
 static id g_cn1OidcCurrentContext = nil;
 
-// Drops the flow's session and context. Autoreleased rather than released:
-// this runs inside the session's own completion handler, and the session must
-// outlive the handler's return.
+// Drops the flow's session and context. Without ARC they are autoreleased
+// rather than released: this runs inside the session's own completion
+// handler, and the session must outlive the handler's return.
 static void cn1OidcClearSession(void) {
+#if !__has_feature(objc_arc)
     [g_cn1OidcCurrentSession autorelease];
     [g_cn1OidcCurrentContext autorelease];
+#endif
     g_cn1OidcCurrentSession = nil;
     g_cn1OidcCurrentContext = nil;
 }
@@ -152,7 +155,11 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
                 if (callbackURL) {
                     result = [[callbackURL absoluteString] copy];
                 } else if (error) {
+#if __has_feature(objc_arc)
+                    failure = error;
+#else
                     failure = [error retain];
+#endif
                 }
                 cn1OidcClearSession();
                 dispatch_semaphore_signal(sem);
@@ -169,9 +176,12 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
 #endif
         g_cn1OidcCurrentSession = session;
         if (![session start]) {
-            failure = [[NSError errorWithDomain:@"com.codename1.io.oidc"
-                                           code:-1
-                                       userInfo:@{NSLocalizedDescriptionKey: @"ASWebAuthenticationSession refused to start"}] retain];
+            failure = [NSError errorWithDomain:@"com.codename1.io.oidc"
+                                          code:-1
+                                      userInfo:@{NSLocalizedDescriptionKey: @"ASWebAuthenticationSession refused to start"}];
+#if !__has_feature(objc_arc)
+            [failure retain];
+#endif
             cn1OidcClearSession();
             dispatch_semaphore_signal(sem);
         }
@@ -181,14 +191,17 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
     // sheet is ever held open indefinitely.
     dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3600 * NSEC_PER_SEC)));
 
-    // Both were retained on the main thread (above); release them here, once the
-    // flow is over. dispatch_semaphore_signal/wait order the writes before this.
+    // Without ARC both were retained on the main thread (above); release them
+    // here, once the flow is over. dispatch_semaphore_signal/wait order the
+    // writes before this.
     JAVA_OBJECT answer = JAVA_NULL;
     if (failure == nil && result != nil) {
         answer = fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result);
     }
+#if !__has_feature(objc_arc)
     [result release];
     [failure release];
+#endif
     return answer;
 }
 
