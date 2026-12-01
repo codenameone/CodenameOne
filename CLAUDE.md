@@ -112,9 +112,10 @@ PR CI (`.github/workflows/pr.yml`, Java 8 leg) runs SpotBugs over
 `core-unittests`, `android`, `ios`, `ByteCodeTranslator`,
 `codenameone-maven-plugin`, `build-engine` (the Maven-free build logic both
 build plugins share), `project-model` (the project-layout API),
+`design-import` (the Design Import engine),
 `android-res-compiler` and `android-compat` (the Android compatibility
 runtime), `codenameone-gradle-plugin`, `javac` (the in-tree Java compiler,
-`vm/JavaCompiler`) and `python-transpiler`, plus `python-runtime` in a step of
+`vm/JavaCompiler`), `code-model` (the code visualizer's analyzer) and `python-transpiler`, plus `python-runtime` in a step of
 its own on JDK 17 (it compiles at release 17), then enforces the result in
 `.github/scripts/generate-quality-report.py`. `cil-translator` and
 `unity-compat` (the Unity compatibility translator and runtime) are held to the
@@ -131,9 +132,9 @@ it runs only when the Unity tree itself changes, so a change to the core's
 - **Record intentional exceptions in the project's `spotbugs-exclude.xml`**
   (`maven/core-unittests/`, `Ports/Android/`, `Ports/iOSPort/`,
   `vm/ByteCodeTranslator/`, `maven/codenameone-maven-plugin/`,
-  `maven/build-engine/`, `maven/project-model/`,
+  `maven/build-engine/`, `maven/project-model/`, `maven/design-import/`,
   `maven/android-res-compiler/`, `maven/android-compat/`,
-  `maven/codenameone-gradle-plugin/`, `maven/javac/`,
+  `maven/codenameone-gradle-plugin/`, `maven/javac/`, `maven/code-model/`,
   `maven/python-transpiler/`, `maven/python-runtime/`,
   `maven/cil-translator/`, `maven/unity-compat/`), scoped to the
   class or method it applies to and with a comment explaining why. Keep the
@@ -148,7 +149,7 @@ To reproduce the SpotBugs gate locally:
 ```bash
 source tools/env.sh   # JDK 8
 cd maven && mvn -B -DskipTests=true -Pcompile-android \
-  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac -am verify
+  -pl android,ios,project-model,android-res-compiler,android-compat,build-engine,codenameone-maven-plugin,codenameone-gradle-plugin,javac,code-model -am verify
 mvn -B -DunitTests -DskipTests=true -pl core-unittests verify
 mvn -B -DskipTests=true -f ../vm/ByteCodeTranslator/pom.xml verify
 ```

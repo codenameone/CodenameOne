@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Guided layout nested" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Guided layout nested in ordinary ones</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="A LayeredLayout cont" x="20" y="93" xml:space="preserve"><tspan font-size="10.4" fill="#374151">A LayeredLayout container inside a box, and boxes inside it</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Group 8">
+<g data-name="Group 9">
+<text data-name="Anchored title" x="40" y="136" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Anchored title</tspan></text>
+</g>
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M46 196L102 196Q108 196 108 202L108 223Q108 229 102 229L46 229Q40 229 40 223L40 202Q40 196 46 196Z" fill="#2563eb"/>
+<text data-name="Primary" x="74" y="216" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Primary</tspan></text>
+</g>
+<g data-name="Group 12">
+<g data-name="Group 13">
+<text data-name="Box inside guided" x="40" y="276" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Box inside guided</tspan></text>
+</g>
+<g data-name="Group 14">
+<path data-name="Rectangle 15" d="M46 289L121 289Q127 289 127 295L127 316Q127 322 121 322L46 322Q40 322 40 316L40 295Q40 289 46 289Z" fill="#2563eb"/>
+<text data-name="Inner action" x="83.5" y="309" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Inner action</tspan></text>
+</g>
+</g>
+</g>
+<g data-name="Group 16">
+<g data-name="Group 17">
+<text data-name="Drag between guided " x="137" y="116" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Drag between guided and ordinary</tspan></text>
+</g>
+<g data-name="Group 18">
+<path data-name="Rectangle 19" d="M143 129L282 129Q288 129 288 135L288 156Q288 162 282 162L143 162Q137 162 137 156L137 135Q137 129 143 129Z" fill="#2563eb"/>
+<text data-name="Ordinary action" x="212.5" y="149" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Ordinary action</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

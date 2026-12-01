@@ -381,6 +381,8 @@ include::Working-With-CodenameOne-Sources.asciidoc[]
 
 include::Skin-Designer.asciidoc[]
 
+include::Design-Import.asciidoc[]
+
 = Appendices
 
 include::Promises.asciidoc[]

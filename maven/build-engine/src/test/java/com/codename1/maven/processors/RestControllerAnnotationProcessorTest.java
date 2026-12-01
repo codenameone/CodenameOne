@@ -1808,6 +1808,64 @@ public class RestControllerAnnotationProcessorTest {
     }
 
     @Test
+    public void sessionAttributeClassesGetCodecs() throws Exception {
+        // Issue 6353: a record put in the session failed at run time under
+        // cn1.session.store=db ("No JSON codec"), only once a deployment
+        // switched stores. setAttribute's argument type now gets a codec, and
+        // getAttribute(name, Class) reads the stored tree back into it.
+        Map<String, String> sources = new LinkedHashMap<String, String>();
+        sources.put("com.example.FirstTouch", "package com.example;\n"
+                + "public class FirstTouch { public String source; public int visits;\n"
+                + "    public FirstTouch() {}\n"
+                + "    public FirstTouch(String s, int v) { source = s; visits = v; } }\n");
+        sources.put("com.example.Stamp", "package com.example;\n"
+                + "public class Stamp { private final String id;\n"
+                + "    public Stamp(String id) { this.id = id; }\n"
+                + "    public String getId() { return id; } }\n");
+        sources.put("com.example.Opaque", "package com.example;\n"
+                + "public class Opaque { private final Thread t = null; }\n");
+        sources.put("com.example.Track", "package com.example;\n"
+                + "import com.codename1.backend.annotations.*;\n"
+                + "@RestController\n"
+                + "public class Track {\n"
+                + "    @GetMapping(\"/t\")\n"
+                + "    public String t(com.codename1.backend.HttpServer.Request request) {\n"
+                + "        com.codename1.backend.HttpSession s = request.getSession(true);\n"
+                + "        s.setAttribute(\"touch\", new FirstTouch(\"ad\", 2));\n"
+                + "        // Not JSON-able, and still not a build error: memory sessions\n"
+                + "        // hold any object.\n"
+                + "        s.setAttribute(\"opaque\", new Opaque());\n"
+                + "        // Writable but not readable: the stores still need its writer.\n"
+                + "        s.setAttribute(\"stamp\", new Stamp(\"x\"));\n"
+                + "        // Double-brace: Json writes it as the Map it extends.\n"
+                + "        return com.codename1.backend.Json.write(\n"
+                + "            new java.util.HashMap<String, Object>() {{ put(\"a\", 1); }});\n"
+                + "    }\n"
+                + "}\n");
+        File classes = tmp.newFolder();
+        JavaSourceCompiler.compile(sources, classes, backendClasspath());
+        ProcessorContext ctx = run(classes);
+        assertFalse(ctx.getErrors().toString(), ctx.hasErrors());
+        URLClassLoader loader = new URLClassLoader(new URL[]{ classes.toURI().toURL() },
+                getClass().getClassLoader());
+        com.codename1.impl.backend.JsonCodec.install((com.codename1.impl.backend.JsonCodec.Registry)
+                loader.loadClass("cn1app.JsonCodecs").newInstance());
+        try {
+            Object touch = loader.loadClass("com.example.FirstTouch")
+                    .getConstructor(String.class, int.class).newInstance("ad", 2);
+            String json = com.codename1.backend.Json.write(touch);
+            assertEquals("{\"source\":\"ad\",\"visits\":2}", json);
+            assertEquals("{\"id\":\"x\"}", com.codename1.backend.Json.write(
+                    loader.loadClass("com.example.Stamp").getConstructor(String.class).newInstance("x")));
+            Object back = com.codename1.backend.Json.convert(
+                    com.codename1.backend.Json.parse(json), touch.getClass());
+            assertEquals(json, com.codename1.backend.Json.write(back));
+        } finally {
+            com.codename1.impl.backend.JsonCodec.install(null);
+        }
+    }
+
+    @Test
     public void aParameterWithTwoBindingAnnotationsIsRefused() throws Exception {
         // The binding chain is priority-ordered, so this used to bind the header
         // and ignore the @RequestParam without a word. For an authentication input

@@ -27,6 +27,7 @@ import com.codename1.ui.geom.Dimension;
 import com.codename1.util.Bidi;
 import com.codename1.ui.CodeCompletion;
 import com.codename1.ui.CodeDiagnostic;
+import com.codename1.ui.CodeLineHighlight;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
@@ -54,6 +55,7 @@ public class CodeView extends EditorView {
     private int validUpTo;
 
     private List<CodeDiagnostic> diagnostics;
+    private List<CodeLineHighlight> lineHighlights;
 
     private boolean completionEnabled;
     private List<CodeCompletion> completionAll;
@@ -110,6 +112,19 @@ public class CodeView extends EditorView {
     /// Sets the number of spaces used for a tab / indentation step.
     public void setTabSize(int tabSize) {
         this.tabSize = Math.max(1, tabSize);
+    }
+
+    /// Sets the bands of whole lines painted behind the text; null or empty clears them.
+    public void setLineHighlights(List<CodeLineHighlight> highlights) {
+        this.lineHighlights = highlights == null || highlights.isEmpty() ? null : highlights;
+        repaint();
+    }
+
+    /// Moves the caret to the start of a 1-based line, which scrolls it into view.
+    public void scrollToLine(int line) {
+        EditorDocument d = getDocument();
+        int ln = Math.max(0, Math.min(d.getLineCount() - 1, line - 1));
+        moveCaret(d.getLineStart(ln), false);
     }
 
     /// Sets the diagnostics to render.
@@ -285,6 +300,7 @@ public class CodeView extends EditorView {
 
     @Override
     protected void paintBeforeContent(Graphics g, int originX, int originY, int firstLine, int lastLine, int lineHeight, Font f) {
+        paintLineHighlights(g, originX, originY, firstLine, lastLine, lineHeight);
         if (!showLineNumbers) {
             return;
         }
@@ -304,6 +320,26 @@ public class CodeView extends EditorView {
             g.setColor(palette.getGutterForeground());
             g.drawString(num, nx, ny);
         }
+    }
+
+    private void paintLineHighlights(Graphics g, int originX, int originY, int firstLine, int lastLine,
+                                     int lineHeight) {
+        if (lineHighlights == null) {
+            return;
+        }
+        int oldAlpha = g.getAlpha();
+        int right = getX() + getWidth();
+        for (CodeLineHighlight h : lineHighlights) {
+            int from = Math.max(firstLine, h.getStartLine() - 1);
+            int to = Math.min(lastLine, h.getEndLine() - 1);
+            if (from > to) {
+                continue;
+            }
+            g.setColor(h.getColor());
+            g.setAlpha(h.getAlpha());
+            g.fillRect(originX, originY + from * lineHeight, right - originX, (to - from + 1) * lineHeight);
+        }
+        g.setAlpha(oldAlpha);
     }
 
     private int gutterMarkerColor(int line) {

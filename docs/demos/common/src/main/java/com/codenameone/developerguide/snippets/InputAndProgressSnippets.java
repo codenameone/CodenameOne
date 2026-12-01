@@ -174,6 +174,19 @@ public class InputAndProgressSnippets {
         // end::activity-timeline[]
     }
 
+    public void activityTimelineHorizontal() {
+        // tag::activity-timeline-horizontal[]
+        Form form = new Form("Checkout", BoxLayout.y());
+        ActivityTimeline checkout = new ActivityTimeline(true)
+                .addStep("Cart", null, null, ActivityTimeline.DONE)
+                .addStep("Shipping", null, null, ActivityTimeline.CURRENT)
+                .addStep("Payment", null, null, ActivityTimeline.PENDING)
+                .addStep("Review", null, null, ActivityTimeline.PENDING);
+        form.add(checkout);
+        form.show();
+        // end::activity-timeline-horizontal[]
+    }
+
     public void emojiPicker() {
         // tag::emoji-picker[]
         Form form = new Form("Message", new BorderLayout());

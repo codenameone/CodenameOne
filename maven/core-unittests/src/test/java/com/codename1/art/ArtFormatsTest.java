@@ -28,12 +28,17 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -288,6 +293,34 @@ class ArtFormatsTest {
         assertNotNull(find(d.getRoot(), "Rect"));
     }
 
+    private static String figmaGroupDoc(int childX, int childY) {
+        // A frame at (0,0) holding a group at (20,30) holding a 10x10 green square whose
+        // absolute box is (20,30). childX/childY is the square's relativeTransform offset.
+        return "{\"name\":\"F\",\"document\":{\"type\":\"DOCUMENT\",\"children\":[{\"type\":\"CANVAS\","
+                + "\"name\":\"Page\",\"children\":[{\"type\":\"FRAME\",\"name\":\"Frame\",\"absoluteBoundingBox\":"
+                + "{\"x\":0,\"y\":0,\"width\":60,\"height\":60},\"size\":{\"x\":60,\"y\":60},"
+                + "\"relativeTransform\":[[1,0,0],[0,1,0]],\"children\":[{\"type\":\"GROUP\",\"name\":\"G\","
+                + "\"absoluteBoundingBox\":{\"x\":20,\"y\":30,\"width\":10,\"height\":10},"
+                + "\"relativeTransform\":[[1,0,20],[0,1,30]],\"children\":[{\"type\":\"RECTANGLE\",\"name\":\"Sq\","
+                + "\"absoluteBoundingBox\":{\"x\":20,\"y\":30,\"width\":10,\"height\":10},"
+                + "\"size\":{\"x\":10,\"y\":10},\"relativeTransform\":[[1,0," + childX + "],[0,1," + childY + "]],"
+                + "\"fills\":[{\"type\":\"SOLID\",\"color\":{\"r\":0,\"g\":1,\"b\":0,\"a\":1}}],"
+                + "\"fillGeometry\":[{\"path\":\"M0 0L10 0L10 10L0 10Z\",\"windingRule\":\"NONZERO\"}]}]}]}]}]}}";
+    }
+
+    @Test
+    void figmaGroupChildrenLandWhereTheirBoxesSay() throws IOException {
+        // Files place a group's children in the group's space (0,0) or in its parent's (20,30);
+        // either way the square is drawn at its absolute box.
+        int[][] offsets = {{0, 0}, {20, 30}};
+        for (int[] o : offsets) {
+            ArtDocument d = FigmaReader.read(utf8(figmaGroupDoc(o[0], o[1])), new HashMap<String, byte[]>());
+            Raster r = ArtRenderer.render(d, 1);
+            assertEquals(0x00ff00, rgb(r, 25, 35), "offset " + o[0] + "," + o[1]);
+            assertNotEquals(0x00ff00, rgb(r, 5, 5), "offset " + o[0] + "," + o[1]);
+        }
+    }
+
     @Test
     void detectionRejectsUnknownAndOldSketch() {
         assertThrows(IOException.class, () -> ArtFormats.read(utf8("SQLite format 3\u0000....")));
@@ -404,6 +437,152 @@ class ArtFormatsTest {
         near(0x008000, rgb(r, 3, 0));
     }
 
+    private static String sketchBox(String id, String name, int x, int y, int w, int h, int rc, String rgb) {
+        return sketchRect(x, y, w, h, -1).replace("{\"_class\":\"rectangle\",", "{\"_class\":\"rectangle\","
+                + "\"do_objectID\":\"" + id + "\",\"name\":\"" + name + "\",\"resizingConstraint\":" + rc + ",")
+                .replace("]}", "],\"style\":{\"fills\":[{\"isEnabled\":true,\"fillType\":0,\"color\":" + rgb + "}]}}");
+    }
+
+    private static String sketchText(String id, int x, int y, int w, String s) {
+        return "{\"_class\":\"text\",\"do_objectID\":\"" + id + "\",\"name\":\"Text\",\"isVisible\":true,"
+                + "\"resizingConstraint\":9,\"textBehaviour\":0,\"frame\":{\"x\":" + x + ",\"y\":" + y
+                + ",\"width\":" + w + ",\"height\":19},\"attributedString\":{\"string\":\"" + s + "\",\"attributes\":"
+                + "[{\"location\":0,\"length\":" + s.length() + ",\"attributes\":{\"MSAttributedStringFontAttribute\":"
+                + "{\"attributes\":{\"name\":\"Helvetica\",\"size\":16}}}}]}}";
+    }
+
+    private static String sketchMaster(String symbolId, int w, int h, String layers) {
+        return "{\"_class\":\"symbolMaster\",\"symbolID\":\"" + symbolId + "\",\"name\":\"M" + symbolId + "\","
+                + "\"resizesContent\":true,\"frame\":{\"x\":0,\"y\":1000,\"width\":" + w + ",\"height\":" + h + "},"
+                + "\"layers\":[" + layers + "]}";
+    }
+
+    private static String sketchInstance(String name, String symbolId, int x, int y, int w, int h, String overrides) {
+        return "{\"_class\":\"symbolInstance\",\"name\":\"" + name + "\",\"symbolID\":\"" + symbolId + "\","
+                + "\"isVisible\":true,\"frame\":{\"x\":" + x + ",\"y\":" + y + ",\"width\":" + w + ",\"height\":" + h
+                + "},\"overrideValues\":[" + overrides + "]}";
+    }
+
+    private static String sketchOverride(String name, String value) {
+        return "{\"_class\":\"overrideValue\",\"overrideName\":\"" + name + "\",\"value\":\"" + value + "\"}";
+    }
+
+    private static ArtDocument sketchDoc(int w, int h, String layers) throws IOException {
+        String page = "{\"_class\":\"page\",\"name\":\"P\",\"frame\":{\"x\":0,\"y\":0,\"width\":" + w + ",\"height\":" + h
+                + "},\"layers\":[" + layers + "]}";
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(bo);
+        z.putNextEntry(new ZipEntry("document.json"));
+        z.write(utf8("{\"_class\":\"document\",\"pages\":[{\"_ref\":\"pages/P1\"}]}"));
+        z.putNextEntry(new ZipEntry("pages/P1.json"));
+        z.write(utf8(page));
+        z.putNextEntry(new ZipEntry("meta.json"));
+        z.write(utf8("{\"version\":136}"));
+        z.close();
+        return ArtFormats.read(bo.toByteArray());
+    }
+
+    private static List<ArtNode> pathTo(ArtNode n, String id) {
+        if (id.equals(n.getId())) {
+            List<ArtNode> l = new ArrayList<ArtNode>();
+            l.add(n);
+            return l;
+        }
+        if (n instanceof GroupNode) {
+            for (ArtNode c : ((GroupNode) n).getChildren()) {
+                List<ArtNode> l = pathTo(c, id);
+                if (l != null) {
+                    l.add(0, n);
+                    return l;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static void texts(ArtNode n, List<String> out) {
+        if (n instanceof TextNode) {
+            out.add(((TextNode) n).getRuns().get(0).getText());
+        } else if (n instanceof GroupNode) {
+            for (ArtNode c : ((GroupNode) n).getChildren()) {
+                texts(c, out);
+            }
+        }
+    }
+
+    private static final String RED = "{\"red\":1,\"green\":0,\"blue\":0,\"alpha\":1}";
+    private static final String BLUE = "{\"red\":0,\"green\":0,\"blue\":1,\"alpha\":1}";
+    private static final String GREEN = "{\"red\":0,\"green\":1,\"blue\":0,\"alpha\":1}";
+
+    @Test
+    void sketchCentredLabelStaysCentredWithALongerOverride() throws IOException {
+        // A button master with its label centred; an instance of the same size says more. The
+        // label grows both ways from the middle, not out of the button's right side.
+        String button = sketchMaster("BTN", 300, 50, sketchBox("BG", "Background", 0, 0, 300, 50, 63, RED) + ","
+                + sketchText("LBL", 100, 16, 100, "Button Text"));
+        ArtDocument d = sketchDoc(300, 50, button + "," + sketchInstance("Raise", "BTN", 0, 0, 300, 50,
+                sketchOverride("LBL_stringValue", "Raise your account to the top")));
+        List<ArtNode> path = pathTo(find(d.getRoot(), "Raise"), "LBL");
+        assertNotNull(path);
+        TextNode t = (TextNode) path.get(path.size() - 1);
+        assertEquals(TextNode.ALIGN_CENTER, t.getAlign());
+        assertEquals(300, t.getBoxWidth(), 0.001);
+    }
+
+    @Test
+    void sketchInstanceIsLaidOutByConstraintsNotScaled() throws IOException {
+        // A chat bubble: a 136 wide master whose background stretches (63), a text that fits its
+        // string (pinned top left, 9) and a time beside it. The instance is 270 wide because the
+        // message is longer: the background stretches, the text keeps its 16px, the time moves.
+        String bubble = sketchMaster("BUBBLE", 136, 33, sketchBox("BG", "Background", 0, 0, 136, 33, 63, RED) + ","
+                + sketchText("TXT", 10, 7, 94, "Message Text") + "," + sketchBox("TIME", "Time", 111, 14, 20, 12, 9, BLUE));
+        ArtDocument d = sketchDoc(300, 40, bubble + "," + sketchInstance("Message", "BUBBLE", 0, 0, 270, 33,
+                sketchOverride("TXT_stringValue", "Everything is great, how are you?")));
+        Raster r = ArtRenderer.render(d, 1);
+        assertEquals(0x0000ff, rgb(r, 263, 25), "the time follows the longer message");
+        assertEquals(0xff0000, rgb(r, 262, 4), "the background stretches to the instance");
+        List<ArtNode> path = pathTo(find(d.getRoot(), "Message"), "TXT");
+        assertNotNull(path);
+        TextNode t = (TextNode) path.get(path.size() - 1);
+        assertEquals("Everything is great, how are you?", t.getRuns().get(0).getText());
+        assertEquals(16, t.getRuns().get(0).getSize(), 0.001);
+        double sx = 1;
+        for (ArtNode n : path) {
+            sx *= n.getTransform().getA();
+        }
+        assertEquals(1, sx, 0.001, "the text is not stretched");
+    }
+
+    @Test
+    void sketchSwappedSymbolFillsTheSlotItWasSwappedInto() throws IOException {
+        // An emoji master is 160x160; the bubble's slot for it is 16x16.
+        String emoji = sketchMaster("EMOJI", 160, 160, sketchBox("FACE", "Face", 0, 0, 160, 160, 63, GREEN));
+        String dot = sketchMaster("DOT", 16, 16, sketchBox("D", "Dot", 0, 0, 16, 16, 63, BLUE));
+        String holder = sketchMaster("HOLDER", 40, 40, sketchInstance("Slot", "DOT", 10, 10, 16, 16, "").replace(
+                "\"_class\":\"symbolInstance\",", "\"_class\":\"symbolInstance\",\"do_objectID\":\"SLOT\","));
+        ArtDocument d = sketchDoc(100, 100, emoji + "," + dot + "," + holder + ","
+                + sketchInstance("H", "HOLDER", 0, 0, 40, 40, sketchOverride("SLOT_symbolID", "EMOJI")));
+        Raster r = ArtRenderer.render(d, 1);
+        assertEquals(0x00ff00, rgb(r, 18, 18), "the swapped symbol is drawn in the slot");
+        assertTrue((rgb(r, 32, 32) & 0x00ff00) != 0x00ff00, "and only in the slot");
+    }
+
+    @Test
+    void sketchNestedOverridesReachEachInstanceOfOneMaster() throws IOException {
+        // Two keys of one master inside a keyboard: each key's own override names its letter.
+        String key = sketchMaster("KEY", 30, 30, sketchText("LETTER", 5, 5, 20, "A"));
+        String board = sketchMaster("BOARD", 60, 30,
+                sketchInstance("Q", "KEY", 0, 0, 30, 30, "").replace("\"_class\":\"symbolInstance\",",
+                        "\"_class\":\"symbolInstance\",\"do_objectID\":\"KQ\",")
+                + "," + sketchInstance("W", "KEY", 30, 0, 30, 30, "").replace("\"_class\":\"symbolInstance\",",
+                        "\"_class\":\"symbolInstance\",\"do_objectID\":\"KW\","));
+        ArtDocument d = sketchDoc(100, 100, key + "," + board + "," + sketchInstance("Board", "BOARD", 0, 50, 60, 30,
+                sketchOverride("KQ/LETTER_stringValue", "Q") + "," + sketchOverride("KW/LETTER_stringValue", "W")));
+        List<String> letters = new ArrayList<String>();
+        texts(find(d.getRoot(), "Board"), letters);
+        assertEquals(Arrays.asList("Q", "W"), letters);
+    }
+
     private static String sketchShapeGroup(int op) {
         return "{\"_class\":\"shapeGroup\",\"name\":\"SG\",\"isVisible\":true,"
                 + "\"frame\":{\"x\":0,\"y\":0,\"width\":40,\"height\":20},"
@@ -423,8 +602,12 @@ class ArtFormatsTest {
     }
 
     private static Raster sketchBoolean(int op) throws IOException {
+        return sketchPage(sketchShapeGroup(op));
+    }
+
+    private static Raster sketchPage(String layers) throws IOException {
         String page = "{\"_class\":\"page\",\"name\":\"P\",\"frame\":{\"x\":0,\"y\":0,\"width\":40,\"height\":20},"
-                + "\"layers\":[" + sketchShapeGroup(op) + "]}";
+                + "\"layers\":[" + layers + "]}";
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         ZipOutputStream z = new ZipOutputStream(bo);
         z.putNextEntry(new ZipEntry("document.json"));
@@ -435,6 +618,36 @@ class ArtFormatsTest {
         z.write(utf8("{\"version\":136}"));
         z.close();
         return ArtRenderer.render(ArtFormats.read(bo.toByteArray()), 1);
+    }
+
+    @Test
+    void sketchOutlineMaskWithNoFillStillClips() throws IOException {
+        // An outline mask (clippingMaskMode 0) with no fills, over the left half: Sketch clips to
+        // its shape whatever its style. Read as an alpha mask it hid the red layer entirely.
+        String mask = sketchRect(0, 0, 20, 20, -1).replace("{\"_class\":\"rectangle\",",
+                "{\"_class\":\"rectangle\",\"hasClippingMask\":true,\"clippingMaskMode\":0,\"style\":{\"fills\":[]},");
+        String red = sketchShapeGroup(-1);
+        Raster r = sketchPage(mask + "," + red);
+        assertEquals(0xffff0000, r.get(5, 10));
+        assertEquals(0, r.get(30, 10) >>> 24);
+    }
+
+    @Test
+    void layoutAttributesSurviveCopyAndNativeFormat() throws IOException {
+        GroupNode g = new GroupNode();
+        g.setAttribute("layoutMode", "VERTICAL");
+        g.setAttribute("itemSpacing", "8");
+        assertEquals("VERTICAL", g.copy().getAttribute("layoutMode"));
+        g.setAttribute("itemSpacing", null);
+        assertNull(g.getAttribute("itemSpacing"));
+        ArtDocument d = new ArtDocument(10, 10);
+        d.getRoot().getChildren().add(g);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        NativeFormat.write(d, out);
+        ArtDocument back = ArtFormats.read(out.toByteArray());
+        ArtNode first = back.getRoot().getChildren().get(0);
+        assertEquals("VERTICAL", first.getAttribute("layoutMode"));
+        assertEquals(1, first.getAttributes().size());
     }
 
     @Test

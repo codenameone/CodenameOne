@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Tables inside tables" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Tables inside tables</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Outer 0,0" x="20" y="124.5" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Outer 0,0</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Group 8">
+<path data-name="Rectangle 9" d="M112 83L168 83Q174 83 174 89L174 110Q174 116 168 116L112 116Q106 116 106 110L106 89Q106 83 112 83Z" fill="#2563eb"/>
+<text data-name="Inner 0,0" x="140" y="103" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Inner 0,0</tspan></text>
+</g>
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M190 83L246 83Q252 83 252 89L252 110Q252 116 246 116L190 116Q184 116 184 110L184 89Q184 83 190 83Z" fill="#2563eb"/>
+<text data-name="Inner 0,1" x="218" y="103" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Inner 0,1</tspan></text>
+</g>
+<g data-name="Group 12">
+<path data-name="Rectangle 13" d="M112 126L168 126Q174 126 174 132L174 153Q174 159 168 159L112 159Q106 159 106 153L106 132Q106 126 112 126Z" fill="#2563eb"/>
+<text data-name="Inner 1,0" x="140" y="146" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Inner 1,0</tspan></text>
+</g>
+</g>
+<g data-name="Group 14">
+<path data-name="Rectangle 15" d="M26 169L90 169Q96 169 96 175L96 219Q96 225 90 225L26 225Q20 225 20 219L20 175Q20 169 26 169Z" fill="#2563eb"/>
+<text data-name="Outer 1,0" x="58" y="200.5" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Outer 1,0</tspan></text>
+</g>
+<g data-name="Group 16">
+<g data-name="Group 17">
+<text data-name="Box in a cell" x="106" y="179" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Box in a cell</tspan></text>
+</g>
+<g data-name="Group 18">
+<path data-name="Rectangle 19" d="M112 192L160 192Q166 192 166 198L166 219Q166 225 160 225L112 225Q106 225 106 219L106 198Q106 192 112 192Z" fill="#2563eb"/>
+<text data-name="Action" x="136" y="212" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Action</tspan></text>
+</g>
+</g>
+<g data-name="Group 20">
+<path data-name="Rectangle 21" d="M182 235L246 235Q252 235 252 241L252 262Q252 268 246 268L182 268Q176 268 176 262L176 241Q176 235 182 235Z" fill="#2563eb"/>
+<text data-name="Outer 2,2" x="214" y="255" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Outer 2,2</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

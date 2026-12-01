@@ -53,6 +53,7 @@ import org.objectweb.asm.Type;
 final class JsonCallSites {
     private static final String JSON = "com/codename1/backend/Json";
     private static final String TEMPLATE = "com/codename1/backend/messaging/MessageTemplate";
+    private static final String SESSION = "com/codename1/backend/HttpSession";
 
     private JsonCallSites() {
     }
@@ -132,7 +133,11 @@ final class JsonCallSites {
         /// The local the last instruction loaded, or -1.
         private int lastLocal = -1;
         private final List<Integer> writtenLocals = new ArrayList<Integer>();
+        private final List<Integer> sessionLocals = new ArrayList<Integer>();
         private final Map<Integer, List<String>> localTypes = new HashMap<Integer, List<String>>();
+        /// NEWs whose constructor has not been called yet: an `<init>` with
+        /// none pending is a `super(..)` or `this(..)` and leaves nothing.
+        private int pendingNew;
 
         Sites(ProcessorContext ctx, BackendJsonCodecs codecs, AnnotatedClass cls, String method) {
             super(Opcodes.ASM9);
@@ -168,6 +173,9 @@ final class JsonCallSites {
 
         @Override
         public void visitTypeInsn(int opcode, String type) {
+            if (opcode == Opcodes.NEW) {
+                pendingNew++;
+            }
             pushed(opcode == Opcodes.CHECKCAST ? objectType(Type.getObjectType(type)) : null);
         }
 
@@ -191,6 +199,26 @@ final class JsonCallSites {
                     use(last, false, "write");
                 }
             }
+            if (opcode == Opcodes.INVOKEVIRTUAL && SESSION.equals(owner)) {
+                // A session attribute is JSON in the database and key/value
+                // stores, so its class needs a codec there -- and without one
+                // the request failed at run time, only once a deployment
+                // switched stores (issue 6353). Registered leniently: under the
+                // memory store any object is a valid attribute, so a class that
+                // cannot be JSON is not a build error here.
+                if ("setAttribute".equals(name)
+                        && "(Ljava/lang/String;Ljava/lang/Object;)V".equals(desc)) {
+                    if (lastLocal >= 0) {
+                        sessionLocals.add(Integer.valueOf(lastLocal));
+                    } else if (last != null) {
+                        session(last);
+                    }
+                } else if ("getAttribute".equals(name)
+                        && "(Ljava/lang/String;Ljava/lang/Class;)Ljava/lang/Object;".equals(desc)
+                        && last != null) {
+                    codecs.typedUse(last, true);
+                }
+            }
             if (opcode == Opcodes.INVOKESTATIC && JSON.equals(owner)) {
                 if (("read".equals(name) || "readList".equals(name))
                         && "(Ljava/lang/String;Ljava/lang/Class;)".equals(params(desc))
@@ -206,7 +234,23 @@ final class JsonCallSites {
                     }
                 }
             }
-            pushed(objectType(Type.getReturnType(desc)));
+            if (opcode == Opcodes.INVOKESPECIAL && "<init>".equals(name)) {
+                // NEW; DUP; args; <init> leaves the new object on the stack, so
+                // `setAttribute("k", new Visit(..))` or `Json.write(new Reply(..))`
+                // names its class here rather than nothing. An anonymous or
+                // local class -- `new HashMap<..>() {{ put(..); }}` -- names
+                // nothing: Json writes it by its JDK supertype, as it did before
+                // constructors were typed, and checking it as an application
+                // class would fail a build that runs.
+                String made = null;
+                if (pendingNew > 0) {
+                    pendingNew--;
+                    made = anonymousOrLocal(owner) ? null : objectType(Type.getObjectType(owner));
+                }
+                pushed(made);
+            } else {
+                pushed(objectType(Type.getReturnType(desc)));
+            }
         }
 
         @Override
@@ -257,6 +301,16 @@ final class JsonCallSites {
 
         @Override
         public void visitEnd() {
+            for (Integer local : sessionLocals) {
+                List<String> types = localTypes.get(local);
+                if (types != null) {
+                    for (String type : types) {
+                        if (!type.startsWith("java.")) {
+                            session(type);
+                        }
+                    }
+                }
+            }
             for (Integer local : writtenLocals) {
                 List<String> types = localTypes.get(local);
                 if (types != null) {
@@ -267,6 +321,15 @@ final class JsonCallSites {
                     }
                 }
             }
+        }
+
+        /// A session attribute's class: written into the db and kv stores, and
+        /// read back by `getAttribute(name, Class)`. Lenient, because under the
+        /// memory store any object is a valid attribute: a class that cannot be
+        /// JSON just gets no codec, and its writer does not wait on its reader.
+        private void session(String type) {
+            codecs.typedUse(type, false);
+            codecs.typedUse(type, true);
         }
 
         private void use(String type, boolean read, String call) {
@@ -282,6 +345,13 @@ final class JsonCallSites {
                         + (read ? "read" : "written") + " as JSON: " + why);
             }
         }
+    }
+
+    /// `Outer$1` or `Outer$1Local`: javac's names for anonymous and local classes.
+    private static boolean anonymousOrLocal(String internalName) {
+        int dollar = internalName.lastIndexOf('$');
+        return dollar >= 0 && dollar + 1 < internalName.length()
+                && Character.isDigit(internalName.charAt(dollar + 1));
     }
 
     private static String params(String desc) {
