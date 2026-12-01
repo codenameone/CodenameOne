@@ -620,6 +620,20 @@ public class DocCommandsTest {
             d.view.setCaret(new TextPosition(cell.id, 0));
             assertEquals(null, d.run("table.rtl", "on"));
             assertTrue(t.get().rtl());
+            assertEquals(null, d.run("table.textDirection", "down"));
+            assertEquals(com.codename1.wordprocessing.Table.CellFormat.TOP_TO_BOTTOM,
+                    t.get().cellFormat(0, 0).textDirection);
+            assertEquals(null, d.run("layout.textDirection", "up"));
+            assertEquals(com.codename1.wordprocessing.Table.CellFormat.BOTTOM_TO_TOP,
+                    t.get().cellFormat(0, 0).textDirection);
+            assertTrue(d.run("table.textDirection", "sideways") != null);
+            assertEquals(null, d.run("layout.textDirection", "horizontal"));
+            assertEquals(com.codename1.wordprocessing.Table.CellFormat.HORIZONTAL,
+                    t.get().cellFormat(0, 0).textDirection);
+            assertEquals(null, d.run("layout.sectionRtl", "on"));
+            assertTrue(doc(d).page.has(com.codename1.wordprocessing.PageSpec.RTL));
+            assertEquals(null, d.run("layout.sectionRtl", "off"));
+            assertTrue(!doc(d).page.has(com.codename1.wordprocessing.PageSpec.RTL));
             assertEquals(null, d.run("table.borderPainter", "1.5 ff0000"));
             assertEquals(0xff0000, t.get().cellFormat(0, 0).borderColor);
             assertTrue(d.run("table.borderPainter", "wide") != null);

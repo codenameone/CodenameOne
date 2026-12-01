@@ -801,6 +801,26 @@ final class DocGraphics {
         set.add(cmd("shape.textDirection", FORMAT, "Text", "Text direction", FontImage.MATERIAL_TEXT_ROTATE_VERTICAL,
                 k, NO_SHAPE, a -> say("Text direction", editShape(k, NO_SHAPE,
                         s -> s.withVerticalText(!s.verticalText)))));
+        set.add(new OfficeCommand("layout.textDirection", "Layout", "Text", "Text direction",
+                FontImage.MATERIAL_TEXT_ROTATE_VERTICAL, a -> say("Text direction", textDirection(set, null)))
+                .arg("horizontal, down or up", v -> textDirection(set, v)));
+    }
+
+    /// The way text runs in the selected text box, or in the current table cell when no shape
+    /// is selected: horizontal, down (top to bottom) or up (bottom to top). Null steps to the
+    /// next of the three.
+    private String textDirection(CommandSet set, String v) {
+        if (find(ANY) == null) {
+            return set.run("table.textDirection", v);
+        }
+        String t = v == null ? "" : v.trim();
+        if (v != null && !"up".equals(t) && !"down".equals(t) && !"horizontal".equals(t)) {
+            return "Say horizontal, down or up";
+        }
+        return editShape(ANY, NO_SHAPE, s -> "up".equals(t) ? s.withUpwardText()
+                : "down".equals(t) ? s.withVerticalText(true) : "horizontal".equals(t) ? s.withVerticalText(false)
+                : !s.verticalText ? s.withVerticalText(true) : s.upwardText ? s.withVerticalText(false)
+                : s.withUpwardText());
     }
 
     private String rotate(String v) {

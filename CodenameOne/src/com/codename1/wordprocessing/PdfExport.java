@@ -289,7 +289,16 @@ public final class PdfExport {
                         .drawLine(it.x, it.y, it.x + it.width, it.y + it.height);
                 break;
             case LayoutItem.TEXT:
-                text(page, c, it, fonts);
+                if (it.turn != 0) {
+                    float tx = it.x + it.width / 2;
+                    float ty = it.y + it.height / 2;
+                    c.save().translate(tx, ty).rotate(it.turn == 90 ? Math.PI / 2 : -Math.PI / 2)
+                            .translate(-tx, -ty);
+                    text(page, c, it.unturned(), fonts);
+                    c.restore();
+                } else {
+                    text(page, c, it, fonts);
+                }
                 break;
             case LayoutItem.WATERMARK:
                 float cx = it.x + it.width / 2;
@@ -461,7 +470,7 @@ public final class PdfExport {
         if (s.verticalText) {
             float cx = it.x + it.width / 2;
             float cy = it.y + it.height / 2;
-            c.save().translate(cx, cy).rotate(Math.PI / 2).translate(-cx, -cy);
+            c.save().translate(cx, cy).rotate(s.upwardText ? -Math.PI / 2 : Math.PI / 2).translate(-cx, -cy);
             bx = cx - bh / 2;
             by = cy - bw / 2;
             bw = it.height;

@@ -105,9 +105,23 @@ public final class LayoutItem {
 
     final String field;
 
+    /// How far text is turned: 0, or 90 (a quarter clockwise, read top to bottom) or 270 (a
+    /// quarter counterclockwise, read bottom to top). The box is the turned one, as it shows on
+    /// the page; `unturned` gives the box the text is set in before it is turned.
+    public final int turn;
+
     LayoutItem(int kind, float x, float y, float width, float height, float baseline, String text,
             TextStyle style, String paragraphId, int start, Picture picture,
             EmbeddedComponent component, int color, String field) {
+        this(kind, x, y, width, height, baseline, text, style, paragraphId, start, picture,
+                component, color, field, 0);
+    }
+
+    @SuppressWarnings("PMD.ExcessiveParameterList")
+    private LayoutItem(int kind, float x, float y, float width, float height, float baseline, String text,
+            TextStyle style, String paragraphId, int start, Picture picture,
+            EmbeddedComponent component, int color, String field, int turn) {
+        this.turn = turn;
         this.kind = kind;
         this.x = x;
         this.y = y;
@@ -138,22 +152,54 @@ public final class LayoutItem {
 
     LayoutItem moved(float dx, float dy) {
         return new LayoutItem(kind, x + dx, y + dy, width, height, baseline + dy, text, style,
-                paragraphId, start, picture, component, color, field);
+                paragraphId, start, picture, component, color, field, turn);
+    }
+
+    /// A copy turned a quarter about the content box it sits in, placed in that box's turned
+    /// frame. Only text is marked turned; a fill or a line simply takes the turned box.
+    ///
+    /// #### Parameters
+    ///
+    /// - `clockwise`: true for top to bottom, false for bottom to top
+    ///
+    /// - `across`: the turned box's extent along the lines, its height on the page
+    ///
+    /// - `thickness`: the turned box's extent across the lines, its width on the page
+    LayoutItem turned(boolean clockwise, float across, float thickness) {
+        float nx = clockwise ? thickness - y - height : y;
+        float ny = clockwise ? x : across - x - width;
+        int t = kind == TEXT ? (clockwise ? 90 : 270) : 0;
+        return new LayoutItem(kind, nx, ny, height, width, ny + (baseline - y), text, style,
+                paragraphId, start, picture, component, color, field, t);
+    }
+
+    /// The upright box the text of a turned item is set in, centred where the turned box is;
+    /// the item itself when it is not turned.
+    LayoutItem unturned() {
+        if (turn == 0) {
+            return this;
+        }
+        float cx = x + width / 2;
+        float cy = y + height / 2;
+        float ux = cx - height / 2;
+        float uy = cy - width / 2;
+        return new LayoutItem(kind, ux, uy, height, width, uy + (baseline - y), text, style,
+                paragraphId, start, picture, component, color, field, 0);
     }
 
     /// A copy that belongs to no paragraph, for repeated page furniture the caret never enters.
     LayoutItem detached() {
         return new LayoutItem(kind, x, y, width, height, baseline, text, style, null, start,
-                picture, component, color, field);
+                picture, component, color, field, turn);
     }
 
     LayoutItem withText(String value) {
         return new LayoutItem(kind, x, y, width, height, baseline, value, style, paragraphId,
-                start, picture, component, color, field);
+                start, picture, component, color, field, turn);
     }
 
     LayoutItem withBox(float nx, float ny, float w, float h) {
         return new LayoutItem(kind, nx, ny, w, h, baseline, text, style, paragraphId, start,
-                picture, component, color, field);
+                picture, component, color, field, turn);
     }
 }

@@ -247,6 +247,9 @@ final class DocxWriter {
         if (own != null && own.hasFirst()) {
             b.append("<w:titlePg/>");
         }
+        if (p.has(PageSpec.RTL)) {
+            b.append("<w:bidi/>");
+        }
         if (p.linesPerPage > 0 || p.charsPerLine > 0) {
             b.append("<w:docGrid w:type=\"").append(p.charsPerLine > 0 ? "linesAndChars" : "lines")
                     .append('"');
@@ -1706,7 +1709,8 @@ final class DocxWriter {
             }
             b.append("</w:txbxContent></wps:txbx>");
         }
-        b.append(s.verticalText ? "<wps:bodyPr vert=\"vert\" anchor=\"" : "<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
+        b.append(s.upwardText ? "<wps:bodyPr vert=\"vert270\" anchor=\"" : s.verticalText
+                ? "<wps:bodyPr vert=\"vert\" anchor=\"" : "<wps:bodyPr anchor=\"").append(DrawingShape.TOP.equals(s.anchor) ? "t"
                 : DrawingShape.BOTTOM.equals(s.anchor) ? "b" : "ctr").append('"');
         String warp = s.warpPreset();
         if (warp == null) {
@@ -1849,6 +1853,10 @@ final class DocxWriter {
                 b.append("<w:").append(side).append(" w:w=\"").append(tw).append("\" w:type=\"dxa\"/>");
             }
             b.append("</w:tcMar>");
+        }
+        if (f.isVertical()) {
+            b.append("<w:textDirection w:val=\"")
+                    .append(f.textDirection == Table.CellFormat.TOP_TO_BOTTOM ? "tbRl" : "btLr").append("\"/>");
         }
         if (f.verticalAlign != Table.CellFormat.TOP) {
             b.append("<w:vAlign w:val=\"").append(f.verticalAlign == Table.CellFormat.CENTER ? "center" : "bottom")

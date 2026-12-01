@@ -250,7 +250,19 @@ public class LayoutPainter {
                         top + Math.round((it.y + it.height) * scale));
                 break;
             case LayoutItem.TEXT:
-                paintText(g, it, x, top + Math.round(it.baseline * scale), scale, lastOnLine);
+                if (it.turn != 0 && g.isAffineSupported()) {
+                    // turned text: set upright about the box's center, then turned into place
+                    LayoutItem u = it.unturned();
+                    int cx = left + Math.round((it.x + it.width / 2) * scale);
+                    int cy = top + Math.round((it.y + it.height / 2) * scale);
+                    float q = (float) (it.turn == 90 ? Math.PI / 2 : -Math.PI / 2);
+                    g.rotateRadians(q, cx, cy);
+                    paintText(g, u, left + Math.round(u.x * scale), top + Math.round(u.baseline * scale),
+                            scale, lastOnLine);
+                    g.rotateRadians(-q, cx, cy);
+                } else {
+                    paintText(g, it, x, top + Math.round(it.baseline * scale), scale, lastOnLine);
+                }
                 break;
             case LayoutItem.WATERMARK:
                 paintWatermark(g, it, x, y, w, h, scale);
@@ -597,7 +609,7 @@ public class LayoutPainter {
             }
         }
         if (s.text.length() > 0 && s.verticalText && g.isAffineSupported()) {
-            float q = (float) (Math.PI / 2);
+            float q = (float) (s.upwardText ? -Math.PI / 2 : Math.PI / 2);
             g.rotateRadians(q, x + w / 2, y + h / 2);
             paintShapeText(g, s, x + (w - h) / 2, y + (h - w) / 2, h, w, scale);
             g.rotateRadians(-q, x + w / 2, y + h / 2);

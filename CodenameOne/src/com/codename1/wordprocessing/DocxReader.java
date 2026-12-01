@@ -1180,6 +1180,7 @@ final class DocxReader {
         int gridLines = 0;
         float gridPitch = 0;
         int valign = PageSpec.VALIGN_TOP;
+        boolean sectionRtl = false;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -1210,6 +1211,8 @@ final class DocxReader {
                 }
             } else if ("lnNumType".equals(n)) {
                 lineNumbers = x.intAttr("countBy", 1);
+            } else if ("bidi".equals(n)) {
+                sectionRtl = onOff(x);
             } else if ("cols".equals(n)) {
                 columns = x.intAttr("num", 1);
                 gap = twips(x.attr("space"), 36);
@@ -1252,6 +1255,9 @@ final class DocxReader {
                     .withNumbering(numberFormat, numberStart)
                     .withHeaderDistance(headerAt, footerAt).withLineNumbers(lineNumbers)
                     .withVerticalAlign(valign);
+            if (sectionRtl) {
+                spec = spec.withTextFlags(spec.textFlags | PageSpec.RTL);
+            }
             spec = spec.withGrid(gridLines > 0 ? Math.round(spec.contentHeight() * 20 / gridLines) : 0,
                     gridPitch > 0.5f ? Math.round(spec.contentWidth() / gridPitch) : 0);
         } catch (IllegalArgumentException ignored) {
@@ -1266,6 +1272,18 @@ final class DocxReader {
         }
         sectionParts.add(any ? refs : null);
         sectionTitle.add(Boolean.valueOf(title));
+    }
+
+    /// A cell's text direction from `w:textDirection`, in the current and the transitional
+    /// spellings.
+    static int cellDirection(String v) {
+        if ("tbRl".equals(v) || "tbRlV".equals(v) || "tb".equals(v) || "tbV".equals(v)) {
+            return Table.CellFormat.TOP_TO_BOTTOM;
+        }
+        if ("btLr".equals(v) || "lr".equals(v)) {
+            return Table.CellFormat.BOTTOM_TO_TOP;
+        }
+        return Table.CellFormat.HORIZONTAL;
     }
 
     private static float twips(String v, float fallback) {
@@ -2496,6 +2514,7 @@ final class DocxReader {
         String extra;
         DocTheme theme = DocTheme.OFFICE;
         String warp = DrawingShape.NO_WARP;
+        int vert;
 
         void end(int depth) {
             if (found && depth < wspDepth) {
@@ -2580,16 +2599,21 @@ final class DocxReader {
                 String a = x.attr("anchor");
                 anchor = "ctr".equals(a) ? DrawingShape.MIDDLE : "b".equals(a)
                         ? DrawingShape.BOTTOM : DrawingShape.TOP;
+                String v = x.attr("vert");
+                vert = "vert270".equals(v) ? 2 : "vert".equals(v) || "eaVert".equals(v)
+                        || "wordArtVertRtl".equals(v) ? 1 : 0;
             }
             return false;
         }
 
         DrawingShape shape() {
             DrawingShape base = textBox ? DrawingShape.textBox("") : DrawingShape.of(geometry);
-            return new DrawingShape(geometry, fill == -2 ? base.fill : fill,
+            DrawingShape out = new DrawingShape(geometry, fill == -2 ? base.fill : fill,
                     line == -2 ? base.line : line, lineWidth, text.toString(),
                     textColor == -2 ? base.textColor : textColor, -1, textSize, bold, anchor,
-                    shadow, textBox).withWarp(warp).withExtra(extra);
+                    shadow, textBox).withWarp(warp);
+            DrawingShape turned = vert == 2 ? out.withUpwardText() : vert == 1 ? out.withVerticalText(true) : out;
+            return turned.withExtra(extra);
         }
     }
 
@@ -2889,6 +2913,8 @@ final class DocxReader {
                                     continue;
                                 } else if ("shd".equals(x.name)) {
                                     format = format.withShading(hex(x.attr("fill"), -1));
+                                                } else if ("textDirection".equals(x.name)) {
+                                    format = format.withTextDirection(cellDirection(x.attr("val")));
                                 } else if ("vAlign".equals(x.name)) {
                                     String v = x.attr("val");
                                     format = format.withVerticalAlign("center".equals(v) ? Table.CellFormat.CENTER

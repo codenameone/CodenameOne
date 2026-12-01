@@ -87,6 +87,10 @@ public final class DrawingShape {
     /// True when the text runs top to bottom, turned a quarter clockwise.
     public final boolean verticalText;
 
+    /// True when vertical text runs bottom to top instead, turned a quarter counterclockwise.
+    /// Meaningless unless `verticalText` is set.
+    public final boolean upwardText;
+
     /// No text warp.
     public static final String NO_WARP = "none";
     /// Text bowed upward along an arch.
@@ -107,15 +111,16 @@ public final class DrawingShape {
             int textColor, int textOutline, float textSize, boolean bold, String anchor,
             boolean shadow, boolean textBox) {
         this(geometry, fill, line, lineWidth, text, textColor, textOutline, textSize, bold, anchor,
-                shadow, textBox, null, 0, false, NO_WARP);
+                shadow, textBox, null, 0, false, NO_WARP, false);
     }
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private DrawingShape(String geometry, int fill, int line, float lineWidth, String text,
             int textColor, int textOutline, float textSize, boolean bold, String anchor,
             boolean shadow, boolean textBox, DrawingGraphic graphic, int rotation,
-            boolean verticalText, String warp) {
+            boolean verticalText, String warp, boolean upwardText) {
         this.graphic = graphic;
+        this.upwardText = verticalText && upwardText;
         this.warp = isWarp(warp) ? warp : NO_WARP;
         this.rotation = (rotation % 360 + 360) % 360;
         this.verticalText = verticalText;
@@ -177,7 +182,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withGeometry(String value) {
         return new DrawingShape(value, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy with another fill.
@@ -191,7 +196,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withFill(int value) {
         return new DrawingShape(geometry, value, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy with another outline.
@@ -207,7 +212,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withLine(int color, float width) {
         return new DrawingShape(geometry, fill, color, width, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy with other text.
@@ -221,7 +226,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withText(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, value, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy whose text looks different.
@@ -241,7 +246,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withTextLook(int color, int outline, float size, boolean isBold) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, color, outline, size,
-                isBold, anchor, shadow, textBox, graphic, rotation, verticalText, warp);
+                isBold, anchor, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy with the text placed elsewhere.
@@ -255,7 +260,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withAnchor(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, value, shadow, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, value, shadow, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy with or without a drop shadow.
@@ -269,7 +274,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withShadow(boolean value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, value, textBox, graphic, rotation, verticalText, warp);
+                textSize, bold, anchor, value, textBox, graphic, rotation, verticalText, warp, upwardText);
     }
 
     /// A drawing painted from a SmartArt diagram, a chart or ink, with no fill or outline of
@@ -284,7 +289,7 @@ public final class DrawingShape {
     /// the drawing
     public static DrawingShape of(DrawingGraphic source) {
         return new DrawingShape("rect", -1, -1, 0.75f, "", 0xffffff, -1, 12, false, MIDDLE, false, false,
-                source, 0, false, NO_WARP);
+                source, 0, false, NO_WARP, false);
     }
 
     /// A copy with another source; null makes it a plain shape again.
@@ -298,7 +303,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withGraphic(DrawingGraphic value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, value, rotation, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, value, rotation, verticalText, warp, upwardText);
     }
 
     /// A copy turned to another angle.
@@ -312,7 +317,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withRotation(int degrees) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, degrees, verticalText, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, degrees, verticalText, warp, upwardText);
     }
 
     /// A copy whose text runs top to bottom, or across again.
@@ -326,7 +331,17 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withVerticalText(boolean value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, value, warp);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, value, warp, false);
+    }
+
+    /// A copy whose text runs vertically, bottom to top.
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public DrawingShape withUpwardText() {
+        return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, true, warp, true);
     }
 
     /// The extra attributes the native and interchange formats store beside the shape:
@@ -335,7 +350,7 @@ public final class DrawingShape {
         if (graphic == null && rotation == 0 && !verticalText && NO_WARP.equals(warp)) {
             return null;
         }
-        return rotation + ";" + (verticalText ? 1 : 0) + (NO_WARP.equals(warp) ? "" : warp)
+        return rotation + ";" + (upwardText ? 2 : verticalText ? 1 : 0) + (NO_WARP.equals(warp) ? "" : warp)
                 + ";"
                 + (graphic == null ? "" : graphic.encode());
     }
@@ -354,7 +369,8 @@ public final class DrawingShape {
             return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
                     textSize, bold, anchor, shadow, textBox,
                     DrawingGraphic.decode(v.substring(b + 1)), Integer.parseInt(v.substring(0, a)),
-                    v.charAt(a + 1) == '1', a + 2 <= b ? v.substring(a + 2, b) : warp);
+                    v.charAt(a + 1) == '1' || v.charAt(a + 1) == '2', a + 2 <= b ? v.substring(a + 2, b) : warp,
+                    v.charAt(a + 1) == '2');
         } catch (NumberFormatException e) {
             return this;
         }
@@ -372,7 +388,7 @@ public final class DrawingShape {
     /// the copy
     public DrawingShape withWarp(String value) {
         return new DrawingShape(geometry, fill, line, lineWidth, text, textColor, textOutline,
-                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, value);
+                textSize, bold, anchor, shadow, textBox, graphic, rotation, verticalText, value, upwardText);
     }
 
     /// Whether a name is one of the warps.
@@ -561,7 +577,7 @@ public final class DrawingShape {
                 && Float.floatToIntBits(textSize) == Float.floatToIntBits(s.textSize)
                 && bold == s.bold && anchor.equals(s.anchor) && shadow == s.shadow
                 && textBox == s.textBox && rotation == s.rotation
-                && verticalText == s.verticalText && warp.equals(s.warp)
+                && verticalText == s.verticalText && upwardText == s.upwardText && warp.equals(s.warp)
                 && (graphic == null ? s.graphic == null : graphic.equals(s.graphic));
     }
 

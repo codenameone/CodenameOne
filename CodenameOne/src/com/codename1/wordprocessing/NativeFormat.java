@@ -404,6 +404,9 @@ final class NativeFormat {
                 if (f.verticalAlign != Table.CellFormat.TOP) {
                     x.attr("valign", f.verticalAlign);
                 }
+                if (f.isVertical()) {
+                    x.attr("textDirection", f.textDirection);
+                }
                 if (f.margin >= 0) {
                     x.attr("margin", Ids.fmt(f.margin));
                 }
@@ -929,7 +932,8 @@ final class NativeFormat {
                 formats.add(new Table.CellFormat(hex(x.attr("shade"), -1),
                         x.attr("border") == null ? -1 : (float) x.doubleAttr("border", -1),
                         hex(x.attr("borderColor"), 0), x.intAttr("valign", Table.CellFormat.TOP),
-                        x.attr("margin") == null ? -1 : (float) x.doubleAttr("margin", -1)));
+                        x.attr("margin") == null ? -1 : (float) x.doubleAttr("margin", -1))
+                        .withTextDirection(x.intAttr("textDirection", Table.CellFormat.HORIZONTAL)));
                 List<Block> cell = new ArrayList<Block>();
                 for (int e2 = x.next(); e2 != XmlScanner.END; e2 = x.next()) {
                     if (e2 == XmlScanner.EOF) {

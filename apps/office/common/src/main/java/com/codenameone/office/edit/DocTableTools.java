@@ -95,6 +95,9 @@ final class DocTableTools {
                     DocWalk.Place p = place();
                     return p != null && ((Table) doc().blocks.get(p.block)).rtl();
                 }).arg("on or off", v -> rtl(v.trim())));
+        set.add(new OfficeCommand("table.textDirection", TABLE, "Alignment", "Text direction",
+                FontImage.MATERIAL_TEXT_ROTATE_VERTICAL, a -> report(cellDirection(null)))
+                .arg("horizontal, down or up", v -> cellDirection(v.trim())));
         set.add(asking("table.newStyle", "Table styles", "New table style", FontImage.MATERIAL_ADD_BOX,
                 "a style name, optionally followed by header, band and first column colors", this::newStyle));
         set.add(asking("table.modifyStyle", "Table styles", "Modify table style", FontImage.MATERIAL_EDIT,
@@ -238,6 +241,31 @@ final class DocTableTools {
         boolean on = value == null ? !t.rtl() : !("off".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)
                 || "ltr".equalsIgnoreCase(value));
         model().setBlock(p.block, t.withRtl(on));
+        return null;
+    }
+
+    /// Sets the way the current cell's text runs: horizontal, down (top to bottom) or up
+    /// (bottom to top). Null steps to the next of the three.
+    String cellDirection(String value) {
+        DocWalk.Place p = place();
+        if (p == null) {
+            return NO_TABLE;
+        }
+        Table t = (Table) doc().blocks.get(p.block);
+        Table.CellFormat f = t.cellFormat(p.row, p.column);
+        int d;
+        if (value == null) {
+            d = (f.textDirection + 1) % 3;
+        } else if ("down".equals(value) || "tbRl".equals(value)) {
+            d = Table.CellFormat.TOP_TO_BOTTOM;
+        } else if ("up".equals(value) || "btLr".equals(value)) {
+            d = Table.CellFormat.BOTTOM_TO_TOP;
+        } else if ("horizontal".equals(value) || "across".equals(value)) {
+            d = Table.CellFormat.HORIZONTAL;
+        } else {
+            return "Say horizontal, down or up";
+        }
+        model().setBlock(p.block, t.withCellFormat(p.row, p.column, f.withTextDirection(d)));
         return null;
     }
 

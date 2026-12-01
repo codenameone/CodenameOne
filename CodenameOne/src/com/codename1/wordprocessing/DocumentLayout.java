@@ -1282,7 +1282,7 @@ public final class DocumentLayout {
             s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, 0, height, baseline, "", base,
                     p.id, 0, null, null, 0, null));
         }
-        if (p.rtl) {
+        if (p.rtl || cur.has(PageSpec.RTL)) {
             // right to left: the line reads from its right edge, so every item is mirrored
             // within the line's box, the alignment with it
             for (int k = 0; k < s.items.size(); k++) {
@@ -1361,12 +1361,30 @@ public final class DocumentLayout {
                 Table.Merge m = t.span(r, c);
                 int spanR = m == null ? 1 : m.rows;
                 int spanC = m == null ? 1 : m.columns;
-                float pad = pad(t.cellFormat(r, c));
-                List<Slice> cell = blocks(t.cell(r, c), Math.max(4, colX[Math.min(cols, c + spanC)] - colX[c] - 2 * pad),
-                        endnotes);
+                Table.CellFormat cf = t.cellFormat(r, c);
+                float pad = pad(cf);
+                float inner = Math.max(4, colX[Math.min(cols, c + spanC)] - colX[c] - 2 * pad);
                 float h = 2 * pad;
-                for (Slice s : cell) {
-                    h += s.height;
+                List<Slice> cell;
+                if (cf.isVertical()) {
+                    // vertical text is set along the row's height: a fixed row gives its lines
+                    // that length, otherwise they run as long as the page allows and the row
+                    // grows to the longest one
+                    float along = t.rowHeight(r) > 2 * pad + 4 ? t.rowHeight(r) - 2 * pad
+                            : Math.max(4, cur.contentHeight() / 2);
+                    cell = blocks(t.cell(r, c), along, endnotes);
+                    float extent = 0;
+                    for (Slice s : cell) {
+                        for (LayoutItem it : s.items) {
+                            extent = Math.max(extent, it.x + it.width);
+                        }
+                    }
+                    h += t.rowHeight(r) > 2 * pad + 4 ? along : extent;
+                } else {
+                    cell = blocks(t.cell(r, c), inner, endnotes);
+                    for (Slice s : cell) {
+                        h += s.height;
+                    }
                 }
                 content.add(cell);
                 anchors.add(new int[] {r, c, spanR, spanC, Math.round(h * 100)});
@@ -1411,7 +1429,7 @@ public final class DocumentLayout {
             }
             float x = colX[a[1]];
             float w = colX[Math.min(cols, a[1] + a[3])] - x;
-            if (t.rtl()) {
+            if (t.rtl() || cur.has(PageSpec.RTL)) {
                 // the first column sits at the right edge
                 x = colX[cols] - x - w;
             }
@@ -1424,6 +1442,12 @@ public final class DocumentLayout {
                 s.items.add(LayoutItem.fill(x, 0, w, h, fill));
             }
             float pad = pad(f);
+            if (f.isVertical()) {
+                verticalCell(s, content.get(k), f, x + pad, pad, Math.max(1, w - 2 * pad),
+                        Math.max(1, h - 2 * pad));
+                borders(s, f, x, w, h);
+                continue;
+            }
             float y = pad;
             float used = a[4] / 100f;
             if (f.verticalAlign == Table.CellFormat.CENTER) {
@@ -1445,6 +1469,34 @@ public final class DocumentLayout {
             gap.height += 6;
         }
         return out;
+    }
+
+    /// Places the content of a cell whose text runs vertically: every item is turned a quarter
+    /// into the cell's box, lines stacking from the right edge for top to bottom text and from
+    /// the left edge for bottom to top, and the cell's vertical alignment moves the block across.
+    private static void verticalCell(Slice s, List<Slice> content, Table.CellFormat f, float x, float y,
+            float w, float h) {
+        boolean down = f.textDirection == Table.CellFormat.TOP_TO_BOTTOM;
+        float thick = 0;
+        for (Slice c : content) {
+            thick += c.height;
+        }
+        // across the lines the alignment reads from where the first line sits
+        float shift = 0;
+        if (f.verticalAlign == Table.CellFormat.CENTER) {
+            shift = (w - thick) / 2;
+        } else if (f.verticalAlign == Table.CellFormat.BOTTOM) {
+            shift = w - thick;
+        }
+        float dx = down ? -shift : shift;
+        float top = 0;
+        for (Slice c : content) {
+            for (LayoutItem item : c.items) {
+                s.items.add(item.moved(0, top).turned(down, h, w).moved(x + dx, y));
+            }
+            s.notes.addAll(c.notes);
+            top += c.height;
+        }
     }
 
     private static float pad(Table.CellFormat f) {
@@ -1618,7 +1670,9 @@ public final class DocumentLayout {
         }
 
         float columnX(int c) {
-            return section.left + c * (section.columnWidth() + section.columnGap);
+            // a right-to-left section fills its columns from the right edge
+            int k = section.has(PageSpec.RTL) ? section.columns - 1 - c : c;
+            return section.left + k * (section.columnWidth() + section.columnGap);
         }
 
         float frame() {

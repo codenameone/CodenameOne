@@ -104,6 +104,7 @@ final class OdtReader {
         int shapeLine = -2;
         float shapeLineWidth = 0.75f;
         String shapeAnchor;
+        int shapeVertical;
         boolean shapeShadow;
         int shapeTextColor = -2;
         float shapeTextSize = 12;
@@ -429,6 +430,8 @@ final class OdtReader {
                                 : DrawingShape.parseHex(x.attr("stroke-color"), -2);
                         s.shapeLineWidth = length(x.attr("stroke-width"), 0.75f);
                         s.shapeAnchor = x.attr("textarea-vertical-align");
+                        String swm = x.attr("writing-mode");
+                        s.shapeVertical = "bt-lr".equals(swm) ? 2 : "tb-rl".equals(swm) || "tb".equals(swm) ? 1 : 0;
                         s.shapeShadow = "visible".equals(x.attr("shadow"));
                     } else if ("section-properties".equals(c)) {
                         s.columns = columnsOf(x, s);
@@ -1543,6 +1546,7 @@ final class OdtReader {
                     gs.shapeTextColor == -2 ? base.textColor : gs.shapeTextColor, -1,
                     gs.shapeTextSize, gs.shapeBold, gs.shapeAnchor == null ? base.anchor
                     : gs.shapeAnchor, gs.shapeShadow, !custom);
+            s = gs.shapeVertical == 2 ? s.withUpwardText() : gs.shapeVertical == 1 ? s.withVerticalText(true) : s;
         }
         Picture pic = Picture.shape(ids.next('i'), s.withExtra(extra), w, h);
         boolean floats = "paragraph".equals(anchorType) || "char".equals(anchorType);
@@ -1701,7 +1705,8 @@ final class OdtReader {
                     ? Math.round(out.contentWidth() / base) : 0);
         }
         int flags = ("true".equals(x.attr("hyphenate")) ? PageSpec.HYPHENATE : 0)
-                | ("true".equals(x.attr("compress-punctuation")) ? PageSpec.COMPRESS_PUNCTUATION : 0);
+                | ("true".equals(x.attr("compress-punctuation")) ? PageSpec.COMPRESS_PUNCTUATION : 0)
+                | (x.attr("writing-mode") != null && x.attr("writing-mode").startsWith("rl") ? PageSpec.RTL : 0);
         if (flags != 0) {
             out = out.withTextFlags(flags);
         }
@@ -1767,6 +1772,12 @@ final class OdtReader {
         }
         if (pad != null) {
             f = f.withMargin(length(pad, -1));
+        }
+        String wm = x.attr("writing-mode");
+        if ("tb-rl".equals(wm) || "tb".equals(wm)) {
+            f = f.withTextDirection(Table.CellFormat.TOP_TO_BOTTOM);
+        } else if ("bt-lr".equals(wm)) {
+            f = f.withTextDirection(Table.CellFormat.BOTTOM_TO_TOP);
         }
         String va = x.attr("vertical-align");
         if ("middle".equals(va)) {

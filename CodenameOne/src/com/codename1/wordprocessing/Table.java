@@ -680,6 +680,19 @@ public final class Table implements Block {
         /// The margin on every side in points, or -1 for the default.
         public final float margin;
 
+        /// Text running across, the default.
+        public static final int HORIZONTAL = 0;
+
+        /// Text running top to bottom, turned a quarter clockwise; lines stack right to left.
+        public static final int TOP_TO_BOTTOM = 1;
+
+        /// Text running bottom to top, turned a quarter counterclockwise; lines stack left to
+        /// right.
+        public static final int BOTTOM_TO_TOP = 2;
+
+        /// The direction the cell's text runs: `HORIZONTAL`, `TOP_TO_BOTTOM` or `BOTTOM_TO_TOP`.
+        public final int textDirection;
+
         /// Creates a cell format.
         ///
         /// #### Parameters
@@ -694,6 +707,13 @@ public final class Table implements Block {
         ///
         /// - `margin`: points or -1
         public CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin) {
+            this(shading, borderWidth, borderColor, verticalAlign, margin, HORIZONTAL);
+        }
+
+        private CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin,
+                int textDirection) {
+            this.textDirection = textDirection == TOP_TO_BOTTOM || textDirection == BOTTOM_TO_TOP
+                    ? textDirection : HORIZONTAL;
             this.shading = shading < 0 ? -1 : shading & 0xffffff;
             this.borderWidth = borderWidth < 0 || Float.isNaN(borderWidth) ? -1 : Math.min(12, borderWidth);
             this.borderColor = this.borderWidth > 0 ? borderColor & 0xffffff : 0;
@@ -711,7 +731,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withShading(int value) {
-            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin);
+            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection);
         }
 
         /// A copy with other borders.
@@ -726,7 +746,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withBorder(float width, int color) {
-            return new CellFormat(shading, width, color, verticalAlign, margin);
+            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection);
         }
 
         /// A copy with another vertical alignment.
@@ -739,7 +759,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withVerticalAlign(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, value, margin);
+            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection);
         }
 
         /// A copy with another margin.
@@ -752,7 +772,29 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withMargin(float value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value);
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection);
+        }
+
+        /// A copy whose text runs another way.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: `HORIZONTAL`, `TOP_TO_BOTTOM` or `BOTTOM_TO_TOP`
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withTextDirection(int value) {
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value);
+        }
+
+        /// Whether the text runs vertically.
+        ///
+        /// #### Returns
+        ///
+        /// true for `TOP_TO_BOTTOM` and `BOTTOM_TO_TOP`
+        public boolean isVertical() {
+            return textDirection != HORIZONTAL;
         }
 
         /// Whether this is `DEFAULT`.
@@ -781,7 +823,7 @@ public final class Table implements Block {
             CellFormat f = (CellFormat) o;
             return shading == f.shading && Float.compare(borderWidth, f.borderWidth) == 0
                     && borderColor == f.borderColor && verticalAlign == f.verticalAlign
-                    && Float.compare(margin, f.margin) == 0;
+                    && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection;
         }
 
         /// A hash consistent with `equals`.
@@ -792,7 +834,7 @@ public final class Table implements Block {
         @Override
         public int hashCode() {
             return ((shading * 31 + Float.floatToIntBits(borderWidth)) * 31 + borderColor) * 31
-                    + verticalAlign * 7 + Float.floatToIntBits(margin);
+                    + verticalAlign * 7 + Float.floatToIntBits(margin) + textDirection * 131;
         }
     }
 

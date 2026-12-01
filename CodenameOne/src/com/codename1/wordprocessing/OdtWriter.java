@@ -467,6 +467,9 @@ final class OdtWriter {
             if (p.has(PageSpec.COMPRESS_PUNCTUATION)) {
                 b.append(" loext:compress-punctuation=\"true\"");
             }
+            if (p.has(PageSpec.RTL)) {
+                b.append(" style:writing-mode=\"rl-tb\"");
+            }
             b.append('>').append(columns(p)).append("</style:page-layout-properties>");
             // ODF measures the header from the top margin down; the gap below it stands for
             // the distance Word measures from the paper's edge
@@ -1306,6 +1309,9 @@ final class OdtWriter {
             k.append(" svg:stroke-color=\"#").append(DrawingShape.hex(s.line))
                     .append("\" svg:stroke-width=\"").append(pt(s.lineWidth)).append('"');
         }
+        if (s.verticalText) {
+            k.append(" style:writing-mode=\"").append(s.upwardText ? "bt-lr" : "tb-rl").append('"');
+        }
         k.append(" draw:textarea-vertical-align=\"").append(s.anchor).append("\" draw:shadow=\"")
                 .append(s.shadow ? "visible" : "hidden").append("\"/><style:text-properties fo:color=\"#")
                 .append(DrawingShape.hex(s.textColor)).append("\" fo:font-size=\"").append(pt(s.textSize))
@@ -1502,6 +1508,10 @@ final class OdtWriter {
         }
         if (f.margin >= 0) {
             p.append(" fo:padding=\"").append(pt(f.margin)).append('"');
+        }
+        if (f.isVertical()) {
+            p.append(" style:writing-mode=\"")
+                    .append(f.textDirection == Table.CellFormat.TOP_TO_BOTTOM ? "tb-rl" : "bt-lr").append('"');
         }
         if (f.verticalAlign != Table.CellFormat.TOP) {
             p.append(" style:vertical-align=\"")

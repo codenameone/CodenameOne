@@ -77,7 +77,7 @@ public final class PageSpec {
         }
         this.linesPerPage = Math.max(0, Math.min(200, linesPerPage));
         this.charsPerLine = Math.max(0, Math.min(200, charsPerLine));
-        this.textFlags = textFlags & (HYPHENATE | COMPRESS_PUNCTUATION);
+        this.textFlags = textFlags & (HYPHENATE | COMPRESS_PUNCTUATION | RTL);
         this.width = width;
         this.height = height;
         this.top = top;
@@ -158,6 +158,10 @@ public final class PageSpec {
     /// Text flag: full-width CJK punctuation is drawn at half its width.
     public static final int COMPRESS_PUNCTUATION = 2;
 
+    /// Text flag: the section reads right to left. Its columns run from the right edge and its
+    /// paragraphs and tables read right to left.
+    public static final int RTL = 4;
+
     /// The document grid: the lines on a page, 0 for no line grid. Every line then takes a
     /// whole number of grid pitches.
     public final int linesPerPage;
@@ -166,7 +170,7 @@ public final class PageSpec {
     /// advance by the grid pitch.
     public final int charsPerLine;
 
-    /// The text flags, a combination of `HYPHENATE` and `COMPRESS_PUNCTUATION`.
+    /// The text flags, a combination of `HYPHENATE`, `COMPRESS_PUNCTUATION` and `RTL`.
     public final int textFlags;
 
     /// A copy with a document grid.

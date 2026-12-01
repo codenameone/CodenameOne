@@ -205,8 +205,8 @@ layout.hyphenation	yes
 layout.pageSetup	yes
 layout.verticalAlign	yes
 layout.documentGrid	yes
-layout.sectionRtl	todo
-layout.textDirection	todo
+layout.sectionRtl	yes
+layout.textDirection	yes
 para.indents	yes
 para.spacing	yes
 arrange.position	yes
@@ -354,7 +354,7 @@ table.columnWidth	yes
 table.distributeRows	yes
 table.distributeColumns	yes
 table.cellAlign	yes
-table.textDirection	todo
+table.textDirection	yes
 table.cellMargins	yes
 table.sort	yes
 table.repeatHeader	yes

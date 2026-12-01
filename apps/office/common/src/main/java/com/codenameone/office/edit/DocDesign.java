@@ -103,6 +103,30 @@ final class DocDesign {
         asian(set, "layout.documentGrid", "Document grid",
                 "lines per page and characters per line, as \"36 40\"; or none", this::grid);
         asian(set, "layout.hyphenation", "Hyphenation", "automatic or none", this::hyphenation);
+        set.add(new OfficeCommand("layout.sectionRtl", "Layout", "Page setup", "Right-to-left section",
+                FontImage.MATERIAL_FORMAT_TEXTDIRECTION_R_TO_L,
+                a -> tellError("Right-to-left section", sectionRtl(null)))
+                .on(() -> page().has(PageSpec.RTL))
+                .arg("on or off", this::sectionRtl));
+    }
+
+    /// Turns the section's right-to-left reading on or off: its columns then fill from the right
+    /// and its paragraphs and tables read right to left. Null flips it.
+    String sectionRtl(String v) {
+        PageSpec p = page();
+        String t = v == null ? "" : v.trim();
+        boolean on;
+        if (v == null) {
+            on = !p.has(PageSpec.RTL);
+        } else if ("on".equals(t) || "rtl".equals(t) || "true".equals(t)) {
+            on = true;
+        } else if ("off".equals(t) || "ltr".equals(t) || "false".equals(t)) {
+            on = false;
+        } else {
+            return "Say on or off";
+        }
+        setPage(p.withTextFlags(on ? p.textFlags | PageSpec.RTL : p.textFlags & ~PageSpec.RTL));
+        return null;
     }
 
     private void asian(CommandSet set, String id, String label, String hint,
