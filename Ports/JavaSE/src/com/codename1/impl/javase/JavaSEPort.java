@@ -13162,6 +13162,157 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     @Override
+    public boolean isSystemTraySupported() {
+        return !GraphicsEnvironment.isHeadless() && SystemTray.isSupported();
+    }
+
+    @Override
+    public boolean isDesktopNotificationSupported() {
+        return isSystemTraySupported();
+    }
+
+    private TrayIcon appTray;
+    private String[] appTrayLabels = new String[0];
+
+    /// The tray icon is an application tray (com.codename1.desktop.SystemTray). It is kept
+    /// apart from the notification tray so the notification click routing is unchanged.
+    @Override
+    public void setSystemTray(final com.codename1.ui.Image icon, final String tooltip, final String[] menuLabels) {
+        EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                try {
+                    SystemTray sys = SystemTray.getSystemTray();
+                    if (icon == null) {
+                        if (appTray != null) {
+                            sys.remove(appTray);
+                            appTray = null;
+                        }
+                        return;
+                    }
+                    Object nat = icon.getImage();
+                    java.awt.Image awt = nat instanceof java.awt.Image ? (java.awt.Image) nat
+                            : new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+                    if (appTray == null) {
+                        appTray = new TrayIcon(awt, tooltip);
+                        appTray.setImageAutoSize(true);
+                        appTray.addActionListener(new ActionListener() {
+                            @Override
+                            public void actionPerformed(ActionEvent e) {
+                                Display.getInstance().callSerially(new Runnable() {
+                                    public void run() {
+                                        com.codename1.desktop.SystemTray.fireClicked();
+                                    }
+                                });
+                            }
+                        });
+                        sys.add(appTray);
+                    } else {
+                        appTray.setImage(awt);
+                        appTray.setToolTip(tooltip);
+                    }
+                    if (!java.util.Arrays.equals(appTrayLabels, menuLabels)) {
+                        appTrayLabels = menuLabels;
+                        PopupMenu menu = new PopupMenu();
+                        for (int i = 0; i < menuLabels.length; i++) {
+                            final int index = i;
+                            MenuItem item = new MenuItem(menuLabels[i]);
+                            item.addActionListener(new ActionListener() {
+                                @Override
+                                public void actionPerformed(ActionEvent e) {
+                                    Display.getInstance().callSerially(new Runnable() {
+                                        public void run() {
+                                            com.codename1.desktop.SystemTray.fireMenuItem(index);
+                                        }
+                                    });
+                                }
+                            });
+                            menu.add(item);
+                        }
+                        appTray.setPopupMenu(menuLabels.length == 0 ? null : menu);
+                    }
+                } catch (Exception ex) {
+                    Log.e(ex);
+                }
+            }
+        });
+    }
+
+    private final Map<Integer, int[]> hotkeys = new HashMap<Integer, int[]>();
+    private KeyEventDispatcher hotkeyDispatcher;
+
+    @Override
+    public boolean isHotkeySupported() {
+        return !GraphicsEnvironment.isHeadless();
+    }
+
+    /// Java SE has no system wide hotkey API without natives: the hotkeys
+    /// registered here fire while any window of the application has the focus.
+    @Override
+    public boolean isHotkeyGlobal() {
+        return false;
+    }
+
+    @Override
+    public boolean registerHotkey(int id, int key, int modifiers) {
+        synchronized (hotkeys) {
+            hotkeys.put(Integer.valueOf(id), new int[]{key, modifiers});
+            if (hotkeyDispatcher == null) {
+                hotkeyDispatcher = new KeyEventDispatcher() {
+                    @Override
+                    public boolean dispatchKeyEvent(java.awt.event.KeyEvent e) {
+                        return dispatchHotkey(e);
+                    }
+                };
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(hotkeyDispatcher);
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void unregisterHotkey(int id) {
+        synchronized (hotkeys) {
+            hotkeys.remove(Integer.valueOf(id));
+        }
+    }
+
+    private boolean dispatchHotkey(java.awt.event.KeyEvent e) {
+        if (e.getID() != java.awt.event.KeyEvent.KEY_PRESSED) {
+            return false;
+        }
+        int mods = 0;
+        if (e.isControlDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_CTRL;
+        }
+        if (e.isShiftDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_SHIFT;
+        }
+        if (e.isAltDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_ALT;
+        }
+        if (e.isMetaDown()) {
+            mods |= com.codename1.desktop.GlobalHotkeys.MOD_META;
+        }
+        // VK_A..VK_Z and VK_0..VK_9 equal their upper case ASCII codes
+        int code = e.getKeyCode();
+        synchronized (hotkeys) {
+            for (Map.Entry<Integer, int[]> en : hotkeys.entrySet()) {
+                int[] v = en.getValue();
+                if (v[0] == code && v[1] == mods) {
+                    final int id = en.getKey().intValue();
+                    Display.getInstance().callSerially(new Runnable() {
+                        public void run() {
+                            com.codename1.desktop.GlobalHotkeys.fireHotkey(id);
+                        }
+                    });
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
     public int getBatteryLevel() {
         return 100;
     }
