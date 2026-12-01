@@ -60,6 +60,13 @@ public final class BarcodeImage {
     public static final int DATA_MATRIX = 6;
     /// QR code at the medium error correction level, through [QrCode].
     public static final int QR_CODE = 7;
+    /// PDF417, the stacked code on boarding passes and identity cards. Text is
+    /// encoded as UTF-8 bytes in byte compaction mode; each row is three
+    /// modules tall in the grid [#encode(int, String)] returns.
+    public static final int PDF417 = 8;
+    /// Aztec, the smallest compact or full symbol that fits the text as
+    /// UTF-8 bytes, with about a third of the symbol spent on error correction.
+    public static final int AZTEC = 9;
 
     private static final int WIDE = 3;
 
@@ -137,6 +144,10 @@ public final class BarcodeImage {
                 return DataMatrixEncoder.encode(data);
             case QR_CODE:
                 return qr(data);
+            case PDF417:
+                return Pdf417Encoder.encode(utf8(data));
+            case AZTEC:
+                return AztecEncoder.encode(utf8(data));
             default:
                 throw new IllegalArgumentException("unknown barcode format " + format);
         }
@@ -187,7 +198,7 @@ public final class BarcodeImage {
         int quiet = quietZone(format);
         int rows = m.length;
         int cols = m[0].length;
-        boolean linear = format != DATA_MATRIX && format != QR_CODE;
+        boolean linear = format != DATA_MATRIX && format != QR_CODE && format != PDF417 && format != AZTEC;
         int scale = width / (cols + 2 * quiet);
         if (!linear) {
             scale = Math.min(scale, height / (rows + 2 * quiet));
@@ -454,10 +465,21 @@ public final class BarcodeImage {
         return new boolean[][] {r};
     }
 
+    private static byte[] utf8(String data) {
+        try {
+            return data.getBytes("UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalArgumentException("UTF-8 is not available");
+        }
+    }
+
     private static int quietZone(int format) {
         switch (format) {
             case DATA_MATRIX:
+            case AZTEC:
                 return 1;
+            case PDF417:
+                return 2;
             case QR_CODE:
                 return 4;
             case EAN_13:

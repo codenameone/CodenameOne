@@ -3625,7 +3625,7 @@ The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(tru
 [[barcode-image-section]]
 === Barcode images
 
-`BarcodeImage` draws a barcode as an `Image`, in pure Java, so a label, a ticket or a receipt can carry one on every platform. It writes Code 128, EAN-13, EAN-8, UPC-A, Code 39, Interleaved 2 of 5, Data Matrix and QR codes:
+`BarcodeImage` draws a barcode as an `Image`, in pure Java, so a label, a ticket or a receipt can carry one on every platform. It writes Code 128, EAN-13, EAN-8, UPC-A, Code 39, Interleaved 2 of 5, Data Matrix, QR, PDF417 and Aztec codes:
 
 [source,java]
 ----
@@ -3633,6 +3633,39 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 ----
 
 The image keeps the quiet zone the format needs and uses a whole number of pixels per module, so make it wide enough for the data. A 1D code fills the height you ask for, and a 2D code stays square. Data the format cannot hold, such as a letter in an EAN or a wrong check digit, throws `IllegalArgumentException`. `BarcodeImage.encode` answers the module grid itself, for a printer driver or a custom painter, and `checkDigit` computes the EAN and UPC check digit.
+
+PDF417 and Aztec are the 2D codes of boarding passes, identity cards and transit tickets. Both take any text, encoded as UTF-8:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=stacked-barcodes,indent=0]
+----
+
+PDF417 stacks rows of codewords. Each row is three modules tall in the grid `encode` answers, and the error correction level follows the size of the data. Aztec picks the smallest compact or full symbol that fits, with about a third of it spent on error correction. It needs no quiet zone, so it fits tight layouts.
+
+[[country-picker-section]]
+=== Country picker
+
+`CountryPicker` is a `SearchablePicker` of countries. Each row shows the flag, the English name and the dialing code, and the search matches any of them. `bindPhoneField` keeps a phone field's dialing code in step with the country:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=country-picker,indent=0]
+----
+
+Countries go by their ISO 3166-1 two letter code. The static `getCountryName`, `getDialingCode` and `getFlag` methods answer the same data for any code. A flag is a pair of Unicode regional indicators, so it shows as an emoji where the font has one and as two letters elsewhere.
+
+[[icon-morph-section]]
+=== Icon morph
+
+`IconMorph` morphs between two material icons, such as play and pause or menu and back. A tap turns the old icon out and the new one in, then notifies listeners:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=icon-morph,indent=0]
+----
+
+`setMorphed(value, false)` switches without the animation, for state restored from elsewhere. `setDuration` sets the length and `setRotation(0)` leaves a plain cross-fade. The UIID is `IconMorph`, and the icon uses its foreground color.
 
 [[large-title-section]]
 === Large titles and collapsing headers

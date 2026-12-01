@@ -23,6 +23,9 @@
 package com.codenameone.developerguide.snippets;
 
 import com.codename1.components.Avatar;
+import com.codename1.components.CountryPicker;
+import com.codename1.components.IconMorph;
+import com.codename1.ui.FontImage;
 import com.codename1.components.AvatarGroup;
 import com.codename1.components.CreditCardField;
 import com.codename1.components.RatingBar;
@@ -357,6 +360,42 @@ public class InputAndProgressSnippets {
         form.add(new Label(ean)).add(new Label(tracking)).add(new Label(part));
         form.show();
         // end::barcodes[]
+    }
+
+    public void stackedBarcodes() {
+        // tag::stacked-barcodes[]
+        Form form = new Form("Boarding pass", BoxLayout.y());
+        Image pass = BarcodeImage.create(BarcodeImage.PDF417, "M1DOE/JANE EABC123 TLVJFKLY 0001", 600, 200);
+        Image ticket = BarcodeImage.create(BarcodeImage.AZTEC, "TICKET 4471-0093", 240, 240);
+        form.add(new Label(pass)).add(new Label(ticket));
+        form.show();
+        // end::stacked-barcodes[]
+    }
+
+    public void countryPicker() {
+        // tag::country-picker[]
+        Form form = new Form("Sign up", BoxLayout.y());
+        CountryPicker country = new CountryPicker();
+        TextField phone = new TextField("", "Phone", 20, TextField.PHONENUMBER);
+        // picking a country writes its dialing code at the start of the phone field
+        country.bindPhoneField(phone);
+        country.setSelectedCountryCode("US");
+        country.addActionListener(e -> Log.p("Country " + country.getSelectedCountryCode()));
+        form.add(country).add(phone);
+        form.show();
+        // end::country-picker[]
+    }
+
+    public void iconMorph() {
+        // tag::icon-morph[]
+        Form form = new Form("Player", new FlowLayout());
+        IconMorph play = new IconMorph(FontImage.MATERIAL_PLAY_ARROW, FontImage.MATERIAL_PAUSE);
+        play.addActionListener(e -> Log.p(play.isMorphed() ? "Playing" : "Paused"));
+        IconMorph menu = new IconMorph(FontImage.MATERIAL_MENU, FontImage.MATERIAL_ARROW_BACK);
+        menu.setRotation(180);
+        form.add(play).add(menu);
+        form.show();
+        // end::icon-morph[]
     }
 
     public void swipeDeck() {
