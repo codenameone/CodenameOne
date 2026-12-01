@@ -437,7 +437,7 @@ public final class OoxmlCrypto {
         try {
             return Integer.parseInt(v == null ? "" : v.trim());
         } catch (NumberFormatException e) {
-            throw new IOException("The document's encryption information is damaged (" + name + ")");
+            throw new IOException("The document's encryption information is damaged (" + name + ")"); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
         }
     }
 

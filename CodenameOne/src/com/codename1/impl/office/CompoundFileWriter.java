@@ -23,7 +23,6 @@
 package com.codename1.impl.office;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -47,7 +46,7 @@ public final class CompoundFileWriter {
     private static final class Node {
         final String name;
         final int type;
-        byte[] data;
+        byte[] data = new byte[0];
         final List<Node> children = new ArrayList<Node>();
         int id;
         int left = NOSTREAM;
@@ -73,8 +72,7 @@ public final class CompoundFileWriter {
     /// the compound file
     public static byte[] write(Map<String, byte[]> streams) {
         Node root = new Node("Root Entry", 5);
-        for (Iterator<Map.Entry<String, byte[]>> it = streams.entrySet().iterator(); it.hasNext();) {
-            Map.Entry<String, byte[]> e = it.next();
+        for (Map.Entry<String, byte[]> e : streams.entrySet()) {
             add(root, e.getKey(), e.getValue());
         }
         List<Node> all = new ArrayList<Node>();
@@ -82,8 +80,7 @@ public final class CompoundFileWriter {
         // the mini stream holds the small streams, 64 byte sectors chained in the mini FAT
         List<Integer> miniFat = new ArrayList<Integer>();
         java.io.ByteArrayOutputStream mini = new java.io.ByteArrayOutputStream();
-        for (int i = 0; i < all.size(); i++) {
-            Node n = all.get(i);
+        for (Node n : all) {
             if (n.type == 2 && n.data.length > 0 && n.data.length < CUTOFF) {
                 int count = (n.data.length + MINI - 1) / MINI;
                 n.start = miniFat.size();
@@ -99,8 +96,7 @@ public final class CompoundFileWriter {
         java.io.ByteArrayOutputStream body = new java.io.ByteArrayOutputStream();
         root.start = miniBytes.length == 0 ? END : chain(fat, body, miniBytes);
         root.data = miniBytes;
-        for (int i = 0; i < all.size(); i++) {
-            Node n = all.get(i);
+        for (Node n : all) {
             if (n.type == 2 && n.data.length >= CUTOFF) {
                 n.start = chain(fat, body, n.data);
             } else if (n.type == 2 && n.data.length == 0) {
@@ -240,8 +236,8 @@ public final class CompoundFileWriter {
             }
             kids.set(j + 1, k);
         }
-        for (int i = 0; i < kids.size(); i++) {
-            number(kids.get(i), all);
+        for (Node k : kids) {
+            number(k, all);
         }
         n.child = tree(kids, 0, kids.size() - 1);
     }
@@ -286,7 +282,7 @@ public final class CompoundFileWriter {
         put32(dir, o + 76, n.child);
         if (n.type != 1) {
             put32(dir, o + 116, n.start);
-            put32(dir, o + 120, n.data == null ? 0 : n.data.length);
+            put32(dir, o + 120, n.data.length);
         }
     }
 

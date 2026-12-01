@@ -39,7 +39,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.CRC32;
@@ -114,8 +113,7 @@ public final class OdfCrypto {
         }
         List<String> names = new ArrayList<String>(parts.keySet());
         sort(names);
-        for (int i = 0; i < names.size(); i++) {
-            String name = names.get(i);
+        for (String name : names) {
             if ("mimetype".equals(name) || MANIFEST.equals(name)) {
                 continue;
             }
@@ -210,8 +208,7 @@ public final class OdfCrypto {
         if (mime != null) {
             stored(zip, "mimetype", mime);
         }
-        for (Iterator<Map.Entry<String, byte[]>> it = parts.entrySet().iterator(); it.hasNext();) {
-            Map.Entry<String, byte[]> e = it.next();
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
             if (!"mimetype".equals(e.getKey())) {
                 zip.putNextEntry(new ZipEntry(e.getKey()));
                 zip.write(e.getValue(), 0, e.getValue().length);
