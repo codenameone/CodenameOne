@@ -1745,7 +1745,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // ids of the floating drawings selected as objects, in the order they were picked
     private final List<String> objectSelection = new ArrayList<String>();
 
-    // the floating picture drawn under a point, topmost first, or null
+    // the floating picture drawn under a point, topmost first, or null; a tap on text over a
+    // picture behind it is for the text, so those are left to Select objects
     private LayoutItem floatingPictureAt(int x, int y) {
         DocumentLayout l = getLayout();
         if (l.getPageCount() == 0) {
@@ -1761,7 +1762,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         for (int i = items.size() - 1; i >= 0; i--) {
             LayoutItem it = items.get(i);
             if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
-                    && it.picture.isFloating()
+                    && it.picture.isFloating() && !Picture.BEHIND.equals(it.picture.wrap)
                     && lx >= it.x && lx < it.x + it.width && ly >= it.y && ly < it.y + it.height) {
                 return it;
             }
@@ -1817,6 +1818,8 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         } else if (!objectSelection.remove(id)) {
             objectSelection.add(id);
         }
+        // a key typed now acts on the objects, never through the text input handle
+        stopInput();
         setCaret(new TextPosition(it.paragraphId, it.start));
         repaint();
         return true;
@@ -1844,6 +1847,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             }
         }
         if (first != null) {
+            stopInput();
             // the first object is the text selection too, as a click selects an object
             setSelection(new TextPosition(first.paragraphId, first.start),
                     new TextPosition(first.paragraphId, first.start + 1));
@@ -1973,10 +1977,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         if (items.size() < 2) {
             return null;
         }
-        float minX = Float.MAX_VALUE;
-        float minY = Float.MAX_VALUE;
-        float maxX = -Float.MAX_VALUE;
-        float maxY = -Float.MAX_VALUE;
+        float minX = first.x;
+        float minY = first.y;
+        float maxX = first.x + first.width;
+        float maxY = first.y + first.height;
         for (LayoutItem it : items) {
             minX = Math.min(minX, it.x);
             minY = Math.min(minY, it.y);
