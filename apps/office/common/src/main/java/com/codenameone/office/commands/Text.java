@@ -31,7 +31,7 @@ final class Text {
     }
 
     /// The name a section is shown by. Home holds the text formatting, and "Home" is a
-    /// ribbon word that says nothing about what is in it.
+    /// toolbar word that says nothing about what is in it.
     static String section(String tab) {
         return "Home".equals(tab) ? "Text" : tab;
     }

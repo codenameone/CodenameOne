@@ -29,7 +29,7 @@ import com.codenameone.office.commands.CommandSet;
 
 /// The Picture Format commands that change how a picture is shown rather than where: crop,
 /// border, transparency, corrections, color, effects and picture styles. Each works on the
-/// picture `DocPictures` finds, asks when run from the ribbon and takes its answer as an
+/// picture `DocPictures` finds, asks when run from the toolbar and takes its answer as an
 /// argument too.
 final class DocPictureLook {
     private static final String ADJUST = "Adjust";

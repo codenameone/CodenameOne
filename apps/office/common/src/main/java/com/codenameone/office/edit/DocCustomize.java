@@ -28,11 +28,9 @@ import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.Customizations;
 import com.codenameone.office.commands.OfficeCommand;
 
-/// Customize the Ribbon and Customize Keyboard: which commands each ribbon tab shows and in
-/// what order, and the keys bound to commands. Both are kept in `Preferences` and applied to
+/// Customize the keyboard: the keys bound to commands, kept in `Preferences` and applied to
 /// every editor's commands; `Customizations.install` is the key dispatcher.
 final class DocCustomize {
-    private static final String RIBBON_HELP = "hide ID, show ID, order TAB: ID, ID ... or reset";
     private static final String KEYS_HELP = "a key (one character or a key code) and a command id; "
             + "the key alone unbinds it";
 
@@ -40,17 +38,6 @@ final class DocCustomize {
     }
 
     static void register(final CommandSet set) {
-        set.add(new OfficeCommand("tools.customizeRibbon", "File", "Options", "Customize the ribbon",
-                FontImage.MATERIAL_TUNE, a -> {
-                    String v = Ask.value("Customize the ribbon", RIBBON_HELP, "");
-                    if (v != null && v.trim().length() > 0) {
-                        String why = ribbon(set, v.trim());
-                        if (why != null) {
-                            Ask.tell("Customize the ribbon", why);
-                        }
-                    }
-                }).hide().keywords("ribbon toolbar hide show reorder options")
-                .arg(RIBBON_HELP, v -> ribbon(set, v.trim())));
         set.add(new OfficeCommand("tools.customizeKeyboard", "File", "Options", "Customize the keyboard",
                 FontImage.MATERIAL_KEYBOARD, a -> {
                     String v = Ask.value("Customize the keyboard", KEYS_HELP, "");
@@ -63,42 +50,6 @@ final class DocCustomize {
                 }).hide().keywords("shortcut key binding keyboard options")
                 .arg(KEYS_HELP, v -> keys(set, v.trim())));
         Customizations.apply(set);
-    }
-
-    // one ribbon change, then kept
-    static String ribbon(CommandSet set, String v) {
-        if ("reset".equalsIgnoreCase(v)) {
-            for (String id : set.getRibbonHidden()) {
-                set.setRibbonHidden(id, false);
-            }
-            for (String tab : set.tabs()) {
-                set.setRibbonOrder(tab, null);
-            }
-        } else if (v.regionMatches(true, 0, "hide ", 0, 5) || v.regionMatches(true, 0, "show ", 0, 5)) {
-            String id = v.substring(5).trim();
-            if (set.get(id) == null) {
-                return "No command " + id;
-            }
-            set.setRibbonHidden(id, v.charAt(0) == 'h' || v.charAt(0) == 'H');
-        } else if (v.regionMatches(true, 0, "order ", 0, 6) && v.indexOf(':') > 6) {
-            String tab = v.substring(6, v.indexOf(':')).trim();
-            if (!set.tabs().contains(tab)) {
-                return "No ribbon tab " + tab;
-            }
-            java.util.List<String> ids = Customizations.list(v.substring(v.indexOf(':') + 1));
-            for (String id : ids) {
-                OfficeCommand c = set.get(id);
-                if (c == null || !c.getTab().equals(tab)) {
-                    return id + " is not a command of " + tab;
-                }
-            }
-            set.setRibbonOrder(tab, ids);
-        } else {
-            return "Write " + RIBBON_HELP;
-        }
-        Customizations.saveRibbon(set);
-        set.fireChanged();
-        return null;
     }
 
     // one key binding, then kept

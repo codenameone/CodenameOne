@@ -33,7 +33,7 @@ import com.codename1.ui.layouts.BoxLayout;
 import java.util.List;
 
 /// "Tell me what you want to do": finds any command of the editor by name, including the
-/// ones that have no tool on the ribbon, and runs it.
+/// ones that have no tool on the toolbar, and runs it.
 public final class TellMe {
     private static final int MAX = 12;
 

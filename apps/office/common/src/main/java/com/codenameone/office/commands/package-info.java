@@ -22,5 +22,5 @@
  */
 
 /// The command registry behind every editor: each command is defined once with a stable id
-/// and offered as a ribbon tool, in "Tell me", in the menus and over MCP.
+/// and offered as a toolbar tool, in "Tell me", in the menus and over MCP.
 package com.codenameone.office.commands;

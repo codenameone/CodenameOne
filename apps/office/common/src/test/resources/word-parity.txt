@@ -461,7 +461,6 @@ fields.unlock	yes
 fields.next	yes
 fields.previous	yes
 tools.autocorrect	yes
-tools.customizeRibbon	yes
 tools.customizeKeyboard	yes
 file.encrypt	yes
 tools.templates	yes

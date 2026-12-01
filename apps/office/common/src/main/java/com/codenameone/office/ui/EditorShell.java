@@ -161,12 +161,12 @@ public final class EditorShell {
         top.add(BorderLayout.EAST, east);
 
         // every editor but the drawing one (which carries its own tool bar) has a command bar
-        Component ribbon = tools.size() == 1 ? tools.get(0) : new Container();
+        Component bar = tools.size() == 1 ? tools.get(0) : new Container();
         Component center = editor;
-        if (ribbon instanceof com.codenameone.office.commands.CommandBar) {
+        if (bar instanceof com.codenameone.office.commands.CommandBar) {
             Container withPanel = new Container(new BorderLayout());
             withPanel.add(BorderLayout.CENTER, editor);
-            withPanel.add(BorderLayout.EAST, ((com.codenameone.office.commands.CommandBar) ribbon).getPanel());
+            withPanel.add(BorderLayout.EAST, ((com.codenameone.office.commands.CommandBar) bar).getPanel());
             center = withPanel;
         }
 
@@ -184,9 +184,9 @@ public final class EditorShell {
             // the header stretches across, not centred
             form.getToolbar().setTitleCentered(false);
             form.getToolbar().setTitleComponent(top);
-            form.add(BorderLayout.NORTH, ribbon);
+            form.add(BorderLayout.NORTH, bar);
         } else {
-            form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, ribbon));
+            form.add(BorderLayout.NORTH, BoxLayout.encloseY(top, bar));
         }
         form.add(BorderLayout.CENTER, center);
         form.add(BorderLayout.SOUTH, status);

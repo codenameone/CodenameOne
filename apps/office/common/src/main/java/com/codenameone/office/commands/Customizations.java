@@ -30,11 +30,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/// The user's ribbon and keyboard customizations: kept in `Preferences`, applied to a
+/// The user's keyboard customizations: kept in `Preferences`, applied to a
 /// `CommandSet`, and the key dispatcher that runs a bound command when its key is pressed.
 public final class Customizations {
-    private static final String HIDDEN = "office.ribbon.hidden";
-    private static final String ORDER = "office.ribbon.order.";
     private static final String KEYS = "office.keys";
 
     private Customizations() {
@@ -46,12 +44,6 @@ public final class Customizations {
     ///
     /// - `set`: the commands
     public static void apply(CommandSet set) {
-        for (String id : list(Preferences.get(HIDDEN, ""))) {
-            set.setRibbonHidden(id, true);
-        }
-        for (String tab : set.tabs()) {
-            set.setRibbonOrder(tab, list(Preferences.get(ORDER + tab, "")));
-        }
         for (String pair : list(Preferences.get(KEYS, ""))) {
             int eq = pair.indexOf('=');
             if (eq > 0) {
@@ -60,18 +52,6 @@ public final class Customizations {
                     set.bindKey(code, pair.substring(eq + 1));
                 }
             }
-        }
-    }
-
-    /// Keeps the ribbon customizations of a command set.
-    ///
-    /// #### Parameters
-    ///
-    /// - `set`: the commands
-    public static void saveRibbon(CommandSet set) {
-        Preferences.set(HIDDEN, join(set.getRibbonHidden()));
-        for (String tab : set.tabs()) {
-            Preferences.set(ORDER + tab, join(set.getRibbonOrder(tab)));
         }
     }
 

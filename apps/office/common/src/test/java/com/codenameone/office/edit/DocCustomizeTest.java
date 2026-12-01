@@ -37,14 +37,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/// Draft view, digit shapes, the Researcher without a model, and the ribbon and keyboard
+/// Draft view, digit shapes, the Researcher without a model, and the keyboard
 /// customizations kept in Preferences.
 @CodenameOneTest
 public class DocCustomizeTest {
     @AfterEach
     public void reset() {
-        Preferences.set("office.ribbon.hidden", "");
-        Preferences.set("office.ribbon.order.View", "");
         Preferences.set("office.keys", "");
         Preferences.set("office.numerals", "arabic");
     }
@@ -79,23 +77,6 @@ public class DocCustomizeTest {
             String why = d.run("references.researcher", "tides");
             assertNotNull(why);
             assertTrue(why.contains("No model"), why);
-        });
-    }
-
-    @Test
-    public void ribbonHidesAndReorders() throws Throwable {
-        DocCommandsTest.onEdt(() -> {
-            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
-            assertNull(d.run("tools.customizeRibbon", "hide view.webLayout"));
-            assertFalse(contains(d.set.groups("View"), "view.webLayout"));
-            assertNull(d.run("tools.customizeRibbon", "order View: view.draft"));
-            assertEquals("view.draft", d.set.groups("View").get(0).get(0).getId());
-            assertNotNull(d.run("tools.customizeRibbon", "hide no.such"));
-            DocCommandsTest.Doc again = new DocCommandsTest.Doc();
-            assertFalse(contains(again.set.groups("View"), "view.webLayout"));
-            assertEquals("view.draft", again.set.groups("View").get(0).get(0).getId());
-            assertNull(d.run("tools.customizeRibbon", "reset"));
-            assertTrue(contains(d.set.groups("View"), "view.webLayout"));
         });
     }
 

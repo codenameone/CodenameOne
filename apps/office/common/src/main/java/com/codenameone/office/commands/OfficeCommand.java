@@ -25,7 +25,7 @@ package com.codenameone.office.commands;
 import com.codename1.ui.Component;
 
 /// One thing the person can do in an editor, defined once and offered everywhere: as a
-/// tool on a ribbon tab, as an entry in "Tell me", and as an MCP tool call. The id is
+/// tool on the toolbar, as an entry in "Tell me", and as an MCP tool call. The id is
 /// stable (the ones the word processing catalog uses where there is one), so a test, a
 /// script and an agent name the same command a click runs.
 public final class OfficeCommand {
@@ -86,7 +86,7 @@ public final class OfficeCommand {
     /// #### Parameters
     ///
     /// - `id`: its stable id
-    /// - `tab`: the ribbon tab it lives on
+    /// - `tab`: the toolbar section it lives in
     /// - `group`: the group of tools on that tab
     /// - `label`: what it is called
     /// - `icon`: its material icon, 0 for a text tool
@@ -215,7 +215,7 @@ public final class OfficeCommand {
         return this;
     }
 
-    /// Keeps the command off the ribbon; it is still in "Tell me", the menus and MCP. Keyboard
+    /// Keeps the command off the toolbar; it is still in "Tell me", the menus and MCP. Keyboard
     /// and caret commands are this.
     ///
     /// #### Returns
@@ -258,7 +258,7 @@ public final class OfficeCommand {
         return wide;
     }
 
-    /// Whether the command stays off the ribbon.
+    /// Whether the command stays off the toolbar.
     ///
     /// #### Returns
     ///

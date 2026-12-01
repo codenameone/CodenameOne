@@ -106,7 +106,7 @@ public final class ToolStrips {
         out.add(Shell.divider());
         if (editor instanceof PartEditors.DocEditor) {
             out.clear();
-            out.add(documentRibbon((PartEditors.DocEditor) editor, undo, redo, insert));
+            out.add(documentToolbar((PartEditors.DocEditor) editor, undo, redo, insert));
             return out;
         } else if (editor instanceof PartEditors.SheetEditor) {
             out.clear();
@@ -150,7 +150,7 @@ public final class ToolStrips {
         "para.bullets", "para.numbering", "para.alignLeft", "para.alignCenter", null,
         "insert.link", "review.newComment"};
 
-    private Component documentRibbon(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
+    private Component documentToolbar(final PartEditors.DocEditor doc, final Runnable undo, final Runnable redo,
             InsertHandler insert) {
         final DocumentView view = doc.getView();
         final CommandSet set = new CommandSet();
@@ -187,15 +187,15 @@ public final class ToolStrips {
             }
         }
         commands = set;
-        CommandBar ribbon = new CommandBar(set, lead,
+        CommandBar bar = new CommandBar(set, lead,
                 DOC_ESSENTIALS, java.util.Arrays.asList("Insert"),
                 java.util.Arrays.asList("Layout", "References", "Mailings", "Review", "View", "Home"));
-        new DocViewModes(view, ribbon).register(set);
-        refreshers.add(ribbon::refresh);
-        quickBars = DocQuickBars.install(view, set, ribbon);
+        new DocViewModes(view, bar).register(set);
+        refreshers.add(bar::refresh);
+        quickBars = DocQuickBars.install(view, set, bar);
         view.addCaretListener(e -> refresh());
         view.getModel().addDocumentListener((m, before, after) -> refresh());
-        return ribbon;
+        return bar;
     }
 
     private static List<OfficeCommand> undoRedo(CommandSet set, final Runnable undo, final Runnable redo,

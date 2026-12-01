@@ -55,7 +55,7 @@ final class DocViewModes {
     /// #### Parameters
     ///
     /// - `view`: the document view
-    /// - `chrome`: the ribbon focus hides, or null
+    /// - `chrome`: the toolbar focus hides, or null
     DocViewModes(DocumentView view, Component chrome) {
         this.view = view;
         this.chrome = chrome;
@@ -88,7 +88,7 @@ final class DocViewModes {
         set.add(new OfficeCommand("view.split", VIEW, "Window", "Split", FontImage.MATERIAL_HORIZONTAL_SPLIT,
                 a -> split(second == null)).on(() -> second != null).keywords("two panes same document"));
         set.add(new OfficeCommand("view.focus", VIEW, "Immersive", "Focus", FontImage.MATERIAL_CENTER_FOCUS_STRONG,
-                a -> focus(!focus)).on(() -> focus).keywords("distraction free hide ribbon"));
+                a -> focus(!focus)).on(() -> focus).keywords("distraction free hide toolbar"));
         set.add(new OfficeCommand("view.immersive", VIEW, "Immersive", "Immersive reader",
                 FontImage.MATERIAL_CHROME_READER_MODE, a -> immersive(!immersive)).on(() -> immersive)
                 .keywords("large text reading"));
@@ -203,7 +203,7 @@ final class DocViewModes {
         relayout();
     }
 
-    // the text reflowed in large type, read only and without the ribbon, until it is
+    // the text reflowed in large type, read only and without the toolbar, until it is
     // turned off again
     private void immersive(boolean on) {
         if (on == immersive) {
