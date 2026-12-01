@@ -200,6 +200,22 @@ final class NativeFormat {
         if (p.columnBreak) {
             x.attr("columnBreak", "true");
         }
+        if (!p.bookmarks.isEmpty()) {
+            StringBuilder bm = new StringBuilder();
+            for (String n : p.bookmarks) {
+                if (bm.length() > 0) {
+                    bm.append(' ');
+                }
+                bm.append(n);
+            }
+            x.attr("bookmarks", bm.toString());
+        }
+        if (p.dropCapLines > 0) {
+            x.attr("dropCap", p.dropCapLines);
+            if (p.dropCapMargin) {
+                x.attr("dropCapMargin", "true");
+            }
+        }
         if (!p.widowControl) {
             x.attr("widowControl", "false");
         }
@@ -584,6 +600,9 @@ final class NativeFormat {
         float spacing = (float) x.doubleAttr("spacing", 1.15);
         boolean pageBreak = x.boolAttr("pageBreak");
         boolean columnBreak = x.boolAttr("columnBreak");
+        List<String> bookmarks = Bookmarks.splitNames(x.attr("bookmarks"));
+        int dropCap = x.intAttr("dropCap", 0);
+        boolean dropCapMargin = x.boolAttr("dropCapMargin");
         boolean keepNext = x.boolAttr("keepNext");
         float firstLine = (float) x.doubleAttr("firstLine", 0);
         float rightIndent = (float) x.doubleAttr("rightIndent", 0);
@@ -662,7 +681,8 @@ final class NativeFormat {
                 pageBreak, keepNext, text.build()).withIndents(indent, firstLine, rightIndent)
                 .withTabs(tabs).withKeepLines(keepLines).withWidowControl(widow).withOutlineLevel(outline)
                 .withRtl(rtl).withShading(shading).withBorders(borders, borderColor, borderWidth)
-                .withListFormat(listFormat).withColumnBreak(columnBreak);
+                .withListFormat(listFormat).withColumnBreak(columnBreak)
+                .withBookmarks(bookmarks).withDropCap(dropCap, dropCapMargin);
     }
 
     /// Reads to the end of a field and answers the style of the run inside it.

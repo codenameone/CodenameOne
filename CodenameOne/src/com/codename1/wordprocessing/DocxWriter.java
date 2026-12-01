@@ -762,6 +762,7 @@ final class DocxWriter {
     }
 
     private void paragraph(StringBuilder b, Paragraph p) {
+        dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
         if (!"Normal".equals(p.style)) {
             if (!builtIn(p.style)) {
@@ -875,7 +876,40 @@ final class DocxWriter {
         if (p.columnBreak) {
             b.append("<w:r><w:br w:type=\"column\"/></w:r>");
         }
-        runs(b, p.id, p.text);
+        int firstMark = bookmarkId;
+        for (String n : p.bookmarks) {
+            b.append("<w:bookmarkStart w:id=\"").append(bookmarkId++).append("\" w:name=\"");
+            esc(b, n);
+            b.append("\"/>");
+        }
+        runs(b, p.id, dropCapBody(p));
+        for (int i = firstMark; i < bookmarkId; i++) {
+            b.append("<w:bookmarkEnd w:id=\"").append(i).append("\"/>");
+        }
+        b.append("</w:p>");
+    }
+
+    private int bookmarkId = 1000;
+
+    // Word keeps a drop cap in a framed paragraph of its own before the one it starts: the
+    // frame carries the first letter, and the body the rest.
+    private RichText dropCapBody(Paragraph p) {
+        if (p.dropCapLines <= 0 || p.text.length() < 2 || p.text.objectAt(0) != null) {
+            return p.text;
+        }
+        return p.text.substring(1, p.text.length());
+    }
+
+    private void dropCapFrame(StringBuilder b, Paragraph p) {
+        if (p.dropCapLines <= 0 || p.text.length() < 2 || p.text.objectAt(0) != null) {
+            return;
+        }
+        b.append("<w:p><w:pPr><w:keepNext/><w:framePr w:dropCap=\"")
+                .append(p.dropCapMargin ? "margin" : "drop").append("\" w:lines=\"")
+                .append(p.dropCapLines).append("\" w:wrap=\"around\" w:vAnchor=\"text\" w:hAnchor=\"text\"/>")
+                .append("<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"")
+                .append(Math.round(p.dropCapLines * 240f)).append("\" w:lineRule=\"exact\"/></w:pPr>");
+        runs(b, p.id + "-dc", p.text.substring(0, 1));
         b.append("</w:p>");
     }
 

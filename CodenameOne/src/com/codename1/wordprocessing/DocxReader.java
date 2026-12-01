@@ -185,6 +185,8 @@ final class DocxReader {
         Boolean rtl;
         Integer shading;
         int[] border;
+        Integer dropCap;
+        Boolean dropCapMargin;
 
         void overlay(Para p) {
             if (p == null) {
@@ -209,6 +211,8 @@ final class DocxReader {
             rtl = p.rtl != null ? p.rtl : rtl;
             shading = p.shading != null ? p.shading : shading;
             border = p.border != null ? p.border : border;
+            dropCap = p.dropCap != null ? p.dropCap : dropCap;
+            dropCapMargin = p.dropCapMargin != null ? p.dropCapMargin : dropCapMargin;
         }
     }
 
@@ -1199,6 +1203,7 @@ final class DocxReader {
         Revision revision;
         boolean pageBreak;
         boolean columnBreak;
+        final List<String> bookmarks = new ArrayList<String>();
         int fieldDepth;
         boolean fieldResult;
         boolean fieldAbandoned;
@@ -1233,6 +1238,10 @@ final class DocxReader {
             text.append(o, style);
         }
     }
+
+    private RichText pendingDropCap;
+    private int pendingDropLines;
+    private boolean pendingDropMargin;
 
     private void paragraph(XmlScanner x, List<Block> out) throws IOException {
         Para direct = new Para();
@@ -1309,6 +1318,24 @@ final class DocxReader {
             out.add((Picture) built.objectAt(0));
             return;
         }
+        if (p.dropCap != null && direct.dropCap != null && built.length() > 0 && built.length() <= 2) {
+            // Word's drop cap frame: the letter joins the paragraph that follows
+            pendingDropCap = built;
+            pendingDropLines = p.dropCap.intValue();
+            pendingDropMargin = p.dropCapMargin != null && p.dropCapMargin.booleanValue();
+            return;
+        }
+        int dropLines = 0;
+        boolean dropMargin = false;
+        if (pendingDropCap != null) {
+            RichText.Builder joined = new RichText.Builder();
+            joined.append(pendingDropCap);
+            joined.append(built);
+            built = joined.build();
+            dropLines = pendingDropLines;
+            dropMargin = pendingDropMargin;
+            pendingDropCap = null;
+        }
         out.add(new Paragraph(st.id, style, p.align == null ? Paragraph.LEFT : p.align, list,
                 level, start, p.before == null ? 0 : p.before.floatValue(),
                 p.after == null ? 0 : p.after.floatValue(),
@@ -1322,7 +1349,7 @@ final class DocxReader {
                 .withTabs(p.tabs).withListFormat(listFormat)
                 .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
                 .withWidowControl(p.widow == null || p.widow.booleanValue())
-                .withColumnBreak(st.columnBreak)
+                .withColumnBreak(st.columnBreak).withBookmarks(st.bookmarks).withDropCap(dropLines, dropMargin)
                 .withRtl(p.rtl != null && p.rtl.booleanValue())
                 .withShading(p.shading == null ? -1 : p.shading.intValue())
                 .withBorders(p.border == null ? 0 : p.border[0], p.border == null ? 0 : p.border[1],
@@ -1391,6 +1418,18 @@ final class DocxReader {
             String n = x.name;
             if ("pStyle".equals(n) && styleId != null) {
                 styleId[0] = x.attr("val");
+            } else if ("framePr".equals(n)) {
+                String dc = x.attr("dropCap");
+                if ("drop".equals(dc) || "margin".equals(dc)) {
+                    int lines = 3;
+                    try {
+                        lines = Integer.parseInt(x.attr("lines"));
+                    } catch (NumberFormatException ignored) {
+                        // Word's default of three lines
+                    }
+                    p.dropCap = Integer.valueOf(lines);
+                    p.dropCapMargin = Boolean.valueOf("margin".equals(dc));
+                }
             } else if ("jc".equals(n)) {
                 String v = x.attr("val");
                 p.align = "center".equals(v) ? Paragraph.CENTER : "right".equals(v)
@@ -1638,6 +1677,12 @@ final class DocxReader {
             // m:r and m:t share local names with w:r and w:t, so the whole subtree is read here
             st.append(new Equation(MathXml.readOmml(x), "oMathPara".equals(n), true),
                     style(st.base, st.link, st.revision));
+        } else if ("bookmarkStart".equals(n)) {
+            String name = x.attr("name");
+            if (name != null && !"_GoBack".equals(name)) {
+                st.bookmarks.add(name);
+            }
+            x.skipElement();
         } else if ("r".equals(n)) {
             run(x, st);
         } else if ("hyperlink".equals(n)) {

@@ -388,7 +388,7 @@ final class OdtReader {
                         textProps(x, s.run);
                     } else if ("paragraph-properties".equals(c)) {
                         paraProps(x, s.para);
-                        s.para.tabs = tabStops(x);
+                        s.para.tabs = tabStops(x, s.para);
                         continue;
                     } else if ("graphic-properties".equals(c)) {
                         String wrap = x.attr("wrap");
@@ -540,7 +540,7 @@ final class OdtReader {
     }
 
     /// The tab stops among a paragraph-properties element's children, read to its end.
-    private static List<TabStop> tabStops(XmlScanner x) throws IOException {
+    private static List<TabStop> tabStops(XmlScanner x, DocxReader.Para para) throws IOException {
         List<TabStop> out = null;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -548,6 +548,18 @@ final class OdtReader {
             }
             if (e != XmlScanner.START) {
                 continue;
+            }
+            if ("drop-cap".equals(x.name)) {
+                try {
+                    int lines = Integer.parseInt(x.attr("lines"));
+                    if (lines > 1) {
+                        para.dropCap = Integer.valueOf(lines);
+                        String dist = x.attr("distance");
+                        para.dropCapMargin = Boolean.valueOf(dist != null && dist.startsWith("-"));
+                    }
+                } catch (NumberFormatException ignored) {
+                    // no drop cap
+                }
             }
             if (!"tab-stops".equals(x.name)) {
                 x.skipElement();
@@ -1011,6 +1023,7 @@ final class OdtReader {
         String link = "";
         Revision revision;
         boolean space = true;
+        final List<String> bookmarks = new ArrayList<String>();
 
         Para(String id) {
             this.id = id;
@@ -1082,6 +1095,9 @@ final class OdtReader {
                 .withKeepLines(props.keepLines != null && props.keepLines.booleanValue())
                 .withWidowControl(props.widow == null || props.widow.booleanValue())
                 .withColumnBreak(props.columnBreak != null && props.columnBreak.booleanValue())
+                .withBookmarks(p.bookmarks)
+                .withDropCap(props.dropCap == null ? 0 : props.dropCap.intValue(),
+                        props.dropCapMargin != null && props.dropCapMargin.booleanValue())
                 .withRtl(props.rtl != null && props.rtl.booleanValue())
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
@@ -1171,8 +1187,13 @@ final class OdtReader {
                 p.add("\n", props);
                 p.space = true;
                 x.skipElement();
-            } else if ("soft-page-break".equals(n) || "bookmark".equals(n)
-                    || "bookmark-start".equals(n) || "bookmark-end".equals(n)
+            } else if ("bookmark".equals(n) || "bookmark-start".equals(n)) {
+                String name = x.attr("name");
+                if (name != null && name.length() > 0) {
+                    p.bookmarks.add(name);
+                }
+                x.skipElement();
+            } else if ("soft-page-break".equals(n) || "bookmark-end".equals(n)
                     || "reference-mark".equals(n)) {
                 x.skipElement();
             } else if ("note".equals(n)) {
@@ -1330,7 +1351,7 @@ final class OdtReader {
         "date", "DATE", "time", "TIME", "title", "TITLE", "author-name", "AUTHOR",
         "initial-creator", "AUTHOR", "file-name", "FILENAME", "word-count", "NUMWORDS",
         "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF",
-        "database-display", "MERGEFIELD"};
+        "database-display", "MERGEFIELD", "bookmark-ref", "REF"};
 
     private static boolean isField(String n) {
         for (int i = 0; i < FIELDS.length; i += 2) {

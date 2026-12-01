@@ -62,7 +62,7 @@ final class OdtWriter {
         "DATE", "date", "TIME", "time", "TITLE", "title", "AUTHOR", "author-name",
         "FILENAME", "file-name", "NUMWORDS", "word-count", "SUBJECT", "subject",
         "MERGEFIELD", "database-display", "ADDRESSBLOCK", "database-display", "GREETINGLINE", "database-display",
-        "SKIPIF", "database-display"};
+        "SKIPIF", "database-display", "REF", "bookmark-ref", "PAGEREF", "bookmark-ref"};
 
     private final Document doc;
     private final Map<TextStyle, String> textStyles = new LinkedHashMap<TextStyle, String>();
@@ -615,10 +615,21 @@ final class OdtWriter {
         if (p.keepNext) {
             key.append(" fo:keep-with-next=\"always\"");
         }
-        if (p.tabs.isEmpty()) {
+        if (p.tabs.isEmpty() && p.dropCapLines <= 0) {
             key.append("/></style:style>");
         } else {
-            key.append("><style:tab-stops>");
+            key.append('>');
+            if (p.dropCapLines > 0) {
+                // ODF has no margin drop cap; the distance records it, read back as in-margin
+                key.append("<style:drop-cap style:lines=\"").append(p.dropCapLines)
+                        .append("\" style:length=\"1\"").append(p.dropCapMargin
+                        ? " style:distance=\"-0.001in\"" : "").append("/>");
+            }
+        }
+        if (p.tabs.isEmpty() && p.dropCapLines > 0) {
+            key.append("</style:paragraph-properties></style:style>");
+        } else if (!p.tabs.isEmpty()) {
+            key.append("<style:tab-stops>");
             for (TabStop t : p.tabs) {
                 key.append("<style:tab-stop style:position=\"").append(pt(t.position))
                         .append("\" style:type=\"").append(TabStop.DECIMAL.equals(t.alignment)
@@ -737,6 +748,11 @@ final class OdtWriter {
         }
         b.append('>');
         lastSpace = true;
+        for (String n : p.bookmarks) {
+            b.append("<text:bookmark-start");
+            attribute(b, "text:name", n);
+            b.append("/>");
+        }
         Map<Integer, StringBuilder> anchors = anchors(p.id);
         RichText t = p.text;
         int offset = 0;
@@ -768,6 +784,11 @@ final class OdtWriter {
         }
         for (StringBuilder rest : anchors.values()) {
             b.append(rest);
+        }
+        for (String n : p.bookmarks) {
+            b.append("<text:bookmark-end");
+            attribute(b, "text:name", n);
+            b.append("/>");
         }
         b.append("</").append(element).append('>');
     }
@@ -1082,6 +1103,11 @@ final class OdtWriter {
                 b.append(" text:table-name=\"\" text:table-type=\"table\" text:column-name=\"");
                 DocxWriter.esc(b, fieldArgument(f.instruction));
                 b.append('"');
+            }
+            if ("bookmark-ref".equals(element)) {
+                b.append(" text:reference-format=\"").append("PAGEREF".equals(type) ? "page"
+                        : f.instruction.indexOf("\\r") >= 0 ? "number" : "text").append('"');
+                attribute(b, "text:ref-name", fieldArgument(f.instruction));
             }
             if (!f.instruction.equals(type)) {
                 // ODF has no place for Word's switches; keep them for our own reader

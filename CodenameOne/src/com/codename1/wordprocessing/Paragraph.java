@@ -171,6 +171,16 @@ public final class Paragraph implements Block {
     /// True when the paragraph starts in the next column, or on the next page from the last one.
     public final boolean columnBreak;
 
+    /// The names of the bookmarks that mark this paragraph, in the order they were added; a
+    /// bookmark names a place that a cross-reference or "go to" can find.
+    public final List<String> bookmarks;
+
+    /// The number of lines a drop cap on the paragraph's first letter spans, or 0 for none.
+    public final int dropCapLines;
+
+    /// True when the drop cap hangs in the margin rather than in the text.
+    public final boolean dropCapMargin;
+
     // The markup this paragraph was read from (with the blank lines before it), so an unedited
     // paragraph is written back byte for byte. Every copy but withId starts without it, which is
     // what makes an edit fall back to the canonical form. Not part of equals.
@@ -276,6 +286,17 @@ public final class Paragraph implements Block {
         this.borderWidth = w <= 0 ? 0.5f : Math.min(12, w);
         this.listFormat = x.listFormat == null ? "" : x.listFormat;
         this.columnBreak = x.columnBreak;
+        List<String> bm = new ArrayList<String>();
+        if (x.bookmarks != null) {
+            for (String n : x.bookmarks) {
+                if (n != null && n.length() > 0 && !bm.contains(n)) {
+                    bm.add(n);
+                }
+            }
+        }
+        this.bookmarks = Collections.unmodifiableList(bm);
+        this.dropCapLines = Math.max(0, Math.min(10, x.dropCapLines));
+        this.dropCapMargin = this.dropCapLines > 0 && x.dropCapMargin;
     }
 
     // The attributes added after the public constructors were fixed, carried as one value so a
@@ -291,6 +312,9 @@ public final class Paragraph implements Block {
         float borderWidth = 0.5f;
         String listFormat = "";
         boolean columnBreak;
+        List<String> bookmarks;
+        int dropCapLines;
+        boolean dropCapMargin;
     }
 
     private Ext ext() {
@@ -305,6 +329,9 @@ public final class Paragraph implements Block {
         x.borderWidth = borderWidth;
         x.listFormat = listFormat;
         x.columnBreak = columnBreak;
+        x.bookmarks = bookmarks;
+        x.dropCapLines = dropCapLines;
+        x.dropCapMargin = dropCapMargin;
         return x;
     }
 
@@ -437,6 +464,39 @@ public final class Paragraph implements Block {
     public Paragraph withColumnBreak(boolean value) {
         Ext x = ext();
         x.columnBreak = value;
+        return with(x);
+    }
+
+    /// A copy marked by these bookmarks.
+    ///
+    /// #### Parameters
+    ///
+    /// - `names`: the bookmark names; duplicates and empty names are dropped
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withBookmarks(List<String> names) {
+        Ext x = ext();
+        x.bookmarks = names;
+        return with(x);
+    }
+
+    /// A copy whose first letter is, or is not, a drop cap.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lines`: the lines the letter spans, 0 for no drop cap
+    ///
+    /// - `inMargin`: true to hang the letter in the margin
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Paragraph withDropCap(int lines, boolean inMargin) {
+        Ext x = ext();
+        x.dropCapLines = lines;
+        x.dropCapMargin = inMargin;
         return with(x);
     }
 
@@ -715,7 +775,9 @@ public final class Paragraph implements Block {
                 && widowControl == p.widowControl && outlineLevel == p.outlineLevel && rtl == p.rtl
                 && shading == p.shading && borders == p.borders && borderColor == p.borderColor
                 && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
-                && listFormat.equals(p.listFormat) && columnBreak == p.columnBreak;
+                && listFormat.equals(p.listFormat) && columnBreak == p.columnBreak
+                && bookmarks.equals(p.bookmarks) && dropCapLines == p.dropCapLines
+                && dropCapMargin == p.dropCapMargin;
     }
 
     /// A hash consistent with `equals`.

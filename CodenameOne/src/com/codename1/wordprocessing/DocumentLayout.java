@@ -691,11 +691,18 @@ public final class DocumentLayout {
         boolean first = true;
         float carry = 0;
         List<Float> pres = new ArrayList<Float>();
+        Slice cap = dropCap(p, pieces, base, lineGuess, left, endnotes);
+        float capIndent = cap == null || p.dropCapMargin ? 0 : cap.height;
+        int lineNo = 0;
         do {
             float lineLeft = left;
             if (first) {
                 lineLeft = Math.max(0, Math.min(width * 0.8f, left + p.firstLine * scale));
             }
+            if (lineNo < p.dropCapLines && capIndent > 0) {
+                lineLeft = Math.min(width * 0.8f, left + capIndent);
+            }
+            lineNo++;
             float hi = width - right;
             float[] fr = flow.free(y, lineGuess, lineLeft, hi);
             float gap = carry;
@@ -776,6 +783,12 @@ public final class DocumentLayout {
         Slice firstSlice = out.get(0);
         for (LayoutItem it : floatHolder.items) {
             firstSlice.items.add(it);
+        }
+        if (cap != null) {
+            float pre = pres.get(0).floatValue();
+            for (LayoutItem it : cap.items) {
+                firstSlice.items.add(it.moved(0, pre));
+            }
         }
         firstSlice.extent = Math.max(firstSlice.extent, floatHolder.extent);
         firstSlice.breakBefore = p.pageBreak;
@@ -878,6 +891,46 @@ public final class DocumentLayout {
         }
         float w = TabStop.CENTER.equals(stop.alignment) ? target - seg / 2 : target - seg;
         return Math.max(1, w);
+    }
+
+    /// Takes a drop cap's letter off the first word and lays it out as a slice of its own, its
+    /// top on the first line's and its baseline on the last spanned line's. The slice's height
+    /// field carries the room the letter takes from the lines beside it.
+    private Slice dropCap(Paragraph p, List<Piece> pieces, TextStyle base, float lineGuess,
+            float left, List<Note> endnotes) {
+        if (p.dropCapLines <= 0 || pieces.isEmpty()) {
+            return null;
+        }
+        Piece q = pieces.get(0);
+        if (q.kind != Piece.WORD || q.text.length() < 2 || q.text.charAt(0) == ' ') {
+            return null;
+        }
+        float baseAscent = measurer.ascent(base);
+        float want = baseAscent + lineGuess * (p.dropCapLines - 1);
+        TextStyle unit = q.style.withSize(100);
+        float ascentAt100 = Math.max(1, measurer.ascent(unit));
+        TextStyle big = q.style.withSize(Math.max(q.style.size, 100 * want / ascentAt100 * 0.95f));
+        Piece letter = new Piece();
+        letter.kind = Piece.WORD;
+        letter.style = big;
+        letter.start = q.start;
+        letter.text = q.text.substring(0, 1);
+        letter.width = measurer.width(letter.text, big);
+        letter.ascent = measurer.ascent(big);
+        letter.descent = measurer.descent(big);
+        q.text = q.text.substring(1);
+        q.start++;
+        float word = measurer.width(q.text.trim(), q.style);
+        q.width = measurer.width(q.text, q.style);
+        q.spaceWidth = q.width - word;
+        float gap = 4;
+        float x = p.dropCapMargin ? left - letter.width - gap : left;
+        List<Piece> one = new ArrayList<Piece>();
+        one.add(letter);
+        Slice s = line(p, one, null, left, x, letter.width + gap, big, true, endnotes);
+        s.shift(0, baseAscent + lineGuess * (p.dropCapLines - 1) - letter.ascent);
+        s.height = letter.width + gap;
+        return s;
     }
 
     private Piece splitWord(Piece q, float room) {
