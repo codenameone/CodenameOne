@@ -616,6 +616,7 @@ public final class Display extends CN1Constants {
             INSTANCE.dragPathTime = new long[INSTANCE.PATHLENGTH];
             com.codename1.util.StringUtil.setImplementation(impl);
             Util.setImplementation(impl);
+            com.codename1.impl.DeviceServices.setImplementation(impl);
 
             // this can happen on some cases where an application was restarted etc...
             // generally its probably a bug but we can let it slide...

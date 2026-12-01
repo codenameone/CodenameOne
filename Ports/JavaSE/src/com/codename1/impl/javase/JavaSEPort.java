@@ -13130,6 +13130,52 @@ public class JavaSEPort extends CodenameOneImplementation {
         System.out.println("vibrate(" + duration + ")");
     }
 
+    // Simulator stand-ins for the device services: haptics are logged, the
+    // brightness is remembered, the battery reads full and every permission
+    // reads granted, so application code paths run in the simulator.
+    private float simulatedBrightness = -1f;
+
+    @Override
+    public boolean isHapticsSupported() {
+        return true;
+    }
+
+    @Override
+    public void hapticFeedback(int type) {
+        System.out.println("haptic(" + type + ")");
+    }
+
+    @Override
+    public boolean isScreenBrightnessSupported() {
+        return true;
+    }
+
+    @Override
+    public float getScreenBrightness() {
+        return simulatedBrightness;
+    }
+
+    @Override
+    public boolean setScreenBrightness(float level) {
+        simulatedBrightness = level < 0f ? -1f : level;
+        return true;
+    }
+
+    @Override
+    public int getBatteryLevel() {
+        return 100;
+    }
+
+    @Override
+    public int getBatteryState() {
+        return com.codename1.system.Battery.STATE_FULL;
+    }
+
+    @Override
+    public int checkPermission(String permission) {
+        return com.codename1.system.Permissions.GRANTED;
+    }
+
     /**
      * @inheritDoc
      */

@@ -276,6 +276,13 @@ public class IOSNative {
     native void setThirdPartyKeyboardsAllowed(boolean allowed);
 
     native void vibrate(int duration);
+    native boolean isHapticsSupported();
+    native void hapticFeedback(int type);
+    native float getScreenBrightness();
+    native void setScreenBrightness(float level);
+    native int getBatteryLevel();
+    native int getBatteryState();
+    native boolean isLowPowerMode();
 
     native boolean isMotionSensorSupported(int type);
 

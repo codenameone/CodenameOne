@@ -12375,6 +12375,50 @@ public class IOSImplementation extends CodenameOneImplementation {
     public void vibrate(int duration) {
         nativeInstance.vibrate(duration);
     }
+
+    @Override
+    public boolean isHapticsSupported() {
+        return nativeInstance.isHapticsSupported();
+    }
+
+    @Override
+    public void hapticFeedback(int type) {
+        nativeInstance.hapticFeedback(type);
+    }
+
+    @Override
+    public boolean isScreenBrightnessSupported() {
+        return nativeInstance.getScreenBrightness() >= 0;
+    }
+
+    @Override
+    public float getScreenBrightness() {
+        return nativeInstance.getScreenBrightness();
+    }
+
+    @Override
+    public boolean setScreenBrightness(float level) {
+        if (nativeInstance.getScreenBrightness() < 0) {
+            return false;
+        }
+        nativeInstance.setScreenBrightness(level);
+        return true;
+    }
+
+    @Override
+    public int getBatteryLevel() {
+        return nativeInstance.getBatteryLevel();
+    }
+
+    @Override
+    public int getBatteryState() {
+        return nativeInstance.getBatteryState();
+    }
+
+    @Override
+    public boolean isLowPowerMode() {
+        return nativeInstance.isLowPowerMode();
+    }
     
     @Override
     public PeerComponent createNativePeer(Object nativeComponent) {

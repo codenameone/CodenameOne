@@ -4695,6 +4695,146 @@ void com_codename1_impl_ios_IOSNative_vibrate___int(CN1_THREAD_STATE_MULTI_ARG J
     vibrateDevice();
 }
 
+// ---- Device services: com.codename1.ui.Haptics, com.codename1.system.Battery
+// and ScreenBrightness. iOS only; watchOS, tvOS and the macOS port answer
+// "unsupported" and the Java side falls back. The type constants mirror
+// com.codename1.ui.Haptics.
+#define CN1_HAPTIC_LIGHT 1
+#define CN1_HAPTIC_MEDIUM 2
+#define CN1_HAPTIC_HEAVY 3
+#define CN1_HAPTIC_SOFT 4
+#define CN1_HAPTIC_RIGID 5
+#define CN1_HAPTIC_SELECTION 10
+#define CN1_HAPTIC_SUCCESS 20
+#define CN1_HAPTIC_WARNING 21
+#define CN1_HAPTIC_ERROR 22
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isHapticsSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return JAVA_TRUE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+void com_codename1_impl_ios_IOSNative_hapticFeedback___int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT type) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (type == CN1_HAPTIC_SELECTION) {
+            UISelectionFeedbackGenerator *g = [[UISelectionFeedbackGenerator alloc] init];
+            [g selectionChanged];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        if (type >= CN1_HAPTIC_SUCCESS && type <= CN1_HAPTIC_ERROR) {
+            UINotificationFeedbackGenerator *g = [[UINotificationFeedbackGenerator alloc] init];
+            UINotificationFeedbackType t = UINotificationFeedbackTypeSuccess;
+            if (type == CN1_HAPTIC_WARNING) {
+                t = UINotificationFeedbackTypeWarning;
+            } else if (type == CN1_HAPTIC_ERROR) {
+                t = UINotificationFeedbackTypeError;
+            }
+            [g notificationOccurred:t];
+#ifndef CN1_USE_ARC
+            [g release];
+#endif
+            return;
+        }
+        UIImpactFeedbackStyle style = UIImpactFeedbackStyleMedium;
+        if (type == CN1_HAPTIC_LIGHT) {
+            style = UIImpactFeedbackStyleLight;
+        } else if (type == CN1_HAPTIC_HEAVY) {
+            style = UIImpactFeedbackStyleHeavy;
+        } else if (type == CN1_HAPTIC_SOFT || type == CN1_HAPTIC_RIGID) {
+            if (@available(iOS 13.0, *)) {
+                style = type == CN1_HAPTIC_SOFT ? UIImpactFeedbackStyleSoft : UIImpactFeedbackStyleRigid;
+            }
+        }
+        UIImpactFeedbackGenerator *g = [[UIImpactFeedbackGenerator alloc] initWithStyle:style];
+        [g impactOccurred];
+#ifndef CN1_USE_ARC
+        [g release];
+#endif
+    });
+#endif
+}
+
+JAVA_FLOAT com_codename1_impl_ios_IOSNative_getScreenBrightness___R_float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return (JAVA_FLOAT)[UIScreen mainScreen].brightness;
+#else
+    return -1;
+#endif
+}
+
+#if TARGET_OS_IOS
+static CGFloat cn1SystemBrightness = -1;
+#endif
+
+void com_codename1_impl_ios_IOSNative_setScreenBrightness___float(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_FLOAT level) {
+#if TARGET_OS_IOS
+    dispatch_async(dispatch_get_main_queue(), ^{
+        // iOS has no per-window brightness: remember the system value the
+        // first time so a negative level can restore it.
+        if (level < 0) {
+            if (cn1SystemBrightness >= 0) {
+                [UIScreen mainScreen].brightness = cn1SystemBrightness;
+                cn1SystemBrightness = -1;
+            }
+            return;
+        }
+        if (cn1SystemBrightness < 0) {
+            cn1SystemBrightness = [UIScreen mainScreen].brightness;
+        }
+        [UIScreen mainScreen].brightness = level;
+    });
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryLevel___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    float level = d.batteryLevel;
+    if (level < 0) {
+        return -1;
+    }
+    return (JAVA_INT)(level * 100 + 0.5f);
+#else
+    return -1;
+#endif
+}
+
+JAVA_INT com_codename1_impl_ios_IOSNative_getBatteryState___R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    UIDevice *d = [UIDevice currentDevice];
+    if (!d.batteryMonitoringEnabled) {
+        d.batteryMonitoringEnabled = YES;
+    }
+    // Values mirror com.codename1.system.Battery.STATE_*.
+    switch (d.batteryState) {
+        case UIDeviceBatteryStateUnplugged: return 1;
+        case UIDeviceBatteryStateCharging: return 2;
+        case UIDeviceBatteryStateFull: return 3;
+        default: return 0;
+    }
+#else
+    return 0;
+#endif
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isLowPowerMode___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_IOS
+    return [NSProcessInfo processInfo].lowPowerModeEnabled ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
 // ---- CoreMotion backed motion sensors (com.codename1.sensors) ----
 // These constants mirror MotionSensorManager.TYPE_*. iOS exposes the raw
 // accelerometer, gyroscope and magnetometer natively; the core derives the

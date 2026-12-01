@@ -211,6 +211,12 @@ public final class PlatformFeatureCatalog {
                 .iosFrameworks("AVFoundation")
                 .description("Text-to-speech"));
 
+        // Typed haptics fall back to a vibration, so Android needs VIBRATE
+        // exactly as Display.vibrate does. iOS needs only UIKit.
+        e.add(new Entry("com/codename1/ui/Haptics")
+                .androidPermissions("android.permission.VIBRATE")
+                .description("Typed haptic feedback"));
+
         // Compatibility mappings for the retired AI cn1libs. The artifacts
         // already published with these package names remain usable even
         // though new applications should use the built-in vision, language,

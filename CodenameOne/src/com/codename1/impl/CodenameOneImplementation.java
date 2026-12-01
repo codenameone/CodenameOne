@@ -479,6 +479,184 @@ public abstract class CodenameOneImplementation {
     public void vibrate(int duration) {
     }
 
+    // ---- Device services: com.codename1.ui.Haptics, SystemBars,
+    // com.codename1.system.Battery, ScreenBrightness, Permissions and
+    // com.codename1.ui.plaf.DynamicColors. Every default answers "not
+    // supported" so a port that does not override them degrades gracefully.
+
+    /// True when the port plays typed haptic feedback through
+    /// `#hapticFeedback(int)`. The default answers false, and
+    /// `com.codename1.ui.Haptics` then falls back to `#vibrate(int)`.
+    ///
+    /// #### Returns
+    ///
+    /// true when typed haptics are available
+    public boolean isHapticsSupported() {
+        return false;
+    }
+
+    /// Plays one typed haptic, one of the `com.codename1.ui.Haptics` type
+    /// constants. Only called when `#isHapticsSupported()` answers true.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the haptic type constant
+    public void hapticFeedback(int type) {
+    }
+
+    /// True when the port can style the system bars.
+    ///
+    /// #### Returns
+    ///
+    /// true when `com.codename1.ui.SystemBars` has an effect
+    public boolean isSystemBarsSupported() {
+        return false;
+    }
+
+    /// Sets the status bar icon style, one of the `com.codename1.ui.SystemBars`
+    /// style constants.
+    ///
+    /// #### Parameters
+    ///
+    /// - `style`: the style constant
+    public void setStatusBarStyle(int style) {
+    }
+
+    /// Sets the status bar background color where the platform allows it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `argb`: the color with alpha
+    public void setStatusBarColor(int argb) {
+    }
+
+    /// Sets the navigation bar background color where the platform has one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `argb`: the color with alpha
+    /// - `lightIcons`: true for light icons on a dark bar
+    public void setNavigationBarColor(int argb, boolean lightIcons) {
+    }
+
+    /// Hides or shows the status bar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hidden`: true to hide it
+    public void setStatusBarHidden(boolean hidden) {
+    }
+
+    /// Lets the application draw behind the system bars.
+    ///
+    /// #### Parameters
+    ///
+    /// - `edgeToEdge`: true to draw behind the bars
+    public void setEdgeToEdge(boolean edgeToEdge) {
+    }
+
+    /// True when the port can set the application window brightness.
+    ///
+    /// #### Returns
+    ///
+    /// true when `#setScreenBrightness(float)` has an effect
+    public boolean isScreenBrightnessSupported() {
+        return false;
+    }
+
+    /// The application window brightness from 0 to 1, or a negative value
+    /// when the window follows the system brightness or the port cannot tell.
+    ///
+    /// #### Returns
+    ///
+    /// the brightness or a negative value
+    public float getScreenBrightness() {
+        return -1f;
+    }
+
+    /// Sets the application window brightness. A negative value returns
+    /// control to the system.
+    ///
+    /// #### Parameters
+    ///
+    /// - `level`: the brightness from 0 to 1, or negative to reset
+    ///
+    /// #### Returns
+    ///
+    /// true when the port applied it
+    public boolean setScreenBrightness(float level) {
+        return false;
+    }
+
+    /// The battery charge from 0 to 100, or -1 when unknown.
+    ///
+    /// #### Returns
+    ///
+    /// the charge percentage or -1
+    public int getBatteryLevel() {
+        return -1;
+    }
+
+    /// The battery state, one of the `com.codename1.system.Battery` state
+    /// constants.
+    ///
+    /// #### Returns
+    ///
+    /// the state constant, 0 when unknown
+    public int getBatteryState() {
+        return 0;
+    }
+
+    /// True when the device runs in a low power or battery saver mode.
+    ///
+    /// #### Returns
+    ///
+    /// true in low power mode
+    public boolean isLowPowerMode() {
+        return false;
+    }
+
+    /// The system's dynamic palette as RGB values, in the order of the
+    /// `com.codename1.ui.plaf.DynamicColors` index constants, or null when the
+    /// platform has none.
+    ///
+    /// #### Returns
+    ///
+    /// the palette or null
+    public int[] getDynamicColors() {
+        return null;
+    }
+
+    /// The status of a runtime permission, one of the
+    /// `com.codename1.system.Permissions` status constants.
+    ///
+    /// #### Parameters
+    ///
+    /// - `permission`: a `com.codename1.system.Permissions` permission name
+    ///
+    /// #### Returns
+    ///
+    /// the status constant
+    public int checkPermission(String permission) {
+        return 0;
+    }
+
+    /// Asks the user for a runtime permission and blocks until they answer.
+    /// It never declares the permission: a permission no feature declared
+    /// answers denied.
+    ///
+    /// #### Parameters
+    ///
+    /// - `permission`: a `com.codename1.system.Permissions` permission name
+    /// - `reason`: the explanation shown when the platform asks for one
+    ///
+    /// #### Returns
+    ///
+    /// the status constant after the request
+    public int requestPermission(String permission, String reason) {
+        return checkPermission(permission);
+    }
+
     /// Rumbles game controller `index`; motors are 0 to 1. A port with
     /// controller force feedback overrides this, the rest ignore it.
     public void rumbleGamepad(int index, float strong, float weak, int durationMillis) {

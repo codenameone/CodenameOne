@@ -214,3 +214,72 @@ On Apple TV the Siri Remote is delivered through the standard key handling, so t
 directional buttons map to the arrow / game keys, the click maps to enter (fire), the menu button
 maps to the back key, and play/pause maps to the media play/pause key. No TV specific API is
 required.
+
+[[device-services-section]]
+=== Haptics, system bars, brightness and battery
+
+A few small device services have their own classes. Each one degrades gracefully: on a platform that lacks the feature the call does nothing, or answers a value that means "unknown". Every class has an `isSupported()` method for code that needs to know.
+
+==== Haptic feedback
+
+`Haptics` plays typed feedback: an impact (`LIGHT`, `MEDIUM`, `HEAVY`, `SOFT`, `RIGID`), a selection tick, or a notification (`SUCCESS`, `WARNING`, `ERROR`). iOS uses its feedback generators and Android uses the view's haptic feedback constants. Where a port has no typed haptics, the call falls back to `Display.vibrate` with a matching duration:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=haptics,indent=0]
+----
+
+Using `Haptics` makes the Android build declare the `VIBRATE` permission. iOS needs no permission.
+
+==== Status and navigation bars
+
+`SystemBars` sets the status bar icon style, the status bar color, the Android navigation bar color, and whether the app draws behind the bars:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=system-bars,indent=0]
+----
+
+The colors and the navigation bar apply to Android. On iOS the title area of the form shows through the status bar, so only the icon style and visibility matter there. With `setEdgeToEdge(true)` the content draws behind both bars: keep it clear of them with the safe area insets.
+
+==== Screen brightness
+
+`ScreenBrightness` changes the brightness of the app window, from 0 to 1. It needs no permission. `reset()` hands control back to the system, and `setKeepScreenOn` keeps the screen awake:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=brightness,indent=0]
+----
+
+Android applies the value to the window only. iOS has no window brightness, so it changes the screen brightness and `reset()` restores the value from before the first change.
+
+==== Battery
+
+`Battery` reports the charge level, the charging state and low power mode. A listener hears about changes on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=battery,indent=0]
+----
+
+The level is -1 when the platform can't tell. The simulator reports a full battery.
+
+==== Dynamic colors
+
+`DynamicColors` reads the system palette, which is Material You on Android 12 and newer. Pass a fallback for platforms with no palette:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=dynamic-colors,indent=0]
+----
+
+==== Permissions
+
+`Permissions` checks and requests runtime permissions in one place. It declares nothing itself. A permission reaches the Android manifest or the iOS `Info.plist` only because the build found a feature class that needs it, such as the camera or location API. A request for a permission that no feature declared answers `DENIED`, and the log says why:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=permissions,indent=0]
+----
+
+`request` blocks until the user answers. On iOS the status is `UNKNOWN` for now; use the feature's own API there, which asks on first use.
