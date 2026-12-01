@@ -1261,6 +1261,14 @@ final class OdtWriter {
     }
 
     // a drawing: a draw:frame holding a text box, or a draw:custom-shape
+    private static void desc(StringBuilder b, Picture p) {
+        if (p.description.length() > 0) {
+            b.append("<svg:desc>");
+            DocxWriter.esc(b, p.description);
+            b.append("</svg:desc>");
+        }
+    }
+
     private void shapeFrame(StringBuilder b, Picture p) {
         DrawingShape s = p.shape;
         StringBuilder k = new StringBuilder(" style:family=\"graphic\"><style:graphic-properties");
@@ -1319,6 +1327,9 @@ final class OdtWriter {
                 .append("\" draw:z-index=\"0\">");
         if (s.textBox) {
             b.append("<draw:text-box>");
+        } else {
+            // a custom shape's svg:desc comes before its text, a frame's after its text box
+            desc(b, p);
         }
         int start = 0;
         while (s.text.length() > 0) {
@@ -1332,7 +1343,9 @@ final class OdtWriter {
             start = nl + 1;
         }
         if (s.textBox) {
-            b.append("</draw:text-box></draw:frame>");
+            b.append("</draw:text-box>");
+            desc(b, p);
+            b.append("</draw:frame>");
         } else {
             b.append("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\" draw:type=\"")
                     .append(odfType(s.geometry, true)).append("\"/></draw:custom-shape>");

@@ -355,6 +355,42 @@ public final class Picture implements Block, Inline {
                 distance, format, shape);
     }
 
+    /// A copy with other alternative text, keeping the image or drawing, size, wrapping and
+    /// format. Works for a drawing too, whose alternative text is written as the same `descr`
+    /// (DOCX) or `svg:desc` (ODT) as a picture's.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the alternative text, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Picture withDescription(String value) {
+        return new Picture(id, data, source, mimeType, width, height, value, wrap, align, offsetY,
+                distance, format, shape);
+    }
+
+    /// A copy showing another image in the same place: the size, alternative text, wrapping and
+    /// format are kept, so replacing a picture does not move the text around it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bytes`: the encoded image, not empty; the array is copied
+    ///
+    /// - `type`: its MIME type, or null to read it from the bytes
+    ///
+    /// #### Returns
+    ///
+    /// the copy, an embedded image even when this one was linked or a drawing
+    public Picture withImage(byte[] bytes, String type) {
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("Picture data is required");
+        }
+        return new Picture(id, bytes, null, type, width, height, description, wrap, align, offsetY,
+                distance, format, null);
+    }
+
     /// A copy with a different id.
     ///
     /// #### Parameters

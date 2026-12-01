@@ -2116,8 +2116,53 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
         if (text.length() > 0) {
             at = model.insertText(at, text, pendingStyle(at));
+            at = corrected(at);
         }
         setCaret(at);
+    }
+
+    /// Corrects text as it is typed: AutoCorrect replacements, capitalising a sentence.
+    public interface TypingCorrector {
+        /// Asked after every typing of text that does not end a paragraph.
+        ///
+        /// #### Parameters
+        ///
+        /// - `before`: the paragraph's text up to the caret, ending with what was just typed
+        ///
+        /// #### Returns
+        ///
+        /// null to leave the text alone, or two strings: a tail of `before` and the text that
+        /// replaces it, which keeps the style of the tail's first character
+        String[] correct(String before);
+    }
+
+    private TypingCorrector corrector;
+
+    /// Sets what corrects text as it is typed; only typing goes through it, never pasting
+    /// or commands.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the corrector, or null for none
+    public void setTypingCorrector(TypingCorrector value) {
+        corrector = value;
+    }
+
+    private TextPosition corrected(TextPosition at) {
+        Paragraph p = corrector == null ? null : model.findParagraph(at.paragraphId);
+        if (p == null || at.offset > p.text.length()) {
+            return at;
+        }
+        String before = p.text.plainText().substring(0, at.offset);
+        String[] r = corrector.correct(before);
+        if (r == null || r.length != 2 || r[0] == null || r[1] == null || r[0].length() == 0
+                || !before.endsWith(r[0]) || r[0].equals(r[1])) {
+            return at;
+        }
+        TextPosition from = new TextPosition(at.paragraphId, at.offset - r[0].length());
+        TextStyle style = DocumentModel.typingStyle(p, from.offset + 1);
+        TextPosition gone = model.delete(from, at);
+        return r[1].length() == 0 ? gone : model.insertText(gone, r[1], style);
     }
 
     private TextStyle pendingStyle(TextPosition at) {

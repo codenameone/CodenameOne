@@ -968,7 +968,8 @@ final class NativeFormat {
         }
         if (drawing != null) {
             return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null
-                    : Picture.shape(id, drawing, w, h).withWrap(wrap, align, offsetY, distance);
+                    : Picture.shape(id, drawing, w, h).withWrap(wrap, align, offsetY, distance)
+                    .withDescription(alt);
         }
         if (source != null && source.length() > 0) {
             return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null

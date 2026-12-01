@@ -1634,7 +1634,8 @@ final class OdtReader {
             }
         }
         if (href == null && (custom || text != null)) {
-            return shapeOf(text, geometry, custom, gs, w, h, y, anchor, extra);
+            Picture shape = shapeOf(text, geometry, custom, gs, w, h, y, anchor, extra);
+            return shape == null || desc == null ? shape : shape.withDescription(desc);
         }
         if (href == null) {
             return null;

@@ -78,6 +78,21 @@ class DrawingShapeTest extends UITestBase {
     }
 
     @Test
+    void altTextAndImageReplacementSurviveEveryFormat() throws IOException {
+        Picture s = shape().withDescription("An arrow pointing on");
+        Document.Format[] fs = {Document.Format.DOCX, Document.Format.ODT, Document.Format.NATIVE};
+        for (Document.Format f : fs) {
+            assertEquals("An arrow pointing on", back(s, f).description, f + " keeps a drawing's alt text");
+        }
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0};
+        Picture img = s.withImage(png, null);
+        assertEquals(144f, img.width, 0.01f);
+        assertEquals("image/png", img.mimeType);
+        assertEquals("An arrow pointing on", img.description);
+        assertTrue(img.shape == null && Picture.SQUARE.equals(img.wrap));
+    }
+
+    @Test
     void valuesAreClamped() {
         DrawingShape s = DrawingShape.of("noSuchShape").withLine(0xff, 99).withTextLook(-5, -7, 1,
                 false);

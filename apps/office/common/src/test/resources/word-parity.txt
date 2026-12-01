@@ -262,7 +262,7 @@ review.spelling	yes
 review.thesaurus	yes
 review.wordCount	yes
 review.readAloud	yes
-view.altTextPane	todo
+view.altTextPane	yes
 review.language	yes
 review.deleteComment	yes
 review.previousComment	yes
@@ -382,13 +382,13 @@ outline.showLevel	yes
 outline.showFormatting	yes
 outline.firstLineOnly	yes
 outline.close	yes
-picture.removeBackground	todo
+picture.removeBackground	yes
 picture.corrections	yes
 picture.color	yes
 picture.effects	yes
 picture.transparency	yes
-picture.compress	todo
-picture.change	todo
+picture.compress	yes
+picture.change	yes
 picture.reset	yes
 picture.style	yes
 picture.border	yes

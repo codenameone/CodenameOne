@@ -2650,7 +2650,7 @@ final class DocxReader {
         }
         Picture pic = shape.found && w > 0 && h > 0
                 ? Picture.shape(ids.next('i'), shape.shape(), w, h).withWrap(Picture.INLINE,
-                        Picture.LEFT, 0, 0)
+                        Picture.LEFT, 0, 0).withDescription(alt)
                 : picture(embed, w, h, alt);
         if (pic != null && wrap != null) {
             if (Picture.IN_FRONT.equals(wrap) && behind) {

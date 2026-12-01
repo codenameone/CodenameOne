@@ -171,6 +171,8 @@ public final class ToolStrips {
         new DocOutline(view).register(set);
         new DocPictures(view).register(set);
         new DocPictureLook(new DocPictures(view)).register(set);
+        new DocPictureTools(view, new DocPictures(view)).register(set);
+        AutoCorrect.register(set, view);
         new DocShapes(view).register(set);
         final MarkupPane pane = doc.getPane();
         if (pane != null) {
