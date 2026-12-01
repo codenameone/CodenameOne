@@ -62,7 +62,8 @@ class PlatformViewLogicTest {
         assertEquals(200, cam.getY(), 1e-9);
         cam.setBounds(0, 0, 100, 50);
         cam.snapTo(0, 0);
-        assertEquals(-50, cam.getX(), 1e-9, "a level smaller than the view is centered");
+        assertEquals(-50, cam.getX(), 1e-9, "a level narrower than the view is centered");
+        assertEquals(-50, cam.getY(), 1e-9, "a level shorter than the view keeps its floor on the bottom edge");
     }
 
     @Test

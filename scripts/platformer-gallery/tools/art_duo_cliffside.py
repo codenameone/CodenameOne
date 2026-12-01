@@ -505,11 +505,9 @@ def cd_heroes():
     add('climb0', 160, climb=True, arms=(170, 150), legs=((-10, 8), (10, 0)), ant=-1)
     add('climb1', 160, climb=True, arms=(150, 170), legs=((-10, 0), (10, 8)), ant=1)
     add('hurt', 200, bob=-2, sq=0.9, lean=-6, legs=((-14, 6), (10, 0)), arms=(-120, 120), eyes='hurt', ant=6)
-    add('cheer0', 180, bob=-2, sq=1.04, arms=(170, -170), eyes='happy', ant=-2)
-    add('cheer1', 180, bob=-12, sq=1.08, legs=((-10, 6), (10, 6)), arms=(150, -150), eyes='happy', ant=3)
     tags = [('idle', 0, 2, 'pingpong'), ('walk', 3, 6, 'forward'), ('jump', 7, 7, 'forward'),
             ('fall', 8, 8, 'forward'), ('push', 9, 12, 'forward'), ('climb', 13, 14, 'forward'),
-            ('hurt', 15, 15, 'forward'), ('cheer', 16, 17, 'forward')]
+            ('hurt', 15, 15, 'forward')]
     for fn, col in (('cd_hero', CD['coral']), ('cd_hero2', CD['sky'])):
         frames = [cd_robot(col, p) for p in P]
         save(sheet(frames), fn + '.png')

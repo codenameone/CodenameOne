@@ -161,3 +161,56 @@ Toolbar, TitleArea, StatusBar {
     background-image: none;
     border: none;
 }
+PadChip {
+    color: #ffffff;
+    background-color: rgba(10, 12, 30, 0.72);
+    border-radius: 2mm;
+    font-family: "native:MainBold";
+    font-size: 3mm;
+    padding: 1.2mm 2.5mm 1.2mm 2mm;
+}
+WorkshopHead {
+    background-color: transparent;
+    padding: 1.5mm 3mm 1mm 3mm;
+}
+WorkshopSource {
+    background-color: #1b1e3a;
+    border-radius: 2mm;
+    padding: 2mm;
+    margin: 1mm 2mm 2mm 2mm;
+}
+Mono {
+    color: #ffd166;
+    background-color: transparent;
+    font-family: "native:MainBold";
+    font-size: 2.6mm;
+}
+MonoSmall {
+    color: #9fb3d9;
+    background-color: transparent;
+    font-family: "native:MainLight";
+    font-size: 1.6mm;
+}
+Swatch {
+    padding: 2mm;
+    margin: 0.5mm;
+}
+Tabs, TabsContainer, TabbedPane {
+    background-color: #12142a;
+    padding: 0;
+    margin: 0;
+}
+Tab {
+    color: #a9a6d6;
+    background-color: #12142a;
+    font-family: "native:MainBold";
+    font-size: 2.8mm;
+    padding: 2mm 1mm;
+    border: none;
+    text-align: center;
+}
+Tab.selected, Tab.pressed {
+    color: #ffd166;
+    background-color: #1e2142;
+    border: none;
+}

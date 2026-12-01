@@ -351,57 +351,13 @@
     "h": 128
    },
    "duration": 200
-  },
-  {
-   "filename": "cheer0",
-   "frame": {
-    "x": 2048,
-    "y": 0,
-    "w": 128,
-    "h": 128
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 128,
-    "h": 128
-   },
-   "sourceSize": {
-    "w": 128,
-    "h": 128
-   },
-   "duration": 180
-  },
-  {
-   "filename": "cheer1",
-   "frame": {
-    "x": 2176,
-    "y": 0,
-    "w": 128,
-    "h": 128
-   },
-   "rotated": false,
-   "trimmed": false,
-   "spriteSourceSize": {
-    "x": 0,
-    "y": 0,
-    "w": 128,
-    "h": 128
-   },
-   "sourceSize": {
-    "w": 128,
-    "h": 128
-   },
-   "duration": 180
   }
  ],
  "meta": {
   "app": "https://www.aseprite.org/",
   "image": "cd_hero.png",
   "size": {
-   "w": 2304,
+   "w": 2048,
    "h": 128
   },
   "frameTags": [
@@ -445,12 +401,6 @@
     "name": "hurt",
     "from": 15,
     "to": 15,
-    "direction": "forward"
-   },
-   {
-    "name": "cheer",
-    "from": 16,
-    "to": 17,
     "direction": "forward"
    }
   ]

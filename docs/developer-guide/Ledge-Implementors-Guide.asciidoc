@@ -99,7 +99,7 @@ friends. Every run on a board has two buttons: one plays it back, the other star
 the level with that run beside you as a translucent ghost, and the HUD says how far
 ahead of you it is.
 
-.A board, and a race against its best run
+.A board and a race against its best run
 image::img/ledge-boards.png[A leaderboard,scaledwidth=45%]
 image::img/ledge-race.png[Racing a ghost,scaledwidth=45%]
 
@@ -211,7 +211,7 @@ server replay the same bytes.
 [[ledge-editor]]
 === The level editor
 
-.The editor, and a level it proved can be finished
+.The editor and a level it proved can be finished
 image::img/ledge-editor.png[The level editor,scaledwidth=45%]
 image::img/ledge-editor-proven.png[A proven level,scaledwidth=45%]
 
@@ -240,7 +240,7 @@ player, and a description has a length limit.
 [[ledge-server]]
 === The server
 
-.The shop, and the death heat map in the console
+.The shop and the death heat map in the console
 image::img/ledge-shop.png[The shop,scaledwidth=45%]
 image::img/ledge-deaths.png[Where players die,scaledwidth=45%]
 

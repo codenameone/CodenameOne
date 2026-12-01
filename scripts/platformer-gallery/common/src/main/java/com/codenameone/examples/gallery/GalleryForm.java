@@ -23,6 +23,7 @@ import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
@@ -49,10 +50,17 @@ public final class GalleryForm {
         Form f = new Form("Platformer Gallery", BoxLayout.y());
         f.setName("gallery");
         f.setUIID("GalleryForm");
-        Label intro = new Label("Four games, one engine", "Intro");
+        // Span labels: on a phone both lines wrap rather than run off the edge.
+        com.codename1.components.SpanLabel intro = new com.codename1.components.SpanLabel("Four games, one engine", "Intro");
         f.add(intro);
-        Label sub = new Label("Every game below runs on com.codename1.gaming.platformer", "IntroSub");
+        com.codename1.components.SpanLabel sub = new com.codename1.components.SpanLabel(
+                "Every game below runs on com.codename1.gaming.platformer", "IntroSub");
         f.add(sub);
+        Button workshop = new Button("Open the Workshop", "Secondary");
+        workshop.setName("workshop");
+        FontImage.setMaterialIcon(workshop, FontImage.MATERIAL_BUILD, GameScreen.iconMm(3.5f));
+        workshop.addActionListener(e -> com.codenameone.examples.gallery.workshop.WorkshopForm.show());
+        f.add(FlowLayout.encloseIn(workshop));
         final Container grid = new Container(new GridLayout(1, 1));
         grid.setName("cards");
         Game[] games = Games.all();

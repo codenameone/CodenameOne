@@ -37,12 +37,25 @@ public class GameView extends PlatformView {
 
         /// The run ended, won or lost.
         void finished(GameView view);
+
+        /// A tick ran; the screen refreshes what follows the devices.
+        default void ticked(GameView view) {
+        }
+    }
+
+    /// Presses real device inputs -- keys, touches, a controller -- just
+    /// before a tick reads them. Captures use it to play a recorded run
+    /// through the same input path a player's hands take.
+    public interface Driver {
+        /// Sets the devices for `tick`.
+        void drive(GameView view, int tick);
     }
 
     private final Game game;
     private final long seed;
     private final InputLog log = new InputLog();
     private Host host;
+    private Driver driver;
     private int[][] demo;
     private boolean reported;
     private String lastHud;
@@ -151,14 +164,40 @@ public class GameView extends PlatformView {
         return demo != null;
     }
 
+    /// Whether `keyCode` is held on the keyboard.
+    public boolean isKeyHeld(int keyCode) {
+        return getInput().isKeyDown(keyCode);
+    }
+
+    /// Sets who presses the devices for captures; null for a player.
+    public void setDriver(Driver driver) {
+        this.driver = driver;
+    }
+
     /// Sets who hears about the HUD and the end of the run.
     public void setHost(Host host) {
         this.host = host;
     }
 
     @Override
+    protected void update(double deltaSeconds) {
+        if (driver != null && demo == null && !getWorld().isComplete() && !getWorld().isGameOver()) {
+            driver.drive(this, getWorld().getTick());
+        }
+        super.update(deltaSeconds);
+    }
+
+    @Override
     protected void onTick(int localInput) {
         game.onTick(this);
+        // A controller takes over from the on-screen controls, as on a console.
+        boolean showTouch = demo == null && !com.codename1.gaming.Gamepads.isAnyConnected();
+        if (getControls().isVisible() != showTouch) {
+            getControls().setVisible(showTouch);
+        }
+        if (host != null) {
+            host.ticked(this);
+        }
         PlatformWorld w = getWorld();
         String hud = game.hud(w);
         if (!hud.equals(lastHud)) {

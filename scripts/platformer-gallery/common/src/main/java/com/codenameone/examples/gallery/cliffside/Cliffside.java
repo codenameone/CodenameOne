@@ -46,6 +46,18 @@ import java.util.Map;
 public class Cliffside extends Game {
     private LevelData level;
     private final Map<String, GltfScene> scenes = new HashMap<String, GltfScene>();
+    private final boolean flat;
+
+    /// The game as it ships, in 2.5D.
+    public Cliffside() {
+        this(false);
+    }
+
+    /// With `flat`, the same game drawn as an ordinary 2D platformer, for the
+    /// Workshop's side by side of the two.
+    public Cliffside(boolean flat) {
+        this.flat = flat;
+    }
 
     @Override
     public String id() {
@@ -87,6 +99,9 @@ public class Cliffside extends Game {
 
     @Override
     public void configure(GameView view) {
+        if (flat) {
+            return;
+        }
         view.setDepth(true);
         view.setDepthLook(40f, 0.32f, 1.6f);
         GameArtTiles t = new GameArtTiles(art());
@@ -111,7 +126,19 @@ public class Cliffside extends Game {
         return w.getCoins() + " coins in " + (w.getTick() / 60) + "s";
     }
 
-    private GltfScene scene(String name) {
+    /// The models, for another view of the same characters.
+    public PlatformModels models() {
+        return new Models();
+    }
+
+    /// The four block faces depth mode textures, cut from this game's tiles.
+    public void dressDepth(GameView view) {
+        GameArtTiles t = new GameArtTiles(art());
+        view.setDepthTextures(t.solid, t.ledge, t.hazard, t.ladder);
+    }
+
+    /// A packed model by name (`knight`, `skeleton_warrior`...), or null.
+    public GltfScene scene(String name) {
         GltfScene s = scenes.get(name);
         if (s == null) {
             byte[] b = Res.bytes("/model_" + name + ".glb");

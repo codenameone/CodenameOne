@@ -18,6 +18,8 @@
  */
 package com.codenameone.examples.gallery;
 
+import com.codename1.gaming.Gamepad;
+import com.codename1.gaming.Gamepads;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
@@ -38,6 +40,14 @@ public final class GameScreen extends Form implements GameView.Host {
     private final Container layers;
     private final Label hud;
     private Container overlay;
+    private final Label pad;
+    private String padText = "";
+    private static boolean showKeys;
+
+    /// Shows the keys held on the keyboard in the corner, for recordings.
+    public static void setShowKeys(boolean show) {
+        showKeys = show;
+    }
 
     /// Starts a run of `game`; with `demo` it plays its recorded run.
     public GameScreen(Game game, long seed, boolean demo) {
@@ -73,6 +83,11 @@ public final class GameScreen extends Form implements GameView.Host {
         ((LayeredLayout) layers.getLayout()).setInsets(top, "1mm auto auto 1mm");
         layers.add(pause);
         ((LayeredLayout) layers.getLayout()).setInsets(pause, "1mm 1mm auto auto");
+        pad = new Label("", "PadChip");
+        pad.setName("pad");
+        pad.setVisible(false);
+        layers.add(pad);
+        ((LayeredLayout) layers.getLayout()).setInsets(pad, "auto auto 2mm 2mm");
         add(BorderLayout.CENTER, layers);
         addShowListener(e -> view.start());
         setBackCommand(new com.codename1.ui.Command("Back") {
@@ -103,6 +118,61 @@ public final class GameScreen extends Form implements GameView.Host {
     public void hudChanged(GameView v) {
         hud.setText(v.getHud());
         hud.getParent().revalidateLater();
+    }
+
+    /// Names the controller that is playing and the buttons it holds, so a
+    /// recording shows what the hands are doing.
+    @Override
+    public void ticked(GameView v) {
+        Gamepad p = Gamepads.isAnyConnected() ? Gamepads.getGamepads()[0] : null;
+        final String text = p != null ? padLine(p) : showKeys ? keyLine(v) : "";
+        final boolean keys = p == null;
+        if (!text.equals(padText)) {
+            padText = text;
+            CN.callSerially(() -> {
+                if (text.length() == 0) {
+                    pad.setVisible(false);
+                } else {
+                    FontImage.setMaterialIcon(pad, keys ? FontImage.MATERIAL_KEYBOARD
+                            : FontImage.MATERIAL_SPORTS_ESPORTS, iconMm(4f));
+                    pad.setText(text);
+                    pad.setVisible(true);
+                }
+                layers.revalidateLater();
+            });
+        }
+    }
+
+    private static final int[] PAD_BUTTONS = {Gamepad.BUTTON_DPAD_LEFT, Gamepad.BUTTON_DPAD_RIGHT,
+        Gamepad.BUTTON_DPAD_UP, Gamepad.BUTTON_DPAD_DOWN, Gamepad.BUTTON_A, Gamepad.BUTTON_B,
+        Gamepad.BUTTON_X, Gamepad.BUTTON_Y, Gamepad.BUTTON_RIGHT_SHOULDER, Gamepad.BUTTON_LEFT_SHOULDER};
+    private static final String[] PAD_NAMES = {"<", ">", "^", "v", "A", "B", "X", "Y", "RB", "LB"};
+
+    static String padLine(Gamepad p) {
+        StringBuilder sb = new StringBuilder(p.getName());
+        boolean any = false;
+        for (int i = 0; i < PAD_BUTTONS.length; i++) {
+            if (p.isButtonDown(PAD_BUTTONS[i])) {
+                sb.append(any ? " " : "   ").append(PAD_NAMES[i]);
+                any = true;
+            }
+        }
+        return sb.toString();
+    }
+
+    private static final int[] KEY_CODES = {'a', 'd', 'w', 's', ' ', 'r', 'z', 'x', 'e'};
+    private static final String[] KEY_NAMES = {"A", "D", "W", "S", "Space", "R", "Z", "X", "E"};
+
+    static String keyLine(GameView v) {
+        StringBuilder sb = new StringBuilder("Keyboard");
+        boolean any = false;
+        for (int i = 0; i < KEY_CODES.length; i++) {
+            if (v.isKeyHeld(KEY_CODES[i])) {
+                sb.append(any ? " " : "   ").append(KEY_NAMES[i]);
+                any = true;
+            }
+        }
+        return sb.toString();
     }
 
     @Override

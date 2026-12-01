@@ -197,7 +197,9 @@ public class PlatformCamera {
         double right = maxX - viewWidth;
         double bottom = maxY - viewHeight;
         x = right < minX ? (minX + maxX - viewWidth) / 2 : Math.max(minX, Math.min(right, x));
-        y = bottom < minY ? (minY + maxY - viewHeight) / 2 : Math.max(minY, Math.min(bottom, y));
+        // A level shorter than the view keeps its floor on the bottom edge: the
+        // extra room goes to the sky above, never to a void under the ground.
+        y = bottom < minY ? bottom : Math.max(minY, Math.min(bottom, y));
     }
 
     /// The left edge of the view, shake included.
