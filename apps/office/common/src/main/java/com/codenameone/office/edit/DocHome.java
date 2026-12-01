@@ -102,9 +102,15 @@ final class DocHome {
         set.add(new OfficeCommand("edit.pasteMerge", HOME, "Clipboard", "Paste and match formatting", (char) 0,
                 a -> pastePlain())).hide().keywords("merge formatting");
         set.add(new OfficeCommand("edit.cut", HOME, "Clipboard", "Cut", FontImage.MATERIAL_CONTENT_CUT,
-                a -> view.cutSelection()));
+                a -> {
+                    view.cutSelection();
+                    DocFileExtras.remember();
+                }));
         set.add(new OfficeCommand("edit.copy", HOME, "Clipboard", "Copy", FontImage.MATERIAL_CONTENT_COPY,
-                a -> view.copySelection()));
+                a -> {
+                    view.copySelection();
+                    DocFileExtras.remember();
+                }));
         set.add(new OfficeCommand("edit.formatPainter", HOME, "Clipboard", "Format painter",
                 FontImage.MATERIAL_FORMAT_PAINT, a -> {
                     copyFormat();

@@ -118,11 +118,56 @@ public class DocCommandsTest {
     }
 
     /// The most `todo` rows the parity table may hold.
-    static final int TODO_CEILING = 59;
+    static final int TODO_CEILING = 46;
 
     @AfterEach
     public void reset() {
         Ask.setAnswers(null);
+    }
+
+    /// Versions, recovery, templates, advanced find, AutoSave and the dialogs over existing
+    /// commands all change the document or the setting they name.
+    @Test
+    public void fileExtrasWork() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            Doc d = new Doc();
+            com.codename1.wordprocessing.DocumentModel m = d.view.getModel();
+            com.codename1.wordprocessing.Paragraph p = (com.codename1.wordprocessing.Paragraph) m.getBlock(0);
+            m.replaceParagraph(p.withText(com.codename1.wordprocessing.RichText.of("Cat scatter cat")));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.versions", "save first"));
+            p = (com.codename1.wordprocessing.Paragraph) m.getBlock(0);
+            m.replaceParagraph(p.withText(com.codename1.wordprocessing.RichText.of("Changed")));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.saveTemplate", "fil-letter"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.versions", "restore 1"));
+            org.junit.jupiter.api.Assertions.assertEquals("Cat scatter cat",
+                    ((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).text.plainText());
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("file.versions", "restore 9"));
+            d.view.setCaret(new com.codename1.wordprocessing.TextPosition(((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).id, 1));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("edit.advancedFind", "word:cat"));
+            org.junit.jupiter.api.Assertions.assertEquals(12, d.view.getSelection()[0].offset);
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("edit.advancedFind", "case:word:Dog"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.newFromTemplate", "fil-letter"));
+            org.junit.jupiter.api.Assertions.assertEquals("Changed",
+                    ((com.codename1.wordprocessing.Paragraph) m.getBlock(0)).text.plainText());
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("tools.templates", "delete fil-letter"));
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("file.newFromTemplate", "fil-letter"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.recover", "yes"));
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.options", "autosave off"));
+            org.junit.jupiter.api.Assertions.assertFalse(d.set.get("file.autosave").isOn());
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("file.autosave", "on"));
+            org.junit.jupiter.api.Assertions.assertTrue(d.set.get("file.autosave").isOn());
+            d.view.selectAll();
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("format.textEffects", "shadow"));
+            org.junit.jupiter.api.Assertions.assertTrue(d.set.get("format.shadow").isOn());
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("format.fontDialog", "18 bold"));
+            org.junit.jupiter.api.Assertions.assertTrue(d.set.get("format.bold").isOn());
+            org.junit.jupiter.api.Assertions.assertNull(d.set.run("list.define", "number a 3"));
+            p = (com.codename1.wordprocessing.Paragraph) m.getBlock(0);
+            org.junit.jupiter.api.Assertions.assertEquals(3, p.listStart);
+            org.junit.jupiter.api.Assertions.assertEquals("lowerLetter", p.listFormat);
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("edit.pasteSpecial", "bogus"));
+            org.junit.jupiter.api.Assertions.assertNotNull(d.set.run("edit.clipboardPane", "99"));
+        });
     }
 
     /// Compare and combine read the other version from a file and mark its differences as

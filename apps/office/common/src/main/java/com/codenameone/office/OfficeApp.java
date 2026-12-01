@@ -463,8 +463,13 @@ public class OfficeApp extends Lifecycle {
             }
             if (pending != null) {
                 pending.cancel();
+                pending = null;
             }
-            pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
+            // File > AutoSave (the word processor's file.autosave) turns this off; the edit is
+            // then written by Save or when the file is closed
+            if (com.codename1.io.Preferences.get("office.autosave", true)) {
+                pending = com.codename1.ui.util.UITimer.timer(AUTOSAVE_DELAY, false, form, this::autosave);
+            }
         }
 
         void autosaveNow() {
