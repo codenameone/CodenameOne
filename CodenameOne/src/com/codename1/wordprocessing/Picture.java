@@ -101,6 +101,11 @@ public final class Picture implements Block, Inline {
     // the markup the picture was read from; see Paragraph.markup
     MarkupSource markup;
 
+    // wp:effectExtent and wp:cNvGraphicFramePr as the source wrote them, or null for Word's
+    // defaults; an edited copy drops them with the rest of what was read
+    String effectExtentXml;
+    String frameLocksXml;
+
     /// Creates a picture.
     ///
     /// #### Parameters
@@ -434,6 +439,8 @@ public final class Picture implements Block, Inline {
         Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
                 align, offsetY, distance, format, shape, offsetX);
         p.markup = markup;
+        p.effectExtentXml = effectExtentXml;
+        p.frameLocksXml = frameLocksXml;
         return p;
     }
 

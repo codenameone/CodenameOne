@@ -317,7 +317,10 @@ final class DocxReader {
         boolean track = readSettings();
         if (first != null && textFlags != 0) {
             // the settings part is read after the sections: its switches go on the first page
+            PageSpec read = first;
             first = first.withTextFlags(first.textFlags | textFlags);
+            first.typeXml = read.typeXml;
+            first.pgNumTypeXml = read.pgNumTypeXml;
         }
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
         if (protection != null) {
@@ -1187,6 +1190,14 @@ final class DocxReader {
         }
     }
 
+    /// A `w:sectPr` child as the source wrote it, for the writer to repeat while the section is
+    /// unedited; null when it is in another namespace than the main one. Consumes the element.
+    private static String keptSectionChild(XmlScanner x) throws IOException {
+        String raw = x.rawElement();
+        return raw.startsWith("<w:") && raw.indexOf("xmlns") < 0 && raw.indexOf("<", 1) < 0
+                ? raw : null;
+    }
+
     private void section(XmlScanner x) throws IOException {
         float w = 595.28f;
         float h = 841.89f;
@@ -1210,6 +1221,8 @@ final class DocxReader {
         float gridPitch = 0;
         int valign = PageSpec.VALIGN_TOP;
         boolean sectionRtl = false;
+        String typeXml = null;
+        String pgNumTypeXml = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -1247,11 +1260,15 @@ final class DocxReader {
                 gap = twips(x.attr("space"), 36);
             } else if ("type".equals(n)) {
                 newPage = !"continuous".equals(x.attr("val"));
+                typeXml = keptSectionChild(x);
+                continue;
             } else if ("titlePg".equals(n)) {
                 title = onOff(x);
             } else if ("pgNumType".equals(n)) {
                 numberFormat = numberFormat(x.attr("fmt"));
                 numberStart = x.intAttr("start", 1);
+                pgNumTypeXml = keptSectionChild(x);
+                continue;
             } else if ("pgBorders".equals(n)) {
                 // the model has one box: the top edge speaks for all four
                 for (int b = x.next(); b != XmlScanner.END && b != XmlScanner.EOF; b = x.next()) {
@@ -1295,6 +1312,10 @@ final class DocxReader {
                     gridPitch > 0.5f ? Math.round(spec.contentWidth() / gridPitch) : 0);
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
+        }
+        if (spec != null && spec != page) {
+            spec.typeXml = typeXml;
+            spec.pgNumTypeXml = pgNumTypeXml;
         }
         page = spec;
         sectionPages.add(spec == null ? PageSpec.A4 : spec);
@@ -2887,6 +2908,8 @@ final class DocxReader {
         boolean behind = false;
         String positioning = null;
         PictureFormatXml.DocxState look = new PictureFormatXml.DocxState();
+        String effectExtent = null;
+        String frameLocks = null;
         int depth = 1;
         while (depth > 0) {
             int e = x.next();
@@ -2908,6 +2931,20 @@ final class DocxReader {
                 continue;
             }
             look.start(x);
+            if (("effectExtent".equals(n) || "cNvGraphicFramePr".equals(n))
+                    && x.qname != null && x.qname.startsWith("wp:")) {
+                String raw = x.rawElement();
+                depth--;
+                raw = prefixesOnly(raw);
+                if (raw != null) {
+                    if ("effectExtent".equals(n)) {
+                        effectExtent = raw;
+                    } else {
+                        frameLocks = raw;
+                    }
+                }
+                continue;
+            }
             if ("anchor".equals(n) && wrap == null) {
                 wrap = Picture.IN_FRONT;
                 behind = onOffAttr(x.attr("behindDoc"));
@@ -2968,7 +3005,10 @@ final class DocxReader {
         if (diagram != null && !shape.found && w > 0 && h > 0) {
             Picture art = smartArt(diagram, w, h, alt);
             if (art != null) {
-                return art.withFormat(look.format());
+                art = art.withFormat(look.format());
+                art.effectExtentXml = effectExtent;
+                art.frameLocksXml = frameLocks;
+                return art;
             }
         }
         Picture pic = shape.found && w > 0 && h > 0
@@ -2981,7 +3021,34 @@ final class DocxReader {
             }
             pic = pic.withWrap(wrap, align, offsetY, distance).withOffsetX(offsetX);
         }
-        return pic == null ? null : pic.withFormat(look.format());
+        if (pic == null) {
+            return null;
+        }
+        pic = pic.withFormat(look.format());
+        pic.effectExtentXml = effectExtent;
+        pic.frameLocksXml = frameLocks;
+        return pic;
+    }
+
+    private static final String DRAWINGML_NS =
+            " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"";
+
+    /// `raw` without a redundant DrawingML declaration when every element of it is in the `wp:`
+    /// or `a:` namespace, the two prefixes the writer declares, so it can be written back as it
+    /// was read; null otherwise.
+    private static String prefixesOnly(String raw) {
+        int ns = raw.indexOf(DRAWINGML_NS);
+        while (ns >= 0) {
+            raw = raw.substring(0, ns) + raw.substring(ns + DRAWINGML_NS.length());
+            ns = raw.indexOf(DRAWINGML_NS);
+        }
+        for (int i = raw.indexOf('<'); i >= 0; i = raw.indexOf('<', i + 1)) {
+            int s = i + 1 < raw.length() && raw.charAt(i + 1) == '/' ? i + 2 : i + 1;
+            if (!raw.startsWith("wp:", s) && !raw.startsWith("a:", s)) {
+                return null;
+            }
+        }
+        return raw.indexOf("xmlns") < 0 ? raw : null;
     }
 
     // SmartArt: the data model and its companions by relationship id, the drawing part by the
@@ -3114,7 +3181,7 @@ final class DocxReader {
         List<Float> grid = new ArrayList<Float>();
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
-        String[] props = {"", "", "", "", ""};
+        String[] props = {"", "", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -3318,7 +3385,7 @@ final class DocxReader {
         Table t = new Table(id, rows, merges, Math.min(headerRows, rows.size()))
                 .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
                 .withAltText(props[1], props[2]).withRtl(props[3].length() > 0)
-                .withPropMarkup(props[4]);
+                .withPropMarkup(props[4]).withLookMarkup(props[5]);
         Style named = styles.get(props[0]);
         if (named != null && named.custom && "table".equals(named.type)) {
             t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);
@@ -3349,6 +3416,9 @@ final class DocxReader {
                 }
                 continue;
             } else if ("tblLook".equals(x.name)) {
+                if (props.length > 5) {
+                    props[5] = emptyTag(x);
+                }
                 int hexLook = hex4(v);
                 if (hexLook >= 0) {
                     out = hexLook;
@@ -3370,6 +3440,37 @@ final class DocxReader {
     private static final String[] UNMODELED_TABLE = {"tblpPr", "tblOverlap", "jc",
         "tblCellSpacing", "tblInd", "tblLayout", "tblCellMar", "tblStyleRowBandSize",
         "tblStyleColBandSize", "shd"};
+
+    /// The element START was just answered for, as an empty tag in the main namespace with its
+    /// attributes as read, or empty when it or an attribute is in another namespace.
+    private static String emptyTag(XmlScanner x) {
+        if (x.qname == null || !x.qname.startsWith("w:")) {
+            return "";
+        }
+        StringBuilder b = new StringBuilder("<").append(x.qname);
+        for (int i = 0; i < x.attrCount(); i++) {
+            String n = x.attrName(i);
+            if (!n.startsWith("w:")) {
+                return "";
+            }
+            b.append(' ').append(n).append("=\"");
+            String v = x.attrValue(i);
+            for (int c = 0; c < v.length(); c++) {
+                char ch = v.charAt(c);
+                if (ch == '&') {
+                    b.append("&amp;");
+                } else if (ch == '<') {
+                    b.append("&lt;");
+                } else if (ch == '"') {
+                    b.append("&quot;");
+                } else {
+                    b.append(ch);
+                }
+            }
+            b.append('"');
+        }
+        return b.append("/>").toString();
+    }
 
     private static int lookFlag(XmlScanner x, String name, int flag) {
         String v = x.attr(name);

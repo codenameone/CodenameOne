@@ -216,7 +216,13 @@ final class DocxWriter {
     private void sectPr(StringBuilder b, PageSpec p, boolean continuous, int index) {
         b.append("<w:sectPr>").append(sectionRefs.get(index));
         // the default spelled out, as Word and LibreOffice do
-        b.append("<w:type w:val=\"").append(continuous ? "continuous" : "nextPage").append("\"/>");
+        // the first section's own start is not in the model, so it is always as read
+        if (p.typeXml != null && (index == 0
+                || (p.typeXml.indexOf("\"continuous\"") >= 0) == continuous)) {
+            b.append(p.typeXml);
+        } else {
+            b.append("<w:type w:val=\"").append(continuous ? "continuous" : "nextPage").append("\"/>");
+        }
         b.append("<w:pgSz w:w=\"").append(tw(p.width)).append("\" w:h=\"").append(tw(p.height))
                 .append('"');
         if (p.width > p.height) {
@@ -243,7 +249,9 @@ final class DocxWriter {
             b.append("<w:lnNumType w:countBy=\"").append(p.lineNumbers)
                     .append("\" w:restart=\"newPage\"/>");
         }
-        if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
+        if (p.pgNumTypeXml != null) {
+            b.append(p.pgNumTypeXml);
+        } else if (p.numberFormat != PageSpec.NUMBER_DECIMAL || p.numberStart != 1) {
             String[] fmts = {"decimal", "lowerRoman", "upperRoman", "lowerLetter", "upperLetter"};
             b.append("<w:pgNumType w:fmt=\"").append(fmts[p.numberFormat]).append("\" w:start=\"")
                     .append(p.numberStart).append("\"/>");
@@ -1673,7 +1681,7 @@ final class DocxWriter {
                     .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
-                    .append("\" cy=\"").append(cy).append("\"/>").append(NO_EFFECT_EXTENT);
+                    .append("\" cy=\"").append(cy).append("\"/>").append(effectExtent(p));
             if (Picture.SQUARE.equals(p.wrap)) {
                 b.append("<wp:wrapSquare wrapText=\"bothSides\"/>");
             } else if (Picture.TOP_BOTTOM.equals(p.wrap)) {
@@ -1685,12 +1693,12 @@ final class DocxWriter {
         } else {
             b.append("<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
                     .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy)
-                    .append("\"/>").append(NO_EFFECT_EXTENT).append("<wp:docPr id=\"");
+                    .append("\"/>").append(effectExtent(p)).append("<wp:docPr id=\"");
         }
         b.append(n).append("\" name=\"Picture ").append(n)
                 .append("\" descr=\"");
         esc(b, p.description);
-        b.append("\"/>").append(FRAME_LOCKS).append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
+        b.append("\"/>").append(frameLocks(p)).append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/")
                 .append("drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"")
                 .append(n).append("\" name=\"Picture ").append(n)
                 .append("\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"")
@@ -1718,7 +1726,7 @@ final class DocxWriter {
                     .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
-                    .append("\" cy=\"").append(cy).append("\"/>").append(NO_EFFECT_EXTENT);
+                    .append("\" cy=\"").append(cy).append("\"/>").append(effectExtent(p));
             if (Picture.SQUARE.equals(p.wrap)) {
                 b.append("<wp:wrapSquare wrapText=\"bothSides\"/>");
             } else if (Picture.TOP_BOTTOM.equals(p.wrap)) {
@@ -1729,7 +1737,7 @@ final class DocxWriter {
         } else {
             b.append("<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">")
                     .append("<wp:extent cx=\"").append(cx).append("\" cy=\"").append(cy).append("\"/>")
-                    .append(NO_EFFECT_EXTENT);
+                    .append(effectExtent(p));
         }
         b.append("<wp:docPr id=\"").append(n).append("\" name=\"").append(kind).append(' ').append(n)
                 .append("\" descr=\"");
@@ -1744,13 +1752,23 @@ final class DocxWriter {
         } else {
             b.append("\"/>");
         }
-        b.append(FRAME_LOCKS);
+        b.append(frameLocks(p));
     }
 
     /// What Word writes after a drawing's properties: no effect extent, the aspect locked.
     private static final String FRAME_LOCKS = "<wp:cNvGraphicFramePr><a:graphicFrameLocks "
             + "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
             + "noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>";
+
+    // the source's own values when the picture was read and not edited since; Word's
+    // defaults otherwise
+    private static String effectExtent(Picture p) {
+        return p.effectExtentXml != null ? p.effectExtentXml : NO_EFFECT_EXTENT;
+    }
+
+    private static String frameLocks(Picture p) {
+        return p.frameLocksXml != null ? p.frameLocksXml : FRAME_LOCKS;
+    }
 
     private static final String NO_EFFECT_EXTENT = "<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>";
 
@@ -2066,7 +2084,9 @@ final class DocxWriter {
         }
         b.append("</w:tblBorders>");
         // the default look spelled out too, as Word writes it
-        {
+        if (t.lookMarkup().length() > 0) {
+            b.append(t.lookMarkup());
+        } else {
             String hex = Integer.toHexString(t.look());
             b.append("<w:tblLook w:val=\"").append("0000".substring(Math.min(4, hex.length()))).append(hex)
                     .append("\"/>");

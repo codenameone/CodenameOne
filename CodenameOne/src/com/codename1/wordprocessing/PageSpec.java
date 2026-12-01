@@ -297,6 +297,11 @@ public final class PageSpec {
     /// The number the first page carries.
     public final int numberStart;
 
+    // w:type and w:pgNumType as a Word source wrote them, set by the reader on the spec it
+    // built; every with- copy leaves them null, so an edited section writes its own
+    String typeXml;
+    String pgNumTypeXml;
+
     /// A copy with a paper color.
     ///
     /// #### Parameters

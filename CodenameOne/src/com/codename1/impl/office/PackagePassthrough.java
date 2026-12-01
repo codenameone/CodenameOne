@@ -23,6 +23,7 @@
 package com.codename1.impl.office;
 
 import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.impl.xml.XmlScanner;
 import com.codename1.spreadsheet.Workbook;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -1594,6 +1595,78 @@ public final class PackagePassthrough {
             }
         }
         elementLosses(srcElements, outElements, labels);
+        String main = mainPart(src);
+        if (main != null && main.equals(mainPart(out))) {
+            valueLosses(src.get(main), out.get(main), VALUE_CHECKED, labels);
+        }
+    }
+
+    /// Elements a writer spells out with defaults of its own, so their presence after a save
+    /// says nothing: [#valueLosses(byte[], byte[], String[], Set)] compares their values.
+    private static final String[] VALUE_CHECKED = {"effectExtent", "graphicFrameLocks", "w:type",
+        "pgNumType", "tblLook"};
+
+    /// Labels every element of `names` (a local name, or a qualified one when it has a colon)
+    /// that the source carries with attribute values the written part never repeats: one
+    /// written with defaults in place of the source's values is a loss, not a match.
+    private static void valueLosses(byte[] source, byte[] written, String[] names,
+            Set<String> labels) {
+        if (source == null || written == null) {
+            return;
+        }
+        Map<String, int[]> have = valueCounts(written, names);
+        Map<String, int[]> want = valueCounts(source, names);
+        if (have == null || want == null) {
+            return;
+        }
+        for (Map.Entry<String, int[]> e : want.entrySet()) {
+            int[] h = have.get(e.getKey());
+            if (h == null || h[0] < e.getValue()[0]) {
+                String k = e.getKey();
+                int sp = k.indexOf(' ');
+                labels.add("changed values (" + (sp < 0 ? k : k.substring(0, sp)) + ")");
+            }
+        }
+    }
+
+    private static Map<String, int[]> valueCounts(byte[] data, String[] names) {
+        Map<String, int[]> counts = new HashMap<String, int[]>();
+        try {
+            XmlScanner x = new XmlScanner(new ByteArrayInputStream(data));
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e != XmlScanner.START) {
+                    continue;
+                }
+                String hit = null;
+                for (String n : names) {
+                    if (n.indexOf(':') >= 0 ? n.equals(x.qname) : n.equals(x.name)) {
+                        hit = x.name;
+                        break;
+                    }
+                }
+                if (hit == null) {
+                    continue;
+                }
+                TreeSet<String> attrs = new TreeSet<String>();
+                for (int i = 0; i < x.attrCount(); i++) {
+                    String a = x.attrName(i);
+                    if (a.startsWith("xmlns")) {
+                        continue;
+                    }
+                    attrs.add(a.substring(a.indexOf(':') + 1) + "=" + x.attrValue(i));
+                }
+                String key = hit + " " + attrs;
+                int[] c = counts.get(key);
+                if (c == null) {
+                    counts.put(key, new int[] {1});
+                } else {
+                    c[0]++;
+                }
+            }
+        } catch (IOException ex) {
+            return null;
+        }
+        return counts;
     }
 
     private static String partLabel(String type) {

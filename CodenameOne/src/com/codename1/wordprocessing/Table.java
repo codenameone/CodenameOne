@@ -849,6 +849,9 @@ public final class Table implements Block {
         boolean rtl;
         int[] custom;
         String propMarkup = "";
+        // w:tblLook as read, and the look it stood for: repeated only while that look holds
+        String lookMarkup = "";
+        int lookMarkupFor = -1;
 
         Extras copy() {
             Extras x = new Extras();
@@ -864,6 +867,8 @@ public final class Table implements Block {
             x.rtl = rtl;
             x.custom = custom;
             x.propMarkup = propMarkup;
+            x.lookMarkup = lookMarkup;
+            x.lookMarkupFor = lookMarkupFor;
             return x;
         }
 
@@ -877,6 +882,8 @@ public final class Table implements Block {
                 x.rtl = in.rtl;
                 x.custom = in.custom;
                 x.propMarkup = in.propMarkup;
+                x.lookMarkup = in.lookMarkup;
+                x.lookMarkupFor = in.lookMarkupFor;
             }
             List<List<CellFormat>> f = new ArrayList<List<CellFormat>>(rows);
             List<Float> h = new ArrayList<Float>(rows);
@@ -1231,6 +1238,20 @@ public final class Table implements Block {
         Extras x = ex.copy();
         x.propMarkup = markup == null ? "" : markup;
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy carrying the source's own look element, repeated by a writer of that format for
+    /// as long as the table's look is the one it has now.
+    Table withLookMarkup(String markup) {
+        Extras x = ex.copy();
+        x.lookMarkup = markup == null ? "" : markup;
+        x.lookMarkupFor = ex.look;
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The look element [#withLookMarkup(String)] gave, or empty once the look changed.
+    String lookMarkup() {
+        return ex.lookMarkupFor == ex.look ? ex.lookMarkup : "";
     }
 
     /// The table properties [#withPropMarkup(String)] gave, or empty.
