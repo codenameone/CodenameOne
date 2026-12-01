@@ -118,6 +118,7 @@ final class DocTabs {
         new DocStyleDefs(view).register(set);
         viewTab(set);
         tableTab(set);
+        DocCustomize.register(set);
     }
 
     // ---- Insert ----
@@ -635,6 +636,17 @@ final class DocTabs {
                     note(Note.ENDNOTE, v);
                     return null;
                 })), MarkupProfile.Feature.FOOTNOTES);
+        set.add(new OfficeCommand("references.researcher", REFS, "Research", "Researcher",
+                FontImage.MATERIAL_TRAVEL_EXPLORE, a -> {
+                    String topic = Ask.value("Researcher", "A topic to look up", "");
+                    if (topic != null && topic.trim().length() > 0) {
+                        String why = research(topic.trim());
+                        if (why != null) {
+                            Ask.tell("Researcher", why);
+                        }
+                    }
+                }).keywords("research lookup ai summary cite source")
+                .arg("a topic to look up", v -> research(v.trim())));
         set.add(new OfficeCommand("references.nextFootnote", REFS, "Footnotes", "Next footnote",
                 FontImage.MATERIAL_ARROW_DOWNWARD, a -> nextNote()));
         set.add(new OfficeCommand("references.updateFields", REFS, "Fields", "Update fields",
@@ -714,6 +726,45 @@ final class DocTabs {
                 m.removeBlock(i);
             }
         }
+    }
+
+    /// Looks a topic up with the configured model and inserts its summary at the caret, its
+    /// source as a footnote. Answers why not when no model is set up.
+    private String research(String topic) {
+        com.codename1.ai.LlmClient client = com.codenameone.office.ai.AiSettings.client();
+        if (client == null) {
+            return "No model is set up for the Researcher. Choose one under Tools, Assistant Settings.";
+        }
+        java.util.List<com.codename1.ai.ChatMessage> msgs = new ArrayList<com.codename1.ai.ChatMessage>();
+        msgs.add(com.codename1.ai.ChatMessage.user("Summarize what is known about \"" + topic
+                + "\" in one short paragraph. On a last line of its own write \"Source: \" and the"
+                + " best reference for it (title and address)."));
+        com.codename1.util.AsyncResource<com.codename1.ai.ChatResponse> r = client.chat(
+                com.codename1.ai.ChatRequest.builder().messages(msgs).build());
+        r.ready(resp -> com.codename1.ui.CN.callSerially(() -> researched(topic, resp.getText())));
+        r.except(err -> com.codename1.ui.CN.callSerially(
+                () -> Ask.tell("Researcher", "The model failed: " + err.getMessage())));
+        return null;
+    }
+
+    // splits the answer into the summary and its source, inserts both
+    void researched(String topic, String answer) {
+        String text = answer == null ? "" : answer.trim();
+        String source = "Researcher: " + topic;
+        int at = text.lastIndexOf("Source:");
+        if (at >= 0) {
+            String s = text.substring(at + 7).trim();
+            if (s.length() > 0) {
+                source = s;
+            }
+            text = text.substring(0, at).trim();
+        }
+        if (text.length() == 0) {
+            Ask.tell("Researcher", "The model found nothing about " + topic + ".");
+            return;
+        }
+        view.typeText(text);
+        note(Note.FOOTNOTE, source);
     }
 
     private void note(String kind, String text) {
@@ -1061,16 +1112,65 @@ final class DocTabs {
                 a -> view.setEditable(!view.isEditable())).on(() -> !view.isEditable()));
         set.add(new OfficeCommand("view.printLayout", VIEW, "Views", "Print layout", FontImage.MATERIAL_DESCRIPTION,
                 a -> {
+                    view.setDraft(false);
                     view.setReflow(false);
                     view.setEditable(true);
                 }).on(() -> !view.isReflow() && view.isEditable()));
         set.add(new OfficeCommand("view.webLayout", VIEW, "Views", "Web layout", FontImage.MATERIAL_WEB,
                 a -> {
+                    view.setDraft(false);
                     view.setReflow(true);
                     view.setEditable(true);
-                }).on(view::isReflow));
+                }).on(() -> view.isReflow() && !view.isDraft()));
+        // continuous text with no page boundaries, no headers or footers, pictures in line
+        set.add(new OfficeCommand("view.draft", VIEW, "Views", "Draft", FontImage.MATERIAL_SUBJECT,
+                a -> {
+                    view.setDraft(true);
+                    view.setEditable(true);
+                }).on(view::isDraft).keywords("normal continuous"));
+        view.setNumerals(numerals(com.codename1.io.Preferences.get(NUMERALS, "arabic")));
+        set.add(new OfficeCommand("view.numeral", VIEW, "Views", "Numerals", (char) 0, a -> {
+            String[] labels = {"Arabic (0123)", "Hindi", "Context"};
+            final String[] keys = {"arabic", "hindi", "context"};
+            Runnable[] acts = new Runnable[3];
+            for (int i = 0; i < 3; i++) {
+                final String k = keys[i];
+                acts[i] = () -> setNumerals(k);
+            }
+            Ask.choose(a, "Numerals", labels, view.getNumerals(), acts);
+        }).hide().keywords("digits hindi arabic numeral shape")
+                .arg("arabic, hindi or context", v -> {
+                    if (numerals(v) < 0) {
+                        return "Numerals are arabic, hindi or context";
+                    }
+                    setNumerals(v);
+                    return null;
+                }));
         set.add(new OfficeCommand("view.onePage", VIEW, "Zoom", "One page", FontImage.MATERIAL_CROP_PORTRAIT,
                 a -> onePage()).keywords("whole page fit"));
+    }
+
+    // the kept digit shape, an application setting as in the reference word processor
+    private static final String NUMERALS = "office.numerals";
+
+    // the digit shape a name stands for, or -1
+    static int numerals(String name) {
+        String n = name == null ? "" : name.trim();
+        if ("arabic".equalsIgnoreCase(n)) {
+            return com.codename1.wordprocessing.LayoutPainter.NUMERALS_ARABIC;
+        }
+        if ("hindi".equalsIgnoreCase(n)) {
+            return com.codename1.wordprocessing.LayoutPainter.NUMERALS_HINDI;
+        }
+        if ("context".equalsIgnoreCase(n)) {
+            return com.codename1.wordprocessing.LayoutPainter.NUMERALS_CONTEXT;
+        }
+        return -1;
+    }
+
+    private void setNumerals(String name) {
+        com.codename1.io.Preferences.set(NUMERALS, name.trim());
+        view.setNumerals(numerals(name));
     }
 
     /// Zooms so one whole page fits the view's height (and its width).

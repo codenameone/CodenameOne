@@ -917,6 +917,8 @@ public class OfficeApp extends Lifecycle {
             final CommandSet cmds = strips.getCommands();
             m.item("Search Commands...", '/', AppMenus.CMD,
                     () -> com.codenameone.office.commands.TellMe.show(cmds)).separator();
+            // the user's key bindings, from Customize the keyboard
+            com.codenameone.office.commands.Customizations.install(f, cmds);
         }
         m.item("Assistant", 'j', AppMenus.CMD, () -> new AiPanel(tools).show(f))
                 .item("Scripts...", () -> ScriptConsole.show(f, file, editor, scripting, installFunctions))

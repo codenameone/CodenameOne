@@ -11,7 +11,7 @@ file.properties	yes
 file.exportPdf	yes
 file.exportPng	yes
 file.options	yes
-view.numeral	todo
+view.numeral	yes
 file.share	yes
 file.protect	yes
 file.inspect	yes
@@ -226,7 +226,7 @@ references.endnote	yes
 references.nextFootnote	yes
 references.notes	yes
 references.noteOptions	yes
-references.researcher	todo
+references.researcher	yes
 references.citation	yes
 references.sources	yes
 references.citationStyle	yes
@@ -289,7 +289,7 @@ view.readMode	yes
 view.printLayout	yes
 view.webLayout	yes
 view.outline	yes
-view.draft	todo
+view.draft	yes
 view.focus	yes
 view.immersive	yes
 view.vertical	yes
@@ -461,7 +461,7 @@ fields.unlock	yes
 fields.next	yes
 fields.previous	yes
 tools.autocorrect	yes
-tools.customizeRibbon	todo
-tools.customizeKeyboard	todo
+tools.customizeRibbon	yes
+tools.customizeKeyboard	yes
 file.encrypt	yes
 tools.templates	yes
