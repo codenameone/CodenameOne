@@ -296,6 +296,9 @@ def looks_like_member_snippet(code):
 
 
 def java_compile_classpath():
+    # CI resolves the snapshots from ~/.m2; a local checkout builds into its own
+    # repository (-Dmaven.repo.local), which scripts/pre-push-gates.sh passes here.
+    repo = Path(os.environ.get("CN1_MAVEN_REPO_LOCAL") or (Path.home() / ".m2/repository"))
     candidates = [
         Path("docs/demos/common/target/classes"),
         Path("maven/core/target/classes"),
@@ -304,9 +307,9 @@ def java_compile_classpath():
         # checkout that has not built it simply cannot use those types -- which
         # surfaces as the snippet failing to compile, not as it being skipped.
         Path("maven/flutter-runtime/target/classes"),
-        Path.home() / ".m2/repository/com/codenameone/codenameone-core/8.0-SNAPSHOT/codenameone-core-8.0-SNAPSHOT.jar",
-        Path.home() / ".m2/repository/com/codenameone/java-runtime/8.0-SNAPSHOT/java-runtime-8.0-SNAPSHOT.jar",
-        Path.home() / ".m2/repository/com/codenameone/codenameone-flutter-runtime/8.0-SNAPSHOT/codenameone-flutter-runtime-8.0-SNAPSHOT.jar",
+        repo / "com/codenameone/codenameone-core/8.0-SNAPSHOT/codenameone-core-8.0-SNAPSHOT.jar",
+        repo / "com/codenameone/java-runtime/8.0-SNAPSHOT/java-runtime-8.0-SNAPSHOT.jar",
+        repo / "com/codenameone/codenameone-flutter-runtime/8.0-SNAPSHOT/codenameone-flutter-runtime-8.0-SNAPSHOT.jar",
     ]
     return os.pathsep.join(str(p) for p in candidates if p.exists())
 
@@ -471,6 +474,12 @@ def write_junit_stubs(src_dir):
 
 def validate_java_snippets(java_snippets):
     if not java_snippets:
+        return []
+    if os.environ.get("CN1_GUIDE_SNIPPETS_NO_COMPILE") == "1":
+        # Set by scripts/pre-push-gates.sh when the demos are not built: the
+        # inline-block and include checks above still run, which is what most
+        # pull requests trip; CI always compiles.
+        print(f"CN1_GUIDE_SNIPPETS_NO_COMPILE=1: not compiling {len(java_snippets)} Java snippet(s).")
         return []
     javac = shutil.which("javac")
     if javac is None:
