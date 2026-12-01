@@ -171,6 +171,7 @@ final class Evaluator {
 
     /// The value of a cell, calculated first if an edit made it stale.
     Object value(Sheet s, int r, int c) {
+        charge();
         return workbook.valueOf(s.cell(r, c));
     }
 
@@ -187,10 +188,37 @@ final class Evaluator {
 
     private int evalDepth;
 
+    /// The most units of work one calculation may spend: a unit is a node evaluated, a cell
+    /// read or an element of an array call. A hostile or careless formula such as
+    /// `MATCH(B:B,B:B,0)` down a column is quadratic in the rows, and without a bound
+    /// recalculating it takes minutes on a desktop and longer on a phone. Twenty million
+    /// units is about a second on a desktop JVM; a cell still being calculated when the
+    /// budget runs out keeps the value its file cached, and #NUM! when it has none.
+    static final long BUDGET = 20000000L;
+
+    private long work;
+    /// Set once the budget of the calculation under way ran out.
+    boolean spent;
+
+    /// Starts a new calculation with the whole budget.
+    void resetBudget() {
+        work = 0;
+        spent = false;
+    }
+
+    /// Spends one unit of the budget.
+    void charge() {
+        if (++work > BUDGET) {
+            spent = true;
+            throw EvalError.SPENT;
+        }
+    }
+
     Object eval(Node n) {
         if (evalDepth >= MAX_EVAL_DEPTH) {
             return CellError.NUM;
         }
+        charge();
         evalDepth++;
         try {
             return evalNode(n);
@@ -374,6 +402,28 @@ final class Evaluator {
             }
         }
         return out;
+    }
+
+    /// Whether row `r` of every array argument is the very row before it (matrix shares one
+    /// empty row past a range's data), so an element by element call answers the same.
+    private static boolean sameRows(Object[] args, int r) {
+        if (r == 0) {
+            return false;
+        }
+        boolean any = false;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i] instanceof Object[][]) {
+                Object[][] m = (Object[][]) args[i];
+                if (m.length == 1) {
+                    continue;
+                }
+                if (r >= m.length || m[r] != m[r - 1]) { //NOPMD CompareObjectsWithEquals - the shared empty row, by identity
+                    return false;
+                }
+                any = true;
+            }
+        }
+        return any;
     }
 
     static int width(Object[][] m) {
@@ -624,15 +674,29 @@ final class Evaluator {
         // Each element of REPT over a million-cell array may be the longest text there is;
         // what the whole array holds is capped as a cell's text is.
         long chars = 0;
+        long rowChars = 0;
         for (int r = 0; r < rows; r++) {
+            if (sameRows(args, r)) {
+                // the rows past a range's data are one shared empty row: the call gives
+                // what it gave for the row before, so a whole column costs its data
+                chars += rowChars;
+                if (chars > MAX_ARRAY_TEXT) {
+                    return CellError.VALUE;
+                }
+                out[r] = out[r - 1];
+                continue;
+            }
+            rowChars = 0;
             for (int c = 0; c < cols; c++) {
                 for (int i = 0; i < args.length; i++) {
                     Object v = args[i];
                     scalars[i] = v instanceof Object[][] ? element((Object[][]) v, r, c) : v;
                 }
+                charge();
                 Object v = callScalar(info, name, scalars);
                 if (v instanceof String) {
                     chars += ((String) v).length();
+                    rowChars += ((String) v).length();
                     if (chars > MAX_ARRAY_TEXT) {
                         return CellError.VALUE;
                     }
@@ -979,10 +1043,17 @@ final class Evaluator {
         Object[][] m = elementsOf(args[at]);
         Object[][] out = elements(m.length, width(m));
         for (int r = 0; r < m.length; r++) {
+            if (r > 0 && m[r] == m[r - 1]) { //NOPMD CompareObjectsWithEquals - the shared empty row, by identity
+                // past the data of a whole column: MATCH(B:B,B:B,0) is one call per row of
+                // data, not a million
+                out[r] = out[r - 1];
+                continue;
+            }
             for (int c = 0; c < out[r].length; c++) {
                 Object[] one = new Object[args.length];
                 System.arraycopy(args, 0, one, 0, args.length);
                 one[at] = m[r][c];
+                charge();
                 Object v;
                 try {
                     v = callLifted(info, name, one);

@@ -292,7 +292,14 @@ public final class Workbook {
             return false;
         }
         if (!c.spreadsKnown) {
+            if (calcNesting == 0) {
+                evaluator.resetBudget();
+            }
             evaluator.evaluate(c.formula, c.sheet, c.row, c.col, c.arrayFormula, c.implicit);
+            if (evaluator.spent) {
+                // too costly to find out; the file's own array mark stands
+                return c.spreads;
+            }
             c.spreads = evaluator.lastSpread;
             c.spreadsKnown = true;
         }
@@ -1424,6 +1431,22 @@ public final class Workbook {
     }
 
     private void recalculateStale() {
+        if (calcNesting == 0) {
+            evaluator.resetBudget();
+        }
+        calcNesting++;
+        try {
+            recalculateSheets();
+        } finally {
+            calcNesting--;
+        }
+    }
+
+    /// How many calculations are under way, one inside another; the outermost one starts
+    /// the evaluation budget afresh.
+    private int calcNesting;
+
+    private void recalculateSheets() {
         for (Sheet sheet : sheets) {
             int rows = sheet.usedRows();
             for (int r = 0; r < rows; r++) {
@@ -1482,10 +1505,15 @@ public final class Workbook {
     private void calculate(Cell root) {
         int entered = visiting.size();
         boolean finished = false;
+        if (calcNesting == 0) {
+            evaluator.resetBudget();
+        }
+        calcNesting++;
         try {
             calculateFrom(root);
             finished = true;
         } finally {
+            calcNesting--;
             if (!finished) {
                 // Something escaped a formula (out of memory, a stack). The cells half way
                 // through are left to be calculated again rather than reading as a circle
@@ -1530,9 +1558,15 @@ public final class Workbook {
                 v = c.value;
             } else {
                 v = evaluator.evaluate(c.formula, c.sheet, c.row, c.col, c.arrayFormula, c.implicit);
-                c.spreads = evaluator.lastSpread;
-                c.spreadsKnown = true;
-                if (c.arrayRows * c.arrayCols > 1 && c.arrayFormula) {
+                if (evaluator.spent) {
+                    // out of budget: the value cached in the file stands until the next full
+                    // recalculation tries again
+                    v = c.value == null ? CellError.NUM : c.value;
+                } else {
+                    c.spreads = evaluator.lastSpread;
+                    c.spreadsKnown = true;
+                }
+                if (!evaluator.spent && c.arrayRows * c.arrayCols > 1 && c.arrayFormula) {
                     distribute(c, evaluator.lastMatrix, v);
                 }
             }

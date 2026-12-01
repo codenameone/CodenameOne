@@ -36,6 +36,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Files written to break whoever opens them, and the rest of what a hostile review of this
 /// package found. A file an application was handed is not a file it wrote: the only thing
@@ -1894,6 +1895,34 @@ class SpreadsheetHostileFileTest extends UITestBase {
             same(Double.valueOf(5), Double.valueOf(Math.round(back.getColumnWidth(300) * 100) / 100.0),
                     "the width of an empty column through " + f);
         }
+    }
+
+    @Test
+    void wholeColumnFormulasAreBoundedAndBudgeted() {
+        Workbook w = new Workbook();
+        Sheet sh = w.addSheet("S");
+        int rows = 6000;
+        for (int r = 0; r < rows; r++) {
+            sh.setValueAt(r, 1, Double.valueOf(r % 97));
+        }
+        // the empty rows of a whole column still count, as in Excel, but cost one call
+        sh.setValueAt(0, 3, "=SUMPRODUCT(--(ISNUMBER(MATCH(B:B,B1:B200,0))))");
+        // an empty cell matches the 0 in the list, as in Excel
+        assertEquals(Double.valueOf(1048576), sh.getValueAt(0, 3));
+        sh.setValueAt(3, 3, "=SUMPRODUCT(--(B:B>=0))");
+        assertEquals(Double.valueOf(1048576), sh.getValueAt(3, 3));
+        sh.setValueAt(1, 3, "=MATCH(5,B:B,0)");
+        assertEquals(Double.valueOf(6), sh.getValueAt(1, 3));
+        // quadratic in the rows: 36 million reads, past the budget, so it stops with #NUM!
+        long t = System.currentTimeMillis();
+        sh.setValueAt(0, 0, "=SUMPRODUCT(--(MATCH(B:B,B:B,0)>0))");
+        sh.setValueAt(1, 0, "=SUMPRODUCT(--(MATCH(B:B,B:B,0)>0))");
+        w.recalculate();
+        assertEquals(CellError.NUM, sh.getValueAt(0, 0));
+        assertTrue(System.currentTimeMillis() - t < 20000, "the budget did not stop the calculation");
+        // the budget is per calculation: an edit afterwards calculates normally
+        sh.setValueAt(2, 3, "=SUM(B1:B3)");
+        assertEquals(Double.valueOf(3), sh.getValueAt(2, 3));
     }
 
     private static String repeat(String s, int times) {

@@ -37,6 +37,9 @@ final class EvalError extends RuntimeException {
     /// Thrown by Evaluator.scalar when a function's argument is an array where the function
     /// wants one value: the call is then made once per element, as Excel 365 makes it.
     static final EvalError LIFT = new EvalError(CellError.VALUE);
+    /// Thrown once a calculation has spent its evaluation budget (Evaluator.BUDGET). The
+    /// workbook then keeps the cell's cached value rather than this error.
+    static final EvalError SPENT = new EvalError(CellError.NUM);
 
     final transient CellError error;
 
