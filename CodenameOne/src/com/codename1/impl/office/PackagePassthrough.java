@@ -148,7 +148,9 @@ public final class PackagePassthrough {
         {META, "document-statistic"}, {META, "generator"},
         // spreadsheet caches and view state: the calculation chain, the version of the
         // application, the selected cell, the calculation features it used
-        {X, "calcChain"}, {X, "fileVersion"}, {X, "selection"}, {X, "calcPr"},
+        {X, "calcChain"}, {X, "fileVersion"}, {X, "selection"}, {X, "calcPr"}, {X, "dimension"},
+        // the Windows character set of a font, which the font's name already settles
+        {X, "charset"},
         {XCALC, "calcFeatures"}, {XCALC, "feature"},
         // presentation view state (viewProps.xml is regenerated) and image editing caches
         {P, "slideViewPr"}, {P, "cSldViewPr"}, {P, "cViewPr"}, {P, "normalViewPr"},
@@ -294,6 +296,8 @@ public final class PackagePassthrough {
                 }
             }
         }
+        mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
+                srcDefaults, outOv, outDef);
         result.putAll(carried);
         return zip(result);
     }
@@ -342,6 +346,372 @@ public final class PackagePassthrough {
                 "content-validations", "label-ranges", "presentation", "settings"},
                 {"office:body/office:text", "office:body/office:spreadsheet"}},
     };
+
+    /// The second merge pass, for the parts of [#ORDERED]: a worksheet is paired with the
+    /// source sheet of the same name and merged only then, so a sheet added in place of a
+    /// deleted one takes nothing of it.
+    private static void mergeOrdered(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        Map<String, String> pairs = pairs(src, out, srcMain, outMain);
+        Set<String> before = new HashSet<String>(moved.keySet());
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            String type = typeOf(e.getKey(), outOv, outDef);
+            String from = pairs.get(e.getKey());
+            if (type == null || ordered(type) == null
+                    || (from == null && type.endsWith(".worksheet+xml"))) {
+                continue;
+            }
+            if (from == null) {
+                from = e.getKey();
+            }
+            if (src.get(from) != null && type.equals(typeOf(from, srcOverrides, srcDefaults))) {
+                byte[] merged = mergeOrderedPart(type, src, out, from, e.getKey(), result,
+                        carried, moved, srcMain, outMain);
+                if (merged != null) {
+                    result.put(e.getKey(), merged);
+                }
+            }
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    private static String[][] ordered(String type) {
+        for (String[][] c : ORDERED) {
+            for (String t : c[0]) {
+                if (type.endsWith("." + t)) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// Parts whose children follow one schema order, merged with
+    /// [RawXml#mergeOrdered(String, String, String[], String[])] as
+    /// `{content type suffixes, known local names, schema order}`. A child put back that refers
+    /// to a relationship takes the part it refers to along.
+    private static final String[][][] ORDERED = {
+        {{"spreadsheetml.worksheet+xml"}, {"sheetPr", "dimension", "sheetViews", "sheetFormatPr",
+                "cols", "sheetData", "sheetProtection", "mergeCells",
+                "conditionalFormatting", "dataValidations", "hyperlinks", "drawing",
+                "legacyDrawing"},
+            {"sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData",
+                "sheetCalcPr", "sheetProtection", "protectedRanges", "scenarios", "autoFilter",
+                "sortState", "dataConsolidate", "customSheetViews", "mergeCells", "phoneticPr",
+                "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions",
+                "pageMargins", "pageSetup", "headerFooter", "rowBreaks", "colBreaks",
+                "customProperties", "cellWatches", "ignoredErrors", "smartTags", "drawing",
+                "legacyDrawing", "legacyDrawingHF", "drawingHF", "picture", "oleObjects",
+                "controls", "webPublishItems", "tableParts", "extLst"}},
+        // cellStyles names records of cellStyleXfs, which the writer rewrites
+        {{"spreadsheetml.styles+xml"}, {"numFmts", "fonts", "fills", "borders", "cellStyleXfs",
+                "cellXfs", "cellStyles"},
+            {"numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles",
+                "dxfs", "tableStyles", "colors", "extLst"}},
+        {{"spreadsheetml.sheet.main+xml", "spreadsheetml.template.main+xml",
+                "sheet.macroEnabled.main+xml"}, {"fileVersion", "workbookPr", "bookViews",
+                "sheets", "definedNames", "calcPr", "externalReferences", "pivotCaches"},
+            {"fileVersion", "fileSharing", "workbookPr", "AlternateContent", "revisionPtr",
+                "absPath", "workbookProtection", "bookViews", "sheets", "functionGroups",
+                "externalReferences", "definedNames", "calcPr", "oleSize", "customWorkbookViews",
+                "pivotCaches", "smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr",
+                "webPublishObjects", "extLst"}},
+    };
+
+    /// What relationship ids of the source are prefixed with while a part is merged.
+    private static final String REF = "Cn1R";
+
+    private static byte[] mergeOrderedPart(String type, Map<String, byte[]> src,
+            Map<String, byte[]> out, String srcPath, String outPath, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved, String srcMain,
+            String outMain) {
+        String[][] m = ordered(type);
+        if (m == null) {
+            return null;
+        }
+        String o = str(result.get(outPath));
+        String[] known = m[1];
+        String s = str(src.get(srcPath));
+        if (type.endsWith(".styles+xml") && o.indexOf("<dxf>") >= 0) {
+            // the writer numbered the differential formats itself, so table styles pointing
+            // into the source's list would point at the wrong ones
+            int ts = s.indexOf("tableStyles");
+            int end = ts < 0 ? -1 : s.indexOf("tableStyles>", ts + 12);
+            if (ts >= 0 && (end < 0 ? s.indexOf("dxfId", ts) >= 0
+                    : s.substring(ts, end).indexOf("dxfId") >= 0)) {
+                known = append(known, "tableStyles");
+            }
+        }
+        if (type.endsWith("main+xml")) {
+            o = printNames(s, o, sheetOrder(src, srcMain), sheetOrder(out, outMain));
+        }
+        Map<String, Map<String, String>> rels = new HashMap<String, Map<String, String>>();
+        for (Map<String, String> r : tags(src.get(relsOf(srcPath)), "Relationship")) {
+            if (r.get("Id") != null) {
+                rels.put(r.get("Id"), r);
+            }
+        }
+        if (type.endsWith(".worksheet+xml")) {
+            // the sheet properties the writer has no model for (fit to page, a code name);
+            // the tab colour and outline settings are its own, so an edit may have cleared them
+            o = viewState(s, o);
+            String fit = RawXml.element(s, "pageSetUpPr");
+            int close = o.indexOf("</sheetPr>");
+            if (close >= 0 && fit != null && o.indexOf("<pageSetUpPr") < 0) {
+                o = o.substring(0, close) + fit + o.substring(close);
+            } else if (o.indexOf("<sheetPr") < 0) {
+                s = cut(cut(s, "tabColor"), "outlinePr");
+                known = without(known, "sheetPr");
+            }
+            // charts and shapes the writer does not model; pictures alone are its own, and
+            // putting them back would undo deleting them
+            if (o.indexOf("<drawing ") < 0) {
+                for (Map<String, String> r : rels.values()) {
+                    String t = r.get("Type");
+                    byte[] d = t != null && t.endsWith("/drawing") && r.get("Target") != null
+                            ? src.get(ZipParts.resolve(srcPath, r.get("Target"))) : null;
+                    String ds = d == null ? "" : str(d);
+                    if (ds.indexOf("graphicFrame") >= 0 || ds.indexOf("<xdr:sp>") >= 0
+                            || ds.indexOf("<xdr:sp ") >= 0) {
+                        known = without(known, "drawing");
+                    }
+                }
+            }
+        }
+        String merged = RawXml.mergeOrdered(refs(s, rels.keySet()), o, known, m[2]);
+        if (merged.equals(o)) {
+            return o.equals(str(out.get(outPath))) ? null : utf8(o);
+        }
+        // the relationships the children put back use, under ids of their own
+        StringBuilder extra = new StringBuilder();
+        Set<String> used = new HashSet<String>();
+        int i = merged.indexOf("=\"" + REF);
+        while (i >= 0) {
+            int end = merged.indexOf('"', i + 2);
+            if (end < 0) {
+                break;
+            }
+            String id = merged.substring(i + 2 + REF.length(), end);
+            Map<String, String> r = rels.get(id);
+            if (r != null && used.add(id)) {
+                String target = r.get("Target");
+                boolean external = "External".equals(r.get("TargetMode"));
+                if (!external && target != null) {
+                    String path = ZipParts.resolve(srcPath, target);
+                    if (src.containsKey(path)) {
+                        String to = moved.get(path);
+                        target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+                    }
+                }
+                extra.append("<Relationship Id=\"").append(REF).append(attr(id))
+                        .append("\" Type=\"").append(attr(r.get("Type"))).append("\" Target=\"")
+                        .append(attr(target == null ? "" : target)).append('"');
+                if (external) {
+                    extra.append(" TargetMode=\"External\"");
+                }
+                extra.append("/>");
+            }
+            i = merged.indexOf("=\"" + REF, end);
+        }
+        if (extra.length() > 0) {
+            String rp = relsOf(outPath);
+            byte[] cur = result.get(rp);
+            result.put(rp, insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur, RELS_END,
+                    extra));
+        }
+        return utf8(merged);
+    }
+
+    /// The zoom and the selected cell of the source's first sheet view, given to the written
+    /// one when it states neither.
+    private static String viewState(String src, String out) {
+        int sv = src.indexOf("<sheetView ");
+        int ov = out.indexOf("<sheetView");
+        if (sv < 0 || ov < 0) {
+            return out;
+        }
+        Map<String, String> a = new HashMap<String, String>();
+        parseTag(src, sv + 1, tagEnd(src, sv), a);
+        int oe = tagEnd(out, ov);
+        if (oe < 0) {
+            return out;
+        }
+        String head = out.substring(ov, oe);
+        StringBuilder extra = new StringBuilder();
+        String[] keep = {"zoomScale", "zoomScaleNormal", "zoomScalePageLayoutView", "view"};
+        for (String k : keep) {
+            if (a.get(k) != null && head.indexOf(" " + k + "=") < 0) {
+                extra.append(' ').append(k).append("=\"").append(attr(unescape(a.get(k))))
+                        .append('"');
+            }
+        }
+        int at = out.charAt(oe - 1) == '/' ? oe - 1 : oe;
+        String r = out.substring(0, at) + extra + out.substring(at);
+        String sel = RawXml.element(src.substring(sv), "selection");
+        int close = r.indexOf("</sheetView>");
+        if (sel != null && close >= 0 && r.indexOf("<selection") < 0
+                && sel.indexOf("pane=") < 0) {
+            r = r.substring(0, close) + sel + r.substring(close);
+        }
+        return r;
+    }
+
+    private static String[] without(String[] a, String s) {
+        List<String> r = new ArrayList<String>();
+        for (String e : a) {
+            if (!e.equals(s)) {
+                r.add(e);
+            }
+        }
+        return r.toArray(new String[r.size()]);
+    }
+
+    /// `xml` without its first element of the unprefixed name `local`.
+    private static String cut(String xml, String local) {
+        int[] sp = RawXml.span(xml, local, 0);
+        return sp == null ? xml : xml.substring(0, sp[0]) + xml.substring(sp[1]);
+    }
+
+    private static String[] append(String[] a, String s) {
+        String[] r = new String[a.length + 1];
+        System.arraycopy(a, 0, r, 0, a.length);
+        r[a.length] = s;
+        return r;
+    }
+
+    /// `xml` with every `r:` attribute whose value is one of `ids` prefixed with [#REF], so the
+    /// relationships of a child put back can be told from the writer's.
+    private static String refs(String xml, Set<String> ids) {
+        StringBuilder b = new StringBuilder(xml.length() + 64);
+        int pos = 0;
+        int i = xml.indexOf(" r:");
+        while (i >= 0) {
+            int eq = xml.indexOf('=', i);
+            if (eq < 0 || eq + 1 >= xml.length()) {
+                break;
+            }
+            char q = xml.charAt(eq + 1);
+            int end = q == '"' || q == '\'' ? xml.indexOf(q, eq + 2) : -1;
+            if (end < 0) {
+                break;
+            }
+            int sp = xml.indexOf(' ', i + 1);
+            if ((sp < 0 || sp > eq) && ids.contains(xml.substring(eq + 2, end))) {
+                b.append(xml, pos, eq + 2).append(REF);
+                pos = eq + 2;
+            }
+            i = xml.indexOf(" r:", end);
+        }
+        return b.append(xml.substring(pos)).toString();
+    }
+
+    /// The print areas, print titles and filter ranges (defined names Excel reserves) of the
+    /// source that the written workbook lacks, put into its defined names. Each belongs to a
+    /// sheet by position, so it moves with its sheet, and goes when its sheet has gone; a name
+    /// the writer wrote itself is left alone.
+    private static String printNames(String src, String out, List<String> srcSheets,
+            List<String> outSheets) {
+        StringBuilder add = new StringBuilder();
+        int i = src.indexOf("<definedName ");
+        while (i >= 0) {
+            int end = src.indexOf("</definedName>", i);
+            if (end < 0) {
+                break;
+            }
+            end += "</definedName>".length();
+            String d = src.substring(i, end);
+            int gt = d.indexOf('>');
+            Map<String, String> a = new HashMap<String, String>();
+            parseTag(d, 1, gt, a);
+            String name = a.get("name");
+            String scope = a.get("localSheetId");
+            i = src.indexOf("<definedName ", end);
+            if (name == null || !name.startsWith("_xlnm.") || scope == null
+                    || out.indexOf("name=\"" + name + "\"") >= 0) {
+                continue;
+            }
+            int at = -1;
+            try {
+                int n = Integer.parseInt(scope);
+                at = n >= 0 && n < srcSheets.size() ? outSheets.indexOf(srcSheets.get(n)) : -1;
+            } catch (NumberFormatException e) {
+                at = -1;
+            }
+            if (at >= 0) {
+                add.append(replaceOnce(d, "localSheetId=\"" + scope + "\"",
+                        "localSheetId=\"" + at + "\""));
+            }
+        }
+        if (add.length() == 0) {
+            return out;
+        }
+        int at = out.indexOf("</definedNames>");
+        if (at >= 0) {
+            return out.substring(0, at) + add + out.substring(at);
+        }
+        at = out.indexOf("<calcPr");
+        if (at < 0) {
+            at = out.lastIndexOf("</");
+        }
+        return at < 0 ? out : out.substring(0, at) + "<definedNames>" + add + "</definedNames>"
+                + out.substring(at);
+    }
+
+    private static List<String> sheetOrder(Map<String, byte[]> parts, String main) {
+        List<String> r = new ArrayList<String>();
+        for (Map<String, String> t : tags(parts.get(main), "sheet")) {
+            r.add(t.get("name") == null ? "" : unescape(t.get("name")));
+        }
+        return r;
+    }
+
+    /// Written parts paired with the source parts they were made from where the two may be
+    /// named differently: worksheets, by sheet name.
+    private static Map<String, String> pairs(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain) {
+        Map<String, String> r = new HashMap<String, String>();
+        if (srcMain == null || outMain == null) {
+            return r;
+        }
+        Map<String, String> s = sheets(src, srcMain);
+        for (Map.Entry<String, String> e : sheets(out, outMain).entrySet()) {
+            String from = s.get(e.getKey());
+            if (from != null) {
+                r.put(e.getValue(), from);
+            }
+        }
+        return r;
+    }
+
+    private static Map<String, String> sheets(Map<String, byte[]> parts, String main) {
+        Map<String, String> ids = new HashMap<String, String>();
+        for (Map<String, String> r : tags(parts.get(relsOf(main)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null) {
+                ids.put(r.get("Id"), ZipParts.resolve(main, r.get("Target")));
+            }
+        }
+        Map<String, String> r = new HashMap<String, String>();
+        for (Map<String, String> t : tags(parts.get(main), "sheet")) {
+            String path = ids.get(t.get("id"));
+            if (t.get("name") != null && path != null) {
+                r.put(unescape(t.get("name")), path);
+            }
+        }
+        return r;
+    }
 
     private static byte[] mergePart(String type, byte[] src, byte[] out) {
         for (String[][] m : MERGE) {

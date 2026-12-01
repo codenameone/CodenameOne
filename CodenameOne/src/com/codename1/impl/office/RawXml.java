@@ -236,6 +236,90 @@ public final class RawXml {
         return sr == null || or == null ? r : declare(src, sr, r, or);
     }
 
+    /// Like [#mergeChildren(String, String, String[])] at the root, for a part whose children
+    /// follow a fixed schema order: each source child `out` lacks goes before the first child of
+    /// `out` that `order` ranks after it, so a child the writer added that the source never had
+    /// cannot end up on the wrong side of it. Children that refer to relationships are put back
+    /// too; the caller carries what they refer to. A name absent from `order` is put back at the
+    /// end of the children.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the part as it was read
+    ///
+    /// - `out`: the part as the writer wrote it
+    ///
+    /// - `known`: local names never put back
+    ///
+    /// - `order`: local names in schema order
+    ///
+    /// #### Returns
+    ///
+    /// the merged part, or `out` when nothing was missing
+    public static String mergeOrdered(String src, String out, String[] known, String[] order) {
+        int[] sr = root(src);
+        int[] or = root(out);
+        if (sr == null || or == null || or[2] < 0) {
+            return out;
+        }
+        java.util.List<int[]> sc = children(src, sr);
+        java.util.List<int[]> oc = children(out, or);
+        java.util.List<String> on = new java.util.ArrayList<String>();
+        for (int[] c : oc) {
+            on.add(key(out, c[0]));
+        }
+        java.util.Map<Integer, StringBuilder> at = new java.util.TreeMap<Integer, StringBuilder>();
+        for (int[] c : sc) {
+            if (on.contains(key(src, c[0]))) {
+                continue;
+            }
+            String q = name(src, c[0]);
+            String local = q.substring(q.indexOf(':') + 1);
+            if (in(local, known)) {
+                continue;
+            }
+            int rank = rank(local, order);
+            int pos = or[2];
+            for (int[] o : oc) {
+                String oq = name(out, o[0]);
+                if (rank(oq.substring(oq.indexOf(':') + 1), order) > rank) {
+                    pos = o[0];
+                    break;
+                }
+            }
+            Integer k = Integer.valueOf(pos);
+            StringBuilder b = at.get(k);
+            if (b == null) {
+                b = new StringBuilder();
+                at.put(k, b);
+            }
+            b.append(src, c[0], c[1]);
+        }
+        if (at.isEmpty()) {
+            return out;
+        }
+        StringBuilder r = new StringBuilder(out.length() + 256);
+        int pos = 0;
+        for (java.util.Map.Entry<Integer, StringBuilder> e : at.entrySet()) {
+            int p = e.getKey().intValue();
+            r.append(out, pos, p).append(e.getValue());
+            pos = p;
+        }
+        r.append(out.substring(pos));
+        String merged = r.toString();
+        int[] mr = root(merged);
+        return mr == null ? merged : declare(src, sr, merged, mr);
+    }
+
+    private static int rank(String local, String[] order) {
+        for (int i = 0; i < order.length; i++) {
+            if (order[i].equals(local)) {
+                return i;
+            }
+        }
+        return order.length;
+    }
+
     private static String mergeAt(String src, String out, String path, String[] known) {
         if (path.length() == 0) {
             return mergeChildren(src, out, known);
