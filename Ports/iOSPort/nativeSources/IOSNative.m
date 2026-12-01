@@ -4390,9 +4390,13 @@ void com_codename1_impl_ios_IOSNative_execute___java_lang_String(CN1_THREAD_STAT
     });
 #else
 #if !TARGET_OS_WATCH && !TARGET_OS_TV
+    // Retained for the main-queue block below: toNSString's result is
+    // autoreleased into this thread's pool, which may drain first. This was
+    // #ifdef CN1_USE_ARC, which is backwards -- the port builds without ARC.
     __block NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG n1);
-#ifdef CN1_USE_ARC
+#ifndef CN1_USE_ARC
     [ns retain];
+    NSString* retainedNs = ns;
 #endif
     dispatch_async(dispatch_get_main_queue(), ^{
         POOL_BEGIN();
@@ -4415,8 +4419,9 @@ void com_codename1_impl_ios_IOSNative_execute___java_lang_String(CN1_THREAD_STAT
                 [[UIApplication sharedApplication] openURL:url];
             }
         }
-#ifdef CN1_USE_ARC
-        [ns release];
+#ifndef CN1_USE_ARC
+        // ns may have been reassigned to an autoreleased substring above.
+        [retainedNs release];
 #endif
         POOL_END();
     });
@@ -9405,7 +9410,7 @@ static NSString *cn1FileDialogCopyToTemp(NSURL *url) {
                 NSError *copyError = nil;
                 copied = [[NSFileManager defaultManager] copyItemAtURL:readURL toURL:destinationURL error:&copyError];
                 if (!copied) {
-                    error = copyError;
+                    error = copyError; // mrr: the accessor runs synchronously, inside this function's pool
                 }
             }];
             if (coordError != nil && error == nil) {
@@ -11759,7 +11764,9 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
                 __block BOOL snapshotComplete = NO;
                 [webView takeSnapshotWithConfiguration:config completionHandler:^(CN1Image * _Nullable image, NSError * _Nullable error) {
                     if (image != nil) {
-                        snapshotImage = image;
+                        // Retained: the handler runs from the run loop pumped
+                        // below, whose pool may drain before the image is drawn.
+                        snapshotImage = [image retain];
                     } else if (error != nil) {
                         NSLog(@"WKWebView snapshot failed: %@", error);
                     }
@@ -11793,6 +11800,7 @@ static BOOL cn1_renderViewIntoContext(CN1View *renderView, CN1View *rootView, CG
                     [snapshotImage drawInRect:CGRectMake(0, 0, localBounds.size.width, localBounds.size.height)];
                     drawn = YES;
                 }
+                [snapshotImage release];
             }
         }
 #endif
@@ -12102,6 +12110,14 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
 #ifndef CN1_USE_ARC
         [wpng retain];
 #endif
+        // Logged here, on the main thread: wimg is autoreleased into this
+        // thread's pool and must not be read after the block returns.
+        if (wpng == nil || [wpng length] == 0) {
+            int logicalW = wv != nil ? [wv logicalWidth] : -1;
+            int logicalH = wv != nil ? [wv logicalHeight] : -1;
+            NSLog(@"CN1SS:ERR:native watch screenshot failed renderingView=%@ image=%@ logical=%dx%d",
+                  wv, wimg, logicalW, logicalH);
+        }
     };
     // CN1SS screenshot requests originate from Java callbacks and are not
     // guaranteed to already be on the watch UI thread.
@@ -12109,12 +12125,6 @@ void com_codename1_impl_ios_IOSNative_screenshot__(CN1_THREAD_STATE_MULTI_ARG JA
         captureWatchFrame();
     } else {
         dispatch_sync(dispatch_get_main_queue(), captureWatchFrame);
-    }
-    if (wpng == nil || [wpng length] == 0) {
-        int logicalW = wv != nil ? [wv logicalWidth] : -1;
-        int logicalH = wv != nil ? [wv logicalHeight] : -1;
-        NSLog(@"CN1SS:ERR:native watch screenshot failed renderingView=%@ image=%@ logical=%dx%d",
-              wv, wimg, logicalW, logicalH);
     }
     JAVA_OBJECT wbyteArr = JAVA_NULL;
     if (wpng != nil && [wpng length] > 0) {
@@ -12913,7 +12923,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             [audioSession setCategory :AVAudioSessionCategoryPlayAndRecord error:&err];
             if(err){
                 CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-                exStr = [[err userInfo] description];
+                exStr = [[[err userInfo] description] copy];
                 POOL_END();
                 return;
             }
@@ -12921,7 +12931,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
             [audioSession setActive:YES error:&err];
             if(err){
                 CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-                exStr = [[err userInfo] description];
+                exStr = [[[err userInfo] description] copy];
                 POOL_END();
                 return;
             }
@@ -12933,7 +12943,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
                     if (granted) {
                          recorder = [[CN1AudioUnit alloc] initWithPath:toNSString(CN1_THREAD_STATE_PASS_ARG path) channels:audioChannels sampleRate:sampleRate sampleBuffer:(JAVA_ARRAY)sampleBuffer];
                     } else {
-                        exStr = @"Denied access to use the microphone";
+                        exStr = [@"Denied access to use the microphone" copy];
                     }
                     POOL_END();
                 }];
@@ -12945,6 +12955,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioUnit___java_lang_String_in
         if (exStr != nil) {
             JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
             java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
             throwException(threadStateData, ex);
             return (JAVA_LONG)0;
         } else {
@@ -13025,7 +13038,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
                                                   error:&error];
         if (error != nil) {
             CN1Log(@"Error in recording: %@", [error localizedDescription]);
-            exStr = [error localizedDescription];
+            exStr = [[error localizedDescription] copy];
             POOL_END();
             return;
         }
@@ -13037,6 +13050,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex,
             fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
         throwException(threadStateData, ex);
         return (JAVA_LONG)0;
     }
@@ -13052,7 +13068,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         [audioSession setCategory :AVAudioSessionCategoryPlayAndRecord error:&err];
         if(err){
             CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-            exStr = [[err userInfo] description];
+            exStr = [[[err userInfo] description] copy];
             POOL_END();
             return;
         }
@@ -13060,7 +13076,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
         [audioSession setActive:YES error:&err];
         if(err){
             CN1Log(@"audioSession: %@ %d %@", [err domain], [err code], [[err userInfo] description]);
-            exStr = [[err userInfo] description];
+            exStr = [[[err userInfo] description] copy];
             POOL_END();
             return;
         }
@@ -13093,7 +13109,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
                                                               error: &error];
                     if(error != nil) {
                         CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                        exStr = [error localizedDescription];
+                        exStr = [[error localizedDescription] copy];
                         POOL_END();
                         return;
                     }
@@ -13101,7 +13117,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
                     com_codename1_impl_ios_IOSImplementation_finishedCreatingAudioRecorder___java_io_IOException(CN1_THREAD_GET_STATE_PASS_ARG JAVA_NULL);
                 } else {
                     recorder = nil;
-                    exStr = @"Permission to record was denied";
+                    exStr = [@"Permission to record was denied" copy];
                     
                 }
                 POOL_END();
@@ -13128,7 +13144,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
                                                       error: &error];
             if(error != nil) {
                 CN1Log(@"Error in recording: %@", [error localizedDescription]);
-                exStr = [error localizedDescription];
+                exStr = [[error localizedDescription] copy];
                 POOL_END();
                 return;
             }
@@ -13139,6 +13155,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createAudioRecorder___java_lang_Strin
     if (exStr != nil) {
         JAVA_OBJECT ex = __NEW_java_io_IOException(CN1_THREAD_STATE_PASS_SINGLE_ARG);
         java_io_IOException___INIT_____java_lang_String(CN1_THREAD_STATE_PASS_ARG ex, fromNSString(CN1_THREAD_GET_STATE_PASS_ARG exStr));
+#ifndef CN1_USE_ARC
+        [exStr release]; // copied on the main thread above
+#endif
         throwException(threadStateData, ex);
         return (JAVA_LONG)0;
     } else {

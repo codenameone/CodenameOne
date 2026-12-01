@@ -96,8 +96,8 @@ API_AVAILABLE(ios(13.0))
 // Single static slot to keep the session strongly referenced for the
 // duration of a flow. The port compiles without ARC (CLANG_ENABLE_OBJC_ARC =
 // NO), so there these hold the +1 reference from -alloc, and
-// cn1OidcClearSession() gives it up. Under ARC (the iOS native-source lint
-// compiles with -fobjc-arc) the slots are strong and assigning nil is enough.
+// cn1OidcClearSession() gives it up. The objc_arc branches below keep the
+// file correct if it is ever compiled with ARC.
 static id g_cn1OidcCurrentSession = nil;
 static id g_cn1OidcCurrentContext = nil;
 

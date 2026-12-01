@@ -213,6 +213,7 @@ static void cn1arRunOnMain(void (^block)(void)) {
     cn1arRunOnMain(^{
         [self.sceneView.session addAnchor:anchor];
     });
+    [anchor release];
     return anchorId;
 }
 
@@ -223,11 +224,14 @@ static void cn1arRunOnMain(void (^block)(void)) {
         result = self.recentHits[@(hitId)];
         if (result != nil) {
             ARAnchor *anchor = [[ARAnchor alloc] initWithTransform:result.worldTransform];
-            anchorId = anchor.identifier.UUIDString;
+            // Copied: UUIDString is autoreleased into the main thread's pool,
+            // which can drain before the calling thread reads it.
+            anchorId = [anchor.identifier.UUIDString copy];
             [self.sceneView.session addAnchor:anchor];
+            [anchor release];
         }
     });
-    return anchorId;
+    return [anchorId autorelease];
 }
 
 - (ARAnchor *)findAnchorById:(NSString *)anchorId {
