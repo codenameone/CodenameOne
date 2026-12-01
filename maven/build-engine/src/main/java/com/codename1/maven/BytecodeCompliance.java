@@ -1020,21 +1020,20 @@ public class BytecodeCompliance {
     public static int rewriteInvocationsInJar(File jar) throws IOException {
         File rewritten = new File(jar.getPath() + ".rewrite.tmp");
         int callsites = 0;
-        java.util.zip.ZipFile in = new java.util.zip.ZipFile(jar);
+        // Read in physical order and write with Ant's stream: the staged jar is
+        // merged by Ant's zip task, which keeps duplicate entries (one per
+        // input jar that carries, say, META-INF/cn1/orm-enhanced-dependencies.list),
+        // and java.util.zip.ZipOutputStream refuses a duplicate name. Every
+        // entry is copied as it is, duplicates included, so the jar the
+        // builder reads differs only in the rewritten classes.
+        java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(
+                new java.io.BufferedInputStream(new java.io.FileInputStream(jar)));
         try {
-            java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(
-                    new java.io.BufferedOutputStream(new java.io.FileOutputStream(rewritten)));
+            org.apache.tools.zip.ZipOutputStream out = new org.apache.tools.zip.ZipOutputStream(rewritten);
             try {
-                java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = in.entries();
-                while (entries.hasMoreElements()) {
-                    java.util.zip.ZipEntry entry = entries.nextElement();
-                    InputStream entryIn = in.getInputStream(entry);
-                    byte[] bytes;
-                    try {
-                        bytes = org.apache.commons.io.IOUtils.toByteArray(entryIn);
-                    } finally {
-                        entryIn.close();
-                    }
+                java.util.zip.ZipEntry entry;
+                while ((entry = in.getNextEntry()) != null) {
+                    byte[] bytes = org.apache.commons.io.IOUtils.toByteArray(in);
                     if (!entry.isDirectory() && entry.getName().endsWith(".class")
                             && !entry.getName().startsWith("META-INF/")) {
                         InvocationRewriteResult result = rewriteClassInvocations(bytes, INVOCATION_REWRITE_RULES);
@@ -1043,7 +1042,7 @@ public class BytecodeCompliance {
                             callsites += result.rewrittenCallsites;
                         }
                     }
-                    java.util.zip.ZipEntry copy = new java.util.zip.ZipEntry(entry.getName());
+                    org.apache.tools.zip.ZipEntry copy = new org.apache.tools.zip.ZipEntry(entry.getName());
                     copy.setTime(entry.getTime());
                     out.putNextEntry(copy);
                     out.write(bytes);

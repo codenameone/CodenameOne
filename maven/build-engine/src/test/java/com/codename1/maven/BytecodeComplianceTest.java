@@ -209,6 +209,18 @@ class BytecodeComplianceTest {
         out.write("kept".getBytes("UTF-8"));
         out.closeEntry();
         out.close();
+        // The staged jar is merged by Ant, which keeps duplicate entries.
+        org.apache.tools.zip.ZipOutputStream dup = new org.apache.tools.zip.ZipOutputStream(
+                dir.resolve("dup.jar").toFile());
+        java.util.zip.ZipFile single = new java.util.zip.ZipFile(jar);
+        for (String name : new String[] {"dep/Squash.class", "res.txt", "res.txt"}) {
+            dup.putNextEntry(new org.apache.tools.zip.ZipEntry(name));
+            dup.write(org.apache.commons.io.IOUtils.toByteArray(single.getInputStream(single.getEntry(name))));
+            dup.closeEntry();
+        }
+        single.close();
+        dup.close();
+        Files.move(dir.resolve("dup.jar"), jar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
 
         assertEquals(1, BytecodeCompliance.rewriteInvocationsInJar(jar));
         java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar);
