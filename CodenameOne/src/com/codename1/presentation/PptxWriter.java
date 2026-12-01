@@ -480,7 +480,18 @@ final class PptxWriter {
         rels.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(b);
+        // A slide that inherits nothing from its layout and master says so: a save
+        // carries the source's real layouts and masters, whose shapes would
+        // otherwise appear on a slide that hid them (showMasterSp="0").
+        boolean inherits = false;
+        for (SlideElement e : s.elements) {
+            if (e.inherited) {
+                inherits = true;
+                break;
+            }
+        }
         x.raw(XML).raw("<p:sld").raw(NAMESPACES).attr("show", s.hidden ? "0" : null)
+                .attr("showMasterSp", inherits ? null : "0")
                 .raw("><p:cSld>");
         if (s.background != null && s.background.kind != Fill.NONE) {
             x.raw("<p:bg><p:bgPr>");

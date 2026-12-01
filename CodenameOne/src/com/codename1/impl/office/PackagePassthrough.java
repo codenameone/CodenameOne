@@ -1056,6 +1056,12 @@ public final class PackagePassthrough {
             if (type.equals(m[0][0]) || type.endsWith("." + m[0][0])) {
                 String o = str(out);
                 String from = str(src);
+                if (!samePrefixes(from, o)) {
+                    // the merge matches elements by qualified name; a source that binds
+                    // a namespace to another prefix (or as the default) would have its
+                    // body put back beside the writer's copy of it
+                    return null;
+                }
                 if (type.endsWith("wordprocessingml.settings+xml")) {
                     from = separatorsOnly(separatorsOnly(from, "w:footnotePr", "w:footnote"),
                             "w:endnotePr", "w:endnote");
@@ -1065,6 +1071,43 @@ public final class PackagePassthrough {
             }
         }
         return null;
+    }
+
+    /// Whether every namespace the root of `src` declares is bound to the same prefix in
+    /// the root of `out`, where `out` binds it at all.
+    private static boolean samePrefixes(String src, String out) {
+        Map<String, String> s = rootNamespaces(src);
+        Map<String, String> o = rootNamespaces(out);
+        for (Map.Entry<String, String> e : s.entrySet()) {
+            for (Map.Entry<String, String> f : o.entrySet()) {
+                if (e.getValue().equals(f.getValue()) && !e.getKey().equals(f.getKey())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// The `xmlns` declarations of the first element of `xml`, by attribute name.
+    private static Map<String, String> rootNamespaces(String xml) {
+        Map<String, String> ns = new HashMap<String, String>();
+        int lt = xml.indexOf('<');
+        while (lt >= 0 && lt + 1 < xml.length()
+                && (xml.charAt(lt + 1) == '?' || xml.charAt(lt + 1) == '!')) {
+            lt = xml.indexOf('<', lt + 1);
+        }
+        int end = lt < 0 ? -1 : tagEnd(xml, lt);
+        if (end < 0) {
+            return ns;
+        }
+        Map<String, String> attrs = new HashMap<String, String>();
+        parseTag(xml, lt + 1, end, attrs);
+        for (Map.Entry<String, String> a : attrs.entrySet()) {
+            if ("xmlns".equals(a.getKey()) || a.getKey().startsWith("xmlns:")) {
+                ns.put(a.getKey(), a.getValue());
+            }
+        }
+        return ns;
     }
 
     /// The settings' note properties name the separator notes by id; the writer's are -1

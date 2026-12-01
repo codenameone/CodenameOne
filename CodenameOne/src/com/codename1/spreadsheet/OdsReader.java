@@ -489,7 +489,9 @@ final class OdsReader {
                 readValidation(x);
             } else if ("shapes".equals(tag) || "forms".equals(tag)
                     || "tracked-changes".equals(tag) || "database-ranges".equals(tag)
-                    || "data-pilot-tables".equals(tag) || "annotation".equals(tag)) {
+                    || "data-pilot-tables".equals(tag) || "annotation".equals(tag)
+                    // a DDE link's cached table is not a sheet; a save carries it
+                    || "dde-links".equals(tag)) {
                 x.skipElement();
             }
         }
