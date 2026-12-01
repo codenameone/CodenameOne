@@ -44,7 +44,7 @@ public final class Blake2b {
 
     private final long[] h = new long[8];
     private final long[] v = new long[16];
-    private final long[] m = new long[16];
+    private final long[] m = new long[16]; //NOPMD SingularField - reused by every compression instead of allocating one each time
     private final byte[] buf = new byte[128];
     private final int outLen;
     private int fill;

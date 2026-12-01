@@ -49,7 +49,7 @@ public final class Argon2 {
     private final int passes;
     private final int blocks;
     private final long[] r = new long[WORDS];
-    private final long[] tmp = new long[WORDS];
+    private final long[] tmp = new long[WORDS]; //NOPMD SingularField - reused for every block instead of allocating one per block
 
     private Argon2(int passes, int blocks, int lanes) {
         this.passes = passes;

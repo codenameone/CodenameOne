@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.impl.office.CompoundFile;
+import com.codename1.impl.office.Rc4Crypto;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
@@ -105,6 +106,9 @@ final class PptReader {
 
     private final byte[] doc;
     private final byte[] pictures;
+    private String password;
+    private boolean encrypted;
+    private int cryptRef = -1;
     private final List<String> warnings = new ArrayList<String>();
     private final Map<Integer, Integer> persist = new HashMap<Integer, Integer>();
     private final List<String> fonts = new ArrayList<String>();
@@ -152,17 +156,22 @@ final class PptReader {
     }
 
     static Presentation read(InputStream in) throws IOException {
+        return read(in, null);
+    }
+
+    /// Reads a `.ppt` file, decrypting it with `password` when it is RC4 CryptoAPI encrypted.
+    static Presentation read(InputStream in, String password) throws IOException {
         byte[] bytes = readAll(in);
         Map<String, byte[]> streams = CompoundFile.read(bytes);
-        if (streams.containsKey("EncryptedSummary")) {
-            throw new IOException("encrypted .ppt files are not supported");
-        }
         byte[] d = streams.get("PowerPoint Document");
         if (d == null) {
             throw new IOException("Not a PowerPoint document: no PowerPoint Document stream");
         }
         byte[] cu = streams.get("Current User");
-        PptReader r = new PptReader(d, streams.get("Pictures"));
+        boolean encrypted = cu != null && cu.length >= 16 && i32(cu, 12) == HEADER_TOKEN_ENCRYPTED;
+        // the Pictures stream of an encrypted file is not decrypted: its pictures are dropped
+        PptReader r = new PptReader(d, encrypted ? null : streams.get("Pictures"));
+        r.password = password;
         try {
             return r.run(cu);
         } catch (RuntimeException ex) {
@@ -285,6 +294,9 @@ final class PptReader {
     private Presentation run(byte[] currentUser) throws IOException {
         int edit = currentEdit(currentUser);
         int docRef = readEdits(edit);
+        if (encrypted) {
+            decrypt();
+        }
         Integer docOff = persist.get(Integer.valueOf(docRef));
         if (docOff == null) {
             throw damaged("no document container");
@@ -319,8 +331,6 @@ final class PptReader {
                 } else if (inst == 1) {
                     readMasterList(p);
                 }
-            } else if (t == RT_CRYPT_SESSION) {
-                throw new IOException("encrypted .ppt files are not supported");
             }
         }
         List<Slide> slides = new ArrayList<Slide>();
@@ -342,13 +352,41 @@ final class PptReader {
             throw damaged("bad Current User stream");
         }
         int token = i32(cu, 12);
-        if (token == HEADER_TOKEN_ENCRYPTED) {
-            throw new IOException("encrypted .ppt files are not supported");
-        }
-        if (token != HEADER_TOKEN) {
+        encrypted = token == HEADER_TOKEN_ENCRYPTED;
+        if (token != HEADER_TOKEN && !encrypted) {
             throw damaged("bad Current User header");
         }
         return i32(cu, 16);
+    }
+
+    /// Decrypts every persist object but the CryptSession10Container in place (MS-PPT 2.3.7):
+    /// each, record header included, is RC4 encrypted from its first byte with the persist id
+    /// as the block number. The user edits and persist directories are plain.
+    private void decrypt() throws IOException {
+        int c = cryptRef < 0 ? -1 : object(cryptRef);
+        if (c < 0 || type(doc, c) != RT_CRYPT_SESSION) {
+            throw damaged("encrypted, but no encryption header");
+        }
+        int clen = len(doc, c, doc.length);
+        // the container body is the EncryptionHeader itself
+        Rc4Crypto rc4 = Rc4Crypto.open(doc, c + 8, clen, password);
+        if (!rc4.isCryptoApi()) {
+            throw new IOException("This presentation uses an encryption that is not supported");
+        }
+        for (Map.Entry<Integer, Integer> e : persist.entrySet()) {
+            int id = e.getKey().intValue();
+            int o = e.getValue().intValue();
+            if (id == cryptRef || o < 0 || o + 8 > doc.length) {
+                continue;
+            }
+            byte[] head = new byte[8];
+            System.arraycopy(doc, o, head, 0, 8);
+            rc4.xorBlock(head, 0, 8, id);
+            long n = (head[4] & 0xffL) | ((head[5] & 0xffL) << 8) | ((head[6] & 0xffL) << 16)
+                    | ((head[7] & 0xffL) << 24);
+            long total = Math.min(8 + n, (long) doc.length - o);
+            rc4.xorBlock(doc, o, (int) total, id);
+        }
     }
 
     /// Walks the user edits newest first; returns the document persist id.
@@ -371,8 +409,8 @@ final class PptReader {
             if (n < 28) {
                 throw damaged("short user edit");
             }
-            if (n >= 32) {
-                throw new IOException("encrypted .ppt files are not supported");
+            if (n >= 32 && cryptRef < 0) {
+                cryptRef = i32(doc, off + 36);
             }
             int last = i32(doc, off + 16);
             int dir = i32(doc, off + 20);

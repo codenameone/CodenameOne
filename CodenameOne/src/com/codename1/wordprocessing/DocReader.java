@@ -23,6 +23,7 @@
 package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.CompoundFile;
+import com.codename1.impl.office.Rc4Crypto;
 import com.codename1.util.StringUtil;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -348,8 +349,13 @@ final class DocReader {
     }
 
     static Document read(byte[] bytes) throws IOException {
+        return read(bytes, null);
+    }
+
+    /// Reads a `.doc` file, decrypting it with `password` when it is RC4 encrypted.
+    static Document read(byte[] bytes, String password) throws IOException {
         try {
-            return DocxReader.read(convert(bytes));
+            return DocxReader.read(convert(bytes, password));
         } catch (RuntimeException ex) {
             IOException e = new IOException("Unreadable .doc file: " + ex.getMessage());
             e.initCause(ex);
@@ -359,6 +365,45 @@ final class DocReader {
 
     /// Translates a `.doc` file into the parts of an equivalent DOCX package.
     static Map<String, byte[]> convert(byte[] bytes) throws IOException {
+        return convert(bytes, null);
+    }
+
+    /// Decrypts the streams of an encrypted document in place (MS-DOC 2.2.6.2): the Fib base
+    /// and the encryption header at the start of the table stream are plain, every other byte
+    /// of the WordDocument, table and Data streams is RC4 encrypted in 512 byte blocks counted
+    /// from the start of each stream.
+    private static void decrypt(Map<String, byte[]> streams, String password) throws IOException {
+        byte[] w = streams.get("WordDocument");
+        if (w == null || w.length < 0x9A || (u16(w, 0x0A) & 0x0100) == 0) {
+            return;
+        }
+        int flags = u16(w, 0x0A);
+        if ((flags & 0x8000) != 0) {
+            throw new IOException("XOR obfuscated .doc files are not supported");
+        }
+        byte[] t = streams.get((flags & 0x0200) != 0 ? "1Table" : "0Table");
+        int lKey = (int) u32(w, 0x0E);
+        if (t == null || lKey < 52 || lKey > t.length) {
+            throw new IOException("Damaged .doc encryption header");
+        }
+        Rc4Crypto rc4 = Rc4Crypto.open(t, 0, lKey, password);
+        decryptStream(rc4, w, 68);
+        decryptStream(rc4, t, lKey);
+        byte[] d = streams.get("Data");
+        if (d != null) {
+            decryptStream(rc4, d, 0);
+        }
+        w[0x0B] = (byte) (w[0x0B] & ~0x01);
+    }
+
+    private static void decryptStream(Rc4Crypto rc4, byte[] s, int plain) {
+        if (s.length > plain) {
+            rc4.decrypt(s, plain, s.length - plain, plain, 512);
+        }
+    }
+
+    /// Translates a `.doc` file, decrypting it with `password` when it is RC4 encrypted.
+    static Map<String, byte[]> convert(byte[] bytes, String password) throws IOException {
         if (bytes == null || bytes.length < 512 || !CompoundFile.hasSignature(bytes)) {
             throw new IOException("Not a Word 97-2003 document");
         }
@@ -368,6 +413,7 @@ final class DocReader {
         } catch (RuntimeException ex) {
             throw damaged("Damaged .doc container", ex);
         }
+        decrypt(streams, password);
         try {
             return new DocReader(streams).build();
         } catch (RuntimeException ex) {

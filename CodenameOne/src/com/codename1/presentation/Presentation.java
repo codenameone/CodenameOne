@@ -483,12 +483,15 @@ public final class Presentation {
             return read(in, format);
         }
         byte[] data = PackageCrypto.readAll(in);
+        if (format == Format.PPT && !PackageCrypto.isEncryptedOoxml(data)) {
+            return PptReader.read(new ByteArrayInputStream(data), password);
+        }
         Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.PPTX : format;
         return read(new ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
     }
 
     /// Writes the presentation protected by a password: PPTX with ECMA-376 Agile Encryption
-    /// (AES-256, SHA-512), ODP with ODF package encryption (AES-256, PBKDF2).
+    /// (AES-256, SHA-512), ODP with ODF wholesome encryption (AES-256-GCM, Argon2id), as LibreOffice writes it.
     ///
     /// #### Parameters
     ///

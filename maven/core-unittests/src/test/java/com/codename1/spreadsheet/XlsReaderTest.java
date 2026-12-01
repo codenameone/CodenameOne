@@ -132,7 +132,8 @@ class XlsReaderTest {
                 Workbook.read(new ByteArrayInputStream(file), Workbook.Format.XLS);
             }
         });
-        assertTrue(e.getMessage().indexOf("Encrypted") >= 0, e.getMessage());
+        // a FILEPASS whose header is all zeros names no encryption this reader knows
+        assertTrue(e.getMessage().indexOf("not supported") >= 0, e.getMessage());
     }
 
     @Test

@@ -102,6 +102,9 @@ class DocFormatTest extends UITestBase {
             return cp < compressed ? 1 : 2;
         }
 
+        /// Zero bytes at the start of the table stream, where an encryption header can go.
+        int tablePrefix;
+
         byte[] build() throws IOException {
             ByteArrayOutputStream w = new ByteArrayOutputStream();
             w.write(new byte[1024]);
@@ -215,6 +218,7 @@ class DocFormatTest extends UITestBase {
                 tables.put(6, sed.toByteArray());
             }
             ByteArrayOutputStream t = new ByteArrayOutputStream();
+            t.write(new byte[tablePrefix]);
             TreeMap<Integer, int[]> where = new TreeMap<Integer, int[]>();
             for (Map.Entry<Integer, byte[]> e : tables.entrySet()) {
                 while (t.size() % 2 != 0) t.write(0);
@@ -670,7 +674,8 @@ class DocFormatTest extends UITestBase {
             DocReader.read(w.build());
             fail();
         } catch (IOException expected) {
-            assertEquals("encrypted .doc files are not supported", expected.getMessage());
+            // the flag is set but no encryption header was written
+            assertEquals("Damaged .doc encryption header", expected.getMessage());
         }
     }
 

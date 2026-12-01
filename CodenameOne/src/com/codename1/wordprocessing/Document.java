@@ -957,6 +957,9 @@ public final class Document {
             return read(in, format);
         }
         byte[] data = readAll(in);
+        if (format == Format.DOC && !PackageCrypto.isEncryptedOoxml(data)) {
+            return DocReader.read(data, password);
+        }
         Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.DOCX : format;
         return read(new ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
     }
@@ -1022,7 +1025,7 @@ public final class Document {
     }
 
     /// Writes this document protected by a password: DOCX with ECMA-376 Agile Encryption
-    /// (AES-256, SHA-512), ODT with ODF package encryption (AES-256, PBKDF2).
+    /// (AES-256, SHA-512), ODT with ODF wholesome encryption (AES-256-GCM, Argon2id), as LibreOffice writes it.
     ///
     /// #### Parameters
     ///

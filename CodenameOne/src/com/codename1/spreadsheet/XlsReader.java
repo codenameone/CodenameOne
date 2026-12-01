@@ -23,6 +23,7 @@
 package com.codename1.spreadsheet;
 
 import com.codename1.impl.office.CompoundFile;
+import com.codename1.impl.office.Rc4Crypto;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -144,6 +145,11 @@ final class XlsReader {
     }
 
     void read(byte[] file) throws IOException {
+        read(file, null);
+    }
+
+    /// Reads a workbook, decrypting it with `password` when it is RC4 encrypted.
+    void read(byte[] file, String password) throws IOException {
         if (file == null || file.length < 512 || !CompoundFile.hasSignature(file)) {
             throw new IOException("Not an Excel 97-2003 workbook");
         }
@@ -156,6 +162,7 @@ final class XlsReader {
             }
             throw new IOException("Not an Excel 97-2003 workbook: it has no Workbook stream");
         }
+        decrypt(password);
         readGlobals();
         for (int i = 0; i < sheetNames.size(); i++) {
             int[] info = sheetInfo.get(i);
@@ -169,6 +176,38 @@ final class XlsReader {
         }
         if (book.getSheetCount() == 0) {
             book.addSheet("Sheet1");
+        }
+    }
+
+    /// Decrypts the stream in place when it has a FILEPASS record (MS-XLS 2.2.10): after it,
+    /// every record body is RC4 encrypted with the key stream positioned at the body's offset in
+    /// the stream, in 1024 byte blocks; the record headers, a few records and the stream
+    /// position field of each BoundSheet8 stay plain.
+    private void decrypt(String password) throws IOException {
+        int pos = 0;
+        Rc4Crypto rc4 = null;
+        while (pos + 4 <= data.length) {
+            int type = u16(pos);
+            int len = u16(pos + 2);
+            int body = pos + 4;
+            check(body, len);
+            if (rc4 == null) {
+                if (type == FILEPASS) {
+                    if (len < 6 || u16(body) != 1) {
+                        throw new IOException("Excel 97-2003 workbooks protected by XOR obfuscation are not "
+                                + "supported");
+                    }
+                    rc4 = Rc4Crypto.open(data, body + 2, len - 2, password);
+                } else if (type == 0x0A) {
+                    // the end of the globals without a FILEPASS: not encrypted
+                    return;
+                }
+            } else if (type != BOF && type != FILEPASS && type != 0x194 && type != 0x195 && type != 0xE1
+                    && type != 0x196 && type != 0x138) {
+                int skip = type == 0x85 ? Math.min(4, len) : 0;
+                rc4.decrypt(data, body + skip, len - skip, body + skip, 1024);
+            }
+            pos = body + len;
         }
     }
 
@@ -212,8 +251,8 @@ final class XlsReader {
             }
             switch (type) {
                 case FILEPASS:
-                    throw new IOException("Encrypted Excel 97-2003 workbooks are not supported; "
-                            + "remove the password or save the file as .xlsx in the program that made it");
+                    // decrypt() has already turned the rest of the stream into plain records
+                    break;
                 case 0x22:
                     book.setDate1904(len >= 2 && u16(body) == 1);
                     break;

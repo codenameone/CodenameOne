@@ -358,19 +358,19 @@ public final class Workbook {
     ///   password is missing or wrong
     /// - `IOException`: when the stream fails or the file is not of that format
     public static Workbook read(InputStream in, Format format, String password) throws IOException {
-        if (format != Format.XLSX && format != Format.ODS) {
+        if (format != Format.XLSX && format != Format.ODS && format != Format.XLS) {
             return read(in, format);
         }
         byte[] data = PackageCrypto.readAll(in);
         if (XlsReader.isXls(data)) {
-            return readXls(data);
+            return readXls(data, password);
         }
         Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.XLSX : format;
         return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
     }
 
     /// Writes the workbook protected by a password: XLSX with ECMA-376 Agile Encryption
-    /// (AES-256, SHA-512), ODS with ODF package encryption (AES-256, PBKDF2).
+    /// (AES-256, SHA-512), ODS with ODF wholesome encryption (AES-256-GCM, Argon2id), as LibreOffice writes it.
     ///
     /// #### Parameters
     ///
@@ -425,10 +425,14 @@ public final class Workbook {
     }
 
     private static Workbook readXls(byte[] data) throws IOException {
+        return readXls(data, null);
+    }
+
+    private static Workbook readXls(byte[] data, String password) throws IOException {
         Workbook book = new Workbook();
         book.loading = true;
         try {
-            new XlsReader(book).read(data);
+            new XlsReader(book).read(data, password);
             book.applyArraySpans();
         } catch (IllegalArgumentException e) {
             throw new IOException("Cannot read the spreadsheet: " + e.getMessage()); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause

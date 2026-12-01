@@ -28,6 +28,7 @@ import com.codename1.io.gzip.DeflaterOutputStream;
 import com.codename1.io.gzip.InflaterInputStream;
 import com.codename1.io.zip.ZipArchiveOutputStream;
 import com.codename1.security.Aes;
+import com.codename1.security.Argon2;
 import com.codename1.security.Hash;
 import com.codename1.security.Hmac;
 import com.codename1.security.Pbkdf2;
@@ -44,12 +45,17 @@ import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
-/// Password encryption of OpenDocument packages (ODT, ODS, ODP) as ODF 1.2 defines it in the
-/// manifest's `encryption-data`: every part but `mimetype` and the manifest is deflated, then
-/// encrypted with AES-256-CBC under a key from PBKDF2-HMAC-SHA1 (100000 iterations) over the
-/// SHA-256 of the password, and stored. The checksum is SHA-256 over the first 1024 bytes of
-/// the deflated part, which is how a wrong password is told from a damaged file. This is the
-/// order and the parameters LibreOffice writes and reads.
+/// Password encryption of OpenDocument packages (ODT, ODS, ODP).
+///
+/// Writing follows LibreOffice 24.2 and later in ODF 1.3 extended mode (and ODF 1.4): wholesome
+/// encryption, where the whole plain package is deflated and stored as one part,
+/// `encrypted-package`, encrypted with AES-256-GCM under a key from Argon2id (3 passes, 64 MiB,
+/// 4 lanes) over the SHA-256 of the password. The GCM tag is what tells a wrong password from
+/// a damaged file. The outer package carries only `mimetype` and the manifest.
+///
+/// Reading also accepts the older per-part schemes: ODF 1.2 AES-CBC with PBKDF2-HMAC-SHA1 and a
+/// SHA-256 or SHA-1 checksum over the first 1024 deflated bytes, as LibreOffice wrote it before,
+/// and OpenOffice.org's Blowfish in 8 bit CFB with a SHA-1 start key and checksum.
 public final class OdfCrypto {
     private static final String MANIFEST = "META-INF/manifest.xml";
     private static final String AES256 = "http://www.w3.org/2001/04/xmlenc#aes256-cbc";
@@ -57,7 +63,25 @@ public final class OdfCrypto {
     private static final String AES128 = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
     private static final String SHA256_START = "http://www.w3.org/2000/09/xmldsig#sha256";
     private static final String SHA256_1K = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k";
-    private static final int ITERATIONS = 100000;
+    private static final String AES256_GCM = "http://www.w3.org/2009/xmlenc11#aes256-gcm";
+    private static final String AES192_GCM = "http://www.w3.org/2009/xmlenc11#aes192-gcm";
+    private static final String AES128_GCM = "http://www.w3.org/2009/xmlenc11#aes128-gcm";
+    private static final String BLOWFISH = "Blowfish CFB";
+    private static final String BLOWFISH_URN = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#blowfish";
+    private static final String PBKDF2_URN = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#pbkdf2";
+    private static final String ARGON2ID_LO = "urn:org:documentfoundation:names:experimental:office:manifest:argon2id";
+    private static final String ARGON2ID = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#argon2id";
+    private static final String LOEXT = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+    private static final String WHOLESOME = "encrypted-package";
+    private static final int MODE_CBC = 0;
+    private static final int MODE_GCM = 1;
+    private static final int MODE_BLOWFISH = 2;
+    /// LibreOffice's defaults: three passes over 64 MiB in four lanes.
+    private static final int ARGON_PASSES = 3;
+    private static final int ARGON_KIB = 65536;
+    private static final int ARGON_LANES = 4;
+    private static final int MAX_ARGON_PASSES = 64;
+    private static final int MAX_ARGON_KIB = 1048576;
     private static final int MAX_ITERATIONS = 10000000;
 
     private OdfCrypto() {
@@ -91,10 +115,55 @@ public final class OdfCrypto {
     ///
     /// - `IOException`: when the package cannot be read
     public static byte[] encrypt(byte[] pkg, String password) throws IOException {
-        return encrypt(pkg, password, SecureRandom.bytes(16), ITERATIONS);
+        return encryptWholesome(pkg, password, SecureRandom.bytes(16), ARGON_PASSES, ARGON_KIB, ARGON_LANES);
     }
 
-    /// Encrypts with a fixed salt and iteration count, for tests; the IVs are random.
+    /// Wholesome encryption with fixed key derivation parameters, for tests; the IV is random.
+    static byte[] encryptWholesome(byte[] pkg, String password, byte[] salt, int passes, int memoryKiB,
+            int lanes) throws IOException {
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(pkg), "OpenDocument package");
+        byte[] mime = parts.get("mimetype");
+        byte[] key = Argon2.argon2id(Hash.sha256(StringUtil.getBytes(password)), salt, passes, memoryKiB,
+                lanes, 32);
+        byte[] iv = SecureRandom.bytes(12);
+        byte[] enc = Aes.gcmEncrypt(key, iv, null, deflate(pkg));
+        String version = "1.3";
+        StringBuilder manifest = new StringBuilder();
+        manifest.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=")
+                .append("\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"")
+                .append(version).append("\" xmlns:loext=\"").append(LOEXT).append("\">\n")
+                .append(" <manifest:file-entry manifest:full-path=\"/\" manifest:version=\"").append(version)
+                .append("\" manifest:media-type=\"").append(mime == null ? "" : xml(StringUtil.newString(mime)))
+                .append("\"/>\n")
+                .append(" <manifest:file-entry manifest:full-path=\"").append(WHOLESOME)
+                .append("\" manifest:media-type=\"\" manifest:size=\"").append(pkg.length).append("\">\n")
+                .append("  <manifest:encryption-data>\n")
+                .append("   <manifest:algorithm manifest:algorithm-name=\"").append(AES256_GCM)
+                .append("\" manifest:initialisation-vector=\"").append(b64(iv)).append("\"/>\n")
+                .append("   <manifest:start-key-generation manifest:start-key-generation-name=\"")
+                .append(SHA256_START).append("\" manifest:key-size=\"32\"/>\n")
+                .append("   <manifest:key-derivation manifest:key-derivation-name=\"").append(ARGON2ID_LO)
+                .append("\" manifest:key-size=\"32\" manifest:salt=\"").append(b64(salt))
+                .append("\" loext:argon2-iterations=\"").append(passes)
+                .append("\" loext:argon2-memory=\"").append(memoryKiB)
+                .append("\" loext:argon2-lanes=\"").append(lanes).append("\"/>\n")
+                .append("  </manifest:encryption-data>\n </manifest:file-entry>\n</manifest:manifest>\n");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(bytes);
+        if (mime != null) {
+            stored(zip, "mimetype", mime);
+        }
+        zip.putNextEntry(new ZipEntry(MANIFEST));
+        byte[] m = StringUtil.getBytes(manifest.toString());
+        zip.write(m, 0, m.length);
+        zip.closeEntry();
+        stored(zip, WHOLESOME, enc);
+        zip.close();
+        return bytes.toByteArray();
+    }
+
+    /// Encrypts part by part with AES-256-CBC and PBKDF2, the ODF 1.2 scheme LibreOffice wrote
+    /// before 24.2, with a fixed salt and iteration count; the IVs are random.
     static byte[] encrypt(byte[] pkg, String password, byte[] salt, int iterations) throws IOException {
         Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(pkg), "OpenDocument package");
         Map<String, String> types = mediaTypes(parts.get(MANIFEST));
@@ -200,6 +269,11 @@ public final class OdfCrypto {
                     OoxmlCrypto.element(block, "start-key-generation"),
                     OoxmlCrypto.element(block, "key-derivation"), keys));
         }
+        byte[] inner = parts.get(WHOLESOME);
+        if (inner != null && m.indexOf(WHOLESOME) >= 0) {
+            // ODF 1.4 wholesome encryption: the whole document is one encrypted inner package
+            return inner;
+        }
         // the plain package must not claim to be encrypted
         parts.put(MANIFEST, StringUtil.getBytes(withoutEncryption(m)));
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -223,18 +297,33 @@ public final class OdfCrypto {
             String startKey, String derivation, Map<String, byte[]> keys) throws IOException {
         String alg = OoxmlCrypto.attr(algorithm, "algorithm-name");
         int keySize;
-        if (AES256.equals(alg)) {
+        int mode;
+        if (AES256.equals(alg) || AES256_GCM.equals(alg)) {
             keySize = 32;
-        } else if (AES192.equals(alg)) {
+        } else if (AES192.equals(alg) || AES192_GCM.equals(alg)) {
             keySize = 24;
-        } else if (AES128.equals(alg)) {
+        } else if (AES128.equals(alg) || AES128_GCM.equals(alg)) {
+            keySize = 16;
+        } else if (BLOWFISH.equals(alg) || BLOWFISH_URN.equals(alg)) {
             keySize = 16;
         } else {
             throw new IOException("This document uses an encryption that is not supported (" + alg + ")");
         }
-        if (!"PBKDF2".equals(OoxmlCrypto.attr(derivation, "key-derivation-name"))) {
-            throw new IOException("This document uses a key derivation that is not supported ("
-                    + OoxmlCrypto.attr(derivation, "key-derivation-name") + ")");
+        if (alg.endsWith("-gcm")) {
+            mode = MODE_GCM;
+        } else if (alg.indexOf("lowfish") >= 0) {
+            mode = MODE_BLOWFISH;
+        } else {
+            mode = MODE_CBC;
+        }
+        String kdf = OoxmlCrypto.attr(derivation, "key-derivation-name");
+        boolean argon = ARGON2ID_LO.equals(kdf) || ARGON2ID.equals(kdf);
+        if (!argon && !"PBKDF2".equals(kdf) && !PBKDF2_URN.equals(kdf)) {
+            throw new IOException("This document uses a key derivation that is not supported (" + kdf + ")");
+        }
+        int declared = parse(OoxmlCrypto.attr(derivation, "key-size"));
+        if (mode == MODE_BLOWFISH && declared > 0 && declared <= 56) {
+            keySize = declared;
         }
         String start = startKey == null ? null : OoxmlCrypto.attr(startKey, "start-key-generation-name");
         byte[] pw = StringUtil.getBytes(password);
@@ -247,27 +336,71 @@ public final class OdfCrypto {
             throw new IOException("This document uses a start key that is not supported (" + start + ")");
         }
         String saltText = OoxmlCrypto.attr(derivation, "salt");
-        int iterations = parse(OoxmlCrypto.attr(derivation, "iteration-count"));
-        if (iterations < 1 || iterations > MAX_ITERATIONS || saltText == null) {
+        if (saltText == null) {
             throw new IOException("The document's encryption parameters are not supported");
         }
-        String cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start;
+        String cacheKey;
+        int iterations = 0;
+        int memory = 0;
+        int lanes = 0;
+        if (argon) {
+            iterations = parse(OoxmlCrypto.attr(derivation, "argon2-iterations"));
+            memory = parse(OoxmlCrypto.attr(derivation, "argon2-memory"));
+            lanes = parse(OoxmlCrypto.attr(derivation, "argon2-lanes"));
+            if (iterations < 1 || iterations > MAX_ARGON_PASSES || lanes < 1 || lanes > 255
+                    || memory < 8 * lanes || memory > MAX_ARGON_KIB) {
+                throw new IOException("The document's encryption parameters are not supported");
+            }
+            cacheKey = saltText + "/a" + iterations + "/" + memory + "/" + lanes + "/" + keySize + "/" + start;
+        } else {
+            iterations = parse(OoxmlCrypto.attr(derivation, "iteration-count"));
+            if (iterations < 1 || iterations > MAX_ITERATIONS) {
+                throw new IOException("The document's encryption parameters are not supported");
+            }
+            cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start;
+        }
         byte[] key = keys.get(cacheKey);
         if (key == null) {
-            key = Pbkdf2.hmacSha1(startHash, unb64(saltText), iterations, keySize);
+            byte[] salt = unb64(saltText);
+            if (argon) {
+                if (salt.length < 8) {
+                    throw new IOException("The document's encryption parameters are not supported");
+                }
+                key = Argon2.argon2id(startHash, salt, iterations, memory, lanes, keySize);
+            } else {
+                key = Pbkdf2.hmacSha1(startHash, salt, iterations, keySize);
+            }
             keys.put(cacheKey, key);
         }
         byte[] iv = unb64(OoxmlCrypto.attr(algorithm, "initialisation-vector"));
-        if (iv.length != 16 || enc.length == 0 || enc.length % 16 != 0) {
-            throw new IOException("The encrypted document is damaged");
+        if (mode == MODE_GCM) {
+            if (iv.length < 1) {
+                throw new IOException("The encrypted document is damaged");
+            }
+            byte[] plain = Aes.gcmDecrypt(key, iv, null, enc);
+            if (plain == null) {
+                throw new EncryptedFileException("The password is incorrect", true);
+            }
+            return inflateIfDeflated(plain);
         }
-        byte[] padded = Aes.cbcDecrypt(key, iv, enc);
-        int padLen = padded[padded.length - 1] & 0xff;
-        if (padLen < 1 || padLen > 16) {
-            throw new EncryptedFileException("The password is incorrect", true);
+        byte[] deflated;
+        if (mode == MODE_BLOWFISH) {
+            if (iv.length != 8) {
+                throw new IOException("The encrypted document is damaged");
+            }
+            deflated = new Blowfish(key).cfb8Decrypt(iv, enc);
+        } else {
+            if (iv.length != 16 || enc.length == 0 || enc.length % 16 != 0) {
+                throw new IOException("The encrypted document is damaged");
+            }
+            byte[] padded = Aes.cbcDecrypt(key, iv, enc);
+            int padLen = padded[padded.length - 1] & 0xff;
+            if (padLen < 1 || padLen > 16) {
+                throw new EncryptedFileException("The password is incorrect", true);
+            }
+            deflated = new byte[padded.length - padLen];
+            System.arraycopy(padded, 0, deflated, 0, deflated.length);
         }
-        byte[] deflated = new byte[padded.length - padLen];
-        System.arraycopy(padded, 0, deflated, 0, deflated.length);
         String type = OoxmlCrypto.attr(data, "checksum-type");
         byte[] expected = unb64(OoxmlCrypto.attr(data, "checksum"));
         byte[] actual;
@@ -283,6 +416,15 @@ public final class OdfCrypto {
             throw new EncryptedFileException("The password is incorrect", true);
         }
         return inflate(deflated);
+    }
+
+    /// GCM parts are authenticated, so after the tag matched the only question is whether the
+    /// writer deflated the part first, which a stored inner package (starting `PK`) did not.
+    private static byte[] inflateIfDeflated(byte[] plain) throws IOException {
+        if (plain.length >= 4 && plain[0] == 'P' && plain[1] == 'K' && plain[2] == 3 && plain[3] == 4) {
+            return plain;
+        }
+        return inflate(plain);
     }
 
     /// The manifest with every `encryption-data` element taken out.
