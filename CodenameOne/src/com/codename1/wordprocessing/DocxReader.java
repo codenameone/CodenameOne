@@ -2913,7 +2913,7 @@ final class DocxReader {
                                     continue;
                                 } else if ("shd".equals(x.name)) {
                                     format = format.withShading(hex(x.attr("fill"), -1));
-                                                } else if ("textDirection".equals(x.name)) {
+                                } else if ("textDirection".equals(x.name)) {
                                     format = format.withTextDirection(cellDirection(x.attr("val")));
                                 } else if ("vAlign".equals(x.name)) {
                                     String v = x.attr("val");
