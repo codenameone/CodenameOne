@@ -165,6 +165,8 @@ public final class PackagePassthrough {
         // a lone space a producer spelled as text:s; the writer spells every run of spaces it
         // needs to keep that way, so one missing from the output was written as a plain space
         {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", "s"},
+        // where the producer's last layout broke a page, as w:lastRenderedPageBreak
+        {"urn:oasis:names:tc:opendocument:xmlns:text:1.0", "soft-page-break"},
     };
 
     private PackagePassthrough() {
@@ -537,6 +539,60 @@ public final class PackagePassthrough {
     private static boolean isPresentation(Map<String, byte[]> parts) {
         byte[] m = parts.get("mimetype");
         return m != null && str(m).startsWith("application/vnd.oasis.opendocument.presentation");
+    }
+
+    /// `out` with the page background style (`style:family="drawing-page"`) each source master
+    /// page named put back on the written master page of the same name, when that page has
+    /// none: the writer models the page layout, never its drawing-page fill.
+    private static String drawingPages(String src, String out) {
+        String r = out;
+        String open = "<style:master-page ";
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int gt = tagEnd(src, i);
+            if (gt < 0) {
+                break;
+            }
+            String tag = src.substring(i, gt + 1);
+            String name = attrValue(tag, "style:name");
+            String dp = attrValue(tag, "draw:style-name");
+            if (name == null || dp == null || dp.indexOf('"') >= 0) {
+                continue;
+            }
+            String style = familyStyle(src, dp, "drawing-page");
+            int at = r.indexOf(open + "style:name=\"" + name + "\"");
+            int close = r.indexOf("</office:automatic-styles>");
+            if (style == null || at < 0 || close < 0 || close > at
+                    || familyStyle(r, dp, "drawing-page") != null
+                    || style.indexOf("xlink:href") >= 0) {
+                continue;
+            }
+            int end = tagEnd(r, at);
+            if (end < 0 || attrValue(r.substring(at, end + 1), "draw:style-name") != null) {
+                continue;
+            }
+            int insert = r.charAt(end - 1) == '/' ? end - 1 : end;
+            r = r.substring(0, close) + style + r.substring(close, insert) + " draw:style-name=\""
+                    + dp + "\"" + r.substring(insert);
+        }
+        return r;
+    }
+
+    /// The `style:style` of `family` named `name` in `xml`, whole, or null.
+    private static String familyStyle(String xml, String name, String family) {
+        String mark = "<style:style style:name=\"" + name + "\" style:family=\"" + family + "\"";
+        int at = xml.indexOf(mark);
+        if (at < 0) {
+            return null;
+        }
+        int gt = tagEnd(xml, at);
+        if (gt < 0) {
+            return null;
+        }
+        if (xml.charAt(gt - 1) == '/') {
+            return xml.substring(at, gt + 1);
+        }
+        int end = xml.indexOf("</style:style>", gt);
+        return end < 0 ? null : xml.substring(at, end + "</style:style>".length());
     }
 
     /// Parts whose source children the writer does not represent are put back into what it
@@ -1901,6 +1957,13 @@ public final class PackagePassthrough {
                 if (m != null) {
                     result.put(name, m);
                 }
+            }
+        }
+        if (src.containsKey("styles.xml") && result.containsKey("styles.xml")) {
+            String was = str(result.get("styles.xml"));
+            String dp = drawingPages(str(src.get("styles.xml")), was);
+            if (!dp.equals(was)) {
+                result.put("styles.xml", utf8(dp));
             }
         }
         result.putAll(carried);
