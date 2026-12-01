@@ -25,7 +25,7 @@ package com.codename1.impl.office;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -62,7 +62,7 @@ public final class ZipParts {
     /// - `maxTotal`: the most bytes the entries may unpack to, together
     public static Map<String, byte[]> read(InputStream in, String kind, long maxTotal) throws IOException {
         ZipInputStream zip = new ZipInputStream(in);
-        Map<String, byte[]> parts = new HashMap<String, byte[]>();
+        Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
         long left = maxTotal;
         int entries = 0;
         byte[] buffer = new byte[8192];

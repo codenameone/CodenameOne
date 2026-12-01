@@ -1,0 +1,362 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.impl.office;
+
+import com.codename1.presentation.Presentation;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.wordprocessing.Document;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// Save-back fidelity: an opened file read, written and saved over itself keeps the parts the
+/// model does not hold, and what it cannot keep is named.
+class PackagePassthroughTest {
+    private static final String R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+    private static final String MS = "http://schemas.microsoft.com/office/";
+
+    @Test
+    void docmKeepsMacrosCustomXmlAndContentType() throws IOException {
+        byte[] plain = docx(fixture("/wordprocessing/pages.docx"));
+        Map<String, byte[]> p = unzip(plain);
+        addRel(p, "word/_rels/document.xml.rels", MS + "2006/relationships/vbaProject", "vbaProject.bin");
+        p.put("word/vbaProject.bin", new byte[]{1, 2, 3, 4});
+        p.put("word/_rels/vbaProject.bin.rels", rels("<Relationship Id=\"rId1\" Type=\"" + MS
+                + "2006/relationships/wordVbaData\" Target=\"vbaData.xml\"/>"));
+        p.put("word/vbaData.xml", utf("<wne:vbaSuppData xmlns:wne=\"" + MS + "word/2006/wordml\"/>"));
+        override(p, "/word/vbaProject.bin", "application/vnd.ms-office.vbaProject");
+        override(p, "/word/vbaData.xml", "application/vnd.ms-word.vbaData+xml");
+        addRel(p, "word/_rels/document.xml.rels", R + "customXml", "../customXml/item1.xml");
+        p.put("customXml/item1.xml", utf("<data xmlns=\"urn:example\">kept</data>"));
+        addRel(p, "word/_rels/document.xml.rels", MS + "2011/relationships/people", "people.xml");
+        p.put("word/people.xml", utf("<w15:people xmlns:w15=\"" + MS + "word/2012/wordml\"/>"));
+        override(p, "/word/people.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml");
+        addRel(p, "_rels/.rels", R + "custom-properties", "docProps/custom.xml");
+        p.put("docProps/custom.xml", utf("<Properties xmlns=\"" + "http://schemas.openxmlformats.org/"
+                + "officeDocument/2006/custom-properties\"/>"));
+        override(p, "/docProps/custom.xml", "application/vnd.openxmlformats-officedocument.custom-properties+xml");
+        addRel(p, "_rels/.rels", MS + "2007/relationships/ui/extensibility", "customUI/customUI14.xml");
+        p.put("customUI/customUI14.xml", utf("<customUI xmlns=\"" + MS + "2009/07/customui\"/>"));
+        String macro = "application/vnd.ms-word.document.macroEnabled.main+xml";
+        replace(p, "[Content_Types].xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", macro);
+        // an element the reader does not know, which nothing can keep
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:permStart w:id=\"1\" w:edGrp=\"everyone\"/><w:r><w:t>x</w:t></w:r>"
+                + "<w:permEnd w:id=\"1\"/></w:p>");
+        byte[] source = zip(p);
+
+        byte[] written = docx(source);
+        String[] carried = {"word/vbaProject.bin", "word/vbaData.xml", "customXml/item1.xml",
+            "word/people.xml", "docProps/custom.xml", "customUI/customUI14.xml"};
+        report("docm", source, written, carried);
+        byte[] saved = PackagePassthrough.carry(source, written);
+        Map<String, byte[]> s = unzip(saved);
+        for (String c : carried) {
+            assertTrue(s.containsKey(c), c + " survives");
+        }
+        assertTrue(str(s.get("[Content_Types].xml")).contains(macro), "still macro-enabled");
+        assertTrue(str(s.get("[Content_Types].xml")).contains("/word/vbaProject.bin"));
+        assertTrue(str(s.get("word/_rels/document.xml.rels")).contains("vbaProject"));
+        assertTrue(str(s.get("word/_rels/vbaProject.bin.rels")).contains("/word/vbaData.xml"));
+        assertTrue(str(s.get("_rels/.rels")).contains("customUI/customUI14.xml"));
+        // it still opens, and a second save is stable
+        Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX);
+        List<String> lost = PackagePassthrough.losses(source, saved);
+        assertTrue(lost.contains("editing permissions"), lost.toString());
+        assertFalse(lost.contains("macros"), lost.toString());
+        assertEquals(unzip(saved).keySet(), unzip(PackagePassthrough.carry(saved, docx(saved))).keySet());
+    }
+
+    @Test
+    void ownDocxLosesNothing() throws IOException {
+        byte[] own = docx(fixture("/wordprocessing/pages.docx"));
+        byte[] again = PackagePassthrough.carry(own, docx(own));
+        assertEquals(new ArrayList<String>(), PackagePassthrough.losses(own, again));
+    }
+
+    @Test
+    void xlsmKeepsMacrosAndNamesPivotTables() throws IOException {
+        byte[] plain = xlsx(fixture("/spreadsheet-fixtures/calc.xlsx"));
+        assertEquals(new ArrayList<String>(), PackagePassthrough.losses(plain,
+                PackagePassthrough.carry(plain, xlsx(plain))));
+        Map<String, byte[]> p = unzip(plain);
+        addRel(p, "xl/_rels/workbook.xml.rels", MS + "2006/relationships/vbaProject", "vbaProject.bin");
+        p.put("xl/vbaProject.bin", new byte[]{9, 8, 7});
+        override(p, "/xl/vbaProject.bin", "application/vnd.ms-office.vbaProject");
+        replace(p, "[Content_Types].xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                "application/vnd.ms-excel.sheet.macroEnabled.main+xml");
+        p.put("xl/pivotTables/pivotTable1.xml", utf("<pivotTableDefinition xmlns=\"http://schemas."
+                + "openxmlformats.org/spreadsheetml/2006/main\"/>"));
+        override(p, "/xl/pivotTables/pivotTable1.xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml");
+        byte[] source = zip(p);
+        byte[] written = xlsx(source);
+        report("xlsm", source, written, new String[]{"xl/vbaProject.bin"});
+        byte[] saved = PackagePassthrough.carry(source, written);
+        Map<String, byte[]> s = unzip(saved);
+        assertTrue(s.containsKey("xl/vbaProject.bin"));
+        assertTrue(str(s.get("[Content_Types].xml")).contains("sheet.macroEnabled.main+xml"));
+        Workbook.read(new ByteArrayInputStream(saved), Workbook.Format.XLSX);
+        assertTrue(PackagePassthrough.losses(source, saved).contains("pivot tables"));
+    }
+
+    @Test
+    void pptmKeepsMacros() throws IOException {
+        byte[] plain = new Presentation().toBytes(Presentation.Format.PPTX);
+        plain = pptx(plain);
+        Map<String, byte[]> p = unzip(plain);
+        String main = mainOf(p);
+        String rels = main.substring(0, main.lastIndexOf('/') + 1) + "_rels/"
+                + main.substring(main.lastIndexOf('/') + 1) + ".rels";
+        addRel(p, rels, MS + "2006/relationships/vbaProject", "vbaProject.bin");
+        p.put("ppt/vbaProject.bin", new byte[]{5});
+        override(p, "/ppt/vbaProject.bin", "application/vnd.ms-office.vbaProject");
+        addRel(p, "_rels/.rels", R + "extended-properties", "docProps/app.xml");
+        p.put("docProps/app.xml", utf("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/"
+                + "2006/extended-properties\"/>"));
+        override(p, "/docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml");
+        replace(p, "[Content_Types].xml", "presentationml.presentation.main+xml",
+                "MACRO_PLACEHOLDER");
+        replace(p, "[Content_Types].xml", "application/vnd.openxmlformats-officedocument.MACRO_PLACEHOLDER",
+                "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml");
+        byte[] source = zip(p);
+        byte[] written = pptx(source);
+        report("pptm", source, written, new String[]{"ppt/vbaProject.bin", "docProps/app.xml"});
+        byte[] saved = PackagePassthrough.carry(source, written);
+        Map<String, byte[]> s = unzip(saved);
+        assertTrue(s.containsKey("ppt/vbaProject.bin"));
+        assertTrue(s.containsKey("docProps/app.xml"));
+        assertTrue(str(s.get("[Content_Types].xml")).contains("presentation.macroEnabled.main+xml"));
+        Presentation.read(new ByteArrayInputStream(saved), Presentation.Format.PPTX);
+        assertEquals(new ArrayList<String>(), PackagePassthrough.losses(source, saved));
+    }
+
+    @Test
+    void odfKeepsMacroLibrariesAndSettings() throws IOException {
+        byte[] odt = odf(Document.read(new ByteArrayInputStream(docx(fixture("/wordprocessing/pages.docx"))),
+                Document.Format.DOCX), null, null);
+        byte[] ods = odf(null, Workbook.read(new ByteArrayInputStream(fixture("/spreadsheet-fixtures/calc.ods")),
+                Workbook.Format.ODS), null);
+        byte[] odp = odf(null, null, new Presentation());
+        String[] names = {"odt", "ods", "odp"};
+        byte[][] all = {odt, ods, odp};
+        for (int i = 0; i < all.length; i++) {
+            byte[] plain = all[i];
+            assertEquals(new ArrayList<String>(), PackagePassthrough.losses(plain,
+                    PackagePassthrough.carry(plain, rewrite(names[i], plain))), names[i]);
+            Map<String, byte[]> p = unzip(plain);
+            p.put("Basic/Standard/Module1.xml", utf("<script:module xmlns:script=\"urn:s\"/>"));
+            p.put("Basic/script-lc.xml", utf("<library:libraries xmlns:library=\"urn:l\"/>"));
+            p.put("Configurations2/accelerator/current.xml", utf("<a/>"));
+            replace(p, "META-INF/manifest.xml", "</manifest:manifest>",
+                    "<manifest:file-entry manifest:full-path=\"Basic/\" manifest:media-type=\"\"/>"
+                    + "<manifest:file-entry manifest:full-path=\"Basic/Standard/Module1.xml\" "
+                    + "manifest:media-type=\"text/xml\"/></manifest:manifest>");
+            byte[] source = zip(p);
+            byte[] written = rewrite(names[i], source);
+            String[] carried = {"Basic/Standard/Module1.xml", "Basic/script-lc.xml",
+                "Configurations2/accelerator/current.xml"};
+            report(names[i], source, written, carried);
+            byte[] saved = PackagePassthrough.carry(source, written);
+            Map<String, byte[]> s = unzip(saved);
+            for (String c : carried) {
+                assertTrue(s.containsKey(c), names[i] + " " + c);
+            }
+            assertTrue(str(s.get("META-INF/manifest.xml")).contains("Basic/Standard/Module1.xml"));
+            assertEquals("mimetype", firstEntry(saved));
+            assertEquals(new ArrayList<String>(), PackagePassthrough.losses(source, saved), names[i]);
+        }
+    }
+
+    @Test
+    void fixturesFromOtherProducersRoundTrip() throws IOException {
+        byte[] docx = fixture("/wordprocessing/pages.docx");
+        byte[] xlsx = fixture("/spreadsheet-fixtures/calc.xlsx");
+        byte[] ods = fixture("/spreadsheet-fixtures/calc.ods");
+        report("pages.docx", docx, docx(docx), new String[0]);
+        report("calc.xlsx", xlsx, xlsx(xlsx), new String[0]);
+        report("calc.ods", ods, rewrite("ods", ods), new String[0]);
+        // whatever is named, the saved packages still open
+        Document.read(new ByteArrayInputStream(PackagePassthrough.carry(docx, docx(docx))), Document.Format.DOCX);
+        Workbook.read(new ByteArrayInputStream(PackagePassthrough.carry(xlsx, xlsx(xlsx))), Workbook.Format.XLSX);
+        Workbook.read(new ByteArrayInputStream(PackagePassthrough.carry(ods, rewrite("ods", ods))), Workbook.Format.ODS);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static void report(String name, byte[] source, byte[] written, String[] carried) throws IOException {
+        Map<String, byte[]> w = unzip(written);
+        int gone = 0;
+        for (String c : carried) {
+            if (!w.containsKey(c)) {
+                gone++;
+            }
+        }
+        System.out.println("sf-measure " + name + ": parts lost without passthrough " + gone + "/"
+                + carried.length + "; source parts " + unzip(source).size() + ", written " + w.size()
+                + "; losses after " + PackagePassthrough.losses(source, PackagePassthrough.carry(source, written)));
+    }
+
+    private static byte[] rewrite(String kind, byte[] data) throws IOException {
+        if ("odt".equals(kind)) {
+            return odf(Document.read(new ByteArrayInputStream(data), Document.Format.ODT), null, null);
+        }
+        if ("ods".equals(kind)) {
+            return odf(null, Workbook.read(new ByteArrayInputStream(data), Workbook.Format.ODS), null);
+        }
+        return odf(null, null, Presentation.read(new ByteArrayInputStream(data), Presentation.Format.ODP));
+    }
+
+    private static byte[] odf(Document d, Workbook w, Presentation p) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (d != null) {
+            d.write(out, Document.Format.ODT);
+        } else if (w != null) {
+            w.write(out, Workbook.Format.ODS);
+        } else {
+            p.write(out, Presentation.Format.ODP);
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] docx(byte[] data) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document.read(new ByteArrayInputStream(data), Document.Format.DOCX).write(out, Document.Format.DOCX);
+        return out.toByteArray();
+    }
+
+    private static byte[] xlsx(byte[] data) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook book = Workbook.read(new ByteArrayInputStream(data), Workbook.Format.XLSX);
+        book.getSheet(0).setCellValue(40, 0, "edited");
+        book.write(out, Workbook.Format.XLSX);
+        return out.toByteArray();
+    }
+
+    private static byte[] pptx(byte[] data) throws IOException {
+        return Presentation.read(new ByteArrayInputStream(data), Presentation.Format.PPTX)
+                .toBytes(Presentation.Format.PPTX);
+    }
+
+    private static String mainOf(Map<String, byte[]> p) {
+        String r = str(p.get("_rels/.rels"));
+        for (String rel : r.split("<Relationship ")) {
+            if (rel.contains("/officeDocument\"")) {
+                int t = rel.indexOf("Target=\"") + 8;
+                String target = rel.substring(t, rel.indexOf('"', t));
+                return target.startsWith("/") ? target.substring(1) : target;
+            }
+        }
+        throw new AssertionError("no main part");
+    }
+
+    private static byte[] fixture(String name) throws IOException {
+        InputStream in = PackagePassthroughTest.class.getResourceAsStream(name);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            out.write(buf, 0, n);
+        }
+        in.close();
+        return out.toByteArray();
+    }
+
+    private static void addRel(Map<String, byte[]> p, String rels, String type, String target) {
+        byte[] cur = p.get(rels);
+        if (cur == null) {
+            cur = rels("");
+        }
+        String id = "rIdTest" + p.size();
+        p.put(rels, utf(str(cur).replace("</Relationships>", "<Relationship Id=\"" + id + "\" Type=\""
+                + type + "\" Target=\"" + target + "\"/></Relationships>")));
+    }
+
+    private static byte[] rels(String body) {
+        return utf("<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/"
+                + "package/2006/relationships\">" + body + "</Relationships>");
+    }
+
+    private static void override(Map<String, byte[]> p, String part, String type) {
+        replace(p, "[Content_Types].xml", "</Types>", "<Override PartName=\"" + part + "\" ContentType=\""
+                + type + "\"/></Types>");
+    }
+
+    private static void replace(Map<String, byte[]> p, String part, String from, String to) {
+        String s = str(p.get(part));
+        assertTrue(s.contains(from), part + " has " + from);
+        p.put(part, utf(s.replace(from, to)));
+    }
+
+    private static byte[] utf(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String str(byte[] b) {
+        return b == null ? "" : new String(b, StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, byte[]> unzip(byte[] data) throws IOException {
+        Map<String, byte[]> m = new LinkedHashMap<String, byte[]>();
+        ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(data));
+        for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                out.write(buf, 0, n);
+            }
+            m.put(e.getName(), out.toByteArray());
+        }
+        return m;
+    }
+
+    private static String firstEntry(byte[] data) throws IOException {
+        return new ZipInputStream(new ByteArrayInputStream(data)).getNextEntry().getName();
+    }
+
+    private static byte[] zip(Map<String, byte[]> parts) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(out);
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            z.putNextEntry(new ZipEntry(e.getKey()));
+            z.write(e.getValue());
+            z.closeEntry();
+        }
+        z.close();
+        return out.toByteArray();
+    }
+}
