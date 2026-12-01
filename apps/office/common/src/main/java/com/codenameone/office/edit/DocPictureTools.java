@@ -135,7 +135,7 @@ final class DocPictureTools {
             img = img.scaled(maxW, Math.max(1, img.getHeight() * maxW / img.getWidth()));
         }
         byte[] out = encode(img, ImageIO.FORMAT_JPEG, quality / 100f);
-        if (out == null) {
+        if (out.length == 0) {
             return "The picture could not be encoded";
         }
         return pictures.edit(q -> q.withImage(out, "image/jpeg"));
@@ -188,7 +188,7 @@ final class DocPictureTools {
             return "No background matched";
         }
         byte[] out = encode(Image.createImage(rgb, w, h), ImageIO.FORMAT_PNG, 1);
-        if (out == null) {
+        if (out.length == 0) {
             return "The picture could not be encoded";
         }
         return pictures.edit(q -> q.withImage(out, "image/png"));
@@ -264,16 +264,15 @@ final class DocPictureTools {
     private static byte[] encode(Image img, String format, float quality) {
         ImageIO io = ImageIO.getImageIO();
         if (io == null) {
-            return null;
+            return new byte[0];
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         try {
             io.save(img, out, format, quality);
         } catch (IOException e) {
-            return null;
+            return new byte[0];
         }
-        byte[] b = out.toByteArray();
-        return b.length == 0 ? null : b;
+        return out.toByteArray();
     }
 
     // ---- Alt text pane ----
@@ -355,7 +354,7 @@ final class DocPictureTools {
         if (it.block instanceof Table) {
             Table tb = (Table) it.block;
             for (int i = 0; i < m.size(); i++) {
-                if (m.getBlock(i) == tb) {
+                if (m.getBlock(i) == tb) { //NOPMD CompareObjectsWithEquals - the very block listed
                     m.setBlock(i, tb.withAltText(tb.caption(), text));
                     return null;
                 }

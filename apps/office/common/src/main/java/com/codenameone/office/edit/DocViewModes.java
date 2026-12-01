@@ -147,7 +147,7 @@ final class DocViewModes {
     /// A second editor form over the same model: an edit in either window shows in both, and
     /// Back returns to the form that opened it.
     com.codename1.ui.Form newWindow() {
-        final com.codename1.ui.Form from = com.codename1.ui.CN.getCurrentForm();
+        final com.codename1.ui.Form from = CN.getCurrentForm();
         String title = from == null || from.getTitle() == null || from.getTitle().length() == 0 ? "Document"
                 : from.getTitle();
         com.codename1.ui.Form f = new com.codename1.ui.Form(title + ":2", new BorderLayout());
@@ -158,12 +158,7 @@ final class DocViewModes {
         other.setEditable(view.isEditable());
         f.add(BorderLayout.CENTER, other);
         if (from != null) {
-            f.setBackCommand(new com.codename1.ui.Command("Back") {
-                @Override
-                public void actionPerformed(com.codename1.ui.events.ActionEvent ev) {
-                    from.showBack();
-                }
-            });
+            f.setBackCommand(com.codename1.ui.Command.create("Back", null, ev -> from.showBack()));
         }
         f.show();
         return f;

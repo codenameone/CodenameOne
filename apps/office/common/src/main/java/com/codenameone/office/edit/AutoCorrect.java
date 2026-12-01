@@ -37,6 +37,7 @@ import java.util.Map;
 final class AutoCorrect implements DocumentView.TypingCorrector {
     static final String LIST_KEY = "office.autocorrect.list";
     static final String CAPITALIZE_KEY = "office.autocorrect.capitalize";
+    private static final String[] NONE = new String[0];
     private static final String DEFAULTS = "teh=the\nadn=and\nrecieve=receive\n(c)=\u00a9";
 
     static void register(CommandSet set, DocumentView view) {
@@ -106,7 +107,7 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
             int eq = line.indexOf('=');
             if (eq > 0) {
                 m.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
-            } else if (line.equalsIgnoreCase("capitalize off")) {
+            } else if ("capitalize off".equalsIgnoreCase(line)) {
                 cap = false;
             }
             if (nl < 0) {
@@ -122,7 +123,7 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
         String t = v == null ? "" : v.trim();
         if (t.regionMatches(true, 0, "capitalize ", 0, 11)) {
             String on = t.substring(11).trim();
-            Preferences.set(CAPITALIZE_KEY, !on.equalsIgnoreCase("off"));
+            Preferences.set(CAPITALIZE_KEY, !"off".equalsIgnoreCase(on));
             return null;
         }
         Map<String, String> m = list();
@@ -151,7 +152,7 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
     public String[] correct(String before) {
         int n = before.length();
         if (n < 2 || !isBreak(before.charAt(n - 1))) {
-            return null;
+            return NONE;
         }
         char end = before.charAt(n - 1);
         int start = n - 1;
@@ -159,7 +160,7 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
             start--;
         }
         if (start == n - 1) {
-            return null;
+            return NONE;
         }
         String word = before.substring(start, n - 1);
         String fixed = list().get(word);
@@ -169,7 +170,7 @@ final class AutoCorrect implements DocumentView.TypingCorrector {
             out = (char) (out.charAt(0) - 'a' + 'A') + out.substring(1);
         }
         if (out.equals(word)) {
-            return null;
+            return NONE;
         }
         return new String[] {word + end, out + end};
     }

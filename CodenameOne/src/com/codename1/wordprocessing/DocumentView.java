@@ -2131,7 +2131,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         ///
         /// #### Returns
         ///
-        /// null to leave the text alone, or two strings: a tail of `before` and the text that
+        /// null or an empty array to leave the text alone, or two strings: a tail of `before` and the text that
         /// replaces it, which keeps the style of the tail's first character
         String[] correct(String before);
     }
