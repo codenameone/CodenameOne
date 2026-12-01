@@ -1338,6 +1338,9 @@ final class OdtWriter {
         }
         if (p.isFloating()) {
             b.append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
+            if (p.hasOffsetX()) {
+                b.append("\" svg:x=\"").append(pt(p.offsetX));
+            }
         } else {
             b.append("\" text:anchor-type=\"as-char");
         }
@@ -1456,6 +1459,9 @@ final class OdtWriter {
         if (p.isFloating()) {
             b.append("\" draw:style-name=\"").append(graphicStyle(p))
                     .append("\" text:anchor-type=\"paragraph\" svg:y=\"").append(pt(p.offsetY));
+            if (p.hasOffsetX()) {
+                b.append("\" svg:x=\"").append(pt(p.offsetX));
+            }
         } else if (!p.format.isNone()) {
             b.append("\" draw:style-name=\"").append(graphicStyleName(" style:family=\"graphic\">"
                     + "<style:graphic-properties" + PictureFormatXml.odtProperties(p.format, p.width,

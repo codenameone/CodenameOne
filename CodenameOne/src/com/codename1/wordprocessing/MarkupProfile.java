@@ -357,9 +357,10 @@ public final class MarkupProfile implements BlockFilter {
     private Block picture(Picture o, Picture r, List<MarkupIssue> out) {
         Picture p = o;
         if (!o.wrap.equals(r.wrap) || !o.align.equals(r.align) || ne(o.offsetY, r.offsetY)
-                || ne(o.distance, r.distance)) {
+                || ne(o.distance, r.distance) || o.hasOffsetX() != r.hasOffsetX()
+                || o.hasOffsetX() && ne(o.offsetX, r.offsetX)) {
             out.add(issue(o.id, -1, -1, Feature.FLOATING_IMAGES));
-            p = p.withWrap(r.wrap, r.align, r.offsetY, r.distance);
+            p = p.withWrap(r.wrap, r.align, r.offsetY, r.distance).withOffsetX(r.offsetX);
         }
         if (ne(o.width, r.width) || ne(o.height, r.height)) {
             out.add(issue(o.id, -1, -1, Feature.IMAGE_SIZE));

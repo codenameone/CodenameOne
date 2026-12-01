@@ -83,6 +83,10 @@ public final class Picture implements Block, Inline {
     /// How far below the top of its anchor paragraph a floating picture starts, in points.
     public final float offsetY;
 
+    /// A floating picture's distance in points from the left of the column, or NaN when the
+    /// picture is placed by its `align` instead.
+    public final float offsetX;
+
     /// The gap kept between a floating picture and the text wrapped around it, in points.
     public final float distance;
 
@@ -115,7 +119,7 @@ public final class Picture implements Block, Inline {
     public Picture(String id, byte[] data, String mimeType, float width, float height,
             String description) {
         this(id, data, null, mimeType, width, height, description, INLINE, LEFT, 0, 9,
-                PictureFormat.NONE, null);
+                PictureFormat.NONE, null, Float.NaN);
     }
 
     /// A picture that names its image by URL instead of holding it.
@@ -141,13 +145,13 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("Picture source is required");
         }
         return new Picture(id, new byte[0], source, "", width, height, description, INLINE, LEFT,
-                0, 9, PictureFormat.NONE, null);
+                0, 9, PictureFormat.NONE, null, Float.NaN);
     }
 
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private Picture(String id, byte[] data, String source, String mimeType, float width,
             float height, String description, String wrap, String align, float offsetY,
-            float distance, PictureFormat format, DrawingShape shape) {
+            float distance, PictureFormat format, DrawingShape shape, float offsetX) {
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("Picture id is required");
         }
@@ -171,6 +175,7 @@ public final class Picture implements Block, Inline {
         this.align = CENTER.equals(align) || RIGHT.equals(align) ? align : LEFT;
         // hostile values from a file must not push the picture off every page
         this.offsetY = Float.isNaN(offsetY) ? 0 : Math.max(-2000, Math.min(2000, offsetY));
+        this.offsetX = Float.isNaN(offsetX) ? Float.NaN : Math.max(-2000, Math.min(2000, offsetX));
         this.distance = Float.isNaN(distance) ? 0 : Math.max(0, Math.min(72, distance));
         this.format = format == null ? PictureFormat.NONE : format;
         this.shape = shape;
@@ -197,7 +202,7 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("The drawing is required");
         }
         return new Picture(id, new byte[0], null, SHAPE_TYPE, width, height, "", IN_FRONT, LEFT,
-                0, 9, PictureFormat.NONE, drawing);
+                0, 9, PictureFormat.NONE, drawing, Float.NaN);
     }
 
     /// A copy drawing something else.
@@ -214,7 +219,7 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("Only a drawing changes its drawing");
         }
         return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, format, drawing);
+                offsetY, distance, format, drawing, offsetX);
     }
 
     /// Whether the picture names its image by URL and holds no bytes.
@@ -252,7 +257,31 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withWrap(String wrapMode, String alignment, float offset, float gap) {
         return new Picture(id, data, source, mimeType, width, height, description, wrapMode, alignment,
-                offset, gap, format, shape);
+                offset, gap, format, shape, offsetX);
+    }
+
+    /// A copy placed a horizontal distance from the left of the column, which then wins over
+    /// its alignment.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: points from the column's left edge, or NaN to place it by its alignment
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Picture withOffsetX(float value) {
+        return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
+                offsetY, distance, format, shape, value);
+    }
+
+    /// Whether a horizontal offset places this picture rather than its alignment.
+    ///
+    /// #### Returns
+    ///
+    /// true when `offsetX` is a number
+    public boolean hasOffsetX() {
+        return !Float.isNaN(offsetX);
     }
 
     /// A copy shown with another format.
@@ -266,7 +295,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withFormat(PictureFormat value) {
         return new Picture(id, data, source, mimeType, width, height, description, wrap, align,
-                offsetY, distance, value, shape);
+                offsetY, distance, value, shape, offsetX);
     }
 
     private static boolean isToken(String s) {
@@ -352,7 +381,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withSize(float w, float h) {
         return new Picture(id, data, source, mimeType, w, h, description, wrap, align, offsetY,
-                distance, format, shape);
+                distance, format, shape, offsetX);
     }
 
     /// A copy with other alternative text, keeping the image or drawing, size, wrapping and
@@ -368,7 +397,7 @@ public final class Picture implements Block, Inline {
     /// the copy
     public Picture withDescription(String value) {
         return new Picture(id, data, source, mimeType, width, height, value, wrap, align, offsetY,
-                distance, format, shape);
+                distance, format, shape, offsetX);
     }
 
     /// A copy showing another image in the same place: the size, alternative text, wrapping and
@@ -388,7 +417,7 @@ public final class Picture implements Block, Inline {
             throw new IllegalArgumentException("Picture data is required");
         }
         return new Picture(id, bytes, null, type, width, height, description, wrap, align, offsetY,
-                distance, format, null);
+                distance, format, null, offsetX);
     }
 
     /// A copy with a different id.
@@ -403,7 +432,7 @@ public final class Picture implements Block, Inline {
     @Override
     public Picture withId(String value) {
         Picture p = new Picture(value, data, source, mimeType, width, height, description, wrap,
-                align, offsetY, distance, format, shape);
+                align, offsetY, distance, format, shape, offsetX);
         p.markup = markup;
         return p;
     }
@@ -433,6 +462,7 @@ public final class Picture implements Block, Inline {
                 || data.length != p.data.length || !(source == null ? p.source == null : source.equals(p.source))
                 || !wrap.equals(p.wrap) || !align.equals(p.align)
                 || Float.floatToIntBits(offsetY) != Float.floatToIntBits(p.offsetY)
+                || Float.floatToIntBits(offsetX) != Float.floatToIntBits(p.offsetX)
                 || Float.floatToIntBits(distance) != Float.floatToIntBits(p.distance)
                 || !format.equals(p.format)
                 || !(shape == null ? p.shape == null : shape.equals(p.shape))) {

@@ -1942,16 +1942,43 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// the number moved
     public int moveSelectedObjects(float dy) {
+        return moveSelectedObjects(0, dy);
+    }
+
+    /// Moves every selected object across and down together, as the arrow keys nudge them. A
+    /// horizontal move gives an aligned drawing a horizontal offset from the column's left,
+    /// starting where it is shown; nothing goes left of the column or above its paragraph.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dx`: points to move; negative moves left
+    ///
+    /// - `dy`: points to move; negative moves up
+    ///
+    /// #### Returns
+    ///
+    /// the number moved
+    public int moveSelectedObjects(float dx, float dy) {
         int n = 0;
         for (LayoutItem it : selectedItems()) {
             Picture p = modelPicture(it);
             if (p != null) {
-                replaceObject(it, p.withWrap(p.wrap, p.align, Math.max(0, p.offsetY + dy), p.distance));
+                Picture moved = p.withWrap(p.wrap, p.align, Math.max(0, p.offsetY + dy), p.distance);
+                if (dx != 0) {
+                    moved = moved.withOffsetX(Math.max(0, columnX(it, p) + dx));
+                }
+                replaceObject(it, moved);
                 n++;
             }
         }
         repaint();
         return n;
+    }
+
+    // a floating picture's shown distance from the left of its column: its own offset, or
+    // where its alignment put it
+    private float columnX(LayoutItem it, Picture p) {
+        return p.hasOffsetX() ? p.offsetX : Math.max(0, it.x - getLayout().getPageSpec().left);
     }
 
     /// Groups the selected drawings into one floating drawing that moves, sizes and prints as
@@ -2002,7 +2029,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         Picture group = Picture.shape(model.newId('i'),
                 DrawingShape.of(DrawingGraphic.group(members, boxes)), maxX - minX, maxY - minY)
                 .withWrap(lead.wrap, lead.align, Math.max(0, lead.offsetY + minY - first.y),
-                        lead.distance);
+                        lead.distance).withOffsetX(Math.max(0, columnX(first, lead) + minX - first.x));
         // last in the document first, all from the layout taken before any edit: removing a
         // later member never moves an earlier one, and the group replaces its lead in place
         for (LayoutItem it : ordered) {
@@ -2046,10 +2073,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             Paragraph para = model.findParagraph(it.paragraphId);
             TextStyle st = para.text.styleAt(it.start);
             RichText t = para.text.delete(it.start, it.start + 1);
+            float left = columnX(it, g);
             for (int i = members.size() - 1; i >= 0; i--) {
                 Picture m = Picture.shape(model.newId('i'), members.get(i), boxes[i * 4 + 2],
                         boxes[i * 4 + 3]).withWrap(g.wrap, g.align, g.offsetY + boxes[i * 4 + 1],
-                        g.distance);
+                        g.distance).withOffsetX(left + boxes[i * 4]);
                 t = t.insert(it.start, RichText.of(m, st));
                 picked.add(m.id);
             }
@@ -2140,6 +2168,9 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             inkPoints = null;
             inkAdd(x, y);
             inkFinish(true);
+            return;
+        }
+        if (hfTap(x, y, doubleTap)) {
             return;
         }
         if (getSelection() != null
@@ -2396,9 +2427,278 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
             g.setAlpha(oldAlpha);
             g.setColor(oldColor);
         }
+        if (hfMode != 0) {
+            hfPaint(g);
+        }
         if (getSelection() != null) {
             touchChrome.paint(g, this);
         }
+    }
+
+    // ------------------------------------------------------------------ header and footer editing
+
+    /// Reads and writes the header and footer story a page shows, for the in-place header and
+    /// footer editing mode. An application with sections installs its own, so the story edited
+    /// is the one of the page's section and odd or even variant; the default edits the
+    /// document's own header and footer.
+    public interface HeaderFooterEditor {
+        /// The blocks of a page's header or footer.
+        ///
+        /// #### Parameters
+        ///
+        /// - `page`: the page index
+        ///
+        /// - `header`: true for the header, false for the footer
+        ///
+        /// #### Returns
+        ///
+        /// the story's blocks, empty when there is none
+        List<Block> read(int page, boolean header);
+
+        /// Replaces the blocks of a page's header or footer.
+        ///
+        /// #### Parameters
+        ///
+        /// - `page`: the page index
+        ///
+        /// - `header`: true for the header, false for the footer
+        ///
+        /// - `blocks`: the new story
+        void write(int page, boolean header, List<Block> blocks);
+    }
+
+    // hfMode is 0 when not editing, HF_HEADER or HF_FOOTER while the mode is on
+    private static final int HF_HEADER = 1;
+    private static final int HF_FOOTER = 2;
+    private int hfMode;
+    private int hfPage;
+    private HeaderFooterEditor hfEditor;
+
+    /// Installs the reader and writer of the stories the header and footer mode edits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor, or null for the document's own header and footer
+    public void setHeaderFooterEditor(HeaderFooterEditor editor) {
+        hfEditor = editor;
+    }
+
+    /// Enters the in-place header and footer editing mode, as a double tap on a page's header
+    /// or footer area does: the body dims and typing edits that story.
+    ///
+    /// #### Parameters
+    ///
+    /// - `page`: the page whose header or footer is edited
+    ///
+    /// - `header`: true for the header, false for the footer
+    public void editHeaderFooter(int page, boolean header) {
+        if (!editable) {
+            return;
+        }
+        stopInput();
+        hfMode = header ? HF_HEADER : HF_FOOTER;
+        hfPage = Math.max(0, page);
+        repaint();
+    }
+
+    /// Leaves the header and footer editing mode, as the close command, Escape or a double
+    /// tap on the body do.
+    public void closeHeaderFooter() {
+        if (hfMode != 0) {
+            hfMode = 0;
+            repaint();
+        }
+    }
+
+    /// Whether the header and footer editing mode is on.
+    ///
+    /// #### Returns
+    ///
+    /// true while typing edits a header or footer
+    public boolean isEditingHeaderFooter() {
+        return hfMode != 0;
+    }
+
+    /// Whether the story being edited is a header rather than a footer.
+    ///
+    /// #### Returns
+    ///
+    /// true while a header is edited
+    public boolean isEditingHeader() {
+        return hfMode == HF_HEADER;
+    }
+
+    /// The page whose header or footer is being edited.
+    ///
+    /// #### Returns
+    ///
+    /// the page index
+    public int getHeaderFooterPage() {
+        return hfPage;
+    }
+
+    /// Whether a point lies over a page's header area (its top margin) or footer area.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: in the component's coordinates
+    ///
+    /// - `y`: in the component's coordinates
+    ///
+    /// #### Returns
+    ///
+    /// 1 over a header area, 2 over a footer area, 0 elsewhere or in a view without pages
+    public int headerFooterAreaAt(int x, int y) {
+        DocumentLayout l = getLayout();
+        if (chromeless || reflow || l.isDraft() || l.getPageCount() == 0) {
+            return 0;
+        }
+        int cx = x + getOffsetX();
+        int cy = y + getOffsetY();
+        int page = pageAtPoint(cx, cy);
+        float py = (cy - pageTop(page)) / getScale();
+        float h = l.getPage(page).getHeight();
+        PageSpec spec = l.getPageSpec();
+        if (py >= 0 && py < spec.top) {
+            return HF_HEADER;
+        }
+        if (py > h - spec.bottom && py <= h) {
+            return HF_FOOTER;
+        }
+        return 0;
+    }
+
+    // a tap where header editing may apply; true when it was consumed
+    private boolean hfTap(int x, int y, boolean doubleTap) {
+        if (!editable) {
+            return false;
+        }
+        int zone = headerFooterAreaAt(x, y);
+        if (hfMode == 0) {
+            if (doubleTap && zone != 0) {
+                clearObjectSelection();
+                editHeaderFooter(pageAtPoint(x + getOffsetX(), y + getOffsetY()), zone == HF_HEADER);
+                return true;
+            }
+            return false;
+        }
+        if (zone != 0) {
+            editHeaderFooter(pageAtPoint(x + getOffsetX(), y + getOffsetY()), zone == HF_HEADER);
+        } else if (doubleTap) {
+            closeHeaderFooter();
+        }
+        return true;
+    }
+
+    private List<Block> hfRead() {
+        boolean header = hfMode == HF_HEADER;
+        if (hfEditor != null) {
+            return hfEditor.read(hfPage, header);
+        }
+        HeaderFooters s = model.getDocument().headerFooters();
+        List<Block> v = header ? s.header : s.footer;
+        return v == null ? new ArrayList<Block>() : v;
+    }
+
+    private void hfWrite(List<Block> blocks) {
+        boolean header = hfMode == HF_HEADER;
+        if (hfEditor != null) {
+            hfEditor.write(hfPage, header, blocks);
+        } else {
+            HeaderFooters s = model.getDocument().headerFooters();
+            HeaderFooters n = new HeaderFooters(header ? blocks : s.header, header ? s.footer : blocks,
+                    s.firstHeader, s.firstFooter, s.evenHeader, s.evenFooter);
+            model.setDocument(model.getDocument().withHeaderFooters(n));
+        }
+        repaint();
+    }
+
+    // types into the story being edited, at its end; a line break starts a paragraph
+    private void hfType(String text) {
+        List<Block> blocks = new ArrayList<Block>(hfRead());
+        int last = -1;
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            if (blocks.get(i) instanceof Paragraph) {
+                last = i;
+                break;
+            }
+        }
+        Paragraph p;
+        if (last < 0) {
+            p = new Paragraph(model.newId('p'), RichText.of(""));
+            blocks.add(p);
+            last = blocks.size() - 1;
+        } else {
+            p = (Paragraph) blocks.get(last);
+        }
+        int start = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i == text.length() || text.charAt(i) == '\n') {
+                if (i > start) {
+                    TextStyle st = p.text.length() == 0 ? TextStyle.DEFAULT
+                            : p.text.styleAt(p.text.length() - 1);
+                    p = p.withText(p.text.append(RichText.of(text.substring(start, i), st)));
+                    blocks.set(last, p);
+                }
+                if (i < text.length()) {
+                    p = new Paragraph(model.newId('p'), RichText.of("")).withAlign(p.align);
+                    blocks.add(last + 1, p);
+                    last++;
+                }
+                start = i + 1;
+            }
+        }
+        hfWrite(blocks);
+    }
+
+    // removes the story's last character, or its last empty paragraph
+    private void hfBackspace() {
+        List<Block> blocks = new ArrayList<Block>(hfRead());
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            Block b = blocks.get(i);
+            if (b instanceof Paragraph) {
+                Paragraph p = (Paragraph) b;
+                if (p.text.length() > 0) {
+                    blocks.set(i, p.withText(p.text.delete(p.text.length() - 1, p.text.length())));
+                } else {
+                    blocks.remove(i);
+                }
+                hfWrite(blocks);
+                return;
+            }
+        }
+    }
+
+    // dims the body of every visible page and underlines the story being edited
+    private void hfPaint(Graphics g) {
+        DocumentLayout l = getLayout();
+        PageSpec spec = l.getPageSpec();
+        float scale = getScale();
+        int oldAlpha = g.getAlpha();
+        int oldColor = g.getColor();
+        g.setColor(0xffffff);
+        g.setAlpha(140);
+        int ox = getX() - getOffsetX();
+        int oy = getY() - getOffsetY();
+        int bodyTop = Math.round(spec.top * scale);
+        for (int i = 0; i < l.getPageCount(); i++) {
+            int top = pageTop(i);
+            int h = pageHeightPx(i);
+            if (top + h < getOffsetY() || top > getOffsetY() + getHeight()) {
+                continue;
+            }
+            int bodyBottom = h - Math.round(spec.bottom * scale);
+            g.fillRect(ox + pageLeft(i), oy + top + bodyTop, pageWidthPx(i), Math.max(0, bodyBottom - bodyTop));
+        }
+        if (hfPage < l.getPageCount()) {
+            g.setColor(0x3070d0);
+            g.setAlpha(255);
+            int edge = hfMode == HF_HEADER ? bodyTop : pageHeightPx(hfPage) - Math.round(spec.bottom * scale);
+            int left = ox + pageLeft(hfPage);
+            g.drawLine(left, oy + pageTop(hfPage) + edge, left + pageWidthPx(hfPage), oy + pageTop(hfPage) + edge);
+        }
+        g.setAlpha(oldAlpha);
+        g.setColor(oldColor);
     }
 
     // ------------------------------------------------------------------ block selection
@@ -2669,6 +2969,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     ///
     /// - `text`: the text; a line break splits the paragraph
     public void typeText(String text) {
+        if (hfMode != 0 && editable && text != null && text.length() > 0) {
+            hfType(text);
+            return;
+        }
         if (!editable || caret == null || text == null || text.length() == 0) {
             return;
         }
@@ -2888,6 +3192,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// Deletes the selection, or the character before the caret, joining paragraphs at a
     /// paragraph start.
     public void deleteBackward() {
+        if (hfMode != 0 && editable) {
+            hfBackspace();
+            return;
+        }
         if (!editable || caret == null) {
             return;
         }
@@ -3009,6 +3317,20 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     @Override
     public void keyPressed(int keyCode) {
+        if (hfMode != 0) {
+            if (keyCode == 27) {
+                closeHeaderFooter();
+            } else if (keyCode == 8 || keyCode == -8) {
+                hfBackspace();
+            } else if (keyCode == 10 || keyCode == 13) {
+                hfType("\n");
+            } else if (keyCode >= 32 && keyCode < 0xffff && keyCode != 127) {
+                hfType(String.valueOf((char) keyCode));
+            } else {
+                super.keyPressed(keyCode);
+            }
+            return;
+        }
         if (inputHandle != null || !editable || caret == null) {
             super.keyPressed(keyCode);
             return;
@@ -3039,16 +3361,20 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         }
     }
 
-    // Delete removes the selected objects and the up and down arrows nudge them, a point at a
+    // Delete removes the selected objects and the arrows nudge them, a point at a
     // time or ten with Shift; any other key leaves the objects and goes to the text
     private boolean objectKey(int keyCode, int game, boolean shift) {
         if (keyCode == 8 || keyCode == -8 || keyCode == 127) {
             deleteSelectedObjects();
             return true;
         }
+        float step = shift ? 10 : 1;
         if (game == Display.GAME_UP || game == Display.GAME_DOWN) {
-            float step = shift ? 10 : 1;
-            moveSelectedObjects(game == Display.GAME_UP ? -step : step);
+            moveSelectedObjects(0, game == Display.GAME_UP ? -step : step);
+            return true;
+        }
+        if (game == Display.GAME_LEFT || game == Display.GAME_RIGHT) {
+            moveSelectedObjects(game == Display.GAME_LEFT ? -step : step, 0);
             return true;
         }
         clearObjectSelection();
@@ -3141,6 +3467,10 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     @Override
     public void onKeyCommand(int command, int modifiers) {
         boolean shift = (modifiers & TextInputClient.MOD_SHIFT) != 0;
+        if (hfMode != 0 && command == TextInputClient.KEY_ESCAPE) {
+            closeHeaderFooter();
+            return;
+        }
         switch (command) {
             case TextInputClient.KEY_LEFT:
                 moveCaret(false, shift);

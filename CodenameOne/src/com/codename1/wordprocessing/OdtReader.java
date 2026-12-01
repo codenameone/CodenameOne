@@ -1596,6 +1596,7 @@ final class OdtReader {
         String anchor = x.attr("anchor-type");
         Style gs = styles.get(x.attr("style-name"));
         float y = length(x.attr("y"), 0);
+        float fx = x.attr("x") == null ? Float.NaN : length(x.attr("x"), Float.NaN);
         String href = null;
         String desc = null;
         int depth = 1;
@@ -1650,6 +1651,9 @@ final class OdtReader {
         }
         if (href == null && (custom || text != null)) {
             Picture shape = shapeOf(text, geometry, custom, gs, w, h, y, anchor, extra);
+            if (shape != null && shape.isFloating()) {
+                shape = shape.withOffsetX(fx);
+            }
             return shape == null || desc == null ? shape : shape.withDescription(desc);
         }
         if (href == null) {
@@ -1669,6 +1673,9 @@ final class OdtReader {
             pic = pic.withWrap(gs.wrap, gs.horizontal, y, gs.distance < 0 ? 9 : gs.distance);
         } else if (floats) {
             pic = pic.withWrap(Picture.SQUARE, Picture.LEFT, y, 9);
+        }
+        if (floats) {
+            pic = pic.withOffsetX(fx);
         }
         if (gs != null && gs.pictureFormat != null) {
             pic = pic.withFormat(PictureFormatXml.odtCrop(gs.pictureFormat, gs.clip, w, h));

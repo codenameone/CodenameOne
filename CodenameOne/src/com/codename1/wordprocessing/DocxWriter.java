@@ -1439,8 +1439,8 @@ final class DocxWriter {
                     .append("relativeHeight=\"").append(n).append("\" behindDoc=\"")
                     .append(Picture.BEHIND.equals(p.wrap) ? 1 : 0).append("\" locked=\"0\" ")
                     .append("layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>")
-                    .append("<wp:positionH relativeFrom=\"column\"><wp:align>").append(p.align)
-                    .append("</wp:align></wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
+                    .append("<wp:positionH relativeFrom=\"column\">").append(positionH(p))
+                    .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
                     .append("\" cy=\"").append(cy).append("\"/>");
@@ -1484,8 +1484,8 @@ final class DocxWriter {
                     .append("relativeHeight=\"").append(n).append("\" behindDoc=\"")
                     .append(Picture.BEHIND.equals(p.wrap) ? 1 : 0).append("\" locked=\"0\" ")
                     .append("layoutInCell=\"1\" allowOverlap=\"1\"><wp:simplePos x=\"0\" y=\"0\"/>")
-                    .append("<wp:positionH relativeFrom=\"column\"><wp:align>").append(p.align)
-                    .append("</wp:align></wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
+                    .append("<wp:positionH relativeFrom=\"column\">").append(positionH(p))
+                    .append("</wp:positionH><wp:positionV relativeFrom=\"paragraph\">")
                     .append("<wp:posOffset>").append(Math.round(p.offsetY * 12700.0))
                     .append("</wp:posOffset></wp:positionV><wp:extent cx=\"").append(cx)
                     .append("\" cy=\"").append(cy).append("\"/>");
@@ -1903,5 +1903,13 @@ final class DocxWriter {
                     }
             }
         }
+    }
+
+    // the horizontal placement of a floating picture: its offset from the column, or its alignment
+    private static String positionH(Picture p) {
+        if (p.hasOffsetX()) {
+            return "<wp:posOffset>" + Math.round(p.offsetX * 12700.0) + "</wp:posOffset>";
+        }
+        return "<wp:align>" + p.align + "</wp:align>";
     }
 }

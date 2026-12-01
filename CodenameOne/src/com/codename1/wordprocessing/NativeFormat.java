@@ -434,6 +434,9 @@ final class NativeFormat {
                 .attr("wrap", p.wrap).attr("offsetY", Ids.fmt(p.offsetY))
                 .attr("distance", Ids.fmt(p.distance))
                 .attr("alt", p.description).attr("type", p.mimeType);
+        if (p.hasOffsetX()) {
+            x.attr("offsetX", Ids.fmt(p.offsetX));
+        }
         if (!p.format.isNone()) {
             x.attr("format", PictureFormatXml.nativeValue(p.format));
         }
@@ -960,6 +963,7 @@ final class NativeFormat {
         String wrap = x.attr("wrap");
         String align = x.attr("align");
         float offsetY = (float) x.doubleAttr("offsetY", 0);
+        float offsetX = (float) x.doubleAttr("offsetX", Double.NaN);
         float distance = (float) x.doubleAttr("distance", 9);
         String source = x.attr("source");
         PictureFormat look = PictureFormatXml.nativeRead(x.attr("format"));
@@ -981,20 +985,20 @@ final class NativeFormat {
         }
         if (drawing != null) {
             return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null
-                    : Picture.shape(id, drawing, w, h).withWrap(wrap, align, offsetY, distance)
+                    : Picture.shape(id, drawing, w, h).withWrap(wrap, align, offsetY, distance).withOffsetX(offsetX)
                     .withDescription(alt);
         }
         if (source != null && source.length() > 0) {
             return Float.isNaN(w) || Float.isNaN(h) || w <= 0 || h <= 0 ? null
                     : Picture.linked(id, source, w, h, alt).withWrap(wrap, align, offsetY,
-                            distance).withFormat(look);
+                            distance).withOffsetX(offsetX).withFormat(look);
         }
         byte[] bytes = Base64.decode(data.toString().trim().getBytes("US-ASCII"));
         if (bytes == null || bytes.length == 0 || Float.isNaN(w) || Float.isNaN(h) || w <= 0
                 || h <= 0) {
             return null;
         }
-        return new Picture(id, bytes, type, w, h, alt).withWrap(wrap, align, offsetY, distance)
+        return new Picture(id, bytes, type, w, h, alt).withWrap(wrap, align, offsetY, distance).withOffsetX(offsetX)
                 .withFormat(look);
     }
 }

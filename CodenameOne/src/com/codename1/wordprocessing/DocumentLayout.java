@@ -372,7 +372,8 @@ public final class DocumentLayout {
         float[] size = fit(pic.width, pic.height, flow.width, bodyHeight() * 0.9f);
         float w = size[0];
         float h = size[1];
-        float x = Picture.CENTER.equals(pic.align) ? (flow.width - w) / 2
+        float x = pic.hasOffsetX() ? Math.max(0, Math.min(flow.width - w, pic.offsetX))
+                : Picture.CENTER.equals(pic.align) ? (flow.width - w) / 2
                 : Picture.RIGHT.equals(pic.align) ? flow.width - w : 0;
         float y = top + Math.max(0, pic.offsetY);
         slice.items.add(new LayoutItem(LayoutItem.PICTURE, x, y - sliceTop, w, h, 0, null, null,

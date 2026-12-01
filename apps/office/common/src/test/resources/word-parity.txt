@@ -156,7 +156,7 @@ insert.editFooter	yes
 insert.removeHeader	yes
 insert.removeFooter	yes
 layout.pageNumberFormat	yes
-insert.closeHeader	todo
+insert.closeHeader	yes
 layout.differentFirstPage	yes
 layout.differentOddEven	yes
 layout.linkToPrevious	yes

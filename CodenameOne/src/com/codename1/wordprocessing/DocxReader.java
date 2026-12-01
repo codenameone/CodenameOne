@@ -2515,8 +2515,36 @@ final class DocxReader {
         DocTheme theme = DocTheme.OFFICE;
         String warp = DrawingShape.NO_WARP;
         int vert;
+        // a wpg:wgp: its depth, its own and its children's frame (off, ext, chOff, chExt in
+        // EMUs), the members read so far with their boxes, and the member being read
+        int groupDepth;
+        final double[] groupFrame = new double[8];
+        List<ShapeState> members;
+        List<double[]> memberBoxes;
+        ShapeState member;
+        int memberDepth;
+        int memberXfrmDepth;
+        double[] memberBox;
 
         void end(int depth) {
+            if (groupDepth > 0) {
+                if (member != null) {
+                    member.end(depth);
+                    if (depth < memberXfrmDepth) {
+                        memberXfrmDepth = 0;
+                    }
+                    if (depth < memberDepth) {
+                        members.add(member);
+                        memberBoxes.add(memberBox);
+                        member = null;
+                    }
+                }
+                if (depth < groupDepth) {
+                    groupDepth = -1;
+                    done = true;
+                }
+                return;
+            }
             if (found && depth < wspDepth) {
                 // a group's later members only draw SmartArt, a chart or ink for other apps
                 done = true;
@@ -2534,6 +2562,13 @@ final class DocxReader {
             String n = x.name;
             if (done) {
                 return false;
+            } else if ("wgp".equals(n) && !found && groupDepth == 0) {
+                groupDepth = depth;
+                members = new ArrayList<ShapeState>();
+                memberBoxes = new ArrayList<double[]>();
+                return false;
+            } else if (groupDepth > 0) {
+                return groupStart(x, depth);
             } else if ("wsp".equals(n)) {
                 found = true;
                 wspDepth = depth;
@@ -2606,7 +2641,49 @@ final class DocxReader {
             return false;
         }
 
+        // an element inside a group: a member's frame and contents, or the group's own frame
+        private boolean groupStart(XmlScanner x, int depth) throws IOException {
+            String n = x.name;
+            if (member == null) {
+                if ("wsp".equals(n)) {
+                    found = true;
+                    member = new ShapeState();
+                    member.theme = theme;
+                    memberDepth = depth;
+                    memberBox = new double[5];
+                    return member.start(x, depth);
+                }
+                int k = "off".equals(n) ? 0 : "ext".equals(n) ? 2 : "chOff".equals(n) ? 4
+                        : "chExt".equals(n) ? 6 : -1;
+                if (k >= 0) {
+                    boolean ext = k == 2 || k == 6;
+                    groupFrame[k] = x.doubleAttr(ext ? "cx" : "x", 0);
+                    groupFrame[k + 1] = x.doubleAttr(ext ? "cy" : "y", 0);
+                }
+                return false;
+            }
+            if ("xfrm".equals(n) && memberXfrmDepth == 0 && !member.inText) {
+                memberXfrmDepth = depth;
+                memberBox[4] = x.doubleAttr("rot", 0);
+            } else if (memberXfrmDepth > 0 && "off".equals(n)) {
+                memberBox[0] = x.doubleAttr("x", 0);
+                memberBox[1] = x.doubleAttr("y", 0);
+            } else if (memberXfrmDepth > 0 && "ext".equals(n)) {
+                memberBox[2] = x.doubleAttr("cx", 0);
+                memberBox[3] = x.doubleAttr("cy", 0);
+            }
+            return member.start(x, depth);
+        }
+
         DrawingShape shape() {
+            if (members != null && !members.isEmpty()) {
+                ShapeState lead = members.get(0);
+                if (lead.extra != null || members.size() < 2) {
+                    // a Codename One drawing carries its source on its first member
+                    return lead.shape();
+                }
+                return groupShape();
+            }
             DrawingShape base = textBox ? DrawingShape.textBox("") : DrawingShape.of(geometry);
             DrawingShape out = new DrawingShape(geometry, fill == -2 ? base.fill : fill,
                     line == -2 ? base.line : line, lineWidth, text.toString(),
@@ -2614,6 +2691,36 @@ final class DocxReader {
                     shadow, textBox).withWarp(warp);
             DrawingShape turned = vert == 2 ? out.withUpwardText() : vert == 1 ? out.withVerticalText(true) : out;
             return turned.withExtra(extra);
+        }
+
+        // a group Word wrote: each member placed in the group's frame, children's coordinates
+        // mapped through chOff and chExt
+        private DrawingShape groupShape() {
+            double sx = groupFrame[6] > 0 ? groupFrame[2] / groupFrame[6] : 1;
+            double sy = groupFrame[7] > 0 ? groupFrame[3] / groupFrame[7] : 1;
+            List<DrawingShape> shapes = new ArrayList<DrawingShape>();
+            List<Float> boxes = new ArrayList<Float>();
+            for (int i = 0; i < members.size(); i++) {
+                double[] b = memberBoxes.get(i);
+                float w = (float) (b[2] * sx / 12700);
+                float h = (float) (b[3] * sy / 12700);
+                if (w <= 0 || h <= 0) {
+                    continue;
+                }
+                shapes.add(members.get(i).shape().withRotation((int) Math.round(b[4] / 60000)));
+                boxes.add(Float.valueOf((float) ((b[0] - groupFrame[4]) * sx / 12700)));
+                boxes.add(Float.valueOf((float) ((b[1] - groupFrame[5]) * sy / 12700)));
+                boxes.add(Float.valueOf(w));
+                boxes.add(Float.valueOf(h));
+            }
+            if (shapes.size() < 2) {
+                return shapes.isEmpty() ? members.get(0).shape() : shapes.get(0);
+            }
+            float[] f = new float[boxes.size()];
+            for (int i = 0; i < f.length; i++) {
+                f[i] = boxes.get(i).floatValue();
+            }
+            return DrawingShape.of(DrawingGraphic.group(shapes.toArray(new DrawingShape[0]), f));
         }
     }
 
@@ -2630,6 +2737,7 @@ final class DocxReader {
         String wrap = null;
         String align = Picture.LEFT;
         float offsetY = 0;
+        float offsetX = Float.NaN;
         float distance = 0;
         boolean behind = false;
         String positioning = null;
@@ -2674,6 +2782,14 @@ final class DocxReader {
                 depth--;
                 align = "right".equals(v) || "outside".equals(v) ? Picture.RIGHT
                         : "center".equals(v) ? Picture.CENTER : Picture.LEFT;
+            } else if ("posOffset".equals(n) && "positionH".equals(positioning)) {
+                String v = x.elementText();
+                depth--;
+                try {
+                    offsetX = (float) (Double.parseDouble(v.trim()) / 12700);
+                } catch (NumberFormatException ignored) {
+                    offsetX = Float.NaN;
+                }
             } else if ("posOffset".equals(n) && "positionV".equals(positioning)) {
                 String v = x.elementText();
                 depth--;
@@ -2710,7 +2826,7 @@ final class DocxReader {
             if (Picture.IN_FRONT.equals(wrap) && behind) {
                 wrap = Picture.BEHIND;
             }
-            pic = pic.withWrap(wrap, align, offsetY, distance);
+            pic = pic.withWrap(wrap, align, offsetY, distance).withOffsetX(offsetX);
         }
         return pic == null ? null : pic.withFormat(look.format());
     }

@@ -381,6 +381,24 @@ final class DocTabs {
                 a -> editHeader(true))).hide();
         set.add(new OfficeCommand("insert.editFooter", INSERT, "Header and footer", "Edit footer", (char) 0,
                 a -> editHeader(false))).hide();
+        set.add(new OfficeCommand("insert.closeHeader", INSERT, "Header and footer", "Close header and footer",
+                (char) 0, a -> view.closeHeaderFooter()).hide()
+                .enabledWhen(() -> view.isEditingHeaderFooter(), "No header or footer is being edited"));
+        // the in-place mode (a double tap on a page's top or bottom margin) edits the same
+        // story the dialog does: the page's section and odd or even variant
+        view.setHeaderFooterEditor(new DocumentView.HeaderFooterEditor() {
+            @Override
+            public List<Block> read(int page, boolean header) {
+                caretToPage(page);
+                return sections.current(header);
+            }
+
+            @Override
+            public void write(int page, boolean header, List<Block> blocks) {
+                caretToPage(page);
+                sections.write(header, blocks);
+            }
+        });
         set.add(new OfficeCommand("insert.removeHeader", INSERT, "Header and footer", "Remove header", (char) 0,
                 a -> setHeader(true, null)).hide()
                 .enabledWhen(() -> !sections.current(true).isEmpty(), "There is no header"));
@@ -409,6 +427,20 @@ final class DocTabs {
 
     private boolean differentFirst() {
         return doc().firstHeader != null;
+    }
+
+    // puts the caret on a page's first line, so the section commands resolve that page's set
+    private void caretToPage(int page) {
+        if (sections.caretPage() == page || view.getLayout() == null
+                || page >= view.getLayout().getPageCount()) {
+            return;
+        }
+        for (com.codename1.wordprocessing.LayoutItem it : view.getLayout().getPage(page).getItems()) {
+            if (it.paragraphId != null && model().findParagraph(it.paragraphId) != null) {
+                view.setCaret(new com.codename1.wordprocessing.TextPosition(it.paragraphId, it.start));
+                return;
+            }
+        }
     }
 
     private void editHeader(boolean top) {

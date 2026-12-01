@@ -296,6 +296,7 @@ public final class DrawingGraphic {
             float y = b[1] * scale;
             float w = b[2] * scale;
             float h = b[3] * scale;
+            int first = out.size();
             if (s.graphic != null) {
                 for (Mark m : s.graphic.marks(b[2], b[3], scale)) {
                     if (m.path != null) {
@@ -315,7 +316,56 @@ public final class DrawingGraphic {
             if (s.text.length() > 0) {
                 text(out, s.text, x, y, w, h, s.textSize * scale, s.textColor);
             }
+            if (s.rotation != 0) {
+                // a member's own rotation turns its marks about the member's center
+                double a = s.rotation * Math.PI / 180;
+                float cos = (float) Math.cos(a);
+                float sin = (float) Math.sin(a);
+                float cx = x + w / 2;
+                float cy = y + h / 2;
+                for (int k = first; k < out.size(); k++) {
+                    Mark m = out.get(k);
+                    if (m.path != null) {
+                        m.path = turned(m.path, cx, cy, cos, sin);
+                    }
+                    float dx = m.tx - cx;
+                    float dy = m.ty - cy;
+                    m.tx = cx + dx * cos - dy * sin;
+                    m.ty = cy + dx * sin + dy * cos;
+                }
+            }
         }
+    }
+
+    // a path turned about a center, cos and sin being the clockwise angle's in screen axes
+    static GeneralPath turned(GeneralPath p, float cx, float cy, float cos, float sin) {
+        GeneralPath out = new GeneralPath();
+        PathIterator it = p.getPathIterator();
+        float[] c = new float[6];
+        while (!it.isDone()) {
+            int t = it.currentSegment(c);
+            int pts = t == PathIterator.SEG_MOVETO || t == PathIterator.SEG_LINETO ? 1
+                    : t == PathIterator.SEG_QUADTO ? 2 : t == PathIterator.SEG_CUBICTO ? 3 : 0;
+            for (int k = 0; k < pts; k++) {
+                float dx = c[k * 2] - cx;
+                float dy = c[k * 2 + 1] - cy;
+                c[k * 2] = cx + dx * cos - dy * sin;
+                c[k * 2 + 1] = cy + dx * sin + dy * cos;
+            }
+            if (t == PathIterator.SEG_MOVETO) {
+                out.moveTo(c[0], c[1]);
+            } else if (t == PathIterator.SEG_LINETO) {
+                out.lineTo(c[0], c[1]);
+            } else if (t == PathIterator.SEG_QUADTO) {
+                out.quadTo(c[0], c[1], c[2], c[3]);
+            } else if (t == PathIterator.SEG_CUBICTO) {
+                out.curveTo(c[0], c[1], c[2], c[3], c[4], c[5]);
+            } else {
+                out.closePath();
+            }
+            it.next();
+        }
+        return out;
     }
 
     private static GeneralPath moved(GeneralPath p, float dx, float dy) {
