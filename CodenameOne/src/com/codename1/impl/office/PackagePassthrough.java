@@ -23,6 +23,7 @@
 package com.codename1.impl.office;
 
 import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.spreadsheet.Workbook;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -188,7 +189,7 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return ooxml(src, out);
+            return ooxml(src, out, pristine(source, src));
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out);
@@ -230,7 +231,151 @@ public final class PackagePassthrough {
 
     // ------------------------------------------------------------------ OOXML
 
-    private static byte[] ooxml(Map<String, byte[]> src, Map<String, byte[]> out) throws IOException {
+    /// The workbook as the writer saves it unedited, for a source with pivot tables, whose
+    /// carrying depends on which sheets an edit touched; null for any other package.
+    private static Map<String, byte[]> pristine(byte[] source, Map<String, byte[]> src) {
+        boolean pivots = false;
+        for (String name : src.keySet()) {
+            pivots |= name.startsWith("xl/pivotTables/");
+        }
+        if (!pivots) {
+            return null;
+        }
+        try {
+            Workbook.Format f = Workbook.Format.XLSX;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            Workbook.read(new ByteArrayInputStream(source), f)
+                    .write(o, f);
+            return parts(o.toByteArray());
+        } catch (IOException e) {
+            return null;
+        } catch (RuntimeException e) { //NOPMD AvoidCatchingGenericException - a workbook that cannot be read again carries no pivots
+            return null;
+        }
+    }
+
+    /// Carries the pivot tables of the source, with their caches, onto the sheets of the same
+    /// name, when neither the sheet a pivot table stands on nor the sheet its cache reads was
+    /// edited: the writer saves such a sheet exactly as `pristine` holds it. A pivot table on
+    /// or over an edited sheet stays out, and the loss check names it.
+    private static void pivots(Map<String, byte[]> src, Map<String, byte[]> out,
+            Map<String, byte[]> pristine, String srcMain, String outMain,
+            Map<String, byte[]> result, Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (pristine == null || srcMain == null || outMain == null) {
+            return;
+        }
+        String pMain = mainPart(pristine);
+        Map<String, String> outSheets = sheets(out, outMain);
+        Map<String, String> pSheets = pMain == null ? new HashMap<String, String>()
+                : sheets(pristine, pMain);
+        Set<String> edited = new HashSet<String>();
+        for (Map.Entry<String, String> e : sheets(src, srcMain).entrySet()) {
+            String o = outSheets.get(e.getKey());
+            String q = pSheets.get(e.getKey());
+            if (o == null || q == null || !java.util.Arrays.equals(out.get(o), pristine.get(q))) {
+                edited.add(e.getKey());
+            }
+        }
+        // the caches the workbook lists, by relationship id
+        Map<String, String> cacheOf = new HashMap<String, String>();
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            String t = r.get("Type");
+            if (t != null && t.endsWith("/pivotCacheDefinition") && r.get("Target") != null) {
+                cacheOf.put(r.get("Id"), ZipParts.resolve(srcMain, r.get("Target")));
+            }
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        StringBuilder caches = new StringBuilder();
+        StringBuilder bookRels = new StringBuilder();
+        int n = 1;
+        for (Map<String, String> c : tags(src.get(srcMain), "pivotCache")) {
+            String path = cacheOf.get(c.get("id"));
+            if (path == null || !src.containsKey(path) || c.get("cacheId") == null) {
+                continue;
+            }
+            List<Map<String, String>> ws = tags(src.get(path), "worksheetSource");
+            String from = ws.isEmpty() ? null : ws.get(0).get("sheet");
+            if (from == null ? !edited.isEmpty() : edited.contains(unescape(from))) {
+                continue;
+            }
+            // every pivot table on this cache must stand on an unedited sheet
+            List<String[]> tables = new ArrayList<String[]>();
+            boolean ok = true;
+            for (Map.Entry<String, String> sh : sheets(src, srcMain).entrySet()) {
+                for (Map<String, String> r : tags(src.get(relsOf(sh.getValue())), "Relationship")) {
+                    String t = r.get("Type");
+                    if (t == null || !t.endsWith("/pivotTable") || r.get("Target") == null) {
+                        continue;
+                    }
+                    String table = ZipParts.resolve(sh.getValue(), r.get("Target"));
+                    if (!path.equals(related(src, table, "/pivotCacheDefinition"))) {
+                        continue;
+                    }
+                    if (edited.contains(sh.getKey()) || outSheets.get(sh.getKey()) == null) {
+                        ok = false;
+                    }
+                    tables.add(new String[] {outSheets.get(sh.getKey()), table});
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            String placed = moved.get(path);
+            if (placed == null) {
+                placed = carryPart(src, out, path, carried, moved);
+            }
+            String rid = "rIdCn1Pc" + n++;
+            caches.append("<pivotCache cacheId=\"").append(attr(c.get("cacheId")))
+                    .append("\" r:id=\"").append(rid).append("\"/>");
+            bookRels.append("<Relationship Id=\"").append(rid).append("\" Type=\"")
+                    .append("http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition")
+                    .append("\" Target=\"/").append(attr(placed)).append("\"/>");
+            for (String[] t : tables) {
+                String to = moved.get(t[1]);
+                if (to == null) {
+                    to = carryPart(src, out, t[1], carried, moved);
+                }
+                String rels = relsOf(t[0]);
+                byte[] cur = result.get(rels);
+                result.put(rels, insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur,
+                        RELS_END, "<Relationship Id=\"rIdCn1Pt" + n++ + "\" Type=\""
+                        + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable"
+                        + "\" Target=\"/" + attr(to) + "\"/>"));
+            }
+        }
+        if (caches.length() == 0) {
+            return;
+        }
+        String book = str(result.get(outMain));
+        String[] after = {"<smartTagPr", "<smartTagTypes", "<webPublishing", "<fileRecoveryPr",
+            "<webPublishObjects", "<extLst", "</workbook>"};
+        for (String a : after) {
+            int at = book.indexOf(a);
+            if (at >= 0) {
+                book = book.substring(0, at) + "<pivotCaches>" + caches + "</pivotCaches>"
+                        + book.substring(at);
+                break;
+            }
+        }
+        result.put(outMain, utf8(book));
+        String rels = relsOf(outMain);
+        result.put(rels, insertBefore(result.get(rels), RELS_END, bookRels));
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    private static byte[] ooxml(Map<String, byte[]> src, Map<String, byte[]> out,
+            Map<String, byte[]> pristine) throws IOException {
         String srcMain = mainPart(src);
         String outMain = mainPart(out);
         Map<String, String> moved = new LinkedHashMap<String, String>();
@@ -300,6 +445,8 @@ public final class PackagePassthrough {
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef);
+        pivots(src, out, pristine, srcMain, outMain, result, carried, moved, srcOverrides,
+                srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);
         result.putAll(carried);
@@ -424,7 +571,7 @@ public final class PackagePassthrough {
         }
         // the show settings and the view state have no model; the writer's are defaults, so
         // the source's stand when they refer to no other part
-        String[] kept = {"/presProps", "/viewProps"};
+        String[] kept = {"/presProps", "/viewProps", "/tableStyles"};
         for (String k : kept) {
             String from = related(src, srcMain, k);
             String to = related(out, outMain, k);
@@ -507,6 +654,7 @@ public final class PackagePassthrough {
         }
         String presRels = relsOf(outMain);
         result.put(presRels, insertBefore(result.get(presRels), RELS_END, masterRels));
+        editedTheme(src, out, srcMain, ownMaster, carried, moved);
         // the layout of the source slide at the same place, which settles a shared name
         List<String> srcSlides = slideOrder(src, srcMain);
         List<String> outSlides = slideOrder(out, outMain);
@@ -571,6 +719,37 @@ public final class PackagePassthrough {
             }
         }
         return null;
+    }
+
+    /// Puts the writer's theme in place of the carried source theme the deck was read with,
+    /// when the two differ. The writer writes that part back byte for byte unless the theme
+    /// was edited, so a difference is an edit, and it must win over the source's copy. A theme
+    /// with relationships of its own is never given to the writer as it was, so nothing tells
+    /// an edit of it; its copy stays.
+    private static void editedTheme(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String ownMaster, Map<String, byte[]> carried,
+            Map<String, String> moved) {
+        String theme = related(src, srcMain, "/theme");
+        if (theme == null) {
+            List<String> slides = slideOrder(src, srcMain);
+            String layout = slides.isEmpty() ? null : related(src, slides.get(0), "/slideLayout");
+            String master = layout == null ? null : related(src, layout, "/slideMaster");
+            theme = master == null ? null : related(src, master, "/theme");
+        }
+        String own = related(out, ownMaster, "/theme");
+        if (theme == null || own == null || src.containsKey(relsOf(theme))) {
+            return;
+        }
+        byte[] made = out.get(own);
+        String was = str(src.get(theme));
+        if (made == null || was.indexOf("clrScheme") < 0 || was.indexOf("fontScheme") < 0
+                || java.util.Arrays.equals(made, src.get(theme))) {
+            return;
+        }
+        String copy = moved.get(theme);
+        if (copy != null && carried.containsKey(copy)) {
+            carried.put(copy, made);
+        }
     }
 
     /// The name of the first common slide data of a slide, layout or master part, or null.
@@ -1651,11 +1830,65 @@ public final class PackagePassthrough {
             for (int k = scopes.size() - 1; uri == null && k >= 0; k--) {
                 uri = scopes.get(k).get(prefix);
             }
-            set.add("{" + (uri == null ? prefix : uri) + "}" + name.substring(colon + 1));
+            if (!inert(name, attrs, s.charAt(gt - 1) == '/')) {
+                set.add("{" + (uri == null ? prefix : uri) + "}" + name.substring(colon + 1));
+            }
             if (s.charAt(gt - 1) != '/') {
                 scopes.add(ns);
             }
         }
+    }
+
+    /// Properties whose every value is the one an application assumes without them, as
+    /// `{element, attribute, value...}`; an empty value list means any value is settled by
+    /// another attribute of the same element (a row height the application recomputes because
+    /// the row is set to its optimal height).
+    private static final String[][] INERT = {
+        {"style:table-properties", "table:display", "true"},
+        {"style:table-properties", "style:rel-width", "100%"},
+        {"style:table-properties", "style:writing-mode", "lr-tb", "page"},
+        {"style:table-row-properties", "fo:break-before", "auto"},
+        {"style:table-row-properties", "style:use-optimal-row-height", "true"},
+        {"style:table-row-properties", "style:row-height"},
+        {"style:table-column-properties", "fo:break-before", "auto"},
+    };
+
+    /// Whether an element holds nothing but values of [#INERT], so that leaving it out loses
+    /// nothing: a row optimal in height, a visible sheet written left to right.
+    private static boolean inert(String name, Map<String, String> attrs, boolean empty) {
+        if (empty && ("table:named-expressions".equals(name) || "office:forms".equals(name))) {
+            // an empty list of names, or of forms whose attributes only steer the editor
+            return true;
+        }
+        boolean known = false;
+        for (String[] r : INERT) {
+            known |= r[0].equals(name);
+        }
+        if (!known) {
+            return false;
+        }
+        for (Map.Entry<String, String> a : attrs.entrySet()) {
+            String k = a.getKey();
+            if (k.startsWith("xmlns")) {
+                continue;
+            }
+            boolean ok = false;
+            for (String[] r : INERT) {
+                if (r[0].equals(name) && r[1].equals(k)) {
+                    if (r.length == 2) {
+                        // settled by the optimal height
+                        ok = "true".equals(attrs.get("style:use-optimal-row-height"));
+                    }
+                    for (int i = 2; i < r.length; i++) {
+                        ok |= r[i].equals(a.getValue());
+                    }
+                }
+            }
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ small XML helpers

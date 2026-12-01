@@ -692,17 +692,38 @@ final class PptxWriter {
 
     private void shape(XmlOut x, ShapeElement s) throws IOException {
         int id = register(s, s.text != null);
+        String src = s.inherited ? null : s.source;
+        if (src != null && src.indexOf(":ph ") < 0 && src.indexOf(":ph/") < 0
+                && !refersToParts(src)) {
+            // the shape exactly as read: theme style references, text body settings and
+            // non-visual extras the model does not hold stay as they were
+            x.raw(withShapeId(src, id));
+            return;
+        }
         x.raw("<p:sp><p:nvSpPr>");
         nv(x, id, s, s.placeholder != null ? "Placeholder" : "Shape");
-        // a lock is PowerPoint's: no moving, resizing, rotating or grouping it
-        x.raw(s.isLocked() ? "<p:cNvSpPr><a:spLocks noGrp=\"1\" noMove=\"1\" noResize=\"1\""
-                + " noRot=\"1\"/></p:cNvSpPr>" : "<p:cNvSpPr/>");
-        x.raw("<p:nvPr>");
-        if (s.placeholder != null && s.placeholder.length() > 0) {
-            x.raw("<p:ph").attr("type", s.placeholder)
-                    .attr("idx", ShapeElement.TITLE.equals(s.placeholder) ? null : "1").raw("/>");
+        // the source's own locks and placeholder reference, when the element was not edited:
+        // neither depends on anything the model holds
+        String locks = src == null ? null : plainChild(src, "p:cNvSpPr");
+        String nvPr = src == null ? null : plainChild(src, "p:nvPr");
+        if (locks != null) {
+            x.raw(locks);
+        } else {
+            // a lock is PowerPoint's: no moving, resizing, rotating or grouping it
+            x.raw(s.isLocked() ? "<p:cNvSpPr><a:spLocks noGrp=\"1\" noMove=\"1\" noResize=\"1\""
+                    + " noRot=\"1\"/></p:cNvSpPr>" : "<p:cNvSpPr/>");
         }
-        x.raw("</p:nvPr></p:nvSpPr><p:spPr>");
+        if (nvPr != null) {
+            x.raw(nvPr);
+        } else {
+            x.raw("<p:nvPr>");
+            if (s.placeholder != null && s.placeholder.length() > 0) {
+                x.raw("<p:ph").attr("type", s.placeholder)
+                        .attr("idx", ShapeElement.TITLE.equals(s.placeholder) ? null : "1").raw("/>");
+            }
+            x.raw("</p:nvPr>");
+        }
+        x.raw("</p:nvSpPr><p:spPr>");
         xfrm(x, "a:xfrm", s, false);
         String geometry = s.geometry == null || s.geometry.length() == 0 ? "rect" : s.geometry;
         x.raw("<a:prstGeom").attr("prst", geometry).raw("><a:avLst>");
@@ -728,6 +749,55 @@ final class PptxWriter {
             PptxText.body(x, "p:txBody", s.text, rels);
         }
         x.raw("</p:sp>");
+    }
+
+    /// Whether a shape's source refers to another part through a relationship id, which the
+    /// writer numbers afresh.
+    static boolean refersToParts(String xml) {
+        int at = xml.indexOf("\"" + NS_R + "\"");
+        if (at < 0) {
+            return false;
+        }
+        int eq = xml.lastIndexOf('=', at);
+        int colon = xml.lastIndexOf(':', eq);
+        if (eq < 0 || colon < 0 || colon > eq) {
+            return true;
+        }
+        String prefix = xml.substring(colon + 1, eq);
+        return xml.indexOf(" " + prefix + ":") >= 0;
+    }
+
+    /// `xml` with the id of its first `cNvPr` set to `id`.
+    static String withShapeId(String xml, int id) {
+        int nv = xml.indexOf("cNvPr ");
+        int end = nv < 0 ? -1 : xml.indexOf('>', nv);
+        int at = nv < 0 ? -1 : xml.indexOf(" id=\"", nv);
+        if (at < 0 || at > end) {
+            return xml;
+        }
+        int close = xml.indexOf('"', at + 5);
+        return xml.substring(0, at + 5) + id + xml.substring(close);
+    }
+
+    /// The child `qname` of a source shape when it uses no prefix but `p` and `a` and refers
+    /// to no part, so it can stand in the writer's own element; null otherwise.
+    static String plainChild(String xml, String qname) {
+        String c = RawXml.element(xml, qname);
+        if (c == null || c.indexOf("xmlns") >= 0 || refersToParts(xml) && c.indexOf("r:") >= 0) {
+            return null;
+        }
+        for (int i = c.indexOf(':'); i >= 0; i = c.indexOf(':', i + 1)) {
+            int k = i - 1;
+            while (k >= 0 && (Character.isLetterOrDigit(c.charAt(k)))) {
+                k--;
+            }
+            String prefix = c.substring(k + 1, i);
+            if (k >= 0 && (c.charAt(k) == '<' || c.charAt(k) == '/' || c.charAt(k) == ' ')
+                    && !"p".equals(prefix) && !"a".equals(prefix)) {
+                return null;
+            }
+        }
+        return c;
     }
 
     private void pictureElement(XmlOut x, PictureElement p) throws IOException {

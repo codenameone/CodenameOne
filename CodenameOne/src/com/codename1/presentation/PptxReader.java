@@ -426,6 +426,9 @@ final class PptxReader {
             }
             try {
                 SlideElement e = shape(s, c, xf, depth);
+                if (e != null && depth == 0 && !c.inherited && s.raw != null) {
+                    e.source = s.raw;
+                }
                 if (e != null) {
                     out.add(e);
                 }

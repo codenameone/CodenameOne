@@ -100,6 +100,11 @@ public abstract class SlideElement {
     // copy made by an edit is the slide's own.
     boolean inherited;
 
+    // set by the PPTX reader on the element it read, before anyone else holds it: the shape as
+    // the source wrote it. An edit makes a copy without it, so it is there only while the
+    // element is exactly as read.
+    String source;
+
     /// True when the element is locked: pointer and command edits may not move, resize,
     /// rotate or delete it until it is unlocked. Saved with the deck.
     ///

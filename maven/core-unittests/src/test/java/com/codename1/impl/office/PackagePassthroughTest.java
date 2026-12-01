@@ -148,6 +148,47 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void pivotTablesStayWhileTheirSheetsAreUnedited() throws IOException {
+        byte[] plain = xlsx(fixture("/spreadsheet-fixtures/calc.xlsx"));
+        Map<String, byte[]> p = unzip(plain);
+        String book = mainOf(p);
+        String bookRels = "xl/_rels/workbook.xml.rels";
+        String sheet = Workbook.read(new ByteArrayInputStream(plain), Workbook.Format.XLSX)
+                .getSheet(0).getName();
+        String cacheRel = "rIdTest" + p.size();
+        addRel(p, bookRels, R + "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml");
+        replace(p, book, "</workbook>", "<pivotCaches><pivotCache cacheId=\"7\" r:id=\"" + cacheRel
+                + "\"/></pivotCaches></workbook>");
+        p.put("xl/pivotCache/pivotCacheDefinition1.xml", utf("<pivotCacheDefinition xmlns=\"http://"
+                + "schemas.openxmlformats.org/spreadsheetml/2006/main\"><cacheSource type=\"worksheet\">"
+                + "<worksheetSource ref=\"A1:B2\" sheet=\"" + sheet + "\"/></cacheSource>"
+                + "</pivotCacheDefinition>"));
+        override(p, "/xl/pivotCache/pivotCacheDefinition1.xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml");
+        p.put("xl/pivotTables/pivotTable1.xml", utf("<pivotTableDefinition xmlns=\"http://schemas."
+                + "openxmlformats.org/spreadsheetml/2006/main\" cacheId=\"7\"/>"));
+        override(p, "/xl/pivotTables/pivotTable1.xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml");
+        p.put("xl/pivotTables/_rels/pivotTable1.xml.rels", rels("<Relationship Id=\"rId1\" Type=\""
+                + R + "pivotCacheDefinition\" Target=\"../pivotCache/pivotCacheDefinition1.xml\"/>"));
+        addRel(p, "xl/worksheets/_rels/sheet1.xml.rels", R + "pivotTable", "../pivotTables/pivotTable1.xml");
+        byte[] source = zip(p);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX).write(o, Workbook.Format.XLSX);
+        byte[] kept = PackagePassthrough.carry(source, o.toByteArray());
+        assertFalse(PackagePassthrough.losses(source, kept).contains("pivot tables"));
+        assertTrue(str(unzip(kept).get(book)).contains("<pivotCache cacheId=\"7\""));
+        Workbook.read(new ByteArrayInputStream(kept), Workbook.Format.XLSX);
+        // plain already holds xlsx()'s own edit, so this one changes another cell
+        Workbook changed = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        changed.getSheet(0).setCellValue(41, 0, "edited again");
+        o.reset();
+        changed.write(o, Workbook.Format.XLSX);
+        byte[] edited = PackagePassthrough.carry(source, o.toByteArray());
+        assertTrue(PackagePassthrough.losses(source, edited).contains("pivot tables"));
+    }
+
+    @Test
     void pptmKeepsMacros() throws IOException {
         byte[] plain = new Presentation().toBytes(Presentation.Format.PPTX);
         plain = pptx(plain);
