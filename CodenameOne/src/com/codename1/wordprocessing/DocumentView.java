@@ -1857,8 +1857,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return -1;
     }
 
-    /// The selection as a document of its own, for the clipboard.
-    private Document selectionDocument() {
+    /// The selection as a document of its own, as the clipboard and saved building blocks
+    /// take it.
+    ///
+    /// #### Returns
+    ///
+    /// the selected content, or null when nothing is selected
+    public Document selectionDocument() {
         TextPosition[] sel = getSelection();
         Paragraph first = sel == null ? null : model.findParagraph(sel[0].paragraphId);
         Paragraph last = sel == null ? null : model.findParagraph(sel[1].paragraphId);
@@ -1883,7 +1888,11 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
 
     /// Inserts a pasted document at the caret: its first paragraph joins the text before the
     /// caret, its last the text after it, and the paragraphs between keep their own style.
-    private void insertDocument(Document d) {
+    ///
+    /// #### Parameters
+    ///
+    /// - `d`: the content to insert
+    public void insertDocument(Document d) {
         List<Paragraph> paras = new ArrayList<Paragraph>();
         for (int i = 0; i < d.size(); i++) {
             Block b = d.get(i);

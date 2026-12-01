@@ -24,6 +24,7 @@ package com.codenameone.office.edit;
 
 import com.codename1.ui.FontImage;
 import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Bookmarks;
 import com.codename1.wordprocessing.Comment;
 import com.codename1.wordprocessing.Document;
 import com.codename1.wordprocessing.DocumentModel;
@@ -100,6 +101,7 @@ final class DocTabs {
         layoutTab(set);
         references(set);
         new DocReferences(view).register(set);
+        new DocBuildingBlocks(view).register(set);
         new DocMailings(view).register(set);
         new DocEquations(view).register(set);
         new DocTableTools(view).register(set);
@@ -749,6 +751,7 @@ final class DocTabs {
         } finally {
             m.endGroup();
         }
+        Bookmarks.update(m, view.getLayout());
     }
 
     private String fieldValue(Field f) {
