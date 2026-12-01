@@ -656,7 +656,7 @@ public class OfficeApp extends Lifecycle {
             final String ext = "images".equals(format) ? "zip" : format;
             final byte[] data;
             try {
-                data = Imports.export(editor, format);
+                data = Imports.export(editor, format, file.getPassword());
             } catch (IOException ex) {
                 Dialog.show("Cannot export", ex.getMessage(), "OK", null);
                 return;
@@ -767,13 +767,9 @@ public class OfficeApp extends Lifecycle {
 
             @Override
             public void export(String ext) {
-                if (file.getPassword() != null && "docx".equals(ext)) {
-                    // Word's own protection (ECMA-376 agile encryption in an OLE compound file)
-                    // is not written; a DOCX copy of a protected file would be readable by anyone
-                    Dialog.show("Cannot export", "A password-protected file cannot be exported as DOCX:"
-                            + " the copy would not be protected. Remove the password first.", "OK", null);
-                    return;
-                }
+                // a protected file's copy is protected too: Office Open XML and OpenDocument
+                // copies are encrypted with its password (Imports.export), and a format that
+                // cannot carry one is refused there with a message
                 doc.export(ext);
             }
 

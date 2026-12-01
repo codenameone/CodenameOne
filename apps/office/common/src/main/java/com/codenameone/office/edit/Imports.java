@@ -23,6 +23,9 @@
 package com.codenameone.office.edit;
 
 import com.codename1.art.ArtFormats;
+import com.codename1.impl.office.OdfCrypto;
+import com.codename1.impl.office.PackageCrypto;
+import com.codename1.io.EncryptedFileException;
 import com.codename1.art.NativeFormat;
 import com.codename1.io.filechooser.FileTypeFilter;
 import com.codename1.presentation.Presentation;
@@ -162,6 +165,42 @@ public final class Imports {
         throw new IOException("Wrong password. The file was not opened.");
     }
 
+    /// Reads a password-protected DOCX, XLSX, PPTX, ODT, ODS or ODP, asking for the password
+    /// three times at most. The file keeps the password, so it stays protected when saved or
+    /// exported again.
+    private static OfficeFile readProtected(String path, byte[] data) throws IOException {
+        String hint = "This file is protected. Its password";
+        for (int i = 0; i < 3; i++) {
+            String pw = com.codenameone.office.commands.Ask.password("Password", hint);
+            if (pw == null) {
+                throw new IOException("The file was not opened: it is protected by a password.");
+            }
+            byte[] plain;
+            try {
+                plain = PackageCrypto.unlock(data, pw);
+            } catch (EncryptedFileException ex) {
+                hint = "Wrong password. Try again";
+                continue;
+            }
+            OfficeFile f = read(plainPath(path, data), plain);
+            f.setPassword(pw);
+            return f;
+        }
+        throw new IOException("Wrong password. The file was not opened.");
+    }
+
+    /// An encrypted Office Open XML file is a compound file whatever it is called; once
+    /// decrypted, a `.doc`, `.xls` or `.ppt` name is read as its XML twin.
+    static String plainPath(String path, byte[] data) {
+        if (!PackageCrypto.isEncryptedOoxml(data)) {
+            return path;
+        }
+        String ext = extension(path);
+        String twin = "doc".equalsIgnoreCase(ext) ? "docx" : "xls".equalsIgnoreCase(ext) ? "xlsx"
+                : "ppt".equalsIgnoreCase(ext) ? "pptx" : null;
+        return twin == null ? path : path.substring(0, path.length() - ext.length()) + twin;
+    }
+
     /// Reads a file of any supported kind into an Office file.
     ///
     /// #### Parameters
@@ -180,6 +219,9 @@ public final class Imports {
         String ext = extension(path);
         if ("cn1office".equalsIgnoreCase(ext) || FileCrypto.isEncrypted(data)) {
             return unlock(data);
+        }
+        if (PackageCrypto.isEncryptedOoxml(data) || OdfCrypto.isEncrypted(data)) {
+            return readProtected(path, data);
         }
         String title = title(path);
         if (PartEditors.markupFormat(ext) != null) {
@@ -286,6 +328,33 @@ public final class Imports {
     }
 
     /// Writes an editor's content in another format.
+    ///
+    /// #### Parameters
+    ///
+    /// - `editor`: the editor
+    /// - `ext`: the extension of the format, one of `exportFormats`
+    ///
+    /// #### Returns
+    ///
+    /// the file's content
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when writing fails
+    public static byte[] export(PartEditor editor, String ext, String password) throws IOException {
+        if (password == null || password.length() == 0) {
+            return export(editor, ext);
+        }
+        boolean odf = "odt".equals(ext) || "ods".equals(ext) || "odp".equals(ext);
+        if (!odf && !"docx".equals(ext) && !"xlsx".equals(ext) && !"pptx".equals(ext)) {
+            throw new IOException("A password-protected file cannot be saved as ." + ext
+                    + ": the format has no password protection, so the copy would be readable by anyone."
+                    + " Choose DOCX, XLSX, PPTX, ODT, ODS or ODP, or remove the password first.");
+        }
+        return PackageCrypto.lock(export(editor, ext), odf, password);
+    }
+
+    /// Writes an editor's content in another format, unprotected.
     ///
     /// #### Parameters
     ///
