@@ -54,6 +54,8 @@ public class DocCommandSweepTest {
     /// clipboard commands: on the JavaSE port the clipboard is the machine's own, written later on
     /// the AWT thread, and a test has no business overwriting what the developer copied.
     private static final Set<String> FILE_PICKERS = new HashSet<String>(Arrays.asList(
+            // print to the machine's real printer on the JavaSE port: a test never prints
+            "file.print", "file.printMarkup",
             "insert.picture", "insert.textFromFile", "edit.cut", "edit.copy", "edit.paste", "edit.pasteText",
             "edit.pasteMerge", "edit.pasteFormat",
             // the command palette is a window over the editor, which would wait here for a person

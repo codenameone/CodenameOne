@@ -49,6 +49,8 @@ import static org.junit.jupiter.api.Assertions.fail;
 public class DeckCommandSweepTest {
     /// The shows, which take over the screen until a person leaves them.
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
+            // print to the machine's real printer on the JavaSE port: a test never prints
+            "file.print", "file.printMarkup",
             "slide.present", "slide.presentFromStart",
             // fills the app's own clipboard and nothing a person sees; edit.paste is swept after it
             "edit.copy",

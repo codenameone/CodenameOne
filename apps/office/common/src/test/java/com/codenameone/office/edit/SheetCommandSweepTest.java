@@ -51,6 +51,8 @@ public class SheetCommandSweepTest {
     /// The clipboard commands (on the JavaSE port the clipboard is the machine's own, which a
     /// test must not overwrite), the file choosers, and the windows that wait for a person.
     private static final Set<String> SKIPPED = new HashSet<String>(Arrays.asList(
+            // print to the machine's real printer on the JavaSE port: a test never prints
+            "file.print", "file.printMarkup",
             "edit.cut", "edit.copy", "edit.paste", "edit.pasteText", "edit.pasteMerge", "edit.pasteFormat",
             "edit.pasteValues",
             "tools.search",
