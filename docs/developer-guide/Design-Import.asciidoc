@@ -22,8 +22,7 @@ Run the import from the root of a Codename One application:
 
 [source,bash]
 ----
-mvn cn1:import-design            # Maven
-./gradlew importDesign           # Gradle
+include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-001,indent=0]
 ----
 
 This opens the import wizard. It takes four steps:
@@ -56,8 +55,7 @@ Name the design to skip the window and import it as it comes:
 
 [source,bash]
 ----
-mvn cn1:import-design -Dcn1.design=designs/login.fig -Dcn1.design.class=LoginForm
-./gradlew importDesign -Pcn1.design=designs/login.fig -Pcn1.design.class=LoginForm
+include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-002,indent=0]
 ----
 
 `-Dcn1.design.gui=true` (`-Pcn1.design.gui=true` with Gradle) opens the wizard on a named
@@ -105,8 +103,7 @@ A link works without the wizard too. The token then has to come from `FIGMA_TOKE
 
 [source,bash]
 ----
-export FIGMA_TOKEN=figd_...
-mvn cn1:import-design -Dcn1.design="https://www.figma.com/design/KEY/Shop?node-id=0-1"
+include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-003,indent=0]
 ----
 
 Reading a large file takes Figma half a minute or so, and the wizard says so while it waits.
@@ -185,11 +182,7 @@ Codename One:
 
 [source,bash]
 ----
-cd scripts/designimport
-./design-import.sh                                # the desktop window
-./design-import.sh login.sketch out LoginForm     # headless: writes the form, CSS and test
-./design-import.sh --script ops.json              # headless: plays a list of operations
-./design-import.sh --mcp-stdio                    # an MCP server on standard input and output
+include::../demos/common/src/main/snippets/developer-guide/design-import.sh[tag=design-import-bash-004,indent=0]
 ----
 
 The headless form also writes `design.png` and `preview.png` next to the sources and prints
