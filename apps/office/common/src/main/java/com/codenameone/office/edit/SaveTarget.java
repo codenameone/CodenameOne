@@ -121,7 +121,7 @@ public final class SaveTarget {
     ///
     /// - `data`: the unencrypted package the file was opened from, or null
     public void setSource(byte[] data) {
-        source = data;
+        source = data == null ? null : data.clone();
     }
 
     /// The formats a kind can be saved back in, the default first.
