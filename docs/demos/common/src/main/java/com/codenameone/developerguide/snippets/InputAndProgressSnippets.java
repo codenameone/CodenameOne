@@ -44,6 +44,7 @@ import com.codename1.components.ExpandableText;
 import com.codename1.components.MentionField;
 import com.codename1.components.ScaleImageLabel;
 import com.codename1.io.Log;
+import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
@@ -327,5 +328,17 @@ public class InputAndProgressSnippets {
         Container feed = new Container(layout);
         // end::masonry-adaptive[]
         feed.setScrollableY(true);
+    }
+
+    public void barcodes() {
+        // tag::barcodes[]
+        Form form = new Form("Shipping label", BoxLayout.y());
+        // the check digit is added for 12 digits, and verified for 13
+        Image ean = BarcodeImage.create(BarcodeImage.EAN_13, "400638133393", 600, 200);
+        Image tracking = BarcodeImage.create(BarcodeImage.CODE_128, "SHIP-2024-000417", 600, 160);
+        Image part = BarcodeImage.create(BarcodeImage.DATA_MATRIX, "PART-0042 LOT 7", 240, 240);
+        form.add(new Label(ean)).add(new Label(tracking)).add(new Label(part));
+        form.show();
+        // end::barcodes[]
     }
 }

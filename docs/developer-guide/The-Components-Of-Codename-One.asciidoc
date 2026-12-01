@@ -3622,6 +3622,18 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 
 The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(true)`, which a form can also show inline. Its `getRangeStart` and `getRangeEnd` answer the range, and the days in it use the UIID `CalendarRangeDay`.
 
+[[barcode-image-section]]
+=== Barcode images
+
+`BarcodeImage` draws a barcode as an `Image`, in pure Java, so a label, a ticket or a receipt can carry one on every platform. It writes Code 128, EAN-13, EAN-8, UPC-A, Code 39, Interleaved 2 of 5, Data Matrix and QR codes:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=barcodes,indent=0]
+----
+
+The image keeps the quiet zone the format needs and uses a whole number of pixels per module, so make it wide enough for the data. A 1D code fills the height you ask for, and a 2D code stays square. Data the format cannot hold, such as a letter in an EAN or a wrong check digit, throws `IllegalArgumentException`. `BarcodeImage.encode` answers the module grid itself, for a printer driver or a custom painter, and `checkDigit` computes the EAN and UPC check digit.
+
 [[large-title-section]]
 === Large titles and collapsing headers
 
