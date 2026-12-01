@@ -109,7 +109,10 @@ public class PlatformWorld {
         pending.add(e);
     }
 
-    private void flushPending() {
+    /// Adds the entities queued by `addEntity`. Called on the first tick,
+    /// and by `LevelData.createWorld` so a world it builds lists them
+    /// before it ever steps.
+    void flushPending() {
         for (int i = 0; i < pending.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Entity e = pending.get(i);
             entities.add(e);

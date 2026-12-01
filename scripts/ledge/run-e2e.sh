@@ -97,7 +97,7 @@ if [ "$STATUS" -eq 0 ] && [ "$(uname -s)" = "Linux" ]; then
 </map>
 XML
   echo "[ledge-e2e] the desktop pass"
-  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Dledge.e2e.desktop=true -Djava.util.prefs.userRoot=$PREFS -Dcodename1.arg.desktop.titleBar=native"
+  export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Dledge.e2e.desktop=true -Djava.util.prefs.userRoot=$PREFS"
   set +e
   ${RUNNER[@]+"${RUNNER[@]}"} "$MVN" -B -f "$HERE/pom.xml" -Dcodename1.platform=javase -Ptest verify
   STATUS=$?

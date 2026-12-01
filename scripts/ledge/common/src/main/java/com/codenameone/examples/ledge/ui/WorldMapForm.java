@@ -54,7 +54,7 @@ public final class WorldMapForm {
         Form f = Ui.form("Worlds", "worlds");
         Ui.back(f, Nav::home);
         Label total = new Label(Runs.totalStars() + " / " + LevelPack.IDS.length * 3, "Accent");
-        FontImage.setMaterialIcon(total, FontImage.MATERIAL_STAR, 3.5f);
+        FontImage.setMaterialIcon(total, FontImage.MATERIAL_STAR, Ui.iconMm(3.5f));
         f.add(FlowLayout.encloseRight(total));
         for (int w = 0; w < WORLD_THEMES.length; w++) {
             f.add(world(w));
@@ -67,18 +67,47 @@ public final class WorldMapForm {
         final Image bg = LedgeArt.image("bg_" + WORLD_THEMES[w] + "_0");
         Container card = new Container(BoxLayout.y(), "WorldCard") {
             @Override
-            public void paintBackground(Graphics g) {
-                super.paintBackground(g);
+            public void paint(Graphics g) {
+                // Drawn here rather than in paintBackground: a style with a
+                // rounded border paints the background itself and the
+                // component never calls paintBackground, so the world's art
+                // was never seen.
                 if (bg != null) {
-                    // Cover-fit the far backdrop, then let the card's own
-                    // rounded style draw over its edge.
                     int cw = getWidth();
                     int ch = getHeight();
                     float s = Math.max(cw / (float) bg.getWidth(), ch / (float) bg.getHeight());
                     int iw = (int) (bg.getWidth() * s);
                     int ih = (int) (bg.getHeight() * s);
-                    g.drawImage(bg, getX() + (cw - iw) / 2, getY() + (ch - ih) / 2, iw, ih);
+                    int r = Ui.mm(3);
+                    int[] clip = g.getClip();
+                    boolean shaped = g.isShapeClipSupported();
+                    if (shaped) {
+                        com.codename1.ui.geom.GeneralPath p = new com.codename1.ui.geom.GeneralPath();
+                        p.moveTo(getX() + r, getY());
+                        p.lineTo(getX() + cw - r, getY());
+                        p.quadTo(getX() + cw, getY(), getX() + cw, getY() + r);
+                        p.lineTo(getX() + cw, getY() + ch - r);
+                        p.quadTo(getX() + cw, getY() + ch, getX() + cw - r, getY() + ch);
+                        p.lineTo(getX() + r, getY() + ch);
+                        p.quadTo(getX(), getY() + ch, getX(), getY() + ch - r);
+                        p.lineTo(getX(), getY() + r);
+                        p.quadTo(getX(), getY(), getX() + r, getY());
+                        p.closePath();
+                        g.setClip(p);
+                    } else {
+                        g.clipRect(getX() + r / 2, getY() + r / 2, cw - r, ch - r);
+                    }
+                    // Bottom-aligned: a backdrop's horizon is near its foot.
+                    g.drawImage(bg, getX() + (cw - iw) / 2, getY() + ch - ih, iw, ih);
+                    // A scrim, so the title and the tiles keep their contrast.
+                    int alpha = g.getAlpha();
+                    g.setColor(0x120e28);
+                    g.setAlpha(110);
+                    g.fillRect(getX(), getY(), cw, ch);
+                    g.setAlpha(alpha);
+                    g.setClip(clip);
                 }
+                super.paint(g);
             }
         };
         card.setName("world-" + WORLD_THEMES[w]);
@@ -103,7 +132,8 @@ public final class WorldMapForm {
         Button b = new Button(open ? LevelPack.IDS[index] : "", open ? "LevelTile" : "LevelTileLocked");
         b.setName("level-" + LevelPack.IDS[index]);
         if (!open) {
-            b.setIcon(FontImage.createMaterial(FontImage.MATERIAL_LOCK, clear(b.getUnselectedStyle()), 4));
+            b.setIcon(FontImage.createMaterial(FontImage.MATERIAL_LOCK, clear(b.getUnselectedStyle()),
+                    Ui.mm(4) * 25.4f / CN.convertToPixels(25.4f)));
             b.setDisabledIcon(b.getIcon());
             b.setEnabled(false);
         }
@@ -146,7 +176,7 @@ public final class WorldMapForm {
                 float mm = size * 25.4f / CN.convertToPixels(25.4f);
                 UIManager m = UIManager.getInstance();
                 on = FontImage.createMaterial(FontImage.MATERIAL_STAR, clear(m.getComponentStyle("StarOn")), mm);
-                off = FontImage.createMaterial(FontImage.MATERIAL_STAR, clear(m.getComponentStyle("StarOff")), mm);
+                off = FontImage.createMaterial(FontImage.MATERIAL_STAR, clear(m.getComponentStyle("MapStarOff")), mm);
             }
             int x = getX() + (getWidth() - size * 3) / 2;
             for (int i = 0; i < 3; i++) {
@@ -156,7 +186,7 @@ public final class WorldMapForm {
 
         @Override
         protected Dimension calcPreferredSize() {
-            return new Dimension(CN.convertToPixels(12), CN.convertToPixels(3.5f));
+            return new Dimension(Ui.mm(12), Ui.mm(3.5f));
         }
     }
 }

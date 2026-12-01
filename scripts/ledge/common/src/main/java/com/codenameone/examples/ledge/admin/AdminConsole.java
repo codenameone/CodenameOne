@@ -68,7 +68,11 @@ public final class AdminConsole {
         // six tabs do not fit a phone's width as equal cells; let them scroll
         tabs.getTabsContainer().setLayout(BoxLayout.x());
         tabs.getTabsContainer().setScrollableX(true);
+        // Tabs follow the platform's placement, which on a desktop is the
+        // bottom edge, far from the title; the console keeps them on top.
+        tabs.setTabPlacement(com.codename1.ui.Component.TOP);
         f.add(BorderLayout.CENTER, tabs);
+        Ui.desktopColumn(f);
         f.show();
     }
 
@@ -131,7 +135,11 @@ public final class AdminConsole {
     }
 
     private static Container statText(String name, String value) {
-        return BoxLayout.encloseY(new Label(value, "BigScore"), new Label(name, "Muted"));
+        // On a card: BigScore is the result card's dark ink, unreadable on
+        // the console's own dark page.
+        Container card = BoxLayout.encloseY(new Label(value, "BigScore"), new Label(name, "CardText"));
+        card.setUIID("Card");
+        return card;
     }
 
     // ---- players --------------------------------------------------------------------

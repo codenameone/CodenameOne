@@ -128,7 +128,15 @@ public class LedgeView extends PlatformView {
             // top only) and a ledge with both ends. Spikes and ladders are
             // thin shapes that read better in flat colour.
             LedgeArt a = (LedgeArt) getArt();
-            setDepthTextures(a.cell(1), a.cell(25), null, null);
+            // The ledge tile is a plank across the top quarter of the cell
+            // with pegs hanging under it; a ledge block is that quarter tall,
+            // so it wears the plank alone. The whole cell, squeezed onto it,
+            // drew the pegs as dark streaks.
+            Image ledge = a.cell(25);
+            if (ledge != null) {
+                ledge = ledge.subImage(0, 0, ledge.getWidth(), Math.max(1, ledge.getHeight() / 4), true);
+            }
+            setDepthTextures(a.cell(1), ledge, null, null);
             setDepthColors(0xffffffff, 0xffffffff, 0xffe8ecf4, 0xffc9945a);
         }
         setDepth(depth);

@@ -76,12 +76,14 @@ public class DesktopTest extends E2e {
         waitForForm("signin");
         signIn(ADMIN);
         waitForForm("home");
+        shot("desktop-home-signed-in");
         click("boards");
         waitForForm("boards");
         until(() -> has("boardRows"), 10000, "the board");
         shot("desktop-boards");
         waitFor(1500);
         until(() -> findByNamePrefix("race-") != null, 10000, "a run to race");
+        pilot("1-1");
         click(findByNamePrefix("race-").getName());
         waitForForm("play");
         shot("desktop-race", level(), 8000);

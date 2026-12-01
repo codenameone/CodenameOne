@@ -972,7 +972,9 @@ def make_backdrops():
                 x, y = rnd.uniform(0, W), rnd.uniform(80, 420)
                 for k in range(5):
                     r = rnd.uniform(30, 60)
-                    sd.ellipse([x + k * 40 - r, y - r * 0.6, x + k * 40 + r, y + r * 0.6], fill=(255, 250, 245, 200))
+                    for dx in (-W, 0, W):
+                        cx = x + k * 40 + dx
+                        sd.ellipse([cx - r, y - r * 0.6, cx + r, y + r * 0.6], fill=(255, 250, 245, 200))
             layers = [sky,
                       ridge_layer(W, H, (150, 170, 220), 640, 90, 4, rnd, (190, 205, 240)),
                       ridge_layer(W, H, (96, 160, 120), 760, 60, 4, rnd, (140, 200, 140),
@@ -988,7 +990,8 @@ def make_backdrops():
             for i in range(24):
                 x = i * W / 24 + rnd.uniform(-10, 10)
                 hgt = rnd.uniform(120, 360)
-                dd.polygon([(x - 26, 0), (x + 26, 0), (x, hgt)], fill=(46, 50, 90, 255))
+                for dx in (-W, 0, W):
+                    dd.polygon([(x + dx - 26, 0), (x + dx + 26, 0), (x + dx, hgt)], fill=(46, 50, 90, 255))
             layers = [sky, stal,
                       ridge_layer(W, H, (52, 60, 104), 780, 80, 5, rnd, (90, 210, 200),
                                   extras=lambda d, n: crystals(d, n, 780, 80, W, rnd))]
@@ -997,7 +1000,8 @@ def make_backdrops():
             sd = ImageDraw.Draw(sky)
             for _ in range(10):
                 x, y, r = rnd.uniform(0, W), rnd.uniform(100, 600), rnd.uniform(60, 140)
-                sd.ellipse([x - r, y - r * 0.5, x + r, y + r * 0.5], fill=(120, 80, 90, 90))
+                for cx in (x - W, x, x + W):
+                    sd.ellipse([cx - r, y - r * 0.5, cx + r, y + r * 0.5], fill=(120, 80, 90, 90))
             sky = sky.filter(ImageFilter.GaussianBlur(6))
             far = Image.new('RGBA', (W, H))
             fd = ImageDraw.Draw(far)
@@ -1020,7 +1024,12 @@ def make_backdrops():
                 x, y = rnd.uniform(0, W), rnd.uniform(500, 800)
                 for k in range(6):
                     r = rnd.uniform(40, 80)
-                    fd.ellipse([x + k * 50 - r, y - r * 0.6, x + k * 50 + r, y + r * 0.6], fill=(255, 255, 255, 170))
+                    # Drawn again a layer's width either side, so a cloud
+                    # crossing an edge carries on in the next copy instead
+                    # of ending in a straight cut.
+                    for dx in (-W, 0, W):
+                        cx = x + k * 50 + dx
+                        fd.ellipse([cx - r, y - r * 0.6, cx + r, y + r * 0.6], fill=(255, 255, 255, 170))
             near = ridge_layer(W, H, (250, 246, 255), 860, 40, 5, rnd, (255, 255, 255))
             layers = [sky, far, near]
         else:  # forge
@@ -1041,8 +1050,10 @@ def trees(d, n, base, amp, w, color, rnd):
         x = (i * w / 30 + rnd.uniform(-8, 8)) % w
         y = base - n(x) * amp + 6
         h = rnd.uniform(50, 110)
-        d.ellipse([x - h * 0.3, y - h, x + h * 0.3, y - h * 0.25], fill=rgba(color))
-        d.rectangle([x - 3, y - h * 0.3, x + 3, y], fill=rgba(darken(color, 0.3)))
+        # Drawn a layer's width either side too, so the row wraps cleanly.
+        for cx in (x - w, x, x + w):
+            d.ellipse([cx - h * 0.3, y - h, cx + h * 0.3, y - h * 0.25], fill=rgba(color))
+            d.rectangle([cx - 3, y - h * 0.3, cx + 3, y], fill=rgba(darken(color, 0.3)))
 
 
 def crystals(d, n, base, amp, w, rnd):
@@ -1051,8 +1062,9 @@ def crystals(d, n, base, amp, w, rnd):
         y = base - n(x) * amp + 8
         h = rnd.uniform(30, 90)
         c = (120, 240, 230) if i % 3 else (232, 140, 255)
-        d.polygon([(x - 10, y), (x, y - h), (x + 10, y)], fill=rgba(c, 220))
-        d.polygon([(x - 2, y), (x, y - h), (x + 4, y)], fill=rgba(lighten(c, 0.5), 220))
+        for cx in (x - w, x, x + w):
+            d.polygon([(cx - 10, y), (cx, y - h), (cx + 10, y)], fill=rgba(c, 220))
+            d.polygon([(cx - 2, y), (cx, y - h), (cx + 4, y)], fill=rgba(lighten(c, 0.5), 220))
 
 
 # ------------------------------------------------------------------------ ui

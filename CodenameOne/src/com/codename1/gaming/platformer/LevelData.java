@@ -316,6 +316,10 @@ public final class LevelData {
         for (int i = 0; i < ents.size(); i++) {
             addEntity(world, ents.get(i), i, ts, factory);
         }
+        // Entities are queued until the first tick; a world handed out
+        // unstepped -- to a level preview, an editor icon -- would
+        // otherwise report none. Flushing here is what that tick would do.
+        world.flushPending();
         return world;
     }
 

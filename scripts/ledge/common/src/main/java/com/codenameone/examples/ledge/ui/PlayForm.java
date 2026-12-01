@@ -83,7 +83,7 @@ public final class PlayForm extends Form implements LedgeView.Host {
         hud = new Hud(view);
         Button pause = new Button("", "HudButton");
         pause.setName("pause");
-        FontImage.setMaterialIcon(pause, FontImage.MATERIAL_PAUSE, 4.5f);
+        FontImage.setMaterialIcon(pause, FontImage.MATERIAL_PAUSE, Ui.iconMm(4.5f));
         pause.addActionListener(e -> pause());
         layers = new Container(new LayeredLayout());
         layers.add(view).add(BorderLayout.north(hud));
@@ -186,7 +186,7 @@ public final class PlayForm extends Form implements LedgeView.Host {
         row.setName("stars");
         for (int i = 0; i < 3; i++) {
             Label l = new Label("", i < stars ? "StarOn" : "StarOff");
-            FontImage.setMaterialIcon(l, FontImage.MATERIAL_STAR, 9);
+            FontImage.setMaterialIcon(l, FontImage.MATERIAL_STAR, Ui.iconMm(9));
             row.add(l);
         }
         return row;

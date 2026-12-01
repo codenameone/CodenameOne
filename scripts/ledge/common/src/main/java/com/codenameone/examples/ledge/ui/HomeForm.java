@@ -67,7 +67,7 @@ public final class HomeForm extends Form {
         menu.add(go("Daily challenge", "Secondary", "playDaily", e -> Runs.play(Runs.DAILY)));
         Label stars = new Label(Runs.totalStars() + " / " + LevelPack.IDS.length * 3, "Muted");
         stars.setName("totalStars");
-        FontImage.setMaterialIcon(stars, FontImage.MATERIAL_STAR, 3);
+        FontImage.setMaterialIcon(stars, FontImage.MATERIAL_STAR, Ui.iconMm(3));
         String coins = me == null ? "" : "    " + me.coins() + " coins";
         stars.setText(stars.getText() + coins);
         menu.add(FlowLayout.encloseCenter(stars));

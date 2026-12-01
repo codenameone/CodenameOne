@@ -302,6 +302,12 @@ StarOff {
     background-color: transparent;
     padding: 0 0.5mm 0 0.5mm;
 }
+/* An empty star on the world map, which is dark: StarOff is ink for a light card. */
+MapStarOff {
+    color: rgba(255, 255, 255, 0.35);
+    background-color: transparent;
+    padding: 0 0.5mm 0 0.5mm;
+}
 
 /* The map: one card per world, painted with its backdrop. */
 WorldCard {
@@ -338,8 +344,9 @@ LevelTile.pressed {
     box-shadow: 0 0.2mm 0 0 var(--pen-dark);
 }
 LevelTileLocked {
-    color: rgba(255, 255, 255, 0.7);
-    background-color: rgba(16, 12, 36, 0.55);
+    color: rgba(255, 255, 255, 0.8);
+    background-color: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 2.5mm;
     padding: 3mm 1mm 3mm 1mm;
     margin: 0 0 0.6mm 0;

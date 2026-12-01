@@ -411,7 +411,13 @@ public class PlatformView extends GameView {
     public void addBackground(Image image, float factor, double y) {
         TileGrid g = world.getGrid();
         double worldW = g.getCols() * (g.getTileSize() >> 16);
-        int copies = (int) Math.ceil(worldW * Math.max(0.1, factor) / image.getWidth()) + 2;
+        // Copies to cross the whole level, in world pixels: the image is
+        // `artScale` art pixels to one of those, and dividing by its art
+        // width left a far layer a quarter of the copies it needed, ending
+        // mid-screen. The level's width, not `factor` of it, also covers a
+        // view wider than the distance a slow layer travels.
+        double imageW = image.getWidth() / artScale;
+        int copies = (int) Math.ceil(worldW / imageW) + 2;
         // One copy starts left of the level: in depth the layer is laid out
         // about the camera's centre, so at the level's left edge it reaches
         // further left than the first copy.
@@ -1037,9 +1043,9 @@ public class PlatformView extends GameView {
             // About the camera's centre on both axes, so the layer stays in
             // view and slides at `factor` of the world's speed.
             float h = (float) (s.getImage().getHeight() * unit * grow);
-            // A billboard's anchor is y-up: (0, 0) is the quad's bottom-left,
-            // so the layer is placed by its bottom edge, a height below its top.
-            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow) - h, z);
+            // The anchor (0, 0) is the image's top-left in depth as in 2D, so
+            // the layer is placed by its top edge.
+            s.setPosition(at[0] / ts * grow + cx * (1 - grow), -at[1] / ts * grow + cy * (1 - grow), z);
             s.setSize((float) (s.getImage().getWidth() * unit * grow), h);
             s.setScale(1f);
         }

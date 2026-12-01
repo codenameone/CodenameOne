@@ -20,6 +20,7 @@ package com.codenameone.examples.ledge.admin;
 
 import com.codename1.gaming.platformer.TileGrid;
 import com.codename1.ui.CN;
+import com.codenameone.examples.ledge.ui.Ui;
 import com.codename1.ui.Component;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
@@ -78,13 +79,15 @@ final class HeatView extends Component {
     }
 
     private int cell() {
-        return Math.max(6, CN.convertToPixels(2.2f));
+        return Math.max(6, Ui.mm(2.2f));
     }
 
     /// Columns per strip: a long level is wrapped into strips stacked down
     /// the screen, so all of it is in view at a scale where a spike reads.
     private int perStrip() {
-        return Math.max(8, (CN.getDisplayWidth() - CN.convertToPixels(4)) / cell());
+        int width = CN.isDesktop() ? Math.min(CN.getDisplayWidth(), Ui.desktopPage(CN.getDisplayWidth()))
+                : CN.getDisplayWidth();
+        return Math.max(8, (width - Ui.mm(4)) / cell());
     }
 
     private int strips() {
@@ -92,7 +95,7 @@ final class HeatView extends Component {
     }
 
     private int stripHeight() {
-        return (grid.getRows() - top()) * cell() + CN.convertToPixels(2);
+        return (grid.getRows() - top()) * cell() + Ui.mm(2);
     }
 
     @Override

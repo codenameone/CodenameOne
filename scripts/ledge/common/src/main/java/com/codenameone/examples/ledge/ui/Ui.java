@@ -102,6 +102,8 @@ public final class Ui {
                 if (v instanceof Font && ((Font) v).isTTFNativeFont()) {
                     Font f = (Font) v;
                     v = f.derive(f.getPixelSize() * scale, f.getStyle());
+                } else if (v instanceof String && k instanceof String) {
+                    v = liftSpacing(theme, (String) k, (String) v, scale);
                 }
                 lifted.put(k, v);
             }
@@ -109,6 +111,46 @@ public final class Ui {
         } catch (IOException e) {
             Log.e(e);
         }
+    }
+
+    /// A padding or margin written in millimetres, lifted by `scale` like
+    /// the type: left alone, a tile kept its phone-sized padding under
+    /// desktop-sized text and flattened into a bar.
+    private static Object liftSpacing(Hashtable theme, String key, String value, float scale) {
+        String unitKey;
+        if (key.endsWith(".padding")) {
+            unitKey = key.substring(0, key.length() - ".padding".length()) + ".padUnit";
+        } else if (key.endsWith(".margin")) {
+            unitKey = key.substring(0, key.length() - ".margin".length()) + ".marUnit";
+        } else {
+            return value;
+        }
+        Object units = theme.get(unitKey);
+        if (!(units instanceof byte[])) {
+            return value;
+        }
+        byte[] u = (byte[]) units;
+        String[] parts = com.codename1.util.StringUtil.tokenize(value, ',').toArray(new String[0]);
+        if (parts.length != 4 || u.length != 4) {
+            return value;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 4; i++) {
+            float f;
+            try {
+                f = Float.parseFloat(parts[i].trim());
+            } catch (NumberFormatException e) {
+                return value;
+            }
+            if (u[i] == Style.UNIT_TYPE_DIPS) {
+                f = f * scale;
+            }
+            if (i > 0) {
+                sb.append(',');
+            }
+            sb.append(f);
+        }
+        return sb.toString();
     }
 
     /// The widest a list screen reads on a desktop, in pixels: a row with its
@@ -129,9 +171,16 @@ public final class Ui {
         return perMm > 0 && perMm < 5.5f ? (int) (mm * 5.5f) : px;
     }
 
+    /// An icon size in millimetres, lifted on a desktop like `mm`: a 3.5mm
+    /// play button came out as a glyph a few pixels wide on a monitor.
+    public static float iconMm(float mm) {
+        float perMm = CN.convertToPixels(100f) / 100f;
+        return CN.isDesktop() && perMm > 0 && perMm < 5.5f ? mm * 5.5f / perMm : mm;
+    }
+
     /// The column a desktop list screen keeps to: wide enough to fill a large
     /// window with something, never so wide that a row splits in two.
-    static int desktopPage(int width) {
+    public static int desktopPage(int width) {
         return Math.max(DESKTOP_PAGE_PX, width * 3 / 5);
     }
 

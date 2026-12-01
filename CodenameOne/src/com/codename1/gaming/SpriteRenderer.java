@@ -582,9 +582,12 @@ public class SpriteRenderer implements Renderer {
         float w = s.getRenderWidth() * s.getScaleX();
         float h = s.getRenderHeight() * s.getScaleY();
 
-        // y-up anchor offset (image y is top-down, world y is up)
+        // y-up anchor offset. The anchor is in image space, y down, so anchor
+        // 1 is the bottom edge: the quad must then lie above the position,
+        // an offset of +0.5. It was 0.5 - anchorY, which hung a sprite
+        // anchored at its feet one height below the ground it stood on.
         float[] anchor = Matrix4.translation(0.5f - (float) s.getAnchorX(),
-                0.5f - (float) s.getAnchorY(), 0f);
+                (float) s.getAnchorY() - 0.5f, 0f);
         float[] scale = Matrix4.scaling(w, h, 1f);
         float[] roll = Matrix4.rotation((float) -Math.toRadians(s.getRotation()), 0f, 0f, 1f);
         float[] basis = gameCamera.getBillboardBasis();

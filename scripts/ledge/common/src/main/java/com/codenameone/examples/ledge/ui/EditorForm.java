@@ -307,7 +307,7 @@ public final class EditorForm extends Form {
             if (icon != null) {
                 b.setIcon(icon);
             } else if (ch == '.') {
-                FontImage.setMaterialIcon(b, FontImage.MATERIAL_BACKSPACE, 4.5f);
+                FontImage.setMaterialIcon(b, FontImage.MATERIAL_BACKSPACE, Ui.iconMm(4.5f));
             } else {
                 b.setText(String.valueOf(ch));
             }
@@ -336,7 +336,7 @@ public final class EditorForm extends Form {
     }
 
     private Image drawIcon(char ch) {
-        int size = CN.convertToPixels(7);
+        int size = Ui.mm(7);
         Image img = null;
         LedgeArt a = art();
         int t = TILES.indexOf(ch);
@@ -347,7 +347,13 @@ public final class EditorForm extends Form {
             try {
                 StringBuilder sb = new StringBuilder(header).append("\n---\n");
                 String marks = ch == 'S' ? "S...X" : ch == 'X' ? "S...X" : "S." + ch + ".X";
-                sb.append("......\n").append(marks).append(".\n######\n######\n");
+                // A full-height level: a tall thing such as a gate reaches
+                // up from its cell, and in a four-row probe it reached past
+                // the top and the level was refused.
+                for (int r = 0; r < 13; r++) {
+                    sb.append("......\n");
+                }
+                sb.append(marks).append(".\n######\n######\n");
                 PlatformWorld w = LevelData.parse(LevelSketch.compile(sb.toString())).createWorld(1);
                 if (ch == 'S') {
                     img = a.sheet(w.getPlayer()).getFrame(0);
@@ -371,6 +377,7 @@ public final class EditorForm extends Form {
                     }
                 }
             } catch (RuntimeException e) {
+                com.codename1.io.Log.p("Editor: no icon for '" + ch + "': " + e);
                 img = null;
             }
         }

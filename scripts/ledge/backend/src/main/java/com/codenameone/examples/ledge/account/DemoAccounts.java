@@ -127,7 +127,35 @@ public class DemoAccounts {
     private void clear(Replay.Result[] solved, String who, int levels, long when) throws IOException {
         for (int i = 0; i < levels && i < solved.length; i++) {
             if (solved[i] != null) {
-                runs.record(who, i, false, SEED, LevelPack.demo(i), solved[i], when + i * 1000L);
+                // The solver's route with a pause that differs per player
+                // and level, so a board ranks a spread of times rather than
+                // one run repeated. The routes are frame-tight -- a pause at
+                // the spawn meets every enemy late -- so the pause goes at the
+                // last place along the route where standing still is safe,
+                // found by trying points back from the exit.
+                int wait = 15 + ((who.hashCode() ^ (i * 7919)) & 0x7fffffff) % 136;
+                int[] route = InputLog.decode(LevelPack.demo(i), Scoring.MAX_TICKS).toArray();
+                String encoded = LevelPack.demo(i);
+                Replay.Result r = solved[i];
+                for (int at = route.length - 10; at > 0 && route.length - at < 1200; at -= 20) {
+                    InputLog log = new InputLog();
+                    for (int t = 0; t < at; t++) {
+                        log.add(route[t]);
+                    }
+                    for (int t = 0; t < wait; t++) {
+                        log.add(0);
+                    }
+                    for (int t = at; t < route.length; t++) {
+                        log.add(route[t]);
+                    }
+                    Replay.Result paused = Scoring.replay(i, SEED, log.encode());
+                    if (paused != null && paused.isComplete()) {
+                        encoded = log.encode();
+                        r = paused;
+                        break;
+                    }
+                }
+                runs.record(who, i, false, SEED, encoded, r, when + i * 1000L);
             }
         }
     }

@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.ledge.play;
 
+import com.codenameone.examples.ledge.ui.Ui;
 import com.codename1.gaming.platformer.Actor;
 import com.codename1.gaming.platformer.PlatformWorld;
 import com.codename1.ui.CN;
@@ -179,8 +180,18 @@ public final class Hud extends Component {
     }
 
     private static void shadowed(Graphics g, String s, int x, int y) {
-        int o = Math.max(1, CN.convertToPixels(0.4f));
+        // An outline and a drop shadow, both at least two pixels: a one
+        // pixel shadow left white text unreadable over the skyway's light
+        // clouds.
+        int o = Math.max(2, Ui.mm(0.4f));
         g.setColor(0x2a1e30);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                if (dx != 0 || dy != 0) {
+                    g.drawString(s, x + dx * o / 2, y + dy * o / 2);
+                }
+            }
+        }
         g.drawString(s, x + o, y + o);
         g.setColor(0xffffff);
         g.drawString(s, x, y);

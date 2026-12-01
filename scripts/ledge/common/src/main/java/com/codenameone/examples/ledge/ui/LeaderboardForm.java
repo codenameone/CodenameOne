@@ -21,6 +21,7 @@ package com.codenameone.examples.ledge.ui;
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
 import com.codename1.ui.ButtonGroup;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
@@ -137,18 +138,22 @@ public final class LeaderboardForm {
             Container row = new Container(new BorderLayout(), r.me() ? "RowMe" : "Row");
             row.add(BorderLayout.WEST, new Label("#" + r.rank(), "Rank"));
             row.add(BorderLayout.CENTER, new Label(r.displayName()));
-            Container right = BoxLayout.encloseY(new Label(Hud.format(r.score()), "Accent"),
-                    new Label(Scoring.time(r.ticks()), "Muted"));
+            Label score = new Label(Hud.format(r.score()), "Accent");
+            Label time = new Label(Scoring.time(r.ticks()), "Muted");
+            // Right-aligned, so the digits of every row line up down the board.
+            score.getAllStyles().setAlignment(Component.RIGHT);
+            time.getAllStyles().setAlignment(Component.RIGHT);
+            Container right = BoxLayout.encloseY(score, time);
             if (level != null) {
                 final String who = r.username();
                 final String name = r.displayName();
                 Button watch = Ui.button("", "HudButton", "watch-" + who, e -> Api.runs().ghost(level, who,
                         Net.to(g -> Ui.later(() -> Runs.watch(LevelPack.indexOf(g.level()), g.seed(), g.log(), name)),
                                 Ui::failed)));
-                FontImage.setMaterialIcon(watch, FontImage.MATERIAL_PLAY_ARROW, 3.5f);
+                FontImage.setMaterialIcon(watch, FontImage.MATERIAL_PLAY_ARROW, Ui.iconMm(3.5f));
                 Button race = Ui.button("", "HudButton", "race-" + who, e -> Api.runs().ghost(level, who,
                         Net.to(g -> Ui.later(() -> Runs.race(g.level(), g.seed(), g.log())), Ui::failed)));
-                FontImage.setMaterialIcon(race, FontImage.MATERIAL_DIRECTIONS_RUN, 3.5f);
+                FontImage.setMaterialIcon(race, FontImage.MATERIAL_DIRECTIONS_RUN, Ui.iconMm(3.5f));
                 right = BoxLayout.encloseX(right, watch, race);
             }
             row.add(BorderLayout.EAST, right);
