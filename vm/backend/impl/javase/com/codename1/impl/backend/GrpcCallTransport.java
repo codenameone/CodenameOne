@@ -165,7 +165,8 @@ public final class GrpcCallTransport {
             throw new IOException("HTTP/2 connection failed: " + h2.getDeathReason());
         }
         if (hasDeadline) {
-            long remaining = (deadlineNanos - System.nanoTime()) / 1000000L;
+            // Rounded up, so the timeout never fires before the deadline has passed.
+            long remaining = (deadlineNanos - System.nanoTime() + 999999L) / 1000000L;
             if (remaining <= 0) {
                 throw new java.net.SocketTimeoutException("gRPC deadline exceeded");
             }
