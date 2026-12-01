@@ -401,7 +401,7 @@ survives the app being killed while suspended.
 [[LifecycleNoBlocking]]
 ===== Never block inside a lifecycle callback
 
-`start()` is not only the app launching. On a phone the OS calls it whenever the
+`start()` isn't only the app launching. On a phone the OS calls it whenever the
 app comes back to the foreground, and that includes the user tapping a
 notification, a provisioning flow handing control back, or another app returning
 from a share or a payment. A push can arrive while `start()` is still running. A
@@ -411,7 +411,7 @@ the push lands in the middle of your startup code, usually before the login form
 exists. The symptom is a crash that comes and goes, and which a delay seems to
 fix, sometimes.
 
-So the simulator refuses it. A blocking call inside `init` or `start` (and so
+The simulator therefore refuses it. A blocking call inside `init` or `start` (and so
 inside `runApp()` and `onResume(Form)`, which `start()` calls) throws a `BlockingDisallowedException` that names the callback and fails the run
 at the line that blocked.
 
