@@ -134,6 +134,7 @@
         <!-- Depends on javase (JavaSEPort/CN1Bootstrap for CEF rasterization),
              so it has to come after it. -->
         <module>css-cli</module>
+        <module>design-import</module>
         <module>android</module>
         <module>ios</module>
         <module>mac</module>

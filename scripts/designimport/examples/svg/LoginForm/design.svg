@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Sign in" x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Sign in</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Welcome back" x="20" y="101" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#111827">Welcome back</tspan></text>
+</g>
+<g data-name="Group 7">
+<text data-name="Sign in to continue " x="15" y="121" xml:space="preserve"><tspan font-size="10.4" fill="#4b5563">Sign in to continue to your Codename One project.</tspan></text>
+</g>
+<g data-name="Group 8">
+<g data-name="Rectangle 9">
+<path d="M24 141L284 141Q288 141 288 145L288 174Q288 178 284 178L24 178Q20 178 20 174L20 145Q20 141 24 141Z" fill="#ffffff"/>
+<path d="M24 141L284 141Q288 141 288 145L288 174Q288 178 284 178L24 178Q20 178 20 174L20 145Q20 141 24 141Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+</g>
+<text data-name="Email address" x="30" y="164" xml:space="preserve"><tspan font-size="12" fill="#9298a2">Email address</tspan></text>
+</g>
+<g data-name="Group 10">
+<g data-name="Rectangle 11">
+<path d="M24 188L284 188Q288 188 288 192L288 221Q288 225 284 225L24 225Q20 225 20 221L20 192Q20 188 24 188Z" fill="#ffffff"/>
+<path d="M24 188L284 188Q288 188 288 192L288 221Q288 225 284 225L24 225Q20 225 20 221L20 192Q20 188 24 188Z" fill="none" stroke="#94a3b8" stroke-width="2"/>
+</g>
+<text data-name="Password" x="30" y="211" xml:space="preserve"><tspan font-size="12" fill="#9298a2">Password</tspan></text>
+</g>
+<g data-name="Group 12">
+<g data-name="Rectangle 13">
+<path d="M21.5 238L27.5 238Q29 238 29 239.5L29 245.5Q29 247 27.5 247L21.5 247Q20 247 20 245.5L20 239.5Q20 238 21.5 238Z" fill="none" stroke="#111827" stroke-width="1.125"/>
+</g>
+<text data-name="Remember me" x="33" y="246" xml:space="preserve"><tspan font-size="10.4" fill="#111827">Remember me</tspan></text>
+</g>
+<g data-name="Group 14">
+<path data-name="Rectangle 15" d="M26 260L282 260Q288 260 288 266L288 287Q288 293 282 293L26 293Q20 293 20 287L20 266Q20 260 26 260Z" fill="#2563eb"/>
+<text data-name="Sign in" x="154" y="280" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Sign in</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

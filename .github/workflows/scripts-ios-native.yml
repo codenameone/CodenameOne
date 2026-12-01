@@ -40,7 +40,9 @@ jobs:
     # XCTest build/run steps. A 45-minute job cap canceled a progressing native
     # build after only 34 minutes of the XCTest step in run 37728629000.
     # The hello app also translates the Android compatibility gallery and Kotlin stdlib.
-    timeout-minutes: 90
+    # Above its steps' own caps (build 30 + XCTest 70) plus setup and upload; at 90 the
+    # Xcode 27 runs passed all their tests and were cancelled during the artifact upload.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
 
