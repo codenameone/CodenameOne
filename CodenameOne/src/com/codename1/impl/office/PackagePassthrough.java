@@ -448,8 +448,86 @@ public final class PackagePassthrough {
                 srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);
+        notesMaster(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults);
         result.putAll(carried);
         return zip(result);
+    }
+
+    /// The notes master of the source deck in place of the plain one the writer makes: the
+    /// model holds no notes layout, so the source's placeholders, styles and theme stand. The
+    /// writer's notes pages keep pointing at the same part.
+    private static void notesMaster(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (srcMain == null || outMain == null) {
+            return;
+        }
+        String from = related(src, srcMain, "/notesMaster");
+        String to = related(out, outMain, "/notesMaster");
+        if (from == null || !src.containsKey(from)) {
+            return;
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        if (to == null || !out.containsKey(to)) {
+            // a deck written without notes has no notes master: the source's goes in as it is
+            String pres = str(result.get(outMain));
+            int at = pres.indexOf("</p:sldMasterIdLst>");
+            if (at < 0 || pres.indexOf("notesMasterIdLst") >= 0 || moved.containsKey(from)) {
+                return;
+            }
+            String placed = carryPart(src, out, from, carried, moved);
+            at += "</p:sldMasterIdLst>".length();
+            result.put(outMain, utf8(pres.substring(0, at) + "<p:notesMasterIdLst><p:notesMasterId"
+                    + " r:id=\"rIdCn1Nm1\"/></p:notesMasterIdLst>" + pres.substring(at)));
+            String presRels = relsOf(outMain);
+            result.put(presRels, insertBefore(result.get(presRels), RELS_END, "<Relationship"
+                    + " Id=\"rIdCn1Nm1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                    + "relationships/notesMaster\" Target=\"/" + attr(placed) + "\"/>"));
+            overrides(result, moved, before, srcOverrides, srcDefaults);
+            return;
+        }
+        StringBuilder b = new StringBuilder(RELS_HEAD);
+        for (Map<String, String> r : tags(src.get(relsOf(from)), "Relationship")) {
+            String target = r.get("Target");
+            if (target == null) {
+                continue;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            if (!external) {
+                String child = ZipParts.resolve(from, target);
+                if (!src.containsKey(child)) {
+                    continue;
+                }
+                String placed = moved.get(child);
+                target = "/" + (placed != null ? placed : carryPart(src, out, child, carried, moved));
+            }
+            b.append("<Relationship Id=\"").append(attr(r.get("Id"))).append("\" Type=\"")
+                    .append(attr(r.get("Type"))).append("\" Target=\"").append(attr(target)).append('"');
+            if (external) {
+                b.append(" TargetMode=\"External\"");
+            }
+            b.append("/>");
+        }
+        result.put(to, src.get(from));
+        result.put(relsOf(to), utf8(b.append(RELS_END).toString()));
+        overrides(result, moved, before, srcOverrides, srcDefaults);
+    }
+
+    /// Content type overrides for the parts carried since `before` was taken.
+    private static void overrides(Map<String, byte[]> result, Map<String, String> moved,
+            Set<String> before, Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
     }
 
     /// Parts whose source children the writer does not represent are put back into what it
