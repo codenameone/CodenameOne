@@ -76,7 +76,12 @@ final class OtlpGrpc {
         } catch (GrpcException e) {
             int status;
             switch (e.getStatus()) {
+                // The statuses the OTLP/gRPC specification calls retryable.
                 case GrpcStatus.UNAVAILABLE:
+                case GrpcStatus.CANCELLED:
+                case GrpcStatus.ABORTED:
+                case GrpcStatus.OUT_OF_RANGE:
+                case GrpcStatus.DATA_LOSS:
                     status = 503;
                     break;
                 case GrpcStatus.RESOURCE_EXHAUSTED:
@@ -91,6 +96,10 @@ final class OtlpGrpc {
             }
             return new Object[] {Integer.valueOf(status), null,
                     "gRPC " + GrpcStatus.name(e.getStatus()) + ": " + e.getMessage()};
+        } catch (RuntimeException e) {
+            // A bad target or a malformed reply must not unwind the exporter thread;
+            // report it as a failed attempt like any unreachable collector.
+            return new Object[] {Integer.valueOf(-1), null, "gRPC export failed: " + e};
         }
     }
 

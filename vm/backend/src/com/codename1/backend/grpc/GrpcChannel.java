@@ -249,10 +249,12 @@ public final class GrpcChannel {
             headers.add("grpc-timeout: " + GrpcMetadata.formatTimeoutMillis(deadlineMillis));
         }
         headers.addAll(metadata);
-        long deadline = deadlineMillis < 0 ? -1 : System.nanoTime() + deadlineMillis * 1000000L;
+        boolean hasDeadline = deadlineMillis >= 0;
+        long deadline = hasDeadline ? System.nanoTime() + deadlineMillis * 1000000L : 0;
         try {
             return new Call<Q, R>(GrpcCallTransport.open(target + method, headers,
-                    connectTimeoutMillis), requestCodec, responseCodec, gzip, maxMessage, deadline);
+                    connectTimeoutMillis, deadlineMillis), requestCodec, responseCodec, gzip, maxMessage,
+                    hasDeadline, deadline);
         } catch (IOException e) {
             throw new GrpcException(GrpcStatus.UNAVAILABLE, "could not reach " + target + ": "
                     + e.getMessage(), e);
@@ -268,6 +270,7 @@ public final class GrpcChannel {
         private final ProtoCodec<Q> requestCodec;
         private final ProtoCodec<R> responseCodec;
         private final boolean gzip;
+        private final boolean hasDeadline;
         private final long deadlineNanos;
         private final GrpcFrames.Decoder decoder;
         final List<byte[]> queued = new ArrayList<byte[]>();
@@ -277,11 +280,12 @@ public final class GrpcChannel {
         private Map<String, String> trailers;
 
         Call(GrpcCallTransport transport, ProtoCodec<Q> requestCodec, ProtoCodec<R> responseCodec,
-                boolean gzip, int maxMessage, long deadlineNanos) {
+                boolean gzip, int maxMessage, boolean hasDeadline, long deadlineNanos) {
             this.transport = transport;
             this.requestCodec = requestCodec;
             this.responseCodec = responseCodec;
             this.gzip = gzip;
+            this.hasDeadline = hasDeadline;
             this.deadlineNanos = deadlineNanos;
             this.decoder = new GrpcFrames.Decoder(maxMessage, true);
         }
@@ -438,7 +442,7 @@ public final class GrpcChannel {
 
         private GrpcException failed(IOException e) {
             close();
-            if (deadlineNanos >= 0 && System.nanoTime() - deadlineNanos >= 0) {
+            if (hasDeadline && System.nanoTime() - deadlineNanos >= 0) {
                 return new GrpcException(GrpcStatus.DEADLINE_EXCEEDED, "deadline exceeded", e);
             }
             return new GrpcException(GrpcStatus.UNAVAILABLE, String.valueOf(e.getMessage()), e);

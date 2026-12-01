@@ -54,13 +54,21 @@ public final class GrpcCallTransport {
     /// @param url the full URL, `http://` (cleartext HTTP/2) or `https://`
     /// @param headers "name: value" request headers
     /// @param connectTimeoutMillis the connect timeout, 0 for the default
+    /// @param deadlineMillis the call's deadline from now, negative for none; a read
+    ///        that would wait past it fails instead of blocking
     /// @return the call
     /// @throws IOException when the connection fails
-    public static GrpcCallTransport open(String url, List<String> headers, int connectTimeoutMillis)
-            throws IOException {
+    public static GrpcCallTransport open(String url, List<String> headers, int connectTimeoutMillis,
+            long deadlineMillis) throws IOException {
         WebClient client = new WebClient().setRequireHttp2(true);
         if (connectTimeoutMillis > 0) {
             client.setConnectTimeoutMillis(connectTimeoutMillis);
+        }
+        if (deadlineMillis >= 0) {
+            // A stream ignores the request timeout, so the read timeout is what
+            // stops a peer that stalls past the deadline from blocking forever.
+            client.setReadTimeoutMillis((int) Math.max(1, Math.min(client.getReadTimeoutMillis(),
+                    deadlineMillis)));
         }
         boolean ok = false;
         try {

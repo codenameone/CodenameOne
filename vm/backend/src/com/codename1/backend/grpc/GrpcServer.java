@@ -104,7 +104,16 @@ public final class GrpcServer implements HttpServer.Handler {
     /// @param contentType the request's content type, may be null
     /// @return true for `application/grpc` and its variants
     public static boolean isGrpc(String contentType) {
-        return contentType != null && contentType.regionMatches(true, 0, GRPC, 0, GRPC.length());
+        if (contentType == null || !contentType.regionMatches(true, 0, GRPC, 0, GRPC.length())) {
+            return false;
+        }
+        // application/grpc, application/grpc+proto or application/grpc;params; not
+        // application/grpc-web, which is a different framing.
+        if (contentType.length() == GRPC.length()) {
+            return true;
+        }
+        char next = contentType.charAt(GRPC.length());
+        return next == '+' || next == ';';
     }
 
     private static boolean isWeb(String contentType) {
@@ -264,7 +273,12 @@ public final class GrpcServer implements HttpServer.Handler {
                 gzip = true;
             }
             long timeout = GrpcMetadata.parseTimeoutNanos(headers.get("grpc-timeout"));
-            long deadline = timeout < 0 ? -1 : System.nanoTime() + timeout;
+            // nanoTime has an arbitrary origin, so "no deadline" is its own flag, and a
+            // saturated timeout must not wrap the sum into the past.
+            boolean hasDeadline = timeout >= 0;
+            long now = System.nanoTime();
+            long deadline = !hasDeadline ? 0 : timeout > Long.MAX_VALUE - Math.max(0, now)
+                    ? Long.MAX_VALUE : now + timeout;
             Map<String, String> metadata = new LinkedHashMap<String, String>();
             for (Map.Entry<String, String> e : headers.entrySet()) {
                 String name = e.getKey();
@@ -273,7 +287,7 @@ public final class GrpcServer implements HttpServer.Handler {
                     metadata.put(name, e.getValue());
                 }
             }
-            GrpcContext context = new GrpcContext(path, metadata, deadline, transport);
+            GrpcContext context = new GrpcContext(path, metadata, hasDeadline, deadline, transport);
             new Call(this, method, transport, context, responseType, web, gzip).run();
         } catch (IOException gone) {
             // The client went away; there is nobody to tell.

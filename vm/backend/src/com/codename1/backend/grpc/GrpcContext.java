@@ -35,15 +35,17 @@ import java.util.Map;
 public final class GrpcContext {
     private final String method;
     private final Map<String, String> metadata;
+    private final boolean hasDeadline;
     private final long deadlineNanos;
     private final GrpcServerTransport transport;
     final List<String> responseHeaders = new ArrayList<String>();
     final List<String> responseTrailers = new ArrayList<String>();
 
-    GrpcContext(String method, Map<String, String> metadata, long deadlineNanos,
+    GrpcContext(String method, Map<String, String> metadata, boolean hasDeadline, long deadlineNanos,
             GrpcServerTransport transport) {
         this.method = method;
         this.metadata = metadata;
+        this.hasDeadline = hasDeadline;
         this.deadlineNanos = deadlineNanos;
         this.transport = transport;
     }
@@ -79,7 +81,7 @@ public final class GrpcContext {
     /// @return milliseconds until the client's deadline, or -1 without one;
     ///         0 once it has passed
     public long getRemainingMillis() {
-        if (deadlineNanos < 0) {
+        if (!hasDeadline) {
             return -1;
         }
         long left = deadlineNanos - System.nanoTime();
@@ -88,7 +90,7 @@ public final class GrpcContext {
 
     /// @return whether the deadline has passed
     public boolean isDeadlineExceeded() {
-        return deadlineNanos >= 0 && System.nanoTime() - deadlineNanos >= 0;
+        return hasDeadline && System.nanoTime() - deadlineNanos >= 0;
     }
 
     /// @return whether the client cancelled or the stream was reset

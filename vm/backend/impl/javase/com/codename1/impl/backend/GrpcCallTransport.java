@@ -49,6 +49,8 @@ import javax.net.ssl.SSLSocketFactory;
 /// Internal; `GrpcChannel` is the API.
 public final class GrpcCallTransport {
     private final Socket socket;
+    private boolean hasDeadline;
+    private long deadlineNanos;
     private final InputStream in;
     private final OutputStream out;
     private final H2Connection h2 = new H2Connection(false);
@@ -72,10 +74,12 @@ public final class GrpcCallTransport {
     /// @param url the full URL, `http://` (cleartext HTTP/2) or `https://`
     /// @param headers "name: value" request headers
     /// @param connectTimeoutMillis the connect timeout, 0 for none
+    /// @param deadlineMillis the call's deadline from now, negative for none; a read
+    ///        that would wait past it fails instead of blocking
     /// @return the call
     /// @throws IOException when the connection fails
-    public static GrpcCallTransport open(String url, List<String> headers, int connectTimeoutMillis)
-            throws IOException {
+    public static GrpcCallTransport open(String url, List<String> headers, int connectTimeoutMillis,
+            long deadlineMillis) throws IOException {
         URI uri = URI.create(url);
         boolean tls = "https".equalsIgnoreCase(uri.getScheme());
         if (!tls && !"http".equalsIgnoreCase(uri.getScheme())) {
@@ -125,6 +129,10 @@ public final class GrpcCallTransport {
                 }
             }
             GrpcCallTransport call = new GrpcCallTransport(socket, all);
+            if (deadlineMillis >= 0) {
+                call.hasDeadline = true;
+                call.deadlineNanos = System.nanoTime() + deadlineMillis * 1000000L;
+            }
             ok = true;
             return call;
         } finally {
@@ -155,6 +163,13 @@ public final class GrpcCallTransport {
         flush();
         if (h2.isDead()) {
             throw new IOException("HTTP/2 connection failed: " + h2.getDeathReason());
+        }
+        if (hasDeadline) {
+            long remaining = (deadlineNanos - System.nanoTime()) / 1000000L;
+            if (remaining <= 0) {
+                throw new java.net.SocketTimeoutException("gRPC deadline exceeded");
+            }
+            socket.setSoTimeout((int) Math.min(Integer.MAX_VALUE, remaining));
         }
         int n = in.read(buffer, 0, buffer.length);
         if (n < 0) {

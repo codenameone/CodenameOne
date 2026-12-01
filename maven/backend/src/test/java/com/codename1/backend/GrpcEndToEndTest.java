@@ -160,6 +160,33 @@ class GrpcEndToEndTest {
     }
 
     @Test
+    void aPeerThatStallsFailsTheCallAtItsDeadline() throws Exception {
+        // Accepts the connection and never answers: the call must end at its
+        // deadline instead of blocking on the socket forever.
+        ServerSocket silent = new ServerSocket(0);
+        try {
+            GrpcChannel stalled = GrpcChannel.forTarget("http://127.0.0.1:" + silent.getLocalPort())
+                    .withDeadlineMillis(300);
+            long start = System.nanoTime();
+            GrpcException e = assertThrows(GrpcException.class,
+                    () -> stalled.unary("/test.Echo/Unary", new byte[] {1}));
+            assertEquals(GrpcStatus.DEADLINE_EXCEEDED, e.getStatus());
+            assertTrue(System.nanoTime() - start < 10000000000L);
+        } finally {
+            silent.close();
+        }
+    }
+
+    @Test
+    void grpcWebIsNotTakenForNativeGrpc() {
+        assertTrue(GrpcServer.isGrpc("application/grpc"));
+        assertTrue(GrpcServer.isGrpc("application/grpc+proto"));
+        assertTrue(GrpcServer.isGrpc("application/grpc;charset=utf-8"));
+        assertFalse(GrpcServer.isGrpc("application/grpc-web+proto"));
+        assertFalse(GrpcServer.isGrpc("application/grpcfoo"));
+    }
+
+    @Test
     void unary() {
         assertEquals("hello you", channel.unary("/test.Echo/Say", TEXT, TEXT, "you"));
         assertEquals("hello me from tester", channel.withMetadata("x-who", "tester")
