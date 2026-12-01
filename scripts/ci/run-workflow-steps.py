@@ -42,6 +42,12 @@ request run has (github.event_name, base/head SHAs, runner.temp, matrix
 values given with --matrix); anything else resolves to an empty string and is
 reported, so a step that silently depends on one is visible.
 
+Deliberately stricter than the runner, never looser: step ``if:`` conditions
+are ignored (a named step always runs), and every step runs under
+``bash -eo pipefail`` (GitHub's default for a step without ``shell:`` is the
+same since it uses ``bash -e {0}`` only for an explicit ``shell: bash``).
+A local failure CI would not have is possible; a local pass CI fails is not.
+
   scripts/ci/run-workflow-steps.py .github/workflows/source-gates.yml \
       --job source-gates --all-run-steps --base origin/master
   scripts/ci/run-workflow-steps.py .github/workflows/developer-guide-docs.yml \

@@ -127,8 +127,8 @@ launcher drift, an Initializr fixture rule. So before every push:
 The script copies no commands. CI's own selector
 (`scripts/ci/select-ci-members.py`) picks the gates, and
 `scripts/ci/run-workflow-steps.py` executes the **workflow steps themselves**:
-`source-gates.yml` in full, and the `developer-guide-docs.yml`, `blog-prose.yml`,
-`website-docs.yml` and `check-workflows.yml` steps. They run with a real
+`source-gates.yml` and `check-workflows.yml` in full, and the
+`developer-guide-docs.yml`, `blog-prose.yml` and `website-docs.yml` steps. They run with a real
 `GITHUB_ENV`, so the step that records a Vale count feeds the step that fails on
 it, as it does on the runner. Hand-run copies are how local and CI drifted: plain
 `vale` exits 0 on findings CI counts, a bare `check-copyright-headers.sh` sees
@@ -143,8 +143,10 @@ developer guide quality issues" step judge nothing.
   hook; fix what the gate reports. Humans pushing from a terminal are not affected.
 - **Fix a mismatch by naming a workflow step**, never by pasting a command into
   the script. `check-workflows.yml` runs `scripts/pre-push-gates.sh
-  --validate-steps`, so renaming a step the script names fails that PR; update
-  the script's list in the same change.
+  --validate-steps`, so renaming a step the script names with `--step` fails
+  that PR; update the script's list in the same change. (`source-gates.yml`
+  and `check-workflows.yml` run with `--all-run-steps`: every step, whatever
+  its name.) Every selector member without a local gate is printed as NOT RUN.
 - Gates that compile against Codename One (the Playground snippets, the guide
   snippet compile) install the snapshots into this checkout's `maven/.m2-repo`
   (`mvn install -Plocal-dev-javase` on JDK 17, never `~/.m2`). They run it

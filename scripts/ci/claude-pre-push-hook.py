@@ -49,12 +49,22 @@ def git(cwd, *args):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+HEREDOC = re.compile(r"<<-?[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n.*?\n[ \t]*\2[ \t]*(?=\n|$)", re.S)
+
+
+def strip_heredocs(command):
+    """Drop heredoc bodies: a script or commit message fed on stdin is data."""
+    return HEREDOC.sub(lambda m: m.group(0).split("\n", 1)[0], command)
+
+
 def segments(command):
     """Split a shell command line into simple commands at ; && || | and newlines."""
+    command = strip_heredocs(command)
     try:
         lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|\n")
+        lexer.whitespace = " \t\r"  # a newline separates commands, as ; does
         lexer.whitespace_split = True
-        lexer.commenters = ""
+        lexer.commenters = "#"
         tokens = list(lexer)
     except ValueError:
         return None
@@ -76,14 +86,17 @@ WRAPPERS = {"env", "command", "time", "sudo", "nice", "nohup", "exec", "xargs", 
 SHELLS = {"bash", "sh", "zsh", "dash"}
 # git push options that take a separate value; the value is not the remote.
 VALUED = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
-RAW_PUSH = re.compile(r"\bgit\b.*\bpush\b|\bgh\s+pr\s+create\b", re.S)
+# `git [global options] push` or `gh pr create`, as words; `pre-push-gates.sh`
+# or a commit message saying "push" is not one.
+RAW_PUSH = re.compile(r"(?<![\w./-])git(?:\s+-[-\w]+(?:[ =][^\s;&|-][^\s;&|]*)?)*\s+push(?![\w-])"
+                      r"|(?<![\w./-])gh\s+pr\s+create(?![\w-])")
 
 
 def pushes(command, cwd, depth=0):
     """Yield (directory, refs) for every `git push` (or `gh pr create`) in the line."""
     split = segments(command)
     if split is None:
-        if RAW_PUSH.search(command):
+        if RAW_PUSH.search(strip_heredocs(command)):
             yield cwd, ["HEAD"]  # unparsable but looks like a push: check HEAD
         return
     for words in split:
@@ -160,7 +173,7 @@ def main():
     if data.get("tool_name") != "Bash":
         return 0
     command = (data.get("tool_input") or {}).get("command") or ""
-    if not RAW_PUSH.search(command):
+    if not RAW_PUSH.search(strip_heredocs(command)):
         return 0
     problems = []
     for where, refs in pushes(command, data.get("cwd") or os.getcwd()):

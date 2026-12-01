@@ -119,7 +119,9 @@ echo "Changed files since $(git rev-parse --short "$MB"): $(printf '%s\n' "$CHAN
 # CI's own selector over .github/ci/ci-members.json decides what runs.
 # (bash 3.2 -- macOS /bin/bash -- has no associative arrays: keep the lines.)
 # shellcheck disable=SC2086
-SEL="$(python3 scripts/ci/select-ci-members.py --event pull_request --files $CHANGED)"
+CHANGED_FILES=()
+while IFS= read -r f; do [ -n "$f" ] && CHANGED_FILES+=("$f"); done <<< "$CHANGED"
+SEL="$(python3 scripts/ci/select-ci-members.py --event pull_request --files "${CHANGED_FILES[@]}")"
 selected() { [ "$ALL" = 1 ] || printf '%s\n' "$SEL" | grep -qx "$1=true"; }
 changed() { [ "$ALL" = 1 ] || printf '%s\n' "$CHANGED" | grep -qE "$1"; }
 fi
@@ -181,8 +183,8 @@ gate "source-gates.yml (all steps)" $RUN $WF/source-gates.yml --job source-gates
   --all-run-steps --keep-going --base "$BASE"
 
 if changed '^\.github/|^scripts/ci/'; then
-  gate "check-workflows.yml" $RUN $WF/check-workflows.yml --job check-workflows --keep-going --base "$BASE" \
-    --step "Validate every workflow file" --step "Check every job installs the Maven Central mirror"
+  gate "check-workflows.yml (all steps)" $RUN $WF/check-workflows.yml --job check-workflows \
+    --all-run-steps --keep-going --base "$BASE"
 fi
 
 # Starter launchers (its own path-filtered workflow, not a ci.yml member):
@@ -233,6 +235,13 @@ if selected blog-prose; then
     --step "Detect changed prose and diagram rendering inputs" --step "Test blog prose gate" \
     --step "Every SVG in a post has a PNG for syndication" --step "Validate LinkedIn queue inputs" \
     --step "Run net-new prose gate" --step "Fail on net-new findings"
+  if [ "$FULL" = 1 ]; then
+    gate "blog-prose.yml Mermaid diagrams" $RUN $WF/blog-prose.yml --job gate --keep-going --base "$BASE" \
+      --step "Test Mermaid render gate" --step "Build minified blog pages including upcoming posts" \
+      --step "Validate blog Mermaid diagrams"
+  else
+    skip "blog Mermaid diagrams" "--full renders and validates them"
+  fi
 fi
 
 if selected website-docs; then
@@ -245,6 +254,7 @@ if selected website-docs; then
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
+  skip "website-docs built-site checks (links, redirects, RSS, API reference, Playground/Initializr pages)" "CI only"
 fi
 
 # ----------------------------------- tier 3: Maven static analysis (--full) ---
@@ -261,6 +271,18 @@ if selected pr; then
   else
     skip "SpotBugs/PMD/Checkstyle, build hint catalog" "Java changed: run --full before pushing (PMD is judged only by the report script, never by mvn verify)"
   fi
+fi
+
+# Every member CI's selector picked that this script has no gate for is named,
+# so a silent gap cannot read as a pass.
+if [ "$VALIDATE" = 0 ]; then
+  for m in $(printf '%s\n' "$SEL" | sed -n 's/=true$//p'); do
+    case "$m" in
+      any|pr|developer-guide-docs|check-doc-snippets|blog-prose|website-docs) ;;
+      javadocs) skip "javadocs (build_javadocs.sh, doclint -Werror)" "needs a JDK 25 javadoc; CI only" ;;
+      *) skip "$m" "CI only (device, native or language suite)" ;;
+    esac
+  done
 fi
 
 # --------------------------------------------------------------- summary ---
