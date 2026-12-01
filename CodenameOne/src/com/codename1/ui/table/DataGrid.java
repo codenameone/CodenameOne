@@ -2017,7 +2017,7 @@ public class DataGrid extends ScrollSurface {
                 spanEnd = i + extra;
                 // each covered cell keeps its own fill; only the text spans
                 for (int k = 1; k <= extra; k++) {
-                    paintFill(g, r, i + k, x + colX[i + k], ry, st, sel);
+                    paintFill(g, r, i + k, x + colX[i + k], ry, sel);
                 }
                 paintCell(g, r, i, x0, ry, w, rh, cst, sel || inRange);
                 if (verticalLines && !group) {
@@ -2147,11 +2147,11 @@ public class DataGrid extends ScrollSurface {
     /// Paints the styler's fill of one cell, if it has one. In a selected row
     /// the fill still shows, under a tint of the selection's colour, as a
     /// spreadsheet keeps a selected cell's fill in sight.
-    private void paintFill(Graphics g, int r, int i, int x0, int ry, Style st, boolean sel) {
-        paintFill(g, r, i, x0, ry, colW[i], rowHeight(r), st, sel);
+    private void paintFill(Graphics g, int r, int i, int x0, int ry, boolean sel) {
+        paintFill(g, r, i, x0, ry, colW[i], rowHeight(r), sel);
     }
 
-    private void paintFill(Graphics g, int r, int i, int x0, int ry, int w, int h, Style st, boolean sel) {
+    private void paintFill(Graphics g, int r, int i, int x0, int ry, int w, int h, boolean sel) {
         GridColumn c = vis[i];
         GridCellStyler styler = c.getStyler();
         if (styler != null && !rows.isGroup(r)) {
@@ -2187,7 +2187,7 @@ public class DataGrid extends ScrollSurface {
         fillCell(r, c, st);
         // the fill is the cell's own; text that runs over its neighbours
         // leaves their fills to them
-        paintFill(g, r, i, x0, ry, w, h, st, sel);
+        paintFill(g, r, i, x0, ry, w, h, sel);
         // The cell's contents run from cx for cw: right to left the indent
         // and the arrow of a tree take the right end, and the rest is left.
         boolean rtl = isRTL();
