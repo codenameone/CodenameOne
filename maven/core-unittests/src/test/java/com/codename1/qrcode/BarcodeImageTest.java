@@ -120,7 +120,7 @@ class BarcodeImageTest {
         assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(BarcodeImage.EAN_13, "40063813339a"));
         assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(BarcodeImage.CODE_39, "abc"));
         assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(BarcodeImage.ITF, "123"));
-        assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(BarcodeImage.CODE_128, "é"));
+        assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(BarcodeImage.CODE_128, String.valueOf((char) 0xe9)));
         assertThrows(IllegalArgumentException.class, () -> BarcodeImage.encode(99, "1"));
     }
 
