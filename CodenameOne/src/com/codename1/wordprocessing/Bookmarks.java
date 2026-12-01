@@ -33,6 +33,10 @@ import java.util.List;
 /// naming a bookmark, refreshed by `update(DocumentModel, DocumentLayout)`.
 ///
 /// ```java
+/// DocumentModel model = new DocumentModel();
+/// String paragraphId = ((Paragraph) model.getDocument().get(0)).id;
+/// TextPosition caret = new TextPosition(paragraphId, 0);
+/// DocumentLayout layout = new DocumentLayout(model.getDocument(), new ScreenMeasurer());
 /// Bookmarks.add(model, paragraphId, "Intro");
 /// model.insertObject(caret, Bookmarks.reference("Intro", Bookmarks.PAGE));
 /// Bookmarks.update(model, layout);

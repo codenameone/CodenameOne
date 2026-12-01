@@ -38,6 +38,7 @@ import java.util.Set;
 /// in its gutter.
 ///
 /// ```java
+/// String source = "= Title\n\nSome *bold* text.\n";
 /// MarkupSyntax.register();
 /// CodeEditor ed = new CodeEditor(MarkupSyntax.ASCIIDOC, source);
 /// ed.setDiagnostics(MarkupSyntax.validate(source, MarkupSyntax.ASCIIDOC));

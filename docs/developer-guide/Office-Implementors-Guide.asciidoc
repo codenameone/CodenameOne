@@ -1,5 +1,5 @@
 [[office-implementors-guide]]
-== Codename One Office: How it's built
+== Codename One Office: How it is built
 
 `apps/office` is one Maven project with three modules:
 

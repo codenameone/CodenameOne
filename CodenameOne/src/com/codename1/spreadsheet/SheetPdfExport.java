@@ -35,7 +35,10 @@ import java.util.List;
 /// cells and, when the sheet shows them, its grid lines. Hidden rows and columns are left out.
 ///
 /// ```java
+/// Workbook workbook = new Workbook();
+/// workbook.addSheet("Sheet1").setCellValue("A1", "Total");
 /// PdfDocument pdf = SheetPdfExport.toPdf(workbook);
+/// ByteArrayOutputStream out = new ByteArrayOutputStream();
 /// pdf.save(out);
 /// ```
 public final class SheetPdfExport {

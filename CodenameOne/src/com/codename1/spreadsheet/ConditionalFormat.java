@@ -31,6 +31,7 @@ package com.codename1.spreadsheet;
 /// the colours it gave. A rule is an immutable value.
 ///
 /// ```java
+/// com.codename1.spreadsheet.Sheet sheet = new Workbook().addSheet("Sheet1");
 /// sheet.addConditionalFormat(ConditionalFormat.compare(ConditionalFormat.GREATER, 1, 1, 20, 1,
 ///         100, 0, CellStyle.DEFAULT.withTextColor(0xc00000).withBold(true)));
 /// ```

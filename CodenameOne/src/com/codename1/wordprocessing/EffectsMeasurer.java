@@ -31,6 +31,7 @@ package com.codename1.wordprocessing;
 /// "show formatting marks" view does, hand the layout a measurer made with `showHidden`:
 ///
 /// ```java
+/// Document doc = new DocumentModel().getDocument();
 /// DocumentLayout l = new DocumentLayout(doc, new EffectsMeasurer(new ScreenMeasurer(), true));
 /// ```
 public final class EffectsMeasurer implements Measurer {

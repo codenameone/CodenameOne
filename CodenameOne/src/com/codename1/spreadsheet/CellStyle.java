@@ -29,6 +29,7 @@ package com.codename1.spreadsheet;
 /// changed, so styles can be shared between cells and compared with `equals`.
 ///
 /// ```java
+/// com.codename1.spreadsheet.Sheet sheet = new Workbook().addSheet("Sheet1");
 /// sheet.setCellStyle(0, 0, CellStyle.DEFAULT.withBold(true).withFillColor(0xffff00));
 /// ```
 public final class CellStyle {

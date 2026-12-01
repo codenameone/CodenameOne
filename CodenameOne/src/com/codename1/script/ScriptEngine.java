@@ -41,8 +41,8 @@ import java.util.Map;
 ///
 /// ```java
 /// ScriptEngine py = ScriptEngine.python();
-/// py.set("cells", sheetFacade);
-/// py.eval("total = sum(cells.column('B'))");
+/// py.set("rate", Double.valueOf(0.17));
+/// py.eval("total = 100 * (1 + rate)");
 /// Object total = py.get("total");
 /// ```
 ///

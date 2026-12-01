@@ -38,6 +38,8 @@ import java.util.List;
 /// (`isRaw`), which keep source the model has no structure for, are left alone.
 ///
 /// ```java
+/// Button underlineButton = new Button("U");
+/// DocumentModel model = new DocumentModel();
 /// MarkupProfile md = MarkupProfile.forFormat(Document.Format.MARKDOWN);
 /// underlineButton.setVisible(md.allows(MarkupProfile.Feature.UNDERLINE));
 /// for (MarkupIssue issue : md.check(model.getDocument())) {

@@ -46,11 +46,12 @@ import java.util.Set;
 /// editing, and its operations are exchanged when it reconnects (`opsSince`).
 ///
 /// ```java
+/// String deviceId = "phone-1";
 /// CollabDocument doc = new CollabDocument(deviceId);
 /// SharedText body = doc.getText("body");
 /// doc.addListener(new CollabAdapter() {
 ///     public void localOperation(Op op) {
-///         connection.send(OpCodec.encode(op));
+///         String wire = OpCodec.encode(op); // send this to the other replicas
 ///     }
 /// });
 /// body.insert(0, "Hello");

@@ -32,6 +32,8 @@ import java.util.Set;
 /// `com.codename1.ui.table.DataGrid` editing a cell, or a `FormulaBar`.
 ///
 /// ```java
+/// Workbook book = new Workbook();
+/// com.codename1.spreadsheet.Sheet sheet = book.addSheet("Sheet1");
 /// WorkbookHistory history = book.getHistory();
 /// sheet.setCellValue("A1", "x");
 /// history.undo(); // A1 is empty again

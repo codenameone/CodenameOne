@@ -47,8 +47,7 @@ The same tools are available to other agents. On the desktop the app answers MCP
 
 [source,javascript]
 ----
-office.setCell("B2", "=SUM(A1:A10)");
-office.defineFunction("DOUBLE", function (x) { return x * 2; });
+include::../demos/javascript/src/main/snippets/developer-guide/office-scripting.js[tag=office-js-console,indent=0]
 ----
 
 A function defined this way can be used in any cell formula of the sheet. *Record* turns the edits you make into a script that repeats them. Scripts saved in the console are stored inside the file. A file that carries scripts asks before running them when it opens.

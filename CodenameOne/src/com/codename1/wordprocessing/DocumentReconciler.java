@@ -48,6 +48,8 @@ import java.util.Map;
 /// their ids.
 ///
 /// ```java
+/// DocumentModel model = new DocumentModel();
+/// String sourceText = "# Title\n\nHello";
 /// DocumentReconciler r = new DocumentReconciler(Document.Format.MARKDOWN);
 /// r.apply(model, Document.fromString(sourceText, Document.Format.MARKDOWN));
 /// ```
