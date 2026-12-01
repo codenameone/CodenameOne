@@ -22,13 +22,20 @@
  */
 package com.codenameone.office.edit;
 
+import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.Workbook;
+import com.codename1.wordprocessing.Document;
+import com.codename1.wordprocessing.MarkupIssue;
+import com.codename1.wordprocessing.MarkupProfile;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.model.OfficeFile;
 import com.codenameone.office.model.PartKind;
 import com.codenameone.office.storage.StorageProvider;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /// Where Save writes a file that was opened from a format other than the native one: back
 /// to that file, in that format, through the storage it came from. A file whose format can be
@@ -289,10 +296,102 @@ public final class SaveTarget {
         if (log != null && log.length() > 0) {
             out.add("live editing history");
         }
-        if ("csv".equals(format) && editor instanceof PartEditors.SheetEditor
-                && ((PartEditors.SheetEditor) editor).getWorkbook().getSheetCount() > 1) {
+        if (editor instanceof PartEditors.SheetEditor) {
+            sheetLosses(((PartEditors.SheetEditor) editor).getWorkbook(), format, out);
+        } else if (editor instanceof PartEditors.DocEditor) {
+            docLosses((PartEditors.DocEditor) editor, format, out);
+        }
+        // Decks: PptxWriter and OdpWriter both write every slide feature the model holds
+        // (transitions, animations, notes, media, tables, charts), so nothing is named here.
+        return out;
+    }
+
+    /// What each document writer drops of the document in hand. DOCX and ODT write every
+    /// feature the model holds; RTF has no headers, footers or bibliography sources, and
+    /// Markdown and AsciiDoc lose what the markup wizard lists.
+    static void docLosses(PartEditors.DocEditor editor, String format, List<String> out) {
+        Document doc = editor.getModel().getDocument();
+        if ("rtf".equals(format)) {
+            if (used(doc.header) || used(doc.footer) || used(doc.firstHeader) || used(doc.firstFooter)
+                    || used(doc.evenHeader) || used(doc.evenFooter)) {
+                out.add("headers and footers");
+            }
+            if (used(doc.sources)) {
+                out.add("bibliography sources");
+            }
+            return;
+        }
+        Document.Format markup = PartEditors.markupFormat(format);
+        if (markup == null || markup == editor.getMarkup()) {
+            // the markup editor writes its own text back, untouched
+            return;
+        }
+        Set<String> seen = new LinkedHashSet<String>();
+        for (MarkupIssue i : MarkupProfile.forFormat(markup).check(doc)) {
+            seen.add(i.getFeature().label());
+        }
+        out.addAll(seen);
+    }
+
+    private static boolean used(List<?> blocks) {
+        return blocks != null && !blocks.isEmpty();
+    }
+
+    /// What each workbook writer drops of the workbook in hand: ODS has no charts, and CSV
+    /// keeps the first sheet's values alone.
+    static void sheetLosses(Workbook book, String format, List<String> out) {
+        if ("ods".equals(format)) {
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                if (!book.getSheet(i).getCharts().isEmpty()) {
+                    out.add("charts");
+                    return;
+                }
+            }
+            return;
+        }
+        if (!"csv".equals(format)) {
+            return;
+        }
+        if (book.getSheetCount() > 1) {
             out.add("sheets after the first");
         }
-        return out;
+        Sheet s = book.getSheet(0);
+        boolean formulas = false;
+        boolean styled = false;
+        for (int r = 0; r < s.getUsedRowCount() && !(formulas && styled); r++) {
+            for (int c = 0; c < s.getUsedColumnCount(); c++) {
+                formulas |= s.getCellFormula(r, c) != null;
+                String f = s.getCellFormat(r, c);
+                com.codename1.spreadsheet.CellStyle st = s.getCellStyle(r, c);
+                styled |= st != null && !st.equals(com.codename1.spreadsheet.CellStyle.DEFAULT) || f != null && !"General".equals(f);
+            }
+        }
+        if (formulas) {
+            out.add("formulas (their values are kept)");
+        }
+        if (styled) {
+            out.add("cell formatting");
+        }
+        if (s.getMergedRegionCount() > 0) {
+            out.add("merged cells");
+        }
+        if (s.getAnnotatedCells().length > 0) {
+            out.add("comments and links");
+        }
+        if (!s.getCharts().isEmpty()) {
+            out.add("charts");
+        }
+        if (!s.getPictures().isEmpty()) {
+            out.add("pictures");
+        }
+        if (!s.getDataValidations().isEmpty()) {
+            out.add("data validation");
+        }
+        if (!s.getConditionalFormats().isEmpty()) {
+            out.add("conditional formatting");
+        }
+        if (s.isProtected()) {
+            out.add("sheet protection");
+        }
     }
 }

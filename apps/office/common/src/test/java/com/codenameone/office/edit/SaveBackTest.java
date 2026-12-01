@@ -325,4 +325,66 @@ public class SaveBackTest {
             assertEquals("adoc", SaveTarget.writable(PartKind.DOCUMENT, "AsciiDoc"));
         });
     }
+
+    private static PartEditor sheetEditor(Workbook book) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        return PartEditors.open(PartKind.SHEET, out.toByteArray());
+    }
+
+    private static PartEditor docEditor(Document doc) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        doc.write(out, Document.Format.NATIVE);
+        return PartEditors.open(PartKind.DOCUMENT, out.toByteArray());
+    }
+
+    @Test
+    public void sheetLossesNameWhatTheWorkbookUses() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            OfficeFile f = new OfficeFile(PartKind.SHEET, "x");
+            Workbook plain = new Workbook();
+            plain.addSheet("A").setCellValue(0, 0, "v");
+            PartEditor ed = sheetEditor(plain);
+            assertTrue(SaveTarget.losses(f, ed, "csv").isEmpty(), String.valueOf(SaveTarget.losses(f, ed, "csv")));
+            assertTrue(SaveTarget.losses(f, ed, "ods").isEmpty());
+            Workbook rich = new Workbook();
+            com.codename1.spreadsheet.Sheet s = rich.addSheet("A");
+            s.setCellValue(0, 0, Double.valueOf(2));
+            s.setCellFormula(1, 0, "=A1*2");
+            s.setCellComment(0, 0, "note");
+            s.addMergedRegion(2, 0, 2, 1);
+            s.setProtected(true);
+            s.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.BAR, 0, 0, 1, 0));
+            rich.addSheet("B");
+            ed = sheetEditor(rich);
+            List<String> csv = SaveTarget.losses(f, ed, "csv");
+            for (String want : new String[]{"sheets after the first", "formulas (their values are kept)",
+                "merged cells", "comments and links", "charts", "sheet protection"}) {
+                assertTrue(csv.contains(want), want + " in " + csv);
+            }
+            assertFalse(csv.contains("data validation"));
+            assertEquals(1, SaveTarget.losses(f, ed, "ods").size());
+            assertTrue(SaveTarget.losses(f, ed, "ods").contains("charts"));
+            assertTrue(SaveTarget.losses(f, ed, "xlsx").isEmpty());
+        });
+    }
+
+    @Test
+    public void documentLossesNameWhatTheDocumentUses() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            OfficeFile f = new OfficeFile(PartKind.DOCUMENT, "x");
+            Document doc = Document.read(new ByteArrayInputStream(
+                    "<p>plain <span style=\"color:#ff0000\">red</span></p>".getBytes("UTF-8")), Document.Format.HTML);
+            PartEditor ed = docEditor(doc);
+            assertTrue(SaveTarget.losses(f, ed, "docx").isEmpty());
+            assertTrue(SaveTarget.losses(f, ed, "rtf").isEmpty());
+            assertFalse(SaveTarget.losses(f, ed, "md").isEmpty());
+            List<com.codename1.wordprocessing.Block> top = new ArrayList<com.codename1.wordprocessing.Block>();
+            top.add(new com.codename1.wordprocessing.Paragraph("h9", com.codename1.wordprocessing.RichText.of("Top")));
+            Document headed = doc.withHeaders(top, null, null, null);
+            assertEquals(1, SaveTarget.losses(f, docEditor(headed), "rtf").size());
+            assertTrue(SaveTarget.losses(f, docEditor(headed), "rtf").contains("headers and footers"));
+            assertTrue(SaveTarget.losses(f, docEditor(headed), "odt").isEmpty());
+        });
+    }
 }
