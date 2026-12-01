@@ -291,4 +291,19 @@ public class CountryPicker extends SearchablePicker {
             phone.setText(dial + " " + rest);
         }
     }
+
+    /// The country list is fixed: its entries map back to country codes, so replacing
+    /// them would break `#getSelectedCountryCode()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `options`: ignored
+    ///
+    /// #### Throws
+    ///
+    /// - `UnsupportedOperationException`: always
+    @Override
+    public void setOptions(String... options) {
+        throw new UnsupportedOperationException("CountryPicker lists every country; use SearchablePicker for custom options");
+    }
 }
