@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="308" height="667" viewBox="0 0 308 667">
+<title>screen</title>
+<defs>
+<clipPath id="clip1"><rect x="0" y="0" width="308" height="667"/></clipPath>
+</defs>
+<g data-name="screen">
+<g clip-path="url(#clip1)">
+<path data-name="Rectangle 1" d="M0 0L308 0L308 667L0 667Z" fill="#ffffff"/>
+<g data-name="Group 2">
+<path data-name="Rectangle 3" d="M0 0L308 0L308 63L0 63Z" fill="#1e3a8a"/>
+<g data-name="Group 4">
+<text data-name="Deep nesting - four " x="154" y="38" text-anchor="middle" xml:space="preserve"><tspan font-size="18.4" font-weight="bold" fill="#ffffff">Deep nesting - four levels</tspan></text>
+</g>
+</g>
+<g data-name="Group 5">
+<g data-name="Group 6">
+<text data-name="Drag deepLeaf out to" x="20" y="93" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Drag deepLeaf out to the title area and back down</tspan></text>
+</g>
+<g data-name="Group 7">
+<g data-name="Group 8">
+<g data-name="Group 9">
+<g data-name="Group 10">
+<path data-name="Rectangle 11" d="M26 106L148 106Q154 106 154 112L154 133Q154 139 148 139L26 139Q20 139 20 133L20 112Q20 106 26 106Z" fill="#2563eb"/>
+<text data-name="Four levels down" x="87" y="126" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Four levels down</tspan></text>
+</g>
+<g data-name="Group 12">
+<text data-name="Sibling" x="20" y="159" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Sibling</tspan></text>
+</g>
+</g>
+<g data-name="Group 13">
+<g data-name="Group 14">
+<path data-name="Rectangle 15" d="M26 360L76 360Q82 360 82 366L82 387Q82 393 76 393L26 393Q20 393 20 387L20 366Q20 360 26 360Z" fill="#2563eb"/>
+<text data-name="Flow 1" x="51" y="380" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Flow 1</tspan></text>
+</g>
+<g data-name="Group 16">
+<path data-name="Rectangle 17" d="M98 360L148 360Q154 360 154 366L154 387Q154 393 148 393L98 393Q92 393 92 387L92 366Q92 360 98 360Z" fill="#2563eb"/>
+<text data-name="Flow 2" x="123" y="380" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Flow 2</tspan></text>
+</g>
+</g>
+</g>
+<g data-name="Group 18">
+<g data-name="Group 19">
+<text data-name="Park components here" x="164" y="116" xml:space="preserve"><tspan font-size="10.4" fill="#374151">Park components here</tspan></text>
+</g>
+</g>
+</g>
+<g data-name="Group 20">
+<path data-name="Rectangle 21" d="M26 614L282 614Q288 614 288 620L288 641Q288 647 282 647L26 647Q20 647 20 641L20 620Q20 614 26 614Z" fill="#2563eb"/>
+<text data-name="Drag me into any lev" x="154" y="634" text-anchor="middle" xml:space="preserve"><tspan font-size="10.4" fill="#ffffff">Drag me into any level</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</svg>

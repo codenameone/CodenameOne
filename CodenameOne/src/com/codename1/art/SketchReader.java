@@ -206,6 +206,11 @@ public final class SketchReader {
                 m.setBlendMode(BlendMode.NORMAL);
                 m.getEffects().clear();
                 m.setVisible(true);
+                if (Json.num(l, "clippingMaskMode", 0) == 0) {
+                    // An outline mask clips to the layer's shape whatever its style: Sketch files
+                    // routinely carry one with no fill at all, which as an alpha mask hid everything.
+                    outline(m);
+                }
                 clipGroup.setMask(m, false);
                 into.add(clipGroup);
                 continue;
@@ -214,6 +219,23 @@ public final class SketchReader {
                 clipGroup.add(n);
             } else {
                 into.add(n);
+            }
+        }
+    }
+
+    /// Makes a mask layer opaque wherever its shapes are, ignoring their paints.
+    private static void outline(ArtNode n) {
+        if (n instanceof ShapeNode) {
+            ShapeNode s = (ShapeNode) n;
+            s.getFills().clear();
+            s.getFills().add(new SolidPaint(0xff000000));
+            s.getStrokes().clear();
+        } else if (n instanceof GroupNode) {
+            List<ArtNode> ch = ((GroupNode) n).getChildren();
+            for (int i = 0; i < ch.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                ArtNode c = ch.get(i);
+                c.setOpacity(1);
+                outline(c);
             }
         }
     }
@@ -299,6 +321,17 @@ public final class SketchReader {
         }
         n.setName(name);
         n.setId(Json.str(l, "do_objectID"));
+        n.setAttribute("sourceType", cls);
+        if (l.get("resizingConstraint") instanceof Number) {
+            n.setAttribute("resizingConstraint", String.valueOf((int) Json.num(l, "resizingConstraint", 63)));
+        }
+        n.setAttribute("symbolID", Json.str(l, "symbolID"));
+        Map<String, Object> gl = Json.obj(l, "groupLayout");
+        if (gl != null && gl.get("axis") instanceof Number) {
+            // MSImmutableInferredGroupLayout: axis 0 is horizontal, 1 vertical.
+            n.setAttribute("groupLayout.axis", String.valueOf((int) Json.num(gl, "axis", 0)));
+            n.setAttribute("groupLayout.anchor", String.valueOf((int) Json.num(gl, "layoutAnchor", 0)));
+        }
         n.setVisible(Json.bool(l, "isVisible", true));
         n.setLocked(Json.bool(l, "isLocked", false));
         n.setTransform(placement(l, f));
@@ -791,6 +824,9 @@ public final class SketchReader {
         if (t.getRuns().isEmpty()) {
             t.getRuns().add(new TextRun(s, null, 12, new SolidPaint(0xff000000)));
         }
+        if (Json.bool(l, CENTRED, false)) {
+            align = TextNode.ALIGN_CENTER;
+        }
         t.setAlign(align);
         if (lineHeight > 0) {
             t.setLineHeight(lineHeight);
@@ -816,6 +852,11 @@ public final class SketchReader {
         return dash > 0 ? ps.substring(0, dash) : ps;
     }
 
+    /// A symbol instance is its master laid out again at the instance's size. Sketch never
+    /// scales a master into an instance: the overrides go in first (a longer text, another
+    /// nested symbol), and then every layer moves or stretches by its own resizing constraint.
+    /// That is done here on a copy of the master's JSON, so the layers are then read exactly
+    /// like any others, at their real sizes.
     private ArtNode instance(Map<String, Object> l, double[] f) throws IOException {
         String id = Json.str(l, "symbolID");
         Map<String, Object> master = id == null ? null : symbols.get(id);
@@ -828,25 +869,29 @@ public final class SketchReader {
         }
         depth++;
         try {
-            GroupNode g = new GroupNode();
             double[] mf = frame(master);
-            if (Json.bool(master, "hasBackgroundColor", false) && Json.bool(master, "includeBackgroundColorInInstance", false)) {
-                ShapeNode bg = ShapeNode.rect(0, 0, mf[2], mf[3], 0);
-                bg.fill(new SolidPaint(color(Json.obj(master, "backgroundColor"))));
-                g.add(bg);
-            }
-            children(master, g);
-            g.setFrame(0, 0, mf[2], mf[3], false);
+            Map<String, Object> copy = Json.asObj(copyJson(master));
             List<Object> ov = Json.list(l, "overrideValues");
             if (ov != null) {
                 for (int i = 0; i < ov.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
-                    override(g, Json.str(ov.get(i), "overrideName"), ov.get(i));
+                    Object v = ov.get(i);
+                    override(copy, Json.str(v, "overrideName"), v instanceof Map ? Json.asObj(v).get("value") : null);
                 }
             }
-            GroupNode holder = new GroupNode();
-            if (mf[2] > 0 && mf[3] > 0 && (mf[2] != f[2] || mf[3] != f[3])) {
-                g.setTransform(Matrix.scale(f[2] / mf[2], f[3] / mf[3]));
+            List<Object> ls = Json.list(copy, "layers");
+            if (ls != null && mf[2] > 0 && mf[3] > 0 && (mf[2] != f[2] || mf[3] != f[3])
+                    && Json.bool(master, "resizesContent", true)) {
+                relayout(ls, mf[2], mf[3], f[2], f[3]);
             }
+            GroupNode g = new GroupNode();
+            if (Json.bool(master, "hasBackgroundColor", false) && Json.bool(master, "includeBackgroundColorInInstance", false)) {
+                ShapeNode bg = ShapeNode.rect(0, 0, f[2], f[3], 0);
+                bg.fill(new SolidPaint(color(Json.obj(master, "backgroundColor"))));
+                g.add(bg);
+            }
+            children(copy, g);
+            g.setFrame(0, 0, f[2], f[3], false);
+            GroupNode holder = new GroupNode();
             holder.add(g);
             holder.setSymbolId(id);
             return holder;
@@ -855,65 +900,169 @@ public final class SketchReader {
         }
     }
 
-    private void override(GroupNode g, String name, Object ov) throws IOException {
+    /// Marks a text layer whose string an override replaced, in the copy only.
+    private static final String OVERRIDDEN = "cn1.overridden";
+
+    /// A deep copy of parsed JSON: maps and lists are new, everything else is shared.
+    static Object copyJson(Object o) {
+        if (o instanceof Map) {
+            Map<?, ?> m = (Map<?, ?>) o;
+            Map<String, Object> c = new HashMap<String, Object>();
+            for (Map.Entry<?, ?> e : m.entrySet()) {
+                c.put(String.valueOf(e.getKey()), copyJson(e.getValue()));
+            }
+            return c;
+        }
+        if (o instanceof List) {
+            List<?> l = (List<?>) o;
+            List<Object> c = new ArrayList<Object>(l.size());
+            for (int i = 0; i < l.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+                c.add(copyJson(l.get(i)));
+            }
+            return c;
+        }
+        return o;
+    }
+
+    /// Applies one override to a copied master. Its name is a path of layer ids and a property,
+    /// `id/id_stringValue`: the first id is a layer of this master, and the rest of the path is
+    /// handed down to that layer when it is itself a symbol instance.
+    private void override(Map<String, Object> master, String name, Object v) {
         if (name == null) {
             return;
         }
         int us = name.lastIndexOf('_');
-        if (us < 0) {
+        if (us <= 0) {
             return;
         }
         String path = name.substring(0, us);
         String prop = name.substring(us + 1);
-        String target = path.lastIndexOf('/') >= 0 ? path.substring(path.lastIndexOf('/') + 1) : path;
-        ArtNode n = find(g, target);
-        if (n == null) {
+        int slash = path.indexOf('/');
+        String head = slash < 0 ? path : path.substring(0, slash);
+        Map<String, Object> target = findLayer(Json.list(master, "layers"), head);
+        if (target == null) {
+            if (slash < 0 && "stringValue".equals(prop) && v instanceof String) {
+                // A symbol detached from its library keeps overrides naming the library's layer
+                // ids. With one text in the master there is no doubt which one was meant.
+                List<Map<String, Object>> texts = new ArrayList<Map<String, Object>>();
+                texts(Json.list(master, "layers"), texts);
+                if (texts.size() == 1) {
+                    setText(texts.get(0), (String) v);
+                    keepCentred(master, texts.get(0));
+                }
+            }
             return;
         }
-        Object v = ov instanceof Map ? Json.asObj(ov).get("value") : null;
-        if ("stringValue".equals(prop) && n instanceof TextNode && v instanceof String) {
-            TextNode t = (TextNode) n;
-            TextRun first = t.getRuns().isEmpty() ? new TextRun("", null, 12, new SolidPaint(0xff000000))
-                    : t.getRuns().get(0).copy();
-            first.setText((String) v);
-            t.getRuns().clear();
-            t.getRuns().add(first);
-        } else if ("symbolID".equals(prop) && v instanceof String) {
-            GroupNode parent = parentOf(g, n);
-            Map<String, Object> m = symbols.get((String) v);
-            if (parent != null && m != null) {
-                GroupNode repl = new GroupNode();
-                children(m, repl);
-                repl.setTransform(n.getTransform());
-                repl.setName(n.getName());
-                repl.setSymbolId((String) v);
-                int idx = parent.getChildren().indexOf(n);
-                parent.getChildren().set(idx, repl);
-            } else if (parent != null && "".equals(v)) {
-                n.setVisible(false);
+        if (slash >= 0) {
+            if ("symbolInstance".equals(Json.str(target, "_class"))) {
+                List<Object> nested = Json.list(target, "overrideValues");
+                List<Object> all = nested == null ? new ArrayList<Object>() : nested;
+                Map<String, Object> o = new HashMap<String, Object>();
+                o.put("overrideName", path.substring(slash + 1) + "_" + prop);
+                o.put("value", v);
+                // After the instance's own overrides, so the outer one wins.
+                all.add(o);
+                target.put("overrideValues", all);
             }
-        } else if ("image".equals(prop)) {
-            Raster img = image(Json.asObj(v));
-            if (img != null && n instanceof GroupNode && !((GroupNode) n).getChildren().isEmpty()
-                    && ((GroupNode) n).getChildren().get(0) instanceof RasterNode) {
-                RasterNode r = (RasterNode) ((GroupNode) n).getChildren().get(0);
-                double[] b = r.getBounds();
-                r.setImage(img);
-                if (b != null) {
-                    r.setTransform(Matrix.scale(b[2] / Math.max(1, img.getWidth()), b[3] / Math.max(1, img.getHeight())));
-                }
+            return;
+        }
+        if ("stringValue".equals(prop) && v instanceof String && "text".equals(Json.str(target, "_class"))) {
+            setText(target, (String) v);
+            keepCentred(master, target);
+        } else if ("symbolID".equals(prop) && v instanceof String) {
+            if (((String) v).length() == 0) {
+                target.put("isVisible", Boolean.FALSE);
+            } else {
+                // The swapped symbol takes the slot's frame; instance() lays it out to fit.
+                target.put("symbolID", v);
+                target.remove("overrideValues");
+            }
+        } else if ("image".equals(prop) && v instanceof Map && "bitmap".equals(Json.str(target, "_class"))) {
+            target.put("image", v);
+        }
+    }
+
+    private static final String CENTRED = "cn1.centred";
+
+    /// A text that fits its content and sits centred in its master is a label the designer
+    /// centred: a button's. Its string is replaced by the override, and the new string stays
+    /// centred, where growing it from the master's left edge put "Raise your account to the
+    /// top" off the side of its button. The layer takes the master's width and is centred in it.
+    private static void keepCentred(Map<String, Object> master, Map<String, Object> text) {
+        if ((int) Json.num(text, "textBehaviour", 0) != 0) {
+            return;
+        }
+        List<Object> top = Json.list(master, "layers");
+        if (top == null || !top.contains(text)) {
+            return;
+        }
+        Map<String, Object> mf = Json.obj(master, "frame");
+        Map<String, Object> fr = Json.obj(text, "frame");
+        if (mf == null || fr == null) {
+            return;
+        }
+        double w = Json.num(mf, "width", 0);
+        double x = Json.num(fr, "x", 0);
+        double tw = Json.num(fr, "width", 0);
+        if (w <= tw || Math.abs(x + tw / 2 - w / 2) > 1) {
+            return;
+        }
+        fr.put("x", Double.valueOf(0));
+        fr.put("width", Double.valueOf(w));
+        text.put(CENTRED, Boolean.TRUE);
+    }
+
+    private static void setText(Map<String, Object> text, String v) {
+        Map<String, Object> as = Json.obj(text, "attributedString");
+        if (as == null) {
+            return;
+        }
+        List<Object> attrs = Json.list(as, "attributes");
+        List<Object> one = new ArrayList<Object>();
+        if (attrs != null && !attrs.isEmpty() && attrs.get(0) instanceof Map) {
+            Map<String, Object> first = Json.asObj(attrs.get(0));
+            first.put("location", Double.valueOf(0));
+            first.put("length", Double.valueOf(v.length()));
+            one.add(first);
+        }
+        as.put("string", v);
+        as.put("attributes", one);
+        text.put(OVERRIDDEN, Boolean.TRUE);
+    }
+
+    private static void texts(List<Object> ls, List<Map<String, Object>> out) {
+        if (ls == null) {
+            return;
+        }
+        for (int i = 0; i < ls.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+            Map<String, Object> l = Json.asObj(ls.get(i));
+            if (l == null) {
+                continue;
+            }
+            if ("text".equals(Json.str(l, "_class"))) {
+                out.add(l);
+            } else if (!"symbolInstance".equals(Json.str(l, "_class"))) {
+                texts(Json.list(l, "layers"), out);
             }
         }
     }
 
-    private static ArtNode find(GroupNode g, String id) {
-        List<ArtNode> ch = g.getChildren();
-        for (ArtNode c : ch) {
-            if (id.equals(c.getId())) {
-                return c;
+    /// The layer with this id among these layers and their groups, not inside nested symbols:
+    /// those carry their own overrides.
+    private static Map<String, Object> findLayer(List<Object> ls, String id) {
+        if (ls == null) {
+            return null;
+        }
+        for (int i = 0; i < ls.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+            Map<String, Object> l = Json.asObj(ls.get(i));
+            if (l == null) {
+                continue;
             }
-            if (c instanceof GroupNode) {
-                ArtNode f = find((GroupNode) c, id);
+            if (id.equals(Json.str(l, "do_objectID"))) {
+                return l;
+            }
+            if (!"symbolInstance".equals(Json.str(l, "_class"))) {
+                Map<String, Object> f = findLayer(Json.list(l, "layers"), id);
                 if (f != null) {
                     return f;
                 }
@@ -922,19 +1071,100 @@ public final class SketchReader {
         return null;
     }
 
-    private static GroupNode parentOf(GroupNode g, ArtNode n) {
-        List<ArtNode> ch = g.getChildren();
-        for (ArtNode c : ch) {
-            if (c == n) { // NOPMD CompareObjectsWithEquals - node identity
-                return g;
+    /// Moves and sizes layers for a parent that went from ow x oh to nw x nh, the way Sketch
+    /// does. A text that fits its content and got a different string pushes whatever sits to
+    /// its right along with it: that is how a chat bubble keeps its time after the message, and
+    /// how the designer sized the instance in the first place. Everything else follows its
+    /// resizing constraint.
+    static void relayout(List<Object> ls, double ow, double oh, double nw, double nh) {
+        double dw = nw - ow;
+        Map<String, Object> grow = null;
+        for (int i = 0; i < ls.size() && dw != 0; i++) {
+            Map<String, Object> l = Json.asObj(ls.get(i));
+            if (l != null && holdsGrownText(l)) {
+                grow = l;
+                break;
             }
-            if (c instanceof GroupNode) {
-                GroupNode p = parentOf((GroupNode) c, n);
-                if (p != null) {
-                    return p;
+        }
+        double[] gf = grow == null ? null : frame(grow);
+        for (int i = 0; i < ls.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator allocation
+            Map<String, Object> l = Json.asObj(ls.get(i));
+            if (l == null || Json.obj(l, "frame") == null) {
+                continue;
+            }
+            double[] f = frame(l);
+            double[] n;
+            if (l == grow) { // NOPMD CompareObjectsWithEquals - the same layer
+                n = new double[]{f[0], f[1], f[2] + dw, f[3]};
+                double[] v = axis(f[1], f[3], oh, nh, constraint(l), 32, 16, 8);
+                n[1] = v[0];
+                n[3] = v[1];
+            } else if (gf != null && f[0] >= gf[0] + gf[2] - 0.5 && f[1] < gf[1] + gf[3] && f[1] + f[3] > gf[1]) {
+                n = new double[]{f[0] + dw, f[1], f[2], f[3]};
+                double[] v = axis(f[1], f[3], oh, nh, constraint(l), 32, 16, 8);
+                n[1] = v[0];
+                n[3] = v[1];
+            } else {
+                int rc = constraint(l);
+                double[] h = axis(f[0], f[2], ow, nw, rc, 4, 2, 1);
+                double[] v = axis(f[1], f[3], oh, nh, rc, 32, 16, 8);
+                n = new double[]{h[0], v[0], h[1], v[1]};
+            }
+            Map<String, Object> fr = Json.obj(l, "frame");
+            fr.put("x", Double.valueOf(n[0]));
+            fr.put("y", Double.valueOf(n[1]));
+            fr.put("width", Double.valueOf(n[2]));
+            fr.put("height", Double.valueOf(n[3]));
+            String cls = Json.str(l, "_class");
+            List<Object> kids = Json.list(l, "layers");
+            if (kids != null && ("group".equals(cls) || "shapeGroup".equals(cls)) && (n[2] != f[2] || n[3] != f[3])) {
+                relayout(kids, f[2], f[3], n[2], n[3]);
+            }
+        }
+    }
+
+    private static int constraint(Map<String, Object> l) {
+        return (int) Json.num(l, "resizingConstraint", 63);
+    }
+
+    private static boolean holdsGrownText(Map<String, Object> l) {
+        String cls = Json.str(l, "_class");
+        if ("text".equals(cls)) {
+            return Json.bool(l, OVERRIDDEN, false) && (int) Json.num(l, "textBehaviour", 0) == 0;
+        }
+        if ("group".equals(cls)) {
+            List<Object> kids = Json.list(l, "layers");
+            for (int i = 0; kids != null && i < kids.size(); i++) {
+                Map<String, Object> k = Json.asObj(kids.get(i));
+                if (k != null && holdsGrownText(k)) {
+                    return true;
                 }
             }
         }
-        return null;
+        return false;
+    }
+
+    /// One axis of a Sketch resizing constraint. The constraint is a mask of six bits in which a
+    /// CLEARED bit pins: near edge, size, far edge (`low`, `size`, `high`). 63 pins nothing, and
+    /// such a layer scales with its parent.
+    static double[] axis(double pos, double len, double old, double now, int rc, int low, int size, int high) {
+        boolean pinLow = (rc & low) == 0;
+        boolean fixed = (rc & size) == 0;
+        boolean pinHigh = (rc & high) == 0;
+        double k = old == 0 ? 1 : now / old;
+        if (pinLow && pinHigh) {
+            return new double[]{pos, Math.max(0, len + now - old)};
+        }
+        if (pinLow) {
+            return new double[]{pos, fixed ? len : len * k};
+        }
+        if (pinHigh) {
+            double nl = fixed ? len : len * k;
+            return new double[]{now - (old - pos - len) - nl, nl};
+        }
+        if (fixed) {
+            return new double[]{(pos + len / 2) * k - len / 2, len};
+        }
+        return new double[]{pos * k, len * k};
     }
 }

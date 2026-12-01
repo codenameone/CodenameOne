@@ -54,7 +54,7 @@ jobs:
       - name: Set up Hugo
         uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: 'latest'
+          hugo-version: '0.171.0'
           extended: true
 
       - name: Set up Java 8 for Initializr build
