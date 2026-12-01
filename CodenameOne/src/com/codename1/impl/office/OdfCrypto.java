@@ -1,0 +1,435 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.impl.office;
+
+import com.codename1.io.EncryptedFileException;
+import com.codename1.io.gzip.Deflater;
+import com.codename1.io.gzip.DeflaterOutputStream;
+import com.codename1.io.gzip.InflaterInputStream;
+import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.security.Aes;
+import com.codename1.security.Hash;
+import com.codename1.security.Hmac;
+import com.codename1.security.Pbkdf2;
+import com.codename1.security.SecureRandom;
+import com.codename1.util.Base64;
+import com.codename1.util.StringUtil;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+
+/// Password encryption of OpenDocument packages (ODT, ODS, ODP) as ODF 1.2 defines it in the
+/// manifest's `encryption-data`: every part but `mimetype` and the manifest is deflated, then
+/// encrypted with AES-256-CBC under a key from PBKDF2-HMAC-SHA1 (100000 iterations) over the
+/// SHA-256 of the password, and stored. The checksum is SHA-256 over the first 1024 bytes of
+/// the deflated part, which is how a wrong password is told from a damaged file. This is the
+/// order and the parameters LibreOffice writes and reads.
+public final class OdfCrypto {
+    private static final String MANIFEST = "META-INF/manifest.xml";
+    private static final String AES256 = "http://www.w3.org/2001/04/xmlenc#aes256-cbc";
+    private static final String AES192 = "http://www.w3.org/2001/04/xmlenc#aes192-cbc";
+    private static final String AES128 = "http://www.w3.org/2001/04/xmlenc#aes128-cbc";
+    private static final String SHA256_START = "http://www.w3.org/2000/09/xmldsig#sha256";
+    private static final String SHA256_1K = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k";
+    private static final int ITERATIONS = 100000;
+    private static final int MAX_ITERATIONS = 10000000;
+
+    private OdfCrypto() {
+    }
+
+    /// True when `data` is an OpenDocument package whose manifest describes encrypted parts.
+    public static boolean isEncrypted(byte[] data) {
+        if (data == null || data.length < 4 || data[0] != 'P' || data[1] != 'K') {
+            return false;
+        }
+        try {
+            byte[] m = ZipParts.read(new ByteArrayInputStream(data), "OpenDocument package").get(MANIFEST);
+            return m != null && StringUtil.newString(m).indexOf("encryption-data") >= 0;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /// Encrypts a package.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pkg`: the ODT, ODS or ODP bytes
+    /// - `password`: the password
+    ///
+    /// #### Returns
+    ///
+    /// the encrypted package
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the package cannot be read
+    public static byte[] encrypt(byte[] pkg, String password) throws IOException {
+        return encrypt(pkg, password, SecureRandom.bytes(16), ITERATIONS);
+    }
+
+    /// Encrypts with a fixed salt and iteration count, for tests; the IVs are random.
+    static byte[] encrypt(byte[] pkg, String password, byte[] salt, int iterations) throws IOException {
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(pkg), "OpenDocument package");
+        Map<String, String> types = mediaTypes(parts.get(MANIFEST));
+        byte[] mime = parts.get("mimetype");
+        byte[] key = Pbkdf2.hmacSha1(Hash.sha256(StringUtil.getBytes(password)), salt, iterations, 32);
+        StringBuilder manifest = new StringBuilder();
+        manifest.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=")
+                .append("\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.2\">\n")
+                .append(" <manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.2\"")
+                .append(" manifest:media-type=\"").append(mime == null ? "" : StringUtil.newString(mime))
+                .append("\"/>\n");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(bytes);
+        if (mime != null) {
+            stored(zip, "mimetype", mime);
+        }
+        List<String> names = new ArrayList<String>(parts.keySet());
+        sort(names);
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            if ("mimetype".equals(name) || MANIFEST.equals(name)) {
+                continue;
+            }
+            byte[] plain = parts.get(name);
+            byte[] deflated = deflate(plain);
+            byte[] iv = SecureRandom.bytes(16);
+            byte[] enc = Aes.cbcEncrypt(key, iv, pad(deflated));
+            stored(zip, name, enc);
+            String type = types.get(name);
+            manifest.append(" <manifest:file-entry manifest:full-path=\"").append(xml(name))
+                    .append("\" manifest:media-type=\"").append(type == null ? "" : xml(type))
+                    .append("\" manifest:size=\"").append(plain.length).append("\">\n")
+                    .append("  <manifest:encryption-data manifest:checksum-type=\"").append(SHA256_1K)
+                    .append("\" manifest:checksum=\"").append(b64(checksum(deflated))).append("\">\n")
+                    .append("   <manifest:algorithm manifest:algorithm-name=\"").append(AES256)
+                    .append("\" manifest:initialisation-vector=\"").append(b64(iv)).append("\"/>\n")
+                    .append("   <manifest:start-key-generation manifest:start-key-generation-name=\"")
+                    .append(SHA256_START).append("\" manifest:key-size=\"32\"/>\n")
+                    .append("   <manifest:key-derivation manifest:key-derivation-name=\"PBKDF2\"")
+                    .append(" manifest:key-size=\"32\" manifest:iteration-count=\"").append(iterations)
+                    .append("\" manifest:salt=\"").append(b64(salt)).append("\"/>\n")
+                    .append("  </manifest:encryption-data>\n </manifest:file-entry>\n");
+        }
+        manifest.append("</manifest:manifest>\n");
+        zip.putNextEntry(new ZipEntry(MANIFEST));
+        byte[] m = StringUtil.getBytes(manifest.toString());
+        zip.write(m, 0, m.length);
+        zip.closeEntry();
+        zip.close();
+        return bytes.toByteArray();
+    }
+
+    /// Decrypts an encrypted package into a plain one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pkg`: the encrypted package
+    /// - `password`: the password, or null when none is known yet
+    ///
+    /// #### Returns
+    ///
+    /// the package with every part decrypted and inflated
+    ///
+    /// #### Throws
+    ///
+    /// - `EncryptedFileException`: when the password is missing or wrong
+    /// - `IOException`: when the package is damaged or uses an encryption this reader does not
+    ///   support
+    public static byte[] decrypt(byte[] pkg, String password) throws IOException {
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(pkg), "OpenDocument package");
+        byte[] manifest = parts.get(MANIFEST);
+        if (manifest == null) {
+            throw new IOException("The OpenDocument package has no manifest");
+        }
+        if (password == null) {
+            throw new EncryptedFileException("This document is password protected", false);
+        }
+        String m = StringUtil.newString(manifest);
+        Map<String, byte[]> keys = new HashMap<String, byte[]>();
+        int from = 0;
+        while (true) {
+            int start = m.indexOf("file-entry", from);
+            if (start < 0) {
+                break;
+            }
+            int next = m.indexOf("file-entry", start + 10);
+            int open = m.lastIndexOf('<', start);
+            from = next < 0 ? m.length() : next;
+            if (open < 0 || m.charAt(open + 1) == '/') {
+                continue;
+            }
+            String block = m.substring(open, from);
+            String entry = OoxmlCrypto.element(block, "file-entry");
+            String data = OoxmlCrypto.element(block, "encryption-data");
+            if (entry == null || data == null) {
+                continue;
+            }
+            String path = unxml(OoxmlCrypto.attr(entry, "full-path"));
+            byte[] enc = parts.get(path);
+            if (enc == null) {
+                continue;
+            }
+            parts.put(path, decryptPart(enc, password, data, OoxmlCrypto.element(block, "algorithm"),
+                    OoxmlCrypto.element(block, "start-key-generation"),
+                    OoxmlCrypto.element(block, "key-derivation"), keys));
+        }
+        // the plain package must not claim to be encrypted
+        parts.put(MANIFEST, StringUtil.getBytes(withoutEncryption(m)));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipArchiveOutputStream zip = new ZipArchiveOutputStream(bytes);
+        byte[] mime = parts.get("mimetype");
+        if (mime != null) {
+            stored(zip, "mimetype", mime);
+        }
+        for (Iterator<Map.Entry<String, byte[]>> it = parts.entrySet().iterator(); it.hasNext();) {
+            Map.Entry<String, byte[]> e = it.next();
+            if (!"mimetype".equals(e.getKey())) {
+                zip.putNextEntry(new ZipEntry(e.getKey()));
+                zip.write(e.getValue(), 0, e.getValue().length);
+                zip.closeEntry();
+            }
+        }
+        zip.close();
+        return bytes.toByteArray();
+    }
+
+    private static byte[] decryptPart(byte[] enc, String password, String data, String algorithm,
+            String startKey, String derivation, Map<String, byte[]> keys) throws IOException {
+        String alg = OoxmlCrypto.attr(algorithm, "algorithm-name");
+        int keySize;
+        if (AES256.equals(alg)) {
+            keySize = 32;
+        } else if (AES192.equals(alg)) {
+            keySize = 24;
+        } else if (AES128.equals(alg)) {
+            keySize = 16;
+        } else {
+            throw new IOException("This document uses an encryption that is not supported (" + alg + ")");
+        }
+        if (!"PBKDF2".equals(OoxmlCrypto.attr(derivation, "key-derivation-name"))) {
+            throw new IOException("This document uses a key derivation that is not supported ("
+                    + OoxmlCrypto.attr(derivation, "key-derivation-name") + ")");
+        }
+        String start = startKey == null ? null : OoxmlCrypto.attr(startKey, "start-key-generation-name");
+        byte[] pw = StringUtil.getBytes(password);
+        byte[] startHash;
+        if (start == null || "SHA1".equals(start) || "http://www.w3.org/2000/09/xmldsig#sha1".equals(start)) {
+            startHash = Hash.sha1(pw);
+        } else if (SHA256_START.equals(start) || "http://www.w3.org/2001/04/xmlenc#sha256".equals(start)) {
+            startHash = Hash.sha256(pw);
+        } else {
+            throw new IOException("This document uses a start key that is not supported (" + start + ")");
+        }
+        String saltText = OoxmlCrypto.attr(derivation, "salt");
+        int iterations = parse(OoxmlCrypto.attr(derivation, "iteration-count"));
+        if (iterations < 1 || iterations > MAX_ITERATIONS || saltText == null) {
+            throw new IOException("The document's encryption parameters are not supported");
+        }
+        String cacheKey = saltText + "/" + iterations + "/" + keySize + "/" + start;
+        byte[] key = keys.get(cacheKey);
+        if (key == null) {
+            key = Pbkdf2.hmacSha1(startHash, unb64(saltText), iterations, keySize);
+            keys.put(cacheKey, key);
+        }
+        byte[] iv = unb64(OoxmlCrypto.attr(algorithm, "initialisation-vector"));
+        if (iv.length != 16 || enc.length == 0 || enc.length % 16 != 0) {
+            throw new IOException("The encrypted document is damaged");
+        }
+        byte[] padded = Aes.cbcDecrypt(key, iv, enc);
+        int padLen = padded[padded.length - 1] & 0xff;
+        if (padLen < 1 || padLen > 16) {
+            throw new EncryptedFileException("The password is incorrect", true);
+        }
+        byte[] deflated = new byte[padded.length - padLen];
+        System.arraycopy(padded, 0, deflated, 0, deflated.length);
+        String type = OoxmlCrypto.attr(data, "checksum-type");
+        byte[] expected = unb64(OoxmlCrypto.attr(data, "checksum"));
+        byte[] actual;
+        if (SHA256_1K.equals(type) || "http://www.w3.org/2000/09/xmldsig#sha256".equals(type)) {
+            actual = Hash.sha256(first1k(deflated));
+        } else if ("SHA1/1K".equals(type)
+                || "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha1-1k".equals(type)) {
+            actual = Hash.sha1(first1k(deflated));
+        } else {
+            throw new IOException("This document uses a checksum that is not supported (" + type + ")");
+        }
+        if (!Hmac.constantTimeEquals(actual, expected)) {
+            throw new EncryptedFileException("The password is incorrect", true);
+        }
+        return inflate(deflated);
+    }
+
+    /// The manifest with every `encryption-data` element taken out.
+    private static String withoutEncryption(String m) {
+        StringBuilder b = new StringBuilder();
+        int from = 0;
+        while (true) {
+            int i = m.indexOf("encryption-data", from);
+            int open = i < 0 ? -1 : m.lastIndexOf('<', i);
+            int close = i < 0 ? -1 : m.indexOf("encryption-data>", i + 15);
+            if (open < 0 || close < 0 || m.charAt(open + 1) == '/') {
+                b.append(m.substring(from));
+                return b.toString();
+            }
+            b.append(m.substring(from, open));
+            from = close + 16;
+        }
+    }
+
+    private static byte[] first1k(byte[] b) {
+        if (b.length <= 1024) {
+            return b;
+        }
+        byte[] r = new byte[1024];
+        System.arraycopy(b, 0, r, 0, 1024);
+        return r;
+    }
+
+    private static byte[] checksum(byte[] deflated) {
+        return Hash.sha256(first1k(deflated));
+    }
+
+    /// PKCS #7 padding, which the W3C block cipher padding accepts.
+    private static byte[] pad(byte[] b) {
+        int n = 16 - b.length % 16;
+        byte[] r = new byte[b.length + n];
+        System.arraycopy(b, 0, r, 0, b.length);
+        for (int i = b.length; i < r.length; i++) {
+            r[i] = (byte) n;
+        }
+        return r;
+    }
+
+    private static byte[] deflate(byte[] b) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        DeflaterOutputStream d = new DeflaterOutputStream(out, new Deflater(6, true));
+        d.write(b, 0, b.length);
+        d.finish();
+        d.close();
+        return out.toByteArray();
+    }
+
+    private static byte[] inflate(byte[] b) throws IOException {
+        InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(b), true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        long left = ZipParts.MAX_TOTAL;
+        for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+            left -= n;
+            if (left < 0) {
+                throw new IOException("The document unpacks to more than " + ZipParts.MAX_TOTAL + " bytes");
+            }
+            out.write(buf, 0, n);
+        }
+        in.close();
+        return out.toByteArray();
+    }
+
+    private static void stored(ZipArchiveOutputStream zip, String name, byte[] data) throws IOException {
+        ZipEntry e = new ZipEntry(name);
+        e.setMethod(ZipArchiveOutputStream.STORED);
+        e.setSize(data.length);
+        e.setCompressedSize(data.length);
+        CRC32 crc = new CRC32();
+        crc.update(data, 0, data.length);
+        e.setCrc(crc.getValue());
+        zip.putNextEntry(e);
+        zip.write(data, 0, data.length);
+        zip.closeEntry();
+    }
+
+    private static Map<String, String> mediaTypes(byte[] manifest) {
+        Map<String, String> r = new HashMap<String, String>();
+        if (manifest == null) {
+            return r;
+        }
+        String m = StringUtil.newString(manifest);
+        int from = 0;
+        while (true) {
+            String el = OoxmlCrypto.element(m.substring(from), "file-entry");
+            if (el == null) {
+                return r;
+            }
+            String path = OoxmlCrypto.attr(el, "full-path");
+            String type = OoxmlCrypto.attr(el, "media-type");
+            if (path != null && type != null) {
+                r.put(unxml(path), unxml(type));
+            }
+            from = m.indexOf(el, from) + el.length();
+        }
+    }
+
+    private static void sort(List<String> names) {
+        for (int i = 1; i < names.size(); i++) {
+            String k = names.get(i);
+            int j = i - 1;
+            while (j >= 0 && names.get(j).compareTo(k) > 0) {
+                names.set(j + 1, names.get(j));
+                j--;
+            }
+            names.set(j + 1, k);
+        }
+    }
+
+    private static int parse(String s) {
+        try {
+            return s == null ? -1 : Integer.parseInt(s.trim());
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static byte[] unb64(String s) throws IOException {
+        byte[] r = s == null ? null : Base64.decode(StringUtil.getBytes(s));
+        if (r == null) {
+            throw new IOException("The document's encryption information is damaged");
+        }
+        return r;
+    }
+
+    private static String b64(byte[] b) {
+        return Base64.encodeNoNewline(b);
+    }
+
+    private static String xml(String s) {
+        return StringUtil.replaceAll(StringUtil.replaceAll(StringUtil.replaceAll(s, "&", "&amp;"),
+                "\"", "&quot;"), "<", "&lt;");
+    }
+
+    private static String unxml(String s) {
+        if (s == null) {
+            return null;
+        }
+        return StringUtil.replaceAll(StringUtil.replaceAll(StringUtil.replaceAll(s, "&lt;", "<"),
+                "&quot;", "\""), "&amp;", "&");
+    }
+}

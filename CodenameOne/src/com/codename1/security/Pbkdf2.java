@@ -77,6 +77,40 @@ public final class Pbkdf2 {
         return derive(Hash.SHA256, password, salt, iterations, length);
     }
 
+    /// PBKDF2 with HMAC-SHA-1, for formats that fixed it (ODF package
+    /// encryption); see [#hmacSha512] for the parameters. Always the Java
+    /// derivation: the platform engines take SHA-256 and SHA-512 only, and one
+    /// of them would quietly answer with SHA-256 for a name it does not know.
+    public static byte[] hmacSha1(byte[] password, byte[] salt, int iterations, int length) {
+        if (password == null || salt == null) {
+            throw new CryptoException("password and salt must not be null");
+        }
+        if (iterations < 1 || length < 1) {
+            throw new CryptoException("iterations and length must be positive");
+        }
+        Hmac mac = Hmac.create(Hash.SHA1, password);
+        byte[] out = new byte[length];
+        byte[] msg = new byte[salt.length + 4];
+        System.arraycopy(salt, 0, msg, 0, salt.length);
+        int pos = 0;
+        for (int index = 1; pos < length; index++) {
+            putInt(msg, salt.length, index);
+            byte[] u = mac.doFinal(msg);
+            byte[] t = new byte[u.length];
+            System.arraycopy(u, 0, t, 0, u.length);
+            for (int round = 1; round < iterations; round++) {
+                u = mac.doFinal(u);
+                for (int i = 0; i < t.length; i++) {
+                    t[i] ^= u[i];
+                }
+            }
+            int n = Math.min(t.length, length - pos);
+            System.arraycopy(t, 0, out, pos, n);
+            pos += n;
+        }
+        return out;
+    }
+
     private static byte[] derive(String hash, byte[] password, byte[] salt, int iterations, int length) {
         if (password == null || salt == null) {
             throw new CryptoException("password and salt must not be null");

@@ -22,7 +22,9 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.impl.office.PackageCrypto;
 import com.codename1.util.StringUtil;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -931,21 +933,53 @@ public final class Document {
         }
     }
 
+    /// Reads a document that may be password protected: an encrypted DOCX (Agile or Standard
+    /// Encryption) or ODT. A file that is not encrypted is read as [#read(InputStream, Format)]
+    /// reads it, and an encrypted DOCX is read whether `format` says DOCX or DOC.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the stream; it is read to the end but not closed
+    /// - `format`: what the stream holds
+    /// - `password`: the password, or null when none is known
+    ///
+    /// #### Returns
+    ///
+    /// the document
+    ///
+    /// #### Throws
+    ///
+    /// - `com.codename1.io.EncryptedFileException`: when the file is encrypted and the
+    ///   password is missing or wrong
+    /// - `IOException`: when the stream fails or does not hold a document of that format
+    public static Document read(InputStream in, Format format, String password) throws IOException {
+        if (format != Format.DOCX && format != Format.ODT && format != Format.DOC) {
+            return read(in, format);
+        }
+        byte[] data = readAll(in);
+        Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.DOCX : format;
+        return read(new ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
+    }
+
     private static Document readFormat(InputStream in, Format format) throws IOException {
         if (format == Format.NATIVE) {
             return NativeFormat.read(in);
         }
         if (format == Format.DOCX) {
-            return DocxReader.read(in);
+            return DocxReader.read(new ByteArrayInputStream(PackageCrypto.unlock(readAll(in), null)));
         }
         if (format == Format.ODT) {
-            return OdtReader.read(in);
+            return OdtReader.read(new ByteArrayInputStream(PackageCrypto.unlock(readAll(in), null)));
         }
         if (format == Format.RTF) {
             return RtfReader.read(readAll(in));
         }
         if (format == Format.DOC) {
-            return DocReader.read(readAll(in));
+            byte[] doc = readAll(in);
+            if (PackageCrypto.isEncryptedOoxml(doc)) {
+                PackageCrypto.unlock(doc, null);
+            }
+            return DocReader.read(doc);
         }
         if (format == Format.PDF) {
             throw new IOException("Reading PDF is not supported");
@@ -987,7 +1021,34 @@ public final class Document {
         }
     }
 
-    /// Writes this document.
+    /// Writes this document protected by a password: DOCX with ECMA-376 Agile Encryption
+    /// (AES-256, SHA-512), ODT with ODF package encryption (AES-256, PBKDF2).
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// - `format`: `DOCX` or `ODT`; any format when `password` is null
+    ///
+    /// - `password`: the password, or null to write the file unprotected
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the format cannot carry a password
+    public void write(OutputStream out, Format format, String password) throws IOException {
+        if (password == null) {
+            write(out, format);
+            return;
+        }
+        if (format != Format.DOCX && format != Format.ODT) {
+            throw PackageCrypto.unsupported(format.name());
+        }
+        ByteArrayOutputStream plain = new ByteArrayOutputStream();
+        write(plain, format);
+        PackageCrypto.lockTo(out, plain.toByteArray(), format == Format.ODT, password);
+    }
+
+    /// Writes the document in a format.
     ///
     /// #### Parameters
     ///

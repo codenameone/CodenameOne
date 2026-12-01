@@ -22,6 +22,7 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.impl.office.PackageCrypto;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.TableModel;
@@ -109,6 +110,10 @@ public final class Workbook {
         public static Format detect(String fileName, byte[] head) {
             String name = fileName == null ? "" : fileName;
             boolean ods = endsWith(name, ".ods");
+            if (com.codename1.impl.office.CompoundFile.hasSignature(head)) {
+                // the only compound file a workbook is read from: an encrypted XLSX
+                return XLSX;
+            }
             if (head != null && head.length >= 4 && head[0] == 'P' && head[1] == 'K') {
                 // an OpenDocument archive starts with an uncompressed entry that names its type
                 String start = latin1(head);
@@ -328,6 +333,59 @@ public final class Workbook {
 
     // ------------------------------------------------------------------ reading and writing
 
+    /// Reads a workbook that may be password protected: an encrypted XLSX (Agile or Standard
+    /// Encryption) or ODS. A file that is not encrypted is read as
+    /// [#read(InputStream, Format)] reads it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the file; read to its end and not closed
+    /// - `format`: the format of the file
+    /// - `password`: the password, or null when none is known
+    ///
+    /// #### Returns
+    ///
+    /// the workbook
+    ///
+    /// #### Throws
+    ///
+    /// - `com.codename1.io.EncryptedFileException`: when the file is encrypted and the
+    ///   password is missing or wrong
+    /// - `IOException`: when the stream fails or the file is not of that format
+    public static Workbook read(InputStream in, Format format, String password) throws IOException {
+        if (format != Format.XLSX && format != Format.ODS) {
+            return read(in, format);
+        }
+        byte[] data = PackageCrypto.readAll(in);
+        Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.XLSX : format;
+        return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
+    }
+
+    /// Writes the workbook protected by a password: XLSX with ECMA-376 Agile Encryption
+    /// (AES-256, SHA-512), ODS with ODF package encryption (AES-256, PBKDF2).
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream
+    /// - `format`: `XLSX` or `ODS`; any format when `password` is null
+    /// - `password`: the password, or null to write the file unprotected
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the format cannot carry a password
+    public void write(OutputStream out, Format format, String password) throws IOException {
+        if (password == null) {
+            write(out, format);
+            return;
+        }
+        if (format != Format.XLSX && format != Format.ODS) {
+            throw PackageCrypto.unsupported(format.name());
+        }
+        java.io.ByteArrayOutputStream plain = new java.io.ByteArrayOutputStream();
+        write(plain, format);
+        PackageCrypto.lockTo(out, plain.toByteArray(), format == Format.ODS, password);
+    }
+
     /// Reads a workbook.
     ///
     /// #### Parameters
@@ -344,6 +402,14 @@ public final class Workbook {
     ///
     /// - `IOException`: when the stream fails or the file is not of that format
     public static Workbook read(InputStream in, Format format) throws IOException {
+        if (format == Format.XLSX || format == Format.ODS) {
+            byte[] data = PackageCrypto.readAll(in);
+            return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, null)), format);
+        }
+        return readPlain(in, format);
+    }
+
+    private static Workbook readPlain(InputStream in, Format format) throws IOException {
         Workbook book = new Workbook();
         book.loading = true;
         try {

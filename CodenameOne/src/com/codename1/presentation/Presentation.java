@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.PackageCrypto;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -441,16 +442,74 @@ public final class Presentation {
             case NATIVE:
                 return NativeSlidesFormat.read(in);
             case PPTX:
-                return PptxReader.read(in);
+                return PptxReader.read(new ByteArrayInputStream(PackageCrypto.unlock(PackageCrypto.readAll(in), null)));
             case ODP:
-                return OdpReader.read(in);
+                return OdpReader.read(new ByteArrayInputStream(PackageCrypto.unlock(PackageCrypto.readAll(in), null)));
             case KEY:
                 return KeynoteReader.read(in);
             case PPT:
-                return PptReader.read(in);
+                byte[] ppt = PackageCrypto.readAll(in);
+                if (PackageCrypto.isEncryptedOoxml(ppt)) {
+                    PackageCrypto.unlock(ppt, null);
+                }
+                return PptReader.read(new ByteArrayInputStream(ppt));
             default:
                 throw new IOException(format + " cannot be read");
         }
+    }
+
+    /// Reads a presentation that may be password protected: an encrypted PPTX (Agile or
+    /// Standard Encryption) or ODP. A file that is not encrypted is read as
+    /// [#read(InputStream, Format)] reads it, and an encrypted PPTX is read whether `format`
+    /// says PPTX or PPT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the stream; it is read to the end but not closed
+    /// - `format`: the format, which must be readable
+    /// - `password`: the password, or null when none is known
+    ///
+    /// #### Returns
+    ///
+    /// the presentation
+    ///
+    /// #### Throws
+    ///
+    /// - `com.codename1.io.EncryptedFileException`: when the file is encrypted and the
+    ///   password is missing or wrong
+    /// - `IOException`: when the stream fails or the file is not in that format
+    public static Presentation read(InputStream in, Format format, String password) throws IOException {
+        if (format != Format.PPTX && format != Format.ODP && format != Format.PPT) {
+            return read(in, format);
+        }
+        byte[] data = PackageCrypto.readAll(in);
+        Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.PPTX : format;
+        return read(new ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
+    }
+
+    /// Writes the presentation protected by a password: PPTX with ECMA-376 Agile Encryption
+    /// (AES-256, SHA-512), ODP with ODF package encryption (AES-256, PBKDF2).
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream
+    /// - `format`: `PPTX` or `ODP`; any writable format when `password` is null
+    /// - `password`: the password, or null to write the file unprotected
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the format cannot carry a password
+    public void write(OutputStream out, Format format, String password) throws IOException {
+        if (password == null) {
+            write(out, format);
+            return;
+        }
+        if (format != Format.PPTX && format != Format.ODP) {
+            throw PackageCrypto.unsupported(String.valueOf(format));
+        }
+        ByteArrayOutputStream plain = new ByteArrayOutputStream();
+        write(plain, format);
+        PackageCrypto.lockTo(out, plain.toByteArray(), format == Format.ODP, password);
     }
 
     /// Reads a presentation from bytes, telling the format from the content: a ZIP holding
