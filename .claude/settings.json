@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/ci/claude-pre-push-hook.py\""
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/ci/claude-pre-push-hook.py\"; [ ! -f \"$f\" ] || python3 \"$f\""
           }
         ]
       }

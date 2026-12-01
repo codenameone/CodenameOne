@@ -58,30 +58,70 @@ def segments(command):
         tokens = list(lexer)
     except ValueError:
         return None
-    current = []
+    result, current = [], []
     for token in tokens:
         if token and set(token) <= set(";&|\n"):
             if current:
-                yield current
+                result.append(current)
             current = []
         else:
             current.append(token)
     if current:
-        yield current
+        result.append(current)
+    return result
 
 
-def pushes(command, cwd):
-    """Yield (directory, refs) for every `git push` in the command line."""
+# Words that run the rest of the line as a command: `env git push`, `time git push`.
+WRAPPERS = {"env", "command", "time", "sudo", "nice", "nohup", "exec", "xargs", "builtin"}
+SHELLS = {"bash", "sh", "zsh", "dash"}
+# git push options that take a separate value; the value is not the remote.
+VALUED = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
+RAW_PUSH = re.compile(r"\bgit\b.*\bpush\b|\bgh\s+pr\s+create\b", re.S)
+
+
+def pushes(command, cwd, depth=0):
+    """Yield (directory, refs) for every `git push` (or `gh pr create`) in the line."""
     split = segments(command)
     if split is None:
+        if RAW_PUSH.search(command):
+            yield cwd, ["HEAD"]  # unparsable but looks like a push: check HEAD
         return
     for words in split:
-        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
-            words = words[1:]  # VAR=value prefixes
-        if words and words[0] in ("cd", "pushd") and len(words) > 1:
-            cwd = os.path.join(cwd, os.path.expanduser(words[1]))
+        if any("$(" in w or "`" in w for w in words):
+            # a command substitution: judge the command inside it
+            for k, w in enumerate(words):
+                if k and re.match(r"^(\$\(|`)+", w):
+                    words = words[k:]
+                    break
+        words = [w.replace("$(", "").strip("(){}`") for w in words]
+        words = [w for w in words if w and w not in (")", "}")]
+        changed = True
+        while words and changed:
+            changed = False
+            while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+                words, changed = words[1:], True  # VAR=value prefixes
+            if words and os.path.basename(words[0]) in WRAPPERS:
+                words, changed = words[1:], True
+                while words and words[0].startswith("-"):
+                    words = words[1:]  # the wrapper's own flags
+        if not words:
             continue
-        if not words or os.path.basename(words[0]) != "git":
+        name = os.path.basename(words[0])
+        if name in SHELLS and "-c" in words[1:] and depth < 3:
+            idx = words.index("-c")
+            if idx + 1 < len(words):
+                for found in pushes(words[idx + 1], cwd, depth + 1):
+                    yield found
+            continue
+        if name == "gh" and words[1:3] == ["pr", "create"]:
+            yield cwd, ["HEAD"]  # gh offers to push the current branch
+            continue
+        if name in ("cd", "pushd") and len(words) > 1:
+            target = os.path.join(cwd, os.path.expanduser(words[1]))
+            if os.path.isdir(target):
+                cwd = target  # an unresolvable `cd "$DIR"` keeps the old directory
+            continue
+        if name != "git":
             continue
         i, where = 1, cwd
         while i < len(words) and words[i].startswith("-"):
@@ -95,12 +135,19 @@ def pushes(command, cwd):
         if i >= len(words) or words[i] != "push":
             continue
         args = words[i + 1:]
+        positional, j = [], 0
+        while j < len(args):
+            if args[j] in VALUED:
+                j += 2
+                continue
+            if not args[j].startswith("-"):
+                positional.append(args[j])
+            j += 1
         if any(a in ("--delete", "-d", "--dry-run", "-n", "--help", "-h") for a in args):
             continue
         if any(a in ("--all", "--mirror", "--branches") for a in args):
             yield where, None  # every branch: require all local branch tips
             continue
-        positional = [a for a in args if not a.startswith("-")]
         refspecs = positional[1:]  # the first is the remote
         yield where, refspecs or ["HEAD"]
 
@@ -113,7 +160,7 @@ def main():
     if data.get("tool_name") != "Bash":
         return 0
     command = (data.get("tool_input") or {}).get("command") or ""
-    if "push" not in command:
+    if not RAW_PUSH.search(command):
         return 0
     problems = []
     for where, refs in pushes(command, data.get("cwd") or os.getcwd()):
@@ -135,7 +182,10 @@ def main():
             pass
         if refs is None:
             refs = (git(where, "for-each-ref", "--format=%(refname)", "refs/heads") or "").split()
-        for ref in refs:
+        checked = 0
+        for ref in refs + ["HEAD"]:
+            if ref == "HEAD" and refs != ["HEAD"] and checked:
+                break  # HEAD is only the fallback when no refspec named a commit
             src = ref.lstrip("+").split(":", 1)[0]
             if not src:
                 continue  # `:branch` deletes
@@ -144,6 +194,7 @@ def main():
             sha = git(where, "rev-parse", "-q", "--verify", src + "^{commit}")
             if not sha:
                 continue  # not a local revision; let git report it
+            checked += 1
             entry = recorded.get(sha)
             if entry is None and git(where, "merge-base", "--is-ancestor", sha, "origin/master") is not None:
                 continue  # already on master: nothing of this branch's own to gate

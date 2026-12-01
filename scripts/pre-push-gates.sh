@@ -105,6 +105,7 @@ if ! git rev-parse --verify -q "$BASE" >/dev/null; then
   exit 2
 fi
 MB="$(git merge-base "$BASE" HEAD)"
+START_HEAD="$(git rev-parse HEAD)"
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "WARNING: uncommitted changes. CI judges COMMITS, and so do the header gate and"
   echo "         the selector here ($(git rev-parse --short "$MB")..HEAD). Commit, then run again."
@@ -284,8 +285,18 @@ echo "All selected local gates passed. Left to CI: device and screenshot suites,
 # tree: the checks read the working tree, so a dirty pass says nothing about HEAD.
 # Format: <sha> <quick|full> <java 0|1>; java=1 means the pr member was selected
 # and the hook then demands a full pass.
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "Not recorded for push: the tree has uncommitted changes. Commit and run again."
+# Untracked files under the trees the gates read count too: a new .java or
+# chapter the checks saw but HEAD lacks.
+DIRTY="$(git status --porcelain --untracked-files=all -- CodenameOne Ports maven vm docs scripts .github \
+  | grep -v '^?? maven/\.m2-repo/')"
+if [ -n "$(git status --porcelain --untracked-files=no)" ] || [ -n "$DIRTY" ]; then
+  echo "Not recorded for push: uncommitted or untracked files the gates may have read:"
+  printf '%s\n' "$DIRTY" | head -10
+  echo "Commit (or remove) them and run again."
+  exit 1
+fi
+if [ "$(git rev-parse HEAD)" != "$START_HEAD" ]; then
+  echo "Not recorded for push: HEAD moved during the run. Run again."
   exit 1
 fi
 JAVA=0; selected pr && JAVA=1
