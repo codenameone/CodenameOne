@@ -57,7 +57,7 @@ submission; it should pass, and its `--checklist` output drafts the notes:
 ```bash
 java <skill>/tools/StoreAudit.java --network \
     --url https://www.codenameone.com/instant-privacy/ \
-    --url https://www.codenameone.com/discussion-forum/
+    --url https://github.com/codenameone/CodenameOne/discussions/
 ```
 
 ## Promoting a beta build

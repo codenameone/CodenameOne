@@ -32,7 +32,7 @@ Kept for the record, so the same mistake is recognised if it returns.
   (`codenameone.com/privacy-policy.html`) and support URL
   (`codenameone.com/support.html`) both answered 404. Now
   `https://www.codenameone.com/instant-privacy/` (an app-specific policy,
-  `docs/website/content/instant-privacy.md`) and the discussion forum.
+  `docs/website/content/instant-privacy.md`) and GitHub Discussions.
 - 2026-11-29, manual: build hints copied from the screenshot-test app declared
   Health Connect permissions, an Android Auto POI category, a push messaging
   service, a placeholder license key and the test app's debug keystore. All
@@ -41,3 +41,7 @@ Kept for the record, so the same mistake is recognised if it returns.
 - 2026-11-29, manual: the old privacy text said "no camera, no location, no
   contacts" while the app declares those permission prompts. The policy now
   lists every one and says when it appears and where the data goes.
+- 2026-12-01, manual: the replacement support link,
+  `codenameone.com/discussion-forum/`, named a forum Codename One does not
+  run. The policy, both listings and the store README now point at
+  https://github.com/codenameone/CodenameOne/discussions/.

@@ -81,4 +81,4 @@ The app collects no personal information from anyone, children included.
 ### Changes and contact
 
 If this policy changes, this page changes with it. Questions:
-[the Codename One discussion forum](https://www.codenameone.com/discussion-forum/).
+[GitHub Discussions](https://github.com/codenameone/CodenameOne/discussions/).

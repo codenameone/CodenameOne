@@ -1,1 +1,1 @@
-https://www.codenameone.com/discussion-forum/
+https://github.com/codenameone/CodenameOne/discussions/
