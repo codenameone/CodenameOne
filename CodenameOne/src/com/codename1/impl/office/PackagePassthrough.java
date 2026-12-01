@@ -149,6 +149,8 @@ public final class PackagePassthrough {
         // spreadsheet caches and view state: the calculation chain, the version of the
         // application, the selected cell, the calculation features it used
         {X, "calcChain"}, {X, "fileVersion"}, {X, "selection"}, {X, "calcPr"}, {X, "dimension"},
+        // extension wrappers: what an extension holds is named by its own elements
+        {"", "extLst"}, {"", "ext"},
         // the Windows character set of a font, which the font's name already settles
         {X, "charset"},
         {XCALC, "calcFeatures"}, {XCALC, "feature"},
@@ -298,6 +300,8 @@ public final class PackagePassthrough {
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef);
+        deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
+                outOv, outDef);
         result.putAll(carried);
         return zip(result);
     }
@@ -361,7 +365,8 @@ public final class PackagePassthrough {
             String type = typeOf(e.getKey(), outOv, outDef);
             String from = pairs.get(e.getKey());
             if (type == null || ordered(type) == null
-                    || (from == null && type.endsWith(".worksheet+xml"))) {
+                    || (from == null && (type.endsWith(".worksheet+xml")
+                            || type.endsWith(".slide+xml")))) {
                 continue;
             }
             if (from == null) {
@@ -399,6 +404,270 @@ public final class PackagePassthrough {
         return null;
     }
 
+    /// A presentation keeps its source slide masters, with their layouts and themes: the writer
+    /// makes one blank master of its own, and folds what a slide shows of its layout into the
+    /// slide, between `cn1-inherited` comments, after a `cn1-layout` comment naming the layout.
+    /// A slide whose layout is among the carried ones refers to it again and those copies go;
+    /// any other keeps the writer's layout and its copies. The comments go either way.
+    private static void deck(Map<String, byte[]> src, Map<String, byte[]> out, String srcMain,
+            String outMain, Map<String, byte[]> result, Map<String, byte[]> carried,
+            Map<String, String> moved, Map<String, String> srcOverrides,
+            Map<String, String> srcDefaults, Map<String, String> outOv, Map<String, String> outDef) {
+        String mainType = outMain == null ? null : typeOf(outMain, outOv, outDef);
+        if (srcMain == null || mainType == null || mainType.indexOf("presentationml") < 0
+                || !mainType.endsWith(".main+xml")) {
+            return;
+        }
+        // the show settings and the view state have no model; the writer's are defaults, so
+        // the source's stand when they refer to no other part
+        String[] kept = {"/presProps", "/viewProps"};
+        for (String k : kept) {
+            String from = related(src, srcMain, k);
+            String to = related(out, outMain, k);
+            if (from != null && to != null && src.get(relsOf(from)) == null
+                    && str(src.get(from)).indexOf("r:id=") < 0) {
+                result.put(to, src.get(from));
+            }
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        Map<String, String> layouts = new HashMap<String, String>();
+        StringBuilder masterRels = new StringBuilder();
+        StringBuilder masterIds = new StringBuilder();
+        long max = 2147483647L;
+        String srcPres = str(src.get(srcMain));
+        Map<String, String> masterIdOf = new HashMap<String, String>();
+        for (Map<String, String> id : rawTags(srcPres, "<p:sldMasterId ")) {
+            max = Math.max(max, number(id.get("id")));
+            masterIdOf.put(id.get("r:id"), id.get("id"));
+        }
+        int n = 1;
+        boolean ok = true;
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            String type = r.get("Type");
+            if (type == null || !type.endsWith("/slideMaster") || r.get("Target") == null) {
+                continue;
+            }
+            String path = ZipParts.resolve(srcMain, r.get("Target"));
+            String rid = r.get("Id");
+            if (!src.containsKey(path) || rid == null || srcPres.indexOf("\"" + rid + "\"") < 0) {
+                continue;
+            }
+            String placed = moved.get(path);
+            if (placed == null) {
+                placed = carryPart(src, out, path, carried, moved);
+            }
+            for (Map<String, String> id : rawTags(str(src.get(path)), "<p:sldLayoutId ")) {
+                max = Math.max(max, number(id.get("id")));
+            }
+            String masterId = masterIdOf.get(rid);
+            if (masterId == null) {
+                ok = false;
+                continue;
+            }
+            masterRels.append("<Relationship Id=\"rIdCn1M").append(n).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"/").append(attr(placed)).append("\"/>");
+            masterIds.append("<p:sldMasterId id=\"").append(masterId).append("\" r:id=\"rIdCn1M")
+                    .append(n++).append("\"/>");
+            for (Map<String, String> lr : tags(src.get(relsOf(path)), "Relationship")) {
+                String lt = lr.get("Type");
+                if (lt != null && lt.endsWith("/slideLayout") && lr.get("Target") != null) {
+                    String lp = ZipParts.resolve(path, lr.get("Target"));
+                    String name = cSldName(src.get(lp));
+                    if (name != null && moved.get(lp) != null) {
+                        String key = encode(unescape(name));
+                        // a name two layouts share says nothing
+                        layouts.put(key, layouts.containsKey(key) ? "" : moved.get(lp));
+                    }
+                }
+            }
+        }
+        String pres = str(result.get(outMain));
+        if (!ok || masterIds.length() == 0 || pres.indexOf("</p:sldMasterIdLst>") < 0
+                || pres.indexOf("<p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/>") < 0) {
+            for (Map.Entry<String, byte[]> e : out.entrySet()) {
+                if (e.getKey().endsWith(".xml") && e.getKey().indexOf("slides/") >= 0) {
+                    result.put(e.getKey(), utf8(layoutSlide(str(result.get(e.getKey())), false)));
+                }
+            }
+            return;
+        }
+        // the writer's own master and layout, renumbered past every id of the source
+        String ownMaster = ZipParts.resolve(outMain, "slideMasters/slideMaster1.xml");
+        pres = replaceOnce(pres, "<p:sldMasterId id=\"2147483648\"", "<p:sldMasterId id=\""
+                + (max + 1) + "\"");
+        pres = replaceOnce(pres, "</p:sldMasterIdLst>", masterIds + "</p:sldMasterIdLst>");
+        result.put(outMain, utf8(pres));
+        if (result.get(ownMaster) != null) {
+            result.put(ownMaster, utf8(replaceOnce(str(result.get(ownMaster)),
+                    "<p:sldLayoutId id=\"2147483649\"", "<p:sldLayoutId id=\"" + (max + 2) + "\"")));
+        }
+        String presRels = relsOf(outMain);
+        result.put(presRels, insertBefore(result.get(presRels), RELS_END, masterRels));
+        // the layout of the source slide at the same place, which settles a shared name
+        List<String> srcSlides = slideOrder(src, srcMain);
+        List<String> outSlides = slideOrder(out, outMain);
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            String slide = e.getKey();
+            if (!slide.endsWith(".xml") || slide.indexOf("slides/") < 0) {
+                continue;
+            }
+            String s = str(result.get(slide));
+            int at = s.indexOf("<!--cn1-layout ");
+            String key = at < 0 ? null
+                    : s.substring(at + 15, Math.max(at + 15, s.indexOf("-->", at)));
+            String layout = key == null ? null : layouts.get(key);
+            int place = outSlides.indexOf(slide);
+            if (key != null && place >= 0 && place < srcSlides.size()) {
+                String same = sourceLayout(src, srcSlides.get(place));
+                if (same != null && moved.get(same) != null) {
+                    String name = cSldName(src.get(same));
+                    if (name != null && key.equals(encode(unescape(name)))) {
+                        layout = moved.get(same);
+                    }
+                }
+            }
+            if (layout != null && layout.length() == 0) {
+                layout = null;
+            }
+            byte[] rels = result.get(relsOf(slide));
+            if (layout != null && rels != null) {
+                String r = str(rels);
+                int t = r.indexOf("slideLayouts/slideLayout1.xml\"");
+                int q = t < 0 ? -1 : r.lastIndexOf('"', t);
+                if (q >= 0) {
+                    result.put(relsOf(slide), utf8(r.substring(0, q + 1) + "/" + attr(layout)
+                            + r.substring(t + "slideLayouts/slideLayout1.xml".length())));
+                    result.put(slide, utf8(layoutSlide(s, true)));
+                    continue;
+                }
+            }
+            result.put(slide, utf8(layoutSlide(s, false)));
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    /// The part `owner` relates to by a relationship type ending in `type`, or null.
+    private static String related(Map<String, byte[]> parts, String owner, String type) {
+        for (Map<String, String> r : tags(parts.get(relsOf(owner)), "Relationship")) {
+            String t = r.get("Type");
+            if (t != null && t.endsWith(type) && r.get("Target") != null
+                    && !"External".equals(r.get("TargetMode"))) {
+                String p = ZipParts.resolve(owner, r.get("Target"));
+                return parts.containsKey(p) ? p : null;
+            }
+        }
+        return null;
+    }
+
+    /// The name of the first common slide data of a slide, layout or master part, or null.
+    private static String cSldName(byte[] part) {
+        List<Map<String, String>> c = tags(part, "cSld");
+        return c.isEmpty() ? null : c.get(0).get("name");
+    }
+
+    /// The slide parts of a presentation in show order.
+    private static List<String> slideOrder(Map<String, byte[]> parts, String main) {
+        Map<String, String> ids = new HashMap<String, String>();
+        for (Map<String, String> r : tags(parts.get(relsOf(main)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null) {
+                ids.put(r.get("Id"), ZipParts.resolve(main, r.get("Target")));
+            }
+        }
+        List<String> r = new ArrayList<String>();
+        for (Map<String, String> t : rawTags(str(parts.get(main)), "<p:sldId ")) {
+            String path = ids.get(t.get("r:id"));
+            if (path != null) {
+                r.add(path);
+            }
+        }
+        return r;
+    }
+
+    private static String sourceLayout(Map<String, byte[]> src, String slide) {
+        for (Map<String, String> r : tags(src.get(relsOf(slide)), "Relationship")) {
+            String t = r.get("Type");
+            if (t != null && t.endsWith("/slideLayout") && r.get("Target") != null) {
+                return ZipParts.resolve(slide, r.get("Target"));
+            }
+        }
+        return null;
+    }
+
+    /// A written slide without the comments the writer marked it with, and without the
+    /// elements it took from its layout when `drop`.
+    private static String layoutSlide(String s, boolean drop) {
+        int at = s.indexOf("<!--cn1-layout ");
+        if (at >= 0) {
+            int end = s.indexOf("-->", at);
+            s = end < 0 ? s : s.substring(0, at) + s.substring(end + 3);
+        }
+        int open = s.indexOf("<!--cn1-inherited-->");
+        while (open >= 0) {
+            int close = s.indexOf("<!--/cn1-inherited-->", open);
+            if (close < 0) {
+                break;
+            }
+            s = drop ? s.substring(0, open) + s.substring(close + 21)
+                    : s.substring(0, open) + s.substring(open + 20, close) + s.substring(close + 21);
+            open = s.indexOf("<!--cn1-inherited-->", open);
+        }
+        return s;
+    }
+
+    /// The attributes, prefixes kept, of every start tag in `xml` that begins with `open`.
+    private static List<Map<String, String>> rawTags(String xml, String open) {
+        List<Map<String, String>> r = new ArrayList<Map<String, String>>();
+        int at = xml.indexOf(open);
+        while (at >= 0) {
+            int end = tagEnd(xml, at);
+            if (end < 0) {
+                break;
+            }
+            Map<String, String> a = new HashMap<String, String>();
+            parseTag(xml, at + 1, end, a);
+            r.add(a);
+            at = xml.indexOf(open, end);
+        }
+        return r;
+    }
+
+    private static long number(String s) {
+        if (s == null) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /// A name the way the presentation writer spells it inside a comment.
+    private static String encode(String s) {
+        StringBuilder b = new StringBuilder(s.length() * 2);
+        String hex = "0123456789abcdef";
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                b.append(c);
+            } else {
+                b.append('%').append(hex.charAt((c >> 12) & 15)).append(hex.charAt((c >> 8) & 15))
+                        .append(hex.charAt((c >> 4) & 15)).append(hex.charAt(c & 15));
+            }
+        }
+        return b.toString();
+    }
+
     /// Parts whose children follow one schema order, merged with
     /// [RawXml#mergeOrdered(String, String, String[], String[])] as
     /// `{content type suffixes, known local names, schema order}`. A child put back that refers
@@ -429,6 +698,17 @@ public final class PackagePassthrough {
                 "externalReferences", "definedNames", "calcPr", "oleSize", "customWorkbookViews",
                 "pivotCaches", "smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr",
                 "webPublishObjects", "extLst"}},
+        // custom shows list slides by the source's relationship ids
+        {{"presentationml.presentation.main+xml", "presentationml.slideshow.main+xml",
+                "presentationml.template.main+xml", "presentation.macroEnabled.main+xml"},
+            {"sldMasterIdLst", "notesMasterIdLst", "sldIdLst", "sldSz", "notesSz", "custShowLst"},
+            {"sldMasterIdLst", "notesMasterIdLst", "handoutMasterIdLst", "sldIdLst", "sldSz",
+                "notesSz", "smartTags", "embeddedFontLst", "custShowLst", "photoAlbum",
+                "custDataLst", "kinsoku", "defaultTextStyle", "modifyVerifier", "extLst"}},
+        // a transition the writer models may sit in an mc:AlternateContent of the source
+        {{"presentationml.slide+xml"}, {"cSld", "clrMapOvr", "transition", "timing",
+                "AlternateContent"},
+            {"cSld", "clrMapOvr", "AlternateContent", "transition", "timing", "extLst"}},
     };
 
     /// What relationship ids of the source are prefixed with while a part is merged.
@@ -455,8 +735,11 @@ public final class PackagePassthrough {
                 known = append(known, "tableStyles");
             }
         }
-        if (type.endsWith("main+xml")) {
+        if (type.indexOf("spreadsheetml") >= 0 && type.endsWith("main+xml")) {
             o = printNames(s, o, sheetOrder(src, srcMain), sheetOrder(out, outMain));
+        }
+        if (type.indexOf("presentationml") >= 0 && type.endsWith("main+xml")) {
+            s = sections(s, o);
         }
         Map<String, Map<String, String>> rels = new HashMap<String, Map<String, String>>();
         for (Map<String, String> r : tags(src.get(relsOf(srcPath)), "Relationship")) {
@@ -567,6 +850,49 @@ public final class PackagePassthrough {
             r = r.substring(0, close) + sel + r.substring(close);
         }
         return r;
+    }
+
+    /// The source presentation with the slide ids of its sections changed to the written
+    /// ones, slide for slide; without its sections when the two have not as many slides.
+    private static String sections(String src, String out) {
+        int at = src.indexOf("sectionLst");
+        if (at < 0) {
+            return src;
+        }
+        List<String> from = new ArrayList<String>();
+        for (Map<String, String> t : rawTags(src, "<p:sldId ")) {
+            from.add(t.get("id"));
+        }
+        List<String> to = new ArrayList<String>();
+        for (Map<String, String> t : rawTags(out, "<p:sldId ")) {
+            to.add(t.get("id"));
+        }
+        int ext = src.lastIndexOf("<p:ext ", at);
+        int end = src.indexOf("</p:ext>", at);
+        if (ext < 0 || end < 0) {
+            return src;
+        }
+        end += "</p:ext>".length();
+        if (from.size() != to.size()) {
+            return src.substring(0, ext) + src.substring(end);
+        }
+        String id = ":sldId id=\"";
+        StringBuilder b = new StringBuilder(src.substring(0, ext));
+        String part = src.substring(ext, end);
+        int pos = 0;
+        int i = part.indexOf(id);
+        while (i >= 0) {
+            int v = i + id.length();
+            int q = part.indexOf('"', v);
+            if (q < 0) {
+                break;
+            }
+            int k = from.indexOf(part.substring(v, q));
+            b.append(part, pos, v).append(k < 0 ? part.substring(v, q) : to.get(k));
+            pos = q;
+            i = part.indexOf(id, q);
+        }
+        return b.append(part.substring(pos)).append(src.substring(end)).toString();
     }
 
     private static String[] without(String[] a, String s) {
@@ -691,6 +1017,14 @@ public final class PackagePassthrough {
             String from = s.get(e.getKey());
             if (from != null) {
                 r.put(e.getValue(), from);
+            }
+        }
+        // slides, by place, while the deck has as many as it had
+        List<String> ss = slideOrder(src, srcMain);
+        List<String> os = slideOrder(out, outMain);
+        if (!ss.isEmpty() && ss.size() == os.size()) {
+            for (int i = 0; i < os.size(); i++) {
+                r.put(os.get(i), ss.get(i));
             }
         }
         return r;

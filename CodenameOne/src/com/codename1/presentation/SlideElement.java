@@ -95,6 +95,11 @@ public abstract class SlideElement {
     // set only on a fresh copy by withLocked, before anyone else holds it
     private boolean locked;
 
+    // set by a reader on an element it took from the slide's layout or master, before anyone
+    // else holds it; a writer that keeps the source layout leaves such an element to it. A
+    // copy made by an edit is the slide's own.
+    boolean inherited;
+
     /// True when the element is locked: pointer and command edits may not move, resize,
     /// rotate or delete it until it is unlocked. Saved with the deck.
     ///

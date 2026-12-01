@@ -455,6 +455,23 @@ final class PptxWriter {
 
     // ------------------------------------------------------------------ slides
 
+    /// `s` with every character but ASCII letters and digits written as `%` and four hex
+    /// digits, so it can sit inside an XML comment.
+    static String commentSafe(String s) {
+        StringBuilder b = new StringBuilder(s.length() * 2);
+        String hex = "0123456789abcdef";
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) {
+                b.append(c);
+            } else {
+                b.append('%').append(hex.charAt((c >> 12) & 15)).append(hex.charAt((c >> 8) & 15))
+                        .append(hex.charAt((c >> 4) & 15)).append(hex.charAt(c & 15));
+            }
+        }
+        return b.toString();
+    }
+
     private void slide(Slide s, int n) throws IOException {
         rels = new Rels();
         nextShape = 2;
@@ -472,8 +489,23 @@ final class PptxWriter {
         }
         x.raw("<p:spTree>");
         emptyTree(x);
+        // The layout this slide was read with and the elements taken from it, marked for a save
+        // over the source package (PackagePassthrough), which keeps the source layouts: there
+        // the slide refers to its own layout again and these copies go. Comments, so a package
+        // written on its own is complete as it stands.
+        if (s.layout != null) {
+            x.raw("<!--cn1-layout ").raw(commentSafe(s.layout)).raw("-->");
+        }
+        boolean open = false;
         for (SlideElement e : s.elements) {
+            if (e.inherited != open) {
+                x.raw(open ? "<!--/cn1-inherited-->" : "<!--cn1-inherited-->");
+                open = e.inherited;
+            }
             element(x, e);
+        }
+        if (open) {
+            x.raw("<!--/cn1-inherited-->");
         }
         x.raw("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
         transition(x, s.transition);

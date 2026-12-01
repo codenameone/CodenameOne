@@ -384,6 +384,9 @@ final class PptxReader {
             }
             c.part = keep;
             c.inherited = false;
+            for (SlideElement e : elements) {
+                e.inherited = true;
+            }
         }
         elements.addAll(own);
         Fill bg = background(sp);
