@@ -126,7 +126,7 @@ edit.replace	yes
 edit.replaceAll	yes
 edit.goto	yes
 select.all	yes
-select.objects	todo
+select.objects	yes
 select.similar	yes
 review.editor	yes
 insert.coverPage	yes
@@ -215,7 +215,7 @@ arrange.bringForward	yes
 arrange.sendBackward	yes
 arrange.selectionPane	yes
 arrange.align	yes
-arrange.group	todo
+arrange.group	yes
 arrange.rotate	yes
 references.toc	yes
 references.addText	yes

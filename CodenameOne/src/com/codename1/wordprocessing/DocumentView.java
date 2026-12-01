@@ -1769,6 +1769,13 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
         return null;
     }
 
+    // a view nobody shows does not hear the model change, so its layout may be stale
+    private void syncLayout() {
+        if (!listening) {
+            layout = null;
+        }
+    }
+
     // the laid out item of a floating picture, or null when it is not on any page
     private LayoutItem objectItem(String id) {
         DocumentLayout l = getLayout();
@@ -1822,14 +1829,24 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     /// the number selected
     public int selectObjects() {
         objectSelection.clear();
+        syncLayout();
         DocumentLayout l = getLayout();
+        LayoutItem first = null;
         for (int p = 0; p < l.getPageCount(); p++) {
             for (LayoutItem it : l.getPage(p).getItems()) {
                 if (it.kind == LayoutItem.PICTURE && it.picture != null && it.paragraphId != null
                         && it.picture.isFloating() && !objectSelection.contains(it.picture.id)) {
                     objectSelection.add(it.picture.id);
+                    if (first == null) {
+                        first = it;
+                    }
                 }
             }
+        }
+        if (first != null) {
+            // the first object is the text selection too, as a click selects an object
+            setSelection(new TextPosition(first.paragraphId, first.start),
+                    new TextPosition(first.paragraphId, first.start + 1));
         }
         repaint();
         return objectSelection.size();
@@ -1855,6 +1872,7 @@ public class DocumentView extends ScrollSurface implements TextInputClient,
     // the selected objects that are still laid out, last in the document first so removing
     // one never moves the offset of another in the same paragraph
     private List<LayoutItem> selectedItems() {
+        syncLayout();
         List<LayoutItem> out = new ArrayList<LayoutItem>();
         for (String id : objectSelection) {
             LayoutItem it = objectItem(id);

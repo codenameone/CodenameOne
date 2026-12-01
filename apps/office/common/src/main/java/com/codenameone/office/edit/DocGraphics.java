@@ -211,6 +211,26 @@ final class DocGraphics {
         return new OfficeCommand(id, tab, group, label, icon, a).enabledWhen(() -> find(k) != null, missing);
     }
 
+    /// Groups the drawings selected as objects (Ctrl- or Shift-tap, or Select objects) into one,
+    /// or breaks the selected groups apart.
+    String group(String v) {
+        String what = v == null ? "" : v.trim();
+        if ("ungroup".equals(what)) {
+            return view.ungroupSelectedObjects() > 0 ? null : "Select a group first.";
+        }
+        if (!"group".equals(what) && what.length() > 0) {
+            return "Group or ungroup, not " + v;
+        }
+        return view.groupSelectedObjects() != null ? null
+                : "Select two or more drawings first: Ctrl- or Shift-tap them, or use Select objects.";
+    }
+
+    private static void tellGroup(String error) {
+        if (error != null) {
+            Ask.tell("Group", error);
+        }
+    }
+
     void register(CommandSet set) {
         set.contextual(SMART, () -> find(DocGraphics::smart) != null);
         set.contextual(CHART, () -> find(DocGraphics::chart) != null);
@@ -767,6 +787,11 @@ final class DocGraphics {
 
     private void registerArrange(CommandSet set) {
         Kind k = ANY;
+        set.add(new OfficeCommand("arrange.group", "Layout", "Arrange", "Group", FontImage.MATERIAL_GROUP_WORK,
+                a -> {
+                    Runnable[] acts = {() -> tellGroup(group("group")), () -> tellGroup(group("ungroup"))};
+                    Ask.choose(a, "Group", new String[] {"Group", "Ungroup"}, -1, acts);
+                }).arg("group or ungroup", this::group));
         set.add(cmd("arrange.rotate", "Layout", "Arrange", "Rotate", FontImage.MATERIAL_ROTATE_RIGHT, k, NO_SHAPE,
                 a -> choose(a, "Rotate", new String[] {"Right 90", "Left 90"}, this::rotate))
                 .arg("right or left", this::rotate));

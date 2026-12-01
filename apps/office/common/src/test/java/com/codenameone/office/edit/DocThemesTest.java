@@ -121,6 +121,36 @@ public class DocThemesTest {
         return "missing";
     }
 
+    private static int drawings(com.codename1.wordprocessing.Document doc) {
+        int n = 0;
+        for (com.codename1.wordprocessing.Paragraph p : DocWalk.paragraphs(doc)) {
+            for (int i = 0; i < p.text.length(); i++) {
+                if (p.text.objectAt(i) instanceof com.codename1.wordprocessing.Picture) {
+                    n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    @Test
+    public void selectObjectsGroupsAndUngroups() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            assertNull(d.run("insert.shape", "rect"));
+            assertNull(d.run("insert.shape", "ellipse"));
+            assertEquals(2, drawings(d.view.getModel().getDocument()));
+            assertNotNull(d.run("arrange.group", "group"), "nothing is selected yet");
+            assertNull(d.run("select.objects", null));
+            assertEquals(2, d.view.getSelectedObjects().size());
+            assertNull(d.run("arrange.group", "group"));
+            assertEquals(1, drawings(d.view.getModel().getDocument()));
+            assertTrue(shape(d.view.getModel().getDocument()).graphic.isGroup());
+            assertNull(d.run("arrange.group", "ungroup"));
+            assertEquals(2, drawings(d.view.getModel().getDocument()));
+        });
+    }
+
     @Test
     public void shapeLinkSetsAndClearsTheHyperlink() throws Throwable {
         DocCommandsTest.onEdt(() -> {

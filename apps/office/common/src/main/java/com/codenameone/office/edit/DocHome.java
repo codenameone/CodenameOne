@@ -791,6 +791,12 @@ final class DocHome {
                 .arg("find=>replacement", v -> set.get("edit.replace").run(v)));
         set.add(new OfficeCommand("select.all", HOME, "Editing", "Select all", FontImage.MATERIAL_SELECT_ALL,
                 a -> view.selectAll()));
+        set.add(new OfficeCommand("select.objects", HOME, "Editing", "Select objects", FontImage.MATERIAL_HIGHLIGHT_ALT,
+                a -> {
+                    if (view.selectObjects() == 0) {
+                        Ask.tell("Select objects", "There are no floating drawings to select.");
+                    }
+                }).keywords("drawings shapes multiple"));
         set.add(new OfficeCommand("select.similar", HOME, "Editing", "Select text with similar formatting",
                 (char) 0, a -> selectSimilar()).hide());
     }
