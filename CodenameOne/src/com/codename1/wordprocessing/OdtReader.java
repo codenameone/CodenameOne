@@ -626,6 +626,11 @@ final class OdtReader {
     }
 
     private static void textProps(XmlScanner x, DocxReader.Props p) {
+        String enclose = x.attr("char-enclose");
+        if (enclose != null) {
+            p.enclose = Integer.valueOf("circle".equals(enclose) ? TextStyle.ENCLOSE_CIRCLE
+                    : "square".equals(enclose) ? TextStyle.ENCLOSE_SQUARE : TextStyle.ENCLOSE_NONE);
+        }
         OdfText.TextProps t = OdfText.TextProps.read(x);
         if (t.font != null) {
             p.font = t.font;
@@ -1152,10 +1157,60 @@ final class OdtReader {
                 .withSpacing(p.spacing == null ? 0 : p.spacing.floatValue())
                 .withPosition(p.positionPercent == null ? 0
                         : p.positionPercent.floatValue() * (p.size == null ? 12 : p.size.floatValue()) / 100)
-                .withScale(p.scale == null ? 100 : p.scale.intValue());
+                .withScale(p.scale == null ? 100 : p.scale.intValue())
+                .withRuby(p.ruby)
+                .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue());
     }
 
     /// Reads mixed content to the end of the current element.
+    /// A `text:ruby`: the base text with its phonetic guide.
+    private void ruby(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
+        DocxReader.Props q = props.copy();
+        StringBuilder base = new StringBuilder();
+        StringBuilder guide = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("ruby-base".equals(x.name)) {
+                rubyText(x, base, q);
+            } else if ("ruby-text".equals(x.name)) {
+                rubyText(x, guide, null);
+            } else {
+                x.skipElement();
+            }
+        }
+        q.ruby = guide.toString();
+        if (base.length() > 0) {
+            p.add(base.toString(), q);
+            p.space = base.charAt(base.length() - 1) == ' ';
+        }
+    }
+
+    private void rubyText(XmlScanner x, StringBuilder b, DocxReader.Props q) throws IOException {
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The OpenDocument file is truncated");
+            }
+            if (e == XmlScanner.TEXT) {
+                b.append(x.text);
+            } else if (e == XmlScanner.START) {
+                if ("span".equals(x.name) && q != null) {
+                    q.overlay(runOf(x.attr("style-name")));
+                }
+                if ("s".equals(x.name)) {
+                    b.append(' ');
+                    x.skipElement();
+                } else {
+                    rubyText(x, b, q);
+                }
+            }
+        }
+    }
+
     private void spans(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -1169,7 +1224,9 @@ final class OdtReader {
                 continue;
             }
             String n = x.name;
-            if ("span".equals(n)) {
+            if ("ruby".equals(n)) {
+                ruby(x, p, props);
+            } else if ("span".equals(n)) {
                 DocxReader.Props inner = props.copy();
                 inner.overlay(runOf(x.attr("style-name")));
                 spans(x, p, inner);
@@ -1625,6 +1682,17 @@ final class OdtReader {
     /// The paper color, page border and page numbering of a `style:page-layout-properties`.
     private static PageSpec pageExtras(XmlScanner x, PageSpec spec) {
         PageSpec out = spec;
+        String mode = x.attr("layout-grid-mode");
+        if ("line".equals(mode) || "both".equals(mode)) {
+            float base = length(x.attr("layout-grid-base-width"), 0);
+            out = out.withGrid(x.intAttr("layout-grid-lines", 0), "both".equals(mode) && base > 0.5f
+                    ? Math.round(out.contentWidth() / base) : 0);
+        }
+        int flags = ("true".equals(x.attr("hyphenate")) ? PageSpec.HYPHENATE : 0)
+                | ("true".equals(x.attr("compress-punctuation")) ? PageSpec.COMPRESS_PUNCTUATION : 0);
+        if (flags != 0) {
+            out = out.withTextFlags(flags);
+        }
         String bg = x.attr("background-color");
         if (bg != null && bg.length() == 7 && bg.charAt(0) == '#') {
             out = out.withPageColor(DocxReader.hex(bg.substring(1), -1));

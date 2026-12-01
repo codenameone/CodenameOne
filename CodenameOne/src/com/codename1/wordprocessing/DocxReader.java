@@ -84,6 +84,9 @@ final class DocxReader {
     private final List<String[]> sectionParts = new ArrayList<String[]>();
     private final List<Boolean> sectionTitle = new ArrayList<Boolean>();
     private boolean evenAndOdd;
+
+    /// The `PageSpec` text flags the settings part turns on.
+    private int textFlags;
     private String watermark;
     private boolean skipPict;
     private int background = -1;
@@ -121,6 +124,8 @@ final class DocxReader {
         Float position;
         Float positionPercent;
         Integer scale;
+        String ruby;
+        Integer enclose;
 
         void effect(int bit, boolean on) {
             if (on) {
@@ -155,6 +160,8 @@ final class DocxReader {
             position = p.position != null ? p.position : position;
             positionPercent = p.positionPercent != null ? p.positionPercent : positionPercent;
             scale = p.scale != null ? p.scale : scale;
+            ruby = p.ruby != null ? p.ruby : ruby;
+            enclose = p.enclose != null ? p.enclose : enclose;
         }
 
         Props copy() {
@@ -294,6 +301,10 @@ final class DocxReader {
         }
         PageSpec first = sectionPages.isEmpty() ? page : sectionPages.get(0);
         boolean track = readSettings();
+        if (first != null && textFlags != 0) {
+            // the settings part is read after the sections: its switches go on the first page
+            first = first.withTextFlags(first.textFlags | textFlags);
+        }
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
         if (protection != null) {
             d = d.withProtection(protection);
@@ -613,6 +624,12 @@ final class DocxReader {
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "trackRevisions".equals(x.name)) {
                 track = onOff(x);
+            } else if (e == XmlScanner.START && "autoHyphenation".equals(x.name)) {
+                textFlags = onOff(x) ? textFlags | PageSpec.HYPHENATE : textFlags & ~PageSpec.HYPHENATE;
+            } else if (e == XmlScanner.START && "characterSpacingControl".equals(x.name)) {
+                if ("compressPunctuation".equals(x.attr("val"))) {
+                    textFlags |= PageSpec.COMPRESS_PUNCTUATION;
+                }
             } else if (e == XmlScanner.START && "evenAndOddHeaders".equals(x.name)) {
                 evenAndOdd = onOff(x);
             } else if (e == XmlScanner.START && "documentProtection".equals(x.name)) {
@@ -1146,6 +1163,8 @@ final class DocxReader {
         float headerAt = -1;
         float footerAt = -1;
         int lineNumbers = 0;
+        int gridLines = 0;
+        float gridPitch = 0;
         int valign = PageSpec.VALIGN_TOP;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
@@ -1167,6 +1186,14 @@ final class DocxReader {
                 String va = x.attr("val");
                 valign = "bottom".equals(va) ? PageSpec.VALIGN_BOTTOM
                         : "center".equals(va) || "both".equals(va) ? PageSpec.VALIGN_CENTER : PageSpec.VALIGN_TOP;
+            } else if ("docGrid".equals(n)) {
+                String type = x.attr("type");
+                if ("lines".equals(type) || "linesAndChars".equals(type) || "snapToChars".equals(type)) {
+                    gridLines = x.intAttr("linePitch", 0);
+                }
+                if ("linesAndChars".equals(type) || "snapToChars".equals(type)) {
+                    gridPitch = 11 + x.intAttr("charSpace", 0) / 4096f;
+                }
             } else if ("lnNumType".equals(n)) {
                 lineNumbers = x.intAttr("countBy", 1);
             } else if ("cols".equals(n)) {
@@ -1211,6 +1238,8 @@ final class DocxReader {
                     .withNumbering(numberFormat, numberStart)
                     .withHeaderDistance(headerAt, footerAt).withLineNumbers(lineNumbers)
                     .withVerticalAlign(valign);
+            spec = spec.withGrid(gridLines > 0 ? Math.round(spec.contentHeight() * 20 / gridLines) : 0,
+                    gridPitch > 0.5f ? Math.round(spec.contentWidth() / gridPitch) : 0);
         } catch (IllegalArgumentException ignored) {
             // margins that leave no room: keep the previous geometry
         }
@@ -1632,6 +1661,12 @@ final class DocxReader {
             p.scale = Integer.valueOf(x.intAttr("val", 100));
             return true;
         }
+        if ("eastAsianLayout".equals(n)) {
+            String br = x.attr("combineBrackets");
+            p.enclose = Integer.valueOf("round".equals(br) ? TextStyle.ENCLOSE_CIRCLE
+                    : "square".equals(br) ? TextStyle.ENCLOSE_SQUARE : TextStyle.ENCLOSE_NONE);
+            return true;
+        }
         return false;
     }
 
@@ -1710,7 +1745,56 @@ final class DocxReader {
                 .withEffect(p.effectsOn | (Boolean.TRUE.equals(p.hidden) ? TextStyle.HIDDEN : 0), true)
                 .withSpacing(p.spacing == null ? 0 : p.spacing.floatValue())
                 .withPosition(p.position == null ? 0 : p.position.floatValue())
-                .withScale(p.scale == null ? 100 : p.scale.intValue());
+                .withScale(p.scale == null ? 100 : p.scale.intValue())
+                .withRuby(p.ruby)
+                .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue());
+    }
+
+    /// A `w:ruby`: the base text with its phonetic guide.
+    private void ruby(XmlScanner x, ParaState st, Props p) throws IOException {
+        String guide = "";
+        String base = "";
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("rt".equals(x.name)) {
+                guide = texts(x);
+            } else if ("rubyBase".equals(x.name)) {
+                base = texts(x);
+            } else {
+                x.skipElement();
+            }
+        }
+        if (base.length() > 0) {
+            Props q = p.copy();
+            q.ruby = guide;
+            st.append(base, style(q, st.link, st.revision));
+        }
+    }
+
+    /// The text of every `w:t` under the current element, read to its end.
+    private static String texts(XmlScanner x) throws IOException {
+        StringBuilder b = new StringBuilder();
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("t".equals(x.name)) {
+                b.append(x.elementText());
+            } else if ("rPr".equals(x.name)) {
+                x.skipElement();
+            } else {
+                b.append(texts(x));
+            }
+        }
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ inline content
@@ -2103,6 +2187,9 @@ final class DocxReader {
                 st.append("-", style);
             } else if ("softHyphen".equals(n)) {
                 st.append(String.valueOf((char) 0xad), style);
+            } else if ("ruby".equals(n)) {
+                ruby(x, st, p);
+                continue;
             } else if ("sym".equals(n)) {
                 int code = hex4(x.attr("char"));
                 if (code >= 0xf000) {

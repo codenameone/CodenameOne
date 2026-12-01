@@ -110,6 +110,15 @@ final class NativeFormat {
         if (p.lineNumbers > 0) {
             x.attr("lineNumbers", p.lineNumbers);
         }
+        if (p.linesPerPage > 0) {
+            x.attr("gridLines", p.linesPerPage);
+        }
+        if (p.charsPerLine > 0) {
+            x.attr("gridChars", p.charsPerLine);
+        }
+        if (p.textFlags != 0) {
+            x.attr("textFlags", p.textFlags);
+        }
         if (p.verticalAlign != PageSpec.VALIGN_TOP) {
             x.attr("verticalAlign", p.verticalAlign);
         }
@@ -322,6 +331,12 @@ final class NativeFormat {
         if (s.scale != 100) {
             x.attr("scale", s.scale);
         }
+        if (s.ruby.length() > 0) {
+            x.attr("ruby", s.ruby);
+        }
+        if (s.enclose != TextStyle.ENCLOSE_NONE) {
+            x.attr("enclose", s.enclose);
+        }
         Revision r = s.revision;
         if (r != null) {
             x.attr("revision-id", r.id.length() == 0 ? "r0" : r.id).attr("revision-kind", r.kind)
@@ -529,7 +544,9 @@ final class NativeFormat {
                     .withHeaderDistance((float) x.doubleAttr("headerDistance", -1),
                             (float) x.doubleAttr("footerDistance", -1))
                     .withLineNumbers(x.intAttr("lineNumbers", 0))
-                    .withVerticalAlign(x.intAttr("verticalAlign", 0));
+                    .withVerticalAlign(x.intAttr("verticalAlign", 0))
+                    .withGrid(x.intAttr("gridLines", 0), x.intAttr("gridChars", 0))
+                    .withTextFlags(x.intAttr("textFlags", 0));
         } catch (IllegalArgumentException e) {
             throw damaged("page", e);
         }
@@ -801,7 +818,9 @@ final class NativeFormat {
                 .withEffects(x.intAttr("effects", 0))
                 .withSpacing((float) x.doubleAttr("spacing", 0))
                 .withPosition((float) x.doubleAttr("position", 0))
-                .withScale(x.intAttr("scale", 100));
+                .withScale(x.intAttr("scale", 100))
+                .withRuby(x.attr("ruby"))
+                .withEnclose(x.intAttr("enclose", TextStyle.ENCLOSE_NONE));
     }
 
     private static Revision revision(XmlScanner x) {

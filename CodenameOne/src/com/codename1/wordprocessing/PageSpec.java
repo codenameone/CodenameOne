@@ -64,17 +64,20 @@ public final class PageSpec {
     ///
     /// - `left`: the left margin
     public PageSpec(float width, float height, float top, float right, float bottom, float left) {
-        this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0, VALIGN_TOP);
+        this(width, height, top, right, bottom, left, 1, 36, -1, 0, 0, NUMBER_DECIMAL, 1, -1, -1, 0, VALIGN_TOP, 0, 0, 0);
     }
 
     private PageSpec(float width, float height, float top, float right, float bottom, float left,
             int columns, float columnGap, int pageColor, float borderWidth, int borderColor,
             int numberFormat, int numberStart, float headerDistance, float footerDistance,
-            int lineNumbers, int verticalAlign) {
+            int lineNumbers, int verticalAlign, int linesPerPage, int charsPerLine, int textFlags) {
         if (!ok(width) || !ok(height) || !ok(top) || !ok(right) || !ok(bottom) || !ok(left)
                 || width < 72 || height < 72 || top + bottom >= height || left + right >= width) {
             throw new IllegalArgumentException("Invalid page geometry");
         }
+        this.linesPerPage = Math.max(0, Math.min(200, linesPerPage));
+        this.charsPerLine = Math.max(0, Math.min(200, charsPerLine));
+        this.textFlags = textFlags & (HYPHENATE | COMPRESS_PUNCTUATION);
         this.width = width;
         this.height = height;
         this.top = top;
@@ -127,7 +130,7 @@ public final class PageSpec {
     public PageSpec withVerticalAlign(int align) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                lineNumbers, align);
+                lineNumbers, align, linesPerPage, charsPerLine, textFlags);
     }
 
     // a distance that is not a number, negative or the default itself is automatic, so a file
@@ -148,6 +151,68 @@ public final class PageSpec {
 
     /// Every how many lines the body's lines are numbered in the left margin; 0 for none.
     public final int lineNumbers;
+
+    /// Text flag: words are hyphenated automatically at the end of a line.
+    public static final int HYPHENATE = 1;
+
+    /// Text flag: full-width CJK punctuation is drawn at half its width.
+    public static final int COMPRESS_PUNCTUATION = 2;
+
+    /// The document grid: the lines on a page, 0 for no line grid. Every line then takes a
+    /// whole number of grid pitches.
+    public final int linesPerPage;
+
+    /// The document grid: the characters on a line, 0 for none. East Asian characters then
+    /// advance by the grid pitch.
+    public final int charsPerLine;
+
+    /// The text flags, a combination of `HYPHENATE` and `COMPRESS_PUNCTUATION`.
+    public final int textFlags;
+
+    /// A copy with a document grid.
+    ///
+    /// #### Parameters
+    ///
+    /// - `lines`: lines per page, 0 for none
+    ///
+    /// - `chars`: characters per line, 0 for none
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withGrid(int lines, int chars) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
+                lineNumbers, verticalAlign, lines, chars, textFlags);
+    }
+
+    /// A copy with different text flags.
+    ///
+    /// #### Parameters
+    ///
+    /// - `flags`: a combination of `HYPHENATE` and `COMPRESS_PUNCTUATION`
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public PageSpec withTextFlags(int flags) {
+        return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
+                borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
+                lineNumbers, verticalAlign, linesPerPage, charsPerLine, flags);
+    }
+
+    /// Whether a text flag is set.
+    ///
+    /// #### Parameters
+    ///
+    /// - `flag`: `HYPHENATE` or `COMPRESS_PUNCTUATION`
+    ///
+    /// #### Returns
+    ///
+    /// true when set
+    public boolean has(int flag) {
+        return (textFlags & flag) != 0;
+    }
 
     /// Where the header starts, measured from the top edge.
     ///
@@ -180,7 +245,7 @@ public final class PageSpec {
     /// the copy
     public PageSpec withHeaderDistance(float header, float footer) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
-                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers, verticalAlign);
+                borderWidth, borderColor, numberFormat, numberStart, header, footer, lineNumbers, verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// A copy that numbers the body's lines.
@@ -195,7 +260,7 @@ public final class PageSpec {
     public PageSpec withLineNumbers(int countBy) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance,
-                countBy, verticalAlign);
+                countBy, verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// Page numbers as 1, 2, 3.
@@ -240,7 +305,7 @@ public final class PageSpec {
     public PageSpec withPageColor(int color) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, color,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign);
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// A copy with a box around every page, drawn halfway into the margins.
@@ -257,7 +322,7 @@ public final class PageSpec {
     public PageSpec withBorder(float widthPoints, int color) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 widthPoints, color, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign);
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// A copy with a page number format and starting number.
@@ -274,7 +339,7 @@ public final class PageSpec {
     public PageSpec withNumbering(int format, int start) {
         return new PageSpec(width, height, top, right, bottom, left, columns, columnGap, pageColor,
                 borderWidth, borderColor, format, start, headerDistance, footerDistance, lineNumbers,
-                verticalAlign);
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// Writes a page number in this page's format.
@@ -353,7 +418,7 @@ public final class PageSpec {
     public PageSpec withColumns(int count, float gap) {
         return new PageSpec(width, height, top, right, bottom, left, count, gap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign);
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// A copy turned to the other orientation, margins rotating with the paper.
@@ -364,7 +429,7 @@ public final class PageSpec {
     public PageSpec rotated() {
         return new PageSpec(height, width, left, top, right, bottom, columns, columnGap, pageColor,
                 borderWidth, borderColor, numberFormat, numberStart, headerDistance, footerDistance, lineNumbers,
-                verticalAlign);
+                verticalAlign, linesPerPage, charsPerLine, textFlags);
     }
 
     /// The width of one column.
@@ -426,7 +491,9 @@ public final class PageSpec {
                 && numberFormat == p.numberFormat && numberStart == p.numberStart
                 && Float.floatToIntBits(headerDistance) == Float.floatToIntBits(p.headerDistance)
                 && Float.floatToIntBits(footerDistance) == Float.floatToIntBits(p.footerDistance)
-                && lineNumbers == p.lineNumbers && verticalAlign == p.verticalAlign;
+                && lineNumbers == p.lineNumbers && verticalAlign == p.verticalAlign
+                && linesPerPage == p.linesPerPage && charsPerLine == p.charsPerLine
+                && textFlags == p.textFlags;
     }
 
     /// A hash consistent with `equals`.

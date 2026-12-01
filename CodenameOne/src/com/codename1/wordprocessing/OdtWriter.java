@@ -450,6 +450,22 @@ final class OdtWriter {
                 b.append(" style:vertical-align=\"")
                         .append(p.verticalAlign == PageSpec.VALIGN_CENTER ? "middle" : "bottom").append('"');
             }
+            if (p.linesPerPage > 0 || p.charsPerLine > 0) {
+                b.append(" style:layout-grid-mode=\"").append(p.charsPerLine > 0 ? "both" : "line")
+                        .append("\" style:layout-grid-lines=\"").append(Math.max(1, p.linesPerPage))
+                        .append('"');
+                if (p.charsPerLine > 0) {
+                    b.append(" style:layout-grid-base-width=\"")
+                            .append(pt(p.contentWidth() / p.charsPerLine)).append('"');
+                }
+            }
+            if (p.has(PageSpec.HYPHENATE)) {
+                // kept on the page layout: the document-wide switch this reader takes back
+                b.append(" fo:hyphenate=\"true\"");
+            }
+            if (p.has(PageSpec.COMPRESS_PUNCTUATION)) {
+                b.append(" loext:compress-punctuation=\"true\"");
+            }
             b.append('>').append(columns(p)).append("</style:page-layout-properties>");
             // ODF measures the header from the top margin down; the gap below it stands for
             // the distance Word measures from the paper's edge
@@ -532,12 +548,27 @@ final class OdtWriter {
 
     private static void textStyle(StringBuilder b, String name, TextStyle s) {
         b.append("<style:style style:name=\"").append(name).append("\" style:family=\"text\">");
+        int at = b.length();
         OdfText.textProperties(b, s);
+        if (s.enclose != TextStyle.ENCLOSE_NONE) {
+            // ODF has no enclosed characters: kept as an attribute this reader takes back
+            int close = -1;
+            for (int i = b.length() - 2; i >= at; i--) {
+                if (b.charAt(i) == '/' && b.charAt(i + 1) == '>') {
+                    close = i;
+                    break;
+                }
+            }
+            if (close >= 0) {
+                b.insert(close, s.enclose == TextStyle.ENCLOSE_CIRCLE
+                        ? " loext:char-enclose=\"circle\"" : " loext:char-enclose=\"square\"");
+            }
+        }
         b.append("</style:style>");
     }
 
     private String textStyleName(TextStyle s) {
-        TextStyle key = s.withLink(null).withRevision(null);
+        TextStyle key = s.withLink(null).withRevision(null).withRuby(null);
         String name = textStyles.get(key);
         if (name == null) {
             name = "T" + (textStyles.size() + 1);
@@ -1010,6 +1041,9 @@ final class OdtWriter {
             DocxWriter.esc(b, style.link);
             b.append("\">");
         }
+        if (style.ruby.length() > 0) {
+            b.append("<text:ruby><text:ruby-base>");
+        }
         b.append("<text:span text:style-name=\"").append(textStyleName(style)).append("\">");
         int i = 0;
         while (i < s.length()) {
@@ -1052,6 +1086,11 @@ final class OdtWriter {
             i++;
         }
         b.append("</text:span>");
+        if (style.ruby.length() > 0) {
+            b.append("</text:ruby-base><text:ruby-text>");
+            DocxWriter.esc(b, style.ruby);
+            b.append("</text:ruby-text></text:ruby>");
+        }
         if (link) {
             b.append("</text:a>");
         }

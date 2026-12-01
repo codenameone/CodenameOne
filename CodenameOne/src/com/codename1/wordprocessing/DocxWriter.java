@@ -144,7 +144,11 @@ final class DocxWriter {
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
                 + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
-                + "<w:defaultTabStop w:val=\"720\"/><w:compat><w:compatSetting w:name="
+                + "<w:defaultTabStop w:val=\"720\"/>"
+                + (doc.page.has(PageSpec.HYPHENATE) ? "<w:autoHyphenation/>" : "")
+                + (doc.page.has(PageSpec.COMPRESS_PUNCTUATION)
+                ? "<w:characterSpacingControl w:val=\"compressPunctuation\"/>" : "")
+                + "<w:compat><w:compatSetting w:name="
                 + "\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" "
                 + "w:val=\"15\"/></w:compat></w:settings>");
         entry(zip, "word/footnotes.xml", notesPart("footnotes", "footnote", footnotes));
@@ -242,6 +246,21 @@ final class DocxWriter {
         HeaderFooters own = sectionOwn.get(index);
         if (own != null && own.hasFirst()) {
             b.append("<w:titlePg/>");
+        }
+        if (p.linesPerPage > 0 || p.charsPerLine > 0) {
+            b.append("<w:docGrid w:type=\"").append(p.charsPerLine > 0 ? "linesAndChars" : "lines")
+                    .append('"');
+            if (p.linesPerPage > 0) {
+                b.append(" w:linePitch=\"")
+                        .append(Math.round(p.contentHeight() / p.linesPerPage * 20)).append('"');
+            }
+            if (p.charsPerLine > 0) {
+                // Word measures the character pitch from the 11 point default size in 4096ths
+                b.append(" w:charSpace=\"")
+                        .append(Math.round((p.contentWidth() / p.charsPerLine - 11) * 4096))
+                        .append('"');
+            }
+            b.append("/>");
         }
         b.append("</w:sectPr>");
     }
@@ -1088,6 +1107,11 @@ final class DocxWriter {
     private void run(StringBuilder b, String s, TextStyle style) {
         open(b, style);
         boolean deleted = style.revision != null && style.revision.isDeletion();
+        if (style.ruby.length() > 0) {
+            ruby(b, s, style);
+            close(b, style);
+            return;
+        }
         b.append("<w:r>");
         runProps(b, style, null);
         int from = 0;
@@ -1109,6 +1133,23 @@ final class DocxWriter {
         }
         b.append("</w:r>");
         close(b, style);
+    }
+
+    /// A run with a phonetic guide, as Word writes one: `w:ruby` with the guide in `w:rt` and
+    /// the text in `w:rubyBase`.
+    private static void ruby(StringBuilder b, String s, TextStyle style) {
+        TextStyle guide = DocumentLayout.rubyStyle(style);
+        int half = Math.max(2, Math.round(style.size * 2));
+        b.append("<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"center\"/><w:hps w:val=\"")
+                .append(Math.max(2, Math.round(guide.size * 2))).append("\"/><w:hpsRaise w:val=\"")
+                .append(half).append("\"/><w:hpsBaseText w:val=\"").append(half)
+                .append("\"/><w:lid w:val=\"ja-JP\"/></w:rubyPr><w:rt><w:r>");
+        runProps(b, guide, null);
+        textElement(b, "t", style.ruby);
+        b.append("</w:r></w:rt><w:rubyBase><w:r>");
+        runProps(b, style.withRuby(null), null);
+        textElement(b, "t", s);
+        b.append("</w:r></w:rubyBase></w:ruby></w:r>");
     }
 
     private static void textElement(StringBuilder b, String name, String s) {
@@ -1162,6 +1203,12 @@ final class DocxWriter {
         }
         if (TextStyle.SUPERSCRIPT.equals(s.script) || TextStyle.SUBSCRIPT.equals(s.script)) {
             b.append("<w:vertAlign w:val=\"").append(s.script).append("\"/>");
+        }
+        if (s.enclose != TextStyle.ENCLOSE_NONE) {
+            // the enclosure is kept as the bracket of an East Asian layout without combining
+            b.append("<w:eastAsianLayout w:id=\"1\" w:combineBrackets=\"")
+                    .append(s.enclose == TextStyle.ENCLOSE_CIRCLE ? "round" : "square")
+                    .append("\"/>");
         }
         b.append("</w:rPr>");
     }

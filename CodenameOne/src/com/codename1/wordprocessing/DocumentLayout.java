@@ -383,6 +383,7 @@ public final class DocumentLayout {
         Note note;
         ContentControl control;
         char leader;
+        boolean hyphen;
     }
 
     /// A picture that floats out of a paragraph, with the offset of its character.
@@ -538,6 +539,13 @@ public final class DocumentLayout {
                 at++;
                 continue;
             }
+            if ((st.ruby.length() > 0 || st.enclose != TextStyle.ENCLOSE_NONE) && s.length() > 0
+                    && s.indexOf('\n') < 0 && s.indexOf('\t') < 0) {
+                // a phonetic guide or an enclosure belongs to the whole run: it never breaks
+                out.add(guided(s, st, at));
+                at += s.length();
+                continue;
+            }
             int i = 0;
             while (i < s.length()) {
                 char c = s.charAt(i);
@@ -559,6 +567,11 @@ public final class DocumentLayout {
                     while (end < s.length() && s.charAt(end) != ' ' && s.charAt(end) != '\t'
                             && s.charAt(end) != '\n') {
                         end++;
+                        if (end < s.length()
+                                && LineBreaking.canBreakBetween(s.charAt(end - 1), s.charAt(end))) {
+                            // East Asian text breaks between characters, kept by kinsoku
+                            break;
+                        }
                     }
                     int spaces = end;
                     while (spaces < s.length() && s.charAt(spaces) == ' ') {
@@ -569,6 +582,7 @@ public final class DocumentLayout {
                     float word = measurer.width(s.substring(i, end), st);
                     p.width = measurer.width(p.text, st);
                     p.spaceWidth = p.width - word;
+                    cjkPitch(p, st);
                     i = spaces;
                 }
                 out.add(p);
@@ -576,6 +590,131 @@ public final class DocumentLayout {
             at += s.length();
         }
         return out;
+    }
+
+    /// A run with a phonetic guide or an enclosure as one unbreakable piece, tall enough for the
+    /// guide and wide enough for the longer of the base and the guide.
+    private Piece guided(String s, TextStyle st, int at) {
+        Piece p = new Piece();
+        p.kind = Piece.WORD;
+        p.style = st;
+        p.start = at;
+        p.text = s;
+        p.ascent = measurer.ascent(st);
+        p.descent = measurer.descent(st);
+        float w = measurer.width(s, st);
+        if (st.enclose != TextStyle.ENCLOSE_NONE) {
+            float side = p.ascent + p.descent;
+            w = Math.max(w, side) + side * 0.2f;
+            p.ascent += side * 0.1f;
+            p.descent += side * 0.1f;
+        }
+        if (st.ruby.length() > 0) {
+            TextStyle rs = rubyStyle(st);
+            w = Math.max(w, measurer.width(st.ruby, rs));
+            p.ascent += measurer.ascent(rs) + measurer.descent(rs);
+        }
+        p.width = w;
+        return p;
+    }
+
+    /// The style a phonetic guide is drawn in: half the base size, plain.
+    static TextStyle rubyStyle(TextStyle st) {
+        return st.withRuby(null).withEnclose(TextStyle.ENCLOSE_NONE)
+                .withSize(Math.max(1, st.size / 2)).withUnderline(false).withStrike(false);
+    }
+
+    /// The character grid and punctuation compression for a piece of East Asian text.
+    private void cjkPitch(Piece p, TextStyle st) {
+        String t = p.text.trim();
+        if (t.length() == 0 || !LineBreaking.isCjk(t.charAt(0))) {
+            return;
+        }
+        if (spec.charsPerLine > 0) {
+            int k = 0;
+            for (int j = 0; j < t.length(); j++) {
+                if (LineBreaking.isCjk(t.charAt(j))) {
+                    k++;
+                }
+            }
+            if (k == t.length()) {
+                p.width = k * spec.contentWidth() / spec.charsPerLine + p.spaceWidth;
+            }
+        }
+        char last = t.charAt(t.length() - 1);
+        if (spec.has(PageSpec.COMPRESS_PUNCTUATION) && LineBreaking.isCompressible(last)) {
+            p.width -= measurer.width(String.valueOf(last), st) / 2;
+        }
+    }
+
+    /// The head of `q` up to the last hyphenation point that fits `room` with its hyphen, or
+    /// null when none does. `q` keeps the rest.
+    private Piece hyphenate(Piece q, float room) {
+        int[] at = LineBreaking.hyphenPoints(q.text, spec.has(PageSpec.HYPHENATE));
+        int k = at.length - 1;
+        while (k >= 0 && measurer.width(visible(q.text.substring(0, at[k])) + "-", q.style) > room) {
+            k--;
+        }
+        if (k < 0) {
+            return null;
+        }
+        Piece head = new Piece();
+        head.kind = Piece.WORD;
+        head.style = q.style;
+        head.start = q.start;
+        head.ascent = q.ascent;
+        head.descent = q.descent;
+        head.text = q.text.substring(0, at[k]);
+        head.width = measurer.width(visible(head.text) + "-", q.style);
+        head.hyphen = true;
+        q.text = q.text.substring(at[k]);
+        q.start += at[k];
+        float word = measurer.width(q.text.trim(), q.style);
+        q.width = measurer.width(q.text, q.style);
+        q.spaceWidth = q.width - word;
+        return head;
+    }
+
+    private static String visible(String part) {
+        return part.length() > 0 && part.charAt(part.length() - 1) == LineBreaking.SOFT_HYPHEN
+                ? part.substring(0, part.length() - 1) : part;
+    }
+
+    /// The phonetic guide and the enclosure of a guided piece, as items of no paragraph.
+    private void guides(List<LayoutItem> items, Piece q, float x, float baseline, float height) {
+        TextStyle st = q.style;
+        float asc = measurer.ascent(st);
+        float desc = measurer.descent(st);
+        if (st.ruby.length() > 0) {
+            TextStyle rs = rubyStyle(st);
+            float rw = measurer.width(st.ruby, rs);
+            items.add(new LayoutItem(LayoutItem.TEXT, x + (q.width - rw) / 2, 0, rw, height,
+                    baseline - asc - measurer.descent(rs), st.ruby, rs, null, 0, null, null, 0,
+                    null));
+        }
+        if (st.enclose != TextStyle.ENCLOSE_NONE) {
+            float side = asc + desc;
+            float r = Math.min(q.width / 2, side * 0.6f);
+            float cx = x + q.width / 2;
+            float cy = baseline - (asc - desc) / 2;
+            int color = st.color & 0xffffff;
+            if (st.enclose == TextStyle.ENCLOSE_SQUARE) {
+                items.add(LayoutItem.line(cx - r, cy - r, 2 * r, 0, color));
+                items.add(LayoutItem.line(cx - r, cy + r, 2 * r, 0, color));
+                items.add(LayoutItem.line(cx - r, cy - r, 0, 2 * r, color));
+                items.add(LayoutItem.line(cx + r, cy - r, 0, 2 * r, color));
+            } else {
+                int n = 24;
+                for (int k = 0; k < n; k++) {
+                    double a0 = 2 * Math.PI * k / n;
+                    double a1 = 2 * Math.PI * (k + 1) / n;
+                    float x0 = cx + (float) (r * Math.cos(a0));
+                    float y0 = cy + (float) (r * Math.sin(a0));
+                    items.add(LayoutItem.line(x0, y0, cx + (float) (r * Math.cos(a1)) - x0,
+                            cy + (float) (r * Math.sin(a1)) - y0, color));
+                }
+            }
+        }
     }
 
     private static final int PLACEHOLDER_COLOR = 0x808080;
@@ -760,6 +899,10 @@ public final class DocumentLayout {
                 }
                 float w = q.width;
                 if (x + w - q.spaceWidth > avail + 0.01f && !line.isEmpty()) {
+                    Piece head = q.kind == Piece.WORD ? hyphenate(q, avail - x) : null;
+                    if (head != null) {
+                        line.add(head);
+                    }
                     break;
                 }
                 if (x + w - q.spaceWidth > avail + 0.01f && narrowed && line.isEmpty()) {
@@ -1018,6 +1161,11 @@ public final class DocumentLayout {
         }
         float natural = ascent + descent;
         float height = natural * Math.max(0.5f, lineSpacing(p));
+        if (spec.linesPerPage > 0) {
+            // the line grid: every line takes a whole number of pitches
+            float pitch = spec.contentHeight() / spec.linesPerPage;
+            height = Math.max(1, (float) Math.ceil(height / pitch - 0.01f)) * pitch;
+        }
         float baseline = ascent;
         Slice s = new Slice(height);
         if (marker != null) {
@@ -1074,9 +1222,19 @@ public final class DocumentLayout {
                 if (q.control != null) {
                     controlBoundary(s.items, q, x, w, baseline);
                 }
-                s.items.add(new LayoutItem(LayoutItem.TEXT, x, 0, w, height, baseline + shift,
-                        q.kind == Piece.TAB ? "" : q.text, q.style, p.id, q.start, null, null, 0,
-                        q.field));
+                float tx = x;
+                if (q.style.ruby.length() > 0 || q.style.enclose != TextStyle.ENCLOSE_NONE) {
+                    guides(s.items, q, x, baseline + shift, height);
+                    tx = x + Math.max(0, (q.width - measurer.width(q.text, q.style)) / 2);
+                }
+                s.items.add(new LayoutItem(LayoutItem.TEXT, tx, 0, w - (tx - x), height,
+                        baseline + shift, q.kind == Piece.TAB ? "" : q.text, q.style, p.id,
+                        q.start, null, null, 0, q.field));
+                if (q.hyphen) {
+                    float hx = x + measurer.width(visible(q.text), q.style);
+                    s.items.add(new LayoutItem(LayoutItem.TEXT, hx, 0, w - (hx - x), height,
+                            baseline + shift, "-", q.style, null, 0, null, null, 0, null));
+                }
             }
             if (q.note != null) {
                 if (Note.ENDNOTE.equals(q.note.kind)) {
