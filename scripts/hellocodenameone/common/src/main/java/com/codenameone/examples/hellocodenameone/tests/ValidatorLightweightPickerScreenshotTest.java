@@ -58,6 +58,10 @@ public class ValidatorLightweightPickerScreenshotTest extends BaseTest {
     protected void registerReadyCallback(Form parent, Runnable run) {
         for (TextField field : fields) {
             field.setText("x");
+            // The focused field's caret blinks, so whether it is in the
+            // capture depended on when the shot landed. Keep it off for good.
+            field.setCursorBlinkTimeOn(0);
+            field.setCursorBlinkTimeOff(Integer.MAX_VALUE);
         }
         picker.setDate(fixedBirthDate);
         picker.startEditingAsync();
