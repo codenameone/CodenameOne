@@ -175,7 +175,17 @@ public final class CommandSet {
     ///
     /// - `id`: the command, or null to unbind the key
     public void bindKey(int key, String id) {
-        String k = String.valueOf(key);
+        bindChord(new KeyChord(0, key), id);
+    }
+
+    /// Binds a shortcut, modifiers included, to a command, or unbinds it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `chord`: the shortcut
+    /// - `id`: the command id, or null to unbind
+    public void bindChord(KeyChord chord, String id) {
+        String k = chord.storageKey();
         if (id == null) {
             keys.remove(k);
         } else {
@@ -207,7 +217,46 @@ public final class CommandSet {
     ///
     /// the command id, or null
     public String boundTo(int key) {
-        return keys.get(String.valueOf(key));
+        return boundTo(new KeyChord(0, key));
+    }
+
+    /// The command a shortcut runs.
+    ///
+    /// #### Parameters
+    ///
+    /// - `chord`: the shortcut
+    ///
+    /// #### Returns
+    ///
+    /// the command id, or null
+    public String boundTo(KeyChord chord) {
+        return keys.get(chord.storageKey());
+    }
+
+    /// The shortcut bound to a command.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the command id
+    ///
+    /// #### Returns
+    ///
+    /// its shortcut, or null when it has none
+    public KeyChord chordFor(String id) {
+        for (Map.Entry<String, String> e : keys.entrySet()) {
+            if (e.getValue().equals(id)) {
+                return KeyChord.fromStorage(e.getKey());
+            }
+        }
+        return null;
+    }
+
+    /// Removes every custom shortcut.
+    public void resetKeys() {
+        keys.clear();
+        if (keysChanged != null) {
+            keysChanged.run();
+        }
     }
 
     /// Every bound key, as key code to command id.
@@ -229,7 +278,21 @@ public final class CommandSet {
     ///
     /// true when a command was bound and ran
     public boolean dispatchKey(int key) {
-        String id = boundTo(key);
+        return dispatchKey(0, key);
+    }
+
+    /// Runs the command bound to a key pressed with modifiers held.
+    ///
+    /// #### Parameters
+    ///
+    /// - `modifiers`: a mask of the `KeyChord` modifiers
+    /// - `key`: the key code
+    ///
+    /// #### Returns
+    ///
+    /// true when a bound command ran
+    public boolean dispatchKey(int modifiers, int key) {
+        String id = boundTo(new KeyChord(modifiers, key));
         if (id == null || byId.get(id) == null) {
             return false;
         }

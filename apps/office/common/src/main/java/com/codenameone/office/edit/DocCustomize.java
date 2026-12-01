@@ -26,13 +26,15 @@ import com.codename1.ui.FontImage;
 import com.codenameone.office.commands.Ask;
 import com.codenameone.office.commands.CommandSet;
 import com.codenameone.office.commands.Customizations;
+import com.codenameone.office.commands.KeyChord;
+import com.codenameone.office.commands.ShortcutsDialog;
 import com.codenameone.office.commands.OfficeCommand;
 
 /// Customize the keyboard: the keys bound to commands, kept in `Preferences` and applied to
 /// every editor's commands; `Customizations.install` is the key dispatcher.
 final class DocCustomize {
-    private static final String KEYS_HELP = "a key (one character or a key code) and a command id; "
-            + "the key alone unbinds it";
+    private static final String KEYS_HELP = "a shortcut such as Ctrl+Shift+B, Cmd+K or D and a "
+            + "command id; the shortcut alone unbinds it, and reset removes every custom one";
 
     private DocCustomize() {
     }
@@ -40,6 +42,11 @@ final class DocCustomize {
     static void register(final CommandSet set) {
         set.add(new OfficeCommand("tools.customizeKeyboard", "File", "Options", "Customize the keyboard",
                 FontImage.MATERIAL_KEYBOARD, a -> {
+                    if (Ask.getAnswers() == null) {
+                        // a person: the shortcuts editor, which takes keys as they are pressed
+                        ShortcutsDialog.show(set);
+                        return;
+                    }
                     String v = Ask.value("Customize the keyboard", KEYS_HELP, "");
                     if (v != null && v.trim().length() > 0) {
                         String why = keys(set, v.trim());
@@ -54,27 +61,21 @@ final class DocCustomize {
 
     // one key binding, then kept
     static String keys(CommandSet set, String v) {
+        if ("reset".equals(v)) {
+            ShortcutsDialog.reset(set);
+            return null;
+        }
         int sp = v.indexOf(' ');
         String key = sp < 0 ? v : v.substring(0, sp);
-        int code;
-        if (key.length() == 1) {
-            code = key.charAt(0);
-        } else {
-            code = (int) Ask.number(key, 0);
-            if (code == 0) {
-                return "A key is one character or a key code, not " + key;
-            }
+        KeyChord chord = KeyChord.parse(key);
+        if (chord == null) {
+            return "A shortcut is modifiers and a key, such as Ctrl+Shift+B, not " + key;
         }
         if (sp < 0) {
-            set.bindKey(code, null);
-        } else {
-            String id = v.substring(sp + 1).trim();
-            if (set.get(id) == null) {
-                return "No command " + id;
-            }
-            set.bindKey(code, id);
+            set.bindChord(chord, null);
+            Customizations.saveKeys(set);
+            return null;
         }
-        Customizations.saveKeys(set);
-        return null;
+        return ShortcutsDialog.assign(set, v.substring(sp + 1).trim(), chord);
     }
 }

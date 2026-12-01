@@ -129,4 +129,14 @@
     <Method name="&lt;init&gt;"/>
     <Bug pattern="MC_OVERRIDABLE_METHOD_CALL_IN_CONSTRUCTOR"/>
   </Match>
+  <!-- the client override is the shared model client every caller is meant to use, set by
+       tests with a fake; handing out that one instance is the point -->
+  <Match>
+    <Class name="com.codenameone.office.ai.AiSettings"/>
+    <Or>
+      <Method name="setClientOverride"/>
+      <Method name="client"/>
+    </Or>
+    <Bug pattern="EI_EXPOSE_STATIC_REP2,MS_EXPOSE_REP"/>
+  </Match>
 </FindBugsFilter>

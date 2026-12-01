@@ -107,4 +107,75 @@ public class DocCustomizeTest {
         }
         return false;
     }
+
+    @Test
+    public void shortcutsWithModifiers() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            assertNull(d.run("tools.customizeKeyboard", "Ctrl+Shift+d view.draft"));
+            com.codenameone.office.commands.KeyChord chord = new com.codenameone.office.commands.KeyChord(
+                    com.codenameone.office.commands.KeyChord.CTRL | com.codenameone.office.commands.KeyChord.SHIFT, 'D');
+            assertEquals("view.draft", d.set.boundTo(chord));
+            assertEquals("Ctrl+Shift+D", d.set.chordFor("view.draft").toString());
+            assertFalse(d.set.dispatchKey('D'), "the plain key does not run it");
+            assertFalse(d.set.dispatchKey(com.codenameone.office.commands.KeyChord.CTRL, 'D'),
+                    "nor with only some of the modifiers");
+            // Ctrl with a letter may arrive as its control character
+            assertTrue(d.set.dispatchKey(com.codenameone.office.commands.KeyChord.CTRL
+                    | com.codenameone.office.commands.KeyChord.SHIFT, 4));
+            assertTrue(d.view.isDraft());
+            // kept across editors
+            DocCommandsTest.Doc again = new DocCommandsTest.Doc();
+            assertEquals("view.draft", again.set.boundTo(chord));
+            // built-in shortcuts and another command's are conflicts
+            String why = d.run("tools.customizeKeyboard", "Cmd+C view.draft");
+            assertNotNull(why);
+            assertTrue(why.contains("Copy"), why);
+            why = d.run("tools.customizeKeyboard", "Ctrl+Shift+D view.printLayout");
+            assertNotNull(why);
+            assertTrue(why.contains("already runs"), why);
+            assertNotNull(d.run("tools.customizeKeyboard", "Hyper+D view.draft"));
+            // a new shortcut replaces the command's old one
+            assertNull(d.run("tools.customizeKeyboard", "Alt+F5 view.draft"));
+            assertNull(d.set.boundTo(chord));
+            assertEquals("Alt+F5", d.set.chordFor("view.draft").toString());
+            assertNull(d.run("tools.customizeKeyboard", "reset"));
+            assertNull(d.set.chordFor("view.draft"));
+            assertEquals("", Preferences.get("office.keys", ""));
+        });
+    }
+
+    @Test
+    public void shortcutsEditorCapturesTheNextKey() throws Throwable {
+        DocCommandsTest.onEdt(() -> {
+            DocCommandsTest.Doc d = new DocCommandsTest.Doc();
+            com.codename1.ui.Label status = new com.codename1.ui.Label();
+            com.codename1.ui.Container list = com.codenameone.office.commands.ShortcutsDialog.content(d.set, status);
+            com.codenameone.office.commands.ShortcutsDialog.KeyCapture field = null;
+            for (int i = 0; i < list.getComponentCount(); i++) {
+                com.codename1.ui.Container row = (com.codename1.ui.Container) list.getComponentAt(i);
+                if ("view.draft".equals(row.getName())) {
+                    field = (com.codenameone.office.commands.ShortcutsDialog.KeyCapture) row.getComponentAt(1);
+                }
+            }
+            assertNotNull(field, "every command is listed");
+            assertEquals("None", field.getText());
+            field.arm();
+            // a modifier pressed alone keeps the field waiting
+            field.capture(new com.codenameone.office.commands.KeyChord(
+                    com.codenameone.office.commands.KeyChord.META, 0));
+            assertTrue(field.isArmed());
+            field.capture(new com.codenameone.office.commands.KeyChord(
+                    com.codenameone.office.commands.KeyChord.META, 'k'));
+            assertFalse(field.isArmed());
+            assertEquals("Cmd+K", field.getText());
+            assertEquals("view.draft", d.set.boundTo(new com.codenameone.office.commands.KeyChord(
+                    com.codenameone.office.commands.KeyChord.META, 'K')));
+            field.arm();
+            field.capture(new com.codenameone.office.commands.KeyChord(
+                    com.codenameone.office.commands.KeyChord.CTRL, 'v'));
+            assertTrue(status.getText().contains("Paste"), status.getText());
+            assertEquals("Cmd+K", field.getText(), "a conflict keeps the old shortcut");
+        });
+    }
 }

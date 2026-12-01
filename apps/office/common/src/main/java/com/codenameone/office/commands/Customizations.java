@@ -47,9 +47,9 @@ public final class Customizations {
         for (String pair : list(Preferences.get(KEYS, ""))) {
             int eq = pair.indexOf('=');
             if (eq > 0) {
-                int code = (int) Ask.number(pair.substring(0, eq), 0);
-                if (code != 0) {
-                    set.bindKey(code, pair.substring(eq + 1));
+                KeyChord chord = KeyChord.fromStorage(pair.substring(0, eq));
+                if (chord != null) {
+                    set.bindChord(chord, pair.substring(eq + 1));
                 }
             }
         }
@@ -86,10 +86,29 @@ public final class Customizations {
                 }
                 on.clear();
                 for (String k : set.getKeyBindings().keySet()) {
-                    final int code = (int) Ask.number(k, 0);
-                    ActionListener l = e -> set.dispatchKey(code);
-                    form.addKeyListener(code, l);
-                    on.put(Integer.valueOf(code), l);
+                    KeyChord chord = KeyChord.fromStorage(k);
+                    if (chord == null) {
+                        continue;
+                    }
+                    // a letter may arrive in either case, or as its control character with Ctrl
+                    int[] codes = chord.key >= 'A' && chord.key <= 'Z'
+                            ? new int[] {chord.key, chord.key - 'A' + 'a', chord.key - 'A' + 1}
+                            : new int[] {chord.key};
+                    for (int c : codes) {
+                        Integer boxed = Integer.valueOf(c);
+                        if (on.containsKey(boxed)) {
+                            continue;
+                        }
+                        final int code = c;
+                        // the dispatcher matches the modifiers held as the key arrives
+                        ActionListener l = e -> {
+                            if (set.dispatchKey(KeyChord.heldModifiers(), code)) {
+                                e.consume();
+                            }
+                        };
+                        form.addKeyListener(code, l);
+                        on.put(boxed, l);
+                    }
                 }
             }
         };
