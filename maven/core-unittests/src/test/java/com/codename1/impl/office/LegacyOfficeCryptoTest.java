@@ -156,4 +156,38 @@ class LegacyOfficeCryptoTest extends UITestBase {
         assertEquals("Hello World", ((ShapeElement) title).text.plainText().trim());
         assertPasswordChecked(() -> ppt(null), () -> ppt("Secret-2"));
     }
+
+    @Test
+    void keepsThePicturesOfAnEncryptedPpt() throws IOException {
+        // the fixture's Pictures stream is encrypted record by record with block 0 (MS-PPT 2.3.7)
+        Presentation p = ppt(PW);
+        com.codename1.presentation.PictureElement pic = null;
+        for (int i = 0; i < p.slides.size() && pic == null; i++) {
+            for (Object e : p.slides.get(i).elements) {
+                if (e instanceof com.codename1.presentation.PictureElement) {
+                    pic = (com.codename1.presentation.PictureElement) e;
+                }
+            }
+        }
+        assertTrue(pic != null, "the picture survives decryption");
+        assertEquals("image/png", pic.picture.mimeType);
+        assertTrue(pic.picture.dataLength() > 8);
+    }
+
+    @Test
+    void readsXorObfuscatedDoc() throws IOException {
+        assertTrue(doc("xor.doc", Document.Format.DOC, PW).plainText().indexOf("Legacy RC4 secret text") >= 0);
+        assertPasswordChecked(() -> doc("xor.doc", Document.Format.DOC, null),
+                () -> doc("xor.doc", Document.Format.DOC, "Secret-2"));
+    }
+
+    @Test
+    void readsXorObfuscatedXls() throws IOException {
+        Workbook b = xls("xor.xls", PW);
+        assertEquals(2, b.getSheetCount());
+        assertEquals("Prices", b.getSheet(0).getName());
+        assertEquals("Apple", b.getSheet(0).getCellValue(1, 0));
+        assertEquals(-12345678.0, ((Number) b.getSheet(0).getCellValue(6, 0)).doubleValue(), 1e-9);
+        assertPasswordChecked(() -> xls("xor.xls", null), () -> xls("xor.xls", "Secret-2"));
+    }
 }

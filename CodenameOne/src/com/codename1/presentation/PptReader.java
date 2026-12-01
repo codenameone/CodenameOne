@@ -168,9 +168,7 @@ final class PptReader {
             throw new IOException("Not a PowerPoint document: no PowerPoint Document stream");
         }
         byte[] cu = streams.get("Current User");
-        boolean encrypted = cu != null && cu.length >= 16 && i32(cu, 12) == HEADER_TOKEN_ENCRYPTED;
-        // the Pictures stream of an encrypted file is not decrypted: its pictures are dropped
-        PptReader r = new PptReader(d, encrypted ? null : streams.get("Pictures"));
+        PptReader r = new PptReader(d, streams.get("Pictures"));
         r.password = password;
         try {
             return r.run(cu);
@@ -386,6 +384,24 @@ final class PptReader {
                     | ((head[7] & 0xffL) << 24);
             long total = Math.min(8 + n, (long) doc.length - o);
             rc4.xorBlock(doc, o, (int) total, id);
+        }
+        decryptPictures(rc4);
+    }
+
+    /// Decrypts the Pictures stream in place (MS-PPT 2.3.7): each picture record, its header
+    /// included, is RC4 encrypted on its own from its first byte with block number 0. The
+    /// records follow one another, so each header, once decrypted, gives the next offset.
+    private void decryptPictures(Rc4Crypto rc4) {
+        int o = 0;
+        byte[] head = new byte[8];
+        while (o + 8 <= pictures.length) {
+            System.arraycopy(pictures, o, head, 0, 8);
+            rc4.xorBlock(head, 0, 8, 0);
+            long n = (head[4] & 0xffL) | ((head[5] & 0xffL) << 8) | ((head[6] & 0xffL) << 16)
+                    | ((head[7] & 0xffL) << 24);
+            int total = (int) Math.min(8 + n, (long) pictures.length - o);
+            rc4.xorBlock(pictures, o, total, 0);
+            o += total;
         }
     }
 

@@ -24,6 +24,7 @@ package com.codename1.wordprocessing;
 
 import com.codename1.impl.office.CompoundFile;
 import com.codename1.impl.office.Rc4Crypto;
+import com.codename1.impl.office.XorObfuscation;
 import com.codename1.util.StringUtil;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -378,10 +379,22 @@ final class DocReader {
             return;
         }
         int flags = u16(w, 0x0A);
-        if ((flags & 0x8000) != 0) {
-            throw new IOException("XOR obfuscated .doc files are not supported");
-        }
         byte[] t = streams.get((flags & 0x0200) != 0 ? "1Table" : "0Table");
+        if ((flags & 0x8000) != 0) {
+            // XOR obfuscation (MS-DOC 2.2.6.1): lKey holds the verifier in its low word; the
+            // Fib base is plain, every other byte of the three streams is obfuscated
+            XorObfuscation x = XorObfuscation.open(password, u16(w, 0x0E));
+            x.decryptWord(w, 68);
+            if (t != null) {
+                x.decryptWord(t, 0);
+            }
+            byte[] d = streams.get("Data");
+            if (d != null) {
+                x.decryptWord(d, 0);
+            }
+            w[0x0B] = (byte) (w[0x0B] & ~0x81);
+            return;
+        }
         int lKey = (int) u32(w, 0x0E);
         if (t == null || lKey < 52 || lKey > t.length) {
             throw new IOException("Damaged .doc encryption header");

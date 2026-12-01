@@ -24,6 +24,7 @@ package com.codename1.spreadsheet;
 
 import com.codename1.impl.office.CompoundFile;
 import com.codename1.impl.office.Rc4Crypto;
+import com.codename1.impl.office.XorObfuscation;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -186,18 +187,22 @@ final class XlsReader {
     private void decrypt(String password) throws IOException {
         int pos = 0;
         Rc4Crypto rc4 = null;
+        XorObfuscation xor = null;
         while (pos + 4 <= data.length) {
             int type = u16(pos);
             int len = u16(pos + 2);
             int body = pos + 4;
             check(body, len);
-            if (rc4 == null) {
+            if (rc4 == null && xor == null) {
                 if (type == FILEPASS) {
-                    if (len < 6 || u16(body) != 1) {
-                        throw new IOException("Excel 97-2003 workbooks protected by XOR obfuscation are not "
-                                + "supported");
+                    if (len >= 6 && u16(body) == 0) {
+                        // XOR obfuscation: the key, then the password verifier
+                        xor = XorObfuscation.open(password, u16(body + 4));
+                    } else if (len < 6 || u16(body) != 1) {
+                        throw new IOException("The workbook's FILEPASS record is damaged");
+                    } else {
+                        rc4 = Rc4Crypto.open(data, body + 2, len - 2, password);
                     }
-                    rc4 = Rc4Crypto.open(data, body + 2, len - 2, password);
                 } else if (type == 0x0A) {
                     // the end of the globals without a FILEPASS: not encrypted
                     return;
@@ -205,7 +210,11 @@ final class XlsReader {
             } else if (type != BOF && type != FILEPASS && type != 0x194 && type != 0x195 && type != 0xE1
                     && type != 0x196 && type != 0x138) {
                 int skip = type == 0x85 ? Math.min(4, len) : 0;
-                rc4.decrypt(data, body + skip, len - skip, body + skip, 1024);
+                if (xor != null) {
+                    xor.decryptExcel(data, body + skip, len - skip, len);
+                } else {
+                    rc4.decrypt(data, body + skip, len - skip, body + skip, 1024);
+                }
             }
             pos = body + len;
         }
