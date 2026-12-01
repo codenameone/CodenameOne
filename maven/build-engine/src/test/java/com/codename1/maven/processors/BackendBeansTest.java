@@ -4177,6 +4177,150 @@ public class BackendBeansTest {
         }
     }
 
+    private static final String GRPC_IMPORTS = "import com.codename1.backend.grpc.*;\n"
+            + "import com.codename1.annotations.grpc.Rpc;\n"
+            + "import com.codename1.io.grpc.*;\n";
+
+    private static Map<String, String> grpcSample() {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Msg", PKG + "public class Msg {\n"
+                + "    public String text;\n    public Msg() {}\n"
+                + "    public Msg(String t) { text = t; }\n}\n");
+        // What ProtoMessageAnnotationProcessor writes for a one-field message.
+        s.put("com.example.MsgProtoCodec", PKG + GRPC_IMPORTS
+                + "public final class MsgProtoCodec implements ProtoCodec<Msg> {\n"
+                + "    public static final MsgProtoCodec INSTANCE = new MsgProtoCodec();\n"
+                + "    public void write(ProtoWriter w, Msg m) throws java.io.IOException {\n"
+                + "        if (m.text != null) { w.writeString(1, m.text); }\n    }\n"
+                + "    public Msg read(ProtoReader r) throws java.io.IOException {\n"
+                + "        Msg m = new Msg();\n"
+                + "        while (!r.isAtEnd()) { int t = r.readTag();\n"
+                + "            if (t >>> 3 == 1) { m.text = r.readString(); } else { r.skipField(t); } }\n"
+                + "        return m;\n    }\n}\n");
+        s.put("com.example.Echo", PKG + GRPC_IMPORTS
+                + "@GrpcService(\"test.Echo\") public class Echo {\n"
+                + "    @Rpc(\"Say\") public Msg say(Msg m, GrpcContext c) {\n"
+                + "        return new Msg(\"hello \" + m.text + \" \" + c.getMethod());\n    }\n"
+                + "    @Rpc(\"Count\") void count(Msg m, StreamObserver<Msg> out) {\n"
+                + "        for (int i = 0; i < Integer.parseInt(m.text); i++) { out.onNext(new Msg(\"n\" + i)); }\n"
+                + "    }\n"
+                + "    @Rpc(\"Join\") public Msg join(Iterator<Msg> in) {\n"
+                + "        StringBuilder b = new StringBuilder();\n"
+                + "        while (in.hasNext()) { b.append(in.next().text); }\n"
+                + "        return new Msg(b.toString());\n    }\n"
+                + "    @Rpc(\"Chat\") public void chat(Iterator<Msg> in, StreamObserver<Msg> out) {\n"
+                + "        while (in.hasNext()) { out.onNext(new Msg(\"re:\" + in.next().text)); }\n"
+                + "    }\n}\n");
+        return s;
+    }
+
+    @Test
+    public void grpcServicesAreWiredToTheServer() throws Exception {
+        File classes = compile(grpcSample());
+        ProcessorContext ctx = process(classes);
+        assertNoErrors(ctx);
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        BackendApplication app = (BackendApplication) loader
+                .loadClass("com.example.BackendWiring").newInstance();
+        int port = freePort();
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        Backend backend = withApplication(Backend.builder(Config.of(settings, "dev")).quiet(), app)
+                .start();
+        try {
+            com.codename1.io.grpc.ProtoCodec codec = (com.codename1.io.grpc.ProtoCodec) loader
+                    .loadClass("com.example.MsgProtoCodec").getField("INSTANCE").get(null);
+            Class<?> msg = loader.loadClass("com.example.Msg");
+            java.lang.reflect.Field text = msg.getField("text");
+            com.codename1.backend.grpc.GrpcChannel ch =
+                    com.codename1.backend.grpc.GrpcChannel.forTarget("http://127.0.0.1:" + port);
+            Object said = ch.unary("/test.Echo/Say", codec, codec,
+                    msg.getConstructor(String.class).newInstance("you"));
+            assertEquals("hello you /test.Echo/Say", text.get(said));
+            com.codename1.backend.grpc.GrpcChannel.Call call = ch.serverStreaming(
+                    "/test.Echo/Count", codec, codec, msg.getConstructor(String.class).newInstance("3"));
+            List<Object> got = new ArrayList<Object>();
+            while (call.hasNext()) {
+                got.add(text.get(call.next()));
+            }
+            call.close();
+            assertEquals(Arrays.asList("n0", "n1", "n2"), got);
+            List<Object> parts = new ArrayList<Object>();
+            for (String p : new String[] {"a", "b"}) {
+                parts.add(msg.getConstructor(String.class).newInstance(p));
+            }
+            assertEquals("ab", text.get(ch.clientStreaming("/test.Echo/Join", codec, codec,
+                    parts.iterator())));
+            com.codename1.backend.grpc.GrpcChannel.Call chat =
+                    ch.bidiStreaming("/test.Echo/Chat", codec, codec);
+            chat.send(msg.getConstructor(String.class).newInstance("x"));
+            chat.complete();
+            assertEquals("re:x", text.get(chat.next()));
+            assertFalse(chat.hasNext());
+            chat.close();
+        } finally {
+            backend.stop();
+        }
+    }
+
+    @Test
+    public void grpcServiceInterfacesFromTheProtoGeneratorAreServed() throws Exception {
+        Map<String, String> s = grpcSample();
+        s.remove("com.example.Echo");
+        // The shape cn1:generate-grpc -Dcn1.grpc.target=backend writes.
+        s.put("com.example.EchoService", PKG + GRPC_IMPORTS
+                + "public interface EchoService {\n"
+                + "    @Rpc(value = \"Say\", service = \"test.Echo\") Msg say(Msg request);\n}\n");
+        s.put("com.example.EchoImpl", PKG + GRPC_IMPORTS
+                + "@GrpcService(\"test.Echo\") public class EchoImpl implements EchoService {\n"
+                + "    public Msg say(Msg m) { return new Msg(\"impl \" + m.text); }\n}\n");
+        File classes = compile(s);
+        ProcessorContext ctx = process(classes);
+        assertNoErrors(ctx);
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        BackendApplication app = (BackendApplication) loader
+                .loadClass("com.example.BackendWiring").newInstance();
+        int port = freePort();
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        Backend backend = withApplication(Backend.builder(Config.of(settings, "dev")).quiet(), app)
+                .start();
+        try {
+            com.codename1.io.grpc.ProtoCodec codec = (com.codename1.io.grpc.ProtoCodec) loader
+                    .loadClass("com.example.MsgProtoCodec").getField("INSTANCE").get(null);
+            Class<?> msg = loader.loadClass("com.example.Msg");
+            Object said = com.codename1.backend.grpc.GrpcChannel.forTarget("http://127.0.0.1:" + port)
+                    .unary("/test.Echo/Say", codec, codec,
+                            msg.getConstructor(String.class).newInstance("x"));
+            assertEquals("impl x", msg.getField("text").get(said));
+        } finally {
+            backend.stop();
+        }
+    }
+
+    @Test
+    public void grpcMethodsGrpcCannotServeFailTheBuild() throws Exception {
+        Map<String, String> s = grpcSample();
+        s.put("com.example.Bad", PKG + GRPC_IMPORTS
+                + "@GrpcService(\"test.Bad\") public class Bad {\n"
+                + "    @Rpc(\"Two\") public Msg two(Msg a, Msg b) { return a; }\n"
+                + "    @Rpc(\"Ret\") public Msg ret(Msg a, StreamObserver<Msg> o) { return a; }\n"
+                + "    @Rpc(\"Raw\") public Msg raw(Iterator in) { return null; }\n"
+                + "}\n");
+        String errors = String.valueOf(process(compile(s)).getErrors());
+        assertTrue(errors, errors.contains("Bad.two has a signature gRPC cannot serve"));
+        assertTrue(errors, errors.contains("Bad.ret streams its responses"));
+        assertTrue(errors, errors.contains("Bad.raw leaves a message type unnamed"));
+        s = grpcSample();
+        s.put("com.example.Dup", PKG + GRPC_IMPORTS
+                + "@GrpcService(\"test.Echo\") public class Dup {\n"
+                + "    @Rpc(\"Say\") public Msg say(Msg a) { return a; }\n}\n");
+        errors = String.valueOf(process(compile(s)).getErrors());
+        assertTrue(errors, errors.contains("serves /test.Echo/Say, which another @Rpc method"));
+    }
+
     @Test
     public void graphQLMappingsTheSchemaLacksFailTheBuild() throws Exception {
         Map<String, String> s = new LinkedHashMap<String, String>();

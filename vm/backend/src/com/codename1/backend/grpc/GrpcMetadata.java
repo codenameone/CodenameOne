@@ -124,8 +124,8 @@ public final class GrpcMetadata {
         }
         byte[] bytes = utf8(message);
         StringBuilder out = new StringBuilder(bytes.length + 8);
-        for (int i = 0; i < bytes.length; i++) {
-            int b = bytes[i] & 0xff;
+        for (byte raw : bytes) {
+            int b = raw & 0xff;
             if (b < 0x20 || b > 0x7e || b == '%') {
                 out.append('%').append(HEX.charAt(b >> 4)).append(HEX.charAt(b & 0xf));
             } else {

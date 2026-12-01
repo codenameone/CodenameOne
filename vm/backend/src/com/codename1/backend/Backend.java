@@ -962,7 +962,7 @@ public final class Backend {
     /// builder.
     private static final class Serving implements HttpServer.Handler,
             HttpServer.FallbackDecorator, HttpServer.UpgradeGuard, HttpServer.Forwarding,
-            RequestSecurity.Next {
+            HttpServer.GrpcHosting, RequestSecurity.Next {
         /// The routes the server answers on its own behalf -- MCP, the OTLP relay,
         /// management -- which keep their own token guards and are tried first.
         private final HttpServer.Handler[] own;
@@ -993,6 +993,14 @@ public final class Backend {
         /// `cn1.server.forwardHeaders`: whose word is taken for where a request
         /// came from, or null for nobody's. Set once, before the server starts.
         ForwardedHeaders forwarded;
+        /// The application's gRPC server, or null.
+        com.codename1.backend.grpc.GrpcServer grpc;
+
+        @Override
+        public com.codename1.backend.grpc.GrpcServer grpcServer() {
+            return grpc;
+        }
+
 
         @Override
         public ForwardedHeaders forwardedHeaders() {
@@ -2669,6 +2677,13 @@ public final class Backend {
                         track, active != null ? active : Tracing.NONE, inFlight,
                         cors, Compression.fromConfig(config));
                 serving.forwarded = ForwardedHeaders.fromConfig(config);
+                // The application's gRPC services, if it has any: the HTTP/2
+                // streams that carry gRPC calls are routed to them directly.
+                for (Object element : routers) {
+                    if (element instanceof com.codename1.backend.grpc.GrpcServer) {
+                        serving.grpc = (com.codename1.backend.grpc.GrpcServer) element;
+                    }
+                }
                 serving.notFound = notFoundHooks;
                 String errorPath = config.get(Config.ERROR_PATH, "/error");
                 serving.errorPath = errorPath == null || errorPath.length() == 0 ? null : errorPath;
