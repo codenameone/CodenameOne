@@ -271,7 +271,14 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    gate "Hugo site build (scripts/website/build.sh)" on25 scripts/website/build.sh
+    # As website-docs.yml: the site's apps build against this tree's snapshots,
+    # never the pinned release plugin (which compiles today's JavaScript port
+    # against an old core). need_snapshots installs them, so build.sh is told
+    # the bootstrap is done rather than running setup-workspace.sh, which
+    # writes ../cn1-binaries and ~/.codenameone.
+    need_snapshots
+    gate "Hugo site build (scripts/website/build.sh)" on25 \
+      env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true __CN1_SNAPSHOTS_BOOTSTRAPPED=true scripts/website/build.sh
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
