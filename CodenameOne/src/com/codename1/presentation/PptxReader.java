@@ -829,6 +829,15 @@ final class PptxReader {
         Picture p = blipFill == null ? null : PptxDrawing.picture(blipFill, this, c.part, at[2],
                 at[3], cNvPr == null ? null : cNvPr.attr("descr"));
         if (p == null) {
+            // a picture with no image at all still paints its frame's fill and outline, as
+            // PowerPoint shows it: read it as the shape it draws rather than leave it out
+            PptxNode spPr = s.child("spPr");
+            boolean noImage = blipFill == null || blipFill.child("blip") == null;
+            if (noImage && spPr != null && (spPr.child("solidFill") != null
+                    || spPr.child("gradFill") != null || spPr.child("pattFill") != null
+                    || spPr.child("ln") != null)) {
+                return sp(s, c, xf);
+            }
             return null;
         }
         PptxNode src = blipFill.child("srcRect");

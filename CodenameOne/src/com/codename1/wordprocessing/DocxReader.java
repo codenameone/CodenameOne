@@ -1954,6 +1954,7 @@ final class DocxReader {
         final StringBuilder instr = new StringBuilder(); //NOPMD AvoidStringBufferField - one paragraph text, reset per paragraph
         RichText.Builder result;
         TextStyle fieldStyle;
+        TextStyle fieldMarkStyle;
         ParaState(String id) {
             this.id = id;
         }
@@ -2025,6 +2026,7 @@ final class DocxReader {
             if (!st.fieldAbandoned) {
                 st.text.append(new FieldMark(st.instr.toString().trim(), st.fieldLocked,
                         st.formData), st.fieldStyle != null ? st.fieldStyle
+                        : st.fieldMarkStyle != null ? st.fieldMarkStyle
                         : style(st.base, st.link, st.revision));
                 openFieldEnds = st.fieldDepth;
                 fieldEndDue = true;
@@ -2827,8 +2829,9 @@ final class DocxReader {
             Revision saved = st.revision;
             String kind = "del".equals(n) ? Revision.DELETE : "moveFrom".equals(n) ? Revision.MOVE_FROM
                     : "moveTo".equals(n) ? Revision.MOVE_TO : Revision.INSERT;
+            // an insertion or deletion inside moved text keeps the move around it
             st.revision = new Revision(x.attr("id"), kind, x.attr("author"), x.attr("date"),
-                    st.moveName);
+                    st.moveName, saved);
             children(x, st);
             st.revision = saved;
         } else if ("fldSimple".equals(n)) {
@@ -3380,6 +3383,11 @@ final class DocxReader {
                 }
                 boolean begin = "begin".equals(x.attr("fldCharType"));
                 fieldChar(x.attr("fldCharType"), st);
+                if (st.fieldDepth == 1) {
+                    // the field's own runs: a field left open with no result text keeps their
+                    // revision and format change through this style, not the paragraph's
+                    st.fieldMarkStyle = style;
+                }
                 if (begin && st.fieldDepth == 1) {
                     // a form field's data (its name, entries, defaults), kept as written
                     st.formData = fieldFormData(x);

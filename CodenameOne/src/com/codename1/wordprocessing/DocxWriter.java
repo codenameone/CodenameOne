@@ -1909,29 +1909,11 @@ final class DocxWriter {
             }
         }
         Revision rev = style.revision;
+        if (rev != null && rev.move != null) {
+            openRevision(b, rev.move);
+        }
         if (rev != null) {
-            String tag = revisionTag(rev);
-            if (rev.isMove()) {
-                // each moved run sits in a range of its own, named as the move was
-                moveRange++;
-                b.append('<').append(tag).append("RangeStart w:id=\"").append(moveRange)
-                        .append("\" w:name=\"");
-                esc(b, rev.name.length() > 0 ? rev.name : "move" + revisionId(rev));
-                b.append("\"/>");
-            }
-            b.append('<').append(tag).append(" w:id=\"")
-                    .append(revisionId(rev)).append('"');
-            if (rev.author != null) {
-                b.append(" w:author=\"");
-                esc(b, rev.author);
-                b.append('"');
-            }
-            if (rev.date != null && rev.date.length() > 0) {
-                b.append(" w:date=\"");
-                esc(b, rev.date);
-                b.append('"');
-            }
-            b.append('>');
+            openRevision(b, rev);
         }
         if (fieldLink(style)) {
             boolean deleted = style.revision != null && style.revision.isDeletion();
@@ -1948,15 +1930,52 @@ final class DocxWriter {
             b.append("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
         }
         if (style.revision != null) {
-            String tag = revisionTag(style.revision);
-            b.append("</").append(tag).append('>');
-            if (style.revision.isMove()) {
-                b.append('<').append(tag).append("RangeEnd w:id=\"").append(moveRange).append("\"/>");
+            closeRevision(b, style.revision);
+            if (style.revision.move != null) {
+                closeRevision(b, style.revision.move);
             }
         }
         if (!fieldLink(style) && style.link != null && style.link.length() > 0) {
             b.append("</w:hyperlink>");
         }
+    }
+
+    /// A deleted field's code is delInstrText, as a deleted run's text is delText.
+    private static String instrTag(TextStyle style) {
+        return style.revision != null && style.revision.isDeletion() ? "delInstrText" : "instrText";
+    }
+
+    private void closeRevision(StringBuilder b, Revision rev) {
+        String tag = revisionTag(rev);
+        b.append("</").append(tag).append('>');
+        if (rev.isMove()) {
+            b.append('<').append(tag).append("RangeEnd w:id=\"").append(moveRange).append("\"/>");
+        }
+    }
+
+    private void openRevision(StringBuilder b, Revision rev) {
+        String tag = revisionTag(rev);
+        if (rev.isMove()) {
+            // each moved run sits in a range of its own, named as the move was
+            moveRange++;
+            b.append('<').append(tag).append("RangeStart w:id=\"").append(moveRange)
+                    .append("\" w:name=\"");
+            esc(b, rev.name.length() > 0 ? rev.name : "move" + revisionId(rev));
+            b.append("\"/>");
+        }
+        b.append('<').append(tag).append(" w:id=\"")
+                .append(revisionId(rev)).append('"');
+        if (rev.author != null) {
+            b.append(" w:author=\"");
+            esc(b, rev.author);
+            b.append('"');
+        }
+        if (rev.date != null && rev.date.length() > 0) {
+            b.append(" w:date=\"");
+            esc(b, rev.date);
+            b.append('"');
+        }
+        b.append('>');
     }
 
     private static String revisionTag(Revision r) {
@@ -2415,7 +2434,7 @@ final class DocxWriter {
                     b.append("/></w:r><w:r>");
                 }
                 runProps(b, style, null);
-                textElement(b, "instrText", " " + m.instruction + " ");
+                textElement(b, instrTag(style), " " + m.instruction + " ");
                 b.append("</w:r><w:r>");
                 runProps(b, style, null);
                 b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
@@ -2457,7 +2476,7 @@ final class DocxWriter {
                 b.append("/></w:r><w:r>");
             }
             runProps(b, style, null);
-            textElement(b, "instrText", " " + f.instruction + " ");
+            textElement(b, instrTag(style), " " + f.instruction + " ");
             b.append("</w:r><w:r>");
             runProps(b, style, null);
             b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");

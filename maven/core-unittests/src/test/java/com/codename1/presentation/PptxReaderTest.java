@@ -143,6 +143,29 @@ class PptxReaderTest extends UITestBase {
             + "<a:custGeom/></p:spPr><p:txBody><a:bodyPr lIns=\"zz\"/><a:p><a:r><a:rPr sz=\"-99\"/><a:t>x</a:t></a:r></a:p></p:txBody></p:sp>"
             + "</p:spTree></p:cSld></p:sld>";
 
+    @Test
+    void aPictureWithNoImageStillPaintsItsFill() throws IOException {
+        String slide = "<p:sld" + NS + "><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/><p:pic><p:nvPicPr>"
+                + "<p:cNvPr id=\"9\" name=\"Shape 9\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr>"
+                + xfrm(10, 10, 100, 50) + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill>"
+                + "<a:srgbClr val=\"FF0000\"/></a:solidFill></p:spPr></p:pic></p:spTree></p:cSld></p:sld>";
+        byte[] b = zip("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
+                "_rels/.rels", rels("rId1", "officeDocument", "ppt/presentation.xml"),
+                "ppt/presentation.xml", "<p:presentation" + NS + "><p:sldIdLst><p:sldId id=\"256\" r:id=\"rId2\"/>"
+                        + "</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/></p:presentation>",
+                "ppt/_rels/presentation.xml.rels", rels("rId1", "slideMaster", "slideMasters/slideMaster1.xml",
+                        "rId2", "slide", "slides/slide1.xml", "rId4", "theme", "theme/theme1.xml"),
+                "ppt/theme/theme1.xml", THEME,
+                "ppt/slideMasters/slideMaster1.xml", MASTER,
+                "ppt/slideMasters/_rels/slideMaster1.xml.rels", rels("rId1", "theme", "../theme/theme1.xml"),
+                "ppt/slideLayouts/slideLayout1.xml", LAYOUT,
+                "ppt/slideLayouts/_rels/slideLayout1.xml.rels", rels("rId1", "slideMaster", "../slideMasters/slideMaster1.xml"),
+                "ppt/slides/slide1.xml", slide,
+                "ppt/slides/_rels/slide1.xml.rels", rels("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml"));
+        Slide s = read(b).getSlides().get(0);
+        assertTrue(s.find("e9") instanceof ShapeElement);
+    }
+
     private static byte[] deck() throws IOException {
         return zip("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
                 "_rels/.rels", rels("rId1", "officeDocument", "ppt/presentation.xml",

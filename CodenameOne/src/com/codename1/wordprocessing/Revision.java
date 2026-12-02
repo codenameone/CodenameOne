@@ -54,6 +54,10 @@ public final class Revision {
     /// empty.
     public final String name;
 
+    /// The move this insertion or deletion was made inside (text inserted into or deleted from
+    /// moved text), or null.
+    public final Revision move;
+
     /// Creates a revision.
     ///
     /// #### Parameters
@@ -83,12 +87,32 @@ public final class Revision {
     ///
     /// - `name`: for a move, the name pairing its two ends, or null
     public Revision(String id, String kind, String author, String date, String name) {
+        this(id, kind, author, date, name, null);
+    }
+
+    /// Creates a revision made inside a move: an insertion into, or a deletion from, moved text.
+    ///
+    /// #### Parameters
+    ///
+    /// - `id`: the id, or null
+    ///
+    /// - `kind`: `INSERT`, `DELETE`, `MOVE_FROM` or `MOVE_TO`; anything else means `INSERT`
+    ///
+    /// - `author`: the author, or null
+    ///
+    /// - `date`: the date, or null
+    ///
+    /// - `name`: for a move, the name pairing its two ends, or null
+    ///
+    /// - `move`: the move enclosing this change; ignored unless it is a move and this is not
+    public Revision(String id, String kind, String author, String date, String name, Revision move) {
         this.id = id == null ? "" : id;
         this.kind = DELETE.equals(kind) ? DELETE : MOVE_FROM.equals(kind) ? MOVE_FROM
                 : MOVE_TO.equals(kind) ? MOVE_TO : INSERT;
         this.author = author == null ? "" : author;
         this.date = date == null ? "" : date;
         this.name = name == null || !isMove() ? "" : name;
+        this.move = move != null && move.isMove() && !isMove() ? move : null;
     }
 
     /// Whether this is one end of a move.
@@ -116,7 +140,8 @@ public final class Revision {
         }
         Revision r = (Revision) o;
         return id.equals(r.id) && kind.equals(r.kind) && author.equals(r.author) && date.equals(r.date)
-                && name.equals(r.name);
+                && name.equals(r.name)
+                && (move == null ? r.move == null : move.equals(r.move));
     }
 
     @Override

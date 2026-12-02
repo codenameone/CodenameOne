@@ -200,6 +200,36 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
     }
 
     @Test
+    void aDeletionInsideMovedTextKeepsTheMoveAroundIt() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:p><w:moveToRangeStart w:id=\"1\" w:name=\"mv\""
+                + " w:author=\"A\"/><w:moveTo w:id=\"2\" w:author=\"A\"><w:del w:id=\"3\" w:author=\"B\">"
+                + "<w:r><w:delText>x</w:delText></w:r></w:del></w:moveTo><w:moveToRangeEnd w:id=\"1\"/></w:p>"
+                + "<w:sectPr/></w:body></w:document>";
+        Document d = DocxFormatTest.read(pack(body, "", SETTINGS, false));
+        Revision r = ((Paragraph) d.blocks.get(0)).text.styleAt(0).revision;
+        assertEquals(Revision.DELETE, r.kind);
+        assertEquals(Revision.MOVE_TO, r.move.kind);
+        assertEquals("mv", r.move.name);
+        String s = part(save(d), "word/document.xml");
+        int mv = s.indexOf("<w:moveTo w:id=");
+        int del = s.indexOf("<w:del w:id=");
+        assertTrue(mv >= 0 && del > mv && s.indexOf("</w:del></w:moveTo>") > del, s);
+        assertTrue(s.indexOf("<w:moveToRangeStart") >= 0 && s.indexOf("<w:moveToRangeEnd") >= 0, s);
+    }
+
+    @Test
+    void aDeletedFieldLeftOpenStaysDeleted() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:p><w:del w:id=\"7\" w:author=\"X\"><w:r>"
+                + "<w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:delInstrText> HYPERLINK </w:delInstrText>"
+                + "</w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r></w:del></w:p><w:p><w:r><w:t>after"
+                + "</w:t></w:r></w:p><w:sectPr/></w:body></w:document>";
+        String s = part(save(DocxFormatTest.read(pack(body, "", SETTINGS, false))), "word/document.xml");
+        int del = s.indexOf("<w:del w:id=");
+        assertTrue(del >= 0 && del < s.indexOf("fldCharType=\"begin\""), s);
+        assertTrue(s.indexOf("<w:delInstrText") >= 0 && s.indexOf("<w:instrText") < 0, s);
+    }
+
+    @Test
     void formattingChangesAreCarriedOnUneditedText() throws IOException {
         String body = "<w:document" + NS + " xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/"
                 + "word16du\"><w:body><w:p><w:pPr><w:jc w:val=\"center\"/><w:pPrChange w:id=\"5\" w:author=\"B\">"
