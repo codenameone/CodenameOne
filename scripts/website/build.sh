@@ -576,8 +576,6 @@ build_initializr_for_site() {
       fi
     }
 
-    # Every *_workspace_args array is expanded as ${a[@]+"${a[@]}"}: macOS's
-    # bash 3.2 treats an EMPTY "${a[@]}" as unbound under set -u and aborts.
     local initializr_workspace_args=()
     if [ "${WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS}" = "true" ]; then
       # Local ParparVM JS build runs the translator + javac; use the
@@ -592,13 +590,13 @@ build_initializr_for_site() {
     # Ensure attached classifier artifact initializr-ZipSupport:jar:common is present
     # in the local Maven repo before building modules that depend on it (e.g. initializr-common).
     run_initializr_mvn -q -U -pl cn1libs/ZipSupport -am \
-      ${initializr_workspace_args[@]+"${initializr_workspace_args[@]}"} \
+      ${initializr_workspace_args+"${initializr_workspace_args}"} \
       -DskipTests \
       -Dcodename1.platform=javascript \
       install
 
     run_initializr_mvn -q -U -pl javascript -am \
-      ${initializr_workspace_args[@]+"${initializr_workspace_args[@]}"} \
+      ${initializr_workspace_args+"${initializr_workspace_args}"} \
       -DskipTests \
       -Dautomated=true \
       -Dcodename1.platform=javascript \
@@ -686,7 +684,7 @@ build_playground_for_site() {
     export CN1_TRANSLATOR_OPTS="${CN1_TRANSLATOR_OPTS:-$(cat "${REPO_ROOT}/scripts/cn1playground/javascript/translator-opts.txt")}"
 
     run_playground_mvn -q -U -pl javascript -am \
-      ${playground_workspace_args[@]+"${playground_workspace_args[@]}"} \
+      ${playground_workspace_args+"${playground_workspace_args}"} \
       -DskipTests \
       -Dautomated=true \
       -Dcodename1.platform=javascript \
@@ -762,6 +760,8 @@ build_skindesigner_for_site() {
       fi
     }
 
+    # Expanded as ${a[@]+"${a[@]}"}: macOS bash 3.2 treats an empty array as
+    # unbound under set -u, and this is empty outside a snapshot bootstrap.
     local skindesigner_workspace_args=()
     if [ "${WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS}" = "true" ]; then
       skindesigner_workspace_args+=(-Dcn1.localWorkspace=true)

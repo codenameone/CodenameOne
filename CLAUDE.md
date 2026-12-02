@@ -943,6 +943,27 @@ scripts/check-ios-private-api.py --sdk appletvos --project-dir <...-src>
 scripts/check-builder-define-toggles.py
 ```
 
+#### The port has no ARC, and a `__block` store can be a use-after-free
+
+Every Apple target builds the port with `CLANG_ENABLE_OBJC_ARC = NO`; only a
+native that says "requires ARC" gets a per-file `-fobjc-arc`. Without ARC a
+`__block` object variable retains nothing, so an autoreleased value a block
+stores into one (a completion handler, a main-queue block ending in
+`POOL_END()`) is freed before the waiting thread reads it. ParparVM turns the
+crash into a NullPointerException with no message. `CN1OidcBrowser.m` shipped
+exactly this, and `CN1SmartHome.m` did the reverse: an autoreleased key stored
+outside a block and read in a later completion.
+
+It passed QA because `identity-stack.yml` linted those files with
+`-fobjc-arc`, the one model under which the code is correct.
+
+`scripts/check-ios-mrc-block-writes.py` (`source-gates.yml`) gates both shapes:
+store an owned value (`copy`, `retain`, `alloc`) and release it in the reader,
+or explain on the line with `// mrr: <reason>`. It also fails any script or
+workflow that compiles with `-fobjc-arc` across the board: tests, lints and
+benches build with `-fno-objc-arc`, like the app. Choosing the flag per file
+from the "requires ARC" marker is allowed.
+
 ### Android compatibility: classic Android apps as Codename One apps
 
 An Android Studio module's `src/main` dropped into `common/src/main/android`

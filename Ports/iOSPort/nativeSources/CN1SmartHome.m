@@ -3025,12 +3025,17 @@ com_codename1_impl_ios_IOSNative_homeWriteTraits___int_java_lang_String_java_lan
                                   nil]])];
                         }
                         if (releaseAfterMode != nil) {
-                            NSArray *queued = [afterMode
-                                               objectForKey:releaseAfterMode];
+                            // Retained: removing the key releases the array,
+                            // which is walked right after.
+                            NSArray *queued = [[[afterMode
+                                               objectForKey:releaseAfterMode]
+                                               retain] autorelease];
                             [afterMode removeObjectForKey:releaseAfterMode];
                             for (void (^waiting)(BOOL) in queued) {
                                 waiting(!reported);
                             }
+                            [releaseAfterMode release];
+                            releaseAfterMode = nil;
                         }
                         finished++;
                         if (finished == outstanding) {
@@ -3076,7 +3081,9 @@ com_codename1_impl_ios_IOSNative_homeWriteTraits___int_java_lang_String_java_lan
                 // keyed by THIS entry, so a second mode write in the same
                 // batch releases nothing that was not waiting on it. Its own
                 // answer is reported by writeParts as usual.
-                releaseAfterMode = [NSString stringWithFormat:@"%lu",
+                // Retained until the last part's completion reads it: that
+                // runs long after this pool has drained. Released there.
+                releaseAfterMode = [[NSString alloc] initWithFormat:@"%lu",
                                     (unsigned long) i];
             }
             writeParts();

@@ -107,6 +107,7 @@ FULL_STACK = {
     'SLATE': ('api/AppointmentApi.java', 'ui/WelcomeForm.java'),
     'FIELDLINE': ('api/FieldApi.java', 'field/TodayForm.java'),
     'BAZAAR': ('api/OrderApi.java', 'shop/CheckoutForm.java'),
+    'LINGO': ('api/LearnApi.java', 'learn/LearnHome.java'),
 }
 
 
@@ -125,6 +126,7 @@ TEMPLATE_HINT = {
     'SLATE': 'codename1.arg.ios.NSCalendarsFullAccessUsageDescription=',
     'FIELDLINE': 'codename1.arg.ios.NSLocationWhenInUseUsageDescription=',
     'BAZAAR': 'codename1.arg.ios.NSCameraUsageDescription=',
+    'LINGO': 'codename1.arg.ios.NSSpeechRecognitionUsageDescription=',
 }
 
 

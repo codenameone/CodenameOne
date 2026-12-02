@@ -18,7 +18,7 @@ FLAGS="-O2 -fwrapv -fno-strict-aliasing -ffp-contract=off -w -I$WORK -I$KERNELS"
 # shellcheck disable=SC2086
 if [ "$(uname -s)" = Darwin ]; then
     "$CC" $FLAGS -c "$HERE/vectors.c" -o "$WORK/check.o"
-    "$CC" $FLAGS -fobjc-arc -c "$KERNELS/cn1_crypto_gpu_metal.m" -o "$WORK/metal.o"
+    "$CC" $FLAGS -fno-objc-arc -c "$KERNELS/cn1_crypto_gpu_metal.m" -o "$WORK/metal.o"
     "$CC" "$WORK/check.o" "$WORK/metal.o" -framework Metal -framework Foundation -o "$WORK/check"
 else
     "$CC" $FLAGS "$HERE/vectors.c" -o "$WORK/check" -lpthread -ldl

@@ -67,6 +67,7 @@ public final class PdfDocument {
     private String creator;
     private long creationDate = System.currentTimeMillis();
     private boolean compress = true;
+    private PdfSignature signature;
 
     /// Adds a page of `size` at the end of the document.
     public PdfPage addPage(PdfPageSize size) {
@@ -142,6 +143,21 @@ public final class PdfDocument {
         return this;
     }
 
+    /// Signs the document with `signature` when it is saved. Pass null to
+    /// save unsigned again. Every save signs afresh, so the bytes differ
+    /// between saves.
+    ///
+    /// @throws IllegalArgumentException if a visible signature is placed on
+    /// a page of another document
+    public PdfDocument sign(PdfSignature signature) {
+        if (signature != null && signature.getPage() != null
+                && signature.getPage().document() != this) { // NOPMD CompareObjectsWithEquals - the same document object is required
+            throw new IllegalArgumentException("The signature's page belongs to another document");
+        }
+        this.signature = signature;
+        return this;
+    }
+
     /// Turns stream compression off, for a file that can be read in a text
     /// editor while debugging. On by default.
     public PdfDocument setCompress(boolean compress) {
@@ -205,6 +221,20 @@ public final class PdfDocument {
         if (pages.isEmpty()) {
             addPage(PdfPageSize.A4);
         }
+        if (signature == null) {
+            write(out, null);
+            return;
+        }
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        PdfPage target = signature.getPage() != null ? signature.getPage() : pages.get(0);
+        write(bo, target);
+        byte[] file = bo.toByteArray();
+        PdfSignatures.complete(file, signature);
+        out.write(file);
+        out.flush();
+    }
+
+    private void write(OutputStream out, PdfPage signedPage) throws IOException {
         PdfWriter w = new PdfWriter(out);
         int catalog = w.reserve();
         int tree = w.reserve();
@@ -216,6 +246,11 @@ public final class PdfDocument {
         }
         for (int i = 0; i < imageOrder.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
             imageObjects.put(imageOrder.get(i), Integer.valueOf(w.reserve()));
+        }
+        int sigField = 0;
+        if (signedPage != null) {
+            sigField = w.reserve();
+            signedPage.signatureWidget = sigField;
         }
         extGStateObjects = new int[extGStateOrder.size()];
         for (int i = 0; i < extGStateObjects.length; i++) {
@@ -244,8 +279,15 @@ public final class PdfDocument {
             PdfImage img = imageOrder.get(i);
             img.write(w, imageObject(img));
         }
+        if (signedPage != null) {
+            signedPage.signatureWidget = 0;
+            PdfSignatures.writeField(w, signature, signedPage, sigField);
+        }
         int outlines = bookmarks.isEmpty() ? 0 : writeOutlines(w);
         StringBuilder cat = new StringBuilder("<</Type /Catalog /Pages ").append(tree).append(" 0 R");
+        if (signedPage != null) {
+            cat.append(" /AcroForm <</Fields [").append(sigField).append(" 0 R] /SigFlags 3>>");
+        }
         if (outlines > 0) {
             cat.append(" /Outlines ").append(outlines).append(" 0 R /PageMode /UseOutlines");
         }

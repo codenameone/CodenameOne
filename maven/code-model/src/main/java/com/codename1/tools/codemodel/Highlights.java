@@ -150,7 +150,9 @@ final class Highlights {
                 b++;
             }
             FlowNode is = after == null ? null : after[i];
-            if ("A".equals(m.change)) {
+            if (m.bodyMovedTo != null) {
+                delegate(it);
+            } else if ("A".equals(m.change)) {
                 newMethod(it, is);
             } else {
                 changedMethod(it, was, is);
@@ -182,6 +184,18 @@ final class Highlights {
             sb.append(", calling existing code: ").append(names(it.newCalls));
         }
         it.why = sb.append('.').toString();
+    }
+
+    /// A method that handed its body to another and now calls it: the logic it had is
+    /// compared where it went, so here only the hand-off is news.
+    private void delegate(Item it) {
+        CodeModel.Method m = it.method;
+        CodeModel.Method to = m.bodyMovedTo;
+        it.newCalls.add(label(to));
+        it.score = 0;
+        it.kind = "wiring";
+        it.view = "calls";
+        it.why = "Now delegates to " + to.signature() + ", which carries its former body.";
     }
 
     private void changedMethod(Item it, FlowNode was, FlowNode is) {
@@ -245,6 +259,10 @@ final class Highlights {
         if (!it.ripple.isEmpty() && flow + wiring > 0) {
             parts.add(count(it.ripple.size(), " untouched caller elsewhere runs", " untouched callers elsewhere run")
                     + " the new code: " + names(it.ripple));
+        }
+        String oldSig = m.oldKey == null ? null : m.oldKey.substring(m.oldKey.indexOf('#') + 1);
+        if (oldSig != null && !oldSig.equals(m.signature())) {
+            parts.add(0, "carries the former body of " + oldSig);
         }
         if (parts.isEmpty()) {
             it.why = "Edited inside expressions; the steps and calls are the same.";
