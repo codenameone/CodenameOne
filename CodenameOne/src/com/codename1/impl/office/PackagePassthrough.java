@@ -7106,6 +7106,8 @@ public final class PackagePassthrough {
                 }
             }
         }
+        result = slideCustomData(src, out, from, srcXml, result, srcRels, bySize, copied, types,
+                rels, srcOv, srcDef, outOv, outDef);
         if (result.indexOf("spid=\"") < 0) {
             return result;
         }
@@ -7123,6 +7125,51 @@ public final class PackagePassthrough {
             }
         }
         return result;
+    }
+
+    // where the slide-level p:custDataLst of `xml` starts (after its shape tree), or -1
+    private static int slideCustomDataAt(String xml) {
+        int tree = xml.lastIndexOf(":spTree>");
+        int k = tree < 0 ? -1 : xml.indexOf(":custDataLst>", tree);
+        int lt = k < 0 ? -1 : xml.lastIndexOf('<', k);
+        int sld = xml.indexOf(":cSld>", tree < 0 ? 0 : tree);
+        return lt < 0 || xml.charAt(lt + 1) == '/' || sld >= 0 && sld < k ? -1 : lt;
+    }
+
+    /// `slide` with the source slide's own custom data (`p:custDataLst` after the shape tree:
+    /// tags and customer data, which the presentation model never holds and so never edits)
+    /// put back with the parts it names, when the written slide has none. Nothing comes back
+    /// when a part cannot be placed, so a slide never names a part it lacks.
+    private static String slideCustomData(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String srcXml, String slide, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, String> copied, StringBuilder types,
+            StringBuilder rels, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        int lt = slideCustomDataAt(srcXml);
+        if (lt < 0 || slideCustomDataAt(slide) >= 0) {
+            return slide;
+        }
+        int k = srcXml.indexOf(":custDataLst>", lt);
+        String qname = srcXml.substring(lt + 1, k + 12);
+        if (qname.indexOf(':') < 0 || srcXml.charAt(k + 12) != '>') {
+            return slide;
+        }
+        int end = srcXml.indexOf("</" + qname + ">", k);
+        String pfx = qname.substring(0, qname.indexOf(':'));
+        int close = slide.indexOf("</" + pfx + ":cSld>");
+        int tree = close < 0 ? -1 : slide.lastIndexOf("</" + pfx + ":spTree>", close);
+        if (end < 0 || tree < 0) {
+            return slide;
+        }
+        String block = srcXml.substring(lt, end + qname.length() + 3);
+        String put = legacyRefs(src, out, from, block, srcRels, bySize, copied, types, rels,
+                srcOv, srcDef, outOv, outDef, "/tags", "/customerData");
+        if (put == null) {
+            return slide;
+        }
+        put = RawXml.declareFrom(srcXml, put);
+        int at = tree + pfx.length() + 10;
+        return slide.substring(0, at) + put + slide.substring(at);
     }
 
     /// `xml` with every relationship id of the source slide `from` it names, of a type
@@ -7179,7 +7226,8 @@ public final class PackagePassthrough {
         if (from == null || src.get(from) == null) {
             return false;
         }
-        if (str(src.get(from)).indexOf(":controls>") >= 0) {
+        String xml = str(src.get(from));
+        if (xml.indexOf(":controls>") >= 0 || slideCustomDataAt(xml) >= 0) {
             return true;
         }
         byte[] rels = src.get(relsOf(from));
