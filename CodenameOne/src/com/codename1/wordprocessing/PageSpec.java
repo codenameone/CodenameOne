@@ -77,7 +77,7 @@ public final class PageSpec {
         }
         this.linesPerPage = Math.max(0, Math.min(200, linesPerPage));
         this.charsPerLine = Math.max(0, Math.min(200, charsPerLine));
-        this.textFlags = textFlags & (HYPHENATE | COMPRESS_PUNCTUATION | RTL);
+        this.textFlags = textFlags & (HYPHENATE | COMPRESS_PUNCTUATION | RTL | RTL_GUTTER);
         this.width = width;
         this.height = height;
         this.top = top;
@@ -162,6 +162,10 @@ public final class PageSpec {
     /// paragraphs and tables read right to left.
     public static final int RTL = 4;
 
+    /// Text flag: the gutter is on the right edge of the page (`w:rtlGutter`), as it is for a
+    /// book bound on the right.
+    public static final int RTL_GUTTER = 8;
+
     /// The document grid: the lines on a page, 0 for no line grid. Every line then takes a
     /// whole number of grid pitches.
     public final int linesPerPage;
@@ -170,7 +174,8 @@ public final class PageSpec {
     /// advance by the grid pitch.
     public final int charsPerLine;
 
-    /// The text flags, a combination of `HYPHENATE`, `COMPRESS_PUNCTUATION` and `RTL`.
+    /// The text flags, a combination of `HYPHENATE`, `COMPRESS_PUNCTUATION`, `RTL` and
+    /// `RTL_GUTTER`.
     public final int textFlags;
 
     /// A copy with a document grid.

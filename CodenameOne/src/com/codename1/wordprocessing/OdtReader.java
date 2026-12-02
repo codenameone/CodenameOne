@@ -1083,7 +1083,13 @@ final class OdtReader {
 
     private String styleName(String odfName, int headingLevel) {
         if (headingLevel > 0) {
-            return "Heading" + Math.min(6, headingLevel);
+            // a text:h keeps a custom style it names: its level is the paragraph's outline
+            // level, not a rename to HeadingN
+            String own = odfName == null ? null : styleName(odfName, 0);
+            if (own == null || !customHeading(own)) {
+                return "Heading" + Math.min(6, headingLevel);
+            }
+            return own;
         }
         Integer[] outline = new Integer[1];
         String name = namedStyle(odfName, outline);
@@ -1502,7 +1508,8 @@ final class OdtReader {
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
                         props.border == null ? 0.5f : props.border[2] / 8f)
-                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)).withOdfList(keptList)
+                .withOutlineLevel(level > 0 ? (styleName != null && customHeading(styleName(styleName, 0))
+                        ? Math.min(9, level) : 0) : outlineOf(styleName)).withOdfList(keptList)
                 .withOdfFill(ownFill(styleName), props.shading == null ? -1 : props.shading.intValue())
                 .withOdfNoTabs(props.tabs != null && props.tabs.isEmpty())
                 .withOdfNoImage(ownNoImage(styleName))
@@ -1634,6 +1641,12 @@ final class OdtReader {
         OdfFrames.KeptList k = kept == null ? null : new OdfFrames.KeptList(kept, ks, fs);
         keptLists.put(ls, k);
         return k;
+    }
+
+    // A style name that is neither ours nor a generic heading, so a text:h naming it keeps it.
+    private static boolean customHeading(String name) {
+        return !"Normal".equals(name) && !name.startsWith("Heading") && !"Title".equals(name)
+                && !"Quote".equals(name) && !"Code".equals(name);
     }
 
     // The outline level the paragraph's style chain declares, for a paragraph that is not a heading.

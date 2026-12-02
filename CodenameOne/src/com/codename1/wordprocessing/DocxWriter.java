@@ -295,6 +295,9 @@ final class DocxWriter {
         if (p.has(PageSpec.RTL)) {
             b.append("<w:bidi/>");
         }
+        if (p.has(PageSpec.RTL_GUTTER)) {
+            b.append("<w:rtlGutter/>");
+        }
         if (p.linesPerPage > 0 || p.charsPerLine > 0) {
             b.append("<w:docGrid w:type=\"").append(p.charsPerLine > 0 ? "linesAndChars" : "lines")
                     .append('"');
@@ -1674,6 +1677,10 @@ final class DocxWriter {
                 // restyled after it was read: its own pStyle is already written above
                 carried = dropCarried(carried, PSTYLE_OPEN);
             }
+            if (p.pageBreak) {
+                // given a page break after it was read: the writer's own element says so
+                carried = dropCarried(carried, "<w:pageBreakBefore ");
+            }
             if (!Paragraph.LEFT.equals(p.align)) {
                 // realigned after it was read: its own jc is already written above
                 carried = dropCarried(carried, JC_OPEN);
@@ -2510,7 +2517,9 @@ final class DocxWriter {
             Field f = (Field) o;
             open(b, style.withLink(null));
             b.append("<w:r>");
-            runProps(b, style, null);
+            // the code runs keep their own formatting while the instruction is the one read
+            TextStyle code = f.docxCodeStyle != null ? f.docxCodeStyle : style;
+            runProps(b, code, null);
             b.append("<w:fldChar w:fldCharType=\"begin\"");
             if (f.locked) {
                 b.append(" w:fldLock=\"1\"");
@@ -2520,10 +2529,10 @@ final class DocxWriter {
             } else {
                 b.append("/></w:r><w:r>");
             }
-            runProps(b, style, null);
+            runProps(b, code, null);
             textElement(b, instrTag(style), " " + f.instruction + " ");
             b.append("</w:r><w:r>");
-            runProps(b, style, null);
+            runProps(b, code, null);
             b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
             close(b, style.withLink(null));
             run(b, f.result == null ? "" : f.result, style);

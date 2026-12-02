@@ -1987,7 +1987,7 @@ public final class PackagePassthrough {
                 {"w:docDefaults/w:rPrDefault/w:rPr", "w:docDefaults/w:pPrDefault/w:pPr", "*w:style",
                     "*w:style/w:pPr", "*w:style/w:rPr", "*w:style/w:tblPr"}},
         {{"wordprocessingml.document.main+xml"}, {"cols", "docGrid", "pgSz", "pgMar",
-                "pgNumType", "lnNumType", "vAlign", "titlePg", "bidi", "type", "pgBorders",
+                "pgNumType", "lnNumType", "vAlign", "titlePg", "bidi", "rtlGutter", "type", "pgBorders",
                 "headerReference", "footerReference", "sectPrChange"},
                 {"w:body/w:sectPr$"}},
         // ODF: the style and meta parts; content.xml declarations at the head of the text

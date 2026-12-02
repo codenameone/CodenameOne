@@ -1056,8 +1056,9 @@ final class OdtWriter {
     }
 
     private void paragraph(StringBuilder b, Paragraph p) {
+        // a custom style with an outline level is a text:h too, keeping its own style name
         int heading = p.style.length() == 8 && p.style.startsWith("Heading")
-                ? p.headingLevel() : 0;
+                ? p.headingLevel() : p.outlineLevel > 0 && !p.isHeading() ? p.outlineLevel : 0;
         String element = heading > 0 ? "text:h" : "text:p";
         String master = pendingMaster;
         pendingMaster = null;

@@ -1281,9 +1281,9 @@ final class DocxReader {
         if (fold.indexOf("code") >= 0 || "htmlpreformatted".equals(fold)) {
             return "Code";
         }
-        if (outline != null && outline.intValue() >= 0 && outline.intValue() < 6) {
-            return "Heading" + (outline.intValue() + 1);
-        }
+        // an outline level is a property of the paragraph, never a rename: a custom style
+        // with one (Schedule-1Title at level 0) keeps its own name, and the level is carried
+        // by Paragraph.outlineLevel
         return name;
     }
 
@@ -1783,6 +1783,7 @@ final class DocxReader {
         float gridPitch = 0;
         int valign = PageSpec.VALIGN_TOP;
         boolean sectionRtl = false;
+        boolean rtlGutter = false;
         String typeXml = null;
         String pgNumTypeXml = null;
         String colsXml = null;
@@ -1818,6 +1819,8 @@ final class DocxReader {
                 lineNumbers = x.intAttr("countBy", 1);
             } else if ("bidi".equals(n)) {
                 sectionRtl = onOff(x);
+            } else if ("rtlGutter".equals(n)) {
+                rtlGutter = onOff(x);
             } else if ("cols".equals(n)) {
                 columns = x.intAttr("num", 1);
                 gap = twips(x.attr("space"), 36);
@@ -1884,6 +1887,9 @@ final class DocxReader {
                     .withVerticalAlign(valign);
             if (sectionRtl) {
                 spec = spec.withTextFlags(spec.textFlags | PageSpec.RTL);
+            }
+            if (rtlGutter) {
+                spec = spec.withTextFlags(spec.textFlags | PageSpec.RTL_GUTTER);
             }
             spec = spec.withGrid(gridLines > 0 ? Math.round(spec.contentHeight() * 20 / gridLines) : 0,
                     gridPitch > 0.5f ? Math.round(spec.contentWidth() / gridPitch) : 0);
@@ -1958,6 +1964,7 @@ final class DocxReader {
         RichText.Builder result;
         TextStyle fieldStyle;
         TextStyle fieldMarkStyle;
+        TextStyle fieldCodeStyle;
         ParaState(String id) {
             this.id = id;
         }
@@ -2423,6 +2430,11 @@ final class DocxReader {
             if (v < 0 || v >= 9 || style.startsWith("Heading")) {
                 m = m + "<w:outlineLvl w:val=\"" + v + "\"/>";
             }
+        }
+        if (Boolean.FALSE.equals(direct.pageBreak)) {
+            // an explicit "no page break" overrides a style that breaks (tdf148057's
+            // Schedule-1Title); the model only says whether the paragraph breaks
+            m = m + "<w:pageBreakBefore w:val=\"0\"/>";
         }
         return m;
     }
@@ -3265,6 +3277,10 @@ final class DocxReader {
         if (st.fieldSimple && st.formData == null) {
             f = f.withDocxSimple(true);
         }
+        if (!st.fieldSimple && st.fieldCodeStyle != null && !st.fieldCodeStyle.equals(s)) {
+            f = f.withDocxCodeStyle(st.fieldCodeStyle);
+        }
+        st.fieldCodeStyle = null;
         st.append(st.formData == null ? f : f.withDocxFormData(st.formData), s);
         st.formData = null;
         st.fieldLocked = false;
@@ -3407,6 +3423,7 @@ final class DocxReader {
                     st.fieldMarkStyle = style;
                 }
                 if (begin && st.fieldDepth == 1) {
+                    st.fieldCodeStyle = style;
                     // a form field's data (its name, entries, defaults), kept as written
                     st.formData = fieldFormData(x);
                     continue;
