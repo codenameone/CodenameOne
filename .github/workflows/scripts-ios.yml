@@ -14,7 +14,9 @@ on:
         default: ''
         type: string
   schedule:
-  - cron: 15 1 * * *
+  # The watchdog's cron (nightly-watchdog.yml judges exactly this line): the
+  # warning census runs only on this run.
+  - cron: '11 0 * * *'
   # Pull requests and master pushes reach this workflow through ci.yml,
   # after its precheck; the paths that used to trigger it are in
   # .github/ci/ci-members.json.
@@ -424,8 +426,17 @@ jobs:
           # build reports no warnings and is indistinguishable from a clean
           # codebase, which is why the tool exits 2 rather than passing when the
           # compile count falls short of the manifest.
-          CN1_WARNING_CENSUS: '1'
+          #
+          # Nightly only (Shai, 2026-12-02): on a pull request a warning-kind
+          # change failed the whole Apple job after an hour of compile, with the
+          # verdict buried past what GitHub's log viewer renders. The nightly
+          # cron is the watchdog's, so a census failure still opens the
+          # "Nightly CI failures" issue the next morning.
+          CN1_WARNING_CENSUS: ${{ github.event_name == 'schedule' && '1' || '0' }}
           CN1_WARNING_LEG: ios-sim-debug-xcode27
+          # -O2 keeps the in-suite benchmarks honest (see run-ios-ui-tests.sh). A
+          # golden capture gates no performance, so it compiles at -O0.
+          CN1_TEST_OPT_LEVEL: ${{ inputs.cn1ss_capture != '' && '0' || '2' }}
           # build-ios-app.sh stages the manifest under the default artifacts dir,
           # which is not the per-step one above.
           CN1_WARNING_MANIFEST: ${{ github.workspace }}/artifacts/cn1-source-manifest.txt
@@ -561,15 +572,20 @@ jobs:
       # The watch and tvOS suites build the same project (same env), so one
       # build serves both.
       # ---- watchOS + tvOS build ----
+      # The Metal build above generates this same project (build-ios-app.sh with
+      # the same inputs: ios.themeGeneration's default is 27) and it already
+      # holds the watch and tv targets, so the watch and tv suites use it. This
+      # step builds only when the Metal leg did not run (watch_only, or the
+      # selector skipped Metal); it used to regenerate the project for ~19 min.
       - name: Build sample iOS app (watchOS and tvOS targets)
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
+        if: ${{ steps.build-metal.outcome != 'success' && (success() || (inputs.cn1ss_capture != '' && !cancelled())) && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
         id: build-watchtv
         run: ./scripts/build-ios-app.sh -q -DskipTests
         timeout-minutes: 30
 
       # ---- watchOS ----
       - name: Ensure watchOS simulator runtime
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi watchOS; then
@@ -581,8 +597,10 @@ jobs:
 
       - name: Run watchOS UI screenshot tests
         id: watch-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         env:
+          # The watch app the Metal build compiled (empty when Metal did not run).
+          CN1_WATCH_PREBUILT_PRODUCTS: ${{ steps.metal-tests.outputs.products_dir }}
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/watch-ui-tests
           SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-watch
           CN1SS_COMMENT_MARKER: '<!-- CN1SS_IOS_WATCH_COMMENT -->'
@@ -597,11 +615,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${ARTIFACTS_DIR}"
-          echo "workspace='${{ steps.build-watchtv.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-watchtv.outputs.scheme }}'"
+          echo "workspace='${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}'"
           ./scripts/run-watch-ui-tests.sh \
-            "${{ steps.build-watchtv.outputs.workspace }}" \
-            "${{ steps.build-watchtv.outputs.scheme }}"
+            "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
+            "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
         timeout-minutes: 90
 
       - name: Upload watchOS port status
@@ -637,7 +655,7 @@ jobs:
       # LocalAuthentication) and no job builds it. The tvOS app itself is binary-checked by
       # run-tv-ui-tests.sh after its build.
       - name: Check the port compiles for tvOS and references no private Apple API
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           # shellcheck source=/dev/null
@@ -646,12 +664,12 @@ jobs:
           for sdk in appletvos appletvsimulator; do
             scripts/check-ios-private-api.py \
               --developer-dir "$DEVELOPER_DIR" --sdk "$sdk" \
-              --project-dir "$(dirname "${{ steps.build-watchtv.outputs.workspace }}")"/*-src
+              --project-dir "$(dirname "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}")"/*-src
           done
         timeout-minutes: 20
 
       - name: Ensure tvOS simulator runtime
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi tvOS; then
@@ -663,7 +681,7 @@ jobs:
 
       - name: Run tvOS UI screenshot tests
         id: tv-tests
-        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && (steps.build-metal.outcome == 'success' || steps.build-watchtv.outcome == 'success') }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/tv-ui-tests
           SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-tv
@@ -678,11 +696,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "${ARTIFACTS_DIR}"
-          echo "workspace='${{ steps.build-watchtv.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-watchtv.outputs.scheme }}'"
+          echo "workspace='${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}'"
           ./scripts/run-tv-ui-tests.sh \
-            "${{ steps.build-watchtv.outputs.workspace }}" \
-            "${{ steps.build-watchtv.outputs.scheme }}"
+            "${{ steps.build-metal.outputs.workspace || steps.build-watchtv.outputs.workspace }}" \
+            "${{ steps.build-metal.outputs.scheme || steps.build-watchtv.outputs.scheme }}"
         timeout-minutes: 45
 
       - name: Upload tvOS port status

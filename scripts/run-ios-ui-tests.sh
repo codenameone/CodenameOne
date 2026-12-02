@@ -785,6 +785,13 @@ fi
 COMPILE_END=$(date +%s)
 COMPILATION_TIME=$((COMPILE_END - COMPILE_START))
 ri_log "Compilation time: ${COMPILATION_TIME}s"
+# The scheme embeds the watch app, so this build compiled it too. Hand the
+# products directory to the workflow; the watch suite runs that app instead of
+# compiling the same target a second time (CN1_WATCH_PREBUILT_PRODUCTS in
+# run-watch-ui-tests.sh).
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "products_dir=$DERIVED_DATA_DIR/Build/Products" >> "$GITHUB_OUTPUT"
+fi
 
 # Attribute this build's warnings to whoever owns the code and hold the result
 # against the leg's baseline. A new warning kind fails here; so does a baselined
