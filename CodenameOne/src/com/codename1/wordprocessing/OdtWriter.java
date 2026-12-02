@@ -669,6 +669,19 @@ final class OdtWriter {
                 ? "I" : Paragraph.FORMAT_NONE.equals(format) ? "" : "1";
     }
 
+    /// Whether `raw` is one of the two list styles every file this writer makes holds, as it
+    /// writes them; a reader does not carry those as unused, or each pass would add a copy.
+    static boolean ownListStyle(String raw) {
+        StringBuilder b = new StringBuilder();
+        listStyle(b, "L1", true, "");
+        if (b.toString().equals(raw)) {
+            return true;
+        }
+        b.setLength(0);
+        listStyle(b, "L2", false, "");
+        return b.toString().equals(raw);
+    }
+
     private static void listStyle(StringBuilder b, String name, boolean bullet, String format) {
         String[] bullets = {"\u2022", "\u25e6", "\u25aa"};
         String[] formats = {"1", "a", "i"};

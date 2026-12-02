@@ -1057,7 +1057,7 @@ final class OdtReader {
             String mark = "style:name=\"" + e.getKey() + "\"";
             int at = raw.indexOf(mark);
             int gt = raw.indexOf('>');
-            if (usedLists.contains(e.getKey()) || at < 0 || at > gt
+            if (usedLists.contains(e.getKey()) || at < 0 || at > gt || OdtWriter.ownListStyle(raw)
                     || raw.indexOf("list-level-style-image") >= 0) {
                 continue;
             }
