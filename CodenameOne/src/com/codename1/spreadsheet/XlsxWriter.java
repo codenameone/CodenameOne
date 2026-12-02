@@ -452,6 +452,16 @@ final class XlsxWriter {
                         dxfs.add(f.getFormat());
                     }
                 }
+                List<Object[]> raws = book.getSheet(i).xlsxRawConditionals;
+                if (raws != null) {
+                    for (Object[] r : raws) {
+                        for (CellStyle look : (CellStyle[]) r[1]) {
+                            if (!dxfs.contains(look)) {
+                                dxfs.add(look);
+                            }
+                        }
+                    }
+                }
             }
         }
         return dxfs;
@@ -558,6 +568,22 @@ final class XlsxWriter {
                 }
             }
             x.raw("</conditionalFormatting>");
+        }
+        if (sheet.xlsxRawConditionals == null) {
+            return;
+        }
+        for (Object[] r : sheet.xlsxRawConditionals) {
+            // the source's element as written, its dxfId attributes renumbered into this file's
+            String raw = (String) r[0];
+            CellStyle[] looks = (CellStyle[]) r[1];
+            int from = 0;
+            int k = 0;
+            for (int at = raw.indexOf(" dxfId=\""); at >= 0 && k < looks.length; at = raw.indexOf(" dxfId=\"", at + 1)) {
+                int end = raw.indexOf('"', at + 8);
+                x.raw(raw.substring(from, at + 8)).raw(dxfs().indexOf(looks[k++]));
+                from = end;
+            }
+            x.raw(raw.substring(from));
         }
     }
 

@@ -1381,6 +1381,11 @@ public final class Sheet extends AbstractTableModel {
         conditionals = new ArrayList<ConditionalFormat>(list);
     }
 
+    // conditionalFormatting elements of an XLSX source none of whose rules this model holds
+    // (expressions, data bars, icon sets...), each as {raw element, CellStyle[] the looks of
+    // its dxfId attributes in order}; written back as read, dropped once rows or columns move
+    List<Object[]> xlsxRawConditionals;
+
     // rows or columns moved under the rules; the history recorded the list before
     /// The sheet's data validation rules. Where two cover a cell, the later one applies.
     ///
@@ -1556,6 +1561,9 @@ public final class Sheet extends AbstractTableModel {
     }
 
     void shiftConditionalFormats(boolean byRows, int at, int delta) {
+        if (delta != 0) {
+            xlsxRawConditionals = null;
+        }
         if (conditionals.isEmpty() || delta == 0) {
             return;
         }

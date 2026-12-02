@@ -57,6 +57,8 @@ final class XlsxReader {
     // each sheet's rules with the dxf each names, resolved once the styles part is read,
     // which may come after the sheets in the archive
     private final ArrayList<Object[]> pendingConditionals = new ArrayList<Object[]>();
+    // {sheet, raw conditionalFormatting} kept whole until the dxf records are known
+    private final ArrayList<Object[]> pendingRawConditionals = new ArrayList<Object[]>();
     private final ArrayList<Integer> fills = new ArrayList<Integer>();
     private final ArrayList<Integer> borders = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
@@ -668,6 +670,24 @@ final class XlsxReader {
         }
     }
 
+    // a conditionalFormatting element read whole: its rules into the model, or, when it has
+    // none the model holds, kept as written for the save
+    private void readConditionalBlock(Sheet sheet, XmlScanner x, List<ConditionalFormat> out, List<Integer> looks)
+            throws IOException {
+        String raw = x.rawElement();
+        int before = out.size();
+        XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
+        for (int e = y.next(); e != XmlScanner.EOF; e = y.next()) {
+            if (e == XmlScanner.START && "conditionalFormatting".equals(y.name)) {
+                readConditional(y, out, looks);
+                break;
+            }
+        }
+        if (out.size() == before && raw.indexOf("<cfRule") >= 0) {
+            pendingRawConditionals.add(new Object[] {sheet, raw});
+        }
+    }
+
     // gives each sheet its rules, now that the dxf records they name are known
     private void resolveConditionals() {
         for (Object[] p : pendingConditionals) {
@@ -693,6 +713,35 @@ final class XlsxReader {
             ((Sheet) p[0]).loadConditionalFormats(out);
         }
         pendingConditionals.clear();
+        for (Object[] p : pendingRawConditionals) {
+            if (!(p[0] instanceof Sheet) || !(p[1] instanceof String)) {
+                continue;
+            }
+            String raw = (String) p[1];
+            ArrayList<CellStyle> ids = new ArrayList<CellStyle>();
+            boolean ok = true;
+            for (int at = raw.indexOf(" dxfId=\""); at >= 0; at = raw.indexOf(" dxfId=\"", at + 1)) {
+                int d = 0;
+                int i = at + 8;
+                while (i < raw.length() && raw.charAt(i) >= '0' && raw.charAt(i) <= '9' && d < 100000) {
+                    d = d * 10 + raw.charAt(i) - '0';
+                    i++;
+                }
+                if (i == at + 8 || i >= raw.length() || raw.charAt(i) != '"' || d >= dxfs.size()) {
+                    ok = false;
+                    break;
+                }
+                ids.add(dxfs.get(d));
+            }
+            if (ok) {
+                Sheet sheet = (Sheet) p[0];
+                if (sheet.xlsxRawConditionals == null) {
+                    sheet.xlsxRawConditionals = new ArrayList<Object[]>();
+                }
+                sheet.xlsxRawConditionals.add(new Object[] {raw, ids.toArray(new CellStyle[ids.size()])});
+            }
+        }
+        pendingRawConditionals.clear();
     }
 
     private ConditionalFormat rule(String type, String op, String text, int rank, boolean bottom,
@@ -1046,7 +1095,7 @@ final class XlsxReader {
                     sheet.setFrozenPanes(split(x, "ySplit", Node.MAX_ROW), split(x, "xSplit", Node.MAX_COL));
                 }
             } else if ("conditionalFormatting".equals(tag)) {
-                readConditional(x, conditionals, conditionalLooks);
+                readConditionalBlock(sheet, x, conditionals, conditionalLooks);
             } else if ("dataValidations".equals(tag)) {
                 readValidations(x, sheet);
             } else if ("extLst".equals(tag)) {
