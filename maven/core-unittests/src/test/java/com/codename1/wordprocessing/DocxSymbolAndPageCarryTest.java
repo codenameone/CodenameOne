@@ -246,6 +246,29 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
     }
 
     @Test
+    void hyperlinkFieldsAreWrittenBackAsFields() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>"
+                + "<w:r><w:instrText xml:space=\"preserve\"> HYPERLINK \"http://x.org/\" \\o \"tip\" </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>link</w:t></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p><w:sectPr/></w:body></w:document>";
+        Document d = DocxFormatTest.read(pack(body, "", SETTINGS, false));
+        Paragraph p = (Paragraph) d.blocks.get(0);
+        TextStyle st = p.text.styleAt(0);
+        assertEquals("http://x.org/", st.link);
+        assertTrue(st.linkField.indexOf("\\o \"tip\"") > 0, st.linkField);
+        String s = part(save(d), "word/document.xml");
+        assertTrue(s.indexOf("<w:hyperlink") < 0, s);
+        int in = s.indexOf("HYPERLINK &quot;http://x.org/&quot; \\o &quot;tip&quot;");
+        if (in < 0) {
+            in = s.indexOf("HYPERLINK \"http://x.org/\" \\o \"tip\"");
+        }
+        assertTrue(in > 0 && in < s.indexOf("separate") && s.indexOf("separate") < s.indexOf(">link<"), s);
+        assertTrue(s.indexOf("fldCharType=\"end\"") > s.indexOf(">link<"), s);
+        // relinked: a plain link, never the stale field
+        assertEquals("", st.withLink("http://y.org/").linkField);
+    }
+
+    @Test
     void gridBeforeIsWrittenBackInsteadOfEmptyCells() throws IOException {
         String body = "<w:document" + NS + "><w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"1000\"/>"
                 + "</w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r>"

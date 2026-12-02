@@ -3069,7 +3069,7 @@ final class DocxReader {
             String target = hyperlinkTarget(trimmed);
             for (int i = 0; i < result.runCount(); i++) {
                 Inline o = result.runObject(i);
-                TextStyle s = result.runStyle(i).withLink(target);
+                TextStyle s = result.runStyle(i).withLink(target).withLinkField(trimmed);
                 if (o != null) {
                     st.append(o, s);
                 } else {
@@ -3088,7 +3088,7 @@ final class DocxReader {
         st.fieldLocked = false;
     }
 
-    private static String hyperlinkTarget(String instr) {
+    static String hyperlinkTarget(String instr) {
         int q = instr.indexOf('"');
         if (q >= 0) {
             int end = instr.indexOf('"', q + 1);

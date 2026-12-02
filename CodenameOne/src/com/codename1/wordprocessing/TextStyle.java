@@ -238,7 +238,7 @@ public final class TextStyle {
         }
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, v, formatChange);
+                themeColor, themeFill, highlight, markup, v, formatChange, linkField);
     }
 
     /// A copy carrying run properties of the source file the model does not hold.
@@ -257,7 +257,7 @@ public final class TextStyle {
         }
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, v, wrap, formatChange);
+                themeColor, themeFill, highlight, v, wrap, formatChange, linkField);
     }
 
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
@@ -285,7 +285,7 @@ public final class TextStyle {
         }
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, wrap, v);
+                themeColor, themeFill, highlight, markup, wrap, v, linkField);
     }
 
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
@@ -293,7 +293,35 @@ public final class TextStyle {
             Revision revision, int effects, float spacing, float position, int scale, String ruby,
             int enclose, String charStyle, String themeColor, String themeFill, String highlight,
             String markup, String wrap, String formatChange) {
+        this(font, size, color, bold, italic, underline, strike, background, link, script,
+                revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor,
+                themeFill, highlight, markup, wrap, formatChange, "");
+    }
+
+    /// The instruction of the `HYPERLINK` field this run's link was read from (with its
+    /// switches, such as `\o` and `\l`), or empty for a link of another kind. A writer puts
+    /// the field back while the link is still the one the instruction names; every derived
+    /// copy starts without it, so a relinked or reformatted run is written as a plain link.
+    final String linkField;
+
+    /// A copy whose link came from a `HYPERLINK` field, given as `linkField` is.
+    TextStyle withLinkField(String value) {
+        String v = value == null ? "" : value;
+        if (v.equals(linkField)) {
+            return this;
+        }
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, formatChange, v);
+    }
+
+    private TextStyle(String font, float size, int color, boolean bold, boolean italic,
+            boolean underline, boolean strike, int background, String link, String script,
+            Revision revision, int effects, float spacing, float position, int scale, String ruby,
+            int enclose, String charStyle, String themeColor, String themeFill, String highlight,
+            String markup, String wrap, String formatChange, String linkField) {
         this.formatChange = formatChange == null ? "" : formatChange;
+        this.linkField = linkField == null ? "" : linkField;
         if (Float.isNaN(size) || size <= 0 || size > 1638) {
             throw new IllegalArgumentException("Invalid font size " + size);
         }
@@ -758,7 +786,7 @@ public final class TextStyle {
                 && themeColor.equals(t.themeColor) && themeFill.equals(t.themeFill)
                 && highlight.equals(t.highlight)
                 && markup.equals(t.markup) && wrap.equals(t.wrap)
-                && formatChange.equals(t.formatChange)
+                && formatChange.equals(t.formatChange) && linkField.equals(t.linkField)
                 && (revision == null ? t.revision == null : revision.equals(t.revision));
     }
 
@@ -769,7 +797,8 @@ public final class TextStyle {
     /// the hash
     @Override
     public int hashCode() {
-        int h = font.hashCode() + markup.hashCode() * 17 + wrap.hashCode() * 13 + formatChange.hashCode();
+        int h = font.hashCode() + markup.hashCode() * 17 + wrap.hashCode() * 13 + formatChange.hashCode()
+                + linkField.hashCode() * 5;
         h = h * 31 + Float.floatToIntBits(size);
         h = h * 31 + color;
         h = h * 31 + background;

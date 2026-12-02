@@ -1822,8 +1822,16 @@ final class DocxWriter {
         }
     }
 
+    /// Whether the run's link is written as the `HYPERLINK` field it was read from: while the
+    /// link is still the one the field's instruction names.
+    private static boolean fieldLink(TextStyle style) {
+        return style.linkField.length() > 0 && style.link != null && style.link.length() > 0
+                && style.link.equals(DocxReader.hyperlinkTarget(style.linkField));
+    }
+
     private void open(StringBuilder b, TextStyle style) {
-        if (style.link != null && style.link.length() > 0) {
+        // a link read from a HYPERLINK field writes its field runs inside the revision, below
+        if (!fieldLink(style) && style.link != null && style.link.length() > 0) {
             if (style.link.startsWith("#")) {
                 b.append("<w:hyperlink w:anchor=\"");
                 esc(b, style.link.substring(1));
@@ -1859,9 +1867,20 @@ final class DocxWriter {
             }
             b.append('>');
         }
+        if (fieldLink(style)) {
+            boolean deleted = style.revision != null && style.revision.isDeletion();
+            b.append("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:")
+                    .append(deleted ? "delInstrText" : "instrText").append(" xml:space=\"preserve\"> ");
+            esc(b, style.linkField);
+            b.append(" </w:").append(deleted ? "delInstrText" : "instrText")
+                    .append("></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>");
+        }
     }
 
     private void close(StringBuilder b, TextStyle style) {
+        if (fieldLink(style)) {
+            b.append("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
+        }
         if (style.revision != null) {
             String tag = revisionTag(style.revision);
             b.append("</").append(tag).append('>');
@@ -1869,7 +1888,7 @@ final class DocxWriter {
                 b.append('<').append(tag).append("RangeEnd w:id=\"").append(moveRange).append("\"/>");
             }
         }
-        if (style.link != null && style.link.length() > 0) {
+        if (!fieldLink(style) && style.link != null && style.link.length() > 0) {
             b.append("</w:hyperlink>");
         }
     }
