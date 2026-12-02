@@ -294,9 +294,45 @@ HTML bodies and the attachments. It decodes encoded words, quoted-printable
 and base64, and walks nested multipart parts. Text in a character set other
 than UTF-8 or ISO-8859-1 is read as UTF-8.
 
+=== Receiving mail
+
+`MailReceivers.fromConfig` opens a mailbox over IMAP or POP3 and signs in. The
+`MailReceiver` it returns fetches a folder's messages as `FetchedMail`
+objects, each a uid and a parsed `ReceivedMessage`. Pass the uid back to
+`markSeen` or `delete`, and call `close` when done. A receiver is one session
+with the server and isn't thread safe.
+
+[cols="2,1,3",options="header"]
+|===
+|Setting |Default |Meaning
+|`cn1.mail.store.protocol` | |`imap` or `pop3`
+|`cn1.mail.store.host` | |The mail server
+|`cn1.mail.store.port` |993 or 995 |143 or 110 when `security` isn't `tls`
+|`cn1.mail.store.username`, `cn1.mail.store.password` | |Credentials
+|`cn1.mail.store.accessToken` | |IMAP only: an OAuth 2 access token, sent with `XOAUTH2`
+|`cn1.mail.store.auth` |`login` |IMAP only: `login`, or `plain` for `AUTHENTICATE PLAIN`
+|`cn1.mail.store.security` |`tls` |`tls` from the first byte, `starttls`, or `none`
+|`cn1.mail.store.allowInsecureAuth` |false |Send credentials over a connection that isn't encrypted
+|`cn1.mail.store.caFile` | |A certificate file to trust instead of the system's
+|`cn1.mail.store.connectTimeout`, `cn1.mail.store.readTimeout` |10000, 60000 |Milliseconds
+|`cn1.mail.store.maxMessageSize` |52428800 |Bytes; a larger message ends the fetch
+|===
+
+For example, a scheduled job that handles replies to a support address sets
+the protocol to `imap`, the host and the credentials, calls `fetch("INBOX",
+true)` for the messages not yet read, files each one, then marks it seen.
+IMAP fetches with `BODY.PEEK[]`, so reading a message doesn't mark it.
+
+POP3 has one folder, `INBOX`, and no read mark. There `unseenOnly` is ignored
+and `markSeen` does nothing, so delete what you've handled or remember its
+uid. A POP3 delete takes effect when `close` ends the session cleanly. An IMAP
+delete flags the message and expunges the folder at once.
+
+As with SMTP, credentials never cross a connection that isn't encrypted unless
+`allowInsecureAuth` is set.
+
 === What isn't supported
 
-* Fetching mail. There's no IMAP or POP3 client.
 * S/MIME and PGP.
 * Character sets other than UTF-8.
 

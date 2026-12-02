@@ -93,16 +93,25 @@ public final class SessionManagementConfigurer extends SecurityConfigurer {
             http.addFilter(new ConcurrentSessionFilter(sessions, expiredUrl),
                     HttpSecurity.ORDER_SECURITY_CONTEXT + 1);
             // Signing out forgets the session, so it no longer counts.
-            http.logoutHooks().early.add(new LogoutHandler() {
-                @Override
-                public void logout(com.codename1.backend.HttpServer.Request request,
-                                   Authentication authentication) {
-                    com.codename1.backend.HttpSession s = request.getSession(false);
-                    if (s != null) {
-                        sessions.removeSessionInformation(s.getId());
-                    }
-                }
-            });
+            http.logoutHooks().early.add(new ForgetSession(sessions));
+        }
+    }
+
+    /// Signing out forgets the session, so it no longer counts.
+    private static final class ForgetSession implements LogoutHandler {
+        private final SessionRegistry sessions;
+
+        ForgetSession(SessionRegistry sessions) {
+            this.sessions = sessions;
+        }
+
+        @Override
+        public void logout(com.codename1.backend.HttpServer.Request request,
+                           Authentication authentication) {
+            com.codename1.backend.HttpSession s = request.getSession(false);
+            if (s != null) {
+                sessions.removeSessionInformation(s.getId());
+            }
         }
     }
 
