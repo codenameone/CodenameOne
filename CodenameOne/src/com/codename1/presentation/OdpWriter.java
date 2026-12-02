@@ -780,6 +780,11 @@ final class OdpWriter {
         if (s.text != null) {
             paragraphs(x, s.text.blocks);
         }
+        String carried = s.getGeometrySource();
+        if (carried != null) {
+            x.raw(carried).raw("</draw:custom-shape>");
+            return;
+        }
         String type = odfGeometry(s.geometry);
         x.raw("<draw:enhanced-geometry svg:viewBox=\"0 0 21600 21600\"").attr("draw:type", type)
                 .attr("draw:mirror-horizontal", s.flipH ? "true" : null)
@@ -923,7 +928,12 @@ final class OdpWriter {
             }
             x.raw("</table:table-row>");
         }
-        x.raw("</table:table></draw:frame>");
+        x.raw("</table:table>");
+        if (te.getPreview() != null) {
+            x.raw("<draw:image").attr("xlink:href", te.getPreview())
+                    .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        }
+        x.raw("</draw:frame>");
     }
 
     // ------------------------------------------------------------------ charts

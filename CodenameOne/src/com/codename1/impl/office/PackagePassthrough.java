@@ -1600,6 +1600,52 @@ public final class PackagePassthrough {
         return r;
     }
 
+    /// `out` with the theme (`loext:theme`, its named colors) each source master page of a
+    /// presentation carried put back as the first child of the written master page of the same
+    /// name, when that page has none and the written part declares the prefix. A presentation's
+    /// model holds no OpenDocument theme, so nothing can have edited it.
+    public static String masterThemes(String src, String out) {
+        String r = out;
+        String open = "<style:master-page ";
+        if (r.indexOf("xmlns:loext=") < 0) {
+            return r;
+        }
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int gt = tagEnd(src, i);
+            if (gt < 0) {
+                break;
+            }
+            if (src.charAt(gt - 1) == '/' || !src.startsWith("<loext:theme ", gt + 1)) {
+                continue;
+            }
+            int end = src.indexOf("</loext:theme>", gt);
+            int close = src.indexOf("</style:master-page>", gt);
+            if (end < 0 || close < 0 || end > close) {
+                continue;
+            }
+            String theme = src.substring(gt + 1, end + "</loext:theme>".length());
+            String name = attrValue(src.substring(i, gt + 1), "style:name");
+            if (name == null || name.indexOf('"') >= 0) {
+                continue;
+            }
+            int at = r.indexOf(open + "style:name=\"" + name + "\"");
+            if (at < 0) {
+                continue;
+            }
+            int wgt = tagEnd(r, at);
+            if (wgt < 0 || r.startsWith("<loext:theme", wgt + 1)) {
+                continue;
+            }
+            if (r.charAt(wgt - 1) == '/') {
+                r = r.substring(0, wgt - 1) + ">" + theme + "</style:master-page>"
+                        + r.substring(wgt + 1);
+            } else {
+                r = r.substring(0, wgt + 1) + theme + r.substring(wgt + 1);
+            }
+        }
+        return r;
+    }
+
     /// `out` with every master page of a text document's source that the writer did not write
     /// put back, whole: the model keeps the master pages its sections start, so a page style no
     /// paragraph used yet (a "First Page" or a front-matter style with its own footer and page
@@ -5494,6 +5540,9 @@ public final class PackagePassthrough {
         if (src.containsKey("styles.xml") && result.containsKey("styles.xml")) {
             String was = str(result.get("styles.xml"));
             String dp = drawingPages(str(src.get("styles.xml")), was);
+            if (isPresentation(src)) {
+                dp = masterThemes(str(src.get("styles.xml")), dp);
+            }
             if (!dp.equals(was)) {
                 result.put("styles.xml", utf8(dp));
             }

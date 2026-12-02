@@ -81,12 +81,46 @@ public final class TableElement extends SlideElement {
     @Override
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
-        return new TableElement(id, name, table, nx, ny, nw, nh, rot);
+        return new TableElement(id, name, table, nx, ny, nw, nh, rot).keepPreview(preview);
     }
 
     @Override
     public SlideElement withId(String value) {
-        return new TableElement(value, name, table, x, y, width, height, rotation);
+        return new TableElement(value, name, table, x, y, width, height, rotation)
+                .keepPreview(preview);
+    }
+
+    // set only on a fresh copy, by withPreview and keepPreview, before anyone else holds it
+    private String preview;
+
+    private TableElement keepPreview(String value) {
+        preview = value;
+        return this;
+    }
+
+    /// This element remembering the picture its file showed in place of the table for programs
+    /// that cannot draw one (an OpenDocument table frame's replacement image). The table is
+    /// immutable, so the picture follows a move or a resize and is dropped by
+    /// [#withTable(Table)]: it is never written over a table it no longer shows.
+    ///
+    /// #### Parameters
+    ///
+    /// - `href`: the picture's path in the package, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public TableElement withPreview(String href) {
+        return new TableElement(id, name, table, x, y, width, height, rotation).keepPreview(href);
+    }
+
+    /// The replacement picture's path in the package, or null; see [#withPreview(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the path, or null
+    public String getPreview() {
+        return preview;
     }
 
     /// This element with another table.

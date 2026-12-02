@@ -247,6 +247,8 @@ public final class ShapeElement extends SlideElement {
     private ShapeElement keep(ShapeElement c) {
         c.shadow = shadow;
         c.styleSource = styleSource;
+        c.geometrySource = geometrySource;
+        c.geometryKey = geometryKey;
         return keepLink(c);
     }
 
@@ -279,6 +281,54 @@ public final class ShapeElement extends SlideElement {
     /// the `p:style` element, or null
     public String getStyleSource() {
         return styleSource;
+    }
+
+    // set only on a fresh copy, by withGeometrySource and keep, before anyone else holds it
+    private String geometrySource;
+    private String geometryKey;
+
+    /// This shape remembering the geometry element its file gave it (an OpenDocument
+    /// `draw:enhanced-geometry`, with its equations, handles and path), for the geometry,
+    /// mirroring and adjustments the shape has now. [#getGeometrySource()] answers it only while
+    /// those are unchanged, so an edited shape is written from the model, never from a stale
+    /// element.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the element, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withGeometrySource(String xml) {
+        ShapeElement c = (ShapeElement) withId(id);
+        c.geometrySource = xml;
+        c.geometryKey = xml == null ? null : geometryKey();
+        return c;
+    }
+
+    /// The geometry element the file gave this shape while its geometry, mirroring and
+    /// adjustments are still the ones read with it, otherwise null; see
+    /// [#withGeometrySource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the element, or null
+    public String getGeometrySource() {
+        if (geometrySource == null || !geometryKey().equals(geometryKey)) {
+            return null;
+        }
+        return geometrySource;
+    }
+
+    private String geometryKey() {
+        StringBuilder b = new StringBuilder();
+        b.append(geometry).append('|').append(flipH).append('|').append(flipV);
+        int n = adjustCount();
+        for (int i = 0; i < n; i++) {
+            b.append('|').append(adjust(i, 0));
+        }
+        return b.toString();
     }
 
     /// true for a line

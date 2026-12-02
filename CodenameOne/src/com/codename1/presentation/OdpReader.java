@@ -1173,6 +1173,7 @@ final class OdpReader {
         boolean flipV = false;
         float[] adjust = null;
         List<Block> blocks = new ArrayList<Block>();
+        String geometrySource = null;
         while (true) {
             int e = x.next();
             if (e == XmlScanner.EOF || e == XmlScanner.END) {
@@ -1195,7 +1196,9 @@ final class OdpReader {
                 geometry = g;
                 flipH = "true".equals(x.attr("draw:mirror-horizontal"));
                 flipV = "true".equals(x.attr("draw:mirror-vertical"));
-                x.skipElement();
+                // the element itself, equations, handles and path included, written back
+                // while the shape keeps this geometry
+                geometrySource = x.rawElement();
             } else if ("p".equals(c) || "h".equals(c)) {
                 paragraph(x, blocks, p, Paragraph.NO_LIST, 0, 1, 1);
             } else if ("list".equals(c)) {
@@ -1206,7 +1209,61 @@ final class OdpReader {
         }
         TextFrame t = blocks.isEmpty() ? null : frame(blocks, p);
         return new ShapeElement(id, name, geometry, b[0], b[1], b[2], b[3], b[4], flipH, flipV,
-                fill(p), stroke(p), t, placeholder(cls), adjust).withShadow("visible".equals(p.get("draw:shadow")));
+                fill(p), stroke(p), t, placeholder(cls), adjust).withShadow("visible".equals(p.get("draw:shadow")))
+                .withGeometrySource(carriedGeometry(geometrySource));
+    }
+
+    /// `xml` when every prefix in it is one the written content declares, or one of the two
+    /// extension namespaces office programs write there, which it then declares itself;
+    /// otherwise null.
+    static String carriedGeometry(String xml) {
+        if (xml == null) {
+            return null;
+        }
+        boolean drawooo = false;
+        boolean loext = false;
+        int n = xml.length();
+        for (int i = 0; i < n; i++) {
+            char ch = xml.charAt(i);
+            if (ch == '"') {
+                int q = xml.indexOf('"', i + 1);
+                if (q < 0) {
+                    return null;
+                }
+                i = q;
+            } else if (ch == '<' || ch == ' ') {
+                int j = i + 1;
+                if (j < n && xml.charAt(j) == '/') {
+                    j++;
+                }
+                int k = j;
+                while (k < n && (Character.isLetterOrDigit(xml.charAt(k)) || xml.charAt(k) == '-')) {
+                    k++;
+                }
+                if (k < n && k > j && xml.charAt(k) == ':') {
+                    String pre = xml.substring(j, k);
+                    if ("drawooo".equals(pre)) {
+                        drawooo = true;
+                    } else if ("loext".equals(pre)) {
+                        loext = true;
+                    } else if (!"draw".equals(pre) && !"svg".equals(pre) && !"xmlns".equals(pre)) {
+                        return null;
+                    }
+                }
+            }
+        }
+        String open = "<draw:enhanced-geometry";
+        if (!xml.startsWith(open)) {
+            return null;
+        }
+        StringBuilder decl = new StringBuilder();
+        if (drawooo && xml.indexOf("xmlns:drawooo=") < 0) {
+            decl.append(" xmlns:drawooo=\"http://openoffice.org/2010/draw\"");
+        }
+        if (loext && xml.indexOf("xmlns:loext=") < 0) {
+            decl.append(" xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"");
+        }
+        return decl.length() == 0 ? xml : open + decl + xml.substring(open.length());
     }
 
     private static float[] modifiers(String m) {
@@ -1299,7 +1356,10 @@ final class OdpReader {
             }
         }
         if (table != null) {
-            return new TableElement(id, name, table, b[0], b[1], b[2], b[3], b[4]);
+            TableElement te = new TableElement(id, name, table, b[0], b[1], b[2], b[3], b[4]);
+            // the picture shown in place of the table by programs that cannot draw one
+            return image != null && image.startsWith("Pictures/") && image.indexOf('"') < 0
+                    ? te.withPreview(image) : te;
         }
         if (image != null) {
             Picture pic = picture(image, desc);
