@@ -1579,7 +1579,7 @@ proxy listed in `cn1.server.trustedProxies`, with
 `cn1.server.forwardHeaders` on; from anyone else it's the client's own
 claim, and ignored. With nginx, those are `$ssl_client_escaped_cert` and
 `$ssl_client_verify`. The proxy must set both headers on every request,
-replacing any copy the client sent, and percent-encode the PEM so a `+` in
+replacing any copy the client sent, and URL-encode the PEM so a `+` in
 it survives. A proxy that passes a client's own header through lets anyone
 holding a client's public certificate sign in as that client.
 
