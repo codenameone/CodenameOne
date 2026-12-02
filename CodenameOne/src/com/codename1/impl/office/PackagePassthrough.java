@@ -6550,7 +6550,8 @@ public final class PackagePassthrough {
                 uri = scopes.get(k).get(prefix);
             }
             boolean closed = s.charAt(gt - 1) == '/';
-            if (!inert(name, attrs, closed) && !(emptyProperties(name, attrs)
+            if (!inert(name, attrs, closed) && !drawingNoOp(name, attrs, closed)
+                    && !(emptyProperties(name, attrs)
                     && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
                         + name.substring(colon + 1));
@@ -6615,6 +6616,21 @@ public final class PackagePassthrough {
     /// nothing: a row optimal in height, a visible sheet written left to right.
     /// Whether `name` is a WordprocessingML property container with no attribute, which empty
     /// sets nothing: `<w:trPr></w:trPr>` formats a row exactly as no `w:trPr` does.
+    /// Whether a DrawingML element says nothing: an empty `a:srcRect` crops nothing and an empty
+    /// `a:lum` changes neither brightness nor contrast (each also with every value 0), so a
+    /// written file without one loses nothing. PowerPoint writes both on most pictures.
+    private static boolean drawingNoOp(String name, Map<String, String> attrs, boolean closed) {
+        if (!closed || !("a:srcRect".equals(name) || "a:lum".equals(name))) {
+            return false;
+        }
+        for (Map.Entry<String, String> a : attrs.entrySet()) {
+            if (!a.getKey().startsWith("xmlns") && !"0".equals(a.getValue())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean emptyProperties(String name, Map<String, String> attrs) {
         if (!"w:trPr".equals(name) && !"w:rPr".equals(name) && !"w:pPr".equals(name)
                 && !"w:tcPr".equals(name) && !"w:tblPrEx".equals(name)) {

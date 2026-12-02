@@ -110,7 +110,7 @@ final class PptxDrawing {
             return pack((red << 16) | (green << 8) | blue, 1);
         }
         if ("schemeClr".equals(n)) {
-            String v = c.attr("val");
+            String v = r.mapScheme(c.attr("val"));
             if ("phClr".equals(v)) {
                 return phClr == NONE ? pack(r.theme.color(Theme.DARK1), 1) : phClr;
             }
@@ -271,7 +271,24 @@ final class PptxDrawing {
         PptxNode blip = props.child("blipFill");
         if (blip != null) {
             Picture p = picture(blip, r, part, w, h);
-            return p == null ? null : Fill.picture(p);
+            if (p == null) {
+                return null;
+            }
+            // the blip's alphaModFix is the picture's opacity, which a picture fill carries as
+            // its alpha
+            PptxNode amf = blip.path("blip", "alphaModFix");
+            double amt = amf == null ? 100000 : amf.num("amt", 100000);
+            Fill f = Fill.picture(p);
+            PptxNode tile = blip.child("tile");
+            if (tile != null) {
+                String flip = tile.attr("flip");
+                f = f.withTile(new float[] {(float) (tile.num("sx", 100000) / 100000.0),
+                    (float) (tile.num("sy", 100000) / 100000.0),
+                    (float) (tile.num("tx", 0) / 12700.0), (float) (tile.num("ty", 0) / 12700.0),
+                    "x".equals(flip) || "xy".equals(flip) ? 1 : 0,
+                    "y".equals(flip) || "xy".equals(flip) ? 1 : 0}, tile.attr("algn"));
+            }
+            return amt >= 100000 ? f : f.withAlpha((float) Math.max(0, amt / 100000.0));
         }
         if (props.child("pattFill") != null) {
             PptxNode fg = props.path("pattFill", "fgClr");

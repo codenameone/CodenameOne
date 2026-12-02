@@ -60,7 +60,25 @@ public final class Fill {
     /// The picture of a `PICTURE` fill, or null.
     public final Picture picture;
 
+    /// How a `PICTURE` fill repeats, or null when the picture is stretched over the area: the
+    /// horizontal and vertical scale of each tile (1 is the picture's own size), the offset of
+    /// the first tile in points, horizontally and vertically, and then 1 for each mirrored
+    /// direction (horizontal, vertical) of every other tile, else 0. The alignment the first
+    /// tile is placed against is [#tileAlign].
+    private final float[] tile;
+
+    /// The corner or edge a tiled picture fill aligns its first tile to (`tl`, `ctr`...), or
+    /// null when the fill does not tile.
+    public final String tileAlign;
+
     private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture) {
+        this(kind, color, color2, angle, alpha, picture, null, null);
+    }
+
+    private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture,
+            float[] tile, String tileAlign) {
+        this.tile = tile == null ? null : copy(tile);
+        this.tileAlign = tile == null ? null : tileAlign;
         this.kind = kind;
         this.color = color & 0xffffff;
         this.color2 = color2 & 0xffffff;
@@ -125,7 +143,43 @@ public final class Fill {
     ///
     /// the fill
     public Fill withAlpha(float value) {
-        return new Fill(kind, color, color2, angle, value, picture);
+        return new Fill(kind, color, color2, angle, value, picture, tile, tileAlign);
+    }
+
+    private static float[] copy(float[] in) {
+        if (in.length != 6) {
+            throw new IllegalArgumentException("A tile is six numbers");
+        }
+        float[] out = new float[6];
+        System.arraycopy(in, 0, out, 0, 6);
+        return out;
+    }
+
+    /// This picture fill repeated as tiles instead of stretched.
+    ///
+    /// #### Parameters
+    ///
+    /// - `tile`: horizontal scale, vertical scale, horizontal offset (points), vertical offset
+    ///   (points), 1 to mirror every other tile horizontally else 0, the same vertically; or
+    ///   null to stretch
+    ///
+    /// - `align`: the corner or edge of the first tile (`tl`, `t`, `ctr`...), or null for `tl`
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public Fill withTile(float[] tile, String align) {
+        return new Fill(kind, color, color2, angle, alpha, picture, tile,
+                align == null ? "tl" : align);
+    }
+
+    /// How the picture repeats, or null when it is stretched; see [#withTile(float[], String)].
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the six tile numbers, or null
+    public float[] getTile() {
+        return tile == null ? null : copy(tile);
     }
 
     /// True when the fill paints something.
@@ -145,7 +199,8 @@ public final class Fill {
         Fill f = (Fill) o;
         return kind == f.kind && color == f.color && color2 == f.color2 && Float.floatToIntBits(angle) == Float.floatToIntBits(f.angle)
                 && Float.floatToIntBits(alpha) == Float.floatToIntBits(f.alpha) && (picture == null ? f.picture == null
-                : picture.equals(f.picture));
+                : picture.equals(f.picture)) && java.util.Arrays.equals(tile, f.tile)
+                && (tileAlign == null ? f.tileAlign == null : tileAlign.equals(f.tileAlign));
     }
 
     @Override

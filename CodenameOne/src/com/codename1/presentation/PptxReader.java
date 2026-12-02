@@ -382,6 +382,8 @@ final class PptxReader {
                 warn("A layout whose master is missing was read without one");
             }
         }
+        String[] colorMap = colorMapOverride(sp.root);
+        colorMapOverride = colorMap;
         PptxNode cSld = sp.root.child("cSld");
         List<SlideElement> own = cSld == null || cSld.child("spTree") == null
                 ? new ArrayList<SlideElement>()
@@ -415,8 +417,12 @@ final class PptxReader {
         }
         String layoutName = c.layout == null || c.layout.root.child("cSld") == null ? null
                 : c.layout.root.child("cSld").attr("name");
-        return new Slide("s" + n, layoutName, bg, elements, notes(sp), transition(sp.root),
-                builds(sp.root, c), "0".equals(sp.root.attr("show"))).withSource(path);
+        Slide made = new Slide("s" + n, layoutName, bg, elements, notes(sp), transition(sp.root),
+                builds(sp.root, c), "0".equals(sp.root.attr("show"))).withColorMapOverride(colorMap)
+                .withSource(path);
+        // the override is this slide's alone: parts read later resolve through their own map
+        colorMapOverride = null;
+        return made;
     }
 
     private static double[] identity() {
@@ -959,6 +965,43 @@ final class PptxReader {
         }
         return new GroupElement(id, name(cNvPr), kids, at[0], at[1], at[2], at[3], at[4],
                 at[5] > 0, at[6] > 0);
+    }
+
+    /// The color map override of the slide being read, or null; scheme colors resolve through it.
+    String[] colorMapOverride;
+
+    // the twelve names of a slide's overrideClrMapping, or null when it keeps the master's map
+    private static String[] colorMapOverride(PptxNode root) {
+        PptxNode o = root.path("clrMapOvr", "overrideClrMapping");
+        if (o == null) {
+            return null;
+        }
+        String[] keys = Slide.COLOR_MAP_KEYS;
+        String[] out = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            String v = o.attr(keys[i]);
+            if (v == null || v.length() == 0) {
+                return null;
+            }
+            out[i] = v;
+        }
+        return out;
+    }
+
+    /// The theme color name `name` maps to on the slide being read: through its color map
+    /// override when it has one, else unchanged.
+    String mapScheme(String name) {
+        String[] m = colorMapOverride;
+        if (m == null || name == null) {
+            return name;
+        }
+        String[] keys = Slide.COLOR_MAP_KEYS;
+        for (int i = 0; i < keys.length; i++) {
+            if (keys[i].equals(name)) {
+                return m[i];
+            }
+        }
+        return name;
     }
 
     private Fill background(Part p) {

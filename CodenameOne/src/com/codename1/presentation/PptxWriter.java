@@ -571,7 +571,17 @@ final class PptxWriter {
         if (open) {
             x.raw("<!--/cn1-inherited-->");
         }
-        x.raw("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
+        x.raw("</p:spTree></p:cSld>");
+        String[] map = s.getColorMapOverride();
+        if (map == null) {
+            x.raw("<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
+        } else {
+            x.raw("<p:clrMapOvr><a:overrideClrMapping");
+            for (int i = 0; i < map.length; i++) {
+                x.attr(Slide.COLOR_MAP_KEYS[i], map[i]);
+            }
+            x.raw("/></p:clrMapOvr>");
+        }
         transition(x, s.transition);
         // builds unedited since the read: a save over the source package (PackagePassthrough)
         // puts the source's own timing here, which holds what the builds do not
@@ -1093,6 +1103,18 @@ final class PptxWriter {
         x.raw("<a:blip").attr(p.isLinked() ? "r:link" : "r:embed", r).raw("/>");
     }
 
+    // a picture fill's blip, its opacity below 1 written as the blip's alphaModFix
+    private void blip(XmlOut x, Picture p, float alpha) throws IOException {
+        if (p == null || alpha >= 1) {
+            blip(x, p);
+            return;
+        }
+        String r = picture(p);
+        x.raw("<a:blip").attr(p.isLinked() ? "r:link" : "r:embed", r).raw("><a:alphaModFix")
+                .attr("amt", String.valueOf(Math.round((double) Math.max(0, alpha) * 100000)))
+                .raw("/></a:blip>");
+    }
+
     private static void color(XmlOut x, int rgb, float alpha) throws IOException {
         x.raw("<a:srgbClr").attr("val", hex(rgb));
         if (alpha < 1) {
@@ -1123,8 +1145,18 @@ final class PptxWriter {
                     .attr("scaled", "0").raw("/></a:gradFill>");
         } else {
             x.raw("<a:blipFill rotWithShape=\"1\">");
-            blip(x, f.picture);
-            x.raw("<a:stretch><a:fillRect/></a:stretch></a:blipFill>");
+            blip(x, f.picture, f.alpha);
+            float[] t = f.getTile();
+            if (t == null) {
+                x.raw("<a:stretch><a:fillRect/></a:stretch></a:blipFill>");
+            } else {
+                String flip = t[4] > 0 ? t[5] > 0 ? "xy" : "x" : t[5] > 0 ? "y" : "none";
+                x.raw("<a:tile").attr("tx", String.valueOf(Math.round((double) t[2] * 12700)))
+                        .attr("ty", String.valueOf(Math.round((double) t[3] * 12700)))
+                        .attr("sx", String.valueOf(Math.round((double) t[0] * 100000)))
+                        .attr("sy", String.valueOf(Math.round((double) t[1] * 100000)))
+                        .attr("flip", flip).attr("algn", f.tileAlign).raw("/></a:blipFill>");
+            }
         }
     }
 
