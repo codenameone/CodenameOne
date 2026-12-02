@@ -721,7 +721,9 @@ public class PhoneNumberField extends Container {
         return null;
     }
 
-    private static synchronized Country[] allCountries() {
+    /// The shared table itself, not a copy: `CountryPicker` reads it too. Callers in
+    /// this package must not modify it.
+    static synchronized Country[] allCountries() {
         if (allCountries == null) {
             List<Country> parsed = new ArrayList<Country>(256);
             int start = 0;

@@ -207,24 +207,7 @@ public final class BarcodeImage {
         if (scale < 1 || height < 1) {
             throw new IllegalArgumentException("the image is too small for this barcode");
         }
-        int[] argb = new int[width * height];
-        for (int i = 0; i < argb.length; i++) {
-            argb[i] = light;
-        }
-        int symW = cols * scale;
-        int symH = linear ? height : rows * scale;
-        int ox = (width - symW) / 2;
-        int oy = (height - symH) / 2;
-        for (int py = 0; py < symH; py++) {
-            boolean[] r = m[linear ? 0 : py / scale];
-            int base = (oy + py) * width + ox;
-            for (int px = 0; px < symW; px++) {
-                if (r[px / scale]) {
-                    argb[base + px] = dark;
-                }
-            }
-        }
-        return Image.createImage(argb, width, height);
+        return ModuleRenderer.render(m, width, height, scale, linear, dark, light);
     }
 
     /// The modulo 10 check digit of EAN-13, EAN-8 and UPC-A: weight 3 on the
