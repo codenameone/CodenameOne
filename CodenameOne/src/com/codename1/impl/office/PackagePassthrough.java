@@ -3430,27 +3430,30 @@ public final class PackagePassthrough {
             return null;
         }
         String mark = " style:name=\"" + name + "\"";
-        for (int at = xml.indexOf(mark, a); at >= 0 && at < e; at = xml.indexOf(mark, at + 1)) {
-            int lt = xml.lastIndexOf('<', at);
-            if (lt < a || xml.lastIndexOf('>', at) > lt) {
-                continue;
+        int lt = -1;
+        for (int at = xml.indexOf(mark, a); lt < 0 && at >= 0 && at < e; at = xml.indexOf(mark, at + 1)) {
+            int c = xml.lastIndexOf('<', at);
+            if (c >= a && xml.lastIndexOf('>', at) < c) {
+                lt = c;
             }
-            int sp = lt + 1;
-            while (sp < at && xml.charAt(sp) > ' ') {
-                sp++;
-            }
-            String qname = xml.substring(lt + 1, sp);
-            int gt = tagEnd(xml, lt);
-            if (gt < 0 || gt > e) {
-                return null;
-            }
-            if (xml.charAt(gt - 1) == '/') {
-                return xml.substring(lt, gt + 1);
-            }
-            int end = xml.indexOf("</" + qname + ">", gt);
-            return end < 0 || end > e ? null : xml.substring(lt, end + qname.length() + 3);
         }
-        return null;
+        if (lt < 0) {
+            return null;
+        }
+        int sp = lt + 1;
+        while (sp < e && xml.charAt(sp) > ' ') {
+            sp++;
+        }
+        String qname = xml.substring(lt + 1, sp);
+        int gt = tagEnd(xml, lt);
+        if (gt < 0 || gt > e) {
+            return null;
+        }
+        if (xml.charAt(gt - 1) == '/') {
+            return xml.substring(lt, gt + 1);
+        }
+        int end = xml.indexOf("</" + qname + ">", gt);
+        return end < 0 || end > e ? null : xml.substring(lt, end + qname.length() + 3);
     }
 
     /// The text of `xml` between `from` and `to` with every tag left out, trimmed.

@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -809,4 +810,58 @@ class PackagePassthroughTest {
             }
         }
     }
+
+    private static final String ODS_HEAD = "<office:document-content><office:automatic-styles>";
+
+    @Test
+    void uneditedOdsSheetGoesBackVerbatimWithRenamedStyles() {
+        String src = ODS_HEAD + "<style:style style:name=\"ce1\" style:family=\"table-cell\""
+                + " style:data-style-name=\"N1\"/><number:number-style style:name=\"N1\"/>"
+                + "</office:automatic-styles><office:body><office:spreadsheet>"
+                + "<table:table table:name=\"A\"><table:table-row><table:table-cell table:style-name=\"ce1\">"
+                + "<draw:frame draw:name=\"Chart 1\"/></table:table-cell></table:table-row></table:table>"
+                + "<table:table table:name=\"B\"><table:table-row/></table:table>"
+                + "</office:spreadsheet></office:body></office:document-content>";
+        String out = ODS_HEAD + "<style:style style:name=\"ce1\" style:family=\"table-cell\"/>"
+                + "</office:automatic-styles><office:body><office:spreadsheet>"
+                + "<table:table table:name=\"A\"><table:table-row><table:table-cell table:style-name=\"ce1\"/>"
+                + "</table:table-row></table:table><table:table table:name=\"B\"><table:table-row>"
+                + "<table:table-cell/></table:table-row></table:table>"
+                + "</office:spreadsheet></office:body></office:document-content>";
+        Set<String> unedited = new HashSet<String>();
+        unedited.add("A");
+        String r = PackagePassthrough.odsSheets(src, out, unedited);
+        assertTrue(r.indexOf("<draw:frame draw:name=\"Chart 1\"/>") > 0, r);
+        assertTrue(r.indexOf("table:style-name=\"cn1sce1\"") > 0, r);
+        assertTrue(r.indexOf("style:name=\"cn1sce1\"") > 0 && r.indexOf("style:name=\"cn1sN1\"") > 0, r);
+        assertTrue(r.indexOf("style:data-style-name=\"cn1sN1\"") > 0, r);
+        // the edited sheet stays the model's
+        assertTrue(r.indexOf("<table:table table:name=\"B\"><table:table-row><table:table-cell/>") > 0, r);
+        unedited.add("B");
+        String all = PackagePassthrough.odsSheets(src, out, unedited);
+        assertTrue(all.indexOf("<table:table table:name=\"B\"><table:table-row/></table:table>") > 0, all);
+        assertEquals(out, PackagePassthrough.odsSheets(src, out, new HashSet<String>()));
+    }
+
+    @Test
+    void emptyOdpNotesComeBackButNotesWithTextDoNot() {
+        String src = "<office:document-content><office:automatic-styles><style:style style:name=\"gr1\""
+                + " style:family=\"graphic\"/></office:automatic-styles><office:body><office:presentation>"
+                + "<draw:page draw:name=\"page1\"><presentation:notes><draw:page-thumbnail"
+                + " draw:style-name=\"gr1\"/><draw:frame><draw:text-box/></draw:frame></presentation:notes></draw:page>"
+                + "<draw:page draw:name=\"page2\"><presentation:notes><draw:frame><draw:text-box><text:p>Hi"
+                + "</text:p></draw:text-box></draw:frame></presentation:notes></draw:page>"
+                + "</office:presentation></office:body></office:document-content>";
+        String out = "<office:document-content><office:automatic-styles><style:style style:name=\"gr1\""
+                + " style:family=\"graphic\"><x/></style:style></office:automatic-styles><office:body>"
+                + "<office:presentation><draw:page draw:name=\"page1\"></draw:page>"
+                + "<draw:page draw:name=\"page2\"></draw:page></office:presentation></office:body>"
+                + "</office:document-content>";
+        String r = PackagePassthrough.odpNotes(src, out);
+        assertTrue(r.indexOf("<draw:page draw:name=\"page1\"><presentation:notes><draw:page-thumbnail"
+                + " draw:style-name=\"cn1ngr1\"/>") > 0, r);
+        assertTrue(r.indexOf("<style:style style:name=\"cn1ngr1\" style:family=\"graphic\"/>") > 0, r);
+        assertTrue(r.indexOf("<draw:page draw:name=\"page2\"></draw:page>") > 0, r);
+    }
 }
+
