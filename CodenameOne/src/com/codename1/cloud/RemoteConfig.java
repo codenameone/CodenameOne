@@ -287,7 +287,9 @@ public class RemoteConfig {
             Iterator it = m.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry e = (Map.Entry) it.next();
-                out.put(String.valueOf(e.getKey()), e.getValue() == null ? null : String.valueOf(e.getValue()));
+                if (e.getValue() != null) {
+                    out.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
+                }
             }
         } catch (IOException ex) {
             return out;
@@ -302,11 +304,15 @@ public class RemoteConfig {
             while (it.hasNext()) {
                 Map.Entry e = (Map.Entry) it.next();
                 Object v = e.getValue();
+                if (v == null) {
+                    // A JSON null is no value: the default stays in force.
+                    continue;
+                }
                 String s;
                 if (v instanceof Map || v instanceof java.util.List) {
                     s = JSONParser.toJson(v);
                 } else {
-                    s = v == null ? null : String.valueOf(v);
+                    s = String.valueOf(v);
                 }
                 out.put(String.valueOf(e.getKey()), s);
             }

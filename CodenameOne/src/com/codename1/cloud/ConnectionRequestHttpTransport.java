@@ -121,6 +121,9 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
 
         @Override
         protected void handleException(Exception err) {
+            // Status 0 with the error text as the body, so the caller's
+            // exception says why the request never reached the server.
+            data = StringUtil.getBytes(String.valueOf(err));
             CN.callSerially(new Finisher(this));
         }
 

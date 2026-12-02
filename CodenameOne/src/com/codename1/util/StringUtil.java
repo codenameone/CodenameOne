@@ -402,7 +402,8 @@ public abstract class StringUtil {
             char c = s.charAt(i);
             if (c >= 'A' && c <= 'Z') {
                 StringBuilder sb = new StringBuilder(len);
-                sb.append(s, 0, i);
+                // substring, not append(CharSequence, int, int): CLDC11 lacks that overload.
+                sb.append(s.substring(0, i));
                 for (int j = i; j < len; j++) {
                     char d = s.charAt(j);
                     sb.append(d >= 'A' && d <= 'Z' ? (char) (d + 32) : d);
