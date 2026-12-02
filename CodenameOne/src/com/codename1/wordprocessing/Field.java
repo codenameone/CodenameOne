@@ -54,6 +54,9 @@ public final class Field implements Inline {
     // different one (a placeholder, a sender field, a chapter, a note reference...), written
     // back with `odfAttributes`; null when none, dropped with a new instruction
     final String odfElement;
+    // true for a Word field read from w:fldSimple, which a save writes the same way while it
+    // has no form data and shows its result; the instruction and result are the model's own
+    final boolean docxSimple;
 
     /// Creates a field.
     ///
@@ -80,11 +83,13 @@ public final class Field implements Inline {
     ///
     /// - `showCode`: whether it displays its instruction instead of its result
     public Field(String instruction, String result, boolean locked, boolean showCode) {
-        this(instruction, result, locked, showCode, null, null, null, null, null);
+        this(instruction, result, locked, showCode, null, null, null, null, null, false);
     }
 
     private Field(String instruction, String result, boolean locked, boolean showCode, String dataStyleName,
-            String dataStyle, String formData, String odfAttributes, String odfElement) {
+            String dataStyle, String formData, String odfAttributes, String odfElement,
+            boolean docxSimple) {
+        this.docxSimple = docxSimple;
         this.odfElement = odfElement;
         this.docxFormData = formData;
         this.odfAttributes = odfAttributes;
@@ -107,7 +112,7 @@ public final class Field implements Inline {
     /// the field
     public Field withLocked(boolean value) {
         return new Field(instruction, result, value, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple);
     }
 
     /// A copy that shows its code, or its result.
@@ -121,7 +126,7 @@ public final class Field implements Inline {
     /// the field
     public Field withShowCode(boolean value) {
         return new Field(instruction, result, locked, value,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple);
     }
 
     /// A copy with a new instruction, keeping the result until the next update.
@@ -134,31 +139,37 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withInstruction(String value) {
-        return new Field(value, result, locked, showCode);
+        return new Field(value, result, locked, showCode).withDocxSimple(docxSimple);
     }
 
     /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
     /// A copy carrying a Word form field's data; see `docxFormData`.
     Field withDocxFormData(String markup) {
         return new Field(instruction, result, locked, showCode,
-                odfDataStyleName, odfDataStyle, markup, odfAttributes, odfElement);
+                odfDataStyleName, odfDataStyle, markup, odfAttributes, odfElement, docxSimple);
+    }
+
+    /// A copy written back as a Word simple field (w:fldSimple); see `docxSimple`.
+    Field withDocxSimple(boolean value) {
+        return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle,
+                docxFormData, odfAttributes, odfElement, value);
     }
 
     Field withOdfDataStyle(String name, String markup) {
-        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes, odfElement);
+        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes, odfElement, docxSimple);
     }
 
     /// A copy carrying the OpenDocument attributes of its field element; see `odfAttributes`.
     Field withOdfAttributes(String markup) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
-                markup, odfElement);
+                markup, odfElement, docxSimple);
     }
 
     /// A copy written back as OpenDocument element `element` with attributes `markup`; see
     /// `odfElement`.
     Field withOdfElement(String element, String markup) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
-                markup, element);
+                markup, element, docxSimple);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -195,7 +206,7 @@ public final class Field implements Inline {
     /// the field
     public Field withResult(String value) {
         return new Field(instruction, value, locked, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple);
     }
 
     @Override

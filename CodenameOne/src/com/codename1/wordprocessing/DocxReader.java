@@ -439,6 +439,7 @@ final class DocxReader {
         if (!furnitureMarkup.isEmpty()) {
             d.sourceFurniture = furnitureMarkup;
         }
+        d.sourceEvenAndOdd = evenAndOdd;
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -471,8 +472,12 @@ final class DocxReader {
         List<Block> f = p[3] != null ? furnitureOrEmpty(p[3]) : prev == null ? null : prev.footer;
         List<Block> fh = title ? furnitureOrEmpty(p[1]) : null;
         List<Block> ff = title ? furnitureOrEmpty(p[4]) : null;
-        List<Block> eh = evenAndOdd && p[2] != null ? furnitureOrEmpty(p[2]) : null;
-        List<Block> ef = evenAndOdd && p[5] != null ? furnitureOrEmpty(p[5]) : null;
+        // with odd and even pages on, an even slot the section does not name is inherited
+        // from the section before it, and the first section has none: its even pages are bare
+        List<Block> eh = !evenAndOdd ? null : p[2] != null ? furnitureOrEmpty(p[2])
+                : inheritedEven(prev == null ? null : prev.evenHeader, prev, true);
+        List<Block> ef = !evenAndOdd ? null : p[5] != null ? furnitureOrEmpty(p[5])
+                : inheritedEven(prev == null ? null : prev.evenFooter, prev, false);
         HeaderFooters set = new HeaderFooters(h, f, fh, ff, eh, ef);
         if (eh != null && HeaderFooters.sameBlocks(eh, set.header)) {
             eh = null;
@@ -486,6 +491,20 @@ final class DocxReader {
                     ef != null ? ef : set.footer), p, title);
         }
         return hidden(new HeaderFooters(h, f, fh, ff, null, null), p, title);
+    }
+
+    /// The even header (or footer) a section that names none inherits: the previous set's even
+    /// one, its default when that set read its even pages as equal to the default, and nothing
+    /// at all (a blank page top) before the first section.
+    private static List<Block> inheritedEven(List<Block> even, HeaderFooters prev,
+            boolean header) {
+        if (prev == null) {
+            return new ArrayList<Block>();
+        }
+        if (even != null) {
+            return even;
+        }
+        return header ? prev.header : prev.footer;
     }
 
     /// `set` holding, as written, the parts `p` names for page kinds the section does not
@@ -1748,6 +1767,8 @@ final class DocxReader {
         boolean fieldResult;
         boolean fieldAbandoned;
         boolean fieldLocked;
+        // the field being emitted came from w:fldSimple
+        boolean fieldSimple;
         /// The open field's form field data as written, or null.
         String formData;
         final StringBuilder instr = new StringBuilder(); //NOPMD AvoidStringBufferField - one paragraph text, reset per paragraph
@@ -2463,7 +2484,9 @@ final class DocxReader {
             st.result = saved;
             st.fieldDepth = depth;
             st.fieldResult = wasResult;
+            st.fieldSimple = true;
             emitField(st, instr, result);
+            st.fieldSimple = false;
         } else if ("sdt".equals(n)) {
             inlineSdt(x, st);
         } else if ("smartTag".equals(n) || "customXml".equals(n)
@@ -2760,6 +2783,9 @@ final class DocxReader {
         }
         TextStyle s = st.fieldStyle != null ? st.fieldStyle : style(st.base, st.link, st.revision);
         Field f = new Field(trimmed, result.displayText(), st.fieldLocked);
+        if (st.fieldSimple && st.formData == null) {
+            f = f.withDocxSimple(true);
+        }
         st.append(st.formData == null ? f : f.withDocxFormData(st.formData), s);
         st.formData = null;
         st.fieldLocked = false;

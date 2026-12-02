@@ -325,6 +325,12 @@ public final class Document {
     // HeaderFooters.hiddenDocx. Carried by every copy.
     String[] hiddenDocx;
 
+    // whether the Word settings turned odd and even pages on. The model says so itself when
+    // some section has an even header or footer; the writer repeats the setting from this
+    // only while every header and footer is blank, where it changes nothing. Carried by
+    // every copy.
+    boolean sourceEvenAndOdd;
+
     // the name of the OpenDocument master page the first paragraph starts, when it is not the
     // standard one: the document's own page and furniture are that page's, so the writer names
     // it again and the standard page is carried as the source had it. Carried by every copy.
@@ -365,6 +371,7 @@ public final class Document {
         d.odtFirstFurniturePrefix = odtFirstFurniturePrefix;
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
+        d.sourceEvenAndOdd = sourceEvenAndOdd;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceCommentStyle = sourceCommentStyle;

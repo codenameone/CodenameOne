@@ -329,6 +329,17 @@ final class DocxWriter {
             }
         }
         boolean mark = doc.watermark.length() > 0;
+        if (!evenAndOdd && doc.sourceEvenAndOdd && !mark) {
+            // the file turned odd and even pages on with nothing to tell them apart: kept
+            // while every page top and bottom is still blank, where it changes nothing
+            boolean blank = true;
+            for (HeaderFooters h : own) {
+                if (h != null && (!h.header.isEmpty() || !h.footer.isEmpty())) {
+                    blank = false;
+                }
+            }
+            evenAndOdd = blank;
+        }
         for (HeaderFooters h : own) {
             sectionOwn.add(h);
             if (h == null) {
@@ -1944,6 +1955,22 @@ final class DocxWriter {
         } else if (o instanceof Field && "alphabetical-index-mark-end".equals(((Field) o).odfElement)) {
             // the end of an OpenDocument index range: Word's XE field at its start is the entry
             return;
+        } else if (o instanceof Field && ((Field) o).docxSimple && !((Field) o).showCode
+                && ((Field) o).docxFormData == null) {
+            // read as a simple field: written as one, with the model's instruction and result
+            Field f = (Field) o;
+            open(b, style.withLink(null));
+            b.append("<w:fldSimple w:instr=\"");
+            esc(b, f.instruction);
+            b.append('"');
+            if (f.locked) {
+                b.append(" w:fldLock=\"1\"");
+            }
+            b.append("><w:r>");
+            runProps(b, style.withLink(null), null);
+            textElement(b, "t", f.result == null ? "" : f.result);
+            b.append("</w:r></w:fldSimple>");
+            close(b, style.withLink(null));
         } else if (o instanceof Field) {
             Field f = (Field) o;
             open(b, style.withLink(null));
