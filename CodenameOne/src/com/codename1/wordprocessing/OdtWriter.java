@@ -124,6 +124,10 @@ final class OdtWriter {
         if (!"Standard".equals(firstMaster)) {
             pendingMaster = firstMaster;
         }
+        StringBuilder forms = new StringBuilder();
+        if (doc.odtForms != null) {
+            kept.write(forms, doc.odtForms);
+        }
         StringBuilder body = new StringBuilder();
         // a section on a new page is a master page its first paragraph names; one that
         // continues on the page is a text:section with its own columns
@@ -212,6 +216,7 @@ final class OdtWriter {
         }
         kept.styles(content);
         content.append("</office:automatic-styles><office:body><office:text>");
+        content.append(forms);
         if (changes.length() > 0) {
             content.append("<text:tracked-changes text:track-changes=\"")
                     .append(doc.trackChanges).append("\">").append(changes)
@@ -960,7 +965,9 @@ final class OdtWriter {
         b.append('>');
         lastSpace = true;
         for (String n : p.bookmarks) {
-            b.append("<text:bookmark-start");
+            boolean mark = referenceMark(n);
+            b.append(pointBookmark(n) ? (mark ? "<text:reference-mark" : "<text:bookmark")
+                    : mark ? "<text:reference-mark-start" : "<text:bookmark-start");
             attribute(b, "text:name", n);
             b.append("/>");
         }
@@ -1008,7 +1015,10 @@ final class OdtWriter {
             b.append(rest);
         }
         for (String n : p.bookmarks) {
-            b.append("<text:bookmark-end");
+            if (pointBookmark(n)) {
+                continue;
+            }
+            b.append(referenceMark(n) ? "<text:reference-mark-end" : "<text:bookmark-end");
             attribute(b, "text:name", n);
             b.append("/>");
         }
@@ -1153,8 +1163,14 @@ final class OdtWriter {
                     a.append("</dc:date>");
                 }
                 String text = c.text == null ? "" : c.text;
+                Object[] read = doc.odtCommentBodies == null ? null : doc.odtCommentBodies.get(c.id);
                 int from = 0;
-                while (true) {
+                if (read != null && text.equals(read[0]) && read[1] instanceof OdfFrames.Kept) {
+                    // unedited: its paragraphs as read, with their styles, links and lists
+                    kept.write(a, (OdfFrames.Kept) read[1]);
+                    from = -1;
+                }
+                while (from >= 0) {
                     int nl = text.indexOf('\n', from);
                     a.append("<text:p>");
                     DocxWriter.esc(a, nl < 0 ? text.substring(from) : text.substring(from, nl));
@@ -1185,6 +1201,11 @@ final class OdtWriter {
     }
 
     private String change(Revision r, String deletedText) {
+        return change(r, deletedText, null);
+    }
+
+    /// Records a changed region; deleted text that was a link keeps its link.
+    private String change(Revision r, String deletedText, String link) {
         String id = "ct" + ++changeCount;
         changes.append("<text:changed-region text:id=\"").append(id).append("\">")
                 .append(r.isDeletion() ? "<text:deletion>" : "<text:insertion>")
@@ -1195,7 +1216,16 @@ final class OdtWriter {
         changes.append("</dc:date></office:change-info>");
         if (r.isDeletion()) {
             changes.append("<text:p>");
+            boolean linked = link != null && link.length() > 0;
+            if (linked) {
+                changes.append("<text:a xlink:type=\"simple\" xlink:href=\"");
+                DocxWriter.esc(changes, link);
+                changes.append("\">");
+            }
             DocxWriter.esc(changes, deletedText);
+            if (linked) {
+                changes.append("</text:a>");
+            }
             changes.append("</text:p></text:deletion>");
         } else {
             changes.append("</text:insertion>");
@@ -1206,7 +1236,7 @@ final class OdtWriter {
 
     private void span(StringBuilder b, String s, TextStyle style) {
         if (style.revision != null && style.revision.isDeletion()) {
-            b.append("<text:change text:change-id=\"").append(change(style.revision, s))
+            b.append("<text:change text:change-id=\"").append(change(style.revision, s, style.link))
                     .append("\"/>");
             return;
         }
@@ -1328,6 +1358,11 @@ final class OdtWriter {
                 span(b, f.result == null ? "" : f.result, style);
                 return;
             }
+            String target = fieldArgument(f.instruction);
+            if ("bookmark-ref".equals(element) && (referenceMark(target)
+                    || doc.odtReferenceTargets != null && doc.odtReferenceTargets.contains(target))) {
+                element = "reference-ref";
+            }
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
                     .append("\"><text:").append(element);
             if (f.locked) {
@@ -1354,9 +1389,13 @@ final class OdtWriter {
                     }
                 }
             }
-            if ("bookmark-ref".equals(element)) {
-                b.append(" text:reference-format=\"").append("PAGEREF".equals(type) ? "page"
-                        : f.instruction.indexOf("\\r") >= 0 ? "number" : "text").append('"');
+            if ("bookmark-ref".equals(element) || "reference-ref".equals(element)) {
+                if (f.odfAttributes != null) {
+                    b.append(f.odfAttributes);
+                } else {
+                    b.append(" text:reference-format=\"").append("PAGEREF".equals(type) ? "page"
+                            : f.instruction.indexOf("\\r") >= 0 ? "number" : "text").append('"');
+                }
                 attribute(b, "text:ref-name", fieldArgument(f.instruction));
             }
             if (!f.instruction.equals(type)) {
@@ -1440,6 +1479,16 @@ final class OdtWriter {
             graphicStyles.put(key, name);
         }
         return name;
+    }
+
+    /// Whether bookmark `n` was read from an OpenDocument reference mark.
+    private boolean referenceMark(String n) {
+        return doc.odtReferenceMarks != null && doc.odtReferenceMarks.contains(n);
+    }
+
+    /// Whether the source wrote bookmark `n` as a point, so it goes back as one.
+    private boolean pointBookmark(String n) {
+        return doc.odtPointBookmarks != null && doc.odtPointBookmarks.contains(n);
     }
 
     // a preset name and the ODF draw:type that draws it

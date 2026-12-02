@@ -326,8 +326,34 @@ public final class Document {
     // it again and the standard page is carried as the source had it. Carried by every copy.
     String odtFirstMaster;
 
+    // the OpenDocument office:forms of the source, as read: the form model its kept controls
+    // name by id. Carried by every copy; an unused form shows nothing.
+    OdfFrames.Kept odtForms;
+
+    // names of OpenDocument bookmarks the source wrote as a point (text:bookmark) rather than
+    // a start/end pair; the writer writes them as points again. Carried by every copy.
+    java.util.Set<String> odtPointBookmarks;
+
+    // names of OpenDocument reference marks, held as bookmarks; the writer writes them, and
+    // the references to them, as reference marks again. Carried by every copy.
+    java.util.Set<String> odtReferenceMarks;
+
+    // OpenDocument comment bodies as read, by comment id: {the text read, OdfFrames.Kept}. The
+    // writer writes the kept body while the comment's text is still that text. Carried by
+    // every copy.
+    java.util.Map<String, Object[]> odtCommentBodies;
+
+    // names the source's text:reference-ref elements point at, so a reference to a mark the
+    // file lacks is still written as a reference-ref. Carried by every copy.
+    java.util.Set<String> odtReferenceTargets;
+
     private Document keep(Document d) {
         d.odtFirstMaster = odtFirstMaster;
+        d.odtForms = odtForms;
+        d.odtPointBookmarks = odtPointBookmarks;
+        d.odtReferenceMarks = odtReferenceMarks;
+        d.odtCommentBodies = odtCommentBodies;
+        d.odtReferenceTargets = odtReferenceTargets;
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
         d.sourceDocDefaults = sourceDocDefaults;

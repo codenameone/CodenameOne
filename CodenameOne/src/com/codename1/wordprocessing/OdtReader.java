@@ -51,6 +51,16 @@ final class OdtReader {
     private final Map<String, String> dataStyles = new HashMap<String, String>();
     // the frames kept for the writer, made on the first frame
     private OdfFrames frames;
+    // the document's office:forms, kept while it can be written back as read
+    private OdfFrames.Kept forms;
+    // names of bookmarks the source wrote as a point (text:bookmark), not a start/end pair
+    // comment id -> {the text read, the body kept as markup}
+    private final Map<String, Object[]> commentBodies = new HashMap<String, Object[]>();
+    private final java.util.Set<String> pointBookmarks = new java.util.HashSet<String>();
+    // names of the source's reference marks (read as bookmarks)
+    private final java.util.Set<String> referenceMarks = new java.util.HashSet<String>();
+    // names a text:reference-ref points at, whether or not the mark is in the file
+    private final java.util.Set<String> referenceTargets = new java.util.HashSet<String>();
     private final Ids ids = new Ids();
     /// Cells in all tables of the file together, repeats expanded. A repeat count turns a few
     /// bytes into a row or column of copies, so the totals are what bound memory.
@@ -244,6 +254,19 @@ final class OdtReader {
         if (firstMaster != null && !"Standard".equals(firstMaster) && firstMaster.indexOf('"') < 0
                 && firstMaster.indexOf('&') < 0 && firstMaster.indexOf('<') < 0) {
             d.odtFirstMaster = firstMaster;
+        }
+        d.odtForms = forms;
+        if (!commentBodies.isEmpty()) {
+            d.odtCommentBodies = commentBodies;
+        }
+        if (!pointBookmarks.isEmpty()) {
+            d.odtPointBookmarks = pointBookmarks;
+        }
+        if (!referenceMarks.isEmpty()) {
+            d.odtReferenceMarks = referenceMarks;
+        }
+        if (!referenceTargets.isEmpty()) {
+            d.odtReferenceTargets = referenceTargets;
         }
         return d;
     }
@@ -1167,7 +1190,15 @@ final class OdtReader {
                 }
             } else if ("tracked-changes".equals(n)) {
                 readChanges(x);
-            } else if (("frame".equals(n) || "custom-shape".equals(n)) && inBody && list == null) {
+            } else if ("forms".equals(n) && inBody && list == null && forms == null) {
+                // the form model draw:control elements name by id: carried whole, with the
+                // styles and parts it names, so the controls kept as markup still work
+                if (frames == null) {
+                    frames = new OdfFrames(parts);
+                }
+                forms = frames.keep(x.rawElement());
+            } else if (("frame".equals(n) || "custom-shape".equals(n) || "control".equals(n))
+                    && inBody && list == null) {
                 // anchored to the page, outside any paragraph: kept only while it is verbatim
                 frameEquation = null;
                 Picture pic = keptFrame(x, n);
@@ -1522,10 +1553,25 @@ final class OdtReader {
                 String name = x.attr("name");
                 if (name != null && name.length() > 0) {
                     p.bookmarks.add(name);
+                    if ("bookmark".equals(n)) {
+                        pointBookmarks.add(name);
+                    }
+                }
+                x.skipElement();
+            } else if ("reference-mark".equals(n) || "reference-mark-start".equals(n)) {
+                // a reference mark is a bookmark a reference-ref names; the writer writes it
+                // as a reference mark again
+                String name = x.attr("name");
+                if (name != null && name.length() > 0) {
+                    p.bookmarks.add(name);
+                    referenceMarks.add(name);
+                    if ("reference-mark".equals(n)) {
+                        pointBookmarks.add(name);
+                    }
                 }
                 x.skipElement();
             } else if ("soft-page-break".equals(n) || "bookmark-end".equals(n)
-                    || "reference-mark".equals(n)) {
+                    || "reference-mark-end".equals(n)) {
                 x.skipElement();
             } else if ("note".equals(n)) {
                 note(x, p, props);
@@ -1617,6 +1663,21 @@ final class OdtReader {
                         instruction = fieldInstruction(n) + " " + (name == null ? "" : name);
                     }
                     odfAttributes = fieldAttributes(x);
+                } else if ("bookmark-ref".equals(n) || "reference-ref".equals(n)) {
+                    String fmt = x.attr("reference-format");
+                    if ("reference-ref".equals(n) && x.attr("ref-name") != null) {
+                        referenceTargets.add(x.attr("ref-name"));
+                    }
+                    if (instruction == null) {
+                        instruction = referenceInstruction(x.attr("ref-name"), fmt);
+                    }
+                    if (fmt != null && !"page".equals(fmt) && !"number".equals(fmt)
+                            && !"text".equals(fmt)) {
+                        // a format Word has no switch for (chapter, caption, direction...)
+                        StringBuilder a = new StringBuilder(" text:reference-format=\"");
+                        DocxWriter.esc(a, fmt);
+                        odfAttributes = a.append('"').toString();
+                    }
                 }
                 String shown = x.elementText();
                 Field field = new Field(instruction != null ? instruction : fieldInstruction(n), shown, fixed);
@@ -1708,7 +1769,7 @@ final class OdtReader {
         "date", "DATE", "time", "TIME", "title", "TITLE", "author-name", "AUTHOR",
         "initial-creator", "AUTHOR", "file-name", "FILENAME", "word-count", "NUMWORDS",
         "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF",
-        "database-display", "MERGEFIELD", "bookmark-ref", "REF",
+        "database-display", "MERGEFIELD", "bookmark-ref", "REF", "reference-ref", "REF",
         "modification-date", "SAVEDATE", "creation-date", "CREATEDATE",
         "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE"};
 
@@ -1727,6 +1788,17 @@ final class OdtReader {
             }
         }
         return b.toString();
+    }
+
+    /// The Word instruction of a reference to bookmark or reference mark `name` shown in
+    /// OpenDocument format `fmt`: PAGEREF for a page, REF with the number switch for a number.
+    static String referenceInstruction(String name, String fmt) {
+        String target = name == null ? "" : name;
+        if (target.indexOf(' ') >= 0 || target.length() == 0) {
+            target = "\"" + target + "\"";
+        }
+        return ("page".equals(fmt) ? "PAGEREF " : "REF ") + target
+                + ("number".equals(fmt) ? " \\r" : "");
     }
 
     private static boolean isField(String n) {
@@ -1796,6 +1868,8 @@ final class OdtReader {
         String author = null;
         String date = null;
         StringBuilder text = new StringBuilder();
+        // the body's paragraphs and lists as read, written back while the text is unedited
+        StringBuilder body = new StringBuilder();
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The OpenDocument file is truncated");
@@ -1807,11 +1881,20 @@ final class OdtReader {
                 author = x.elementText().trim();
             } else if ("date".equals(x.name)) {
                 date = x.elementText().trim();
-            } else if ("p".equals(x.name)) {
+            } else if ("p".equals(x.name) || "h".equals(x.name)) {
+                String raw = x.rawElement();
+                body.append(raw);
+                XmlScanner px = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)),
+                        budget);
+                px.next();
                 if (text.length() > 0) {
                     text.append('\n');
                 }
-                text.append(x.elementText());
+                text.append(px.elementText());
+            } else if ("list".equals(x.name) || "sender-initials".equals(x.name)
+                    || "creator-initials".equals(x.name)) {
+                // initials come before the paragraphs, as the body is written after the date
+                body.append(x.rawElement());
             } else {
                 x.skipElement();
             }
@@ -1822,6 +1905,15 @@ final class OdtReader {
                 "true".equals(resolved), p.id, at, p.id, at, parent);
         if (name != null) {
             namedComments.put(name, c.id);
+        }
+        if (body.length() > 0) {
+            if (frames == null) {
+                frames = new OdfFrames(parts);
+            }
+            OdfFrames.Kept k = frames.keep(body.toString());
+            if (k != null) {
+                commentBodies.put(c.id, new Object[] {c.text, k});
+            }
         }
         comments.add(c);
         if (name != null) {
@@ -1923,7 +2015,7 @@ final class OdtReader {
         return "rect".equals(n) || "ellipse".equals(n) || "line".equals(n) || "polygon".equals(n)
                 || "polyline".equals(n) || "path".equals(n) || "connector".equals(n)
                 || "measure".equals(n) || "caption".equals(n) || "regular-polygon".equals(n)
-                || "circle".equals(n) || "g".equals(n);
+                || "circle".equals(n) || "g".equals(n) || "control".equals(n);
     }
 
     /// The linear text of the equation the last frame held, or null.

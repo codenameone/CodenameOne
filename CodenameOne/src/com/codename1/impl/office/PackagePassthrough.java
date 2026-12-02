@@ -1264,6 +1264,43 @@ public final class PackagePassthrough {
         return span == null || span[1] > to ? null : xml.substring(span[0], span[1]);
     }
 
+    /// The data styles (number, currency, percentage, date, time, boolean and text formats) of
+    /// a text document's common styles that the written styles part lacks, put back as they
+    /// were: a format no field uses yet is still one the next field can pick. One whose name the
+    /// written part already has is left as written. `out` unchanged when it binds no `number`
+    /// prefix or has no common styles to add them to.
+    private static String textDataStyles(String src, String out) {
+        int from = src.indexOf("<office:styles");
+        int to = from < 0 ? -1 : src.indexOf("</office:styles>", from);
+        int close = out.indexOf("</office:styles>");
+        if (to < 0 || close < 0 || out.indexOf("xmlns:number=") < 0) {
+            return out;
+        }
+        String[] kinds = {"<number:number-style ", "<number:currency-style ",
+            "<number:percentage-style ", "<number:date-style ", "<number:time-style ",
+            "<number:boolean-style ", "<number:text-style "};
+        StringBuilder add = new StringBuilder();
+        for (String open : kinds) {
+            for (int i = src.indexOf(open, from); i >= 0 && i < to; i = src.indexOf(open, i + 1)) {
+                int[] span = elementSpan(src, i);
+                if (span == null || span[1] > to) {
+                    break;
+                }
+                String def = src.substring(span[0], span[1]);
+                String name = attrValue(def, "style:name");
+                if (name != null && out.indexOf("style:name=\"" + name + "\"") < 0
+                        && add.indexOf("style:name=\"" + name + "\"") < 0) {
+                    add.append(def);
+                }
+                i = span[1] - 1;
+            }
+        }
+        if (add.length() == 0) {
+            return out;
+        }
+        return out.substring(0, close) + add + out.substring(close);
+    }
+
     /// The `[start, end)` of the element whose start tag opens at `lt`, or null. The element's
     /// own name is not nested inside it (true of the style and master page elements).
     private static int[] elementSpan(String xml, int lt) {
@@ -3846,8 +3883,9 @@ public final class PackagePassthrough {
             }
             if (isText(src)) {
                 String mp = textMasterPages(str(src.get("styles.xml")), dp);
-                if (!mp.equals(dp)) {
-                    result.put("styles.xml", utf8(mp));
+                String ds = textDataStyles(str(src.get("styles.xml")), mp);
+                if (!ds.equals(dp)) {
+                    result.put("styles.xml", utf8(ds));
                 }
             }
         }
