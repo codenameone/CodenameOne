@@ -624,6 +624,13 @@
         "PickersAndInputsScreenshotTest",
         "ProgressAndMediaScreenshotTest",
         "StepFlowScreenshotTest",
+        "InputComponentsScreenshotTest",
+        "DisplayComponentsScreenshotTest",
+        "GestureComponentsScreenshotTest",
+        "BarcodesAndCalendarRangeScreenshotTest",
+        "ToolbarLargeTitleScreenshotTest",
+        "ToolbarCollapsingHeaderScreenshotTest",
+        "HalfDetentSheetScreenshotTest",
         "MasonryGridScreenshotTest",
         "EmojiAndMentionScreenshotTest",
         "DialogThemeScreenshotTest",
@@ -879,6 +886,34 @@
         "BackendTokenRefreshTest",
         "BackendDeviceGrantTest",
         "BackendTotpTest"
+      ]
+    },
+    {
+      "id": "device-services",
+      "category": "Device APIs",
+      "name": "Device services",
+      "description": "Checks haptics, battery, brightness, dynamic colors and permission status: each answers a valid value where the port supports it and a safe default where it does not.",
+      "tests": [
+        "DeviceServicesApiTest"
+      ]
+    },
+    {
+      "id": "cloud-rest-clients",
+      "category": "Application runtime",
+      "name": "Cloud REST clients",
+      "description": "Checks the Firebase, Supabase and storage REST clients against a fake transport: request shapes, response parsing, resumable uploads and error handling.",
+      "tests": [
+        "CloudAndDataApiTest",
+        "CloudServicesApiTest"
+      ]
+    },
+    {
+      "id": "component-behaviour",
+      "category": "Rich components",
+      "name": "Component behaviour",
+      "description": "Checks swipe deck, icon morph, zoom container and circular slider behaviour: listener events, clamping and pointer pass-through.",
+      "tests": [
+        "ComponentBehaviourApiTest"
       ]
     },
     {
@@ -1881,7 +1916,7 @@
       "test": "ProgressAndMediaScreenshotTest"
     },
     {
-      "pattern": "StepFlow_*",
+      "pattern": "StepFlow*",
       "test": "StepFlowScreenshotTest"
     },
     {
@@ -2185,19 +2220,19 @@
       "test": "KmpCompatStateScreenshotTest"
     },
     {
-      "pattern": "InputComponents_*",
+      "pattern": "InputComponents*",
       "test": "InputComponentsScreenshotTest"
     },
     {
-      "pattern": "DisplayComponents_*",
+      "pattern": "DisplayComponents*",
       "test": "DisplayComponentsScreenshotTest"
     },
     {
-      "pattern": "BarcodesAndCalendarRange_*",
+      "pattern": "BarcodesAndCalendarRange*",
       "test": "BarcodesAndCalendarRangeScreenshotTest"
     },
     {
-      "pattern": "GestureComponents_*",
+      "pattern": "GestureComponents*",
       "test": "GestureComponentsScreenshotTest"
     },
     {
