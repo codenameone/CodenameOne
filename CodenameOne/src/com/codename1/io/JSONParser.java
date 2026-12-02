@@ -23,11 +23,14 @@
  */
 package com.codename1.io;
 
+import com.codename1.util.StringUtil;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -785,6 +788,57 @@ public class JSONParser implements JSONParseCallback {
             return null;
         }
         return parseJSON(json.getBytes("UTF-8"));
+    }
+
+    /// Parses JSON into a map with typed values, independent of the global
+    /// defaults: `true`/`false` become `Boolean`, integral numbers `Long`
+    /// (others `Double`), and a JSON null is kept as a key mapped to null.
+    /// A top-level array is answered under the key `"root"`, as
+    /// `#parseJSON(Reader)` does.
+    ///
+    /// This is the reader REST clients want, where a field's type matters and
+    /// another library's call to `#setUseBoolean(boolean)` must not change it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: UTF-8 JSON text, may be null
+    ///
+    /// #### Returns
+    ///
+    /// the parsed object; an empty map when `json` is null, empty or blank
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the text cannot be read
+    public static Map<String, Object> parseJSONTyped(byte[] json) throws IOException {
+        if (json == null || StringUtil.newString(json).trim().length() == 0) {
+            return new HashMap<String, Object>();
+        }
+        JSONParser p = new JSONParser();
+        p.setIncludeNullsInstance(true);
+        p.setUseBooleanInstance(true);
+        p.setUseLongsInstance(true);
+        return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(json), "UTF-8"));
+    }
+
+    /// String form of `#parseJSONTyped(byte[])`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `json`: JSON text, may be null
+    ///
+    /// #### Returns
+    ///
+    /// the parsed object; an empty map when `json` is null, empty or blank
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the text cannot be read
+    public static Map<String, Object> parseJSONTyped(String json) throws IOException {
+        if (json == null) {
+            return new HashMap<String, Object>();
+        }
+        return parseJSONTyped(StringUtil.getBytes(json));
     }
 
     /// Wrapper that lets a caller embed a pre-built JSON fragment into

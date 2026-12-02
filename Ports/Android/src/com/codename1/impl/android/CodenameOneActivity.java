@@ -24,7 +24,6 @@
 package com.codename1.impl.android;
 
 import android.app.Activity;
-import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.pm.PackageManager;
@@ -37,7 +36,6 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.Window;
 import android.widget.Toast;
-
 import com.codename1.payment.Product;
 import com.codename1.ui.Command;
 import com.codename1.ui.Display;
@@ -136,7 +134,7 @@ public class CodenameOneActivity extends Activity {
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode);
-        com.codename1.impl.CodenameOneImplementation impl = com.codename1.impl.DeviceServices.get();
+        com.codename1.impl.CodenameOneImplementation impl = com.codename1.ui.Display.getPlatformImplementation();
         if (impl != null) {
             impl.firePictureInPictureChanged(isInPictureInPictureMode);
         }

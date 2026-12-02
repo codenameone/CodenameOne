@@ -23,7 +23,7 @@
 package com.codename1.ui.plaf;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.ui.Display;
 
 /// The system's dynamic color palette: Material You on Android 12 and newer,
 /// the accent color on platforms that have one. On every other platform the
@@ -75,7 +75,7 @@ public final class DynamicColors {
     ///
     /// a new array of `COUNT` RGB values, or null
     public static int[] getPalette() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null) {
             return null;
         }

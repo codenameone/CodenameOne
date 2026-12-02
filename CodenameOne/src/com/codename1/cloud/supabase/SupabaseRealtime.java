@@ -23,8 +23,11 @@
 package com.codename1.cloud.supabase;
 
 import com.codename1.cloud.CloudHttp;
+import com.codename1.io.Util;
 import com.codename1.io.WebSocket;
+import com.codename1.mapping.JsonValues;
 import com.codename1.ui.CN;
+import com.codename1.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -147,7 +150,7 @@ public class SupabaseRealtime {
         } else if (u.startsWith("http://")) {
             u = "ws://" + u.substring(7);
         }
-        return u + "/realtime/v1/websocket?apikey=" + CloudHttp.encodeComponent(supabase.getKey()) + "&vsn=1.0.0";
+        return u + "/realtime/v1/websocket?apikey=" + Util.encodeUriComponent(supabase.getKey()) + "&vsn=1.0.0";
     }
 
     void setConnection(Connection c) {
@@ -279,7 +282,7 @@ public class SupabaseRealtime {
         m.put("payload", payload);
         ref++;
         m.put("ref", String.valueOf(ref));
-        return CloudHttp.string(CloudHttp.toJson(m));
+        return StringUtil.newString(CloudHttp.toJson(m));
     }
 
     void subscribe(Channel c) {
@@ -336,9 +339,9 @@ public class SupabaseRealtime {
 
     /// Records the binding ids the server assigned in its reply to a join.
     private void recordBindingIds(Map<String, Object> m) {
-        String topic = CloudHttp.str(m, "topic");
-        String r = CloudHttp.str(m, "ref");
-        Map<String, Object> response = CloudHttp.map(CloudHttp.map(m, "payload"), "response");
+        String topic = JsonValues.getString(m, "topic");
+        String r = JsonValues.getString(m, "ref");
+        Map<String, Object> response = JsonValues.getMap(JsonValues.getMap(m, "payload"), "response");
         Object list = response == null ? null : response.get("postgres_changes");
         if (topic == null || r == null || !(list instanceof List)) {
             return;
@@ -400,12 +403,12 @@ public class SupabaseRealtime {
 
     /// Dispatches one incoming socket message to the channel listeners.
     void onMessage(String text) {
-        Map<String, Object> m = CloudHttp.parseJson(CloudHttp.utf8(text));
-        String event = CloudHttp.str(m, "event");
+        Map<String, Object> m = CloudHttp.parseJson(StringUtil.getBytes(text));
+        String event = JsonValues.getString(m, "event");
         if ("phx_reply".equals(event)) {
             // A join the server accepted: the connection works, so the next
             // failure starts the backoff from the beginning again.
-            if ("ok".equals(CloudHttp.str(CloudHttp.map(m, "payload"), "status"))) {
+            if ("ok".equals(JsonValues.getString(JsonValues.getMap(m, "payload"), "status"))) {
                 attempts = 0;
                 recordBindingIds(m);
             }
@@ -414,18 +417,18 @@ public class SupabaseRealtime {
         if (!"postgres_changes".equals(event)) {
             return;
         }
-        String topic = CloudHttp.str(m, "topic");
-        Map<String, Object> data = CloudHttp.map(CloudHttp.map(m, "payload"), "data");
+        String topic = JsonValues.getString(m, "topic");
+        Map<String, Object> data = JsonValues.getMap(JsonValues.getMap(m, "payload"), "data");
         if (data == null) {
             return;
         }
-        String type = CloudHttp.str(data, "type");
-        String table = CloudHttp.str(data, "table");
-        String schema = CloudHttp.str(data, "schema");
+        String type = JsonValues.getString(data, "type");
+        String table = JsonValues.getString(data, "table");
+        String schema = JsonValues.getString(data, "schema");
         Object idsValue = data.get("ids");
         List<?> ids = idsValue instanceof List ? (List<?>) idsValue : null;
-        Map<String, Object> record = CloudHttp.map(data, "record");
-        Map<String, Object> old = CloudHttp.map(data, "old_record");
+        Map<String, Object> record = JsonValues.getMap(data, "record");
+        Map<String, Object> old = JsonValues.getMap(data, "old_record");
         if (record == null) {
             record = new HashMap<String, Object>();
         }

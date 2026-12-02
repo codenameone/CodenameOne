@@ -23,7 +23,7 @@
 package com.codename1.cloud.supabase;
 
 import com.codename1.cloud.CloudHttp;
-import com.codename1.cloud.CloudHttpTransport;
+import com.codename1.io.Util;
 import com.codename1.util.AsyncResource;
 
 import java.util.ArrayList;
@@ -391,21 +391,21 @@ public class PostgrestQuery {
     /// the URL
     public String buildUrl() {
         StringBuilder sb = new StringBuilder(supabase.getUrl());
-        sb.append("/rest/v1/").append(CloudHttp.encodeComponent(table));
+        sb.append("/rest/v1/").append(Util.encodeUriComponent(table));
         char sep = '?';
         boolean read = "GET".equals(method);
         if (read || returning) {
-            sb.append(sep).append("select=").append(CloudHttp.encodeComponent(select == null ? "*" : select));
+            sb.append(sep).append("select=").append(Util.encodeUriComponent(select == null ? "*" : select));
             sep = '&';
         }
         if (upsert && onConflict != null) {
-            sb.append(sep).append("on_conflict=").append(CloudHttp.encodeComponent(onConflict));
+            sb.append(sep).append("on_conflict=").append(Util.encodeUriComponent(onConflict));
             sep = '&';
         }
         for (int i = 0; i < params.size(); i++) {
             String[] p = params.get(i);
-            sb.append(sep).append(CloudHttp.encodeComponent(p[0])).append('=')
-                    .append(CloudHttp.encodeComponent(p[1]));
+            sb.append(sep).append(Util.encodeUriComponent(p[0])).append('=')
+                    .append(Util.encodeUriComponent(p[1]));
             sep = '&';
         }
         if (!orders.isEmpty()) {
@@ -414,7 +414,7 @@ public class PostgrestQuery {
                 if (i > 0) {
                     sb.append(',');
                 }
-                sb.append(CloudHttp.encodeComponent(orders.get(i)));
+                sb.append(Util.encodeUriComponent(orders.get(i)));
             }
             sep = '&';
         }

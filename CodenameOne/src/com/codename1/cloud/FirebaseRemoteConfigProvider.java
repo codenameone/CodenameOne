@@ -22,20 +22,17 @@
  */
 package com.codename1.cloud;
 
-import com.codename1.cloud.firebase.ConnectionRequestTransport;
 import com.codename1.cloud.firebase.FirestoreException;
-import com.codename1.cloud.firebase.FirestoreTransport;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Preferences;
+import com.codename1.security.SecureRandom;
 import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.Base64;
+import com.codename1.util.StringUtil;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStreamReader;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Random;
 
 /// A [RemoteConfigProvider] for Firebase Remote Config, over the same REST
 /// endpoints the Firebase web SDK uses. No native SDK, Gradle dependency or
@@ -47,11 +44,10 @@ import java.util.Random;
 /// console (`google-services.json` holds all three).
 public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
     private static final String PREF = "cn1.firebase.installation.";
-    private static final Random RANDOM = new Random();
     private final String projectId;
     private final String apiKey;
     private final String appId;
-    private FirestoreTransport transport = new ConnectionRequestTransport();
+    private CloudHttpTransport transport = new ConnectionRequestHttpTransport();
     private String installationsUrl = "https://firebaseinstallations.googleapis.com";
     private String configUrl = "https://firebaseremoteconfig.googleapis.com";
 
@@ -75,7 +71,7 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
     /// #### Parameters
     ///
     /// - `transport`: the transport
-    public void setTransport(FirestoreTransport transport) {
+    public void setTransport(CloudHttpTransport transport) {
         this.transport = transport;
     }
 
@@ -111,8 +107,9 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
     }
 
     static String generateFid() {
-        byte[] b = new byte[17];
-        RANDOM.nextBytes(b);
+        // A FID is 22 base64url characters whose first four bits are 0111;
+        // the installations API rejects any other shape.
+        byte[] b = SecureRandom.bytes(17);
         b[0] = (byte) (0x70 | (b[0] & 0x0f));
         String s = Base64.encodeUrlSafe(b);
         return s.length() > 22 ? s.substring(0, 22) : s;
@@ -137,14 +134,15 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
         body.put("authVersion", "FIS_v2");
         body.put("sdkVersion", "w:0.6.4");
         transport.send("POST", installationsUrl + "/v1/projects/" + projectId + "/installations", headers(),
-                JSONParser.toJson(body), new FirestoreTransport.ResponseHandler() {
+                StringUtil.getBytes(JSONParser.toJson(body)), new CloudHttpTransport.Handler() {
                     @Override
-                    public void onResponse(int status, String text, Map<String, String> h) {
+                    public void onResponse(int status, byte[] textBytes, Map<String, String> h) {
+                        String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                         if (status < 200 || status >= 300) {
                             out.error(new FirestoreException(status, text));
                             return;
                         }
-                        Map m = parse(text);
+                        Map m = CloudHttp.parseJson(textBytes);
                         Object f = m.get("fid");
                         Object at = m.get("authToken");
                         if (f == null || !(at instanceof Map)) {
@@ -186,10 +184,10 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
             body.put("languageCode", lang);
         }
         String url = configUrl + "/v1/projects/" + projectId + "/namespaces/firebase:fetch?key=" + apiKey;
-        transport.send("POST", url, headers(), JSONParser.toJson(body), new FetchHandler(out));
+        transport.send("POST", url, headers(), StringUtil.getBytes(JSONParser.toJson(body)), new FetchHandler(out));
     }
 
-    private static final class FetchHandler implements FirestoreTransport.ResponseHandler {
+    private static final class FetchHandler implements CloudHttpTransport.Handler {
         private final AsyncResource<Map<String, String>> out;
 
         FetchHandler(AsyncResource<Map<String, String>> out) {
@@ -197,7 +195,8 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
         }
 
         @Override
-        public void onResponse(int status, String text, Map<String, String> h) {
+        public void onResponse(int status, byte[] textBytes, Map<String, String> h) {
+            String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                 if (status == 401 || status == 403) {
                     Preferences.delete(PREF + "token");
                 }
@@ -205,18 +204,8 @@ public class FirebaseRemoteConfigProvider implements RemoteConfigProvider {
                     out.error(new FirestoreException(status, text));
                     return;
                 }
-                out.complete(RemoteConfig.flatten(parse(text).get("entries")));
+                out.complete(RemoteConfig.flatten(CloudHttp.parseJson(textBytes).get("entries")));
         }
     }
 
-    static Map parse(String text) {
-        try {
-            JSONParser p = new JSONParser();
-            p.setUseBooleanInstance(true);
-            p.setUseLongsInstance(true);
-            return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(text.getBytes("UTF-8")), "UTF-8"));
-        } catch (java.io.IOException ex) {
-            return new LinkedHashMap();
-        }
-    }
 }

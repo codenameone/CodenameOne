@@ -26,8 +26,11 @@ import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpException;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.ConnectionRequestHttpTransport;
+import com.codename1.io.Util;
+import com.codename1.mapping.JsonValues;
 import com.codename1.maps.LatLng;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -127,14 +130,14 @@ public class GooglePlacesProvider implements PlacesProvider {
     @Override
     public AsyncResource<PlaceDetails> getDetails(String placeId, String sessionToken) {
         final AsyncResource<PlaceDetails> out = new AsyncResource<PlaceDetails>();
-        String url = "https://places.googleapis.com/v1/places/" + CloudHttp.encodeComponent(placeId);
+        String url = "https://places.googleapis.com/v1/places/" + Util.encodeUriComponent(placeId);
         char sep = '?';
         if (sessionToken != null) {
-            url += sep + "sessionToken=" + CloudHttp.encodeComponent(sessionToken);
+            url += sep + "sessionToken=" + Util.encodeUriComponent(sessionToken);
             sep = '&';
         }
         if (languageCode != null) {
-            url += sep + "languageCode=" + CloudHttp.encodeComponent(languageCode);
+            url += sep + "languageCode=" + Util.encodeUriComponent(languageCode);
         }
         transport.send("GET", url, headers("id,displayName,formattedAddress,location"), null,
                 new DetailsHandler(out));
@@ -170,7 +173,7 @@ public class GooglePlacesProvider implements PlacesProvider {
             }
             PlaceDetails d = parseDetails(CloudHttp.parseJson(body));
             if (d == null) {
-                out.error(new CloudHttpException(status, CloudHttp.string(body)));
+                out.error(new CloudHttpException(status, body == null ? "" : StringUtil.newString(body)));
             } else {
                 out.complete(d);
             }
@@ -198,16 +201,16 @@ public class GooglePlacesProvider implements PlacesProvider {
             if (!(o instanceof Map)) {
                 continue;
             }
-            Map<String, Object> p = CloudHttp.map((Map) o, "placePrediction");
+            Map<String, Object> p = JsonValues.getMap((Map) o, "placePrediction");
             if (p == null) {
                 continue;
             }
-            String id = CloudHttp.str(p, "placeId");
-            Map<String, Object> fmt = CloudHttp.map(p, "structuredFormat");
-            String main = CloudHttp.str(CloudHttp.map(fmt, "mainText"), "text");
-            String secondary = CloudHttp.str(CloudHttp.map(fmt, "secondaryText"), "text");
+            String id = JsonValues.getString(p, "placeId");
+            Map<String, Object> fmt = JsonValues.getMap(p, "structuredFormat");
+            String main = JsonValues.getString(JsonValues.getMap(fmt, "mainText"), "text");
+            String secondary = JsonValues.getString(JsonValues.getMap(fmt, "secondaryText"), "text");
             if (main == null) {
-                main = CloudHttp.str(CloudHttp.map(p, "text"), "text");
+                main = JsonValues.getString(JsonValues.getMap(p, "text"), "text");
             }
             if (id != null && main != null) {
                 out.add(new PlacePrediction(id, main, secondary));
@@ -226,14 +229,14 @@ public class GooglePlacesProvider implements PlacesProvider {
     ///
     /// the details, or null when the response has no ID
     public static PlaceDetails parseDetails(Map<String, Object> json) {
-        String id = CloudHttp.str(json, "id");
+        String id = JsonValues.getString(json, "id");
         if (id == null) {
             return null;
         }
-        String name = CloudHttp.str(CloudHttp.map(json, "displayName"), "text");
-        Map<String, Object> loc = CloudHttp.map(json, "location");
+        String name = JsonValues.getString(JsonValues.getMap(json, "displayName"), "text");
+        Map<String, Object> loc = JsonValues.getMap(json, "location");
         LatLng ll = loc == null ? null
-                : new LatLng(CloudHttp.num(loc, "latitude", 0), CloudHttp.num(loc, "longitude", 0));
-        return new PlaceDetails(id, name, CloudHttp.str(json, "formattedAddress"), ll);
+                : new LatLng(JsonValues.getDouble(loc, "latitude", 0), JsonValues.getDouble(loc, "longitude", 0));
+        return new PlaceDetails(id, name, JsonValues.getString(json, "formattedAddress"), ll);
     }
 }

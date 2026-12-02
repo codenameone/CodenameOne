@@ -23,7 +23,7 @@
 package com.codename1.desktop;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.ui.Display;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 
@@ -70,7 +70,7 @@ public final class GlobalHotkeys {
     ///
     /// true on a desktop platform
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isHotkeySupported();
     }
 
@@ -80,7 +80,7 @@ public final class GlobalHotkeys {
     ///
     /// true for system wide shortcuts
     public static boolean isGlobal() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isHotkeySupported() && impl.isHotkeyGlobal();
     }
 
@@ -104,7 +104,7 @@ public final class GlobalHotkeys {
         if (k < 0 || (modifiers & (MOD_CTRL | MOD_SHIFT | MOD_ALT | MOD_META)) == 0) {
             throw new IllegalArgumentException("need a letter or digit and a modifier");
         }
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || !impl.isHotkeySupported()) {
             return -1;
         }
@@ -125,7 +125,7 @@ public final class GlobalHotkeys {
         if (LISTENERS.remove(Integer.valueOf(id)) == null) {
             return;
         }
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl != null) {
             impl.unregisterHotkey(id);
         }

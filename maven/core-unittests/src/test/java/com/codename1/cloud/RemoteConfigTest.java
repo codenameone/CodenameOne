@@ -22,9 +22,9 @@
  */
 package com.codename1.cloud;
 
-import com.codename1.cloud.firebase.FirestoreTransport;
 import com.codename1.io.Preferences;
 import com.codename1.junit.UITestBase;
+import com.codename1.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -36,17 +36,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RemoteConfigTest extends UITestBase {
 
-    static final class Fake implements FirestoreTransport {
+    static final class Fake implements CloudHttpTransport {
         final List<String> urls = new ArrayList<String>();
         final List<String> bodies = new ArrayList<String>();
         final List<Object[]> answers = new ArrayList<Object[]>();
 
         @Override
-        public void send(String method, String url, Map<String, String> headers, String body, ResponseHandler h) {
+        public void send(String method, String url, Map<String, String> headers, byte[] bodyBytes, CloudHttpTransport.Handler h) {
+            String body = bodyBytes == null ? null : StringUtil.newString(bodyBytes);
             urls.add(method + " " + url);
             bodies.add(body);
             Object[] a = answers.remove(0);
-            h.onResponse(((Integer) a[0]).intValue(), (String) a[1], new HashMap<String, String>());
+            h.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes((String) a[1]), new HashMap<String, String>());
         }
     }
 

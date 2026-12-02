@@ -22,6 +22,7 @@
  */
 package com.codename1.cloud.firebase;
 
+import com.codename1.mapping.JsonValues;
 import com.codename1.util.Base64;
 
 import java.util.ArrayList;
@@ -91,7 +92,7 @@ public final class FirestoreValues {
         } else if (v instanceof String) {
             m.put("stringValue", v);
         } else if (v instanceof Date) {
-            m.put("timestampValue", formatTimestamp(((Date) v).getTime()));
+            m.put("timestampValue", JsonValues.formatIso((Date) v));
         } else if (v instanceof byte[]) {
             m.put("bytesValue", Base64.encodeNoNewline((byte[]) v));
         } else if (v instanceof GeoPoint) {
@@ -186,17 +187,17 @@ public final class FirestoreValues {
             return asString(m.get("stringValue"));
         }
         if (m.containsKey("integerValue")) {
-            return Long.valueOf(parseLong(m.get("integerValue")));
+            return Long.valueOf(JsonValues.toLong(m.get("integerValue")));
         }
         if (m.containsKey("doubleValue")) {
-            return Double.valueOf(parseDouble(m.get("doubleValue")));
+            return Double.valueOf(JsonValues.toDouble(m.get("doubleValue")));
         }
         if (m.containsKey("booleanValue")) {
             Object b = m.get("booleanValue");
             return b instanceof Boolean ? (Boolean) b : Boolean.valueOf("true".equals(String.valueOf(b)));
         }
         if (m.containsKey("timestampValue")) {
-            return new Date(parseTimestamp(asString(m.get("timestampValue"))));
+            return new Date(JsonValues.parseIso(asString(m.get("timestampValue"))));
         }
         if (m.containsKey("bytesValue")) {
             String s = asString(m.get("bytesValue"));
@@ -215,7 +216,7 @@ public final class FirestoreValues {
         if (m.containsKey("geoPointValue")) {
             Object g = m.get("geoPointValue");
             Map gm = g instanceof Map ? (Map) g : new LinkedHashMap();
-            return new GeoPoint(parseDouble(gm.get("latitude")), parseDouble(gm.get("longitude")));
+            return new GeoPoint(coordinate(gm.get("latitude")), coordinate(gm.get("longitude")));
         }
         if (m.containsKey("mapValue")) {
             Object mv = m.get("mapValue");
@@ -240,144 +241,8 @@ public final class FirestoreValues {
         return o == null ? null : String.valueOf(o);
     }
 
-    private static long parseLong(Object o) {
-        if (o instanceof Number) {
-            return ((Number) o).longValue();
-        }
-        return o == null ? 0 : Long.parseLong(String.valueOf(o));
-    }
-
-    private static double parseDouble(Object o) {
-        if (o instanceof Number) {
-            return ((Number) o).doubleValue();
-        }
-        if (o == null) {
-            return 0;
-        }
-        String s = String.valueOf(o);
-        if ("NaN".equals(s)) {
-            return Double.NaN;
-        }
-        if ("Infinity".equals(s)) {
-            return Double.POSITIVE_INFINITY;
-        }
-        if ("-Infinity".equals(s)) {
-            return Double.NEGATIVE_INFINITY;
-        }
-        return Double.parseDouble(s);
-    }
-
-    /// Formats epoch milliseconds as an RFC 3339 UTC timestamp.
-    ///
-    /// #### Parameters
-    ///
-    /// - `millis`: milliseconds since the epoch
-    ///
-    /// #### Returns
-    ///
-    /// a string such as `2024-03-01T10:15:30.250Z`
-    public static String formatTimestamp(long millis) {
-        long days = floorDiv(millis, 86400000L);
-        long rem = millis - days * 86400000L;
-        // civil-from-days (Howard Hinnant's algorithm)
-        long z = days + 719468;
-        long era = floorDiv(z, 146097);
-        long doe = z - era * 146097;
-        long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-        long y = yoe + era * 400;
-        long doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        long mp = (5 * doy + 2) / 153;
-        long d = doy - (153 * mp + 2) / 5 + 1;
-        long mo = mp < 10 ? mp + 3 : mp - 9;
-        if (mo <= 2) {
-            y++;
-        }
-        StringBuilder sb = new StringBuilder(24);
-        pad(sb, y, 4);
-        sb.append('-');
-        pad(sb, mo, 2);
-        sb.append('-');
-        pad(sb, d, 2);
-        sb.append('T');
-        pad(sb, rem / 3600000, 2);
-        sb.append(':');
-        pad(sb, (rem / 60000) % 60, 2);
-        sb.append(':');
-        pad(sb, (rem / 1000) % 60, 2);
-        sb.append('.');
-        pad(sb, rem % 1000, 3);
-        sb.append('Z');
-        return sb.toString();
-    }
-
-    /// Parses an RFC 3339 timestamp with any number of fraction digits and a
-    /// `Z` or numeric offset.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the timestamp text
-    ///
-    /// #### Returns
-    ///
-    /// milliseconds since the epoch
-    public static long parseTimestamp(String s) {
-        if (s == null || s.length() < 19) {
-            throw new IllegalArgumentException("Bad timestamp: " + s);
-        }
-        long y = Long.parseLong(s.substring(0, 4));
-        long mo = Long.parseLong(s.substring(5, 7));
-        long d = Long.parseLong(s.substring(8, 10));
-        long h = Long.parseLong(s.substring(11, 13));
-        long mi = Long.parseLong(s.substring(14, 16));
-        long sec = Long.parseLong(s.substring(17, 19));
-        int i = 19;
-        long ms = 0;
-        if (i < s.length() && s.charAt(i) == '.') {
-            i++;
-            int digits = 0;
-            while (i < s.length() && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
-                if (digits < 3) {
-                    ms = ms * 10 + (s.charAt(i) - '0');
-                }
-                digits++;
-                i++;
-            }
-            for (int k = digits; k < 3; k++) {
-                ms *= 10;
-            }
-        }
-        long offset = 0;
-        if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
-            long oh = Long.parseLong(s.substring(i + 1, i + 3));
-            long om = Long.parseLong(s.substring(i + 4, i + 6));
-            offset = (oh * 60 + om) * 60000L;
-            if (s.charAt(i) == '-') {
-                offset = -offset;
-            }
-        }
-        // days-from-civil
-        long yy = mo <= 2 ? y - 1 : y;
-        long era = floorDiv(yy, 400);
-        long yoe = yy - era * 400;
-        long doy = (153 * (mo > 2 ? mo - 3 : mo + 9) + 2) / 5 + d - 1;
-        long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-        long days = era * 146097 + doe - 719468;
-        return days * 86400000L + h * 3600000L + mi * 60000L + sec * 1000L + ms - offset;
-    }
-
-    private static long floorDiv(long a, long b) {
-        long q = a / b;
-        if ((a % b != 0) && ((a < 0) != (b < 0))) {
-            q--;
-        }
-        return q;
-    }
-
-    private static void pad(StringBuilder sb, long v, int width) {
-        String s = String.valueOf(v);
-        for (int i = s.length(); i < width; i++) {
-            sb.append('0');
-        }
-        sb.append(s);
+    // Proto3 JSON omits a zero coordinate, so an absent member is 0.
+    private static double coordinate(Object o) {
+        return o == null ? 0 : JsonValues.toDouble(o);
     }
 }

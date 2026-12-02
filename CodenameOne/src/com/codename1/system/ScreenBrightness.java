@@ -23,7 +23,6 @@
 package com.codename1.system;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
 import com.codename1.ui.Display;
 
 /// The application window's screen brightness, and keeping the screen on.
@@ -47,7 +46,7 @@ public final class ScreenBrightness {
     ///
     /// true when `#set(float)` has an effect
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isScreenBrightnessSupported();
     }
 
@@ -58,7 +57,7 @@ public final class ScreenBrightness {
     ///
     /// the brightness or a negative value
     public static float get() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl == null ? -1f : impl.getScreenBrightness();
     }
 
@@ -72,7 +71,7 @@ public final class ScreenBrightness {
     ///
     /// true when the platform applied it
     public static boolean set(float level) {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null) {
             return false;
         }
@@ -82,7 +81,7 @@ public final class ScreenBrightness {
 
     /// Returns the window to the system brightness.
     public static void reset() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl != null) {
             impl.setScreenBrightness(-1f);
         }

@@ -26,6 +26,8 @@ import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpException;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.ConnectionRequestHttpTransport;
+import com.codename1.io.Util;
+import com.codename1.mapping.JsonValues;
 import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
@@ -125,11 +127,11 @@ public class FirebaseStorage {
     }
 
     String objectsUrl() {
-        return host + "/v0/b/" + CloudHttp.encodeComponent(bucket) + "/o";
+        return host + "/v0/b/" + Util.encodeUriComponent(bucket) + "/o";
     }
 
     String objectUrl(String path) {
-        return objectsUrl() + "/" + CloudHttp.encodeComponent(path);
+        return objectsUrl() + "/" + Util.encodeUriComponent(path);
     }
 
     /// Uploads an object in a single request. Use `uploadResumable` for large data.
@@ -149,8 +151,8 @@ public class FirebaseStorage {
         AsyncResource<Map<String, Object>> out = new AsyncResource<Map<String, Object>>();
         Map<String, String> h = new HashMap<String, String>();
         h.put("Content-Type", contentType);
-        call("POST", objectsUrl() + "?uploadType=media&name=" + CloudHttp.encodeComponent(path), h, data,
-                new MetaHandler(out), true);
+        call("POST", objectsUrl() + "?uploadType=media&name=" + Util.encodeUriComponent(path), h, data,
+                CloudHttp.jsonHandler(out), true);
         return out;
     }
 
@@ -188,7 +190,7 @@ public class FirebaseStorage {
         Map<String, Object> meta = new HashMap<String, Object>();
         meta.put("name", path);
         meta.put("contentType", contentType);
-        call("POST", objectsUrl() + "?name=" + CloudHttp.encodeComponent(path), h, CloudHttp.toJson(meta),
+        call("POST", objectsUrl() + "?name=" + Util.encodeUriComponent(path), h, CloudHttp.toJson(meta),
                 new ResumableStart(this, out, data, progress), true);
         return out;
     }
@@ -251,7 +253,7 @@ public class FirebaseStorage {
     /// the bytes
     public AsyncResource<byte[]> download(String path) {
         AsyncResource<byte[]> out = new AsyncResource<byte[]>();
-        call("GET", objectUrl(path) + "?alt=media", null, null, new BytesHandler(out), true);
+        call("GET", objectUrl(path) + "?alt=media", null, null, CloudHttp.bytesHandler(out), true);
         return out;
     }
 
@@ -266,7 +268,7 @@ public class FirebaseStorage {
     /// completes with true when the object is gone
     public AsyncResource<Boolean> delete(String path) {
         AsyncResource<Boolean> out = new AsyncResource<Boolean>();
-        call("DELETE", objectUrl(path), null, null, new DoneHandler(out), true);
+        call("DELETE", objectUrl(path), null, null, CloudHttp.doneHandler(out), true);
         return out;
     }
 
@@ -282,7 +284,7 @@ public class FirebaseStorage {
     /// the metadata
     public AsyncResource<Map<String, Object>> getMetadata(String path) {
         AsyncResource<Map<String, Object>> out = new AsyncResource<Map<String, Object>>();
-        call("GET", objectUrl(path), null, null, new MetaHandler(out), true);
+        call("GET", objectUrl(path), null, null, CloudHttp.jsonHandler(out), true);
         return out;
     }
 
@@ -301,7 +303,7 @@ public class FirebaseStorage {
         AsyncResource<Map<String, Object>> out = new AsyncResource<Map<String, Object>>();
         Map<String, String> h = new HashMap<String, String>();
         h.put("Content-Type", "application/json; charset=utf-8");
-        call("PATCH", objectUrl(path), h, CloudHttp.toJson(fields), new MetaHandler(out), true);
+        call("PATCH", objectUrl(path), h, CloudHttp.toJson(fields), CloudHttp.jsonHandler(out), true);
         return out;
     }
 
@@ -322,13 +324,13 @@ public class FirebaseStorage {
     }
 
     String downloadUrl(String path, Map<String, Object> meta) {
-        String tokens = CloudHttp.str(meta, "downloadTokens");
+        String tokens = JsonValues.getString(meta, "downloadTokens");
         if (tokens == null || tokens.length() == 0) {
             return null;
         }
         int comma = tokens.indexOf(',');
         String token = comma < 0 ? tokens : tokens.substring(0, comma);
-        return objectUrl(path) + "?alt=media&token=" + CloudHttp.encodeComponent(token);
+        return objectUrl(path) + "?alt=media&token=" + Util.encodeUriComponent(token);
     }
 
     void call(final String method, final String url, final Map<String, String> headers, final byte[] body,
@@ -339,7 +341,8 @@ public class FirebaseStorage {
             h.put("Authorization", "Firebase " + token);
         }
         if (retry && tokenProvider != null) {
-            transport.send(method, url, h, body, new RetryOn401(this, method, url, headers, body, handler));
+            transport.send(method, url, h, body,
+                    CloudHttp.retryOn401(handler, new Reauth(this, method, url, headers, body, handler)));
         } else {
             transport.send(method, url, h, body, handler);
         }
@@ -349,7 +352,7 @@ public class FirebaseStorage {
         return tokenProvider;
     }
 
-    private static final class RetryOn401 implements CloudHttpTransport.Handler {
+    private static final class Reauth implements CloudHttp.Reauthenticator {
         private final FirebaseStorage s;
         private final String method;
         private final String url;
@@ -357,8 +360,8 @@ public class FirebaseStorage {
         private final byte[] body;
         private final CloudHttpTransport.Handler handler;
 
-        RetryOn401(FirebaseStorage s, String method, String url, Map<String, String> headers, byte[] body,
-                   CloudHttpTransport.Handler handler) {
+        Reauth(FirebaseStorage s, String method, String url, Map<String, String> headers, byte[] body,
+               CloudHttpTransport.Handler handler) {
             this.s = s;
             this.method = method;
             this.url = url;
@@ -368,67 +371,13 @@ public class FirebaseStorage {
         }
 
         @Override
-        public void onResponse(final int status, final byte[] resp, final Map<String, String> h) {
-            if (status != 401) {
-                handler.onResponse(status, resp, h);
-                return;
-            }
-            s.getTokenProvider().refreshIdToken().ready(new SuccessCallback<String>() {
-                @Override
-                public void onSucess(String t) {
-                    s.call(method, url, headers, body, handler, false);
-                }
-            }).except(new SuccessCallback<Throwable>() {
-                @Override
-                public void onSucess(Throwable t) {
-                    handler.onResponse(status, resp, h);
-                }
-            });
-        }
-    }
-
-    private static final class MetaHandler implements CloudHttpTransport.Handler {
-        private final AsyncResource<Map<String, Object>> out;
-
-        MetaHandler(AsyncResource<Map<String, Object>> out) {
-            this.out = out;
+        public AsyncResource<?> refresh() {
+            return s.getTokenProvider().refreshIdToken();
         }
 
         @Override
-        public void onResponse(int status, byte[] body, Map<String, String> headers) {
-            if (!CloudHttp.failed(out, status, body)) {
-                out.complete(CloudHttp.parseJson(body));
-            }
-        }
-    }
-
-    private static final class BytesHandler implements CloudHttpTransport.Handler {
-        private final AsyncResource<byte[]> out;
-
-        BytesHandler(AsyncResource<byte[]> out) {
-            this.out = out;
-        }
-
-        @Override
-        public void onResponse(int status, byte[] body, Map<String, String> headers) {
-            if (!CloudHttp.failed(out, status, body)) {
-                out.complete(body);
-            }
-        }
-    }
-
-    private static final class DoneHandler implements CloudHttpTransport.Handler {
-        private final AsyncResource<Boolean> out;
-
-        DoneHandler(AsyncResource<Boolean> out) {
-            this.out = out;
-        }
-
-        @Override
-        public void onResponse(int status, byte[] body, Map<String, String> headers) {
-            if (!CloudHttp.failed(out, status, body)) {
-                out.complete(Boolean.TRUE);
-            }
+        public void resend() {
+            s.call(method, url, headers, body, handler, false);
         }
     }
 

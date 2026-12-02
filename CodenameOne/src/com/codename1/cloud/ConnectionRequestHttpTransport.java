@@ -26,6 +26,7 @@ import com.codename1.io.ConnectionRequest;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.ui.CN;
+import com.codename1.util.StringUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -94,7 +95,7 @@ public class ConnectionRequestHttpTransport implements CloudHttpTransport {
                     if (names[i] != null) {
                         String v = getHeader(connection, names[i]);
                         if (v != null) {
-                            respHeaders.put(CloudHttp.asciiLower(names[i]), v);
+                            respHeaders.put(StringUtil.asciiLowerCase(names[i]), v);
                         }
                     }
                 }

@@ -22,6 +22,9 @@
  */
 package com.codename1.cloud.firebase;
 
+import com.codename1.cloud.CloudHttp;
+import com.codename1.util.StringUtil;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -126,7 +129,7 @@ public final class WebChannelParser {
             }
             String json = buffer.substring(nl + 1, nl + 1 + len);
             buffer.delete(0, nl + 1 + len);
-            Object root = Firestore.parseJson("{\"root\":" + json + "}").get("root");
+            Object root = CloudHttp.parseJson(StringUtil.getBytes("{\"root\":" + json + "}")).get("root");
             if (!(root instanceof List)) {
                 throw new IllegalStateException("WebChannel frame is not an array");
             }

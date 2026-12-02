@@ -27,9 +27,7 @@ import com.codename1.io.Preferences;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -285,10 +283,7 @@ public class RemoteConfig {
             return out;
         }
         try {
-            JSONParser p = new JSONParser();
-            p.setUseBooleanInstance(true);
-            p.setUseLongsInstance(true);
-            Map m = p.parseJSON(new InputStreamReader(new ByteArrayInputStream(json.getBytes("UTF-8")), "UTF-8"));
+            Map m = JSONParser.parseJSONTyped(json);
             Iterator it = m.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry e = (Map.Entry) it.next();

@@ -22,10 +22,7 @@
  */
 package com.codename1.payment;
 
-import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
 import com.codename1.junit.UITestBase;
-import com.codename1.testing.TestCodenameOneImplementation;
 import com.codename1.util.SuccessCallback;
 import org.junit.jupiter.api.Test;
 
@@ -35,31 +32,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PlatformPayCompleteTest extends UITestBase {
-
-    static final class PayImpl extends TestCodenameOneImplementation {
-        final List<Boolean> completions = new ArrayList<Boolean>();
-        String answer = "ok:tok";
-
-        PayImpl() {
-            super(true);
-        }
-
-        @Override
-        public boolean isPlatformPaySupported() {
-            return true;
-        }
-
-        @Override
-        public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
-                String label, String amount, String networks, SuccessCallback<String> callback) {
-            callback.onSucess(answer);
-        }
-
-        @Override
-        public void completePlatformPayment(boolean success) {
-            completions.add(Boolean.valueOf(success));
-        }
-    }
 
     static final class Capture implements SuccessCallback<PlatformPay.Result> {
         final List<PlatformPay.Result> results = new ArrayList<PlatformPay.Result>();
@@ -71,9 +43,10 @@ class PlatformPayCompleteTest extends UITestBase {
 
     @Test
     void completeReachesThePortOnceAndOnlyForASuccess() {
-        CodenameOneImplementation old = DeviceServices.get();
-        PayImpl impl = new PayImpl();
-        DeviceServices.setImplementation(impl);
+        implementation.setPlatformPaySupported(true);
+        implementation.setPlatformPayAnswer("ok:tok");
+        implementation.getPlatformPayCompletions().clear();
+        List<Boolean> completions = implementation.getPlatformPayCompletions();
         try {
             Capture cap = new Capture();
             PlatformPay.requestPayment(new PlatformPay.Request("x", "1.00", "USD", "US"), cap);
@@ -83,20 +56,20 @@ class PlatformPayCompleteTest extends UITestBase {
             assertEquals(PlatformPay.Result.SUCCESS, r.getStatus());
             r.complete(false);
             r.complete(true);
-            assertEquals(1, impl.completions.size());
-            assertFalse(impl.completions.get(0).booleanValue());
+            assertEquals(1, completions.size());
+            assertFalse(completions.get(0).booleanValue());
 
-            impl.answer = "cancel";
+            implementation.setPlatformPayAnswer("cancel");
             PlatformPay.requestPayment(new PlatformPay.Request("x", "1.00", "USD", "US"), cap);
             flushSerialCalls();
             cap.results.get(1).complete(true);
-            assertEquals(1, impl.completions.size());
+            assertEquals(1, completions.size());
 
             // A decoded result that came from no port closes nothing.
             PlatformPay.Result.decode("ok:t").complete(true);
-            assertEquals(1, impl.completions.size());
+            assertEquals(1, completions.size());
         } finally {
-            DeviceServices.setImplementation(old);
+            implementation.setPlatformPaySupported(false);
         }
     }
 }

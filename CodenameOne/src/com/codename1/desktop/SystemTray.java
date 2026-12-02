@@ -23,7 +23,7 @@
 package com.codename1.desktop;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.ui.Display;
 import com.codename1.ui.Image;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -69,7 +69,7 @@ public final class SystemTray {
     ///
     /// true on a desktop platform with a system tray
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isSystemTraySupported();
     }
 
@@ -197,7 +197,7 @@ public final class SystemTray {
     }
 
     private static void update() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || !impl.isSystemTraySupported()) {
             return;
         }

@@ -23,9 +23,15 @@
 package com.codename1.payment;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.io.JSONParser;
 import com.codename1.ui.CN;
+import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /// Apple Pay and Google Pay: shows the platform payment sheet and hands back
 /// the encrypted payment token for the app's payment service provider (PSP).
@@ -115,7 +121,7 @@ public final class PlatformPay {
         if (PROVIDER.provider != null) {
             return true;
         }
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isPlatformPaySupported();
     }
 
@@ -137,7 +143,7 @@ public final class PlatformPay {
             p.isReadyToPay(request.toGoogleReadyJson(), request.test, edt);
             return;
         }
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || !impl.isPlatformPaySupported()) {
             edt.onSucess(Boolean.FALSE);
             return;
@@ -163,7 +169,7 @@ public final class PlatformPay {
             return;
         }
         SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback), true);
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || !impl.isPlatformPaySupported()) {
             decode.onSucess("error:Platform payments are not supported here");
             return;
@@ -265,24 +271,40 @@ public final class PlatformPay {
             return sb.toString();
         }
 
-        private void appendCardMethod(StringBuilder sb, boolean withToken) {
-            sb.append("{\"type\":\"CARD\",\"parameters\":{\"allowedAuthMethods\":[\"PAN_ONLY\",\"CRYPTOGRAM_3DS\"],"
-                    + "\"allowedCardNetworks\":[");
+        private Map<String, Object> cardMethod(boolean withToken) {
+            List<Object> auth = new ArrayList<Object>();
+            auth.add("PAN_ONLY");
+            auth.add("CRYPTOGRAM_3DS");
+            List<Object> nets = new ArrayList<Object>();
             for (int i = 0; i < networks.length; i++) {
-                if (i > 0) {
-                    sb.append(',');
-                }
-                quote(sb, networks[i]);
+                nets.add(networks[i]);
             }
-            sb.append("]}");
+            Map<String, Object> params = new LinkedHashMap<String, Object>();
+            params.put("allowedAuthMethods", auth);
+            params.put("allowedCardNetworks", nets);
+            Map<String, Object> m = new LinkedHashMap<String, Object>();
+            m.put("type", "CARD");
+            m.put("parameters", params);
             if (withToken) {
-                sb.append(",\"tokenizationSpecification\":{\"type\":\"PAYMENT_GATEWAY\",\"parameters\":{\"gateway\":");
-                quote(sb, gateway == null ? "example" : gateway);
-                sb.append(",\"gatewayMerchantId\":");
-                quote(sb, gatewayMerchantId == null ? "" : gatewayMerchantId);
-                sb.append("}}");
+                Map<String, Object> tp = new LinkedHashMap<String, Object>();
+                tp.put("gateway", gateway == null ? "example" : gateway);
+                tp.put("gatewayMerchantId", gatewayMerchantId == null ? "" : gatewayMerchantId);
+                Map<String, Object> spec = new LinkedHashMap<String, Object>();
+                spec.put("type", "PAYMENT_GATEWAY");
+                spec.put("parameters", tp);
+                m.put("tokenizationSpecification", spec);
             }
-            sb.append('}');
+            return m;
+        }
+
+        private Map<String, Object> googleRequest(boolean withToken) {
+            List<Object> methods = new ArrayList<Object>();
+            methods.add(cardMethod(withToken));
+            Map<String, Object> m = new LinkedHashMap<String, Object>();
+            m.put("apiVersion", Long.valueOf(2));
+            m.put("apiVersionMinor", Long.valueOf(0));
+            m.put("allowedPaymentMethods", methods);
+            return m;
         }
 
         /// The Google Pay `IsReadyToPayRequest` this request maps to.
@@ -291,10 +313,7 @@ public final class PlatformPay {
         ///
         /// the JSON text
         public String toGoogleReadyJson() {
-            StringBuilder sb = new StringBuilder("{\"apiVersion\":2,\"apiVersionMinor\":0,\"allowedPaymentMethods\":[");
-            appendCardMethod(sb, false);
-            sb.append("]}");
-            return sb.toString();
+            return JSONParser.toJson(googleRequest(false));
         }
 
         /// The Google Pay `PaymentDataRequest` this request maps to.
@@ -303,47 +322,23 @@ public final class PlatformPay {
         ///
         /// the JSON text
         public String toGooglePayJson() {
-            StringBuilder sb = new StringBuilder("{\"apiVersion\":2,\"apiVersionMinor\":0,\"allowedPaymentMethods\":[");
-            appendCardMethod(sb, true);
-            sb.append("],\"transactionInfo\":{\"totalPriceStatus\":\"FINAL\",\"totalPriceLabel\":");
-            quote(sb, label == null ? "" : label);
-            sb.append(",\"totalPrice\":");
-            quote(sb, amount);
-            sb.append(",\"currencyCode\":");
-            quote(sb, currencyCode);
-            sb.append(",\"countryCode\":");
-            quote(sb, countryCode);
-            sb.append('}');
+            Map<String, Object> m = googleRequest(true);
+            Map<String, Object> tx = new LinkedHashMap<String, Object>();
+            tx.put("totalPriceStatus", "FINAL");
+            tx.put("totalPriceLabel", label == null ? "" : label);
+            tx.put("totalPrice", amount == null ? "" : amount);
+            tx.put("currencyCode", currencyCode == null ? "" : currencyCode);
+            tx.put("countryCode", countryCode == null ? "" : countryCode);
+            m.put("transactionInfo", tx);
             if (merchantName != null) {
-                sb.append(",\"merchantInfo\":{\"merchantName\":");
-                quote(sb, merchantName);
-                sb.append('}');
+                Map<String, Object> mi = new LinkedHashMap<String, Object>();
+                mi.put("merchantName", merchantName);
+                m.put("merchantInfo", mi);
             }
-            sb.append('}');
-            return sb.toString();
+            return JSONParser.toJson(m);
         }
     }
 
-    static void quote(StringBuilder sb, String s) {
-        sb.append('"');
-        int len = s == null ? 0 : s.length();
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            if (c == '"' || c == '\\') {
-                sb.append('\\').append(c);
-            } else if (c < 0x20) {
-                String hex = Integer.toHexString(c);
-                sb.append("\\u00");
-                if (hex.length() < 2) {
-                    sb.append('0');
-                }
-                sb.append(hex);
-            } else {
-                sb.append(c);
-            }
-        }
-        sb.append('"');
-    }
 
     /// The outcome of `#requestPayment(Request, SuccessCallback)`.
     public static final class Result {
@@ -384,7 +379,7 @@ public final class PlatformPay {
             }
             completed = true;
             if (throughPort) {
-                CodenameOneImplementation impl = DeviceServices.get();
+                CodenameOneImplementation impl = Display.getPlatformImplementation();
                 if (impl != null) {
                     impl.completePlatformPayment(success);
                 }

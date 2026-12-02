@@ -23,6 +23,7 @@
 package com.codename1.qrcode;
 
 import com.codename1.ui.Image;
+import com.codename1.util.StringUtil;
 
 /// Generates 1D and 2D barcodes in pure Java and draws them as an [Image].
 ///
@@ -145,9 +146,9 @@ public final class BarcodeImage {
             case QR_CODE:
                 return qr(data);
             case PDF417:
-                return Pdf417Encoder.encode(utf8(data));
+                return Pdf417Encoder.encode(StringUtil.getBytes(data));
             case AZTEC:
-                return AztecEncoder.encode(utf8(data));
+                return AztecEncoder.encode(StringUtil.getBytes(data));
             default:
                 throw new IllegalArgumentException("unknown barcode format " + format);
         }
@@ -463,14 +464,6 @@ public final class BarcodeImage {
 
     private static boolean[][] row(boolean[] r) {
         return new boolean[][] {r};
-    }
-
-    private static byte[] utf8(String data) {
-        try {
-            return data.getBytes("UTF-8");
-        } catch (java.io.UnsupportedEncodingException e) {
-            throw new IllegalArgumentException("UTF-8 is not available");
-        }
     }
 
     private static int quietZone(int format) {

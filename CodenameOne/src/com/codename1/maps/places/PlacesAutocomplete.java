@@ -22,8 +22,8 @@
  */
 package com.codename1.maps.places;
 
-import com.codename1.cloud.CloudHttp;
 import com.codename1.io.Log;
+import com.codename1.io.Util;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -178,7 +178,7 @@ public class PlacesAutocomplete extends Container {
     /// the token
     public String getSessionToken() {
         if (sessionToken == null) {
-            sessionToken = CloudHttp.randomToken(32);
+            sessionToken = Util.randomToken(24);
         }
         return sessionToken;
     }

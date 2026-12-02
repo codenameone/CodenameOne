@@ -24,60 +24,21 @@ package com.codename1.cloud;
 
 import com.codename1.io.JSONParser;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
+import com.codename1.util.SuccessCallback;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 
-/// Helpers shared by the REST clients: UTF-8 conversion, JSON and URL
-/// component encoding.
+/// Helpers shared by the REST clients: JSON bodies and the response handlers.
+/// UTF-8 conversion is `com.codename1.util.StringUtil`, URL encoding
+/// `com.codename1.io.Util#encodeUriComponent(String)` and JSON member reads
+/// `com.codename1.mapping.JsonValues`.
 public final class CloudHttp {
-    private static final Random RANDOM = new Random(System.currentTimeMillis());
-
     private CloudHttp() {
-    }
-
-    /// Encodes a string as UTF-8 bytes.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the string
-    ///
-    /// #### Returns
-    ///
-    /// the bytes
-    public static byte[] utf8(String s) {
-        try {
-            return s.getBytes("UTF-8");
-        } catch (UnsupportedEncodingException ex) {
-            throw new IllegalStateException(ex.toString());
-        }
-    }
-
-    /// Decodes UTF-8 bytes.
-    ///
-    /// #### Parameters
-    ///
-    /// - `b`: the bytes, may be null
-    ///
-    /// #### Returns
-    ///
-    /// the string, empty for null
-    public static String string(byte[] b) {
-        if (b == null) {
-            return "";
-        }
-        try {
-            return new String(b, "UTF-8");
-        } catch (UnsupportedEncodingException ex) {
-            throw new IllegalStateException(ex.toString());
-        }
     }
 
     /// Serializes a map or list to JSON bytes.
@@ -91,7 +52,7 @@ public final class CloudHttp {
     /// the UTF-8 JSON
     public static byte[] toJson(Object value) {
         if (value instanceof Map) {
-            return utf8(JSONParser.toJson((Map) value));
+            return StringUtil.getBytes(JSONParser.toJson((Map) value));
         }
         if (value instanceof List) {
             Map<String, Object> m = new HashMap<String, Object>();
@@ -99,9 +60,9 @@ public final class CloudHttp {
             String s = JSONParser.toJson(m);
             int start = s.indexOf('[');
             int end = s.lastIndexOf(']');
-            return utf8(s.substring(start, end + 1));
+            return StringUtil.getBytes(s.substring(start, end + 1));
         }
-        return utf8("null");
+        return StringUtil.getBytes("null");
     }
 
     /// Parses a JSON response. A top level array is returned under the key `root`.
@@ -114,16 +75,10 @@ public final class CloudHttp {
     ///
     /// the parsed map, empty when the body is empty or invalid
     public static Map<String, Object> parseJson(byte[] body) {
-        String s = string(body).trim();
-        if (s.length() == 0) {
-            return new HashMap<String, Object>();
-        }
+        // Kept as a delegate rather than inlined at every caller: the handlers
+        // need an empty map (never null, never an exception) for 204 bodies.
         try {
-            JSONParser p = new JSONParser();
-            p.setIncludeNullsInstance(true);
-            p.setUseBooleanInstance(true);
-            p.setUseLongsInstance(true);
-            return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(utf8(s)), "UTF-8"));
+            return JSONParser.parseJSONTyped(body);
         } catch (IOException ex) {
             return new HashMap<String, Object>();
         }
@@ -156,154 +111,6 @@ public final class CloudHttp {
         return out;
     }
 
-    /// Percent-encodes a URL component as UTF-8. Only the RFC 3986
-    /// unreserved characters are kept, so `/` becomes `%2F`.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the component
-    ///
-    /// #### Returns
-    ///
-    /// the encoded text
-    public static String encodeComponent(String s) {
-        byte[] b = utf8(s);
-        StringBuilder sb = new StringBuilder(b.length + 8);
-        String hex = "0123456789ABCDEF";
-        for (int i = 0; i < b.length; i++) {
-            int c = b[i] & 0xff;
-            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
-                    || c == '-' || c == '_' || c == '.' || c == '~') {
-                sb.append((char) c);
-            } else {
-                sb.append('%').append(hex.charAt(c >> 4)).append(hex.charAt(c & 15));
-            }
-        }
-        return sb.toString();
-    }
-
-    /// Encodes each segment of a slash-separated path and keeps the slashes.
-    ///
-    /// #### Parameters
-    ///
-    /// - `path`: the path
-    ///
-    /// #### Returns
-    ///
-    /// the encoded path
-    public static String encodePath(String path) {
-        StringBuilder sb = new StringBuilder();
-        int start = 0;
-        while (true) {
-            int slash = path.indexOf('/', start);
-            if (slash < 0) {
-                sb.append(encodeComponent(path.substring(start)));
-                return sb.toString();
-            }
-            sb.append(encodeComponent(path.substring(start, slash))).append('/');
-            start = slash + 1;
-        }
-    }
-
-    /// Folds ASCII letters to lower case without consulting the locale.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: the text
-    ///
-    /// #### Returns
-    ///
-    /// the folded text
-    public static String asciiLower(String s) {
-        StringBuilder sb = new StringBuilder(s.length());
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
-        }
-        return sb.toString();
-    }
-
-    /// Creates a random hexadecimal token, used for session tokens.
-    ///
-    /// #### Parameters
-    ///
-    /// - `length`: the number of hex digits
-    ///
-    /// #### Returns
-    ///
-    /// the token
-    public static String randomToken(int length) {
-        StringBuilder sb = new StringBuilder(length);
-        String hex = "0123456789abcdef";
-        for (int i = 0; i < length; i++) {
-            sb.append(hex.charAt(RANDOM.nextInt(16)));
-        }
-        return sb.toString();
-    }
-
-    /// Reads a string value from a parsed JSON map.
-    ///
-    /// #### Parameters
-    ///
-    /// - `m`: the map, may be null
-    ///
-    /// - `key`: the key
-    ///
-    /// #### Returns
-    ///
-    /// the value as a string, or null when absent
-    public static String str(Map m, String key) {
-        if (m == null) {
-            return null;
-        }
-        Object o = m.get(key);
-        if (o == null || o instanceof Map || o instanceof List) {
-            return null;
-        }
-        String s = o.toString();
-        return "null".equals(s) ? null : s;
-    }
-
-    /// Reads a nested map from a parsed JSON map.
-    ///
-    /// #### Parameters
-    ///
-    /// - `m`: the map, may be null
-    ///
-    /// - `key`: the key
-    ///
-    /// #### Returns
-    ///
-    /// the nested map, or null when absent
-    public static Map<String, Object> map(Map m, String key) {
-        if (m == null) {
-            return null;
-        }
-        Object o = m.get(key);
-        return o instanceof Map ? (Map<String, Object>) o : null;
-    }
-
-    /// Reads a number from a parsed JSON map.
-    ///
-    /// #### Parameters
-    ///
-    /// - `m`: the map, may be null
-    ///
-    /// - `key`: the key
-    ///
-    /// - `def`: the value when absent
-    ///
-    /// #### Returns
-    ///
-    /// the number
-    public static double num(Map m, String key, double def) {
-        if (m == null) {
-            return def;
-        }
-        Object o = m.get(key);
-        return o instanceof Number ? ((Number) o).doubleValue() : def;
-    }
-
     /// Completes `out` with an error when `status` is not a 2xx code.
     ///
     /// #### Parameters
@@ -321,7 +128,7 @@ public final class CloudHttp {
         if (status >= 200 && status < 300) {
             return false;
         }
-        out.error(new CloudHttpException(status, string(body)));
+        out.error(new CloudHttpException(status, body == null ? "" : StringUtil.newString(body)));
         return true;
     }
 
@@ -375,6 +182,69 @@ public final class CloudHttp {
     /// the handler
     public static CloudHttpTransport.Handler rowsHandler(AsyncResource<List<Map<String, Object>>> out) {
         return new ResultHandler(out, 3);
+    }
+
+    /// What `#retryOn401(CloudHttpTransport.Handler, Reauthenticator)` does
+    /// when a request is refused with 401: refresh the credentials, then send
+    /// the same request again without another retry.
+    public interface Reauthenticator {
+        /// Starts refreshing the credentials.
+        ///
+        /// #### Returns
+        ///
+        /// a resource that completes when fresh credentials are in place
+        AsyncResource<?> refresh();
+
+        /// Sends the original request again with the fresh credentials, to
+        /// the original handler, without retrying a second time.
+        void resend();
+    }
+
+    /// Wraps a handler so that a 401 response refreshes the credentials and
+    /// resends the request once. Any other status, and a 401 whose refresh
+    /// fails, reaches `handler` unchanged.
+    ///
+    /// #### Parameters
+    ///
+    /// - `handler`: the handler of the original request
+    /// - `auth`: refreshes the credentials and resends
+    ///
+    /// #### Returns
+    ///
+    /// the wrapping handler
+    public static CloudHttpTransport.Handler retryOn401(CloudHttpTransport.Handler handler, Reauthenticator auth) {
+        return new RetryOn401(handler, auth);
+    }
+
+    private static final class RetryOn401 implements CloudHttpTransport.Handler {
+        private final CloudHttpTransport.Handler handler;
+        private final Reauthenticator auth;
+
+        RetryOn401(CloudHttpTransport.Handler handler, Reauthenticator auth) {
+            this.handler = handler;
+            this.auth = auth;
+        }
+
+        @Override
+        public void onResponse(final int status, final byte[] resp, final Map<String, String> h) {
+            if (status != 401) {
+                handler.onResponse(status, resp, h);
+                return;
+            }
+            AsyncResource refresh = auth.refresh();
+            refresh.ready(new SuccessCallback() {
+                @Override
+                public void onSucess(Object value) {
+                    auth.resend();
+                }
+            });
+            refresh.except(new SuccessCallback<Throwable>() {
+                @Override
+                public void onSucess(Throwable t) {
+                    handler.onResponse(status, resp, h);
+                }
+            });
+        }
     }
 
     private static final class ResultHandler implements CloudHttpTransport.Handler {

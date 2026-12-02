@@ -23,8 +23,8 @@
 package com.codename1.system;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
 import com.codename1.ui.CN;
+import com.codename1.ui.Display;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -96,7 +96,7 @@ public final class Battery {
     ///
     /// the charge percentage or -1
     public static int getLevel() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl == null ? -1 : impl.getBatteryLevel();
     }
 
@@ -106,7 +106,7 @@ public final class Battery {
     ///
     /// one of the `STATE_` constants
     public static int getState() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl == null ? STATE_UNKNOWN : impl.getBatteryState();
     }
 
@@ -117,7 +117,7 @@ public final class Battery {
     ///
     /// true in low power mode
     public static boolean isLowPowerMode() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isLowPowerMode();
     }
 

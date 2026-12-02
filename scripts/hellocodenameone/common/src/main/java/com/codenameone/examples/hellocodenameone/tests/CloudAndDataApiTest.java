@@ -22,14 +22,15 @@
  */
 package com.codenameone.examples.hellocodenameone.tests;
 
+import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.JsonUrlRemoteConfigProvider;
 import com.codename1.cloud.RemoteConfig;
-import com.codename1.cloud.firebase.FirestoreTransport;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.MarkerClusterer;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.InputMask;
 import com.codename1.util.Linkify;
+import com.codename1.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -43,7 +44,7 @@ import java.util.Map;
 public class CloudAndDataApiTest extends BaseTest {
 
     /// Answers every request with one canned JSON body, synchronously.
-    private static final class CannedTransport implements FirestoreTransport {
+    private static final class CannedTransport implements CloudHttpTransport {
         private final String body;
         int requests;
 
@@ -52,10 +53,10 @@ public class CloudAndDataApiTest extends BaseTest {
         }
 
         @Override
-        public void send(String method, String url, Map<String, String> headers, String requestBody,
-                ResponseHandler handler) {
+        public void send(String method, String url, Map<String, String> headers, byte[] requestBody,
+                CloudHttpTransport.Handler handler) {
             requests++;
-            handler.onResponse(200, body, new HashMap<String, String>());
+            handler.onResponse(200, StringUtil.getBytes(body), new HashMap<String, String>());
         }
     }
 

@@ -22,10 +22,10 @@
  */
 package com.codename1.cloud.firebase;
 
-import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.junit.UITestBase;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import org.junit.jupiter.api.Test;
 
@@ -66,7 +66,7 @@ class FirebaseStorageTest extends UITestBase {
             if (a[3] != null) {
                 h.putAll((Map<String, String>) a[3]);
             }
-            handler.onResponse(((Integer) a[0]).intValue(), CloudHttp.utf8((String) a[1]), h);
+            handler.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes((String) a[1]), h);
         }
 
         Map<String, String> headers(int i) {
@@ -162,7 +162,7 @@ class FirebaseStorageTest extends UITestBase {
         assertEquals(1, tokens.refreshes);
         assertEquals("Firebase T2", t.headers(1).get("Authorization"));
         assertTrue(((String) t.requests.get(1)[1]).endsWith("/o/x.txt?alt=media"));
-        assertEquals("abc", CloudHttp.string(got[0]));
+        assertEquals("abc", StringUtil.newString(got[0]));
     }
 
     @Test

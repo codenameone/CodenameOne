@@ -22,7 +22,7 @@
  */
 package com.codename1.cloud.supabase;
 
-import com.codename1.cloud.CloudHttp;
+import com.codename1.mapping.JsonValues;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -67,24 +67,24 @@ public final class SupabaseSession {
     ///
     /// the session, or null when the response holds no access token
     public static SupabaseSession fromJson(Map<String, Object> json) {
-        String access = CloudHttp.str(json, "access_token");
+        String access = JsonValues.getString(json, "access_token");
         if (access == null) {
             return null;
         }
-        long expiresAt = (long) CloudHttp.num(json, "expires_at", 0);
+        long expiresAt = (long) JsonValues.getDouble(json, "expires_at", 0);
         if (expiresAt == 0) {
-            expiresAt = System.currentTimeMillis() / 1000 + (long) CloudHttp.num(json, "expires_in", 3600);
+            expiresAt = System.currentTimeMillis() / 1000 + (long) JsonValues.getDouble(json, "expires_in", 3600);
         }
-        Map<String, Object> user = CloudHttp.map(json, "user");
-        String id = CloudHttp.str(user, "id");
+        Map<String, Object> user = JsonValues.getMap(json, "user");
+        String id = JsonValues.getString(user, "id");
         if (id == null) {
-            id = CloudHttp.str(json, "user_id");
+            id = JsonValues.getString(json, "user_id");
         }
-        String email = CloudHttp.str(user, "email");
+        String email = JsonValues.getString(user, "email");
         if (email == null) {
-            email = CloudHttp.str(json, "email");
+            email = JsonValues.getString(json, "email");
         }
-        return new SupabaseSession(access, CloudHttp.str(json, "refresh_token"), expiresAt, id, email);
+        return new SupabaseSession(access, JsonValues.getString(json, "refresh_token"), expiresAt, id, email);
     }
 
     Map<String, Object> toJson() {

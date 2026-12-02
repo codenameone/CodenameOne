@@ -30,6 +30,7 @@ import com.codename1.io.gzip.GZConnectionRequest;
 import com.codename1.l10n.ParseException;
 import com.codename1.l10n.SimpleDateFormat;
 import com.codename1.properties.PropertyBusinessObject;
+import com.codename1.security.SecureRandom;
 import com.codename1.ui.CN;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.EncodedImage;
@@ -41,6 +42,7 @@ import com.codename1.util.CallbackAdapter;
 import com.codename1.util.EasyThread;
 import com.codename1.util.FailureCallback;
 import com.codename1.util.OnComplete;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import com.codename1.util.Wrapper;
 
@@ -3513,5 +3515,87 @@ public final class Util {
             return out;
         }
 
+    }
+
+    /// Percent-encodes a string as one URI component, strictly by RFC 3986.
+    ///
+    /// Every byte of the UTF-8 form is encoded except the unreserved set
+    /// `A-Z a-z 0-9 - _ . ~`, with upper-case hex digits. Unlike
+    /// `#encodeUrl(String)` the result does not depend on
+    /// `#setIgnorCharsWhileEncoding(String)`, so it is safe for path segments
+    /// and query values sent to REST services that sign or route on the exact
+    /// bytes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `s`: the component
+    ///
+    /// #### Returns
+    ///
+    /// the encoded component
+    public static String encodeUriComponent(String s) {
+        byte[] b = StringUtil.getBytes(s);
+        StringBuilder sb = new StringBuilder(b.length + 8);
+        String hex = "0123456789ABCDEF";
+        for (int i = 0; i < b.length; i++) {
+            int c = b[i] & 0xff;
+            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+                    || c == '-' || c == '_' || c == '.' || c == '~') {
+                sb.append((char) c);
+            } else {
+                sb.append('%').append(hex.charAt(c >> 4)).append(hex.charAt(c & 15));
+            }
+        }
+        return sb.toString();
+    }
+
+    /// Encodes each `/`-separated segment of a path with
+    /// `#encodeUriComponent(String)` and keeps the slashes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the path
+    ///
+    /// #### Returns
+    ///
+    /// the encoded path
+    public static String encodeUriPath(String path) {
+        StringBuilder sb = new StringBuilder();
+        int start = 0;
+        while (true) {
+            int slash = path.indexOf('/', start);
+            if (slash < 0) {
+                sb.append(encodeUriComponent(path.substring(start)));
+                return sb.toString();
+            }
+            sb.append(encodeUriComponent(path.substring(start, slash))).append('/');
+            start = slash + 1;
+        }
+    }
+
+    /// Returns an unguessable token: `byteLength` bytes from
+    /// `com.codename1.security.SecureRandom`, base64url encoded without
+    /// padding. Suitable for OAuth state and nonce values, session tokens and
+    /// similar identifiers.
+    ///
+    /// #### Parameters
+    ///
+    /// - `byteLength`: the number of random bytes
+    ///
+    /// #### Returns
+    ///
+    /// the token
+    public static String randomToken(int byteLength) {
+        String s = Base64.encodeUrlSafe(SecureRandom.bytes(byteLength));
+        StringBuilder b = new StringBuilder(s.length());
+        int len = s.length();
+        for (int i = 0; i < len; i++) {
+            char c = s.charAt(i);
+            if (c == '=' || c == '\n' || c == '\r') {
+                continue;
+            }
+            b.append(c);
+        }
+        return b.toString();
     }
 }

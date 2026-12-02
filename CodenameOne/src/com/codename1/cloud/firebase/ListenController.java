@@ -22,8 +22,11 @@
  */
 package com.codename1.cloud.firebase;
 
+import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
 import com.codename1.ui.CN;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -177,7 +180,7 @@ final class ListenController implements ListenerRegistration {
     String channelUrl(String extra) {
         StringBuilder sb = new StringBuilder(db.getBaseUrl());
         sb.append("/google.firestore.v1.Firestore/Listen/channel?database=")
-                .append(Firestore.encodeSegment(db.getDatabaseName()))
+                .append(Util.encodeUriComponent(db.getDatabaseName()))
                 .append("&VER=8");
         sb.append(extra);
         String token = db.getTokenProvider() == null ? null : db.getTokenProvider().getIdToken();
@@ -190,9 +193,9 @@ final class ListenController implements ListenerRegistration {
         // The ID token travels in the URL ($httpHeaders), as the Firebase JS
         // SDK sends it: WebChannel's GET back channel cannot carry headers.
         // Nothing here logs this URL; keep it that way.
-        sb.append("&%24httpHeaders=").append(Firestore.encodeSegment(h.toString()));
+        sb.append("&%24httpHeaders=").append(Util.encodeUriComponent(h.toString()));
         if (db.getApiKey() != null) {
-            sb.append("&key=").append(Firestore.encodeSegment(db.getApiKey()));
+            sb.append("&key=").append(Util.encodeUriComponent(db.getApiKey()));
         }
         sb.append("&t=1");
         return sb.toString();
@@ -230,12 +233,13 @@ final class ListenController implements ListenerRegistration {
         current = false;
         state.clear();
         String url = channelUrl("&RID=" + (++rid) + "&CVER=22&X-HTTP-Session-Id=gsessionid");
-        String body = "count=1&ofs=0&req0___data__=" + Firestore.encodeSegment(addTargetJson());
+        String body = "count=1&ofs=0&req0___data__=" + Util.encodeUriComponent(addTargetJson());
         Map<String, String> headers = new LinkedHashMap<String, String>();
         headers.put("Content-Type", "application/x-www-form-urlencoded");
-        db.getTransport().send("POST", url, headers, body, new FirestoreTransport.ResponseHandler() {
+        db.getTransport().send("POST", url, headers, StringUtil.getBytes(body), new CloudHttpTransport.Handler() {
             @Override
-            public void onResponse(int status, String text, Map<String, String> respHeaders) {
+            public void onResponse(int status, byte[] textBytes, Map<String, String> respHeaders) {
+                String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                 if (gen != generation) {
                     return;
                 }
@@ -243,7 +247,7 @@ final class ListenController implements ListenerRegistration {
                     channelFailed(new FirestoreException(status, text));
                     return;
                 }
-                sessionId = respHeaders == null ? null : respHeaders.get("X-HTTP-Session-Id");
+                sessionId = respHeaders == null ? null : respHeaders.get("x-http-session-id");
                 if (!handleFrames(text) || sid == null) {
                     channelFailed(new FirestoreException(status, "WebChannel handshake without a session"));
                     return;
@@ -263,10 +267,10 @@ final class ListenController implements ListenerRegistration {
         if (stopped || gen != generation) {
             return;
         }
-        String extra = "&RID=rpc&SID=" + Firestore.encodeSegment(sid)
+        String extra = "&RID=rpc&SID=" + Util.encodeUriComponent(sid)
                 + "&AID=" + parser.getLastArrayId() + "&CI=1&TYPE=xmlhttp";
         if (sessionId != null) {
-            extra = "&gsessionid=" + Firestore.encodeSegment(sessionId) + extra;
+            extra = "&gsessionid=" + Util.encodeUriComponent(sessionId) + extra;
         }
         parser.resetBuffer();
         final long aidBefore = parser.getLastArrayId();
@@ -280,9 +284,10 @@ final class ListenController implements ListenerRegistration {
             }
         }, stallTimeout);
         db.getTransport().send("GET", channelUrl(extra), new LinkedHashMap<String, String>(), null,
-                new FirestoreTransport.ResponseHandler() {
+                new CloudHttpTransport.Handler() {
                     @Override
-                    public void onResponse(int status, String text, Map<String, String> respHeaders) {
+                    public void onResponse(int status, byte[] textBytes, Map<String, String> respHeaders) {
+                        String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                         if (gen != generation || stopped) {
                             return;
                         }

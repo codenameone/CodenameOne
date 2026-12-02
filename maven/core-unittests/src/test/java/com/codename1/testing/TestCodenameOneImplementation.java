@@ -6546,4 +6546,41 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         nativeDragSourceRegistrations = 0;
         nativeDropTargetRegistrations = 0;
     }
+
+    // Platform pay hooks; PlatformPayCompleteTest drives them.
+    private boolean platformPaySupported;
+    private String platformPayAnswer = "ok:tok";
+    private final java.util.List<Boolean> platformPayCompletions = new java.util.ArrayList<Boolean>();
+
+    public void setPlatformPaySupported(boolean supported) {
+        platformPaySupported = supported;
+    }
+
+    public void setPlatformPayAnswer(String answer) {
+        platformPayAnswer = answer;
+    }
+
+    public java.util.List<Boolean> getPlatformPayCompletions() {
+        return platformPayCompletions;
+    }
+
+    @Override
+    public boolean isPlatformPaySupported() {
+        return platformPaySupported;
+    }
+
+    @Override
+    public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+            String label, String amount, String networks, com.codename1.util.SuccessCallback<String> callback) {
+        if (!platformPaySupported) {
+            super.requestPlatformPayment(merchantId, countryCode, currencyCode, label, amount, networks, callback);
+            return;
+        }
+        callback.onSucess(platformPayAnswer);
+    }
+
+    @Override
+    public void completePlatformPayment(boolean success) {
+        platformPayCompletions.add(Boolean.valueOf(success));
+    }
 }

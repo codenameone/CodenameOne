@@ -27,6 +27,7 @@ import com.codename1.cloud.CloudHttpException;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.io.Preferences;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -64,7 +65,7 @@ public class SupabaseAuth {
             loaded = true;
             String s = Preferences.get(prefKey(), (String) null);
             if (s != null && s.length() > 0) {
-                session = SupabaseSession.fromJson(CloudHttp.parseJson(CloudHttp.utf8(s)));
+                session = SupabaseSession.fromJson(CloudHttp.parseJson(StringUtil.getBytes(s)));
             }
         }
         return session;
@@ -85,7 +86,7 @@ public class SupabaseAuth {
         if (s == null) {
             Preferences.delete(prefKey());
         } else {
-            Preferences.set(prefKey(), CloudHttp.string(CloudHttp.toJson(s.toJson())));
+            Preferences.set(prefKey(), StringUtil.newString(CloudHttp.toJson(s.toJson())));
         }
         SupabaseRealtime rt = supabase.existingRealtime();
         if (rt != null) {
@@ -248,7 +249,7 @@ public class SupabaseAuth {
                 }
                 SupabaseSession s = SupabaseSession.fromJson(CloudHttp.parseJson(resp));
                 if (s == null && !allowNoSession) {
-                    out.error(new CloudHttpException(status, CloudHttp.string(resp)));
+                    out.error(new CloudHttpException(status, resp == null ? "" : StringUtil.newString(resp)));
                     return;
                 }
                 // onlyAtGeneration >= 0: a refresh, stored only if nothing replaced

@@ -22,15 +22,16 @@
  */
 package com.codename1.cloud.firebase;
 
+import com.codename1.cloud.CloudHttp;
+import com.codename1.cloud.CloudHttpTransport;
+import com.codename1.cloud.ConnectionRequestHttpTransport;
 import com.codename1.io.JSONParser;
+import com.codename1.io.Util;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -65,7 +66,7 @@ public class Firestore {
     private String baseUrl = "https://firestore.googleapis.com";
     private String apiKey;
     private TokenProvider tokenProvider;
-    private FirestoreTransport transport;
+    private CloudHttpTransport transport;
 
     /// Creates a client for the `(default)` database.
     ///
@@ -129,16 +130,16 @@ public class Firestore {
     /// #### Parameters
     ///
     /// - `transport`: the transport
-    public void setTransport(FirestoreTransport transport) {
+    public void setTransport(CloudHttpTransport transport) {
         this.transport = transport;
     }
 
     /// #### Returns
     ///
     /// the HTTP transport in use
-    public FirestoreTransport getTransport() {
+    public CloudHttpTransport getTransport() {
         if (transport == null) {
-            transport = new ConnectionRequestTransport();
+            transport = new ConnectionRequestHttpTransport();
         }
         return transport;
     }
@@ -338,7 +339,7 @@ public class Firestore {
         Map<String, Object> body = new LinkedHashMap<String, Object>();
         body.put("structuredQuery", query.toStructuredQuery());
         String url = resourceUrl(parentPath == null ? getDocumentsRoot()
-                : getDocumentsRoot() + "/" + encodePath(parentPath), ":runQuery", null);
+                : getDocumentsRoot() + "/" + Util.encodeUriPath(parentPath), ":runQuery", null);
         call("POST", url, JSONParser.toJson(body), new ErrHandler(out) {
             @Override
             void ok(int status, Map json) {
@@ -439,7 +440,7 @@ public class Firestore {
             if (sb.length() > 0) {
                 sb.append('&');
             }
-            sb.append("updateMask.fieldPaths=").append(encodeSegment(quoteFieldPath(it.next())));
+            sb.append("updateMask.fieldPaths=").append(Util.encodeUriComponent(quoteFieldPath(it.next())));
         }
         return sb.toString();
     }
@@ -476,7 +477,7 @@ public class Firestore {
     }
 
     String docUrl(String path, String query) {
-        return resourceUrl(getDocumentsRoot() + "/" + encodePath(path), "", query);
+        return resourceUrl(getDocumentsRoot() + "/" + Util.encodeUriPath(path), "", query);
     }
 
     String resourceUrl(String resource, String verb, String query) {
@@ -487,61 +488,9 @@ public class Firestore {
             sep = '&';
         }
         if (apiKey != null) {
-            sb.append(sep).append("key=").append(encodeSegment(apiKey));
+            sb.append(sep).append("key=").append(Util.encodeUriComponent(apiKey));
         }
         return sb.toString();
-    }
-
-    static String encodePath(String path) {
-        StringBuilder sb = new StringBuilder();
-        int start = 0;
-        while (start <= path.length()) {
-            int e = path.indexOf('/', start);
-            if (e < 0) {
-                e = path.length();
-            }
-            if (sb.length() > 0) {
-                sb.append('/');
-            }
-            sb.append(encodeSegment(path.substring(start, e)));
-            start = e + 1;
-        }
-        return sb.toString();
-    }
-
-    static String encodeSegment(String s) {
-        byte[] b;
-        try {
-            b = s.getBytes("UTF-8");
-        } catch (IOException ex) {
-            return s;
-        }
-        StringBuilder sb = new StringBuilder(b.length);
-        for (int i = 0; i < b.length; i++) {
-            int c = b[i] & 0xff;
-            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-                    || c == '-' || c == '_' || c == '.' || c == '~' || c == '(' || c == ')') {
-                sb.append((char) c);
-            } else {
-                sb.append('%').append(Character.forDigit(c >> 4, 16)).append(Character.forDigit(c & 15, 16));
-            }
-        }
-        return sb.toString();
-    }
-
-    static Map parseJson(String body) {
-        if (body == null || body.trim().length() == 0) {
-            return new HashMap();
-        }
-        try {
-            JSONParser p = new JSONParser();
-            p.setIncludeNullsInstance(true);
-            p.setUseBooleanInstance(true);
-            p.setUseLongsInstance(true);
-            return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(body.getBytes("UTF-8")), "UTF-8"));
-        } catch (IOException ex) {
-            return new HashMap();
-        }
     }
 
     Map<String, String> headers(String token, boolean json) {
@@ -562,9 +511,11 @@ public class Firestore {
 
     private void send(final String method, final String url, final String body, final Handler h,
                       String token, final boolean mayRetry) {
-        getTransport().send(method, url, headers(token, body != null), body, new FirestoreTransport.ResponseHandler() {
+        getTransport().send(method, url, headers(token, body != null),
+                body == null ? null : StringUtil.getBytes(body), new CloudHttpTransport.Handler() {
             @Override
-            public void onResponse(int status, String text, Map<String, String> respHeaders) {
+            public void onResponse(int status, byte[] textBytes, Map<String, String> respHeaders) {
+                String text = textBytes == null ? "" : StringUtil.newString(textBytes);
                 if ((status == 401 || status == 403) && mayRetry) {
                     tokenProvider.refreshIdToken().ready(new SuccessCallback<String>() {
                         @Override
@@ -580,7 +531,7 @@ public class Firestore {
                     return;
                 }
                 if (status >= 200 && status < 300) {
-                    h.ok(status, parseJson(text));
+                    h.ok(status, CloudHttp.parseJson(textBytes));
                 } else {
                     h.fail(status, text);
                 }

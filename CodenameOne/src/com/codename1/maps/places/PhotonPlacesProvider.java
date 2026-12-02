@@ -26,6 +26,8 @@ import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpException;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.ConnectionRequestHttpTransport;
+import com.codename1.io.Util;
+import com.codename1.mapping.JsonValues;
 import com.codename1.maps.LatLng;
 import com.codename1.util.AsyncResource;
 
@@ -76,7 +78,7 @@ public class PhotonPlacesProvider implements PlacesProvider {
     @Override
     public AsyncResource<List<PlacePrediction>> autocomplete(String input, String sessionToken, LatLng bias) {
         final AsyncResource<List<PlacePrediction>> out = new AsyncResource<List<PlacePrediction>>();
-        String url = baseUrl + "/api/?q=" + CloudHttp.encodeComponent(input) + "&limit=" + limit;
+        String url = baseUrl + "/api/?q=" + Util.encodeUriComponent(input) + "&limit=" + limit;
         if (bias != null) {
             url += "&lat=" + bias.getLatitude() + "&lon=" + bias.getLongitude();
         }
@@ -133,9 +135,9 @@ public class PhotonPlacesProvider implements PlacesProvider {
                 continue;
             }
             Map feature = (Map) l.get(i);
-            Map<String, Object> props = CloudHttp.map(feature, "properties");
-            Object coords = CloudHttp.map(feature, "geometry") == null ? null
-                    : CloudHttp.map(feature, "geometry").get("coordinates");
+            Map<String, Object> props = JsonValues.getMap(feature, "properties");
+            Object coords = JsonValues.getMap(feature, "geometry") == null ? null
+                    : JsonValues.getMap(feature, "geometry").get("coordinates");
             if (props == null || !(coords instanceof List) || ((List) coords).size() < 2) {
                 continue;
             }
@@ -144,11 +146,11 @@ public class PhotonPlacesProvider implements PlacesProvider {
             if (!(lon instanceof Number) || !(lat instanceof Number)) {
                 continue;
             }
-            String name = CloudHttp.str(props, "name");
+            String name = JsonValues.getString(props, "name");
             StringBuilder addr = new StringBuilder();
             String[] keys = {"street", "city", "state", "country"};
             for (int k = 0; k < keys.length; k++) {
-                String v = CloudHttp.str(props, keys[k]);
+                String v = JsonValues.getString(props, keys[k]);
                 if (v != null && !v.equals(name)) {
                     if (addr.length() > 0) {
                         addr.append(", ");
@@ -159,7 +161,7 @@ public class PhotonPlacesProvider implements PlacesProvider {
             if (name == null) {
                 name = addr.toString();
             }
-            String id = CloudHttp.str(props, "osm_type") + CloudHttp.str(props, "osm_id");
+            String id = JsonValues.getString(props, "osm_type") + JsonValues.getString(props, "osm_id");
             out.add(new PlaceDetails(id, name, addr.length() == 0 ? null : addr.toString(),
                     new LatLng(((Number) lat).doubleValue(), ((Number) lon).doubleValue())));
         }

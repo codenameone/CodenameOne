@@ -23,7 +23,7 @@
 package com.codename1.media;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 import java.util.ArrayList;
@@ -61,7 +61,7 @@ public final class PictureInPicture {
     ///
     /// true when supported
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isPictureInPictureSupported();
     }
 
@@ -81,7 +81,7 @@ public final class PictureInPicture {
         if (aspectWidth <= 0 || aspectHeight <= 0) {
             throw new IllegalArgumentException("Aspect ratio must be positive");
         }
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isPictureInPictureSupported()
                 && impl.enterPictureInPicture(aspectWidth, aspectHeight);
     }
@@ -92,7 +92,7 @@ public final class PictureInPicture {
     ///
     /// true while active
     public static boolean isActive() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isInPictureInPicture();
     }
 
@@ -108,7 +108,7 @@ public final class PictureInPicture {
         }
         LISTENERS.add(listener);
         if (LISTENERS.size() == 1) {
-            CodenameOneImplementation impl = DeviceServices.get();
+            CodenameOneImplementation impl = Display.getPlatformImplementation();
             if (impl != null) {
                 impl.setPictureInPictureListener(RELAY);
             }
@@ -122,7 +122,7 @@ public final class PictureInPicture {
     /// - `listener`: the listener to remove
     public static void removeListener(SuccessCallback<Boolean> listener) {
         if (LISTENERS.remove(listener) && LISTENERS.isEmpty()) {
-            CodenameOneImplementation impl = DeviceServices.get();
+            CodenameOneImplementation impl = Display.getPlatformImplementation();
             if (impl != null) {
                 impl.setPictureInPictureListener(null);
             }

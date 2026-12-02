@@ -23,8 +23,8 @@
 package com.codename1.media;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
 import com.codename1.ui.CN;
+import com.codename1.ui.Display;
 import com.codename1.util.SuccessCallback;
 
 /// Saves images and videos to the device photo gallery: Photos on iOS and the
@@ -58,7 +58,7 @@ public final class MediaLibrary {
     ///
     /// true when saving is supported
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isMediaLibrarySupported();
     }
 
@@ -95,7 +95,7 @@ public final class MediaLibrary {
             throw new IllegalArgumentException("path is required");
         }
         SuccessCallback<Boolean> cb = callback == null ? new Ignore() : callback;
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || !impl.isMediaLibrarySupported()) {
             CN.callSerially(new Deliver(cb, false));
             return;

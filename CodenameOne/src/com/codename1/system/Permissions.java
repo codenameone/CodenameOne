@@ -23,7 +23,7 @@
 package com.codename1.system;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
+import com.codename1.ui.Display;
 
 /// Checks and requests runtime permissions in one place.
 ///
@@ -91,7 +91,7 @@ public final class Permissions {
     ///
     /// one of the status constants
     public static int check(String permission) {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || permission == null) {
             return UNKNOWN;
         }
@@ -110,7 +110,7 @@ public final class Permissions {
     ///
     /// the status after the request
     public static int request(String permission, String reason) {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         if (impl == null || permission == null) {
             return UNKNOWN;
         }

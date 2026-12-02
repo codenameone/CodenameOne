@@ -23,6 +23,8 @@
 package com.codename1.mapping;
 
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 
 /// Conversions the generated `@Mapped` mappers share: the lenient readers for
 /// `@JsonFormat` fields, ISO-8601 dates computed by arithmetic, and the path
@@ -341,5 +343,66 @@ public final class JsonValues {
             return new IllegalArgumentException(path + msg.substring(1));
         }
         return new IllegalArgumentException(path + ": " + (msg == null ? "invalid value" : msg));
+    }
+
+    /// Reads a scalar member of a parsed JSON object as a string.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the JSON object, may be null
+    /// - `key`: the member name
+    ///
+    /// #### Returns
+    ///
+    /// the member's string form, or null when the object is null, the member
+    /// is absent, JSON null (or the string `"null"`), an object or an array
+    public static String getString(Map m, String key) {
+        if (m == null) {
+            return null;
+        }
+        Object o = m.get(key);
+        if (o == null || o instanceof Map || o instanceof List) {
+            return null;
+        }
+        String s = o.toString();
+        return "null".equals(s) ? null : s;
+    }
+
+    /// Reads a member of a parsed JSON object that is itself an object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the JSON object, may be null
+    /// - `key`: the member name
+    ///
+    /// #### Returns
+    ///
+    /// the nested object, or null when it is absent or not an object
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> getMap(Map m, String key) {
+        if (m == null) {
+            return null;
+        }
+        Object o = m.get(key);
+        return o instanceof Map ? (Map<String, Object>) o : null;
+    }
+
+    /// Reads a numeric member of a parsed JSON object.
+    ///
+    /// #### Parameters
+    ///
+    /// - `m`: the JSON object, may be null
+    /// - `key`: the member name
+    /// - `def`: the value answered when the member is absent or not a number
+    ///
+    /// #### Returns
+    ///
+    /// the member as a double, or `def`
+    public static double getDouble(Map m, String key, double def) {
+        if (m == null) {
+            return def;
+        }
+        Object o = m.get(key);
+        return o instanceof Number ? ((Number) o).doubleValue() : def;
     }
 }

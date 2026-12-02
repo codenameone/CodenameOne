@@ -22,12 +22,10 @@
  */
 package com.codenameone.examples.hellocodenameone.tests;
 
-import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.firebase.DocumentSnapshot;
 import com.codename1.cloud.firebase.FirebaseStorage;
 import com.codename1.cloud.firebase.Firestore;
-import com.codename1.cloud.firebase.FirestoreTransport;
 import com.codename1.cloud.firebase.ListenerRegistration;
 import com.codename1.cloud.firebase.Query;
 import com.codename1.cloud.firebase.QuerySnapshot;
@@ -38,6 +36,7 @@ import com.codename1.maps.places.GooglePlacesProvider;
 import com.codename1.maps.places.PhotonPlacesProvider;
 import com.codename1.maps.places.PlaceDetails;
 import com.codename1.maps.places.PlacePrediction;
+import com.codename1.util.StringUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,7 +51,7 @@ public class CloudServicesApiTest extends BaseTest {
 
     /// Firestore transport answering from a queue of canned responses. With
     /// the queue empty a request stays open, as a stalled long poll would.
-    private static final class ScriptedFirestore implements FirestoreTransport {
+    private static final class ScriptedFirestore implements CloudHttpTransport {
         final List<String[]> requests = new ArrayList<String[]>();
         private final List<Object[]> answers = new ArrayList<Object[]>();
 
@@ -70,14 +69,14 @@ public class CloudServicesApiTest extends BaseTest {
         }
 
         @Override
-        public void send(String method, String url, Map<String, String> headers, String body,
-                ResponseHandler handler) {
+        public void send(String method, String url, Map<String, String> headers, byte[] bodyBytes, CloudHttpTransport.Handler handler) {
+            String body = bodyBytes == null ? null : StringUtil.newString(bodyBytes);
             requests.add(new String[]{method, url, String.valueOf(body)});
             if (answers.isEmpty()) {
                 return;
             }
             Object[] a = answers.remove(0);
-            handler.onResponse(((Integer) a[0]).intValue(), String.valueOf(a[1]), new HashMap<String, String>());
+            handler.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes(String.valueOf(a[1])), new HashMap<String, String>());
         }
     }
 
@@ -97,7 +96,7 @@ public class CloudServicesApiTest extends BaseTest {
             urls.add(url);
             headers.add(h);
             Object[] a = answers.remove(0);
-            handler.onResponse(((Integer) a[0]).intValue(), CloudHttp.utf8(String.valueOf(a[1])),
+            handler.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes(String.valueOf(a[1])),
                     new HashMap<String, String>());
         }
     }

@@ -29,11 +29,9 @@ import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.io.Util;
 import com.codename1.security.Jwt;
-import com.codename1.security.SecureRandom;
 import com.codename1.ui.CN;
 import com.codename1.ui.Display;
 import com.codename1.util.AsyncResource;
-import com.codename1.util.Base64;
 import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import com.codename1.util.regex.StringReader;
@@ -347,8 +345,8 @@ public final class OidcClient {
         requireConfigured();
         final AsyncResource<OidcTokens> out = new AsyncResource<OidcTokens>();
         final PkceChallenge pkce = PkceChallenge.generate();
-        final String state = randomToken(16);
-        final String nonce = randomToken(16);
+        final String state = Util.randomToken(16);
+        final String nonce = Util.randomToken(16);
         String authUrl = buildAuthorizationUrl(state, nonce, pkce);
         SystemBrowser.authenticate(authUrl, redirectUri)
                 .ready(new SuccessCallback<String>() {
@@ -1393,21 +1391,6 @@ public final class OidcClient {
                 b.append(' ');
             }
             b.append(items[i]);
-        }
-        return b.toString();
-    }
-
-    private static String randomToken(int byteLength) {
-        byte[] bytes = SecureRandom.bytes(byteLength);
-        String s = Base64.encodeUrlSafe(bytes);
-        StringBuilder b = new StringBuilder(s.length());
-        int len = s.length();
-        for (int i = 0; i < len; i++) {
-            char c = s.charAt(i);
-            if (c == '=' || c == '\n' || c == '\r') {
-                continue;
-            }
-            b.append(c);
         }
         return b.toString();
     }

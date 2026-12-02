@@ -25,6 +25,7 @@ package com.codename1.cloud.supabase;
 import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.junit.UITestBase;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import org.junit.jupiter.api.Test;
 
@@ -48,9 +49,9 @@ class SupabaseTest extends UITestBase {
 
         @Override
         public void send(String method, String url, Map<String, String> headers, byte[] body, Handler handler) {
-            requests.add(new Object[]{method, url, headers, body == null ? null : CloudHttp.string(body)});
+            requests.add(new Object[]{method, url, headers, body == null ? null : StringUtil.newString(body)});
             Object[] a = answers.remove(0);
-            handler.onResponse(((Integer) a[0]).intValue(), CloudHttp.utf8((String) a[1]),
+            handler.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes((String) a[1]),
                     new HashMap<String, String>());
         }
 
@@ -143,7 +144,7 @@ class SupabaseTest extends UITestBase {
         }
 
         void answer(int i, int status, String body) {
-            pending.get(i).onResponse(status, CloudHttp.utf8(body), new HashMap<String, String>());
+            pending.get(i).onResponse(status, StringUtil.getBytes(body), new HashMap<String, String>());
         }
     }
 
@@ -232,7 +233,7 @@ class SupabaseTest extends UITestBase {
                         got.add(type + ":" + record.get("text"));
                     }
                 }).subscribe();
-        Map<String, Object> join = CloudHttp.parseJson(CloudHttp.utf8(sent.get(0)));
+        Map<String, Object> join = CloudHttp.parseJson(StringUtil.getBytes(sent.get(0)));
         assertEquals("phx_join", join.get("event"));
         assertEquals("realtime:room", join.get("topic"));
         assertTrue(sent.get(0).contains("postgres_changes"));

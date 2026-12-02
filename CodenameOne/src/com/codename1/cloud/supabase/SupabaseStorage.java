@@ -23,7 +23,7 @@
 package com.codename1.cloud.supabase;
 
 import com.codename1.cloud.CloudHttp;
-import com.codename1.cloud.CloudHttpTransport;
+import com.codename1.io.Util;
 import com.codename1.util.AsyncResource;
 
 import java.util.ArrayList;
@@ -41,8 +41,8 @@ public class SupabaseStorage {
     }
 
     String objectUrl(String bucket, String path) {
-        return supabase.getUrl() + "/storage/v1/object/" + CloudHttp.encodeComponent(bucket) + "/"
-                + CloudHttp.encodePath(path);
+        return supabase.getUrl() + "/storage/v1/object/" + Util.encodeUriComponent(bucket) + "/"
+                + Util.encodeUriPath(path);
     }
 
     /// Uploads an object.
@@ -110,7 +110,7 @@ public class SupabaseStorage {
         body.put("prefixes", l);
         Map<String, String> h = new HashMap<String, String>();
         h.put("Content-Type", "application/json; charset=utf-8");
-        supabase.send("DELETE", supabase.getUrl() + "/storage/v1/object/" + CloudHttp.encodeComponent(bucket), h,
+        supabase.send("DELETE", supabase.getUrl() + "/storage/v1/object/" + Util.encodeUriComponent(bucket), h,
                 CloudHttp.toJson(body), CloudHttp.doneHandler(out));
         return out;
     }
@@ -127,7 +127,7 @@ public class SupabaseStorage {
     ///
     /// the URL
     public String getPublicUrl(String bucket, String path) {
-        return supabase.getUrl() + "/storage/v1/object/public/" + CloudHttp.encodeComponent(bucket) + "/"
-                + CloudHttp.encodePath(path);
+        return supabase.getUrl() + "/storage/v1/object/public/" + Util.encodeUriComponent(bucket) + "/"
+                + Util.encodeUriPath(path);
     }
 }

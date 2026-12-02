@@ -22,8 +22,10 @@
  */
 package com.codename1.cloud.supabase;
 
+import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.ConnectionRequestHttpTransport;
+import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
 import java.util.HashMap;
@@ -172,7 +174,8 @@ public class Supabase {
         h.put("Authorization", "Bearer " + bearer());
         SupabaseSession s = auth.getSession();
         if (retry && s != null && s.getRefreshToken() != null) {
-            transport.send(method, fullUrl, h, body, new RetryOn401(this, method, fullUrl, headers, body, handler));
+            transport.send(method, fullUrl, h, body,
+                    CloudHttp.retryOn401(handler, new Reauth(this, method, fullUrl, headers, body, handler)));
         } else {
             transport.send(method, fullUrl, h, body, handler);
         }
@@ -218,37 +221,24 @@ public class Supabase {
         }
     }
 
-    private static final class RetryOn401 implements CloudHttpTransport.Handler {
+    private static final class Reauth implements CloudHttp.Reauthenticator {
+        private final Resend resend;
         private final Supabase sb;
-        private final String method;
-        private final String url;
-        private final Map<String, String> headers;
-        private final byte[] body;
-        private final CloudHttpTransport.Handler handler;
 
-        RetryOn401(Supabase sb, String method, String url, Map<String, String> headers, byte[] body,
-                   CloudHttpTransport.Handler handler) {
+        Reauth(Supabase sb, String method, String url, Map<String, String> headers, byte[] body,
+               CloudHttpTransport.Handler handler) {
             this.sb = sb;
-            this.method = method;
-            this.url = url;
-            this.headers = headers;
-            this.body = body;
-            this.handler = handler;
+            resend = new Resend(sb, method, url, headers, body, handler, false);
         }
 
         @Override
-        public void onResponse(final int status, final byte[] resp, final Map<String, String> h) {
-            if (status != 401) {
-                handler.onResponse(status, resp, h);
-                return;
-            }
-            sb.auth().refresh().ready(new Resend(sb, method, url, headers, body, handler, false))
-                    .except(new SuccessCallback<Throwable>() {
-                        @Override
-                        public void onSucess(Throwable t) {
-                            handler.onResponse(status, resp, h);
-                        }
-                    });
+        public AsyncResource<?> refresh() {
+            return sb.auth().refresh();
+        }
+
+        @Override
+        public void resend() {
+            resend.onSucess(null);
         }
     }
 }

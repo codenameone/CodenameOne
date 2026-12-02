@@ -24,6 +24,7 @@ package com.codename1.cloud.supabase;
 
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.CN;
+import com.codename1.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -204,7 +205,7 @@ class SupabaseRealtimeResilienceTest extends UITestBase {
                 .onPostgresChanges("INSERT", "public", "messages", "user_id=eq.2", two)
                 .subscribe();
         String joinRef = String.valueOf(com.codename1.cloud.CloudHttp.parseJson(
-                com.codename1.cloud.CloudHttp.utf8(c.last())).get("ref"));
+                StringUtil.getBytes(c.last())).get("ref"));
         // Before the reply assigns ids nothing filtered can be delivered.
         rt.onMessage(change("public", "[11]", 1));
         assertTrue(one.got.isEmpty());

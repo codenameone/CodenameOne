@@ -23,7 +23,6 @@
 package com.codename1.desktop;
 
 import com.codename1.impl.CodenameOneImplementation;
-import com.codename1.impl.DeviceServices;
 import com.codename1.notifications.LocalNotification;
 import com.codename1.ui.Display;
 
@@ -48,7 +47,7 @@ public final class DesktopNotifications {
     ///
     /// true on a desktop platform with notifications
     public static boolean isSupported() {
-        CodenameOneImplementation impl = DeviceServices.get();
+        CodenameOneImplementation impl = Display.getPlatformImplementation();
         return impl != null && impl.isDesktopNotificationSupported();
     }
 

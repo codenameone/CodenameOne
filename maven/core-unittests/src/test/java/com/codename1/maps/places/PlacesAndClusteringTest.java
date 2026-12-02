@@ -27,6 +27,7 @@ import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.junit.UITestBase;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.MarkerClusterer;
+import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 import org.junit.jupiter.api.Test;
 
@@ -71,7 +72,7 @@ class PlacesAndClusteringTest extends UITestBase {
         String json = "{\"suggestions\":[{\"placePrediction\":{\"placeId\":\"ChIJ1\",\"text\":{\"text\":\"Golden Gate Bridge, SF\"},"
                 + "\"structuredFormat\":{\"mainText\":{\"text\":\"Golden Gate Bridge\"},\"secondaryText\":{\"text\":\"San Francisco, CA\"}}}},"
                 + "{\"queryPrediction\":{\"text\":{\"text\":\"golden gate park\"}}}]}";
-        List<PlacePrediction> p = GooglePlacesProvider.parsePredictions(CloudHttp.parseJson(CloudHttp.utf8(json)));
+        List<PlacePrediction> p = GooglePlacesProvider.parsePredictions(CloudHttp.parseJson(StringUtil.getBytes(json)));
         assertEquals(1, p.size());
         assertEquals("ChIJ1", p.get(0).getPlaceId());
         assertEquals("Golden Gate Bridge", p.get(0).getMainText());
@@ -80,7 +81,7 @@ class PlacesAndClusteringTest extends UITestBase {
         String det = "{\"id\":\"ChIJ1\",\"displayName\":{\"text\":\"Golden Gate Bridge\",\"languageCode\":\"en\"},"
                 + "\"formattedAddress\":\"Golden Gate Bridge, San Francisco, CA, USA\","
                 + "\"location\":{\"latitude\":37.8199,\"longitude\":-122.4783}}";
-        PlaceDetails d = GooglePlacesProvider.parseDetails(CloudHttp.parseJson(CloudHttp.utf8(det)));
+        PlaceDetails d = GooglePlacesProvider.parseDetails(CloudHttp.parseJson(StringUtil.getBytes(det)));
         assertEquals("Golden Gate Bridge", d.getName());
         assertEquals(37.8199, d.getLocation().getLatitude(), 1e-9);
         assertEquals(-122.4783, d.getLocation().getLongitude(), 1e-9);
@@ -92,8 +93,8 @@ class PlacesAndClusteringTest extends UITestBase {
         GooglePlacesProvider g = new GooglePlacesProvider("KEY");
         g.setTransport(new CloudHttpTransport() {
             public void send(String method, String url, Map<String, String> headers, byte[] body, Handler handler) {
-                reqs.add(new Object[]{url, headers, body == null ? null : CloudHttp.string(body)});
-                handler.onResponse(200, CloudHttp.utf8(reqs.size() == 1 ? "{\"suggestions\":[]}"
+                reqs.add(new Object[]{url, headers, body == null ? null : StringUtil.newString(body)});
+                handler.onResponse(200, StringUtil.getBytes(reqs.size() == 1 ? "{\"suggestions\":[]}"
                         : "{\"id\":\"X\",\"displayName\":{\"text\":\"N\"}}"), new HashMap<String, String>());
             }
         });
@@ -119,7 +120,7 @@ class PlacesAndClusteringTest extends UITestBase {
     void parsesPhotonFeatures() {
         String json = "{\"features\":[{\"geometry\":{\"coordinates\":[13.38,52.51],\"type\":\"Point\"},"
                 + "\"properties\":{\"osm_id\":1,\"osm_type\":\"N\",\"name\":\"Brandenburger Tor\",\"city\":\"Berlin\",\"country\":\"Germany\"}}]}";
-        List<PlaceDetails> l = PhotonPlacesProvider.parseFeatures(CloudHttp.parseJson(CloudHttp.utf8(json)));
+        List<PlaceDetails> l = PhotonPlacesProvider.parseFeatures(CloudHttp.parseJson(StringUtil.getBytes(json)));
         assertEquals(1, l.size());
         assertEquals("Brandenburger Tor", l.get(0).getName());
         assertEquals("Berlin, Germany", l.get(0).getAddress());

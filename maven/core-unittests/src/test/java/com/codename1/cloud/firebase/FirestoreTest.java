@@ -22,9 +22,11 @@
  */
 package com.codename1.cloud.firebase;
 
+import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.io.JSONParser;
 import com.codename1.junit.UITestBase;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -40,10 +42,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class FirestoreTest extends UITestBase {
 
     /// Records requests and answers them from a queue, synchronously.
-    static final class FakeTransport implements FirestoreTransport {
+    static final class FakeTransport implements CloudHttpTransport {
         final List<String[]> requests = new ArrayList<String[]>();
         final List<Object[]> answers = new ArrayList<Object[]>();
-        final List<ResponseHandler> pending = new ArrayList<ResponseHandler>();
+        final List<CloudHttpTransport.Handler> pending = new ArrayList<CloudHttpTransport.Handler>();
         boolean hold;
 
         FakeTransport answer(int status, String body) {
@@ -53,13 +55,14 @@ class FirestoreTest extends UITestBase {
 
         FakeTransport answer(int status, String body, String sid) {
             Map<String, String> h = new HashMap<String, String>();
-            h.put("X-HTTP-Session-Id", sid);
+            h.put("x-http-session-id", sid);
             answers.add(new Object[]{Integer.valueOf(status), body, h});
             return this;
         }
 
         @Override
-        public void send(String method, String url, Map<String, String> headers, String body, ResponseHandler handler) {
+        public void send(String method, String url, Map<String, String> headers, byte[] bodyBytes, CloudHttpTransport.Handler handler) {
+            String body = bodyBytes == null ? null : StringUtil.newString(bodyBytes);
             requests.add(new String[]{method, url, body, String.valueOf(headers)});
             if (answers.isEmpty()) {
                 pending.add(handler);
@@ -67,7 +70,7 @@ class FirestoreTest extends UITestBase {
             }
             Object[] a = answers.remove(0);
             Map<String, String> h = a[2] == null ? new HashMap<String, String>() : (Map<String, String>) a[2];
-            handler.onResponse(((Integer) a[0]).intValue(), (String) a[1], h);
+            handler.onResponse(((Integer) a[0]).intValue(), StringUtil.getBytes((String) a[1]), h);
         }
 
         String[] last() {
@@ -154,7 +157,7 @@ class FirestoreTest extends UITestBase {
 
         // Through real JSON text, as the server would send it.
         String json = JSONParser.toJson(fields);
-        Map<String, Object> back = FirestoreValues.decodeFields(Firestore.parseJson(json));
+        Map<String, Object> back = FirestoreValues.decodeFields(com.codename1.cloud.CloudHttp.parseJson(StringUtil.getBytes(json)));
         assertEquals("text", back.get("s"));
         assertEquals(Long.valueOf(42), back.get("i"));
         assertEquals(Long.valueOf(9007199254740993L), back.get("l"));
@@ -172,8 +175,8 @@ class FirestoreTest extends UITestBase {
 
     @Test
     void codecHandlesServerQuirks() throws Exception {
-        Map m = Firestore.parseJson("{\"a\":{\"arrayValue\":{}},\"m\":{\"mapValue\":{}},"
-                + "\"nan\":{\"doubleValue\":\"NaN\"},\"inf\":{\"doubleValue\":\"-Infinity\"}}");
+        Map m = com.codename1.cloud.CloudHttp.parseJson(StringUtil.getBytes("{\"a\":{\"arrayValue\":{}},\"m\":{\"mapValue\":{}},"
+                + "\"nan\":{\"doubleValue\":\"NaN\"},\"inf\":{\"doubleValue\":\"-Infinity\"}}"));
         Map<String, Object> d = FirestoreValues.decodeFields(m);
         assertEquals(new ArrayList<Object>(), d.get("a"));
         assertTrue(((Map) d.get("m")).isEmpty());
@@ -184,11 +187,11 @@ class FirestoreTest extends UITestBase {
 
     @Test
     void timestampsParseOffsetsAndNanos() {
-        assertEquals(0L, FirestoreValues.parseTimestamp("1970-01-01T00:00:00Z"));
-        assertEquals(1709288130123L, FirestoreValues.parseTimestamp("2024-03-01T10:15:30.123456789Z"));
-        assertEquals(1709288130000L, FirestoreValues.parseTimestamp("2024-03-01T12:15:30+02:00"));
-        assertEquals("1969-12-31T23:59:59.999Z", FirestoreValues.formatTimestamp(-1));
-        assertEquals("2000-02-29T00:00:00.000Z", FirestoreValues.formatTimestamp(951782400000L));
+        assertEquals(0L, com.codename1.mapping.JsonValues.parseIso("1970-01-01T00:00:00Z"));
+        assertEquals(1709288130123L, com.codename1.mapping.JsonValues.parseIso("2024-03-01T10:15:30.123456789Z"));
+        assertEquals(1709288130000L, com.codename1.mapping.JsonValues.parseIso("2024-03-01T12:15:30+02:00"));
+        assertEquals("1969-12-31T23:59:59.999Z", com.codename1.mapping.JsonValues.formatIso(new java.util.Date(-1)));
+        assertEquals("2000-02-29T00:00:00.000Z", com.codename1.mapping.JsonValues.formatIso(new java.util.Date(951782400000L)));
     }
 
     // ---- REST -----------------------------------------------------------------
@@ -352,7 +355,7 @@ class FirestoreTest extends UITestBase {
                 + "[3,[{\"targetChange\":{\"targetChangeType\":\"CURRENT\",\"targetIds\":[1]}}]],"
                 + "[4,[{\"targetChange\":{\"readTime\":\"t1\"}}]]]"));
         c.start();
-        assertTrue(t.requests.get(0)[1].contains("/google.firestore.v1.Firestore/Listen/channel?database=projects%2fp"),
+        assertTrue(t.requests.get(0)[1].contains("/google.firestore.v1.Firestore/Listen/channel?database=projects%2Fp"),
                 t.requests.get(0)[1]);
         assertTrue(t.requests.get(0)[2].startsWith("count=1&ofs=0&req0___data__="));
         assertTrue(t.requests.get(1)[1].contains("gsessionid=gs1&RID=rpc&SID=SID&AID=0&CI=1"), t.requests.get(1)[1]);
@@ -375,7 +378,7 @@ class FirestoreTest extends UITestBase {
         assertEquals(1, l.snaps.get(1).getModified().size());
 
         // A stale answer from the stalled request is ignored.
-        t.pending.get(0).onResponse(200, frame("[[5,[\"noop\"]]]"), new HashMap<String, String>());
+        t.pending.get(0).onResponse(200, StringUtil.getBytes(frame("[[5,[\"noop\"]]]")), new HashMap<String, String>());
         assertEquals(2, l.snaps.size());
 
         // Unchanged poll: no callback.
@@ -400,13 +403,13 @@ class FirestoreTest extends UITestBase {
         // The handshake alone does not reset the backoff; a back channel
         // that delivers does.
         assertEquals(800, c.getBackoff());
-        t.pending.get(t.pending.size() - 1).onResponse(200, frame("[[1,[\"noop\"]]]"), new HashMap<String, String>());
+        t.pending.get(t.pending.size() - 1).onResponse(200, StringUtil.getBytes(frame("[[1,[\"noop\"]]]")), new HashMap<String, String>());
         assertEquals(200, c.getBackoff());
 
         c.remove();
         assertTrue(s.tasks.isEmpty());
         int before = l.snaps.size();
-        t.pending.get(t.pending.size() - 1).onResponse(200, frame("[[1,[\"noop\"]]]"), new HashMap<String, String>());
+        t.pending.get(t.pending.size() - 1).onResponse(200, StringUtil.getBytes(frame("[[1,[\"noop\"]]]")), new HashMap<String, String>());
         assertEquals(before, l.snaps.size());
     }
 

@@ -22,14 +22,11 @@
  */
 package com.codename1.cloud;
 
-import com.codename1.cloud.firebase.ConnectionRequestTransport;
 import com.codename1.cloud.firebase.FirestoreException;
-import com.codename1.cloud.firebase.FirestoreTransport;
 import com.codename1.io.JSONParser;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.StringUtil;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStreamReader;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -41,7 +38,7 @@ import java.util.Map;
 /// ```
 public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
     private final String url;
-    private FirestoreTransport transport = new ConnectionRequestTransport();
+    private CloudHttpTransport transport = new ConnectionRequestHttpTransport();
 
     /// Creates a provider.
     ///
@@ -57,7 +54,7 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
     /// #### Parameters
     ///
     /// - `transport`: the transport
-    public void setTransport(FirestoreTransport transport) {
+    public void setTransport(CloudHttpTransport transport) {
         this.transport = transport;
     }
 
@@ -75,7 +72,7 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
         return out;
     }
 
-    private static final class JsonHandler implements FirestoreTransport.ResponseHandler {
+    private static final class JsonHandler implements CloudHttpTransport.Handler {
         private final AsyncResource<Map<String, String>> out;
 
         JsonHandler(AsyncResource<Map<String, String>> out) {
@@ -83,16 +80,14 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
         }
 
         @Override
-            public void onResponse(int status, String body, Map<String, String> headers) {
+            public void onResponse(int status, byte[] bodyBytes, Map<String, String> headers) {
+                String body = bodyBytes == null ? "" : StringUtil.newString(bodyBytes);
                 if (status < 200 || status >= 300) {
                     out.error(new FirestoreException(status, body));
                     return;
                 }
                 try {
-                    JSONParser p = new JSONParser();
-                    p.setUseBooleanInstance(true);
-                    p.setUseLongsInstance(true);
-                    Map m = p.parseJSON(new InputStreamReader(new ByteArrayInputStream(body.getBytes("UTF-8")), "UTF-8"));
+                    Map m = JSONParser.parseJSONTyped(bodyBytes);
                     out.complete(RemoteConfig.flatten(m));
                 } catch (java.io.IOException ex) {
                     out.error(ex);
