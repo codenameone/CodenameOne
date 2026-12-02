@@ -84,7 +84,8 @@ final class XlsxWriter {
         for (int i = 0; i < book.getSheetCount(); i++) {
             Sheet sheet = book.getSheet(i);
             String name = sheet.getName();
-            if (name.length() > MAX_SHEET_NAME) {
+            // a name read as written keeps Excel's `_xHHHH_` escapes, each one character to Excel
+            if (XlsxReader.unescape(name).length() > MAX_SHEET_NAME) {
                 throw new IOException("Excel takes sheet names of up to " + MAX_SHEET_NAME + " characters: " + name);
             }
             int rows = sheet.usedRows();
@@ -966,7 +967,12 @@ final class XlsxWriter {
                     .raw("/><bgColor indexed=\"64\"/></patternFill></fill>");
         }
         x.raw("</fills><borders").attr("count", borders.size()).raw(">");
-        for (Object sides : borders) {
+        for (int bi = 0; bi < borders.size(); bi++) {
+            Object sides = borders.get(bi);
+            if (bi == 0 && book.xlsxNoBorder != null) {
+                // slot 0 is "no border" in the model, which the source's own first border is
+                sides = book.xlsxNoBorder;
+            }
             if (sides instanceof String) {
                 x.raw((String) sides);
                 continue;

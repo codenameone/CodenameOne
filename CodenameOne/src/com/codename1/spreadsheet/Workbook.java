@@ -203,6 +203,11 @@ public final class Workbook {
     /// `numFmts` element, null when it had no element at all.
     java.util.List<String[]> xlsxBuiltinCodedFormats;
 
+    /// The XLSX source's first border, which every unbordered cell uses, as written: Strict
+    /// and newer files spell its sides `start` and `end`. Null when the source had none or
+    /// its first border draws a line, which the writer's table cannot start with.
+    String xlsxNoBorder;
+
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
     WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();

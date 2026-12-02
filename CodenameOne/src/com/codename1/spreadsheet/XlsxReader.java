@@ -207,6 +207,9 @@ final class XlsxReader {
         List<String> fillRaw = children(xml, "fills", "fill");
         List<String> borderRaw = children(xml, "borders", "border");
         List<String> xfRaw = children(xml, "cellXfs", "xf");
+        if (!borderRaw.isEmpty() && !borders.isEmpty() && borders.get(0).intValue() == 0) {
+            book.xlsxNoBorder = borderRaw.get(0);
+        }
         if (!fontRaw.isEmpty()) {
             book.xlsxDefaultFont = fontRaw.get(0);
         }

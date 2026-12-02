@@ -171,4 +171,46 @@ class XlsxCarriedPartsTest {
         assertNull(XlsxReader.shapeStyle("<xdr:spPr><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
                 + "<x:ext/></xdr:spPr>"));
     }
+
+    private static byte[] oneSheet(String sheetName, String styles) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        put(zip, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+        put(zip, "xl/workbook.xml", "<workbook " + NS + " xmlns:r=\"" + REL + "\"><sheets><sheet name=\""
+                + sheetName + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        put(zip, "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/"
+                + "2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/"
+                + "sheet1.xml\"/></Relationships>");
+        put(zip, "xl/styles.xml", styles);
+        put(zip, "xl/worksheets/sheet1.xml", "<worksheet " + NS + "><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\">"
+                + "<v>1</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>");
+        zip.close();
+        return bytes.toByteArray();
+    }
+
+    @Test
+    void strictFirstBorderKeepsItsSideNames() throws IOException {
+        byte[] src = oneSheet("S", "<styleSheet " + NS + "><fonts count=\"1\"><font><sz val=\"11\"/></font></fonts>"
+                + "<borders count=\"2\"><border><start/><end/><top/><bottom/><diagonal/></border>"
+                + "<border><left style=\"thin\"/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellXfs count=\"2\"><xf fontId=\"0\" borderId=\"0\"/><xf fontId=\"0\" borderId=\"1\"/></cellXfs>"
+                + "</styleSheet>");
+        Workbook book = read(src);
+        assertEquals(CellStyle.BORDER_LEFT, book.getSheet(0).getCellStyle(0, 0).getBorders());
+        String styles = part(write(book), "xl/styles.xml");
+        assertTrue(styles.indexOf("<border><start/><end/>") >= 0, styles);
+        assertTrue(styles.indexOf("<left style=\"thin\"") >= 0, styles);
+        assertEquals(CellStyle.BORDER_LEFT, read(write(book)).getSheet(0).getCellStyle(0, 0).getBorders());
+        assertEquals(0, read(write(book)).getSheet(0).getCellStyle(0, 1).getBorders());
+    }
+
+    @Test
+    void escapedSheetNameCountsEachEscapeAsOneCharacter() throws IOException {
+        // 27 characters and one escaped line break: within Excel's 31, though 34 as written
+        String name = "abcdefghijklmnopqrstuvwxyz0_x000a_";
+        byte[] src = oneSheet(name, "<styleSheet " + NS + "><fonts count=\"1\"><font><sz val=\"11\"/></font>"
+                + "</fonts><cellXfs count=\"2\"><xf fontId=\"0\"/><xf fontId=\"0\"/></cellXfs></styleSheet>");
+        Workbook book = read(src);
+        assertEquals(name, read(write(book)).getSheet(0).getName());
+    }
 }

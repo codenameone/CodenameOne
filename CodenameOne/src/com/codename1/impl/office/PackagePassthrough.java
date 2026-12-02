@@ -1026,7 +1026,8 @@ public final class PackagePassthrough {
             if (relXml.indexOf("Id=\"" + nid + "\"") < 0) {
                 String target = r.get("Target");
                 boolean external = "External".equals(r.get("TargetMode"));
-                if (!external) {
+                // a "#Sheet3!A1" target is a place in the workbook, not a part to carry
+                if (!external && !target.startsWith("#")) {
                     String path = ZipParts.resolve(srcDrawing, target);
                     if (!src.containsKey(path)) {
                         return null;
@@ -5012,7 +5013,8 @@ public final class PackagePassthrough {
                     continue;
                 }
                 boolean external = "External".equals(r.get("TargetMode"));
-                if (!external) {
+                // "#Sheet3!A1" is a place inside the document (a picture's link), not a part
+                if (!external && !target.startsWith("#")) {
                     String child = ZipParts.resolve(path, target);
                     if (!src.containsKey(child)) {
                         // a target the source itself lacks (a master naming layouts that were
