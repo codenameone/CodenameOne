@@ -1733,12 +1733,22 @@ final class OdtReader {
                         odfAttributes = a.append('"').toString();
                     }
                 }
+                String odfElement = null;
+                if (odfAttributes == null && keepsOdfElement(n)) {
+                    odfElement = n;
+                    odfAttributes = fieldAttributes(x);
+                    if (instruction == null && "note-ref".equals(n) && x.attr("ref-name") != null) {
+                        instruction = "NOTEREF " + x.attr("ref-name");
+                    }
+                }
                 String shown = x.elementText();
                 Field field = new Field(instruction != null ? instruction : fieldInstruction(n), shown, fixed);
                 if (dataStyle != null) {
                     field = field.withOdfDataStyle(dataStyle, dataStyles.get(dataStyle));
                 }
-                if (odfAttributes != null) {
+                if (odfElement != null) {
+                    field = field.withOdfElement(odfElement, odfAttributes);
+                } else if (odfAttributes != null) {
                     field = field.withOdfAttributes(odfAttributes);
                 }
                 p.text.append(field, style(props, p.link, p.revision));
@@ -1932,7 +1942,18 @@ final class OdtReader {
         "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF",
         "database-display", "MERGEFIELD", "bookmark-ref", "REF", "reference-ref", "REF",
         "modification-date", "SAVEDATE", "creation-date", "CREATEDATE",
-        "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE"};
+        "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE",
+        "placeholder", "MACROBUTTON NoMacro", "conditional-text", "IF", "template-name", "TEMPLATE",
+        "note-ref", "NOTEREF"};
+
+    /// Whether field element `n` is one the writer cannot name from the Word instruction alone
+    /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is
+    /// written back as the element it was read from while its instruction is unchanged.
+    static boolean keepsOdfElement(String n) {
+        return n.startsWith("sender-") || "placeholder".equals(n) || "conditional-text".equals(n)
+                || "template-name".equals(n) || "note-ref".equals(n) || "chapter".equals(n)
+                || "initial-creator".equals(n);
+    }
 
     /// The attributes of a variable field as the file wrote them -- its name, value type,
     /// value, display and formula -- each with a leading space; the data style, the lock and
@@ -1963,6 +1984,9 @@ final class OdtReader {
     }
 
     private static boolean isField(String n) {
+        if (n.startsWith("sender-")) {
+            return true;
+        }
         for (int i = 0; i < FIELDS.length; i += 2) {
             if (FIELDS[i].equals(n)) {
                 return true;
@@ -1972,6 +1996,9 @@ final class OdtReader {
     }
 
     private static String fieldInstruction(String n) {
+        if (n.startsWith("sender-")) {
+            return "USERADDRESS";
+        }
         for (int i = 0; i < FIELDS.length; i += 2) {
             if (FIELDS[i].equals(n)) {
                 return FIELDS[i + 1];

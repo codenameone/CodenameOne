@@ -50,6 +50,10 @@ public final class Field implements Inline {
     // type, value, display and formula) as the file wrote them, each with its leading space,
     // null when none; dropped with a new instruction, which names the variable afresh
     final String odfAttributes;
+    // the OpenDocument element a field was read from when the writer would otherwise name a
+    // different one (a placeholder, a sender field, a chapter, a note reference...), written
+    // back with `odfAttributes`; null when none, dropped with a new instruction
+    final String odfElement;
 
     /// Creates a field.
     ///
@@ -76,11 +80,12 @@ public final class Field implements Inline {
     ///
     /// - `showCode`: whether it displays its instruction instead of its result
     public Field(String instruction, String result, boolean locked, boolean showCode) {
-        this(instruction, result, locked, showCode, null, null, null, null);
+        this(instruction, result, locked, showCode, null, null, null, null, null);
     }
 
     private Field(String instruction, String result, boolean locked, boolean showCode, String dataStyleName,
-            String dataStyle, String formData, String odfAttributes) {
+            String dataStyle, String formData, String odfAttributes, String odfElement) {
+        this.odfElement = odfElement;
         this.docxFormData = formData;
         this.odfAttributes = odfAttributes;
         this.odfDataStyleName = dataStyleName == null || dataStyle == null ? null : dataStyleName;
@@ -102,7 +107,7 @@ public final class Field implements Inline {
     /// the field
     public Field withLocked(boolean value) {
         return new Field(instruction, result, value, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
     }
 
     /// A copy that shows its code, or its result.
@@ -116,7 +121,7 @@ public final class Field implements Inline {
     /// the field
     public Field withShowCode(boolean value) {
         return new Field(instruction, result, locked, value,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
     }
 
     /// A copy with a new instruction, keeping the result until the next update.
@@ -136,17 +141,24 @@ public final class Field implements Inline {
     /// A copy carrying a Word form field's data; see `docxFormData`.
     Field withDocxFormData(String markup) {
         return new Field(instruction, result, locked, showCode,
-                odfDataStyleName, odfDataStyle, markup, odfAttributes);
+                odfDataStyleName, odfDataStyle, markup, odfAttributes, odfElement);
     }
 
     Field withOdfDataStyle(String name, String markup) {
-        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes);
+        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes, odfElement);
     }
 
     /// A copy carrying the OpenDocument attributes of its field element; see `odfAttributes`.
     Field withOdfAttributes(String markup) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
-                markup);
+                markup, odfElement);
+    }
+
+    /// A copy written back as OpenDocument element `element` with attributes `markup`; see
+    /// `odfElement`.
+    Field withOdfElement(String element, String markup) {
+        return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
+                markup, element);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -183,7 +195,7 @@ public final class Field implements Inline {
     /// the field
     public Field withResult(String value) {
         return new Field(instruction, value, locked, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement);
     }
 
     @Override

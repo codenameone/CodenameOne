@@ -1469,6 +1469,25 @@ final class OdtWriter {
             lastSpace = false;
         } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
+        } else if (o instanceof Field && ((Field) o).odfElement != null) {
+            // a field read from an element the instruction cannot name, unedited
+            Field f = (Field) o;
+            b.append("<text:span text:style-name=\"").append(textStyleName(style))
+                    .append("\"><text:").append(f.odfElement);
+            if (f.locked) {
+                b.append(" text:fixed=\"true\"");
+            }
+            if (f.odfDataStyleName != null) {
+                dataStyles.put(f.odfDataStyleName, f.odfDataStyle);
+                attribute(b, "style:data-style-name", f.odfDataStyleName);
+            }
+            if (f.odfAttributes != null) {
+                b.append(f.odfAttributes);
+            }
+            b.append('>');
+            DocxWriter.esc(b, f.result);
+            b.append("</text:").append(f.odfElement).append("></text:span>");
+            lastSpace = false;
         } else if (o instanceof Field) {
             Field f = (Field) o;
             String element = null;
