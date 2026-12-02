@@ -2235,8 +2235,9 @@ public final class PackagePassthrough {
             }
             if (colon > 1 && (t.charAt(0) == 'r' || t.charAt(0) == 'c')) {
                 try {
-                    list.add(new int[] {t.charAt(0) == 'r' ? 1 : 0,
-                        Integer.parseInt(t.substring(1, colon)), Integer.parseInt(t.substring(colon + 1))});
+                    int where = Integer.parseInt(t.substring(1, colon));
+                    int delta = Integer.parseInt(t.substring(colon + 1));
+                    list.add(new int[] {t.charAt(0) == 'r' ? 1 : 0, where, delta});
                 } catch (NumberFormatException e) {
                     // a mark this writer did not make: nothing to follow, so nothing is moved
                     return new int[][] {{1, 0, Integer.MIN_VALUE}};

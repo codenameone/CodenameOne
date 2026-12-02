@@ -332,9 +332,10 @@ final class XlsxWriter {
         if (book.fileSheets == null || book.fileSheets.size() != n) {
             return true;
         }
+        int self = book.indexOf(sheet);
         for (int i = 0; i < n; i++) {
             Sheet other = book.getSheet(i);
-            if (other.xlsxMoved && other != sheet || other.fileName == null || !other.fileName.equals(other.getName())
+            if (other.xlsxMoved && i != self || other.fileName == null || !other.fileName.equals(other.getName())
                     || !other.fileName.equals(book.fileSheets.get(i))) {
                 return true;
             }
