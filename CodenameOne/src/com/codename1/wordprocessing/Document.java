@@ -360,6 +360,12 @@ public final class Document {
     // passed through keeps every list style it defined. Document level, so carried by every copy.
     String odtUnusedListStyles;
 
+    // tracked deletions of the OpenDocument source that removed a list, keyed by the deleted
+    // text: the deleted paragraphs and lists as kept markup. A writer puts one back for a
+    // deletion whose text is still exactly that text, so the list structure survives; any
+    // other deletion is written from the model's text.
+    java.util.Map<String, OdfFrames.Kept> odtDeletionMarkup;
+
     // names of OpenDocument bookmarks the source wrote as a point (text:bookmark) rather than
     // a start/end pair; the writer writes them as points again. Carried by every copy.
     java.util.Set<String> odtPointBookmarks;
@@ -391,6 +397,7 @@ public final class Document {
         d.odtForms = odtForms;
         d.odtUserFieldDecls = odtUserFieldDecls;
         d.odtUnusedListStyles = odtUnusedListStyles;
+        d.odtDeletionMarkup = odtDeletionMarkup;
         d.odtPointBookmarks = odtPointBookmarks;
         d.odtReferenceMarks = odtReferenceMarks;
         d.odtCommentBodies = odtCommentBodies;

@@ -91,6 +91,8 @@ final class OdtReader {
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
     private final Map<String, RichText> deletions = new HashMap<String, RichText>();
+    // deleted text -> the deletion's paragraphs and lists kept as markup, for a deletion with a list
+    private final Map<String, OdfFrames.Kept> deletionMarkup = new HashMap<String, OdfFrames.Kept>();
     private final Map<String, Comment> openComments = new HashMap<String, Comment>();
     private final List<Comment> comments = new ArrayList<Comment>();
     private String masterLayout;
@@ -274,6 +276,9 @@ final class OdtReader {
         d.odtForms = forms;
         d.odtUserFieldDecls = userFieldDecls;
         d.odtUnusedListStyles = unusedLists();
+        if (!deletionMarkup.isEmpty()) {
+            d.odtDeletionMarkup = deletionMarkup;
+        }
         if (!commentBodies.isEmpty()) {
             d.odtCommentBodies = commentBodies;
         }
@@ -1124,6 +1129,8 @@ final class OdtReader {
             String author = null;
             String date = null;
             RichText.Builder deleted = new RichText.Builder();
+            StringBuilder body = new StringBuilder();
+            boolean hasList = false;
             int depth = 1;
             while (depth > 0) {
                 int f = x.next();
@@ -1146,16 +1153,19 @@ final class OdtReader {
                     author = x.elementText().trim();
                 } else if ("date".equals(n)) {
                     date = x.elementText().trim();
-                } else if (("p".equals(n) || "h".equals(n)) && "deletion".equals(kind)) {
-                    List<Block> tmp = new ArrayList<Block>();
-                    paragraph(x, tmp, "h".equals(n), null);
-                    for (Block b : tmp) {
-                        if (b instanceof Paragraph) {
-                            if (deleted.length() > 0) {
-                                deleted.append("\n", TextStyle.DEFAULT);
-                            }
-                            deleted.append(((Paragraph) b).text);
-                        }
+                } else if (("p".equals(n) || "h".equals(n) || "list".equals(n))
+                        && "deletion".equals(kind)) {
+                    // read from its markup, which a deletion with a list keeps whole
+                    String raw = x.rawElement();
+                    body.append(raw);
+                    hasList |= "list".equals(n);
+                    XmlScanner sx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)),
+                            budget);
+                    sx.next();
+                    if ("list".equals(n)) {
+                        deletedList(sx, deleted);
+                    } else {
+                        deletedParagraph(sx, "h".equals(n), deleted);
                     }
                 } else {
                     depth++;
@@ -1168,7 +1178,50 @@ final class OdtReader {
                     : Revision.INSERT, author, date);
             changes.put(id, r);
             if (r.isDeletion()) {
-                deletions.put(id, deleted.build());
+                RichText text = deleted.build();
+                deletions.put(id, text);
+                if (hasList && text.length() > 0) {
+                    if (frames == null) {
+                        frames = new OdfFrames(parts);
+                    }
+                    OdfFrames.Kept k = frames.keep(body.toString());
+                    if (k != null) {
+                        deletionMarkup.put(text.plainText(), k);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Appends the text of deleted paragraph `x` (positioned on its start) to `deleted`, a
+    /// line break before it when text precedes. The break takes the style of the text before
+    /// it, so a deletion in one style stays one run and a writer can recognise it whole.
+    private void deletedParagraph(XmlScanner x, boolean heading, RichText.Builder deleted)
+            throws IOException {
+        List<Block> tmp = new ArrayList<Block>();
+        paragraph(x, tmp, heading, null);
+        for (Block b : tmp) {
+            if (b instanceof Paragraph) {
+                if (deleted.length() > 0) {
+                    RichText sofar = deleted.build();
+                    deleted.append("\n", sofar.styleAt(sofar.length() - 1));
+                }
+                deleted.append(((Paragraph) b).text);
+            }
+        }
+    }
+
+    /// Appends the text of every paragraph of deleted list `x`, nested lists included.
+    private void deletedList(XmlScanner x, RichText.Builder deleted) throws IOException {
+        for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("p".equals(x.name) || "h".equals(x.name)) {
+                deletedParagraph(x, "h".equals(x.name), deleted);
+            } else if (!"list".equals(x.name) && !"list-item".equals(x.name)
+                    && !"list-header".equals(x.name)) {
+                x.skipElement();
             }
         }
     }

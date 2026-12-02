@@ -1463,7 +1463,14 @@ final class OdtWriter {
         changes.append("</dc:creator><dc:date>");
         DocxWriter.esc(changes, r.date == null ? "1970-01-01T00:00:00" : r.date);
         changes.append("</dc:date></office:change-info>");
-        if (r.isDeletion()) {
+        OdfFrames.Kept whole = r.isDeletion() && doc.odtDeletionMarkup != null
+                && (link == null || link.length() == 0) && deletedText != null
+                ? doc.odtDeletionMarkup.get(deletedText) : null;
+        if (whole != null) {
+            // the deleted paragraphs and lists as read, while the deleted text is unchanged
+            kept.write(changes, whole);
+            changes.append("</text:deletion>");
+        } else if (r.isDeletion()) {
             changes.append("<text:p>");
             boolean linked = link != null && link.length() > 0;
             if (linked) {
