@@ -966,6 +966,8 @@ EdXposed
 Shamiko
 callees
 supertypes
+Travellers
+Poppler
 Laza
 # Feature-gap components and cloud clients: product, algorithm and class names.
 Luhn

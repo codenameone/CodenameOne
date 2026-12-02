@@ -6,6 +6,19 @@
  * published by the Free Software Foundation.  Codename One designates this
  * particular file as subject to the "Classpath" exception as provided
  * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
  */
 package com.codename1.io.grpc;
 
@@ -28,6 +41,7 @@ import java.io.UnsupportedEncodingException;
 /// | 1    | I64          | fixed64, sfixed64, double                   |
 /// | 2    | LEN          | string, bytes, embedded messages, packed repeated |
 /// | 5    | I32          | fixed32, sfixed32, float                    |
+@com.codename1.impl.SharedWithBackend
 public final class ProtoWriter {
 
     public static final int WIRE_VARINT = 0;

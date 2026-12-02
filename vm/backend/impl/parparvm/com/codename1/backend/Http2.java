@@ -67,6 +67,7 @@ public final class Http2 {
         final byte[] body;
         private Http2 owner;
         private long bodyLength;
+        private boolean streaming;
 
         Stream(int id, String method, String path, String authority, Map headers, byte[] body) {
             this.id = id;
@@ -76,6 +77,13 @@ public final class Http2 {
             this.headers = headers;
             this.body = body;
             this.bodyLength = body == null ? 0 : body.length;
+        }
+
+        /// Whether this request was delivered at the end of its HEADERS, before its body:
+        /// true for content-type starting with "application/grpc" (ASCII case-insensitive),
+        /// whose body then arrives through takeData.
+        public boolean isStreaming() {
+            return streaming;
         }
 
         public int getId() {
@@ -174,6 +182,10 @@ public final class Http2 {
         }
         Stream stream = new Stream(id, methodImpl(session), pathImpl(session),
                 authorityImpl(session), headers, bodyImpl(session));
+        // Decided by the same rule the native applies (cn1H2IsGrpc), on the
+        // first content-type field; a repeated one was joined with "," above, which
+        // leaves the first value at the front.
+        stream.streaming = isGrpc(headers.get("content-type"));
         long length = bodyLengthImpl(session);
         if (length > stream.bodyLength) {
             // Spooled. The descriptor stays the session's -- freed with the
@@ -283,6 +295,28 @@ public final class Http2 {
         if (length > 16384 || streamChunkImpl(session, streamId, bytes, length, end) != 0) {
             throw new IOException("HTTP/2 streamed response closed or not drained");
         }
+    }
+
+    /// Ends a stream started with respondStream by sending a trailing HEADERS frame
+    /// (END_STREAM) carrying these header lines ("name: value" strings, same encoding
+    /// rules as respond's extraHeaders), after every chunk already queued with
+    /// streamChunk has been sent. streamChunk(..., end=true) must not also be called.
+    public void streamEnd(int streamId, List trailers) throws IOException {
+        if (streamEndImpl(session, streamId, trailerBytes(trailers)) != 0) {
+            throw new IOException("HTTP/2 streamed response closed or trailers invalid");
+        }
+    }
+
+    /// The request-body bytes of a streaming request received since the last call,
+    /// or null when none are buffered. Never blocks.
+    public byte[] takeData(int streamId) {
+        return takeDataImpl(session, streamId);
+    }
+
+    /// 0 = the peer may still send data, 1 = the peer ended its side (END_STREAM seen;
+    /// data may still be buffered for takeData), -1 = the stream was reset or is gone.
+    public int remoteState(int streamId) {
+        return remoteStateImpl(session, streamId);
     }
 
     /// Aborts a failed response without terminating other streams in the session.
@@ -430,6 +464,38 @@ public final class Http2 {
     private static native int streamChunkImpl(long session, int streamId, byte[] bytes, int length, boolean end);
     private static native int resetStreamImpl(long session, int streamId);
     private static native int streamPendingImpl(long session, int streamId);
+    private static native int streamEndImpl(long session, int streamId, byte[] trailers);
+    private static native byte[] takeDataImpl(long session, int streamId);
+    private static native int remoteStateImpl(long session, int streamId);
+
+    /// The trailer block: headerBytes' encoding without a content-type line.
+    private static byte[] trailerBytes(List trailers) {
+        StringBuilder joined = new StringBuilder();
+        if (trailers != null) {
+            for (Object header : trailers) {
+                if (joined.length() > 0) {
+                    joined.append('\n');
+                }
+                joined.append(String.valueOf(header));
+            }
+        }
+        return HeaderLines.narrowed(joined.toString());
+    }
+
+    /// "application/grpc" as a prefix, ASCII case folded by hand: toLowerCase is
+    /// locale sensitive and there is no root locale to ask for.
+    ///
+    /// Must agree with the native `cn1H2IsGrpc`, which already routed the stream's
+    /// DATA to the streaming path: both test the same prefix on the first
+    /// content-type value (a joined repeat still starts with it).
+    static boolean isGrpc(Object contentType) {
+        if (!(contentType instanceof String)) {
+            return false;
+        }
+        String value = (String) contentType;
+        String prefix = "application/grpc";
+        return value.length() >= prefix.length() && value.regionMatches(true, 0, prefix, 0, prefix.length());
+    }
 
     private static native int respondImpl(long session, int streamId, String status,
                                           byte[] headerLines, byte[] body);
