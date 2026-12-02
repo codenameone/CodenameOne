@@ -274,17 +274,17 @@ class Phase1cGestureComponentsTest extends UITestBase {
         String fr = CountryPicker.getCountryLabel("FR");
         String de = CountryPicker.getCountryLabel("de");
         p.setOptions(fr, de, "Elsewhere");
-        assertEquals(3, p.getOptions().length);
+        assertEquals(3, p.getStrings().length);
         p.setSelectedCountryCode("DE");
         assertEquals("DE", p.getSelectedCountryCode());
         p.setSelectedCountryCode("US");
-        assertNull(p.getSelected(), "a country not shown cannot be selected");
-        p.setSelected("Elsewhere");
+        assertNull(p.getSelectedString(), "a country not shown cannot be selected");
+        p.setSelectedString("Elsewhere");
         assertNull(p.getSelectedCountryCode(), "an unknown label has no code");
         String[] mine = {fr};
         p.setOptions(mine);
         mine[0] = "changed";
-        assertEquals(fr, p.getOptions()[0], "the options are copied");
+        assertEquals(fr, p.getStrings()[0], "the options are copied");
     }
 
     @FormTest
@@ -297,13 +297,15 @@ class Phase1cGestureComponentsTest extends UITestBase {
             }
         };
         TextField phone = new TextField("+441234567890");
+        // Picker registers its own opening listener in its constructor; bindPhoneField adds one more.
+        int before = bound.size();
         p.bindPhoneField(phone);
-        assertEquals(1, bound.size());
+        assertEquals(before + 1, bound.size());
         p.setSelectedCountryCode("FR");
-        bound.get(0).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
+        bound.get(bound.size() - 1).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
         assertEquals("+33 1234567890", phone.getText());
         phone.setText("+44 7700 900");
-        bound.get(0).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
+        bound.get(bound.size() - 1).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
         assertEquals("+33 7700 900", phone.getText());
     }
 
