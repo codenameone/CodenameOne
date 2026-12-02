@@ -581,7 +581,10 @@ jobs:
         if: ${{ steps.build-metal.outcome != 'success' && (success() || (inputs.cn1ss_capture != '' && !cancelled())) && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
         id: build-watchtv
         run: ./scripts/build-ios-app.sh -q -DskipTests
-        timeout-minutes: 30
+        # One step builds the watch and the tvOS targets, which were two jobs
+        # of 14 and 17 minutes on macos-15; on xcode-27 together they ran past
+        # the 30 the single target used to need.
+        timeout-minutes: 50
 
       # ---- watchOS ----
       - name: Ensure watchOS simulator runtime
@@ -748,6 +751,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -u
+          # The iOS, watchOS and tvOS suites above leave their simulators booted;
+          # on this 3-core runner they took CPU from the timed rounds (one
+          # benchmark read 0.90x to 1.34x across five rounds). The fidelity
+          # step boots its own device again.
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
           ENV_FILE="${TMPDIR%/}/codenameone-tools/tools/env.sh"
           if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi
           export JDK_8_HOME="$JAVA_HOME"
@@ -873,6 +881,9 @@ jobs:
       - name: Build fidelity app (iOS, Metal)
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
         env:
+          # The ios-27-metal fidelity goldens were measured under 27.1, as
+          # the Metal suite above is; unpinned, this step took 27.2.
+          CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
           CN1SS_FIDELITY_GOLDEN_SET: 'ios-27-metal'
@@ -886,6 +897,7 @@ jobs:
       - name: Build simulator app
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
+          CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
           CN1SS_FIDELITY_GOLDEN_SET: 'ios-27-metal'
@@ -917,6 +929,7 @@ jobs:
       - name: Boot simulator (runtime matching the golden set)
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
+          CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
           CN1SS_FIDELITY_GOLDEN_SET: 'ios-27-metal'
@@ -939,6 +952,7 @@ jobs:
         id: fid-tests
         if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
+          CN1_XCODE_VERSION_PIN: '27.1'
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
           CN1SS_FIDELITY_GOLDEN_SET: 'ios-27-metal'
