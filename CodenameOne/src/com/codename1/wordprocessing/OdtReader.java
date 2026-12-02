@@ -1574,8 +1574,21 @@ final class OdtReader {
                 String saved = p.link;
                 String href = x.attr("href");
                 p.link = href == null ? "" : href;
+                StringBuilder attrs = new StringBuilder();
+                for (int i = 0; i < x.attrCount(); i++) {
+                    attrs.append(' ').append(x.attrName(i)).append("=\"");
+                    DocxWriter.esc(attrs, x.attrValue(i));
+                    attrs.append('"');
+                }
+                int before = p.text.length();
                 spans(x, p, props);
                 p.link = saved;
+                if (p.text.length() == before && href != null) {
+                    // a link with no text: Word's HYPERLINK field with an empty result, written
+                    // back as the empty link it was read from
+                    p.text.append(new Field("HYPERLINK \"" + href + "\"", "", false)
+                            .withOdfElement("a", attrs.toString()), style(props, saved, p.revision));
+                }
             } else if ("s".equals(n)) {
                 int c = Math.max(1, Math.min(1000, x.intAttr("c", 1)));
                 StringBuilder b = new StringBuilder();
