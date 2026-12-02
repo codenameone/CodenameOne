@@ -1,0 +1,42 @@
+This is an educational Java editor (guideline 2.5.2). Users write Java in the
+app; it is compiled on the device and run in an interpreter. Every program that
+runs is source the user can read and edit in the app. The app downloads no code
+from any server.
+
+No computer is needed to review it:
+1. The editor opens on the Hello project. Tap Run (top right).
+2. The program's screen appears with a "Slow interpreted mode" label. Long-press it to stop the program.
+3. Change the text in the source and tap Run again.
+4. Tap the title (iPhone) or the sidebar (iPad) for projects, new files,
+   and About and help, which shows the version and build.
+
+Running a program sent from a computer, without a computer:
+1. Tap the computer icon (top left), then "Try a sample push".
+2. The app now plays the computer. It shows a six-digit pairing code, as a
+   computer would. Note it and tap Continue.
+3. The usual pairing prompt appears. Type the code and tap Pair.
+4. Choose Once or Always to approve the program.
+5. The sample runs with the "Slow interpreted mode" label. Long-press the
+   label: "View and edit source" shows the program's source, and "Edit"
+   there saves it as a project in the editor; "Stop the program" ends it.
+The attached video shows the same steps with a real computer: the Codename
+One Maven plugin sends a project over the network, the code is typed on the
+device, and the program runs.
+
+Permissions: the app declares camera, photo library, microphone, location
+(when in use) and contacts usage descriptions because programs the user writes
+can call those APIs. The app itself never calls them: a prompt appears only
+when the user's own program does, and the result stays on the device with that
+program. To see one, add `com.codename1.capture.Capture.capturePhoto();` to the
+Hello program and tap Run. Local network access is used only to reach the
+computer the user paired.
+
+In-app purchase and social sign-in calls are simulated so programs that use
+those APIs can run: nothing is sold or charged, no product exists in App Store
+Connect, and no account or identity provider is contacted. For that reason the
+app has no Restore Purchases, subscription management, Sign in with Apple or
+account deletion -- there is nothing to restore, manage, sign in to or delete.
+
+No tracking: no analytics, crash reporting, advertising or third-party SDK.
+Privacy policy (also under About in the app):
+https://www.codenameone.com/instant-privacy/

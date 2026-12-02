@@ -293,6 +293,12 @@ public class IOSImplementation extends CodenameOneImplementation {
         // would never fire. It is idempotent, it costs one main-thread hop, and
         // it compiles to nothing on an SDK without the hinge API.
         nativeInstance.startHingeMonitoring();
+        // Only an interp-host build carries the invoke thunks and symbol table
+        // the linker needs; on an ordinary build this leaves the registry empty
+        // and the device runtime reports itself unavailable.
+        if(InterpIOSLinker.isAvailable()) {
+            com.codename1.impl.interp.InterpPlatform.register(new InterpIOSLinker());
+        }
     }
     
     @Override
@@ -829,6 +835,14 @@ public class IOSImplementation extends CodenameOneImplementation {
     public void setPlatformHint(String key, String value) {
         if ("platformHint.ios.useContentBasedRTLStringDetection".equals(key)) {
             useContentBasedRTLStringDetection = Boolean.parseBoolean(value);
+        } else if ("platformHint.ios.themeMode".equals(key)) {
+            // The native theme is fixed by the generated stub from the build
+            // hints. A host that runs other programs (the device runtime) has
+            // to switch it to what each program's own hints say; the next
+            // installNativeTheme() reads the new value.
+            setIosMode(value);
+        } else if ("platformHint.ios.themeGeneration".equals(key)) {
+            setIosThemeGeneration(value);
         }
     }
     
@@ -5473,6 +5487,12 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
     
     public InputStream getResourceAsStream(Class cls, String resource) {
+        // A resource pushed by the device runtime wins over the app's own,
+        // so a pushed program shows its own theme rather than the host's.
+        InputStream local = localResource(resource);
+        if (local != null) {
+            return local;
+        }
         // Flatten resources
         int lastSlash = resource.lastIndexOf("/");
         if ( lastSlash != -1 ){
@@ -11565,6 +11585,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         // the iOS 26 theme, including against the iOS 27 goldens.
         if(key.equalsIgnoreCase("ios.themeGeneration")) {
             return iosThemeGeneration;
+        }
+        // The ios.themeMode build hint, read back for the same reason, and so a
+        // caller that changes it through setPlatformHint can put it back.
+        if(key.equalsIgnoreCase("ios.themeMode")) {
+            return nativeThemeMode();
         }
         // The theme resource that generation selects, so a caller that wants the
         // file rather than the number does not have to re-derive the mapping and

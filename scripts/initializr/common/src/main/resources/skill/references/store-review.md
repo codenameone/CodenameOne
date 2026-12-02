@@ -39,7 +39,21 @@ wins: re-read it at <https://developer.apple.com/app-store/review/guidelines/>.
 3. Re-check every BLOCKER against the code before reporting it: a purchase
    flow that only sells physical goods does not need IAP, a permission that is
    requested nowhere does not need a purpose string. False alarms waste the
-   user's attention.
+   user's attention. When one is confirmed false, record it in
+   `store-audit-accepted.txt` at the project root rather than leaving it in
+   the output:
+
+   ```
+   # <ID> [<path prefix>] -- <reason, written for the reviewer>
+   IAP-NO-RESTORE common/src/main/java/com/example/MockPurchase.java -- Purchases are simulated for testing; nothing is sold.
+   PURPOSE-UNUSED -- The camera description is used by the BarcodeScanner cn1lib.
+   ```
+
+   The reason is required. An accepted finding stops failing the run and is
+   listed apart, `--checklist` turns the reasons into a draft of the App Review
+   notes (a reviewer can trip over the same thing the scan did), and a line
+   that no longer matches anything is reported as STALE-ACCEPT. Never accept a
+   finding to make the run pass; only one you re-checked against the code.
 4. Fix BLOCKERs and HIGHs, rebuild, and give the user the list of console
    answers (privacy labels, data safety, age rating, review notes) to approve.
 
@@ -238,6 +252,28 @@ claims has nothing to do here.
   (`codename1.version` in `codenameone_settings.properties`, or the
   `ios.bundleVersion` / `android.versionCode` build hints).
 
+### Code the app did not ship with (Apple 2.5.2, 4.7.2; Google Device and Network Abuse)
+
+An app that runs code it did not ship with -- an interpreter, a scripting
+engine, a class loader, a Codename One device runtime (`ios.interpHost`) -- is
+reviewed under rules of its own. The audit reports it as DYNAMIC-CODE (HIGH):
+whether it passes is a judgement, not a pattern.
+
+- Apple allows it only in an app that teaches, develops or lets people test
+  executable code, and only when the source is completely viewable and
+  editable by the user (2.5.2). A catalogue or store of programs, or code
+  fetched from a server to change what the app does, is a rejection.
+- The code must not reach native platform APIs in a way that amounts to
+  extending them to other software (4.7.2). An editor whose programs use the
+  framework the app ships is argued as the 2.5.2 case, not mini-apps; make
+  that argument in the review notes before the reviewer has to ask.
+- Google Play bans downloading executable code (dex, JAR, .so) from anywhere
+  but Play, and exempts code run by a virtual machine or interpreter with only
+  indirect access to Android APIs.
+- Permission purpose strings for APIs only the user's programs call are
+  legitimate, but the audit cannot see those calls (PURPOSE-UNUSED); explain
+  them in the notes and in the privacy policy.
+
 ## J. Security (Apple 2.5, Google Data security)
 
 - Tokens and passwords live in `SecureStorage`, never in `Preferences` or
@@ -364,7 +400,9 @@ The short form, for a quick pass:
 Read the whole message: it names a guideline number. Fix the cause in the app
 (not only the listing), rebuild with a higher build number, and reply in App
 Store Connect's Resolution Center (the user sends it; draft the reply for
-them) saying what changed and where to find it. If the reviewer misunderstood
+them) saying what changed and where to find it. When the reviewer was wrong,
+add the point to `store-audit-accepted.txt` with the reason as you would
+explain it, so the next submission's notes answer it up front. If the reviewer misunderstood
 the app, a short screen recording link in the reply resolves most cases. Do
 not resubmit an unchanged build.
 
