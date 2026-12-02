@@ -149,7 +149,7 @@ cn1_select_xcode() {
 
 # cn1_xcodebuild_quiet LOG CMD...
 #
-# Runs an xcodebuild command with its whole output in LOG and only what a reader
+# Runs an xcodebuild command with its stdout in LOG (stderr stays in the job log) and only what a reader
 # needs in the job log: errors, the final BUILD/TEST verdict, a heartbeat every
 # two minutes, and the last 60 lines on failure.
 #
@@ -166,7 +166,9 @@ cn1_xcodebuild_quiet() {
   local log="$1"
   shift
   : > "$log"
-  "$@" > "$log" 2>&1 &
+  # stdout only, exactly what the old `| tee "$log"` stored: the warning census
+  # parses this file, and xcodebuild's own stderr notices must not reach it.
+  "$@" > "$log" &
   local pid=$! start elapsed rc
   start=$(date +%s)
   while kill -0 "$pid" 2>/dev/null; do

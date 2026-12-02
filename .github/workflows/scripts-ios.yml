@@ -257,7 +257,7 @@ jobs:
 
       # ---- iOS Metal (iOS 27) ----
       - name: Build sample iOS app and compile workspace (Metal)
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -275,7 +275,7 @@ jobs:
       # Runs on the project the step above already generated, so it costs seconds
       # and it never links a Swift object, a pod or an extension.
       - name: Check the port links only frameworks the project declares (Metal)
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -302,7 +302,7 @@ jobs:
       # sources, and fails on any import that is exported but undeclared. The linked
       # binary is checked the same way in ios-packaging.yml.
       - name: Check the port references no private Apple API
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -331,7 +331,7 @@ jobs:
       # it at exactly the moment a toolchain moves, which is the moment nobody
       # has spare attention.
       - name: Compare the port against the next iOS SDK
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -343,7 +343,7 @@ jobs:
         timeout-minutes: 20
 
       - name: Boot an iPhone 16 on iOS 27
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         id: sim27
         # run-ios-ui-tests.sh asks xcodebuild for a destination named "iPhone 16",
         # and -showdestinations lists only simulators that ALREADY EXIST. This
@@ -372,7 +372,7 @@ jobs:
 
       - name: Run iOS UI screenshot tests (Metal)
         id: metal-tests
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:
           CN1_XCODE_VERSION_PIN: '27.1'
           IOS_DEPENDENCY_ARGS: '-Dcodename1.arg.ios.themeGeneration=27'
@@ -456,7 +456,7 @@ jobs:
           retention-days: 14
 
       - name: The suite must have compared screenshots
-        if: ${{ (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && inputs.cn1ss_capture == '' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && inputs.cn1ss_capture == '' }}
         # The control that was missing.
         #
         # The screenshot step can be tolerated while a baseline set is being
@@ -562,14 +562,14 @@ jobs:
       # build serves both.
       # ---- watchOS + tvOS build ----
       - name: Build sample iOS app (watchOS and tvOS targets)
-        if: ${{ ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && ((needs.select.outputs.watch == 'true') || (!inputs.watch_only && needs.select.outputs.tv == 'true')) }}
         id: build-watchtv
         run: ./scripts/build-ios-app.sh -q -DskipTests
         timeout-minutes: 30
 
       # ---- watchOS ----
       - name: Ensure watchOS simulator runtime
-        if: ${{ (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi watchOS; then
@@ -581,7 +581,7 @@ jobs:
 
       - name: Run watchOS UI screenshot tests
         id: watch-tests
-        if: ${{ (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (needs.select.outputs.watch == 'true') && steps.build-watchtv.outcome == 'success' }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/watch-ui-tests
           SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-watch
@@ -637,7 +637,7 @@ jobs:
       # LocalAuthentication) and no job builds it. The tvOS app itself is binary-checked by
       # run-tv-ui-tests.sh after its build.
       - name: Check the port compiles for tvOS and references no private Apple API
-        if: ${{ (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
         run: |
           set -euo pipefail
           # shellcheck source=/dev/null
@@ -651,7 +651,7 @@ jobs:
         timeout-minutes: 20
 
       - name: Ensure tvOS simulator runtime
-        if: ${{ (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
         run: |
           set -euo pipefail
           if ! xcrun simctl list runtimes available 2>/dev/null | grep -qi tvOS; then
@@ -663,7 +663,7 @@ jobs:
 
       - name: Run tvOS UI screenshot tests
         id: tv-tests
-        if: ${{ (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.tv == 'true') && steps.build-watchtv.outcome == 'success' }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/tv-ui-tests
           SCREENSHOT_REF_DIR: ${{ github.workspace }}/scripts/ios/screenshots-tv
@@ -710,7 +710,7 @@ jobs:
 
       # ---- macOS (AppKit) ----
       - name: Build sample macOS app and compile workspace
-        if: ${{ (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
         id: build-macos-app
         run: ./scripts/build-macos-app.sh -q -DskipTests
         timeout-minutes: 30
@@ -723,7 +723,7 @@ jobs:
       # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
       - name: ParparVM vs JDK 25 (performance gate)
         id: perf-gate
-        if: ${{ (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
         # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
         # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
         env:
@@ -738,7 +738,7 @@ jobs:
 
       - name: Run macOS UI screenshot tests
         id: macos-tests
-        if: ${{ (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
         env:
           ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
           CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
@@ -833,7 +833,7 @@ jobs:
           retention-days: 14
 
       - name: Fail on a ParparVM performance regression
-        if: ${{ (!inputs.watch_only && needs.select.outputs.macos == 'true') && inputs.cn1ss_capture == '' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && needs.select.outputs.macos == 'true') && inputs.cn1ss_capture == '' }}
         # Not in a capture (cn1ss_capture): that run exists to render goldens,
         # and a timing gate failing it only marks the capture red.
         run: vm/selfhost/ci-perf-gate.sh verdict artifacts/macos-ui-tests/perf
@@ -841,7 +841,7 @@ jobs:
       # Last, because it regenerates the native themes in the workspace.
       # ---- Native theme fidelity (iOS Modern 27, Metal) ----
       - name: Regenerate native themes from CSS
-        if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
@@ -853,7 +853,7 @@ jobs:
         run: ./scripts/build-native-themes.sh
 
       - name: Build fidelity app (iOS, Metal)
-        if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
@@ -866,7 +866,7 @@ jobs:
           ./scripts/build-fidelity-app.sh ios -q -DskipTests
 
       - name: Build simulator app
-        if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
@@ -897,7 +897,7 @@ jobs:
           echo "app_path=$APP" >> "$GITHUB_OUTPUT"
 
       - name: Boot simulator (runtime matching the golden set)
-        if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
@@ -919,7 +919,7 @@ jobs:
 
       - name: Run fidelity suite (simulator, Metal)
         id: fid-tests
-        if: ${{ (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
+        if: ${{ (success() || (inputs.cn1ss_capture != '' && !cancelled())) && (!inputs.watch_only && inputs.cn1ss_capture == '' && needs.select.outputs.fidelity == 'true') && steps.fid-build.outcome == 'success' }}
         env:
           CN1SS_FAIL_ON_MISMATCH: '1'
           CN1SS_FIDELITY_EPSILON: '2.0'
