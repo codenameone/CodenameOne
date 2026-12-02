@@ -2960,6 +2960,9 @@ final class DocxWriter {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(f.shading))
                     .append("\"/>");
         }
+        if (f.docxNoWrap) {
+            b.append("<w:noWrap/>");
+        }
         if (f.margin >= 0) {
             int tw = Math.round(f.margin * 20);
             b.append("<w:tcMar>");

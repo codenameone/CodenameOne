@@ -4337,6 +4337,10 @@ final class DocxReader {
                                     if (onOff(x)) {
                                         format = format.withDocxHideMark();
                                     }
+                                } else if ("noWrap".equals(x.name)) {
+                                    if (onOff(x)) {
+                                        format = format.withDocxNoWrap();
+                                    }
                                 } else if ("textDirection".equals(x.name)) {
                                     format = format.withTextDirection(cellDirection(x.attr("val")));
                                 } else if ("vAlign".equals(x.name)) {

@@ -844,6 +844,7 @@ public final class Table implements Block {
         /// `n` keeping this format's Word shading markup while its shading is unchanged.
         private CellFormat keepShd(CellFormat n) {
             n.docxHideMark = docxHideMark;
+            n.docxNoWrap = docxNoWrap;
             if (docxShd != null && n.shading == docxShdFor) {
                 n.docxShd = docxShd;
                 n.docxShdFor = docxShdFor;
@@ -869,6 +870,18 @@ public final class Table implements Block {
             CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
                     margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
             n.docxHideMark = true;
+            return n;
+        }
+
+        // a Word cell's w:noWrap: its text is not wrapped while the table's widths are
+        // automatic. A property of the cell, not of its content, so no edit makes it stale
+        boolean docxNoWrap;
+
+        /// A copy that keeps the cell's Word `w:noWrap`.
+        CellFormat withDocxNoWrap() {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.docxNoWrap = true;
             return n;
         }
 

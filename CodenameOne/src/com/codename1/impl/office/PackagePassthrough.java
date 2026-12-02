@@ -130,7 +130,10 @@ public final class PackagePassthrough {
         // revision and proofing bookkeeping Word rewrites on every save: editing session ids,
         // spelling state, where the last layout broke a page, document ids
         {W, "rsid"}, {W, "rsids"}, {W, "rsidRoot"}, {W, "proofErr"}, {W, "proofState"},
-        {W, "lastRenderedPageBreak"}, {W, "noProof"}, {W14, "docId"}, {W15, "docId"},
+        {W, "lastRenderedPageBreak"}, {W, "noProof"},
+        // a run's carriage return is read as a line break and written as w:br, which Word
+        // lays out the same way
+        {W, "cr"}, {W14, "docId"}, {W15, "docId"},
         {W15, "chartTrackingRefBased"}, {P14, "creationId"}, {P14, "modId"}, {A16, "creationId"},
         {P15, "chartTrackingRefBased"}, {XR, "revisionPtr"}, {X15AC, "absPath"},
         // the style gallery's presentation of styles, not their formatting
@@ -1599,7 +1602,8 @@ public final class PackagePassthrough {
         {{"wordprocessingml.settings+xml"}, {"trackRevisions", "documentProtection",
                 "evenAndOddHeaders", "defaultTabStop", "autoHyphenation", "characterSpacingControl",
                 "compat", "rsids", "attachedTemplate", "mailMerge",
-                "documentType", "writeProtection", "view", "zoom", "proofState"}, {}},
+                // (w:view is put back: the writer never writes the view the file opens in)
+                "documentType", "writeProtection", "zoom", "proofState"}, {}},
         // a style keeps only its name, font, size, color, bold, italic and underline (see
         // StyleDef), so every other property of it was never edited: only what the writer
         // derives from the model, and what names another style or a list, stays out. A style
@@ -3231,7 +3235,7 @@ public final class PackagePassthrough {
                 if (type.endsWith("wordprocessingml.styles+xml")) {
                     o = styleContainers(from, o);
                 } else if (type.endsWith("wordprocessingml.settings+xml")) {
-                    o = sourceCompat(from, o);
+                    o = offHyphenation(from, sourceCompat(from, o));
                 }
                 String r = RawXml.merge(from, o, m[1], m[2]);
                 r = replaceAll(replaceAll(r, "<w:pPr></w:pPr>", ""), "<w:rPr></w:rPr>", "");
@@ -3302,7 +3306,60 @@ public final class PackagePassthrough {
     private static String sourceCompat(String src, String out) {
         String was = RawXml.element(src, "w:compat");
         return was == null || RawXml.element(out, "w:compat") == null ? out
-                : RawXml.replace(out, "w:compat", was);
+                : RawXml.replace(out, "w:compat", allCompat(src, was));
+    }
+
+    /// `out` with the source's `w:autoHyphenation` when it turned hyphenation off and the
+    /// writer, whose model agrees (it writes the element only for on), wrote none. An "on" in
+    /// the source is never put back: the writer's absence then means it was switched off.
+    static String offHyphenation(String src, String out) {
+        String was = RawXml.element(src, "w:autoHyphenation");
+        if (was == null || out.indexOf("<w:autoHyphenation") >= 0) {
+            return out;
+        }
+        String val = attrValue(was, "w:val");
+        if (!"false".equals(val) && !"0".equals(val) && !"off".equals(val)) {
+            return out;
+        }
+        int at = out.indexOf("<w:characterSpacingControl");
+        return at < 0 ? out : out.substring(0, at) + "<w:autoHyphenation w:val=\"" + val + "\"/>"
+                + out.substring(at);
+    }
+
+    /// `first`, the source's first `w:compat`, holding the children of every `w:compat` of the
+    /// source: some writers split the options over two (the legacy flags in one, the
+    /// compatibility mode in the next), and a part may hold only one.
+    static String allCompat(String src, String first) {
+        StringBuilder body = new StringBuilder();
+        int n = 0;
+        int i = src.indexOf("<w:compat");
+        while (i >= 0) {
+            int gt = src.indexOf('>', i);
+            if (gt < 0) {
+                break;
+            }
+            char c = src.charAt(i + "<w:compat".length());
+            if (c != '>' && c != ' ' && c != '/') {
+                // w:compatSetting
+                i = src.indexOf("<w:compat", i + 1);
+                continue;
+            }
+            n++;
+            if (src.charAt(gt - 1) == '/') {
+                i = src.indexOf("<w:compat", gt);
+                continue;
+            }
+            int end = src.indexOf("</w:compat>", gt);
+            if (end < 0) {
+                break;
+            }
+            body.append(src, gt + 1, end);
+            i = src.indexOf("<w:compat", end);
+        }
+        if (n < 2) {
+            return first;
+        }
+        return "<w:compat>" + body + "</w:compat>";
     }
 
     /// Each style the writer wrote without paragraph or run properties that the source style
@@ -4520,6 +4577,43 @@ public final class PackagePassthrough {
         return xml;
     }
 
+    /// Every part an internal relationship of `src` names, folded by [#foldPart(String)].
+    static Set<String> targeted(Map<String, byte[]> src) {
+        Set<String> r = new HashSet<String>();
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String rels = e.getKey();
+            int mark = rels.lastIndexOf("_rels/");
+            if (!rels.endsWith(".rels") || mark < 0) {
+                continue;
+            }
+            String part = rels.substring(0, mark)
+                    + rels.substring(mark + "_rels/".length(), rels.length() - ".rels".length());
+            for (Map<String, String> t : tags(e.getValue(), "Relationship")) {
+                String target = t.get("Target");
+                if (target != null && !"External".equals(t.get("TargetMode"))) {
+                    r.add(foldPart(ZipParts.resolve(part, target)));
+                }
+            }
+        }
+        return r;
+    }
+
+    /// A part name folded to ASCII lower case with `%20` read as a space, the two ways a
+    /// relationship target is allowed to spell a part differently from its zip entry.
+    static String foldPart(String name) {
+        StringBuilder b = new StringBuilder(name.length());
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '%' && name.startsWith("%20", i)) {
+                b.append(' ');
+                i += 2;
+            } else {
+                b.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+            }
+        }
+        return b.toString();
+    }
+
     private static void ooxmlLosses(Map<String, byte[]> src, Map<String, byte[]> out,
             Set<String> labels) {
         Map<String, String> so = new HashMap<String, String>();
@@ -4547,10 +4641,18 @@ public final class PackagePassthrough {
                 outShared.append(str(e.getValue()));
             }
         }
+        Set<String> targeted = targeted(src);
         for (Map.Entry<String, byte[]> e : src.entrySet()) {
             String name = e.getKey();
             if (name.startsWith("_xmlsignatures/")) {
                 labels.add("the digital signature");
+                continue;
+            }
+            if (!name.endsWith(".rels") && !CT.equals(name) && !so.containsKey(name)
+                    && !targeted.contains(foldPart(name))) {
+                // no relationship leads to it and no override types it, so no application
+                // reads it: Word and LibreOffice open such a package and leave the stray part
+                // out of what they save
                 continue;
             }
             String t = typeOf(name, so, sd);

@@ -60,4 +60,17 @@ class DocxHighlightHideMarkTest extends UITestBase {
         String out = doc(d);
         assertTrue(out.indexOf("<w:hideMark/>") >= 0, out);
     }
+
+    @Test
+    void noWrapSurvivesInSchemaOrder() throws IOException {
+        Document d = DocxFormatTest.read(DocxWidowControlTest.source("<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
+                + "</w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/><w:noWrap/>"
+                + "<w:vAlign w:val=\"center\"/></w:tcPr><w:p><w:r><w:t>x</w:t></w:r></w:p></w:tc></w:tr>"
+                + "</w:tbl><w:p/>", ""));
+        String out = doc(d);
+        int nw = out.indexOf("<w:noWrap/>");
+        assertTrue(nw >= 0 && nw < out.indexOf("<w:vAlign"), out);
+        Document again = DocxFormatTest.read(DocxWidowControlTest.save(d, Document.Format.DOCX));
+        assertTrue(doc(again).indexOf("<w:noWrap/>") >= 0, "a second save keeps it");
+    }
 }
