@@ -161,6 +161,7 @@ public class StoreAudit {
         }
 
         checkPurposeStrings();
+        checkPhotoScope();
         checkPayments();
         checkAccounts();
         checkAi();
@@ -204,7 +205,59 @@ public class StoreAudit {
         {"biometrics", "\\bBiometrics\\b|\\bFingerprintScanner\\b", "ios.NSFaceIDUsageDescription"},
         {"bluetooth", "\\bBluetooth[A-Z]?\\w*\\b|\\bBluetoothLE\\b", "ios.NSBluetoothAlwaysUsageDescription"},
         {"calendar", "\\bCalendarManager\\b", "ios.NSCalendarsFullAccessUsageDescription"},
+        // The single-item picker runs out of process and never prompts, but the
+        // iOS port compiles openGallery out unless this hint is set, so it is
+        // still required. checkPhotoScope() is what keeps the access narrow.
+        {"photo library", "\\bopenGallery\\(|\\bopenImageGallery\\(", "ios.NSPhotoLibraryUsageDescription"},
     };
+
+    /// Multi-select gallery types. On iOS they go through PhotoKit or the
+    /// QBImagePicker pod, which read the library itself and so prompt for
+    /// library access; the single-item types use the system picker, which
+    /// hands back only what the user picked and asks for nothing.
+    static final String GALLERY_MULTI = "\\bGALLERY_(IMAGE|VIDEO|ALL)_MULTI\\b";
+
+    /// Data minimization for photos: an app that only lets the user pick an
+    /// image must not ask for the whole library on either platform.
+    static void checkPhotoScope() {
+        List<Hit> gallery = grepCode("\\bopenGallery\\(|\\bopenImageGallery\\(");
+        List<Hit> multi = grepCode(GALLERY_MULTI);
+        if ("true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect")) && multi.isEmpty()) {
+            add(Sev.HIGH, "PHOTOS-MULTISELECT-UNUSED", "codenameone_settings.properties",
+                    "ios.enableGalleryMultiselect=true but no GALLERY_*_MULTI pick was found. It links a full photo library picker the app never shows.",
+                    "Remove the hint; openGallery(..., GALLERY_IMAGE) needs no library access.");
+        }
+        if (!multi.isEmpty() && !"true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect"))) {
+            add(Sev.BLOCKER, "PHOTOS-MULTISELECT-OFF", at(multi.get(0)),
+                    "A GALLERY_*_MULTI pick without ios.enableGalleryMultiselect=true throws a RuntimeException on iOS.",
+                    "Use GALLERY_IMAGE for a single pick, or set the hint if several images are really needed.");
+        }
+        if (!multi.isEmpty()) {
+            add(Sev.NOTE, "PHOTOS-FULL-ACCESS", at(multi.get(0)),
+                    "A multi-select gallery pick reads the photo library itself on iOS, so the user is asked for library access.",
+                    "If the feature needs one image, use GALLERY_IMAGE (system picker, no prompt); otherwise make sure ios.NSPhotoLibraryUsageDescription says why several are needed.");
+        }
+        if (gallery.isEmpty()) {
+            return;
+        }
+        if ("true".equals(hints.getProperty("codename1.arg.android.requestReadMediaPermissions"))) {
+            add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
+                    "android.requestReadMediaPermissions=true adds READ_MEDIA_IMAGES, but openGallery uses the system picker and needs no permission. Play refuses broad photo access unless it is the app's core purpose.",
+                    "Remove the hint unless the app reads the media library itself, then fill Play's Photo and Video Permissions declaration.");
+        }
+        StringBuilder xperm = new StringBuilder();
+        for (String k : hints.stringPropertyNames()) {
+            if (k.startsWith("codename1.arg.")) {
+                xperm.append(hints.getProperty(k)).append('\n');
+            }
+        }
+        Matcher m = Pattern.compile("android\\.permission\\.(READ_EXTERNAL_STORAGE|READ_MEDIA_VISUAL_USER_SELECTED)\\b").matcher(xperm);
+        if (m.find()) {
+            add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
+                    m.group(1) + " is declared, but openGallery uses the system picker and needs no storage or media permission.",
+                    "Remove it unless the app reads shared storage itself.");
+        }
+    }
 
     static final Pattern VAGUE = Pattern.compile(
             "(?i)^\\s*$|^(camera|photos?|location|microphone|contacts|bluetooth|calendar|face ?id)( access)?\\.?$"
