@@ -282,10 +282,12 @@ public class IOSNative {
     native void setStatusBarHiddenNative(boolean hidden);
     native int permissionStatus(int kind);
     native void requestPermissionNative(int kind);
+    native boolean canPromptPermission(int kind);
     native boolean isAirPlaySupported();
     native boolean showAirPlayPicker();
     native boolean isApplePayAvailable(String networks);
     native void requestApplePay(String merchantId, String countryCode, String currencyCode, String label, String amount, String networks);
+    native void completeApplePay(boolean success);
     native float getScreenBrightness();
     native void setScreenBrightness(float level);
     native int getBatteryLevel();

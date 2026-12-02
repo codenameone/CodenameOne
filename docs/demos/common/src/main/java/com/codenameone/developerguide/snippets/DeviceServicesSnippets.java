@@ -176,6 +176,9 @@ public class DeviceServicesSnippets {
                 public void onSucess(PlatformPay.Result r) {
                     if (r.getStatus() == PlatformPay.Result.SUCCESS) {
                         Log.p("Send to the server: " + r.getToken());
+                        // When the server has charged the token, close the
+                        // sheet with the outcome. Here it is assumed to work.
+                        r.complete(true);
                     } else if (r.getStatus() == PlatformPay.Result.FAILED) {
                         Log.p("Payment failed: " + r.getError());
                     }

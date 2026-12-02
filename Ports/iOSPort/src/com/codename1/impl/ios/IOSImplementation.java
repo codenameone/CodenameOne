@@ -12477,7 +12477,11 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     /// The native request returns at once; the answer is the status once it
-    /// stops reading "not determined" (1), polled for up to two minutes.
+    /// stops reading "not determined" (1), polled for up to two minutes while
+    /// the user reads the prompt. When no prompt can appear -- the Info.plist
+    /// lacks the usage description, or the build left the feature out -- the
+    /// answer is "denied" (3) at once and the request is never made: iOS
+    /// terminates an app that asks for the camera without the description.
     @Override
     public int requestPermission(String permission, String reason) {
         int kind = permissionKind(permission);
@@ -12487,6 +12491,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         int status = nativeInstance.permissionStatus(kind);
         if (status != 1) {
             return status;
+        }
+        if (!nativeInstance.canPromptPermission(kind)) {
+            com.codename1.io.Log.p("Permission " + permission
+                    + " cannot be requested: no usage description in the Info.plist");
+            return 3;
         }
         nativeInstance.requestPermissionNative(kind);
         PermissionPoll poll = new PermissionPoll(nativeInstance, kind);
@@ -12546,6 +12555,12 @@ public class IOSImplementation extends CodenameOneImplementation {
             callback.onSucess("error:Apple Pay needs a merchant id, a country and a currency");
             return;
         }
+        if (applePayCallback != null) {
+            // One sheet at a time: a second request would overwrite the
+            // first one's callback and its native controller.
+            callback.onSucess("error:busy");
+            return;
+        }
         applePayCallback = callback;
         nativeInstance.requestApplePay(merchantId, countryCode, currencyCode,
                 label == null ? "" : label, amount, networks);
@@ -12559,6 +12574,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         if (cb != null) {
             cb.onSucess(result);
         }
+    }
+
+    @Override
+    public void completePlatformPayment(boolean success) {
+        nativeInstance.completeApplePay(success);
     }
 
     @Override

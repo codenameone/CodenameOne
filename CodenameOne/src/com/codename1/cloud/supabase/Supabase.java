@@ -143,6 +143,10 @@ public class Supabase {
         return realtime;
     }
 
+    SupabaseRealtime existingRealtime() {
+        return realtime;
+    }
+
     String bearer() {
         SupabaseSession s = auth.getSession();
         return s != null && s.getAccessToken() != null ? s.getAccessToken() : key;

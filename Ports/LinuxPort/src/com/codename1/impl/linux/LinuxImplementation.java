@@ -4697,12 +4697,15 @@ public class LinuxImplementation extends CodenameOneImplementation {
 
     /// GtkStatusIcon, which needs an XEmbed tray: present on KDE (through its
     /// proxy), Xfce, MATE and Cinnamon, not on stock GNOME or a pure Wayland
-    /// session, where the icon silently does not appear. Hotkeys stay
+    /// session, where the icon silently does not appear. A Wayland session
+    /// (XDG_SESSION_TYPE or WAYLAND_DISPLAY) therefore answers false; stock
+    /// GNOME on X11 without an AppIndicator extension still shows nothing,
+    /// which no API can detect. Hotkeys stay
     /// unsupported: a global grab needs libX11 linked directly and has no
     /// Wayland equivalent.
     @Override
     public boolean isSystemTraySupported() {
-        return true;
+        return LinuxNative.trayAvailable();
     }
 
     /// @inheritDoc

@@ -397,6 +397,10 @@ class FirestoreTest extends UITestBase {
         assertTrue(c.isLive());
         assertFalse(c.isPolling());
         assertFalse(s.has(1000));
+        // The handshake alone does not reset the backoff; a back channel
+        // that delivers does.
+        assertEquals(800, c.getBackoff());
+        t.pending.get(t.pending.size() - 1).onResponse(200, frame("[[1,[\"noop\"]]]"), new HashMap<String, String>());
         assertEquals(200, c.getBackoff());
 
         c.remove();

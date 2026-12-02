@@ -421,6 +421,10 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 Call `hide()` to remove the icon. The menu and the listeners stay registered for the next
 `show()`. On mobile platforms `isSupported()` answers false and the other calls do nothing.
 
+On Linux the icon needs an XEmbed tray. KDE, Xfce, MATE and Cinnamon have one. A Wayland
+session has none, so `isSupported()` answers false there. Stock GNOME on X11 shows nothing
+without an AppIndicator extension, and the app can't detect that.
+
 [[desktop-global-hotkeys]]
 === Keyboard shortcuts
 

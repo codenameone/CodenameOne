@@ -24803,6 +24803,41 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
 #endif
 }
 
+// Whether requestPermissionNative can put a prompt on screen at all. iOS shows
+// none (and for the camera, microphone and contacts terminates the app) when
+// the Info.plist lacks the usage description, and none for a feature this
+// build did not compile in. IOSImplementation then answers at once instead of
+// polling for an answer that cannot come.
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canPromptPermission___int_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
+#if TARGET_OS_IOS
+    NSString *key = nil;
+    switch (kind) {
+        case 0: key = @"NSCameraUsageDescription"; break;
+        case 1: key = @"NSMicrophoneUsageDescription"; break;
+        case 2:
+#ifdef CN1_PERM_PHOTOS
+            key = @"NSPhotoLibraryUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 3: key = @"NSLocationWhenInUseUsageDescription"; break;
+        case 4: key = @"NSLocationAlwaysAndWhenInUseUsageDescription"; break;
+        case 5:
+#ifdef CN1_PERM_NOTIFICATIONS
+            return JAVA_TRUE;
+#else
+            return JAVA_FALSE;
+#endif
+        case 6: key = @"NSContactsUsageDescription"; break;
+        default: return JAVA_FALSE;
+    }
+    id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:key];
+    return ([v isKindOfClass:[NSString class]] && [(NSString *)v length] > 0) ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
 // AirPlay route picker for com.codename1.media.Cast. AVRoutePickerView has
 // no call that opens it, so the picker's own button is sent a tap.
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAirPlaySupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
@@ -24815,7 +24850,12 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAirPlaySupported___R_boolean(CN1
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_showAirPlayPicker___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
 #if TARGET_OS_IOS && defined(CN1_USE_AVKIT)
-    dispatch_async(dispatch_get_main_queue(), ^{
+    // Best effort: AVRoutePickerView has no public call that opens it, so the
+    // button it hosts is sent a tap. The answer is whether such a button was
+    // found; a future iOS that changes the view's insides answers false
+    // instead of claiming a picker that never appeared.
+    __block BOOL found = NO;
+    void (^work)(void) = ^{
         UIView *host = [[CodenameOne_GLViewController instance] view];
         AVRoutePickerView *picker = [[AVRoutePickerView alloc] initWithFrame:CGRectMake(0, 0, 1, 1)];
         picker.alpha = 0.01;
@@ -24823,6 +24863,7 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_showAirPlayPicker___R_boolean(CN1_
         for (UIView *v in picker.subviews) {
             if ([v isKindOfClass:[UIButton class]]) {
                 [(UIButton *)v sendActionsForControlEvents:UIControlEventTouchUpInside];
+                found = YES;
                 break;
             }
         }
@@ -24832,8 +24873,16 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_showAirPlayPicker___R_boolean(CN1_
             [picker release];
 #endif
         });
-    });
-    return JAVA_TRUE;
+    };
+    if ([NSThread isMainThread]) {
+        work();
+    } else {
+        // Parked running no Java; the block touches no Java object.
+        CN1_YIELD_THREAD;
+        dispatch_sync(dispatch_get_main_queue(), work);
+        CN1_RESUME_THREAD;
+    }
+    return found ? JAVA_TRUE : JAVA_FALSE;
 #else
     return JAVA_FALSE;
 #endif
@@ -24873,35 +24922,79 @@ static void cn1ApplePayDeliver(NSString *result) {
     com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String(CN1_THREAD_GET_STATE_PASS_ARG fromNSString(CN1_THREAD_GET_STATE_PASS_ARG result));
 }
 
-@interface CN1ApplePayDelegate : NSObject <PKPaymentAuthorizationControllerDelegate>
+// The sheet stays up, spinning, until the application reports whether it
+// charged the token (PlatformPay.Result.complete -> completeApplePay). The
+// completion block is kept until then; if no answer arrives within 30
+// seconds the sheet is completed as a failure, never as a success, because
+// nothing was charged that we know of. The port is built without ARC, so
+// every object here is retained and released by hand.
+@interface CN1ApplePayDelegate : NSObject <PKPaymentAuthorizationControllerDelegate> {
+    void (^pendingCompletion)(PKPaymentAuthorizationResult *result);
+}
 @property (nonatomic, assign) BOOL delivered;
+- (BOOL)completeWithSuccess:(BOOL)success;
 @end
 
+static CN1ApplePayDelegate *cn1ApplePayDelegate = nil;
+static PKPaymentAuthorizationController *cn1ApplePayController = nil;
+
 @implementation CN1ApplePayDelegate
+- (BOOL)completeWithSuccess:(BOOL)success {
+    if (pendingCompletion == nil) {
+        return NO;
+    }
+    void (^completion)(PKPaymentAuthorizationResult *result) = pendingCompletion;
+    pendingCompletion = nil;
+    PKPaymentAuthorizationResult *r = [[PKPaymentAuthorizationResult alloc]
+            initWithStatus:(success ? PKPaymentAuthorizationStatusSuccess : PKPaymentAuthorizationStatusFailure) errors:nil];
+    completion(r);
+#ifndef CN1_USE_ARC
+    [r release];
+    [completion release];
+#endif
+    return YES;
+}
+
 - (void)paymentAuthorizationController:(PKPaymentAuthorizationController *)controller
                    didAuthorizePayment:(PKPayment *)payment
                                handler:(void (^)(PKPaymentAuthorizationResult *result))completion {
     self.delivered = YES;
+    [self completeWithSuccess:NO];
+    pendingCompletion = [completion copy];
+    // The copied block retains the delegate until the timeout has fired.
+    CN1ApplePayDelegate *me = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [me completeWithSuccess:NO];
+    });
     NSString *token = [payment.token.paymentData base64EncodedStringWithOptions:0];
     cn1ApplePayDeliver([@"ok:" stringByAppendingString:(token != nil ? token : @"")]);
-    PKPaymentAuthorizationResult *r = [[PKPaymentAuthorizationResult alloc] initWithStatus:PKPaymentAuthorizationStatusSuccess errors:nil];
-    completion(r);
-#ifndef CN1_USE_ARC
-    [r release];
-#endif
 }
 
 - (void)paymentAuthorizationControllerDidFinish:(PKPaymentAuthorizationController *)controller {
+    [self completeWithSuccess:NO];
     [controller dismissWithCompletion:nil];
     if (!self.delivered) {
         self.delivered = YES;
         cn1ApplePayDeliver(@"cancel");
     }
+    if (cn1ApplePayController == controller) {
+        cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+        [cn1ApplePayController autorelease];
+        [cn1ApplePayDelegate autorelease];
+#endif
+        cn1ApplePayController = nil;
+        cn1ApplePayDelegate = nil;
+    }
 }
-@end
 
-static CN1ApplePayDelegate *cn1ApplePayDelegate = nil;
-static PKPaymentAuthorizationController *cn1ApplePayController = nil;
+#ifndef CN1_USE_ARC
+- (void)dealloc {
+    [pendingCompletion release];
+    [super dealloc];
+}
+#endif
+@end
 
 JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isApplePayAvailable___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT networks) {
     if (networks == JAVA_NULL) {
@@ -24920,16 +25013,40 @@ void com_codename1_impl_ios_IOSNative_requestApplePay___java_lang_String_java_la
     req.merchantCapabilities = PKMerchantCapability3DS;
     NSDecimalNumber *total = [NSDecimalNumber decimalNumberWithString:toNSString(CN1_THREAD_STATE_PASS_ARG amount)];
     req.paymentSummaryItems = @[[PKPaymentSummaryItem summaryItemWithLabel:toNSString(CN1_THREAD_STATE_PASS_ARG label) amount:total]];
+    // The block dispatch_async copies retains req; our own reference is
+    // released below.
     dispatch_async(dispatch_get_main_queue(), ^{
-        cn1ApplePayDelegate = [[CN1ApplePayDelegate alloc] init];
-        cn1ApplePayController = [[PKPaymentAuthorizationController alloc] initWithPaymentRequest:req];
-        cn1ApplePayController.delegate = cn1ApplePayDelegate;
-        [cn1ApplePayController presentWithCompletion:^(BOOL presented) {
-            if (!presented && !cn1ApplePayDelegate.delivered) {
-                cn1ApplePayDelegate.delivered = YES;
+        if (cn1ApplePayController != nil) {
+            // IOSImplementation refuses a second request while one is
+            // pending, so this is a stale pair; release it, never leak it.
+            cn1ApplePayController.delegate = nil;
+#ifndef CN1_USE_ARC
+            [cn1ApplePayController release];
+            [cn1ApplePayDelegate release];
+#endif
+            cn1ApplePayController = nil;
+            cn1ApplePayDelegate = nil;
+        }
+        CN1ApplePayDelegate *delegate = [[CN1ApplePayDelegate alloc] init];
+        PKPaymentAuthorizationController *controller = [[PKPaymentAuthorizationController alloc] initWithPaymentRequest:req];
+        cn1ApplePayDelegate = delegate;
+        cn1ApplePayController = controller;
+        controller.delegate = delegate;
+        [controller presentWithCompletion:^(BOOL presented) {
+            if (!presented && !delegate.delivered) {
+                delegate.delivered = YES;
                 cn1ApplePayDeliver(@"error:The Apple Pay sheet could not be shown");
             }
         }];
+    });
+#ifndef CN1_USE_ARC
+    [req release];
+#endif
+}
+
+void com_codename1_impl_ios_IOSNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [cn1ApplePayDelegate completeWithSuccess:(success ? YES : NO)];
     });
 }
 
@@ -24942,6 +25059,9 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isApplePayAvailable___java_lang_St
 void com_codename1_impl_ios_IOSNative_requestApplePay___java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT merchantId, JAVA_OBJECT country, JAVA_OBJECT currency, JAVA_OBJECT label, JAVA_OBJECT amount, JAVA_OBJECT networks) {
     // Mention keeps IOSImplementation.applePayResult alive for the
     // dead-code pass: com_codename1_impl_ios_IOSImplementation_applePayResult___java_lang_String
+}
+
+void com_codename1_impl_ios_IOSNative_completeApplePay___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN success) {
 }
 
 #endif

@@ -180,8 +180,13 @@ final class Pdf417Encoder {
             }
             x = put(row, x, CODEWORD_TABLE[cluster][right], 17);
             put(row, x, STOP_PATTERN, 18);
-            for (int h = 0; h < ROW_HEIGHT; h++) {
-                grid[y * ROW_HEIGHT + h] = row;
+            // Every module row gets its own array: a caller that edits one
+            // row of the grid must not change the rows above and below it.
+            grid[y * ROW_HEIGHT] = row;
+            for (int h = 1; h < ROW_HEIGHT; h++) {
+                boolean[] copy = new boolean[width];
+                System.arraycopy(row, 0, copy, 0, width);
+                grid[y * ROW_HEIGHT + h] = copy;
             }
         }
         return grid;

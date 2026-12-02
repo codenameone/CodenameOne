@@ -80,6 +80,10 @@ public class SupabaseAuth {
         } else {
             Preferences.set(prefKey(), CloudHttp.string(CloudHttp.toJson(s.toJson())));
         }
+        SupabaseRealtime rt = supabase.existingRealtime();
+        if (rt != null) {
+            rt.accessTokenChanged();
+        }
     }
 
     /// True when a session exists.

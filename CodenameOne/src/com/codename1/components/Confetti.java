@@ -151,7 +151,22 @@ public final class Confetti implements Painter, Animation {
         finished = true;
         if (form != null) {
             form.deregisterAnimated(this);
-            form.setGlassPane(previous);
+            Painter gp = form.getGlassPane();
+            if (gp == this) { //NOPMD CompareObjectsWithEquals
+                form.setGlassPane(previous);
+            } else {
+                // A later burst sits on top and will restore what it saw,
+                // which is this one: unlink it from that chain instead, so a
+                // finished burst is never put back.
+                while (gp instanceof Confetti) {
+                    Confetti c = (Confetti) gp;
+                    if (c.previous == this) { //NOPMD CompareObjectsWithEquals
+                        c.previous = previous;
+                        break;
+                    }
+                    gp = c.previous;
+                }
+            }
             form.repaint();
         }
     }

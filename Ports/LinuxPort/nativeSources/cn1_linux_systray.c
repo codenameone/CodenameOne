@@ -179,12 +179,30 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_traySet___int_1ARRAY_int_int_java
     free(req.labels);
 }
 
+/* GtkStatusIcon needs an XEmbed tray, which a Wayland session never has (the
+ * icon would silently not appear), so a Wayland session answers no tray. */
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_trayAvailable___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    const char* type = getenv("XDG_SESSION_TYPE");
+    const char* wayland = getenv("WAYLAND_DISPLAY");
+    if (type != NULL && strcmp(type, "wayland") == 0) {
+        return JAVA_FALSE;
+    }
+    if (wayland != NULL && wayland[0] != 0) {
+        return JAVA_FALSE;
+    }
+    return JAVA_TRUE;
+}
+
 #else /* CN1_LINUX_EMBEDDED: no GTK, no tray */
 
 JAVA_VOID com_codename1_impl_linux_LinuxNative_traySet___int_1ARRAY_int_int_java_lang_String_java_lang_String(
         CODENAME_ONE_THREAD_STATE, JAVA_OBJECT argb, JAVA_INT width, JAVA_INT height,
         JAVA_OBJECT tooltip, JAVA_OBJECT labels) {
     (void) argb; (void) width; (void) height; (void) tooltip; (void) labels;
+}
+
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_trayAvailable___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    return JAVA_FALSE;
 }
 
 #endif

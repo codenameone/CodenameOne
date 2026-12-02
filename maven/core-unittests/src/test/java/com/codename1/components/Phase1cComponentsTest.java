@@ -26,6 +26,7 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
+import com.codename1.ui.Painter;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
@@ -194,6 +195,23 @@ class Phase1cComponentsTest extends UITestBase {
         b.stop();
         assertTrue(b.isFinished());
         assertNotSame(b, f.getGlassPane());
+
+        // Overlapping bursts: the first finishes while the second is on top.
+        Painter original = f.getGlassPane();
+        Confetti first = Confetti.burst(f, 10);
+        Confetti second = Confetti.burst(f, 10);
+        first.stop();
+        assertSame(second, f.getGlassPane());
+        second.stop();
+        assertSame(original, f.getGlassPane());
+
+        // And in the other order.
+        first = Confetti.burst(f, 10);
+        second = Confetti.burst(f, 10);
+        second.stop();
+        assertSame(first, f.getGlassPane());
+        first.stop();
+        assertSame(original, f.getGlassPane());
     }
 
     @FormTest

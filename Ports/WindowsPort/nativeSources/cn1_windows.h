@@ -472,6 +472,8 @@ LRESULT cn1WinFileDialogExHandleMessage(WPARAM wParam);
 #define WM_CN1_HOTKEY_OP   (WM_APP + 32)
 void cn1WinAppTraySetHandleMessage(WPARAM wParam);
 void cn1WinAppTrayHandleMessage(WPARAM wParam, LPARAM lParam);
+UINT cn1WinTaskbarCreatedMessage(void);
+void cn1WinAppTrayReAdd(void);
 LRESULT cn1WinHotkeyOpHandleMessage(WPARAM wParam);
 void cn1WinNotifyHandleMessage(WPARAM wParam);
 void cn1WinTrayHandleMessage(WPARAM wParam, LPARAM lParam);

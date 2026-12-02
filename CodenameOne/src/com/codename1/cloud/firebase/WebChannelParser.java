@@ -34,6 +34,11 @@ import java.util.Map;
 /// a frame is complete. The length counts characters of the decoded text, as
 /// the JavaScript client reads it.
 public final class WebChannelParser {
+    /// The most digits a frame length may have; more cannot be a real frame.
+    static final int MAX_LENGTH_DIGITS = 9;
+    /// The largest frame accepted, in characters. A longer one is treated as
+    /// a broken channel rather than buffered without bound.
+    static final int MAX_FRAME = 8 * 1024 * 1024;
     private final StringBuilder buffer = new StringBuilder();
     private long lastArrayId = -1;
 
@@ -113,6 +118,9 @@ public final class WebChannelParser {
                 throw new IllegalStateException("Missing WebChannel frame length");
             }
             int len = Integer.parseInt(buffer.substring(start, nl));
+            if (len > MAX_FRAME) {
+                throw new IllegalStateException("WebChannel frame too large");
+            }
             if (buffer.length() < nl + 1 + len) {
                 break;
             }
@@ -158,6 +166,9 @@ public final class WebChannelParser {
     }
 
     private void checkDigits(int from, int to) {
+        if (to - from > MAX_LENGTH_DIGITS) {
+            throw new IllegalStateException("Bad WebChannel frame length");
+        }
         for (int i = from; i < to; i++) {
             char c = buffer.charAt(i);
             if (c < '0' || c > '9') {

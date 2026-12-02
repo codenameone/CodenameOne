@@ -150,11 +150,18 @@ public final class BackgroundTransfer {
             }
         }
 
-        void finish(int status) {
+        void finish(int responseCode) {
             if (done) {
                 return;
             }
             done = true;
+            int status = responseCode;
+            boolean ok = status >= 200 && status < 300;
+            // A download goes to a temporary file beside the target; only a
+            // complete 2xx response replaces the target.
+            if (!upload && !commitDownload(partPath(path), path, ok) && ok) {
+                status = -1;
+            }
             ACTIVE.remove(this);
             if (ACTIVE.isEmpty() && PROGRESS.listener != null) {
                 NetworkManager.getInstance().removeProgressListener(PROGRESS.listener);
@@ -182,7 +189,10 @@ public final class BackgroundTransfer {
     ///
     /// - `url`: the URL to fetch
     ///
-    /// - `destinationPath`: the `FileSystemStorage` path to write
+    /// - `destinationPath`: the `FileSystemStorage` path to write. The data
+    ///   goes to the same path plus `.part` first and replaces the target only
+    ///   when the response succeeded; a failed or cancelled download leaves
+    ///   the target as it was
     ///
     /// - `listener`: progress and completion listener; may be null
     ///
@@ -197,7 +207,7 @@ public final class BackgroundTransfer {
         DownloadRequest r = new DownloadRequest(t);
         r.setUrl(url);
         r.setPost(false);
-        r.setDestinationFile(destinationPath);
+        r.setDestinationFile(partPath(destinationPath));
         start(t, r);
         return t;
     }
@@ -241,6 +251,37 @@ public final class BackgroundTransfer {
     /// #### Returns
     ///
     /// a copy of the active transfers
+    static String partPath(String destinationPath) {
+        return destinationPath + ".part";
+    }
+
+    /// Moves a finished download into place, or deletes what a failed or
+    /// cancelled one left behind. Answers whether the target now holds the
+    /// download.
+    static boolean commitDownload(String partPath, String destinationPath, boolean success) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        try {
+            if (!success) {
+                if (fs.exists(partPath)) {
+                    fs.delete(partPath);
+                }
+                return false;
+            }
+            if (!fs.exists(partPath)) {
+                return false;
+            }
+            if (fs.exists(destinationPath)) {
+                fs.delete(destinationPath);
+            }
+            int slash = destinationPath.lastIndexOf('/');
+            fs.rename(partPath, slash < 0 ? destinationPath : destinationPath.substring(slash + 1));
+            return fs.exists(destinationPath);
+        } catch (RuntimeException err) {
+            Log.e(err);
+            return false;
+        }
+    }
+
     public static Transfer[] getActiveTransfers() {
         return ACTIVE.toArray(new Transfer[ACTIVE.size()]);
     }

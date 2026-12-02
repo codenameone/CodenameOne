@@ -34,7 +34,9 @@ import java.util.List;
 /// An icon in the desktop system tray (the menu bar extras on macOS, the
 /// notification area on Windows and Linux), with a tooltip, a menu and a
 /// click listener. Mobile platforms have no tray: `#isSupported()` answers
-/// false there and every other call does nothing.
+/// false there and every other call does nothing. On Linux the icon needs an
+/// XEmbed tray: a Wayland session answers false, and stock GNOME without an
+/// AppIndicator extension shows nothing although the call succeeds.
 ///
 /// ```java
 /// if (SystemTray.isSupported()) {

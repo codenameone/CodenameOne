@@ -30,13 +30,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Timer;
 
 /// Supabase Realtime over `com.codename1.io.WebSocket`: Phoenix channels
 /// with database change events (`postgres_changes`).
 ///
 /// One socket serves every channel. It joins channels, sends a heartbeat
-/// every 25 seconds and rejoins after a reconnect. On a port without
+/// every 25 seconds and rejoins after a reconnect. Reconnects back off
+/// exponentially, with jitter, up to a minute apart. When the signed-in
+/// session changes, the new access token is pushed to every joined channel.
+/// Listeners are called on the EDT. On a port without
 /// WebSocket support, `isSupported()` is false and `subscribe()` does nothing.
 ///
 /// ```java
@@ -51,6 +55,10 @@ import java.util.Timer;
 /// ```
 public class SupabaseRealtime {
     static final int HEARTBEAT_MS = 25000;
+    static final int MAX_BACKOFF_MS = 60000;
+    static final int EVENT_CONNECTED = 0;
+    static final int EVENT_TEXT = 1;
+    static final int EVENT_LOST = 2;
 
     private final Supabase supabase;
     private final List<Channel> channels = new ArrayList<Channel>();
@@ -58,6 +66,10 @@ public class SupabaseRealtime {
     private Timer heartbeat;
     private boolean open;
     private int ref;
+    private Timer pendingReconnect;
+    private int attempts;
+    private Random random = new Random();
+    private Connector connector = new WsConnector();
 
     /// Receives database changes.
     public interface ChangeListener {
@@ -78,6 +90,12 @@ public class SupabaseRealtime {
         void send(String text);
 
         void close();
+    }
+
+    /// Opens a socket. Its events must reach `post`, which moves them to the
+    /// EDT; tests install a fake.
+    interface Connector {
+        Connection open(SupabaseRealtime rt, String url);
     }
 
     SupabaseRealtime(Supabase supabase) {
@@ -109,11 +127,16 @@ public class SupabaseRealtime {
     /// Closes the socket and drops every channel.
     public void disconnect() {
         channels.clear();
+        cancelReconnect();
         stopHeartbeat();
-        if (connection != null) {
-            connection.close();
-            connection = null;
-            open = false;
+        attempts = 0;
+        Connection c = connection;
+        connection = null;
+        open = false;
+        if (c != null) {
+            // Events the old socket still delivers name a connection that is
+            // no longer current, so they are ignored.
+            c.close();
         }
     }
 
@@ -132,52 +155,102 @@ public class SupabaseRealtime {
         open = c != null;
     }
 
+    void setConnector(Connector c) {
+        connector = c;
+    }
+
+    void setRandom(Random r) {
+        random = r;
+    }
+
+    boolean hasPendingReconnect() {
+        return pendingReconnect != null;
+    }
+
     private void ensureConnected() {
         if (connection != null) {
             return;
         }
-        final WebSocket ws = WebSocket.build(socketUrl());
-        connection = new WsConnection(ws);
-        ws.onConnect(new WebSocket.ConnectHandler() {
-            @Override
-            public void onConnect(WebSocket s) {
-                open = true;
-                for (int i = 0; i < channels.size(); i++) {
-                    sendJoin(channels.get(i));
-                }
-                startHeartbeat();
-            }
-        }).onTextMessage(new WebSocket.TextHandler() {
-            @Override
-            public void onText(WebSocket s, String message) {
-                onMessage(message);
-            }
-        }).onClose(new WebSocket.CloseHandler() {
-            @Override
-            public void onClose(WebSocket s, int statusCode, String reason) {
-                connectionLost();
-            }
-        }).onError(new WebSocket.ErrorHandler() {
-            @Override
-            public void onError(WebSocket s, Exception ex) {
-                connectionLost();
-            }
-        });
-        ws.connect();
+        connection = connector.open(this, socketUrl());
     }
 
-    private void connectionLost() {
+    /// Moves a socket event onto the EDT. WebSocket handlers run on a
+    /// background thread; everything here, and every listener, runs on the
+    /// EDT.
+    void post(Connection c, int kind, String text) {
+        CN.callSerially(new Event(this, c, kind, text));
+    }
+
+    void onConnected(Connection c) {
+        if (c != connection) { //NOPMD CompareObjectsWithEquals
+            return;
+        }
+        open = true;
+        for (int i = 0; i < channels.size(); i++) {
+            sendJoin(channels.get(i));
+        }
+        startHeartbeat();
+    }
+
+    void onText(Connection c, String text) {
+        if (c != connection) { //NOPMD CompareObjectsWithEquals
+            return;
+        }
+        onMessage(text);
+    }
+
+    /// The socket closed or failed. A socket usually reports both, and an
+    /// old socket may report late; only the current one counts, and at most
+    /// one reconnect is pending.
+    void onLost(Connection c) {
+        if (c == null || c != connection) { //NOPMD CompareObjectsWithEquals
+            return;
+        }
         connection = null;
         open = false;
         stopHeartbeat();
-        if (!channels.isEmpty()) {
-            CN.setTimeout(3000, new Reconnect(this));
+        if (!channels.isEmpty() && pendingReconnect == null) {
+            pendingReconnect = CN.setTimeout(nextDelay(), new Reconnect(this));
+        }
+    }
+
+    /// The delay before the next reconnect: exponential from one second,
+    /// capped at a minute, with the upper half randomized so clients that
+    /// lost the server together do not return together.
+    int nextDelay() {
+        int base = MAX_BACKOFF_MS;
+        if (attempts < 6) {
+            base = Math.min(MAX_BACKOFF_MS, 1000 << attempts);
+            attempts++;
+        }
+        int half = base / 2;
+        return half + random.nextInt(half + 1);
+    }
+
+    private void cancelReconnect() {
+        if (pendingReconnect != null) {
+            pendingReconnect.cancel();
+            pendingReconnect = null;
         }
     }
 
     void reconnect() {
+        pendingReconnect = null;
         if (connection == null && !channels.isEmpty()) {
             ensureConnected();
+        }
+    }
+
+    /// Called when the auth session changes: joined channels get the new
+    /// access token, and a later rejoin reads it too.
+    void accessTokenChanged() {
+        if (connection == null || !open) {
+            return;
+        }
+        for (int i = 0; i < channels.size(); i++) {
+            Map<String, Object> payload = new HashMap<String, Object>();
+            payload.put("access_token", supabase.bearer());
+            connection.send(message(channels.get(i).topic(), "access_token", payload));
         }
     }
 
@@ -214,7 +287,7 @@ public class SupabaseRealtime {
             channels.add(c);
         }
         if (connection == null) {
-            if (!isSupported()) {
+            if (connector instanceof WsConnector && !isSupported()) {
                 return;
             }
             ensureConnected();
@@ -258,7 +331,16 @@ public class SupabaseRealtime {
     /// Dispatches one incoming socket message to the channel listeners.
     void onMessage(String text) {
         Map<String, Object> m = CloudHttp.parseJson(CloudHttp.utf8(text));
-        if (!"postgres_changes".equals(CloudHttp.str(m, "event"))) {
+        String event = CloudHttp.str(m, "event");
+        if ("phx_reply".equals(event)) {
+            // A join the server accepted: the connection works, so the next
+            // failure starts the backoff from the beginning again.
+            if ("ok".equals(CloudHttp.str(CloudHttp.map(m, "payload"), "status"))) {
+                attempts = 0;
+            }
+            return;
+        }
+        if (!"postgres_changes".equals(event)) {
             return;
         }
         String topic = CloudHttp.str(m, "topic");
@@ -377,6 +459,74 @@ public class SupabaseRealtime {
         @Override
         public void close() {
             ws.close();
+        }
+    }
+
+    private static final class WsConnector implements Connector {
+        @Override
+        public Connection open(SupabaseRealtime rt, String url) {
+            WebSocket ws = WebSocket.build(url);
+            WsConnection c = new WsConnection(ws);
+            WsEvents events = new WsEvents(rt, c);
+            ws.onConnect(events).onTextMessage(events).onClose(events).onError(events);
+            ws.connect();
+            return c;
+        }
+    }
+
+    private static final class WsEvents implements WebSocket.ConnectHandler, WebSocket.TextHandler,
+            WebSocket.CloseHandler, WebSocket.ErrorHandler {
+        private final SupabaseRealtime rt;
+        private final Connection c;
+
+        WsEvents(SupabaseRealtime rt, Connection c) {
+            this.rt = rt;
+            this.c = c;
+        }
+
+        @Override
+        public void onConnect(WebSocket s) {
+            rt.post(c, EVENT_CONNECTED, null);
+        }
+
+        @Override
+        public void onText(WebSocket s, String message) {
+            rt.post(c, EVENT_TEXT, message);
+        }
+
+        @Override
+        public void onClose(WebSocket s, int statusCode, String reason) {
+            rt.post(c, EVENT_LOST, null);
+        }
+
+        @Override
+        public void onError(WebSocket s, Exception ex) {
+            rt.post(c, EVENT_LOST, null);
+        }
+    }
+
+    private static final class Event implements Runnable {
+        private final SupabaseRealtime rt;
+        private final Connection c;
+        private final int kind;
+        private final String text;
+
+        Event(SupabaseRealtime rt, Connection c, int kind, String text) {
+            this.rt = rt;
+            this.c = c;
+            this.kind = kind;
+            this.text = text;
+        }
+
+        @Override
+        public void run() {
+            if (kind == EVENT_CONNECTED) {
+                rt.onConnected(c);
+            } else if (kind == EVENT_TEXT) {
+                rt.onText(c, text);
+            } else {
+                rt.onLost(c);
+            }
         }
     }
 

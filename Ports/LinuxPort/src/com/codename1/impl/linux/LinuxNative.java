@@ -120,6 +120,9 @@ public final class LinuxNative {
      */
     public static native boolean faultSelfTestEnabled();
 
+    /** False on a Wayland session or without GTK, where a tray icon cannot appear. */
+    public static native boolean trayAvailable();
+
     /* ----------------------------------------- crash protection */
     // Pairs with cn1_linux_crash_protection.{h,c}. crashProtectionInstall
     // is idempotent; sigaction-installs handlers for SIGSEGV/SIGABRT/SIGBUS/

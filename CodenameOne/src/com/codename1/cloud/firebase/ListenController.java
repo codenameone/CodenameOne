@@ -187,6 +187,9 @@ final class ListenController implements ListenerRegistration {
         if (token != null) {
             h.append("Authorization:Bearer ").append(token).append("\r\n");
         }
+        // The ID token travels in the URL ($httpHeaders), as the Firebase JS
+        // SDK sends it: WebChannel's GET back channel cannot carry headers.
+        // Nothing here logs this URL; keep it that way.
         sb.append("&%24httpHeaders=").append(Firestore.encodeSegment(h.toString()));
         if (db.getApiKey() != null) {
             sb.append("&key=").append(Firestore.encodeSegment(db.getApiKey()));
@@ -247,7 +250,10 @@ final class ListenController implements ListenerRegistration {
                 }
                 live = true;
                 stopPolling();
-                backoff = initialBackoff;
+                // The backoff is not reset here: a server that accepts the
+                // handshake and then fails every back channel would otherwise
+                // be retried at the initial delay forever. It resets once the
+                // back channel delivers (see backChannel and CURRENT).
                 backChannel(gen);
             }
         });
@@ -263,6 +269,7 @@ final class ListenController implements ListenerRegistration {
             extra = "&gsessionid=" + Firestore.encodeSegment(sessionId) + extra;
         }
         parser.resetBuffer();
+        final long aidBefore = parser.getLastArrayId();
         cancel(stallTimer);
         stallTimer = scheduler.schedule(new Runnable() {
             @Override
@@ -285,6 +292,9 @@ final class ListenController implements ListenerRegistration {
                             channelFailed(new FirestoreException(status, text));
                             return;
                         }
+                        if (parser.getLastArrayId() > aidBefore) {
+                            backoff = initialBackoff;
+                        }
                         backChannel(gen);
                     }
                 });
@@ -296,7 +306,9 @@ final class ListenController implements ListenerRegistration {
         List<WebChannelParser.Entry> entries;
         try {
             entries = parser.feed(text);
-        } catch (IllegalStateException err) {
+        } catch (RuntimeException err) {
+            // Broken framing or JSON of any kind fails the channel, which
+            // then retries with backoff; nothing escapes to the transport.
             return false;
         }
         for (int i = 0; i < entries.size(); i++) {
@@ -356,6 +368,7 @@ final class ListenController implements ListenerRegistration {
                 dirty = true;
             } else if ("CURRENT".equals(type)) {
                 current = true;
+                backoff = initialBackoff;
                 dirty = true;
             } else if (current && (type == null || "NO_CHANGE".equals(type))
                     && asList(((Map) tc).get("targetIds")).isEmpty() && (dirty || !delivered)) {

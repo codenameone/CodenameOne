@@ -348,6 +348,8 @@ Android plays the pattern with the vibrator. iOS has no vibration pattern call, 
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=platform-pay,indent=0]
 ----
 
+On iOS the Apple Pay sheet waits, showing progress, until you call `complete` with the outcome of the charge. Call it once your server answers. Without a call, the sheet shows a failure after 30 seconds. Google Pay closes its sheet when it returns the token, so `complete` does nothing there.
+
 On iOS the token is the base64 form of the Apple Pay `paymentData`. On Android it's the Google Pay token for the gateway you set with `setGateway`. Use `Purchase` for digital goods, because the stores don't allow wallet payments for those.
 
 Using the class makes the iOS build link PassKit. Apple Pay also needs the merchant id in the app's entitlements. List your merchant ids in the `ios.applePayMerchantIds` build hint, separated by commas, and the build writes the `com.apple.developer.in-app-payments` entitlement. The Android build adds the Google Play Services wallet library and enables the Google Pay API in the manifest.
@@ -361,7 +363,7 @@ Using the class makes the iOS build link PassKit. Apple Pay also needs the merch
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceServicesSnippets.java[tag=cast,indent=0]
 ----
 
-`showRoutePicker` opens the system device picker. With Google Cast the receiver plays the URL you pass to `load`, and `play`, `pause`, `seek` and `stop` control it. AirPlay moves the app's own audio and video to the chosen device, so `load` answers false there: keep playing the media in the app. Where a route isn't available, `isSupported()` answers false, so the snippet falls back from Google Cast to the platform route.
+`showRoutePicker` opens the system device picker and answers whether it could. iOS has no public call that opens the AirPlay picker, so the port taps the button inside the system route picker view. This is best effort: if a future iOS changes that view, the call answers false. With Google Cast the receiver plays the URL you pass to `load`, and `play`, `pause`, `seek` and `stop` control it. AirPlay moves the app's own audio and video to the chosen device, so `load` answers false there: keep playing the media in the app. Where a route isn't available, `isSupported()` answers false, so the snippet falls back from Google Cast to the platform route.
 
 On Android, referencing `GoogleCast` adds the Google Cast framework to the build and raises the minimum SDK to 23. Apps that use only `Cast.getPlatform()` don't get the dependency. The device picker is a plain list of the Cast devices on the network. State listeners run on the EDT.
 

@@ -63,6 +63,7 @@ typedef struct CN1HotkeyReq {
 static int g_appTrayAdded = 0;
 static HICON g_appTrayIcon = NULL;
 static HMENU g_appTrayMenu = NULL;
+static WCHAR g_appTrayTip[128];
 
 static HICON createIcon(const unsigned int* argb, int width, int height) {
     BITMAPV5HEADER bi;
@@ -91,7 +92,14 @@ static HICON createIcon(const unsigned int* argb, int width, int height) {
     }
     /* Packed ARGB is exactly the BGRA byte order a 32bpp DIB stores. */
     memcpy(bits, argb, (size_t) width * (size_t) height * 4);
-    mask = CreateBitmap(width, height, 1, 1, NULL);
+    /* CreateBitmap leaves the bits undefined when given no data. A zero AND mask
+     * means "draw the color bitmap" everywhere; the alpha channel does the rest. */
+    {
+        size_t maskBytes = (size_t) (((width + 15) / 16) * 2) * (size_t) height;
+        void* zeros = calloc(1, maskBytes);
+        mask = CreateBitmap(width, height, 1, 1, zeros);
+        free(zeros);
+    }
     ZeroMemory(&ii, sizeof(ii));
     ii.fIcon = TRUE;
     ii.hbmColor = color;
@@ -178,8 +186,10 @@ void cn1WinAppTraySetHandleMessage(WPARAM wParam) {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_CN1_APPTRAY;
     nid.hIcon = icon != NULL ? icon : LoadIconW(NULL, (LPCWSTR) IDI_APPLICATION);
+    g_appTrayTip[0] = 0;
     if (req->tooltip != NULL) {
         lstrcpynW(nid.szTip, req->tooltip, (int) (sizeof(nid.szTip) / sizeof(WCHAR)));
+        lstrcpynW(g_appTrayTip, req->tooltip, (int) (sizeof(g_appTrayTip) / sizeof(WCHAR)));
     }
     if (g_appTrayAdded) {
         Shell_NotifyIconW(NIM_MODIFY, &nid);
@@ -193,6 +203,35 @@ void cn1WinAppTraySetHandleMessage(WPARAM wParam) {
     g_appTrayIcon = icon;
     rebuildTrayMenu(req->labels);
     freeTrayReq(req);
+}
+
+UINT cn1WinTaskbarCreatedMessage(void) {
+    static UINT msg = 0;
+    if (msg == 0) {
+        msg = RegisterWindowMessageW(L"TaskbarCreated");
+    }
+    return msg;
+}
+
+/* Explorer restarted: every notification icon is gone, and the shell broadcasts
+ * TaskbarCreated so owners add theirs again. The icon handle is still ours
+ * (g_appTrayIcon), so it is simply added once more. */
+void cn1WinAppTrayReAdd(void) {
+    NOTIFYICONDATAW nid;
+    if (!g_appTrayAdded || cn1Win.hwnd == NULL) {
+        return;
+    }
+    ZeroMemory(&nid, sizeof(nid));
+    nid.cbSize = sizeof(nid);
+    nid.hWnd = cn1Win.hwnd;
+    nid.uID = CN1_APPTRAY_UID;
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    nid.uCallbackMessage = WM_CN1_APPTRAY;
+    nid.hIcon = g_appTrayIcon != NULL ? g_appTrayIcon : LoadIconW(NULL, (LPCWSTR) IDI_APPLICATION);
+    lstrcpynW(nid.szTip, g_appTrayTip, (int) (sizeof(nid.szTip) / sizeof(WCHAR)));
+    if (!Shell_NotifyIconW(NIM_ADD, &nid)) {
+        g_appTrayAdded = 0;
+    }
 }
 
 void cn1WinAppTrayHandleMessage(WPARAM wParam, LPARAM lParam) {

@@ -50,10 +50,18 @@ import com.codename1.util.SuccessCallback;
 ///     public void onSucess(PlatformPay.Result r) {
 ///         if (r.getStatus() == PlatformPay.Result.SUCCESS) {
 ///             Log.p("Send to the PSP: " + r.getToken());
+///             // Once the server answers, close the sheet with the outcome:
+///             r.complete(true);
 ///         }
 ///     }
 /// });
 /// ```
+///
+/// On iOS the Apple Pay sheet stays up, showing progress, until the app calls
+/// `Result#complete(boolean)` with the outcome of the charge. If the app does
+/// not call it within 30 seconds the sheet reports a failure. Google Pay closes
+/// its sheet as soon as it hands over the token, so there `complete` does
+/// nothing.
 public final class PlatformPay {
     private static final ProviderHolder PROVIDER = new ProviderHolder();
 
@@ -146,12 +154,13 @@ public final class PlatformPay {
         if (request == null || callback == null) {
             throw new IllegalArgumentException("request and callback are required");
         }
-        SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback));
         Provider p = PROVIDER.provider;
         if (p != null) {
-            p.requestPayment(request.toGooglePayJson(), request.test, decode);
+            p.requestPayment(request.toGooglePayJson(), request.test,
+                    new DecodeCallback(new EdtCallback<Result>(callback), false));
             return;
         }
+        SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback), true);
         CodenameOneImplementation impl = DeviceServices.get();
         if (impl == null || !impl.isPlatformPaySupported()) {
             decode.onSucess("error:Platform payments are not supported here");
@@ -348,11 +357,36 @@ public final class PlatformPay {
         private final int status;
         private final String token;
         private final String error;
+        private boolean throughPort;
+        private boolean completed;
 
         Result(int status, String token, String error) {
             this.status = status;
             this.token = token;
             this.error = error;
+        }
+
+        /// Reports whether the app's server charged the token, which closes the
+        /// Apple Pay sheet with a success or a failure mark. Call it once, after
+        /// a `SUCCESS` result, when the payment service provider has answered.
+        /// Later calls, and calls on any other result, do nothing. Without a
+        /// call the iOS sheet reports a failure after 30 seconds. Google Pay
+        /// needs no call; it does nothing there.
+        ///
+        /// #### Parameters
+        ///
+        /// - `success`: true when the charge went through
+        public void complete(boolean success) {
+            if (completed || status != SUCCESS) {
+                return;
+            }
+            completed = true;
+            if (throughPort) {
+                CodenameOneImplementation impl = DeviceServices.get();
+                if (impl != null) {
+                    impl.completePlatformPayment(success);
+                }
+            }
         }
 
         /// Decodes the string a port reports: `ok:` followed by the token,
@@ -411,14 +445,18 @@ public final class PlatformPay {
 
     private static final class DecodeCallback implements SuccessCallback<String> {
         private final SuccessCallback<Result> target;
+        private final boolean throughPort;
 
-        DecodeCallback(SuccessCallback<Result> target) {
+        DecodeCallback(SuccessCallback<Result> target, boolean throughPort) {
             this.target = target;
+            this.throughPort = throughPort;
         }
 
         @Override
         public void onSucess(String value) {
-            target.onSucess(Result.decode(value));
+            Result r = Result.decode(value);
+            r.throughPort = throughPort;
+            target.onSucess(r);
         }
     }
 

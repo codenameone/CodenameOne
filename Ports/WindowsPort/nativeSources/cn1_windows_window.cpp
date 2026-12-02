@@ -689,6 +689,11 @@ int cn1WinHandleGesture(HWND hwnd, int windowId, LPARAM lParam) {
 LRESULT CALLBACK cn1WinWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     LRESULT chromeResult;
     if (cn1WinChromeMessage(hwnd, msg, wParam, lParam, &chromeResult)) return chromeResult;
+    /* TaskbarCreated is a registered message, so it cannot be a case label. */
+    if (msg == cn1WinTaskbarCreatedMessage()) {
+        cn1WinAppTrayReAdd();
+        return 0;
+    }
     switch (msg) {
         case WM_DPICHANGED: {
             RECT* suggested = (RECT*)lParam;

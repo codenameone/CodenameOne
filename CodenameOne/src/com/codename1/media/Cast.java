@@ -111,7 +111,9 @@ public class Cast {
     }
 
     /// Shows the system route picker, where the user discovers and picks a
-    /// device.
+    /// device. On iOS this is best effort: there is no public call that opens
+    /// the AirPlay picker, so the port taps the button inside the system's
+    /// route picker view, and answers false when it finds none.
     ///
     /// #### Returns
     ///

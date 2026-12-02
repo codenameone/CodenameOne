@@ -884,6 +884,16 @@ public abstract class CodenameOneImplementation {
         callback.onSucess("error:Platform payments are not supported here");
     }
 
+    /// Closes the payment sheet of the last successful
+    /// `#requestPlatformPayment` with the outcome of the charge. A port whose
+    /// sheet closes on its own does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `success`: true when the app's server charged the token
+    public void completePlatformPayment(boolean success) {
+    }
+
     // ---- com.codename1.media.Cast and GoogleCast. kind is Cast.KIND_*.
 
     public boolean isCastSupported(int kind) {

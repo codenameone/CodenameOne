@@ -235,11 +235,17 @@ JAVA_BOOLEAN com_codename1_impl_mac_MacNative_macRegisterHotkey___int_int_int_R_
         }
     };
     // Synchronous, because the answer is the return value. Nothing on the main
-    // thread waits for the EDT while a hotkey is being registered.
+    // thread waits for the EDT while a hotkey is being registered. The caller
+    // is a managed thread parked here running no Java, so it is marked
+    // inactive for the wait (as cn1LinuxRunOnMainAndWait and the blocking
+    // StoreKit/socket natives do): a collection must not wait the safepoint
+    // bound for it. The block touches only C locals, never a Java object.
     if ([NSThread isMainThread]) {
         work();
     } else {
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), work);
+        CN1_RESUME_THREAD;
     }
     return ok ? JAVA_TRUE : JAVA_FALSE;
 }
