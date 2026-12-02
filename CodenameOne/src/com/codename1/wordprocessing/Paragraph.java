@@ -230,6 +230,13 @@ public final class Paragraph implements Block {
     /// The shading this paragraph was read with alongside `odfFill`.
     final int odfFillShading;
 
+    /// The `style:text-properties` element an OpenDocument file gave this paragraph's own
+    /// automatic style, as written, or null. Those properties format the paragraph's runs,
+    /// which the model already holds; it is written back only while the paragraph has no
+    /// text, where nothing else carries it (the formatting an empty paragraph's mark has).
+    /// Not part of equals.
+    final String odfMarkText;
+
     /// True when an OpenDocument file stated an empty tab stop list for this paragraph, which
     /// clears the tab stops its style would give; written back while `tabs` is still empty.
     /// Not part of equals.
@@ -362,6 +369,7 @@ public final class Paragraph implements Block {
         this.odfList = x.odfList;
         this.odfFill = x.odfFill;
         this.odfFillShading = x.odfFillShading;
+        this.odfMarkText = x.odfMarkText;
         this.odfNoTabs = x.odfNoTabs;
         this.odfNoImage = x.odfNoImage;
     }
@@ -392,6 +400,21 @@ public final class Paragraph implements Block {
         x.odfFill = raw;
         x.odfFillShading = readShading < 0 ? -1 : readShading & 0xffffff;
         return with(x);
+    }
+
+    /// A copy carrying the text properties element of its OpenDocument style; see `odfMarkText`.
+    Paragraph withOdfMarkText(String raw) {
+        if (raw == null && odfMarkText == null) {
+            return this;
+        }
+        Ext x = ext();
+        x.odfMarkText = raw;
+        return with(x);
+    }
+
+    /// The kept OpenDocument text properties element while the paragraph is empty, else null.
+    String keptOdfMarkText() {
+        return odfMarkText != null && text.length() == 0 ? odfMarkText : null;
     }
 
     /// The kept OpenDocument fill element while the shading is the one it was read with, else null.
@@ -456,6 +479,7 @@ public final class Paragraph implements Block {
         OdfFrames.KeptList odfList;
         String odfFill;
         int odfFillShading = -1;
+        String odfMarkText;
         boolean odfNoTabs;
         boolean odfNoImage;
     }
@@ -483,6 +507,7 @@ public final class Paragraph implements Block {
         x.odfList = odfList;
         x.odfFill = odfFill;
         x.odfFillShading = odfFillShading;
+        x.odfMarkText = odfMarkText;
         x.odfNoTabs = odfNoTabs;
         x.odfNoImage = odfNoImage;
         return x;

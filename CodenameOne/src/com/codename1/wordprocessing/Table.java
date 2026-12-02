@@ -758,8 +758,10 @@ public final class Table implements Block {
         /// the copy
         public CellFormat withShading(int value) {
             // a new fill replaces a background picture the file gave, so that markup goes
-            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection, "",
+            CellFormat n = new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection, "",
                     odfDataStyleName, odfDataStyle, docxWrapper);
+            n.writingMode = writingMode;
+            return n;
         }
 
         /// A copy with other borders.
@@ -843,6 +845,7 @@ public final class Table implements Block {
 
         /// `n` keeping this format's Word shading markup while its shading is unchanged.
         private CellFormat keepShd(CellFormat n) {
+            n.writingMode = writingMode;
             n.docxHideMark = docxHideMark;
             n.docxNoWrap = docxNoWrap;
             if (docxShd != null && n.shading == docxShdFor) {
@@ -859,6 +862,37 @@ public final class Table implements Block {
             n.docxShd = markup;
             n.docxShdFor = shading;
             return n;
+        }
+
+        // the writing mode a file stated for a horizontal cell ("page", "lr-tb", "rl-tb"...),
+        // or null; a property of the cell, not of its content, so no edit makes it stale
+        String writingMode;
+
+        /// A copy stating this writing mode for a cell whose text runs horizontally, as
+        /// OpenDocument spells it (`page` to follow the page, `lr-tb`, `rl-tb`); a vertical
+        /// `textDirection` is written from the direction itself and ignores it.
+        ///
+        /// #### Parameters
+        ///
+        /// - `value`: the writing mode, or null for none
+        ///
+        /// #### Returns
+        ///
+        /// the copy
+        public CellFormat withWritingMode(String value) {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.writingMode = value == null || value.length() == 0 ? null : value;
+            return n;
+        }
+
+        /// The writing mode stated for this cell; see `withWritingMode`.
+        ///
+        /// #### Returns
+        ///
+        /// the writing mode, or null when none was stated
+        public String getWritingMode() {
+            return writingMode;
         }
 
         // a Word cell's w:hideMark: an empty cell's paragraph mark takes no height. It only

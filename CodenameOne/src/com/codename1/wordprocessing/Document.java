@@ -376,6 +376,11 @@ public final class Document {
     // 1.3 file from LibreOffice, null for ODF 1.4's style:header-first. Carried by every copy.
     String odtFirstFurniturePrefix;
 
+    // The area fill element (graphic-properties) of the OpenDocument source's "Standard"
+    // paragraph style as written, or null. The model holds no fill for that style and no edit
+    // of it, so a save repeats it. Carried by every copy.
+    String odtStandardFill;
+
     private Document keep(Document d) {
         d.odtFirstMaster = odtFirstMaster;
         d.odtForms = odtForms;
@@ -385,6 +390,7 @@ public final class Document {
         d.odtCommentBodies = odtCommentBodies;
         d.odtReferenceTargets = odtReferenceTargets;
         d.odtFirstFurniturePrefix = odtFirstFurniturePrefix;
+        d.odtStandardFill = odtStandardFill;
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
         d.sourceEvenAndOdd = sourceEvenAndOdd;

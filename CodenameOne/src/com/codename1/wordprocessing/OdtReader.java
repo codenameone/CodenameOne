@@ -136,6 +136,9 @@ final class OdtReader {
         String clip;
         /// A paragraph style's own area fill element, as written; see `Paragraph.odfFill`.
         String paraFill;
+        /// A paragraph style's own `text-properties` element, as written; see
+        /// `Paragraph.odfMarkText`.
+        String paraText;
         /// Whether a paragraph style has an empty `style:background-image`: no picture, stated.
         boolean paraNoImage;
         int columns;
@@ -205,6 +208,8 @@ final class OdtReader {
             page = page.withLineNumbers(lineNumbers);
         }
         Document d = new Document(blocks, page, title, ids.peek(), comments, trackChanges);
+        Style standard = styles.get("Standard");
+        d.odtStandardFill = standard == null ? null : standard.paraFill;
         List<StyleDef> defs = new ArrayList<StyleDef>();
         for (Style st : styles.values()) {
             boolean character = st.display != null && "text".equals(st.family);
@@ -477,6 +482,11 @@ final class OdtReader {
                         s.shapeTextSize = length(x.attr("font-size"), 12);
                         s.shapeBold = "bold".equals(x.attr("font-weight"));
                         textProps(x, s.run);
+                        if ("paragraph".equals(s.family)) {
+                            // kept for an empty paragraph, whose runs cannot carry it
+                            s.paraText = keptRaw(x.rawElement());
+                            continue;
+                        }
                     } else if ("paragraph-properties".equals(c)) {
                         paraProps(x, s.para);
                         s.para.tabs = tabStops(x, s.para, s);
@@ -937,6 +947,12 @@ final class OdtReader {
         return s == null ? null : s.paraFill;
     }
 
+    /// The text properties element of automatic paragraph style `name` itself, or null.
+    private String ownText(String name) {
+        Style s = name == null || !isAutomatic(name) ? null : styles.get(name);
+        return s == null ? null : s.paraText;
+    }
+
     /// Whether automatic paragraph style `name` itself has an empty background picture.
     private boolean ownNoImage(String name) {
         Style s = name == null || !isAutomatic(name) ? null : styles.get(name);
@@ -1339,7 +1355,8 @@ final class OdtReader {
                 .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)).withOdfList(keptList)
                 .withOdfFill(ownFill(styleName), props.shading == null ? -1 : props.shading.intValue())
                 .withOdfNoTabs(props.tabs != null && props.tabs.isEmpty())
-                .withOdfNoImage(ownNoImage(styleName)));
+                .withOdfNoImage(ownNoImage(styleName))
+                .withOdfMarkText(ownText(styleName)));
     }
 
     /// The kept form of list style `ls` when it has a picture bullet, made once per style, or
@@ -2614,6 +2631,8 @@ final class OdtReader {
             f = f.withTextDirection(Table.CellFormat.TOP_TO_BOTTOM);
         } else if ("bt-lr".equals(wm)) {
             f = f.withTextDirection(Table.CellFormat.BOTTOM_TO_TOP);
+        } else if (wm != null && wm.length() > 0) {
+            f = f.withWritingMode(wm);
         }
         String va = x.attr("vertical-align");
         if ("middle".equals(va)) {

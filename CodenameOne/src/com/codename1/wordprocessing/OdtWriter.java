@@ -421,7 +421,13 @@ final class OdtWriter {
                 .append("</style:paragraph-properties><style:text-properties ")
                 .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"/>")
                 .append("</style:default-style>")
-                .append("<style:style style:name=\"Standard\" style:family=\"paragraph\"/>");
+                .append("<style:style style:name=\"Standard\" style:family=\"paragraph\"");
+        if (doc.odtStandardFill != null) {
+            // the source's own area for the base style, which the model does not hold
+            b.append('>').append(doc.odtStandardFill).append("</style:style>");
+        } else {
+            b.append("/>");
+        }
         String[] sizes = {"", "20pt", "16pt", "14pt", "13pt", "12pt", "11pt"};
         for (int i = 1; i <= 6; i++) {
             b.append("<style:style style:name=\"Heading_20_").append(i)
@@ -872,6 +878,11 @@ final class OdtWriter {
             key.insert(key.length() - "</style:style>".length(),
                     "<loext:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#"
                     + hex6(p.shading) + "\"/>");
+        }
+        String keptText = p.keptOdfMarkText();
+        if (keptText != null) {
+            // an empty paragraph's own character formatting, which no run carries
+            key.insert(key.length() - "</style:style>".length(), keptText);
         }
         if (master != null) {
             key.insert(0, " style:master-page-name=\"" + master + "\"");
@@ -2016,6 +2027,9 @@ final class OdtWriter {
         if (f.isVertical()) {
             p.append(" style:writing-mode=\"")
                     .append(f.textDirection == Table.CellFormat.TOP_TO_BOTTOM ? "tb-rl" : "bt-lr").append('"');
+        } else if (f.getWritingMode() != null) {
+            // the mode the file stated for a horizontal cell ("page" follows the page)
+            attribute(p, "style:writing-mode", f.getWritingMode());
         }
         if (f.verticalAlign != Table.CellFormat.TOP) {
             p.append(" style:vertical-align=\"")
@@ -2139,7 +2153,7 @@ final class OdtWriter {
                 Table.Merge m = t.span(r, c);
                 b.append("<table:table-cell office:value-type=\"string\"");
                 Table.CellFormat f = t.cellFormat(r, c);
-                if (!f.isDefault()) {
+                if (!f.isDefault() || f.getWritingMode() != null) {
                     b.append(" table:style-name=\"").append(styleName(cellStyles, cellProperties(f), "ce")).append('"');
                 }
                 if (m != null && m.columns > 1) {
