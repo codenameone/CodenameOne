@@ -403,6 +403,7 @@ public final class PackagePassthrough {
         }
         if (srcMain != null && outMain != null) {
             keptRelationships(src, out, srcMain, outMain, result, carried, moved);
+            keptPartRelationships(src, out, srcMain, outMain, result, carried, moved);
         }
         String types = str(out.get(CT));
         StringBuilder overrides = new StringBuilder();
@@ -1719,6 +1720,93 @@ public final class PackagePassthrough {
                 cur = utf8(RELS_HEAD + RELS_END);
             }
             result.put(relPart, insertBefore(cur, RELS_END, extra));
+        }
+    }
+
+    /// [#keptRelationships] for the other parts the writer wrote (headers and footers): there a
+    /// kept id reads `KEPT_ID` + the source part's file name + `-` + the source id, the source
+    /// part sitting beside the main part, and each relationship it names is copied from that
+    /// part's relationships into the written part's own.
+    private static void keptPartRelationships(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved) {
+        String dir = srcMain.substring(0, srcMain.lastIndexOf('/') + 1);
+        String mark = "\"" + KEPT_ID;
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            String part = e.getKey();
+            if (part.equals(outMain) || !part.endsWith(".xml")) {
+                continue;
+            }
+            String body = str(e.getValue());
+            if (body.indexOf(mark) < 0) {
+                continue;
+            }
+            Map<String, Set<String>> wanted = new LinkedHashMap<String, Set<String>>();
+            for (int i = body.indexOf(mark); i >= 0; i = body.indexOf(mark, i + 1)) {
+                int end = body.indexOf('"', i + 1);
+                int sep = body.indexOf(".xml-", i);
+                if (end < 0 || sep < 0 || sep > end) {
+                    continue;
+                }
+                String name = body.substring(i + mark.length(), sep + 4);
+                Set<String> ids = wanted.get(name);
+                if (ids == null) {
+                    ids = new LinkedHashSet<String>();
+                    wanted.put(name, ids);
+                }
+                ids.add(body.substring(sep + 5, end));
+            }
+            StringBuilder extra = new StringBuilder();
+            for (Map.Entry<String, Set<String>> w : wanted.entrySet()) {
+                keptPartRelationships(src, out, dir + w.getKey(), w.getKey(), w.getValue(),
+                        carried, moved, extra);
+            }
+            if (extra.length() > 0) {
+                String relPart = relsOf(part);
+                byte[] cur = result.get(relPart);
+                if (cur == null) {
+                    cur = out.get(relPart);
+                }
+                if (cur == null) {
+                    cur = utf8(RELS_HEAD + RELS_END);
+                }
+                result.put(relPart, insertBefore(cur, RELS_END, extra));
+            }
+        }
+    }
+
+    /// Appends to `extra` the relationships of source part `owner` whose ids are in `ids`,
+    /// each renamed `KEPT_ID` + `name` + `-` + id, carrying the parts they target.
+    private static void keptPartRelationships(Map<String, byte[]> src, Map<String, byte[]> out,
+            String owner, String name, Set<String> ids, Map<String, byte[]> carried,
+            Map<String, String> moved, StringBuilder extra) {
+        byte[] rels = src.get(relsOf(owner));
+        if (rels == null) {
+            return;
+        }
+        for (Map<String, String> r : tags(rels, "Relationship")) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null || !ids.contains(id)) {
+                continue;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            if (!external) {
+                String path = ZipParts.resolve(owner, target);
+                if (!src.containsKey(path)) {
+                    continue;
+                }
+                String to = moved.get(path);
+                target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+            }
+            extra.append("<Relationship Id=\"").append(attr(KEPT_ID + name + "-" + id))
+                    .append("\" Type=\"").append(attr(type)).append("\" Target=\"")
+                    .append(attr(target)).append('"');
+            if (external) {
+                extra.append(" TargetMode=\"External\"");
+            }
+            extra.append("/>");
         }
     }
 

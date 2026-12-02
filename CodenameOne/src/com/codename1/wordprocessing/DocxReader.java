@@ -285,14 +285,8 @@ final class DocxReader {
         if (!root(x) || !"document".equals(x.name)) {
             throw new IOException("Not a Word document: the main part is not a document");
         }
-        StringBuilder ns = new StringBuilder();
-        for (int i = 0; i < x.attrCount(); i++) {
-            String a = x.attrName(i);
-            if (a.startsWith("xmlns:") && a.indexOf('"') < 0) {
-                ns.append(' ').append(a).append("=\"").append(attrEsc(x.attrValue(i))).append('"');
-            }
-        }
-        bodyNamespaces = ns.toString();
+        bodyNamespaces = rootNamespaces(x);
+        mainNamespaces = bodyNamespaces;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START) {
                 if ("body".equals(x.name)) {
@@ -447,10 +441,16 @@ final class DocxReader {
             XmlScanner x = scanner(part);
             skipPict = mark != null;
             if (root(x)) {
+                if (mark == null) {
+                    keptPart = keptPartName(part);
+                    bodyNamespaces = rootNamespaces(x);
+                }
                 content(x, out, false);
             }
         } finally {
             skipPict = false;
+            keptPart = null;
+            bodyNamespaces = mainNamespaces;
             rels.clear();
             rels.putAll(saved);
         }
@@ -2361,6 +2361,12 @@ final class DocxReader {
                 direct = new Props();
                 charStyle = runPropsWithStyle(x, direct);
                 markup = direct.markup;
+                if (charStyle != null && customCharStyle(charStyle) == null) {
+                    // a built-in character style (Hyperlink, a note reference) the model folds
+                    // into the run's formatting: its reference was in the file, so a save keeps it
+                    String ref = DocxWriter.RSTYLE_OPEN + attrEsc(charStyle) + "\"/>";
+                    markup = markup == null ? ref : markup + ref;
+                }
                 if (charStyle != null) {
                     p.overlay(styleRun(charStyle));
                 }
@@ -2446,7 +2452,18 @@ final class DocxReader {
                 }
             } else if ("drawing".equals(n)) {
                 drawingLink = null;
-                Picture pic = drawing(x);
+                String raw = inMainBody || keptPart != null ? x.rawElement() : null;
+                Picture pic;
+                if (raw == null) {
+                    pic = drawing(x);
+                } else if (raw.indexOf("drawingml/2006/chart\"") >= 0
+                        || raw.indexOf("drawingml/2006/diagram\"") >= 0) {
+                    // a chart or SmartArt is written from its own parts by the model
+                    pic = drawing(reread(raw));
+                } else {
+                    // kept as read (relative sizes, effects, locks) while it stays unedited
+                    pic = kept(drawing(reread(raw)), raw);
+                }
                 if (pic != null) {
                     st.append(pic, drawingLink == null ? style : style.withLink(drawingLink));
                 }
@@ -2455,7 +2472,7 @@ final class DocxReader {
                 // Word wraps a shape in a choice of a drawing and a VML fallback: read the
                 // drawing, never both
                 drawingLink = null;
-                String raw = inMainBody ? x.rawElement() : null;
+                String raw = inMainBody || keptPart != null ? x.rawElement() : null;
                 XmlScanner sub = raw == null ? x : reread(raw);
                 Picture pic = kept(alternate(sub), raw);
                 if (pic != null) {
@@ -2466,7 +2483,7 @@ final class DocxReader {
                 x.skipElement();
                 continue;
             } else if ("pict".equals(n) || "object".equals(n)) {
-                String raw = inMainBody ? x.rawElement() : null;
+                String raw = inMainBody || keptPart != null ? x.rawElement() : null;
                 Picture pic = kept(vml(raw == null ? x : reread(raw)), raw);
                 if (pic != null) {
                     st.append(pic, style);
@@ -2689,16 +2706,55 @@ final class DocxReader {
 
     private boolean inMainBody;
     private String bodyNamespaces = "";
+    // the main part's declarations, restored after a header or footer is read
+    private String mainNamespaces = "";
+    // the file name of the header or footer part being read, when its drawings are kept as
+    // read (see #keptPartName); null in the main part
+    private String keptPart;
 
     /// Prefixes a kept run's relationship ids carry, so the package step can tell them from the
     /// writer's own and copy the source relationship each one names.
     static final String KEPT_ID = "rIdCn1K";
+
+    /// The name a header or footer part's kept relationship ids carry after [#KEPT_ID], so the
+    /// package step finds the source part whose relationships they name: the part's file name,
+    /// when it sits beside the main part and is spelled with nothing an id cannot hold. Null
+    /// otherwise, which leaves that part's drawings to the model.
+    private String keptPartName(String part) {
+        int slash = part.lastIndexOf('/');
+        int mainSlash = main.lastIndexOf('/');
+        if (slash != mainSlash || !part.regionMatches(0, main, 0, slash + 1)
+                || !part.endsWith(".xml")) {
+            return null;
+        }
+        String name = part.substring(slash + 1);
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (!(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.'
+                    || c == '_')) {
+                return null;
+            }
+        }
+        return name;
+    }
 
     /// `raw`, read again from its start tag, for a reader that consumes one element.
     private static XmlScanner reread(String raw) throws IOException {
         XmlScanner s = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)));
         s.next();
         return s;
+    }
+
+    /// The `xmlns:` declarations of the element `x` stands on, as attribute text.
+    private static String rootNamespaces(XmlScanner x) {
+        StringBuilder ns = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            if (a.startsWith("xmlns:") && a.indexOf('"') < 0) {
+                ns.append(' ').append(a).append("=\"").append(attrEsc(x.attrValue(i))).append('"');
+            }
+        }
+        return ns.toString();
     }
 
     private static String attrEsc(String v) {
@@ -2759,6 +2815,9 @@ final class DocxReader {
                 continue;
             }
             b.append(raw, at, q + 2).append(KEPT_ID);
+            if (keptPart != null) {
+                b.append(keptPart).append('-');
+            }
             at = q + 2;
         }
         return b.append(raw, at, raw.length()).toString();

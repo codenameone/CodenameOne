@@ -1406,6 +1406,10 @@ final class DocxWriter {
         return r.toString();
     }
 
+    /// The start of a character style reference the reader carries in a run's source markup
+    /// when the model folds that style into the run's formatting (see DocxReader.run).
+    static final String RSTYLE_OPEN = "<w:rStyle w:val=\"";
+
     private static void runProps(StringBuilder b, TextStyle s, String charStyle) {
         b.append("<w:rPr>");
         int inner = b.length();
@@ -1463,7 +1467,14 @@ final class DocxWriter {
                     .append("\"/>");
         }
         if (s.markup.length() > 0) {
-            String sorted = schemaOrder(b.substring(inner) + s.markup, RPR_ORDER);
+            String carried = s.markup;
+            int rs = carried.indexOf(RSTYLE_OPEN);
+            if (rs >= 0 && s.charStyle.length() > 0) {
+                // restyled after it was read: its own rStyle is already written above
+                int end = carried.indexOf("/>", rs);
+                carried = carried.substring(0, rs) + carried.substring(end + 2);
+            }
+            String sorted = schemaOrder(b.substring(inner) + carried, RPR_ORDER);
             b.setLength(inner);
             b.append(sorted);
         }

@@ -116,6 +116,55 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void keepsABuiltInCharacterStyleReference() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>"
+                + "</w:rPr><w:t>styled run</w:t></w:r></w:p>");
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String doc = str(unzip(saved).get("word/document.xml"));
+        int at = doc.indexOf("styled run");
+        assertTrue(at > 0 && doc.lastIndexOf("<w:rStyle w:val=\"Hyperlink\"/>", at) > doc.lastIndexOf("<w:r>", at), doc);
+        assertFalse(PackagePassthrough.losses(source, saved).toString().indexOf("rStyle") >= 0);
+    }
+
+    @Test
+    void keepsAnUneditedHeaderDrawingWithItsRelationship() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        String vml = "<w:p><w:r><w:pict xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:"
+                + "office:office\"><v:shape id=\"cn1Logo\" style=\"width:20pt;height:10pt\"><v:imagedata r:id=\"rIdLogo\""
+                + " o:title=\"\"/></v:shape></w:pict></w:r></w:p>";
+        replace(p, "word/header1.xml", "</w:hdr>", vml + "</w:hdr>");
+        p.put("word/_rels/header1.xml.rels", rels("<Relationship Id=\"rIdLogo\" Type=\"" + R + "image\""
+                + " Target=\"media/cn1logo.png\"/>"));
+        p.put("word/media/cn1logo.png", new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
+        if (str(p.get("[Content_Types].xml")).indexOf("Extension=\"png\"") < 0) {
+            replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"png\" ContentType=\"image/png\"/></Types>");
+        }
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        Map<String, byte[]> s = unzip(saved);
+        String header = null;
+        String name = null;
+        for (Map.Entry<String, byte[]> e : s.entrySet()) {
+            if (str(e.getValue()).indexOf("cn1Logo") >= 0) {
+                header = str(e.getValue());
+                name = e.getKey();
+            }
+        }
+        assertTrue(header != null && header.indexOf("<v:imagedata r:id=\"rIdCn1Kheader1.xml-rIdLogo\"") >= 0, header);
+        String relPart = name.substring(0, name.lastIndexOf('/') + 1) + "_rels/" + name.substring(name.lastIndexOf('/') + 1) + ".rels";
+        String r = str(s.get(relPart));
+        int at = r.indexOf("Id=\"rIdCn1Kheader1.xml-rIdLogo\"");
+        assertTrue(at >= 0, r);
+        int t = r.indexOf("Target=\"/", at);
+        String target = r.substring(t + 9, r.indexOf('"', t + 9));
+        assertTrue(s.containsKey(target), target);
+        String lost = PackagePassthrough.losses(source, saved).toString();
+        assertFalse(lost.indexOf("pict") >= 0 || lost.indexOf("imagedata") >= 0, lost);
+    }
+
+    @Test
     void namesUnknownElementsButNotReEncodings() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         // an element no list knows about, and spelling bookkeeping that is only re-encoded
