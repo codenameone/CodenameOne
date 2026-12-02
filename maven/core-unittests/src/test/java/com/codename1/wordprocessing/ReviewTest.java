@@ -22,10 +22,10 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
-import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -53,7 +53,7 @@ class ReviewTest extends UITestBase {
         return m.findParagraph(id).text.plainText();
     }
 
-    @Test
+    @FormTest
     void trackedEditsAreKeptUntilAccepted() {
         DocumentModel m = model("Hello world");
         m.setAuthor("Ada");
@@ -78,7 +78,7 @@ class ReviewTest extends UITestBase {
         assertNull(m.findParagraph("p0").text.styleAt(0).revision);
     }
 
-    @Test
+    @FormTest
     void acceptOneRevisionAndTrackAcrossParagraphs() {
         DocumentModel m = model("abc", "def");
         m.setTrackChanges(true);
@@ -96,7 +96,7 @@ class ReviewTest extends UITestBase {
         assertEquals(1, m.getRevisions().size());
     }
 
-    @Test
+    @FormTest
     void trackedChangesSurviveDocx() throws Exception {
         DocumentModel m = model("Hello");
         m.setAuthor("Ada");
@@ -114,7 +114,7 @@ class ReviewTest extends UITestBase {
         assertEquals("Ada", t.styleAt(5).revision.author);
     }
 
-    @Test
+    @FormTest
     void commentsAddResolveRemove() {
         DocumentModel m = model("one two", "three");
         m.setAuthor("Bo");
@@ -135,7 +135,7 @@ class ReviewTest extends UITestBase {
         assertFalse(m.removeComment("nope"));
     }
 
-    @Test
+    @FormTest
     void viewPaintsReviewAndCommentsSelection() {
         DocumentModel m = model("Hello world");
         DocumentView v = new DocumentView(m);
@@ -159,7 +159,7 @@ class ReviewTest extends UITestBase {
         v.paintComponent(img.getGraphics());
     }
 
-    @Test
+    @FormTest
     void commentsFollowEdits() {
         DocumentModel m = model("one two three", "four");
         Comment c = m.addComment(new TextPosition("p0", 4), new TextPosition("p0", 7), "x");
@@ -185,7 +185,7 @@ class ReviewTest extends UITestBase {
         assertTrue(d.start <= d.end && d.end <= text(m, "p0").length());
     }
 
-    @Test
+    @FormTest
     void eachTypingRunIsItsOwnRevisionAndOthersInsertionsSurviveADelete() {
         DocumentModel m = model("");
         m.setAuthor("Ann");
@@ -202,7 +202,7 @@ class ReviewTest extends UITestBase {
         assertTrue(m.findParagraph("p0").text.styleAt(0).revision.isDeletion());
     }
 
-    @Test
+    @FormTest
     void backspaceRemovesAWholeSurrogatePair() {
         DocumentModel m = model("a\ud83d\ude00");
         DocumentView v = new DocumentView(m);
@@ -215,7 +215,7 @@ class ReviewTest extends UITestBase {
         assertEquals("b", text(m, "q"));
     }
 
-    @Test
+    @FormTest
     void commentsSurviveDeletesAfterThemPointsAndRejectedRevisions() {
         DocumentModel m = model("one two three four");
         m.addComment(new TextPosition("p0", 4), new TextPosition("p0", 7), "x");

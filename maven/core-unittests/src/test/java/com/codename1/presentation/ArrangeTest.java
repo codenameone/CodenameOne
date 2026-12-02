@@ -22,10 +22,10 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,7 +50,7 @@ class ArrangeTest extends UITestBase {
         return m;
     }
 
-    @Test
+    @FormTest
     void distributeSpacesEvenly() {
         PresentationModel m = threeBoxes();
         List<String> ids = Arrays.asList("c", "a", "b");
@@ -67,7 +67,7 @@ class ArrangeTest extends UITestBase {
         assertFalse(m.distribute(0, Arrays.asList("a", "b"), true), "two are not distributed");
     }
 
-    @Test
+    @FormTest
     void groupAndUngroupKeepPlaces() {
         PresentationModel m = threeBoxes();
         assertTrue(m.group(0, Arrays.asList("a", "b"), "g"));
@@ -87,7 +87,7 @@ class ArrangeTest extends UITestBase {
         assertNull(m.ungroup(0, "a"), "a shape is not a group");
     }
 
-    @Test
+    @FormTest
     void aLockedElementCannotBeMovedOrDeleted() {
         PresentationModel m = threeBoxes();
         assertTrue(m.setLocked(0, "a", true));
@@ -107,7 +107,7 @@ class ArrangeTest extends UITestBase {
         assertTrue(m.getSlide(0).find("a").isLocked());
     }
 
-    @Test
+    @FormTest
     void theLockIsSavedInEveryFormat() throws Exception {
         PresentationModel m = threeBoxes();
         m.setLocked(0, "a", true);
@@ -134,7 +134,7 @@ class ArrangeTest extends UITestBase {
         }
     }
 
-    @Test
+    @FormTest
     void multipleSelection() {
         PresentationModel m = threeBoxes();
         SlideView v = new SlideView(m);

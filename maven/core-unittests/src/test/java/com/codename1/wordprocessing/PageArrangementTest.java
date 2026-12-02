@@ -22,10 +22,10 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
-import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -62,7 +62,7 @@ class PageArrangementTest extends UITestBase {
         return new int[] {b[0], b[1], b[2], b[3], Integer.parseInt(it.paragraphId.substring(1))};
     }
 
-    @Test
+    @FormTest
     void pagesSitSideBySideAndHitTestByColumn() {
         DocumentView v = view(600);
         assertTrue(v.getLayout().getPageCount() >= 3, "pages " + v.getLayout().getPageCount());
@@ -84,7 +84,7 @@ class PageArrangementTest extends UITestBase {
         assertEquals(a[1], last[1], "one row holds every page");
     }
 
-    @Test
+    @FormTest
     void marksPaintOnlyWhenShown() {
         DocumentView v = view(3);
         Image img = Image.createImage(600, 300);

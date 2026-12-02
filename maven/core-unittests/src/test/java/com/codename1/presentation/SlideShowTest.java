@@ -22,10 +22,10 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Navigating a slide show.
 class SlideShowTest extends UITestBase {
-    @Test
+    @FormTest
     void clicksPlayBuildsThenAdvanceAndSkipHiddenSlides() {
         SlideShow show = new SlideShow(Decks.everything());
         Form f = new Form("Show", new BorderLayout());
@@ -55,7 +55,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(2, show.getSlideIndex());
     }
 
-    @Test
+    @FormTest
     void liveChartsAreComponents() {
         Presentation p = Decks.everything();
         SlideShow show = new SlideShow(p);
@@ -69,7 +69,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(0, show.getComponentCount());
     }
 
-    @Test
+    @FormTest
     void liveChartTextScalesWithTheSlideLikeThePaintedChart() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -89,7 +89,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(20, c.getStyle().getPaddingTop(), "the real size restores the theme's");
     }
 
-    @Test
+    @FormTest
     void liveChartKeepsAStyleTheAppChangesAfterAFit() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -106,7 +106,7 @@ class SlideShowTest extends UITestBase {
                 "the app's later padding is the new base, not the stale theme one");
     }
 
-    @Test
+    @FormTest
     void liveChartScalesEachStateFromItsOwnStyle() {
         com.codename1.ui.chart.Chart c = new com.codename1.ui.chart.Chart();
         com.codename1.ui.plaf.Style all = c.getAllStyles();
@@ -121,7 +121,7 @@ class SlideShowTest extends UITestBase {
         assertEquals(4, c.getSelectedStyle().getPaddingTop(), "selected from its own base");
     }
 
-    @Test
+    @FormTest
     void layingOutAShowFitsItsLiveCharts() {
         SlideShow show = new SlideShow(Decks.everything());
         Form f = new Form("Show", new BorderLayout());

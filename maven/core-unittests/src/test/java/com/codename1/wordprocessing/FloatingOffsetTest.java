@@ -22,12 +22,12 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -86,7 +86,7 @@ class FloatingOffsetTest extends UITestBase {
         return "";
     }
 
-    @Test
+    @FormTest
     void offsetRoundTrips() throws IOException {
         Picture p = box("a", 120);
         assertTrue(p.hasOffsetX());
@@ -152,7 +152,7 @@ class FloatingOffsetTest extends UITestBase {
         throw new AssertionError("not laid out: " + id);
     }
 
-    @Test
+    @FormTest
     void arrowsNudgeAcrossAndUngroupKeepsPositions() {
         DocumentView v = view(box("a", 100), box("b", 250));
         float left = v.getLayout().getPageSpec().left;
@@ -178,7 +178,7 @@ class FloatingOffsetTest extends UITestBase {
         assertEquals(240, back.get(1).offsetX, 0.5f);
     }
 
-    @Test
+    @FormTest
     void groupMembersPaintRotated() {
         DrawingShape[] members = {DrawingShape.of("rect").withFill(0xff0000).withRotation(90),
             DrawingShape.of("rect").withFill(0x00ff00)};
@@ -195,7 +195,7 @@ class FloatingOffsetTest extends UITestBase {
         assertTrue(r.getHeight() > 90 && r.getWidth() < 30, "a quarter turn stands the member up: " + r);
     }
 
-    @Test
+    @FormTest
     void wordGroupReadsAsAGroup() throws IOException {
         String sp1 = "<wps:wsp><wps:cNvSpPr/><wps:spPr><a:xfrm rot=\"5400000\"><a:off x=\"0\" y=\"0\"/>"
                 + "<a:ext cx=\"1270000\" cy=\"635000\"/></a:xfrm><a:prstGeom prst=\"rect\"/>"

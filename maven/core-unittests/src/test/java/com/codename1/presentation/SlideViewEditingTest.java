@@ -22,10 +22,10 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,7 +43,7 @@ class SlideViewEditingTest extends UITestBase {
         return v;
     }
 
-    @Test
+    @FormTest
     void resizingKeepsTheOppositeCornerUnderRotation() {
         SlideElement e = new ShapeElement("e", "rect", 100, 100, 200, 100, Fill.solid(0),
                 LineStyle.NONE, null).withRotation(90);
@@ -56,7 +56,7 @@ class SlideViewEditingTest extends UITestBase {
         assertEquals(before[0][1], h[0][1], 0.01f, "top left stays");
     }
 
-    @Test
+    @FormTest
     void rotationSnaps() {
         ShapeElement e = new ShapeElement("e", "rect", 0, 0, 100, 100, Fill.solid(0),
                 LineStyle.NONE, null);
@@ -65,7 +65,7 @@ class SlideViewEditingTest extends UITestBase {
         assertEquals(0, SlideView.rotationTo(e, 50, -100), 0.01f);
     }
 
-    @Test
+    @FormTest
     void commandsGoThroughTheModel() {
         PresentationModel m = new PresentationModel(Decks.everything());
         SlideView v = shown(m);
@@ -82,7 +82,7 @@ class SlideViewEditingTest extends UITestBase {
         assertNull(v.getSelection());
     }
 
-    @Test
+    @FormTest
     void inPlaceTextEditingIsOneUndoStep() {
         PresentationModel m = new PresentationModel(Decks.everything());
         SlideView v = shown(m);

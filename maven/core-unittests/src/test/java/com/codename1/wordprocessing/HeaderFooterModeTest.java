@@ -22,10 +22,10 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -80,7 +80,7 @@ class HeaderFooterModeTest extends UITestBase {
         return null;
     }
 
-    @Test
+    @FormTest
     void doubleTapTypingAndEscape() {
         DocumentView v = view();
         int[] head = pointAt(v, 2);
@@ -109,7 +109,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertEquals("XBody text", ((Paragraph) v.getModel().getBlock(0)).text.plainText());
     }
 
-    @Test
+    @FormTest
     void footerEditorAndBodyDoubleTapClose() {
         DocumentView v = view();
         final boolean[] wrote = new boolean[1];
@@ -167,7 +167,7 @@ class HeaderFooterModeTest extends UITestBase {
         v.onKeyCommand(command, shift ? com.codename1.ui.TextInputClient.MOD_SHIFT : 0);
     }
 
-    @Test
+    @FormTest
     void tapPlacesTheCaretAtTheTappedCharacter() {
         DocumentView v = headerWith("Acme Corporation");
         int[] head = pointAt(v, 0);
@@ -203,7 +203,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertTrue(monotonic, "the caret follows the tap from left to right");
     }
 
-    @Test
+    @FormTest
     void insertBackspaceDeleteAndEnterAtTheCaret() {
         DocumentView v = headerWith("Acme Corp");
         key(v, com.codename1.ui.TextInputClient.KEY_HOME, false);
@@ -228,7 +228,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertEquals("Body text", ((Paragraph) v.getModel().getBlock(0)).text.plainText());
     }
 
-    @Test
+    @FormTest
     void shiftSelectionIsReplacedByTyping() {
         DocumentView v = headerWith("Acme Corp");
         key(v, com.codename1.ui.TextInputClient.KEY_LEFT, true);
@@ -244,7 +244,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertTrue(v.getHeaderFooterSelection() == null);
     }
 
-    @Test
+    @FormTest
     void undoRevertsHeaderEdits() {
         DocumentView v = headerWith("Acme");
         key(v, com.codename1.ui.TextInputClient.KEY_HOME, false);
@@ -257,7 +257,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertTrue(v.isEditingHeaderFooter());
     }
 
-    @Test
+    @FormTest
     void eachSectionUsesItsOwnMargins() {
         DocumentView v = view();
         PageSpec small = new PageSpec(300, 400, 20, 20, 20, 20);
@@ -288,7 +288,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertTrue(bands.get(1) > bands.get(0) * 4, "the second section's deeper top margin");
     }
 
-    @Test
+    @FormTest
     void consecutiveTypingIsOneUndoStep() {
         DocumentView v = headerWith("Acme");
         v.typeText(" ");
@@ -300,7 +300,7 @@ class HeaderFooterModeTest extends UITestBase {
         assertEquals("Acme ", header(v), "the word typed is one step");
     }
 
-    @Test
+    @FormTest
     void copyCutPasteAndSelectAllInTheHeader() {
         DocumentView v = headerWith("Acme Corp");
         v.selectAll();
@@ -320,7 +320,7 @@ class HeaderFooterModeTest extends UITestBase {
                 "the body is untouched");
     }
 
-    @Test
+    @FormTest
     void footerSitsWhereThePagePlacesIt() {
         DocumentView v = view();
         java.util.List<Block> foot = new java.util.ArrayList<Block>();

@@ -22,12 +22,12 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Button;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 /// next button, and the Enter that followed pressed it: in an editor whose next button closed
 /// the file, that closed the file.
 class DocumentFocusTest extends UITestBase {
-    @Test
+    @FormTest
     void downOnTheLastLineKeepsTheFocusInTheDocument() {
         DocumentView view = new DocumentView();
         final boolean[] pressed = {false};
@@ -65,7 +65,7 @@ class DocumentFocusTest extends UITestBase {
         assertEquals(2, view.getModel().size(), "Enter starts a paragraph");
     }
 
-    @Test
+    @FormTest
     void aHeldArrowKeepsMovingTheCaret() {
         DocumentView view = new DocumentView();
         Form form = new Form("doc", new BorderLayout());
