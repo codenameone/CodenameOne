@@ -281,9 +281,9 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return pptxSourceElements(src, pptxUneditedSlides(src,
+            return withoutSourceMarks(pptxSourceElements(src, pptxUneditedSlides(src,
                     ooxml(src, out, uneditedSheets, slideSources), slideSources, uneditedSlides),
-                    slideSources);
+                    slideSources));
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -3867,6 +3867,46 @@ public final class PackagePassthrough {
             out.put(CT, insertBefore(out.get(CT), "</Types>", types));
         }
         return zip(out);
+    }
+
+    /// `pkg` with every `cn1-src` mark the writer left in a part removed, the model markup
+    /// between them kept: whatever [#pptxSourceElements] did not replace (a slide it could not
+    /// pair, a package it gave up on) must not reach the saved file as comments.
+    static byte[] withoutSourceMarks(byte[] pkg) throws IOException {
+        if (!zipped(pkg)) {
+            return pkg;
+        }
+        Map<String, byte[]> out = parts(pkg);
+        boolean changed = false;
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            if (!e.getKey().endsWith(".xml")) {
+                continue;
+            }
+            String s = str(e.getValue());
+            if (s.indexOf("<!--cn1-src ") < 0 && s.indexOf("<!--/cn1-src-->") < 0) {
+                continue;
+            }
+            StringBuilder b = new StringBuilder(s.length());
+            int last = 0;
+            while (true) {
+                int open = s.indexOf("<!--cn1-src ", last);
+                int close = s.indexOf("<!--/cn1-src-->", last);
+                int at = open < 0 ? close : close < 0 ? open : Math.min(open, close);
+                if (at < 0) {
+                    break;
+                }
+                int end = s.indexOf("-->", at + 4);
+                if (end < 0) {
+                    break;
+                }
+                b.append(s.substring(last, at));
+                last = end + 3;
+            }
+            b.append(s.substring(last));
+            e.setValue(utf8(b.toString()));
+            changed = true;
+        }
+        return changed ? zip(out) : pkg;
     }
 
     private static Map<Integer, List<String>> partsBySize(Map<String, byte[]> out) {

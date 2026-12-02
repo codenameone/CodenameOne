@@ -592,6 +592,25 @@ public final class Presentation {
         return true;
     }
 
+    /// Writes the presentation as PowerPoint for a save over the package it was read from: each
+    /// unedited element is marked, so `PackagePassthrough.carry` can put back its markup as read.
+    /// The output is only a step of that save, never a file: pass it straight to the carry,
+    /// which removes every mark whether or not it uses it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream; it is flushed but not closed
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails
+    public void writeForCarry(OutputStream out) throws IOException {
+        if (out == null) {
+            throw new IllegalArgumentException("A stream is required");
+        }
+        PptxWriter.write(this, out, true);
+    }
+
     /// Writes the presentation.
     ///
     /// #### Parameters
@@ -612,7 +631,7 @@ public final class Presentation {
                 NativeSlidesFormat.write(this, out);
                 break;
             case PPTX:
-                PptxWriter.write(this, out);
+                PptxWriter.write(this, out, false);
                 break;
             case ODP:
                 OdpWriter.write(this, out);

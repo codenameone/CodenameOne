@@ -64,6 +64,8 @@ final class OdtReader {
     private final Map<String, String> pictureLists = new HashMap<String, String>();
     // kept sections open around the content being read
     private int sectionDepth;
+    // sections met inside a kept section, so the kept one can tell whether it holds any
+    private int nestedSections;
     private final Map<String, OdfFrames.KeptList> keptLists = new HashMap<String, OdfFrames.KeptList>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
@@ -1073,17 +1075,37 @@ final class OdtReader {
                 Style st = styles.get(x.attr("style-name"));
                 int cols = st == null ? 0 : st.columns;
                 OdfFrames.Kept head = sectionDepth == 0 ? keptSection(x) : null;
+                if (sectionDepth > 0) {
+                    nestedSections++;
+                }
                 if (head != null) {
-                    // a section of the body goes back as it was read, its style too
+                    // a section of the body goes back as it was read, its style too -- unless
+                    // it holds sections of its own: the model's sections are flat, so then the
+                    // nested ones are written from the model and the outer one is not kept
                     PageSpec around = pageNow();
-                    out.add(new SectionBreak(ids.next('p'), cols > 1 ? around.withColumns(cols,
-                            st.columnGap) : around, false).withOdfSection(head));
+                    SectionBreak open = new SectionBreak(ids.next('p'), cols > 1
+                            ? around.withColumns(cols, st.columnGap) : around, false);
+                    List<Block> inner = new ArrayList<Block>();
+                    int nestedBefore = nestedSections;
                     sectionDepth++;
-                    content(x, out, null);
+                    content(x, inner, null);
                     sectionDepth--;
-                    out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
-                            new OdfFrames.Kept("", head.styles, head.parts, head.types)));
-                } else if (cols > 1 && sectionDepth == 0) {
+                    SectionBreak close = new SectionBreak(ids.next('p'), around, false);
+                    if (nestedSections == nestedBefore) {
+                        out.add(open.withOdfSection(head));
+                        out.addAll(inner);
+                        out.add(close.withOdfSection(
+                                new OdfFrames.Kept("", head.styles, head.parts, head.types)));
+                    } else {
+                        if (cols > 1) {
+                            out.add(open);
+                        }
+                        out.addAll(inner);
+                        if (cols > 1) {
+                            out.add(close);
+                        }
+                    }
+                } else if (cols > 1) {
                     PageSpec around = pageNow();
                     out.add(new SectionBreak(ids.next('p'), around.withColumns(cols,
                             st.columnGap), false));

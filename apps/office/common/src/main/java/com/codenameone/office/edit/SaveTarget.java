@@ -269,11 +269,24 @@ public final class SaveTarget {
     ///
     /// - `IOException`: when writing fails, or the format cannot carry the password
     public void save(PartEditor editor, String title, String password) throws IOException {
-        byte[] data = carried(editor, write(editor, format));
+        byte[] data = carried(editor, writeToCarry(editor));
         if (password != null && password.length() > 0) {
             data = Imports.protect(data, format, password);
         }
         id = provider.saveAs(id, title + "." + ext, data);
+    }
+
+    /// The file as written in the target format, ready for [#carried]: a deck saved over its own
+    /// PowerPoint source marks its unedited elements for the carry, which removes the marks.
+    /// Every other save, and every other path that writes a deck, writes no marks.
+    private byte[] writeToCarry(PartEditor editor) throws IOException {
+        if (source != null && format.equalsIgnoreCase(ext) && "pptx".equalsIgnoreCase(format)
+                && editor instanceof PartEditors.DeckEditor) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            ((PartEditors.DeckEditor) editor).getModel().getPresentation().writeForCarry(out);
+            return out.toByteArray();
+        }
+        return write(editor, format);
     }
 
     /// The written package with the parts of the opened file it does not know about carried in.
@@ -316,7 +329,7 @@ public final class SaveTarget {
             return out;
         }
         try {
-            out.addAll(PackagePassthrough.losses(source, carried(editor, write(editor, format))));
+            out.addAll(PackagePassthrough.losses(source, carried(editor, writeToCarry(editor))));
         } catch (IOException e) {
             // the save itself reports a package that cannot be written
             return out;

@@ -154,7 +154,10 @@ class PptxEditedSlideTest extends UITestBase {
     void aSaveOverTheSourcePutsBackAnUneditedElementThatRefersToParts() throws Exception {
         byte[] src = source();
         Presentation p = read(src);
-        byte[] written = p.toBytes(Presentation.Format.PPTX);
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        p.writeForCarry(bo);
+        byte[] written = bo.toByteArray();
+        assertTrue(str(unzip(written).get("ppt/slides/slide1.xml")).indexOf("cn1-src") >= 0);
         List<String> sources = new ArrayList<String>();
         sources.add(p.getSlides().get(0).getSource());
         byte[] saved = PackagePassthrough.carry(src, written, null, sources, new HashSet<Integer>());
@@ -163,5 +166,20 @@ class PptxEditedSlideTest extends UITestBase {
         assertTrue(slide.indexOf("hlinkClick") > 0, slide);
         assertFalse(slide.indexOf("cn1-src") >= 0, slide);
         assertTrue(str(parts.get("ppt/slides/_rels/slide1.xml.rels")).indexOf("https://example.com/") > 0);
+        // a carry that cannot pair the slides still takes every mark out
+        String unpaired = str(unzip(PackagePassthrough.carry(src, written, null, null,
+                new HashSet<Integer>())).get("ppt/slides/slide1.xml"));
+        assertFalse(unpaired.indexOf("cn1-src") >= 0, unpaired);
+    }
+
+    @Test
+    void aPlainWriteHoldsNoSourceMarks() throws Exception {
+        Presentation p = read(source());
+        for (Map.Entry<String, byte[]> e : unzip(p.toBytes(Presentation.Format.PPTX)).entrySet()) {
+            assertFalse(str(e.getValue()).indexOf("cn1-src") >= 0, e.getKey());
+        }
+        for (Map.Entry<String, byte[]> e : unzip(p.toBytes(Presentation.Format.NATIVE)).entrySet()) {
+            assertFalse(str(e.getValue()).indexOf("cn1-src") >= 0, e.getKey());
+        }
     }
 }

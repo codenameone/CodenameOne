@@ -140,6 +140,35 @@ class OdtKeptListSectionTest extends UITestBase {
         assertFalse(c.indexOf("<text:list-level-style-image") >= 0, c);
     }
 
+    @Test
+    void columnsOfASectionNestedInAKeptOneSurvive() throws IOException {
+        String content = "<office:document-content" + NS + "><office:automatic-styles>"
+                + "<style:style style:name=\"Sect1\" style:family=\"section\"><style:section-properties"
+                + " fo:background-color=\"#ffcc00\"/></style:style>"
+                + "<style:style style:name=\"Sect2\" style:family=\"section\"><style:section-properties>"
+                + "<style:columns fo:column-count=\"2\" fo:column-gap=\"0.5cm\"/></style:section-properties>"
+                + "</style:style></office:automatic-styles><office:body><office:text>"
+                + "<text:section text:style-name=\"Sect1\" text:name=\"Outer\"><text:p>a</text:p>"
+                + "<text:section text:style-name=\"Sect2\" text:name=\"Inner\"><text:p>b</text:p>"
+                + "</text:section></text:section><text:p>after</text:p>"
+                + "</office:text></office:body></office:document-content>";
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(bo);
+        put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        put(zip, "content.xml", content.getBytes("UTF-8"));
+        zip.finish();
+        Document d = read(bo.toByteArray());
+        boolean twoColumns = false;
+        for (int i = 0; i < d.blocks.size(); i++) {
+            if (d.blocks.get(i) instanceof SectionBreak && ((SectionBreak) d.blocks.get(i)).page.columns == 2) {
+                twoColumns = true;
+            }
+        }
+        assertTrue(twoColumns);
+        String c = new String(unzip(write(d)).get("content.xml"), "UTF-8");
+        assertTrue(c.indexOf("fo:column-count=\"2\"") >= 0, c);
+    }
+
     private static int count(String s, String what) {
         int n = 0;
         for (int i = s.indexOf(what); i >= 0; i = s.indexOf(what, i + 1)) {

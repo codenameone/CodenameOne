@@ -90,6 +90,9 @@ final class PptxWriter {
     }
 
     private final Presentation pres;
+    // whether unedited elements are marked for PackagePassthrough, which only a save carrying
+    // the source package asks for: the marks are comments no other file may hold
+    private boolean marks;
     private final List<String[]> overrides = new ArrayList<String[]>();
     private final List<String> extensions = new ArrayList<String>();
     private final Map<Picture, String> media = new HashMap<Picture, String>();
@@ -113,8 +116,10 @@ final class PptxWriter {
         zip = new ZipArchiveOutputStream(out);
     }
 
-    static void write(Presentation p, OutputStream out) throws IOException {
-        new PptxWriter(p, out).run();
+    static void write(Presentation p, OutputStream out, boolean marks) throws IOException {
+        PptxWriter w = new PptxWriter(p, out);
+        w.marks = marks;
+        w.run();
     }
 
     // what fingerprint folds every part the slide writes into, null while writing a file
@@ -752,7 +757,7 @@ final class PptxWriter {
                 return;
             }
         }
-        String mark = sourceMark(e);
+        String mark = marks ? sourceMark(e) : null;
         if (mark != null) {
             // written from the model, which a save over the source package replaces with the
             // markup as read once it can point that markup's references at the saved parts
