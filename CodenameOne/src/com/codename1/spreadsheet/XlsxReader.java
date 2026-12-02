@@ -348,6 +348,9 @@ final class XlsxReader {
             String raw = x.rawElement();
             book.xlsxTheme = raw;
             themeColors = readTheme(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
+        } else if ("connections".equals(x.name) && book.xlsxConnections == null) {
+            // kept whole: the model has no data connections, the file's queries name them
+            book.xlsxConnections = x.rawElement();
         } else if ("wsDr".equals(x.name)) {
             try {
                 readDrawing(path, x);
@@ -412,11 +415,19 @@ final class XlsxReader {
                 // workbook name, and one defined more than once (by two sheets, or by a sheet
                 // and the workbook) is written into its own sheet's formulas as what it refers
                 // to, so no formula silently takes another sheet's meaning
-                boolean local = x.attr("localSheetId") != null;
+                String sheetId = x.attr("localSheetId");
+                String hidden = x.attr("hidden");
+                boolean local = sheetId != null;
                 String text = x.elementText();
-                if (name != null && !name.startsWith("_xlnm.")) {
+                if (name != null && name.startsWith("_xlnm.")) {
+                    // a print area or a filter range: not a formula name, kept for the save
+                    if (book.xlsxBuiltinNames == null) {
+                        book.xlsxBuiltinNames = new ArrayList<String[]>();
+                    }
+                    book.xlsxBuiltinNames.add(new String[] {name, text, sheetId, hidden});
+                } else if (name != null) {
                     if (local) {
-                        localNames.add(new String[] {name, text, x.attr("localSheetId")});
+                        localNames.add(new String[] {name, text, sheetId});
                     } else {
                         definedNames.add(new String[] {name, text});
                     }
@@ -1023,7 +1034,14 @@ final class XlsxReader {
             if (e == XmlScanner.END && "xf".equals(x.name)) {
                 break;
             }
-            if (e == XmlScanner.START && "alignment".equals(x.name)) {
+            if (e == XmlScanner.START && "protection".equals(x.name)) {
+                // held in the look itself, so an unlocked cell or a hidden formula survives
+                // an edit of the look and is never merged into a look without it
+                if (x.attr("locked") != null) {
+                    s = s.withLocked(x.boolAttr("locked"));
+                }
+                s = s.withFormulaHidden(x.boolAttr("hidden"));
+            } else if (e == XmlScanner.START && "alignment".equals(x.name)) {
                 String h = x.attr("horizontal");
                 if ("left".equals(h)) {
                     s = s.withAlignment(CellStyle.ALIGN_LEFT);
@@ -1118,6 +1136,14 @@ final class XlsxReader {
                 int c = rgb(x);
                 if (c != CellStyle.NO_COLOR) {
                     sheet.setTabColor(c);
+                } else if (x.attrCount() > 0) {
+                    // a theme or palette colour: kept as written for the save
+                    String[] kept = new String[x.attrCount() * 2];
+                    for (int i = 0; i < x.attrCount(); i++) {
+                        kept[i * 2] = x.attrName(i);
+                        kept[i * 2 + 1] = x.attrValue(i);
+                    }
+                    sheet.tabColorAttributes = kept;
                 }
             } else if ("sheetProtection".equals(tag)) {
                 sheet.setProtected(x.boolAttr("sheet"));
@@ -1570,6 +1596,9 @@ final class XlsxReader {
             attachNotes(sheet, path);
             book.attach(sheet, sheetNames.get(i));
         }
+        if (book.xlsxBuiltinNames != null) {
+            book.xlsxBuiltinSheets = sheetNames.toArray(new String[sheetNames.size()]);
+        }
         for (String[] d : localNames) {
             if (definitions.get(FormulaParser.asciiUpper(d[0])).intValue() == 1) {
                 definedNames.add(d);
@@ -1882,12 +1911,36 @@ final class XlsxReader {
                 continue;
             }
             int[] a = anchors.get(i);
-            list.add(new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
-                    Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]));
+            SheetPicture p = new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
+                    Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]);
+            p.xlsxShapeStyle = pics.get(i)[2];
+            list.add(p);
         }
         if (!list.isEmpty()) {
             sheet.loadPictures(list);
         }
+    }
+
+    /// What a picture's shape properties hold after its preset geometry -- its fill, outline
+    /// and effects -- when every element there is in the DrawingML namespace under the `a`
+    /// prefix the writer declares; null otherwise.
+    static String shapeStyle(String spPr) {
+        String geom = "</a:prstGeom>";
+        int start = spPr.indexOf(geom);
+        int end = spPr.lastIndexOf("</");
+        if (start < 0 || end < start + geom.length()) {
+            return null;
+        }
+        String style = spPr.substring(start + geom.length(), end);
+        for (int i = style.indexOf('<'); i >= 0; i = style.indexOf('<', i + 1)) {
+            if (!style.startsWith("a:", i + 1) && !style.startsWith("/a:", i + 1)) {
+                return null;
+            }
+        }
+        if (style.indexOf("xmlns") >= 0 || style.indexOf("r:") >= 0) {
+            return null;
+        }
+        return style.length() == 0 ? null : style;
     }
 
     /// A drawing: the two-cell anchors that hold a chart, as from row, from column, to row,
@@ -1899,6 +1952,7 @@ final class XlsxReader {
         String chartId = null;
         String picId = null;
         String picName = null;
+        String picStyle = null;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
         ArrayList<String[]> pics = new ArrayList<String[]>();
@@ -1913,7 +1967,7 @@ final class XlsxReader {
                         ids.add(chartId);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName});
+                        pics.add(new String[] {picId, picName, picStyle});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -1932,6 +1986,7 @@ final class XlsxReader {
                 chartId = null;
                 picId = null;
                 picName = null;
+                picStyle = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
                     x.skipElement();
@@ -1950,6 +2005,8 @@ final class XlsxReader {
                 }
             } else if ("pic".equals(tag)) {
                 inPicture = true;
+            } else if (inPicture && "spPr".equals(tag)) {
+                picStyle = shapeStyle(x.rawElement());
             } else if (inPicture && "cNvPr".equals(tag)) {
                 picName = x.attr("name");
             } else if (inPicture && "blip".equals(tag)) {

@@ -186,6 +186,9 @@ final class XlsxWriter {
         if (book.xlsxTheme != null) {
             x.raw("<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
         }
+        if (book.xlsxConnections != null) {
+            x.raw("<Override PartName=\"/xl/connections.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml\"/>");
+        }
         x.raw("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
                 .raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>")
                 .raw("</Types>");
@@ -213,6 +216,10 @@ final class XlsxWriter {
         if (book.xlsxTheme != null) {
             x.raw("<Relationship Id=\"rId").raw(sheets + 3).raw("\" Type=\"").raw(REL)
                     .raw("/theme\" Target=\"theme/theme1.xml\"/>");
+        }
+        if (book.xlsxConnections != null) {
+            x.raw("<Relationship Id=\"rId").raw(sheets + 4).raw("\" Type=\"").raw(REL)
+                    .raw("/connections\" Target=\"connections.xml\"/>");
         }
         x.raw("</Relationships>");
         end(zip, x);
@@ -275,6 +282,12 @@ final class XlsxWriter {
         if (book.xlsxTheme != null) {
             x = part(zip, "xl/theme/theme1.xml");
             x.raw(HEAD).raw(book.xlsxTheme);
+            end(zip, x);
+        }
+
+        if (book.xlsxConnections != null) {
+            x = part(zip, "xl/connections.xml");
+            x.raw(HEAD).raw(book.xlsxConnections);
             end(zip, x);
         }
 
@@ -403,6 +416,34 @@ final class XlsxWriter {
                 && cell.value.equals(cell.richText) ? cell.rich : null;
     }
 
+    // whether the source's built-in names still mean what they did: they count sheets by
+    // position and name them in their text, so the sheets must be the ones read, in order
+    private boolean builtinNamesHold() {
+        String[] read = book.xlsxBuiltinSheets;
+        if (book.xlsxBuiltinNames == null || read == null || read.length != book.getSheetCount()) {
+            return false;
+        }
+        for (int i = 0; i < read.length; i++) {
+            if (!read[i].equals(book.getSheet(i).getName())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // the protection element of a look that is unlocked or hides its formula; it follows
+    // the alignment, as the schema orders them
+    private static void protection(XmlOut x, CellStyle s) throws IOException {
+        x.raw("<protection");
+        if (!s.isLocked()) {
+            x.raw(" locked=\"0\"");
+        }
+        if (s.isFormulaHidden()) {
+            x.raw(" hidden=\"1\"");
+        }
+        x.raw("/>");
+    }
+
     private void writeWorkbook(XmlOut x, int sheets) throws IOException {
         x.raw(HEAD).raw("<workbook xmlns=\"").raw(MAIN).raw("\" xmlns:r=\"").raw(REL).raw("\">");
         x.raw(book.isDate1904() ? "<workbookPr date1904=\"1\"/>" : "<workbookPr/>");
@@ -424,6 +465,22 @@ final class XlsxWriter {
                 namesOpen = true;
             }
             x.raw("<definedName").attr("name", nameItem).raw(">").text(text, false).raw("</definedName>");
+        }
+        if (builtinNamesHold()) {
+            for (String[] d : book.xlsxBuiltinNames) {
+                if (!namesOpen) {
+                    x.raw("<definedNames>");
+                    namesOpen = true;
+                }
+                x.raw("<definedName").attr("name", d[0]);
+                if (d[2] != null) {
+                    x.attr("localSheetId", d[2]);
+                }
+                if (d[3] != null) {
+                    x.attr("hidden", d[3]);
+                }
+                x.raw(">").text(d[1] == null ? "" : d[1], false).raw("</definedName>");
+            }
         }
         if (namesOpen) {
             x.raw("</definedNames>");
@@ -903,8 +960,19 @@ final class XlsxWriter {
             }
             boolean aligned = s.getAlignment() != CellStyle.ALIGN_GENERAL
                     || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap() || s.getRotation() != 0;
+            // an unlocked cell or a hidden formula: what a protected sheet enforces
+            boolean guarded = !s.isLocked() || s.isFormulaHidden();
+            if (guarded) {
+                x.raw(" applyProtection=\"1\"");
+            }
             if (!aligned) {
-                x.raw("/>");
+                if (guarded) {
+                    x.raw(">");
+                    protection(x, s);
+                    x.raw("</xf>");
+                } else {
+                    x.raw("/>");
+                }
                 continue;
             }
             x.raw(" applyAlignment=\"1\"><alignment");
@@ -934,7 +1002,11 @@ final class XlsxWriter {
                 // 1 to 90 turns counter-clockwise, 91 to 180 clockwise by the excess over 90
                 x.attr("textRotation", r == CellStyle.ROTATION_STACKED || r > 0 ? r : 90 - r);
             }
-            x.raw("/></xf>");
+            x.raw("/>");
+            if (guarded) {
+                protection(x, s);
+            }
+            x.raw("</xf>");
         }
         x.raw("</cellXfs>").raw(namedIds == null
                 ? "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
@@ -1130,11 +1202,20 @@ final class XlsxWriter {
             outline = sheet.getRowOutlineLevel(r) > 0;
         }
         int tab = sheet.getTabColor();
-        if (outline || tab >= 0) {
+        String[] tabSource = tab >= 0 ? null : sheet.tabColorAttributes;
+        if (outline || tab >= 0 || tabSource != null) {
             // the schema puts the tab color before the outline settings
             x.raw("<sheetPr>");
             if (tab >= 0) {
                 x.raw("<tabColor").attr("rgb", argb(tab)).raw("/>");
+            } else if (tabSource != null) {
+                x.raw("<tabColor");
+                for (int i = 0; i + 1 < tabSource.length; i += 2) {
+                    if (tabSource[i].indexOf(':') < 0) {
+                        x.attr(tabSource[i], tabSource[i + 1]);
+                    }
+                }
+                x.raw("/>");
             }
             if (outline) {
                 // a tree's children are under their parent, so a group is summed up above it
@@ -1398,7 +1479,8 @@ final class XlsxWriter {
                     .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
                     .raw("\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
-                    .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>")
+                    .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
+                    .raw(p.xlsxShapeStyle == null ? "" : p.xlsxShapeStyle).raw("</xdr:spPr></xdr:pic>")
                     .raw("<xdr:clientData/></xdr:twoCellAnchor>");
         }
         x.raw("</xdr:wsDr>");

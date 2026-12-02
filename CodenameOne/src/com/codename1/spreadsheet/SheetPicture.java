@@ -62,6 +62,17 @@ public final class SheetPicture {
         this(copy(data), mime, null, row, column, rows, columns);
     }
 
+    /// The fill and outline the XLSX source gave the picture (`a:noFill`, `a:ln`, effects), as
+    /// written after its geometry; null when it had none or was not read from one. Kept by
+    /// every copy, since it belongs to the picture wherever it sits.
+    String xlsxShapeStyle;
+
+    // a copy of this picture's source markup onto p
+    private SheetPicture kept(SheetPicture p) {
+        p.xlsxShapeStyle = xlsxShapeStyle;
+        return p;
+    }
+
     private SheetPicture(byte[] data, String mime, String name, int row, int column, int rows, int columns) {
         if (data == null || data.length == 0) {
             throw new IllegalArgumentException("A picture needs the bytes of an image");
@@ -166,7 +177,7 @@ public final class SheetPicture {
     ///
     /// the copy
     public SheetPicture withName(String name) {
-        return new SheetPicture(data, mime, name, row, column, rows, columns);
+        return kept(new SheetPicture(data, mime, name, row, column, rows, columns));
     }
 
     /// A copy with another image.
@@ -180,7 +191,7 @@ public final class SheetPicture {
     ///
     /// the copy
     public SheetPicture withImage(byte[] data, String mime) {
-        return new SheetPicture(copy(data), mime, name, row, column, rows, columns);
+        return kept(new SheetPicture(copy(data), mime, name, row, column, rows, columns));
     }
 
     /// A copy at another place.
@@ -196,7 +207,7 @@ public final class SheetPicture {
     ///
     /// the copy
     public SheetPicture withPlace(int row, int column, int rows, int columns) {
-        return new SheetPicture(data, mime, name, row, column, rows, columns);
+        return kept(new SheetPicture(data, mime, name, row, column, rows, columns));
     }
 
     // rows or columns inserted (delta > 0) or removed at `at`

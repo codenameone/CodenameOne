@@ -109,6 +109,11 @@ public final class Sheet extends AbstractTableModel {
     /// written back verbatim so a save keeps the protection the file had. Null when the sheet
     /// was not read with one, or once its protection was changed.
     String[] protectionAttributes;
+
+    /// The attributes of a `tabColor` element that names its colour by theme or palette index
+    /// rather than rgb, as name/value pairs, written back verbatim while the tab colour is
+    /// not changed. Null when the sheet was not read with one.
+    String[] tabColorAttributes;
     private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
 
     Sheet(Workbook workbook, String name) {
@@ -2577,6 +2582,8 @@ public final class Sheet extends AbstractTableModel {
     /// - `rgb`: the color as 0xRRGGBB, or -1 for none
     public void setTabColor(int rgb) {
         int c = rgb < 0 ? -1 : rgb & 0xffffff;
+        // any colour set here replaces a theme or palette colour the file had
+        tabColorAttributes = null;
         if (c == tabColor) {
             return;
         }

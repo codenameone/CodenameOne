@@ -171,6 +171,10 @@ public final class Workbook {
     /// theme colour references in the styles keep their colours.
     String xlsxTheme;
 
+    /// The XLSX source's data connections part (the external data sources its queries and
+    /// tables refresh from) as written; null for a book without one.
+    String xlsxConnections;
+
     /// The XLSX source's fonts as written, null for one naming a namespace the writer would
     /// not declare, so a save keeps the ones no cell uses; null for a book not read from one.
     java.util.List<String> xlsxFonts;
@@ -186,6 +190,13 @@ public final class Workbook {
     /// colours, patterns, borders) rather than what this model holds of it; null for a book
     /// not read from one.
     java.util.Map<CellStyle, String> xlsxDxfs;
+
+    /// The XLSX source's built-in names (print areas, print titles, filter ranges) as
+    /// `{name, text, localSheetId, hidden}`, the last two null when absent, and the names of the sheets in the order its
+    /// `localSheetId` counts them. Written back only while the sheets are those, in that
+    /// order; null for a book not read from one.
+    java.util.List<String[]> xlsxBuiltinNames;
+    String[] xlsxBuiltinSheets;
 
     /// The XLSX source's custom number formats declared with a built-in code, as
     /// `{numFmtId, formatCode}`; empty when the source declared none of those but had a

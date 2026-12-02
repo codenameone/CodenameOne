@@ -77,6 +77,10 @@ public final class CellStyle {
     private static final int UNDERLINE = 4;
     private static final int STRIKE = 8;
     private static final int WRAP = 16;
+    // cell protection, applied only while the sheet is protected; a cell is locked and its
+    // formula shown unless a bit says otherwise, so the default look has neither bit
+    private static final int UNLOCKED = 32;
+    private static final int FORMULA_HIDDEN = 64;
 
     /// The plain style: no decoration, no colours, general alignment, no wrapping.
     public static final CellStyle DEFAULT = new CellStyle(0, NO_COLOR, NO_COLOR, ALIGN_GENERAL, VALIGN_BOTTOM);
@@ -289,6 +293,52 @@ public final class CellStyle {
     /// true when the text wraps
     public boolean isWrap() {
         return (flags & WRAP) != 0;
+    }
+
+    /// Whether the cell is locked: while its sheet is protected, a locked cell cannot be
+    /// edited. Cells are locked unless a look says otherwise.
+    ///
+    /// #### Returns
+    ///
+    /// true when the cell is locked
+    public boolean isLocked() {
+        return (flags & UNLOCKED) == 0;
+    }
+
+    /// A copy whose cells are locked or unlocked while their sheet is protected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `locked`: false to let the cell be edited on a protected sheet
+    ///
+    /// #### Returns
+    ///
+    /// the new look
+    public CellStyle withLocked(boolean locked) {
+        return flag(UNLOCKED, !locked);
+    }
+
+    /// Whether the cell's formula is hidden while its sheet is protected: the cell shows its
+    /// value and the formula bar shows nothing.
+    ///
+    /// #### Returns
+    ///
+    /// true when the formula is hidden
+    public boolean isFormulaHidden() {
+        return (flags & FORMULA_HIDDEN) != 0;
+    }
+
+    /// A copy whose formula is hidden, or shown, while its sheet is protected.
+    ///
+    /// #### Parameters
+    ///
+    /// - `hidden`: true to hide the formula
+    ///
+    /// #### Returns
+    ///
+    /// the new look
+    public CellStyle withFormulaHidden(boolean hidden) {
+        return flag(FORMULA_HIDDEN, hidden);
     }
 
     /// The colour of the text.
