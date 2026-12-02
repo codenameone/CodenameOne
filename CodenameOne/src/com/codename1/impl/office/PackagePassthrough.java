@@ -2895,7 +2895,7 @@ public final class PackagePassthrough {
                     labels.add(partLabel(t));
                 }
             } else if (xml(t)) {
-                elements(e.getValue(), srcElements, t);
+                elements(withoutEmptyRuns(e.getValue()), srcElements, t);
             }
         }
         elementLosses(srcElements, outElements, labels);
@@ -3161,6 +3161,96 @@ public final class PackagePassthrough {
     }
 
     /// Adds `{namespace}local` for every element of an XML part to the set kept under `key`.
+    /// A source part without its content-free runs, for the loss check only: a run (`w:r`, or
+    /// `r` under any prefix) whose only child is its run properties, or that has none, as
+    /// LibreOffice writes `<w:r><w:rPr/></w:r>` into an empty paragraph. Such a run draws
+    /// nothing: no text, tab, break, field character, drawing or reference, and run properties
+    /// apply to a run's own content alone (an empty paragraph's height comes from the paragraph
+    /// mark's properties in `w:pPr`, which are not a run). Dropping it on save loses nothing a
+    /// reader can see or a program can read, so naming its `r` and `rPr` would report a loss
+    /// that is not one. A run with any other child is left in place and checked as before.
+    private static byte[] withoutEmptyRuns(byte[] data) {
+        String s = str(data);
+        StringBuilder b = null;
+        int copied = 0;
+        int i = 0;
+        while (true) {
+            int lt = s.indexOf('<', i);
+            if (lt < 0) {
+                break;
+            }
+            i = lt + 1;
+            int end = emptyRunEnd(s, lt);
+            if (end > 0) {
+                if (b == null) {
+                    b = new StringBuilder(s.length());
+                }
+                b.append(s, copied, lt);
+                copied = end;
+                i = end;
+            }
+        }
+        if (b == null) {
+            return data;
+        }
+        b.append(s, copied, s.length());
+        return utf8(b.toString());
+    }
+
+    /// The offset just past a content-free run starting at `lt`, or -1 when none starts there.
+    private static int emptyRunEnd(String s, int lt) {
+        int nameEnd = lt + 1;
+        while (nameEnd < s.length() && s.charAt(nameEnd) != '>' && s.charAt(nameEnd) != '/'
+                && s.charAt(nameEnd) > ' ') {
+            nameEnd++;
+        }
+        String name = s.substring(lt + 1, nameEnd);
+        int colon = name.indexOf(':');
+        if (!"r".equals(name.substring(colon + 1))) {
+            return -1;
+        }
+        int gt = tagEnd(s, lt);
+        if (gt < 0) {
+            return -1;
+        }
+        if (s.charAt(gt - 1) == '/') {
+            return gt + 1;
+        }
+        String prefix = colon < 0 ? "" : name.substring(0, colon + 1);
+        int at = skipSpace(s, gt + 1);
+        String props = "<" + prefix + "rPr";
+        if (s.startsWith(props, at) && at + props.length() < s.length()) {
+            char c = s.charAt(at + props.length());
+            if (c != '>' && c != '/' && c > ' ') {
+                return -1;
+            }
+            int pgt = tagEnd(s, at);
+            if (pgt < 0) {
+                return -1;
+            }
+            if (s.charAt(pgt - 1) == '/') {
+                at = pgt + 1;
+            } else {
+                String close = "</" + prefix + "rPr>";
+                int pc = s.indexOf(close, pgt);
+                if (pc < 0) {
+                    return -1;
+                }
+                at = pc + close.length();
+            }
+            at = skipSpace(s, at);
+        }
+        String closeRun = "</" + prefix + "r>";
+        return s.startsWith(closeRun, at) ? at + closeRun.length() : -1;
+    }
+
+    private static int skipSpace(String s, int at) {
+        while (at < s.length() && s.charAt(at) <= ' ') {
+            at++;
+        }
+        return at;
+    }
+
     private static void elements(byte[] data, Map<String, Set<String>> into, String key) {
         Set<String> set = into.get(key);
         if (set == null) {

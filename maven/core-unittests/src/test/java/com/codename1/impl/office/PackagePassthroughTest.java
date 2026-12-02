@@ -118,6 +118,19 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void aContentFreeRunIsNoLoss() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r w:rsidR=\"1\"><w:rPr>"
+                + "<w:emboss/></w:rPr></w:r><w:r/></w:p><w:p><w:r><w:rPr/><w:cn1Unknown/></w:r></w:p>");
+        byte[] source = zip(p);
+        String lost = PackagePassthrough.losses(source, PackagePassthrough.carry(source, docx(source)))
+                .toString();
+        // nothing of the empty runs is named; a run with a child of its own still is
+        assertFalse(lost.indexOf("emboss") >= 0, lost);
+        assertTrue(lost.indexOf("cn1Unknown") >= 0, lost);
+    }
+
+    @Test
     void keepsABuiltInCharacterStyleReference() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>"
