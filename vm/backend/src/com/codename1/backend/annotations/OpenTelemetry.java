@@ -72,7 +72,8 @@ public @interface OpenTelemetry {
     /// `OTEL_EXPORTER_OTLP_ENDPOINT` and the properties files. Empty sets nothing.
     String endpoint() default "";
 
-    /// `cn1.otel.protocol`: `http/protobuf` or `http/json`. Empty sets nothing.
+    /// `cn1.otel.protocol`: `http/protobuf`, `http/json`, or `grpc` (the
+    /// collector's gRPC port, 4317 by default). Empty sets nothing.
     String protocol() default "";
 
     /// `cn1.otel.sampler`, such as `traceidratio`. Empty sets nothing.

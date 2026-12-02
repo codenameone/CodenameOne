@@ -24,6 +24,13 @@
     CLAUDE.md.
     -->
     <Match><Bug pattern="SE_NO_SERIALVERSIONID" /></Match>
+    <!-- The JavaSE Http2 twin never answers null from closedStreams; the
+         translated twin's native call can, and this shared code serves both. -->
+    <Match>
+        <Class name="com.codename1.backend.HttpServer" />
+        <Method name="settleHttp2Spans" />
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE" />
+    </Match>
     <Match><Bug pattern="SE_COMPARATOR_SHOULD_BE_SERIALIZABLE" /></Match>
     <Match><Bug pattern="CN_IMPLEMENTS_CLONE_BUT_NOT_CLONEABLE" /></Match>
     <Match><Bug pattern="CN_IDIOM_NO_SUPER_CALL" /></Match>

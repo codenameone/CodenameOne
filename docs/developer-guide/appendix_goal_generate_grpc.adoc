@@ -128,6 +128,9 @@ invokes the supplied `OnComplete<GrpcResponse<T>>`.
 * Unary RPCs (single request, single response).  Streaming RPCs
 (`stream` keyword on request or response) are rejected at
 generation time -- gRPC-Web client streaming requires HTTP/2.
+With `-Dcn1.grpc.target=backend` all four shapes are accepted, and
+each service is written as a backend service interface and a
+`GrpcChannel` client instead; see <<backend-grpc>>.
 * proto3 syntax.  proto2 `required` is rejected; `optional` is
 accepted but treated as a nullable field.
 * Scalar types: `int32`, `int64`, `uint32`, `uint64`, `sint32`,
@@ -145,7 +148,8 @@ both packed and unpacked forms.
 message -- the mutual-exclusion guarantee is lost but round-trips
 work.  Use application code to enforce the invariant if needed.
 * Not yet supported: `map<K, V>`, well-known types (Timestamp,
-Empty, etc.), file `import`, streaming RPCs.  These produce a clear
+Empty, etc.), file `import`, and streaming RPCs for the application
+client.  These produce a clear
 error from the parser pointing at the offending line.
 * Authentication: a bearer token is exposed uniformly as a
 `@Header("Authorization") String bearerToken` parameter on every

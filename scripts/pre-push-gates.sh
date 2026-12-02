@@ -149,13 +149,6 @@ export CN1_MAVEN_REPO_LOCAL="$REPO"
 on17() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
          if [ -z "$JDK17" ]; then echo "no JDK 17: set JAVA17_HOME" >&2; return 1; fi
          JAVA_HOME="$JDK17" PATH="$JDK17/bin:$PATH" "$@"; }
-# website-docs.yml runs scripts/website/build.sh on JDK 25: the skin designer
-# it builds targets release 17, so tools/env.sh's JDK 8 cannot compile it.
-JDK25="${JAVA25_HOME:-}"
-if [ -z "$JDK25" ] && [ -x /usr/libexec/java_home ]; then JDK25="$(/usr/libexec/java_home -v 25 2>/dev/null || true)"; fi
-on25() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
-         if [ -z "$JDK25" ]; then echo "no JDK 25: set JAVA25_HOME" >&2; return 1; fi
-         JAVA_HOME="$JDK25" PATH="$JDK25/bin:$PATH" "$@"; }
 
 # Snapshots in this checkout's repository, for the gates that compile against
 # Codename One. Installed once, and reinstalled when
@@ -164,14 +157,8 @@ SNAPSHOTS_READY=0
 need_snapshots() {
   [ "$SNAPSHOTS_READY" = 1 ] && return 0
   [ "$VALIDATE" = 1 ] && return 0
-  # Keyed on the sources themselves, not on this branch's diff: merging master
-  # brings new core without the branch touching it, and the old key then kept
-  # snapshots that lacked master's new API (the site build failed compiling
-  # the JavaScript port against them).
-  local tree
-  tree="$( (git ls-tree -r HEAD -- CodenameOne Ports/JavaSE Ports/Android Ports/CLDC11 Ports/JavaScriptPort maven vm/JavaAPI vm/backend; git diff HEAD -- CodenameOne Ports maven vm) | git hash-object --stdin)"
   if [ -f "$REPO/com/codenameone/codenameone-maven-plugin/8.0-SNAPSHOT/codenameone-maven-plugin-8.0-SNAPSHOT.jar" ] && [ -f "$REPO/com/codenameone/codenameone-javac/8.0-SNAPSHOT/codenameone-javac-8.0-SNAPSHOT.jar" ] &&
-     [ "$(cat "$REPO/.cn1-snapshot-tree" 2>/dev/null)" = "$tree" ]; then
+     ! changed '^(CodenameOne|Ports/(JavaSE|Android|CLDC11)|maven/(core|javase|android|css-compiler|codenameone-maven-plugin|build-engine|annotation-processor|backend|python-runtime|flutter-runtime|dart-runtime|rive-runtime))/'; then
     SNAPSHOTS_READY=1; return 0
   fi
   note "installing Codename One snapshots into maven/.m2-repo"
@@ -181,7 +168,6 @@ need_snapshots() {
   # JDK 17, as CI: it is what activates the flutter-modules profile.
   if (cd maven && on17 mvn -B -q -ntp install -Plocal-dev-javase -DskipTests -Dmaven.javadoc.skip=true \
         -Dmaven.source.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true); then
-    echo "$tree" > "$REPO/.cn1-snapshot-tree"
     SNAPSHOTS_READY=1
   else
     FAILED+=("installing snapshots (mvn install -Plocal-dev-javase)"); return 1
@@ -271,17 +257,15 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    # As website-docs.yml: the site's apps build against this tree's snapshots,
-    # never the pinned release plugin (which compiles today's JavaScript port
-    # against an old core). need_snapshots installs them, so build.sh is told
-    # the bootstrap is done rather than running setup-workspace.sh, which
-    # writes ../cn1-binaries and ~/.codenameone.
-    need_snapshots
-    gate "Hugo site build (scripts/website/build.sh)" on25 \
-      env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true __CN1_SNAPSHOTS_BOOTSTRAPPED=true scripts/website/build.sh
-    # build.sh restamps generated_at_utc in this file on every run; nothing
-    # else in it changes, and a dirty tree would keep the pass unrecorded.
-    git checkout -- docs/website/data/cn1libs.json 2>/dev/null || true
+    # As website-docs.yml runs it: against this checkout's snapshots, which is
+    # what switches the site apps (Skin Designer, Initializr) to JDK 17; without
+    # it they compile with JDK 8 and fail on "invalid target release". The build
+    # rewrites a tracked fetch timestamp and an unignored bundle; both are put
+    # back so a clean pass can be recorded.
+    gate "Hugo site build (scripts/website/build.sh)" env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true \
+      JAVA17_HOME="$JDK17" scripts/website/build.sh
+    git checkout -q -- docs/website/data/cn1libs.json 2>/dev/null || true
+    rm -rf docs/website/static/skindesigner-app
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi
