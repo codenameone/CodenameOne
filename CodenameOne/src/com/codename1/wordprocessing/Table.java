@@ -842,6 +842,9 @@ public final class Table implements Block {
     private static final class Extras {
         List<List<CellFormat>> formats;
         List<Float> heights;
+        // per row, the row properties a file gave that the model does not hold, as markup of
+        // that file's format; null when no row has any
+        List<String> rowMarkup;
         String style = "";
         int look = LOOK_DEFAULT;
         String caption = "";
@@ -864,6 +867,7 @@ public final class Table implements Block {
                 x.formats.add(new ArrayList<CellFormat>(row));
             }
             x.heights = new ArrayList<Float>(heights);
+            x.rowMarkup = rowMarkup == null ? null : new ArrayList<String>(rowMarkup);
             x.style = style;
             x.look = look;
             x.caption = caption;
@@ -916,6 +920,13 @@ public final class Table implements Block {
             }
             x.formats = Collections.unmodifiableList(f);
             x.heights = Collections.unmodifiableList(h);
+            if (in != null && in.rowMarkup != null) {
+                List<String> m = new ArrayList<String>(rows);
+                for (int r = 0; r < rows; r++) {
+                    m.add(r < in.rowMarkup.size() ? in.rowMarkup.get(r) : "");
+                }
+                x.rowMarkup = m;
+            }
             return x;
         }
 
@@ -929,6 +940,9 @@ public final class Table implements Block {
             }
             x.formats.add(at, row);
             x.heights.add(at, Float.valueOf(0));
+            if (x.rowMarkup != null) {
+                x.rowMarkup.add(Math.min(at, x.rowMarkup.size()), "");
+            }
             return x;
         }
 
@@ -936,6 +950,9 @@ public final class Table implements Block {
             Extras x = copy();
             x.formats.remove(at);
             x.heights.remove(at);
+            if (x.rowMarkup != null && at < x.rowMarkup.size()) {
+                x.rowMarkup.remove(at);
+            }
             return x;
         }
 
@@ -1297,6 +1314,20 @@ public final class Table implements Block {
     String[] odtColumns() {
         String[] c = ex.odtColumns;
         return c != null && c.length == columnCount ? (String[]) c.clone() : null;
+    }
+
+    /// A copy carrying, per row, row properties a file gave that the model does not hold, as
+    /// markup of that file's format a writer puts back; a row inserted later has none.
+    Table withRowMarkup(List<String> markup) {
+        Extras x = ex.copy();
+        x.rowMarkup = markup == null ? null : new ArrayList<String>(markup);
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The row properties [#withRowMarkup(List)] gave the row, or empty.
+    String rowMarkup(int row) {
+        List<String> m = ex.rowMarkup;
+        return m == null || row < 0 || row >= m.size() ? "" : m.get(row);
     }
 
     /// The table properties [#withPropMarkup(String)] gave, or empty.

@@ -580,11 +580,16 @@ final class DocxWriter {
 
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
-        b.append("<w:styles").append(NS).append("><w:docDefaults><w:rPrDefault><w:rPr>")
-                .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
-                .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr></w:pPr></w:pPrDefault>")
-                .append("</w:docDefaults>")
-                .append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
+        b.append("<w:styles").append(NS).append('>');
+        if (doc.sourceDocDefaults != null) {
+            b.append(doc.sourceDocDefaults);
+        } else {
+            b.append("<w:docDefaults><w:rPrDefault><w:rPr>")
+                    .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
+                    .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr></w:pPr></w:pPrDefault>")
+                    .append("</w:docDefaults>");
+        }
+        b.append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
                 .append("<w:name w:val=\"Normal\"/><w:qFormat/></w:style>");
         String[] sizes = {"", "40", "32", "28", "26", "24", "22"};
         for (int i = 1; i <= 6; i++) {
@@ -614,13 +619,16 @@ final class DocxWriter {
         }
         Set<String> written = new HashSet<String>();
         for (String name : names) {
-            if (!written.add(styleId(name)) || WRITER_STYLE_IDS.indexOf("," + styleId(name) + ",") >= 0) {
-                // the writer's own definition of that id is above (a source "List Paragraph")
+            if (!written.add(styleId(name))) {
                 continue;
             }
             StyleDef d = doc.styleDef(name);
             boolean character = d != null && d.character;
             String[] src = doc.sourceStyleIds == null ? null : doc.sourceStyleIds.get(name);
+            if (WRITER_STYLE_IDS.indexOf("," + styleId(name) + ",") >= 0) {
+                // the writer's own definition of that id is above (a source "List Paragraph")
+                continue;
+            }
             if (src != null && doc.sourceStyleDefs != null) {
                 StyleDef read = doc.sourceStyleDefs.get(name);
                 if (src[3] != null && (d == null ? read == null : d.equals(read))) {
@@ -669,6 +677,21 @@ final class DocxWriter {
             }
             b.append("</w:style>");
         }
+        if (doc.sourceStyleIds != null && doc.sourceStyleDefs != null) {
+            // a source definition of one of the writer's own ids that the model never edited
+            // takes the place of the writer's, so its other properties are kept
+            for (Map.Entry<String, String[]> e : doc.sourceStyleIds.entrySet()) {
+                String[] src = e.getValue();
+                if (src[3] == null || WRITER_STYLE_IDS.indexOf("," + src[0] + ",") < 0) {
+                    continue;
+                }
+                StyleDef d = doc.styleDef(e.getKey());
+                StyleDef read = doc.sourceStyleDefs.get(e.getKey());
+                if (d == null ? read == null : d.equals(read)) {
+                    replaceStyle(b, src[0], src[3]);
+                }
+            }
+        }
         tableStyles(b, doc.blocks, new ArrayList<String>());
         return b.append("</w:styles>").toString();
     }
@@ -715,6 +738,16 @@ final class DocxWriter {
     /// The style id a custom style is written under: the id the source file gave it, so
     /// references from parts the save keeps (and the source definition the merge puts back)
     /// still match it; a style the model made gets an id derived from its name.
+    /// Puts `raw` in place of the style element of `b` with the id `id`, when there is one.
+    private static void replaceStyle(StringBuilder b, String id, String raw) {
+        int at = b.indexOf("w:styleId=\"" + id + "\"");
+        int start = at < 0 ? -1 : b.lastIndexOf("<w:style ", at);
+        int end = start < 0 ? -1 : b.indexOf("</w:style>", at);
+        if (end > 0) {
+            b.replace(start, end + 10, raw);
+        }
+    }
+
     private String styleId(String name) {
         String[] kept = doc.sourceStyleIds == null ? null : doc.sourceStyleIds.get(name);
         if (kept != null) {
@@ -2297,8 +2330,9 @@ final class DocxWriter {
         b.append("</w:tblGrid>");
         for (int r = 0; r < t.rows(); r++) {
             b.append("<w:tr>");
-            if (r < t.headerRows || t.rowHeight(r) > 0) {
-                b.append("<w:trPr>");
+            String rowKept = t.rowMarkup(r);
+            if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0) {
+                b.append("<w:trPr>").append(rowKept);
                 if (t.rowHeight(r) > 0) {
                     b.append("<w:trHeight w:val=\"").append(Math.round(t.rowHeight(r) * 20)).append("\"/>");
                 }

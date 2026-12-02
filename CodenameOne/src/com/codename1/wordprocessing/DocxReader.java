@@ -76,6 +76,9 @@ final class DocxReader {
         bookmarkIds.put(name, Integer.valueOf(v));
     }
     private final Props defaults = new Props();
+
+    // the docDefaults element of the styles part as the source wrote it, or null
+    private String docDefaults;
     private String defaultParagraphStyle;
     private final Map<String, String[]> abstractFormats = new HashMap<String, String[]>();
     private final Map<String, int[]> abstractStarts = new HashMap<String, int[]>();
@@ -423,6 +426,7 @@ final class DocxReader {
         }
         d.sourceStyleDefs = asRead;
         d.sourceBookmarkIds = bookmarkIds;
+        d.sourceDocDefaults = docDefaults;
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -864,10 +868,18 @@ final class DocxReader {
             if (e != XmlScanner.START) {
                 continue;
             }
-            if ("rPrDefault".equals(x.name) || "pPrDefault".equals(x.name)) {
-                continue;
-            }
-            if ("rPr".equals(x.name)) {
+            if ("docDefaults".equals(x.name)) {
+                // kept as written: the model flattens these defaults into every run it reads,
+                // so a save repeats the source's own rather than the writer's
+                String raw = x.rawElement();
+                docDefaults = wordOnly(raw) ? raw : null;
+                XmlScanner dx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                for (int f = dx.next(); f != XmlScanner.EOF; f = dx.next()) {
+                    if (f == XmlScanner.START && "rPr".equals(dx.name)) {
+                        runProps(dx, defaults);
+                    }
+                }
+            } else if ("rPr".equals(x.name)) {
                 runProps(x, defaults);
             } else if ("style".equals(x.name)) {
                 Style s = new Style();
@@ -912,10 +924,30 @@ final class DocxReader {
                         defaultParagraphStyle = s.id;
                     }
                 }
-            } else if (!"styles".equals(x.name) && !"docDefaults".equals(x.name)) {
+            } else if (!"styles".equals(x.name)) {
                 x.skipElement();
             }
         }
+    }
+
+    /// Whether every element of `raw` is spelled with the `w` prefix and no attribute names
+    /// another namespace, so it can stand in a part whose root declares only the writer's.
+    static boolean wordOnly(String raw) {
+        for (int i = raw.indexOf('<'); i >= 0; i = raw.indexOf('<', i + 1)) {
+            if (!raw.startsWith("<w:", i) && !raw.startsWith("</w:", i)) {
+                return false;
+            }
+        }
+        for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
+            if (i < 1 || raw.charAt(i - 1) != 'w' || i < 2 || isNameChar(raw.charAt(i - 2))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isNameChar(char c) {
+        return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9';
     }
 
     private static void headChild(StringBuilder b, String name, String val) {
@@ -3507,6 +3539,8 @@ final class DocxReader {
         List<Float> grid = new ArrayList<Float>();
         List<List<Table.CellFormat>> formats = new ArrayList<List<Table.CellFormat>>();
         List<Float> heights = new ArrayList<Float>();
+        List<String> rowMarkup = new ArrayList<String>();
+        boolean anyRowMarkup = false;
         String[] props = {"", "", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
@@ -3545,6 +3579,7 @@ final class DocxReader {
             int[] kind = new int[MAX_COLUMNS];
             boolean header = false;
             float height = 0;
+            StringBuilder kept = null;
             List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
             int col = 0;
             for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
@@ -3562,6 +3597,18 @@ final class DocxReader {
                                 header = onOff(x);
                             } else if ("trHeight".equals(x.name)) {
                                 height = x.intAttr("val", 0) / 20f;
+                            } else if (!"gridBefore".equals(x.name) && !"wBefore".equals(x.name)
+                                    && !"ins".equals(x.name) && !"del".equals(x.name)
+                                    && !"trPrChange".equals(x.name)) {
+                                // a row property the model does not hold, repeated by the writer
+                                String raw = x.rawElement();
+                                if (wordOnly(raw)) {
+                                    if (kept == null) {
+                                        kept = new StringBuilder();
+                                    }
+                                    kept.append(raw);
+                                }
+                                continue;
                             } else if ("gridBefore".equals(x.name)) {
                                 int skip = Math.max(0, Math.min(MAX_COLUMNS, x.intAttr("val", 0)));
                                 while (row.size() < skip) {
@@ -3657,6 +3704,8 @@ final class DocxReader {
             rows.add(row);
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
+            rowMarkup.add(kept == null ? "" : kept.toString());
+            anyRowMarkup |= kept != null;
             spans.add(span);
             kinds.add(kind);
         }
@@ -3712,6 +3761,9 @@ final class DocxReader {
                 .withFormatting(formats, heights).withStyle(props[0]).withLook(look)
                 .withAltText(props[1], props[2]).withRtl(props[3].length() > 0)
                 .withPropMarkup(props[4]).withLookMarkup(props[5]);
+        if (anyRowMarkup) {
+            t = t.withRowMarkup(rowMarkup);
+        }
         Style named = styles.get(props[0]);
         if (named != null && named.custom && "table".equals(named.type)) {
             t = t.withCustomStyle(props[0], named.tableFills[0], named.tableFills[1], named.tableFills[2]);

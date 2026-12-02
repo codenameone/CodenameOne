@@ -299,7 +299,13 @@ public final class Document {
     // keeps the ids fields and other parts may refer to. Carried by every copy.
     java.util.Map<String, Integer> sourceBookmarkIds;
 
+    // The docDefaults element of the source's styles part as written. The model flattens
+    // those defaults into the runs it reads and holds no edit of them, so a save repeats it in
+    // place of the writer's own. Carried by every copy.
+    String sourceDocDefaults;
+
     private Document keep(Document d) {
+        d.sourceDocDefaults = sourceDocDefaults;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;
         d.sourceStyleDefs = sourceStyleDefs;
