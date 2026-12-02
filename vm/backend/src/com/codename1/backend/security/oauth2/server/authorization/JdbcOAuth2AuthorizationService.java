@@ -156,33 +156,34 @@ public final class JdbcOAuth2AuthorizationService implements OAuth2Authorization
     }
 
     @Override
-    public void addAccessToken(String authorizationId, String tokenHash, long expiresAt, String claims) {
+    public void addTokenData(String kind, String authorizationId, String tokenHash, long expiresAt,
+                             String data) {
         try {
             dataSource.execute("INSERT INTO " + SecuritySchema.table("cn1_oauth2_token") + " (token_hash, authorization_id, "
                     + "kind, used, expires_at, polled_at, claims) VALUES (?, ?, ?, 0, ?, 0, ?)",
-                    new Object[] {tokenHash, authorizationId, ACCESS_TOKEN, Long.valueOf(expiresAt), claims});
+                    new Object[] {tokenHash, authorizationId, kind, Long.valueOf(expiresAt), data});
         } catch (IOException err) {
-            throw failed("store an access token", err);
+            throw failed("store a token", err);
         }
     }
 
     @Override
-    public String[] findAccessTokenClaims(String tokenHash, long now) {
+    public String[] findTokenData(String kind, String tokenHash, long now) {
         if (tokenHash == null) {
             return null;
         }
-        StoredToken stored = findToken(ACCESS_TOKEN, tokenHash);
+        StoredToken stored = findToken(kind, tokenHash);
         if (stored == null || stored.isUsed() || stored.getExpiresAt() <= now) {
             return null;
         }
         try {
             Map row = dataSource.queryOne("SELECT claims FROM " + SecuritySchema.table("cn1_oauth2_token")
-                    + " WHERE token_hash = ? AND kind = ?", new Object[] {tokenHash, ACCESS_TOKEN});
+                    + " WHERE token_hash = ? AND kind = ?", new Object[] {tokenHash, kind});
             String claims = row == null ? null : SecuritySupport.storedText(row.get("claims"));
             return claims == null || claims.length() == 0 ? null
                     : new String[] {claims, stored.getAuthorizationId()};
         } catch (IOException err) {
-            throw failed("read an access token", err);
+            throw failed("read a token", err);
         }
     }
 

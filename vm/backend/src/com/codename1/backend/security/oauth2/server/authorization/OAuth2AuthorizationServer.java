@@ -249,6 +249,9 @@ public final class OAuth2AuthorizationServer {
             if (path.equals(settings.getTokenIntrospectionEndpoint())) {
                 return introspect(request);
             }
+            if (path.equals(settings.getPushedAuthorizationRequestEndpoint())) {
+                return pushAuthorizationRequest(request);
+            }
             if (path.equals(settings.getDeviceAuthorizationEndpoint())) {
                 return deviceAuthorization(request);
             }
@@ -340,6 +343,10 @@ public final class OAuth2AuthorizationServer {
                 "client_secret_post", "private_key_jwt", "none"));
         m.put("revocation_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("introspection_endpoint", issuer + settings.getTokenIntrospectionEndpoint());
+        m.put("pushed_authorization_request_endpoint", issuer
+                + settings.getPushedAuthorizationRequestEndpoint());
+        m.put("require_pushed_authorization_requests",
+                Boolean.valueOf(settings.isRequirePushedAuthorizationRequests()));
         m.put("introspection_endpoint_auth_methods_supported", list("client_secret_basic",
                 "client_secret_post", "private_key_jwt"));
         m.put("introspection_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
@@ -523,12 +530,35 @@ public final class OAuth2AuthorizationServer {
             throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "This endpoint takes GET, "
                     + "and POST for an answer to its consent page").header("Allow", "GET, POST");
         }
-        String clientId = request.queryParam("client_id");
+        String query = query(request);
+        Map<String, String> sent = OAuth2Parameters.parse(query);
+        String clientId = sent.get("client_id");
         RegisteredClient client = clientId == null ? null : clients.findByClientId(clientId);
         if (client == null) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "Unknown client_id");
         }
-        String asked = request.queryParam("redirect_uri");
+        long now = clock.currentTimeMillis();
+        String requestUri = sent.get("request_uri");
+        if (requestUri != null) {
+            // RFC 9126 section 4: the pushed parameters are the request; any
+            // others beside request_uri and client_id are ignored. It stays
+            // usable until a code is issued for it (or it expires), because a
+            // sign-in and a consent page each bring the browser back here.
+            String[] pushed = authorizations.findTokenData(OAuth2AuthorizationService.PUSHED_REQUEST,
+                    OAuth2Parameters.sha256(requestUri), now);
+            Map<String, String> stored = pushed == null ? null : OAuth2Parameters.parse(pushed[0]);
+            if (stored == null || !clientId.equals(stored.get("client_id"))) {
+                throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                        "The request_uri is unknown, used or expired, or another client's");
+            }
+            query = pushed[0];
+            sent = stored;
+        } else if (settings.isRequirePushedAuthorizationRequests()
+                || client.getClientSettings().isRequirePushedAuthorizationRequests()) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "This client must push its authorization request and send its request_uri");
+        }
+        String asked = sent.get("redirect_uri");
         String redirectUri = asked;
         if (redirectUri == null && client.getRedirectUris().size() == 1) {
             redirectUri = client.getRedirectUris().iterator().next();
@@ -538,31 +568,31 @@ public final class OAuth2AuthorizationServer {
                     "The redirect_uri is not one the client registered");
         }
         // From here on the address is the client's: errors go back to it.
-        String state = request.queryParam("state");
+        String state = sent.get("state");
         String issuer = issuer(request);
         if (!client.getAuthorizationGrantTypes().contains(
                 AuthorizationGrantType.AUTHORIZATION_CODE)) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
                     "The client may not use the authorization code grant");
         }
-        if (!"code".equals(request.queryParam("response_type"))) {
+        if (!"code".equals(sent.get("response_type"))) {
             return redirectError(redirectUri, state, issuer,
                     OAuth2ErrorCodes.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code");
         }
-        Set<String> scopes = OAuth2Parameters.scopes(request.queryParam("scope"));
+        Set<String> scopes = OAuth2Parameters.scopes(sent.get("scope"));
         if (!client.getScopes().containsAll(scopes)) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_SCOPE,
                     "A scope asked for is not one the client was registered with");
         }
         List<String> resources;
         try {
-            resources = resources(client, OAuth2Parameters.values(query(request), "resource"));
+            resources = resources(client, OAuth2Parameters.values(query, "resource"));
         } catch (Refusal target) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_TARGET,
                     target.description);
         }
-        String challenge = request.queryParam("code_challenge");
-        String challengeMethod = request.queryParam("code_challenge_method");
+        String challenge = sent.get("code_challenge");
+        String challengeMethod = sent.get("code_challenge_method");
         if (challenge == null) {
             if (client.isPublic() || client.getClientSettings().isRequireProofKey()) {
                 return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
@@ -574,13 +604,13 @@ public final class OAuth2AuthorizationServer {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
                     "code_challenge_method must be S256, with a 43 character challenge");
         }
-        Set<String> prompts = OAuth2Parameters.scopes(request.queryParam("prompt"));
+        Set<String> prompts = OAuth2Parameters.scopes(sent.get("prompt"));
         if (prompts.contains("none") && prompts.size() > 1) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
                     "prompt=none cannot be combined with another prompt");
         }
         long maxAge = -1;
-        String maxAgeParameter = request.queryParam("max_age");
+        String maxAgeParameter = sent.get("max_age");
         if (maxAgeParameter != null) {
             try {
                 maxAge = Long.parseLong(maxAgeParameter);
@@ -592,7 +622,6 @@ public final class OAuth2AuthorizationServer {
                         "max_age must be a nonnegative integer");
             }
         }
-        long now = clock.currentTimeMillis();
         HttpSession session = request.getSession(false);
         Object authenticatedAt = session == null ? null : session.getAttribute(AUTH_TIME);
         boolean tooOld = maxAge >= 0 && (maxAge == 0 || !(authenticatedAt instanceof Number)
@@ -659,8 +688,8 @@ public final class OAuth2AuthorizationServer {
                 return askConsent(request, client, scopes, redirectUri, ticket, authentication,
                         csrfParameter, csrfToken);
             }
-            String sent = form(request);
-            String ticket = OAuth2Parameters.parse(sent).get("ticket");
+            String answer = form(request);
+            String ticket = OAuth2Parameters.parse(answer).get("ticket");
             HttpSession held = request.getSession(false);
             Object question = held == null || ticket == null ? null
                     : held.getAttribute(CONSENT_TICKET + "." + ticket);
@@ -682,12 +711,12 @@ public final class OAuth2AuthorizationServer {
                 throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "This is not an answer to "
                         + "a consent question this server asked; start the sign-in again");
             }
-            if (!"approve".equals(OAuth2Parameters.parse(sent).get("decision"))) {
+            if (!"approve".equals(OAuth2Parameters.parse(answer).get("decision"))) {
                 return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.ACCESS_DENIED,
                         "The user denied access");
             }
             Set<String> ticked = new java.util.HashSet<String>();
-            for (String field : OAuth2Parameters.values(sent, "scope")) {
+            for (String field : OAuth2Parameters.values(answer, "scope")) {
                 ticked.addAll(OAuth2Parameters.scopes(field));
             }
             // In the order asked for; openid is the sign-in itself, which the
@@ -710,7 +739,7 @@ public final class OAuth2AuthorizationServer {
         if (challenge != null) {
             attributes.put("code_challenge", challenge);
         }
-        String nonce = request.queryParam("nonce");
+        String nonce = sent.get("nonce");
         if (nonce != null) {
             attributes.put("nonce", nonce);
         }
@@ -732,15 +761,20 @@ public final class OAuth2AuthorizationServer {
                 client.getId(), authentication.getName(),
                 AuthorizationGrantType.AUTHORIZATION_CODE.getValue(), scopes,
                 OAuth2Authorization.ACTIVE, attributes, now, codeExpires);
+        if (requestUri != null && !authorizations.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256(requestUri), now)) {
+            // Another tab finished with it first: one pushed request, one code.
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "The request_uri was already used");
+        }
         authorizations.save(authorization);
         String code = OAuth2Parameters.random(32);
         authorizations.addToken(authorization.getId(), OAuth2AuthorizationService.CODE,
                 OAuth2Parameters.sha256(code), codeExpires);
-        Map<String, Object> answer = new LinkedHashMap<String, Object>();
-        answer.put("code", code);
-        answer.put("state", state);
-        answer.put("iss", issuer);
-        return redirect(OAuth2Parameters.append(redirectUri, answer));
+        Map<String, Object> reply = new LinkedHashMap<String, Object>();
+        reply.put("code", code);
+        reply.put("state", state);
+        reply.put("iss", issuer);
+        return redirect(OAuth2Parameters.append(redirectUri, reply));
     }
 
     private boolean needsConsent(RegisteredClient client, Set<String> scopes,
@@ -1542,7 +1576,7 @@ public final class OAuth2AuthorizationServer {
         }
         if (authorization == null) {
             if (reference) {
-                authorizations.addAccessToken("", OAuth2Parameters.sha256(accessToken),
+                authorizations.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, "", OAuth2Parameters.sha256(accessToken),
                         accessExpiresAt, Json.write(accessClaims.getClaims()));
             }
             return answer;
@@ -1563,7 +1597,7 @@ public final class OAuth2AuthorizationServer {
             // After the grant was extended, not before: a token stored for a
             // grant revoked in between is caught at introspection, which asks
             // whether the grant still stands.
-            authorizations.addAccessToken(authorization.getId(), OAuth2Parameters.sha256(accessToken),
+            authorizations.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, authorization.getId(), OAuth2Parameters.sha256(accessToken),
                     accessExpiresAt, Json.write(accessClaims.getClaims()));
         }
         if (refreshToken != null) {
@@ -1693,7 +1727,8 @@ public final class OAuth2AuthorizationServer {
         if (token.indexOf('.') < 0) {
             String[] stored;
             try {
-                stored = authorizations.findAccessTokenClaims(OAuth2Parameters.sha256(token), now);
+                stored = authorizations.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN,
+                        OAuth2Parameters.sha256(token), now);
             } catch (UnsupportedOperationException noOpaqueTokens) {
                 return null;
             }
@@ -1732,6 +1767,79 @@ public final class OAuth2AuthorizationServer {
     /// [ClientSettings#isIntrospectAnyToken]. Every other caller, and every
     /// token that is not active -- revoked, expired, used, another issuer's,
     /// never issued -- gets `{"active": false}` and nothing else.
+    /// Client authentication fields: never part of the pushed request.
+    private static final String[] CREDENTIAL_PARAMETERS = {"client_secret", "client_assertion",
+        "client_assertion_type"};
+
+    /// The RFC 9126 endpoint: a client posts what it would have put in the
+    /// authorization URL, authenticated as it would be at the token endpoint,
+    /// and gets a `request_uri` to send the browser with instead. The checks
+    /// here only fail early; the authorization endpoint checks the stored
+    /// parameters again exactly as if they had come in its query.
+    private HttpServer.Response pushAuthorizationRequest(HttpServer.Request request) {
+        requireMethod(request, "POST");
+        requireEndpointForm(request);
+        RegisteredClient client = authenticateClient(request,
+                settings.getPushedAuthorizationRequestEndpoint());
+        String form = form(request);
+        Map<String, String> sent = OAuth2Parameters.parse(form);
+        if (sent.containsKey("request_uri") || sent.containsKey("request")) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "A pushed request cannot itself name a request_uri or a request object");
+        }
+        if (!client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
+            throw new Refusal(400, OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
+                    "The client may not use the authorization code grant");
+        }
+        String redirectUri = sent.get("redirect_uri");
+        if (redirectUri == null ? client.getRedirectUris().size() != 1 : !registered(client, redirectUri)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The redirect_uri is not one the client registered");
+        }
+        if (!"code".equals(sent.get("response_type"))) {
+            throw new Refusal(400, OAuth2ErrorCodes.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code");
+        }
+        if (!client.getScopes().containsAll(OAuth2Parameters.scopes(sent.get("scope")))) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_SCOPE,
+                    "A scope asked for is not one the client was registered with");
+        }
+        String challenge = sent.get("code_challenge");
+        if (challenge == null ? client.isPublic() || client.getClientSettings().isRequireProofKey()
+                : !"S256".equals(sent.get("code_challenge_method")) || !isChallenge(challenge)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "A code_challenge with code_challenge_method S256 is required");
+        }
+        StringBuilder kept = new StringBuilder("client_id=").append(OAuth2Parameters.encode(client.getClientId()));
+        int start = 0;
+        while (start < form.length()) {
+            int amp = form.indexOf('&', start);
+            int end = amp < 0 ? form.length() : amp;
+            int equals = form.indexOf('=', start);
+            String name = OAuth2Parameters.decode(form.substring(start, equals < 0 || equals > end ? end : equals));
+            boolean drop = "client_id".equals(name);
+            for (String credential : CREDENTIAL_PARAMETERS) {
+                drop |= credential.equals(name);
+            }
+            if (!drop && end > start) {
+                kept.append('&').append(form, start, end);
+            }
+            start = end + 1;
+        }
+        long now = clock.currentTimeMillis();
+        String requestUri = "urn:ietf:params:oauth:request_uri:" + OAuth2Parameters.random(32);
+        authorizations.addTokenData(OAuth2AuthorizationService.PUSHED_REQUEST, "",
+                OAuth2Parameters.sha256(requestUri), now + PUSHED_REQUEST_SECONDS * 1000L, kept.toString());
+        Map<String, Object> answer = new LinkedHashMap<String, Object>();
+        answer.put("request_uri", requestUri);
+        answer.put("expires_in", Long.valueOf(PUSHED_REQUEST_SECONDS));
+        return json(201, answer);
+    }
+
+    /// How long a `request_uri` may be used: RFC 9126 suggests 5 to 600
+    /// seconds; long enough for a sign-in page, short enough to be useless
+    /// to anyone who reads it from a log.
+    private static final long PUSHED_REQUEST_SECONDS = 90;
+
     private HttpServer.Response introspect(HttpServer.Request request) {
         requireMethod(request, "POST");
         RegisteredClient caller = authenticateClient(request, settings.getTokenIntrospectionEndpoint());

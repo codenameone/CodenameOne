@@ -270,14 +270,14 @@ class OAuth2StoresTest {
         JdbcOAuth2AuthorizationService store = new JdbcOAuth2AuthorizationService(open(engine));
         String hash = OAuth2Parameters.sha256("opaque-token");
         String claims = "{\"sub\":\"svc\",\"scope\":\"orders:read\"}";
-        store.addAccessToken("", hash, 2000L, claims);
-        String[] found = store.findAccessTokenClaims(hash, 1000L);
+        store.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, "", hash, 2000L, claims);
+        String[] found = store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L);
         assertEquals(claims, found[0]);
         assertEquals("", found[1]);
-        assertNull(store.findAccessTokenClaims(hash, 2000L), "expired");
-        assertNull(store.findAccessTokenClaims(OAuth2Parameters.sha256("other"), 1000L));
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 2000L), "expired");
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, OAuth2Parameters.sha256("other"), 1000L));
         assertTrue(store.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L));
-        assertNull(store.findAccessTokenClaims(hash, 1000L), "revoked");
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L), "revoked");
     }
 
     @ParameterizedTest

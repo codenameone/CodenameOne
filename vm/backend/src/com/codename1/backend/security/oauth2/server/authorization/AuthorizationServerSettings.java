@@ -55,6 +55,7 @@ public final class AuthorizationServerSettings {
     private final String deviceVerificationEndpoint;
     private final String oidcUserInfoEndpoint;
     private final String clientRegistrationEndpoint;
+    private final boolean requirePushedAuthorizationRequests;
 
     private AuthorizationServerSettings(Builder b) {
         this.issuer = b.issuer;
@@ -65,6 +66,7 @@ public final class AuthorizationServerSettings {
         this.tokenRevocationEndpoint = b.tokenRevocationEndpoint;
         this.endSessionEndpoint = b.endSessionEndpoint;
         this.pushedAuthorizationRequestEndpoint = b.pushedAuthorizationRequestEndpoint;
+        this.requirePushedAuthorizationRequests = b.requirePushedAuthorizationRequests;
         this.tokenIntrospectionEndpoint = b.tokenIntrospectionEndpoint;
         this.deviceAuthorizationEndpoint = b.deviceAuthorizationEndpoint;
         this.deviceVerificationEndpoint = b.deviceVerificationEndpoint;
@@ -112,6 +114,13 @@ public final class AuthorizationServerSettings {
         return pushedAuthorizationRequestEndpoint;
     }
 
+    /// Whether every client must push its authorization requests, as if each
+    /// set [ClientSettings#isRequirePushedAuthorizationRequests]. False
+    /// unless set.
+    public boolean isRequirePushedAuthorizationRequests() {
+        return requirePushedAuthorizationRequests;
+    }
+
     /// The OpenID Connect RP-initiated logout endpoint; `/connect/logout` unless set.
     public String getEndSessionEndpoint() {
         return endSessionEndpoint;
@@ -155,6 +164,7 @@ public final class AuthorizationServerSettings {
         private String tokenRevocationEndpoint = "/oauth2/revoke";
         private String endSessionEndpoint = "/connect/logout";
         private String pushedAuthorizationRequestEndpoint = "/oauth2/par";
+        private boolean requirePushedAuthorizationRequests;
         private String tokenIntrospectionEndpoint = "/oauth2/introspect";
         private String deviceAuthorizationEndpoint = "/oauth2/device_authorization";
         private String deviceVerificationEndpoint = "/oauth2/device_verification";
@@ -218,6 +228,12 @@ public final class AuthorizationServerSettings {
 
         public Builder pushedAuthorizationRequestEndpoint(String path) {
             this.pushedAuthorizationRequestEndpoint = path(path, "pushedAuthorizationRequestEndpoint");
+            return this;
+        }
+
+        /// See [AuthorizationServerSettings#isRequirePushedAuthorizationRequests].
+        public Builder requirePushedAuthorizationRequests(boolean require) {
+            this.requirePushedAuthorizationRequests = require;
             return this;
         }
 

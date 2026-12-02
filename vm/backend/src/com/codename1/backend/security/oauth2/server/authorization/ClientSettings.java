@@ -32,6 +32,7 @@ public final class ClientSettings {
     private final String jwks;
     private final SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
     private final boolean introspectAnyToken;
+    private final boolean requirePushedAuthorizationRequests;
 
     private ClientSettings(Builder b) {
         this.requireProofKey = b.requireProofKey;
@@ -40,6 +41,7 @@ public final class ClientSettings {
         this.jwks = b.jwks;
         this.tokenEndpointAuthenticationSigningAlgorithm = b.tokenEndpointAuthenticationSigningAlgorithm;
         this.introspectAnyToken = b.introspectAnyToken;
+        this.requirePushedAuthorizationRequests = b.requirePushedAuthorizationRequests;
     }
 
     public static Builder builder() {
@@ -90,6 +92,14 @@ public final class ClientSettings {
         return introspectAnyToken;
     }
 
+    /// Whether the client must push its authorization requests (RFC 9126):
+    /// the authorization endpoint then refuses one that names no
+    /// `request_uri`, so no parameter of the request travels through the
+    /// browser. False unless set.
+    public boolean isRequirePushedAuthorizationRequests() {
+        return requirePushedAuthorizationRequests;
+    }
+
     /// Builds a [ClientSettings].
     public static final class Builder {
         private boolean requireProofKey;
@@ -98,6 +108,7 @@ public final class ClientSettings {
         private String jwks;
         private SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
         private boolean introspectAnyToken;
+        private boolean requirePushedAuthorizationRequests;
 
         Builder() {
         }
@@ -138,6 +149,12 @@ public final class ClientSettings {
         /// See [ClientSettings#isIntrospectAnyToken].
         public Builder introspectAnyToken(boolean introspectAnyToken) {
             this.introspectAnyToken = introspectAnyToken;
+            return this;
+        }
+
+        /// See [ClientSettings#isRequirePushedAuthorizationRequests].
+        public Builder requirePushedAuthorizationRequests(boolean require) {
+            this.requirePushedAuthorizationRequests = require;
             return this;
         }
 

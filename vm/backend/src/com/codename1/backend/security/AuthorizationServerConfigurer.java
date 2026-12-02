@@ -173,13 +173,16 @@ import java.io.IOException;
 /// issued to and to clients flagged `introspectAnyToken`. A client whose
 /// [com.codename1.backend.security.oauth2.server.authorization.TokenSettings]
 /// asks for reference access tokens gets opaque ones, kept here and verified
-/// by introspection.
+/// by introspection. A client may push its authorization request to
+/// `/oauth2/par` (RFC 9126) and send the browser with the `request_uri` it
+/// gets back; [com.codename1.backend.security.oauth2.server.authorization.ClientSettings]
+/// can require that.
 ///
 /// ## Not here
 ///
 /// Remembered consent, the RFC 7592 registration management endpoint,
 /// `client_secret_jwt` (secrets are kept only as hashes), mutual TLS client
-/// authentication, pushed authorization requests, DPoP, encrypted tokens, the
+/// authentication, DPoP, JWT-secured authorization requests, encrypted tokens, the
 /// implicit and password grants, and back-channel or RP-initiated logout.
 public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     /// The setting that holds how many device codes one user may try at the
@@ -387,6 +390,7 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                     AntPathRequestMatcher.antMatcher("POST", s.getTokenEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getTokenRevocationEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getTokenIntrospectionEndpoint()),
+                    AntPathRequestMatcher.antMatcher("POST", s.getPushedAuthorizationRequestEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getDeviceAuthorizationEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getOidcUserInfoEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getClientRegistrationEndpoint()));

@@ -84,6 +84,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("requireAuthorizationConsent",
                 Boolean.valueOf(client.getClientSettings().isRequireAuthorizationConsent()));
         ClientSettings c = client.getClientSettings();
+        if (c.isRequirePushedAuthorizationRequests()) {
+            settings.put("requirePushedAuthorizationRequests", Boolean.TRUE);
+        }
         if (c.isIntrospectAnyToken()) {
             settings.put("introspectAnyToken", Boolean.TRUE);
         }
@@ -222,7 +225,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
                 .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent"))
                 .jwkSetUrl(text(settings, "jwkSetUrl")).jwks(text(settings, "jwks"))
                 .introspectAnyToken(settings.containsKey("introspectAnyToken")
-                        && flag(settings, "introspectAnyToken"));
+                        && flag(settings, "introspectAnyToken"))
+                .requirePushedAuthorizationRequests(settings.containsKey("requirePushedAuthorizationRequests")
+                        && flag(settings, "requirePushedAuthorizationRequests"));
         String algorithm = text(settings, "tokenEndpointAuthenticationSigningAlgorithm");
         if (algorithm != null) {
             SignatureAlgorithm named = SignatureAlgorithm.from(algorithm);
