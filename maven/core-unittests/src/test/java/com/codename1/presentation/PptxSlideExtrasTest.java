@@ -207,4 +207,90 @@ class PptxSlideExtrasTest extends UITestBase {
         }
         assertTrue(authors && history);
     }
+
+    /// Three slides; the first jumps to the third, the second has a comment.
+    private static Map<String, byte[]> three() throws Exception {
+        List<Slide> slides = new ArrayList<Slide>();
+        for (int i = 1; i <= 3; i++) {
+            List<SlideElement> els = new ArrayList<SlideElement>();
+            els.add(Decks.title("a" + i, "text" + i));
+            slides.add(new Slide("s" + i, null, Fill.NO_FILL, els, null, Transition.DEFAULT, null,
+                    false));
+        }
+        Presentation p = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(p.toBytes(Presentation.Format.PPTX));
+        String s1 = "ppt/slides/slide1.xml";
+        String s = str(parts.get(s1));
+        int rpr = s.lastIndexOf("</a:rPr>", s.indexOf("<a:t>text1</a:t>"));
+        parts.put(s1, (s.substring(0, rpr) + "<a:hlinkClick r:id=\"rId77\""
+                + " action=\"ppaction://hlinksldjump\"/>" + s.substring(rpr)).getBytes("UTF-8"));
+        insert(parts, "ppt/slides/_rels/slide1.xml.rels", "</Relationships>",
+                "<Relationship Id=\"rId77\" Type=\"" + NS_R + "/slide\" Target=\"slide3.xml\"/>");
+        insert(parts, "ppt/slides/_rels/slide2.xml.rels", "</Relationships>",
+                "<Relationship Id=\"rId78\" Type=\"" + NS_R
+                + "/comments\" Target=\"../comments/comment1.xml\"/>");
+        parts.put("ppt/comments/comment1.xml", ("<?xml version=\"1.0\"?><p:cmLst xmlns:p=\""
+                + "http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cm authorId=\"0\""
+                + " idx=\"1\"><p:pos x=\"10\" y=\"10\"/><p:text>On two</p:text></p:cm>"
+                + "</p:cmLst>").getBytes("UTF-8"));
+        parts.put("ppt/commentAuthors.xml", ("<?xml version=\"1.0\"?><p:cmAuthorLst xmlns:p=\""
+                + "http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cmAuthor id=\"0\""
+                + " name=\"Reviewer\" initials=\"R\" lastIdx=\"1\" clrIdx=\"0\"/></p:cmAuthorLst>")
+                .getBytes("UTF-8"));
+        insert(parts, "ppt/_rels/presentation.xml.rels", "</Relationships>",
+                "<Relationship Id=\"rId90\" Type=\"" + NS_R + "/commentAuthors\""
+                + " Target=\"commentAuthors.xml\"/>");
+        insert(parts, "[Content_Types].xml", "</Types>", "<Override PartName=\"/ppt/comments/"
+                + "comment1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument."
+                + "presentationml.comments+xml\"/><Override PartName=\"/ppt/commentAuthors.xml\""
+                + " ContentType=\"application/vnd.openxmlformats-officedocument.presentationml."
+                + "commentAuthors+xml\"/>");
+        return parts;
+    }
+
+    @Test
+    void aJumpPastAnUnreadableSlideStillReachesItsOwnSlide() throws Exception {
+        Map<String, byte[]> parts = three();
+        parts.put("ppt/slides/slide2.xml", "<p:sld><broken".getBytes("UTF-8"));
+        Presentation p = read(zip(parts));
+        assertEquals(2, p.getSlides().size());
+        assertEquals("ppt/slides/slide3.xml", p.getSlides().get(1).getSource());
+        Map<String, byte[]> out = unzip(p.toBytes(Presentation.Format.PPTX));
+        String rels = str(out.get("ppt/slides/_rels/slide1.xml.rels"));
+        // the third source slide is the second written one
+        assertTrue(rels.indexOf("relationships/slide\" Target=\"slide2.xml\"") > 0, rels);
+        // a new slide never takes an id a read slide holds
+        Slide added = new Slide(p.newId('s'), null, Fill.NO_FILL, new ArrayList<SlideElement>(),
+                null, Transition.DEFAULT, null, false);
+        for (Slide sl : p.getSlides()) {
+            assertFalse(sl.id.equals(added.id), added.id);
+        }
+    }
+
+    @Test
+    void commentsFollowTheirSourceSlideThroughDeleteAndDuplicate() throws Exception {
+        byte[] src = zip(three());
+        Presentation p = read(src);
+        Slide two = p.getSlides().get(1);
+        List<Slide> now = new ArrayList<Slide>();
+        now.add(two.withElements(new ArrayList<SlideElement>()));
+        now.add(p.getSlides().get(2));
+        now.add(two.withId("s99"));
+        Presentation q = new Presentation(p.width, p.height, now, p.theme, "t", 100, null);
+        List<String> sources = new ArrayList<String>();
+        for (Slide sl : now) {
+            sources.add(sl.getSource());
+        }
+        Map<String, byte[]> saved = carry(src, q, sources);
+        int with = 0;
+        for (int i = 1; i <= 3; i++) {
+            String r = str(saved.get("ppt/slides/_rels/slide" + i + ".xml.rels"));
+            if (r.indexOf("/comments\"") > 0) {
+                with++;
+                assertEquals(1, i, r);
+            }
+        }
+        assertEquals(1, with);
+    }
 }

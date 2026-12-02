@@ -172,7 +172,12 @@ final class PptxReader {
                     warn("A slide the presentation lists is missing");
                 } else {
                     slidePaths.add(t);
-                    slideIds.put(t, "s" + slidePaths.size());
+                    // the id is the slide's place in the presentation's own list, fixed
+                    // before any slide is read: a damaged slide left out below must not
+                    // move a later slide onto an id a jump link names for another one
+                    if (!slideIds.containsKey(t)) {
+                        slideIds.put(t, "s" + slidePaths.size());
+                    }
                 }
             }
         }
@@ -199,9 +204,10 @@ final class PptxReader {
             title = t.length() == 0 ? null : t;
         }
         List<Slide> slides = new ArrayList<Slide>();
-        for (String item : slidePaths) {
+        for (int i = 0; i < slidePaths.size(); i++) {
+            String item = slidePaths.get(i);
             try {
-                Slide s = slide(item, slides.size() + 1);
+                Slide s = slide(item, i + 1);
                 if (s != null) {
                     slides.add(s);
                 }
@@ -212,7 +218,7 @@ final class PptxReader {
         for (String item : raw) {
             warn(item);
         }
-        long next = Math.max(seq, Math.max(maxNumber, slides.size())) + 1;
+        long next = Math.max(seq, Math.max(maxNumber, slidePaths.size())) + 1;
         Presentation deck = new Presentation(slideWidth, slideHeight, slides, theme, title, next,
                 new ArrayList<String>(warnings));
         // how each slide is written now, so a save over this package can put an unedited

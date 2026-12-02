@@ -5981,10 +5981,15 @@ public final class PackagePassthrough {
         contentTypes(src.get(CT), srcOv, srcDef);
         StringBuilder types = new StringBuilder();
         boolean changed = false;
+        // paired by source part, never by place: a slide made since (a duplicate drops its
+        // source) gets none, and a source named twice gives its comments to the first only,
+        // so a reviewer's note is never doubled onto a slide it was not written on
+        Set<String> given = new HashSet<String>();
         for (int i = 0; i < sources.size(); i++) {
             String from = sources.get(i);
             String to = outSlides.get(i);
-            if (from == null || !src.containsKey(from) || related(out, to, "/comments") != null) {
+            if (from == null || !given.add(from) || !src.containsKey(from)
+                    || related(out, to, "/comments") != null) {
                 continue;
             }
             StringBuilder rels = new StringBuilder();
