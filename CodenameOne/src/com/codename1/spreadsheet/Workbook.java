@@ -511,6 +511,7 @@ public final class Workbook {
                 Sheet sheet = book.getSheet(i);
                 sheet.readFingerprint = XlsxWriter.fingerprint(book, sheet);
                 sheet.fingerprinted = true;
+                sheet.readName = sheet.getName();
             }
         }
         return book;

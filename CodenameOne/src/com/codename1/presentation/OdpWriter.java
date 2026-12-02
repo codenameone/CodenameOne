@@ -120,6 +120,8 @@ final class OdpWriter {
     private final Map<String, String> xmlIds = new HashMap<String, String>();
     private final Set<String> xmlIdsUsed = new HashSet<String>();
     private int objects;
+    // what fingerprint folds the bytes of every part put into, null while writing a file
+    private CRC32 parts;
 
     private OdpWriter(Presentation p, OutputStream out) {
         pres = p;
@@ -128,6 +130,46 @@ final class OdpWriter {
 
     static void write(Presentation p, OutputStream out) throws IOException {
         new OdpWriter(p, out).run();
+    }
+
+    /// A hash of how `s` is written in `p`: its page, the automatic styles, gradients and
+    /// fill images the page names and the bytes of every picture it holds. The place of the
+    /// slide in the deck is not part of it.
+    static long fingerprint(Presentation p, Slide s) throws IOException {
+        OdpWriter w = new OdpWriter(p, new OutputStream() {
+            @Override
+            public void write(int b) {
+                // the pictures are hashed as they are put, not kept
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) {
+                // as above
+            }
+        });
+        w.parts = new CRC32();
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        XmlOut x = new XmlOut(body);
+        w.page(x, s, 1);
+        x.flush();
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : w.autoStyles.entrySet()) {
+            b.append(e.getValue()).append('=').append(e.getKey()).append('\n');
+        }
+        for (Map.Entry<String, String> e : w.gradients.entrySet()) {
+            b.append(e.getValue()).append('=').append(e.getKey()).append('\n');
+        }
+        byte[] page = body.toByteArray();
+        byte[] rest = StringUtil.getBytes(b.toString());
+        int fnv = 0x811c9dc5;
+        int poly = 0;
+        for (int i = 0; i < page.length + rest.length; i++) {
+            int v = (i < page.length ? page[i] : rest[i - page.length]) & 0xff;
+            fnv = (fnv ^ v) * 0x01000193;
+            poly = 31 * poly + v;
+        }
+        return ((long) fnv << 32) ^ (poly & 0xffffffffL) ^ (w.parts.getValue() << 20)
+                ^ ((long) (page.length + rest.length) << 48);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -167,6 +209,9 @@ final class OdpWriter {
     }
 
     private void put(String name, byte[] data) throws IOException {
+        if (parts != null) {
+            parts.update(data, 0, data.length);
+        }
         zip.putNextEntry(new ZipEntry(name));
         zip.write(data, 0, data.length);
         zip.closeEntry();

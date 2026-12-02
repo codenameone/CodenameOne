@@ -113,17 +113,22 @@ public final class Sheet extends AbstractTableModel {
     // how the sheet was written when its file was read, when the reader took one
     long readFingerprint;
     boolean fingerprinted;
+    // the name the sheet had when its file was read: the fingerprint is of the cells and the
+    // layout, and a save that carries a sheet over finds it by name, so a renamed sheet (two
+    // sheets that swapped names above all) must not count as unedited
+    String readName;
 
     /// Whether the sheet is known to be written exactly as it was when its file was read.
     /// Only an Excel workbook with pivot tables and an OpenDocument spreadsheet keep what this
     /// compares against, since what a save carries over from such a file depends on which
-    /// sheets were edited; for any other sheet the answer is `false`.
+    /// sheets were edited; for any other sheet the answer is `false`. A sheet renamed since is
+    /// edited, even when renamed back and forth.
     ///
     /// #### Returns
     ///
     /// true when the sheet is unedited since it was read
     public boolean isUneditedSinceRead() {
-        if (!fingerprinted) {
+        if (!fingerprinted || !name.equals(readName)) {
             return false;
         }
         try {

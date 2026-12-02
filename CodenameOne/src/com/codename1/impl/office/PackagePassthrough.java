@@ -245,6 +245,36 @@ public final class PackagePassthrough {
     /// - `IOException`: when either package cannot be read
     public static byte[] carry(byte[] source, byte[] written, Set<String> uneditedSheets,
             List<String> slideSources) throws IOException {
+        return carry(source, written, uneditedSheets, slideSources, null);
+    }
+
+    /// [#carry(byte[], byte[], Set, List)], putting back verbatim the source page of each
+    /// written slide of an OpenDocument presentation that is unedited since it was read, with
+    /// its automatic styles: custom shape geometry, forms, animation and everything else on
+    /// it the presentation model does not hold.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the package as it was opened
+    ///
+    /// - `written`: the same document as a writer serialized it
+    ///
+    /// - `uneditedSheets`: the names of the sheets the writer saved exactly as they were read
+    ///
+    /// - `slideSources`: for each written slide in deck order, `Slide.getSource()`, or null
+    ///
+    /// - `uneditedSlides`: the places in `slideSources` of the slides for which
+    ///   `Slide.isUneditedSinceRead` holds, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the package to save; `written` itself when the two are not the same kind of package
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when either package cannot be read
+    public static byte[] carry(byte[] source, byte[] written, Set<String> uneditedSheets,
+            List<String> slideSources, Set<Integer> uneditedSlides) throws IOException {
         if (!zipped(source) || !zipped(written)) {
             return written;
         }
@@ -254,7 +284,7 @@ public final class PackagePassthrough {
             return ooxml(src, out, uneditedSheets, slideSources);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
-            return odf(src, out, uneditedSheets);
+            return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
         }
         return written;
     }
@@ -3022,7 +3052,8 @@ public final class PackagePassthrough {
     }
 
     private static byte[] odf(Map<String, byte[]> src, Map<String, byte[]> out,
-            Set<String> uneditedSheets) throws IOException {
+            Set<String> uneditedSheets, List<String> slideSources, Set<Integer> uneditedSlides)
+            throws IOException {
         Set<String> outDirs = new HashSet<String>();
         for (String name : out.keySet()) {
             int slash = name.indexOf('/');
@@ -3071,9 +3102,19 @@ public final class PackagePassthrough {
         if (uneditedSheets != null && !uneditedSheets.isEmpty() && src.containsKey("content.xml")
                 && result.containsKey("content.xml")) {
             String was = str(result.get("content.xml"));
-            String tables = odsSheets(str(src.get("content.xml")), was, uneditedSheets);
+            String tables = odsSheets(str(src.get("content.xml")), was, uneditedSheets,
+                    result.containsKey("styles.xml") ? str(result.get("styles.xml")) : null);
             if (!tables.equals(was)) {
                 result.put("content.xml", utf8(tables));
+            }
+        }
+        if (isPresentation(src) && slideSources != null && uneditedSlides != null && !uneditedSlides.isEmpty()
+                && src.containsKey("content.xml") && result.containsKey("content.xml")) {
+            String was = str(result.get("content.xml"));
+            String pages = odpPages(str(src.get("content.xml")), was, slideSources, uneditedSlides,
+                    result.containsKey("styles.xml") ? str(result.get("styles.xml")) : "");
+            if (!pages.equals(was)) {
+                result.put("content.xml", utf8(pages));
             }
         }
         if (isPresentation(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
@@ -3093,6 +3134,139 @@ public final class PackagePassthrough {
         result.putAll(carried);
         odfPictures(src, result);
         return zip(result);
+    }
+
+    /// The `[start, end)` of each `draw:page` of `xml`, in order.
+    private static List<int[]> pageSpans(String xml) {
+        List<int[]> spans = new ArrayList<int[]>();
+        String open = "<draw:page ";
+        String close = "</draw:page>";
+        for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+            int gt = tagEnd(xml, i);
+            if (gt < 0) {
+                break;
+            }
+            if (xml.charAt(gt - 1) == '/') {
+                spans.add(new int[] {i, gt + 1});
+                continue;
+            }
+            int end = xml.indexOf(close, gt);
+            if (end < 0) {
+                break;
+            }
+            spans.add(new int[] {i, end + close.length()});
+            i = end;
+        }
+        return spans;
+    }
+
+    /// The values of every `attr="..."` in `xml`.
+    private static List<String> attrValues(String xml, String attr) {
+        List<String> values = new ArrayList<String>();
+        String mark = " " + attr + "=\"";
+        for (int k = xml.indexOf(mark); k >= 0; k = xml.indexOf(mark, k + 1)) {
+            int q = xml.indexOf('"', k + mark.length());
+            if (q < 0) {
+                break;
+            }
+            values.add(xml.substring(k + mark.length(), q));
+        }
+        return values;
+    }
+
+    /// `out` with the page of each written slide in `unedited` replaced by the source page it
+    /// was read from (`page:N` in `sources`, the Nth page of `src`), verbatim, its automatic
+    /// styles renamed as [#odsSheets(String, String, Set)] does. A page stays the writer's
+    /// when its master page, its layout or a common style it names is not in `common`, when
+    /// a link on it names a page the saved deck no longer has, or when an identifier on it
+    /// is one the writer gave something else.
+    static String odpPages(String src, String out, List<String> sources, Set<Integer> unedited,
+            String common) {
+        List<int[]> from = pageSpans(src);
+        List<int[]> to = pageSpans(out);
+        if (to.size() != sources.size()) {
+            return out;
+        }
+        Set<String> names = new HashSet<String>();
+        for (int[] t : to) {
+            String name = attrValue(out.substring(t[0], tagEnd(out, t[0]) + 1), "draw:name");
+            if (name != null) {
+                names.add(name);
+            }
+        }
+        StringBuilder r = new StringBuilder(out.length() + 4096);
+        StringBuilder styles = new StringBuilder();
+        Set<String> copied = new HashSet<String>();
+        int at = 0;
+        for (int i = 0; i < to.size(); i++) {
+            String id = sources.get(i);
+            if (!unedited.contains(Integer.valueOf(i)) || id == null || !id.startsWith("page:")) {
+                continue;
+            }
+            int n = (int) number(id.substring(5)) - 1;
+            if (n < 0 || n >= from.size()) {
+                continue;
+            }
+            int[] t = to.get(i);
+            String page = src.substring(from.get(n)[0], from.get(n)[1]);
+            if (!odpPageFits(page, out, t, names, common)) {
+                continue;
+            }
+            StringBuilder own = new StringBuilder();
+            Set<String> mine = new HashSet<String>(copied);
+            String renamed = renameStyles(src, page, own, mine);
+            if (!commonResolves(own, common) || !commonResolves(renamed, common)) {
+                continue;
+            }
+            copied.addAll(mine);
+            styles.append(own);
+            r.append(out, at, t[0]).append(renamed);
+            at = t[1];
+        }
+        if (at == 0) {
+            return out;
+        }
+        r.append(out, at, out.length());
+        String result = r.toString();
+        int close = result.indexOf("</office:automatic-styles>");
+        if (close < 0) {
+            return out;
+        }
+        return result.substring(0, close) + styles + result.substring(close);
+    }
+
+    /// Whether the source `page` can stand in place of the written page at `span` of `out`.
+    private static boolean odpPageFits(String page, String out, int[] span, Set<String> names,
+            String common) {
+        String head = page.substring(0, tagEnd(page, 0) + 1);
+        String[] refs = {"draw:master-page-name", "presentation:presentation-page-layout-name"};
+        for (String a : refs) {
+            String v = attrValue(head, a);
+            if (v != null && v.length() > 0 && common.indexOf(" style:name=\"" + v + "\"") < 0) {
+                return false;
+            }
+        }
+        for (String link : attrValues(page, "xlink:href")) {
+            if (link.length() > 1 && link.charAt(0) == '#' && !names.contains(link.substring(1))) {
+                return false;
+            }
+        }
+        String[] ids = {"xml:id", "draw:id", "draw:control"};
+        for (String a : ids) {
+            for (String v : attrValues(page, a)) {
+                String mark = a + "=\"" + v + "\"";
+                int k = out.indexOf(mark);
+                // a form control names its definition in the page's own forms, which come along
+                if (k >= 0 && (k < span[0] || k >= span[1]) && !"draw:control".equals(a)) {
+                    return false;
+                }
+                if ("draw:control".equals(a) && page.indexOf("form:id=\"" + v + "\"") < 0
+                        && page.indexOf("xml:id=\"" + v + "\"") < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /// Style reference attributes a notes page carries, renamed together with the automatic
@@ -3178,7 +3352,15 @@ public final class PackagePassthrough {
     /// styles the table names (and those they name in turn: data styles, parents, maps) come
     /// along under a `cn1s` prefix, so none meets a style of the writer's own numbering.
     static String odsSheets(String src, String out, Set<String> unedited) {
-        String whole = odsBody(src, out, unedited);
+        return odsSheets(src, out, unedited, null);
+    }
+
+    /// [#odsSheets(String, String, Set)], leaving a table the model's when a style it brings
+    /// names a common style, data style or master page that `common` (the styles part being
+    /// saved; null to skip the check) does not define: the source's page and cell look would
+    /// otherwise fall back to defaults, which is worse than the model's own copy.
+    static String odsSheets(String src, String out, Set<String> unedited, String common) {
+        String whole = odsBody(src, out, unedited, common);
         if (whole != null) {
             return whole;
         }
@@ -3220,7 +3402,16 @@ public final class PackagePassthrough {
                 i = end - 1;
                 continue;
             }
-            r.append(out, from, i).append(renameStyles(src, src.substring(s, se), styles, copied));
+            StringBuilder own = new StringBuilder();
+            Set<String> mine = new HashSet<String>(copied);
+            String table = renameStyles(src, src.substring(s, se), own, mine);
+            if (!commonResolves(own, common) || !commonResolves(table, common)) {
+                i = end - 1;
+                continue;
+            }
+            copied.addAll(mine);
+            styles.append(own);
+            r.append(out, from, i).append(table);
             from = end;
             i = end - 1;
         }
@@ -3241,7 +3432,7 @@ public final class PackagePassthrough {
     /// have the same names in the same order: the named ranges, database ranges, pivot tables,
     /// validations and calculation settings beside the tables then still describe them. Null
     /// otherwise.
-    private static String odsBody(String src, String out, Set<String> unedited) {
+    private static String odsBody(String src, String out, Set<String> unedited, String common) {
         List<String> a = tableNames(src, false);
         List<String> w = tableNames(out, false);
         if (!a.equals(w)) {
@@ -3271,7 +3462,9 @@ public final class PackagePassthrough {
         int wse = out.indexOf(nClose, o);
         String srcNames = ns < 0 || nse < 0 ? "" : source.substring(ns, nse + nClose.length());
         String outNames = ws < 0 || wse < 0 || wse > oe ? "" : out.substring(ws, wse + nClose.length());
-        if (!nameSet(srcNames).equals(nameSet(outNames))) {
+        // and with the same definitions: a name redefined to cells of the same value leaves
+        // every sheet unedited, and the source's definition would then be stale
+        if (!nameSet(srcNames).equals(nameSet(outNames)) || !nameDefs(srcNames).equals(nameDefs(outNames))) {
             if (ns >= 0 && nse >= 0) {
                 source = source.substring(0, ns) + outNames + source.substring(nse + nClose.length());
             } else {
@@ -3300,8 +3493,57 @@ public final class PackagePassthrough {
                 renameStyles(src, "<x style-name=\"" + name + "\"/>", styles, copied);
             }
         }
+        if (!commonResolves(styles, common) || !commonResolves(body, common)) {
+            return null;
+        }
         return out.substring(0, ac) + styles + out.substring(ac, o) + body
                 + out.substring(oe + close.length());
+    }
+
+    /// Style references a carried table or its automatic styles make to the styles part.
+    private static final String[] COMMON_REFS = {"style:parent-style-name=\"", "style:data-style-name=\"",
+        "style:master-page-name=\"", "style:list-style-name=\"", "style:percentage-data-style-name=\"",
+        "table:default-cell-style-name=\""};
+
+    /// Whether every reference in `xml` to a style not carried with it (no `cn1s` prefix) is
+    /// one `common` defines; true when `common` is null.
+    private static boolean commonResolves(CharSequence xml, String common) {
+        if (common == null) {
+            return true;
+        }
+        String x = xml.toString();
+        for (String mark : COMMON_REFS) {
+            for (int k = x.indexOf(mark); k >= 0; k = x.indexOf(mark, k + 1)) {
+                int v = k + mark.length();
+                int q = x.indexOf('"', v);
+                if (q < 0) {
+                    return false;
+                }
+                String name = x.substring(v, q);
+                if (name.length() > 0 && !name.startsWith("cn1s") && common.indexOf(" style:name=\"" + name + "\"") < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// Each named range and expression of `xml` as its name and definition.
+    private static Set<String> nameDefs(String xml) {
+        Set<String> defs = new HashSet<String>();
+        String[] opens = {"<table:named-range ", "<table:named-expression "};
+        for (String open : opens) {
+            for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+                int gt = tagEnd(xml, i);
+                if (gt < 0) {
+                    break;
+                }
+                String tag = xml.substring(i, gt + 1);
+                defs.add(attrValue(tag, "table:name") + '\n' + attrValue(tag, "table:cell-range-address") + '\n'
+                        + attrValue(tag, "table:expression") + '\n' + attrValue(tag, "table:base-cell-address"));
+            }
+        }
+        return defs;
     }
 
     /// The `table:name` values in `xml`.

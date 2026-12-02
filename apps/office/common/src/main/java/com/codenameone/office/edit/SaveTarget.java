@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.impl.office.PackagePassthrough;
+import com.codename1.presentation.Presentation;
 import com.codename1.presentation.Slide;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
@@ -292,13 +293,19 @@ public final class SaveTarget {
         }
         // the source part each slide was read from, so kept frames follow a reordered slide
         List<String> slideSources = null;
+        // and the slides saved as they were read, whose pages an OpenDocument save keeps whole
+        Set<Integer> uneditedSlides = new HashSet<Integer>();
         if (editor instanceof PartEditors.DeckEditor) {
             slideSources = new ArrayList<String>();
-            for (Slide s : ((PartEditors.DeckEditor) editor).getModel().getPresentation().slides) {
+            Presentation deck = ((PartEditors.DeckEditor) editor).getModel().getPresentation();
+            for (Slide s : deck.slides) {
+                if (s.isUneditedSinceRead(deck)) {
+                    uneditedSlides.add(Integer.valueOf(slideSources.size()));
+                }
                 slideSources.add(s.getSource());
             }
         }
-        return PackagePassthrough.carry(source, written, unedited, slideSources);
+        return PackagePassthrough.carry(source, written, unedited, slideSources, uneditedSlides);
     }
 
     /// What a save over the opened file would lose that the model never held: parts and

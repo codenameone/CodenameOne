@@ -702,7 +702,17 @@ final class OdpReader {
         if (slides.isEmpty()) {
             warn("The presentation has no slides");
         }
-        return new Presentation(w, h, slides, Theme.DEFAULT, title(), next, warnings);
+        // each slide remembers the page it was read from, by place, and how it was written
+        // then, so a save can put an unedited page back verbatim
+        for (int i = 0; i < slides.size(); i++) {
+            slides.set(i, slides.get(i).withSource("page:" + (i + 1)));
+        }
+        Presentation deck = new Presentation(w, h, slides, Theme.DEFAULT, title(), next, warnings);
+        for (Slide s : deck.slides) {
+            s.readPrint = OdpWriter.fingerprint(deck, s);
+            s.printed = true;
+        }
+        return deck;
     }
 
     private String title() throws IOException {

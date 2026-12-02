@@ -435,4 +435,33 @@ public final class Slide {
     public boolean isTimingUneditedSinceRead() {
         return readBuilds != null && readBuilds.equals(builds);
     }
+
+    // how an OpenDocument writer wrote the slide when its file was read, when the reader took
+    // one; every edit makes a new slide, which has none
+    long readPrint;
+    boolean printed;
+
+    /// Whether the slide is known to be written exactly as it was when its file was read, so
+    /// a save can put the source page back verbatim with everything the model does not hold
+    /// (custom shape geometry, forms, animation). Only a slide read from an OpenDocument
+    /// presentation keeps what this compares against; for any other slide the answer is
+    /// `false`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `deck`: the presentation the slide is in, whose page size its layout depends on
+    ///
+    /// #### Returns
+    ///
+    /// true when the slide is unedited since it was read
+    public boolean isUneditedSinceRead(Presentation deck) {
+        if (!printed || deck == null) {
+            return false;
+        }
+        try {
+            return OdpWriter.fingerprint(deck, this) == readPrint;
+        } catch (java.io.IOException e) {
+            return false;
+        }
+    }
 }
