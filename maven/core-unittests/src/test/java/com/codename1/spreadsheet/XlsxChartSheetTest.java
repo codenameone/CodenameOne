@@ -213,4 +213,59 @@ class XlsxChartSheetTest {
         }
         assertTrue(dxfs.startsWith("<dxf><font><i/></font></dxf>", at), dxfs);
     }
+    @Test
+    void carriedTableKeepsItsDifferentialFormatBesideConditionalLooks() throws IOException {
+        String styles = "<styleSheet " + NS + "><fonts count=\"1\"><font><sz val=\"11\"/></font></fonts>"
+                + "<cellXfs count=\"1\"><xf fontId=\"0\"/></cellXfs><dxfs count=\"2\">"
+                + "<dxf><font><i/></font></dxf><dxf><font><b/></font></dxf></dxfs></styleSheet>";
+        String sheet = "<worksheet " + NS + " xmlns:r=\"" + REL + "\"><sheetData><row r=\"1\">"
+                + "<c r=\"A1\" t=\"inlineStr\"><is><t>H</t></is></c></row><row r=\"2\"><c r=\"A2\"><v>1</v></c></row>"
+                + "</sheetData><conditionalFormatting sqref=\"A2\"><cfRule type=\"cellIs\" dxfId=\"1\" "
+                + "priority=\"1\" operator=\"greaterThan\"><formula>0</formula></cfRule></conditionalFormatting>"
+                + "<tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>";
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        put(zip, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"" + CT + "spreadsheetml.sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"" + CT + "spreadsheetml.worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/styles.xml\" ContentType=\"" + CT + "spreadsheetml.styles+xml\"/>"
+                + "<Override PartName=\"/xl/tables/table1.xml\" ContentType=\"" + CT
+                + "spreadsheetml.table+xml\"/></Types>");
+        put(zip, "_rels/.rels", RELS + "<Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+        put(zip, "xl/workbook.xml", "<workbook " + NS + " xmlns:r=\"" + REL + "\"><sheets>"
+                + "<sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        put(zip, "xl/_rels/workbook.xml.rels", RELS + "<Relationship Id=\"rId1\" Type=\"" + REL
+                + "/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"" + REL
+                + "/styles\" Target=\"styles.xml\"/></Relationships>");
+        put(zip, "xl/styles.xml", styles);
+        put(zip, "xl/worksheets/sheet1.xml", sheet);
+        put(zip, "xl/worksheets/_rels/sheet1.xml.rels", RELS + "<Relationship Id=\"rId1\" Type=\"" + REL
+                + "/table\" Target=\"../tables/table1.xml\"/></Relationships>");
+        put(zip, "xl/tables/table1.xml", "<table " + NS + " id=\"1\" name=\"T\" displayName=\"T\" "
+                + "ref=\"A1:A2\" headerRowDxfId=\"0\"><tableColumns count=\"1\"><tableColumn id=\"1\" "
+                + "name=\"H\"/></tableColumns></table>");
+        zip.close();
+        byte[] src = bytes.toByteArray();
+        Workbook book = read(src);
+        // a new rule of this writer's own on another sheet, so the table's sheet is unedited
+        // and carried while the writer numbers the differential formats itself
+        book.addSheet("New").addConditionalFormat(ConditionalFormat.compare(ConditionalFormat.GREATER, 1, 0, 1, 0, 5, 0,
+                CellStyle.DEFAULT.withStrikethrough(true)));
+        java.util.Set<String> unedited = new java.util.HashSet<String>();
+        unedited.add("S");
+        byte[] out = com.codename1.impl.office.PackagePassthrough.carry(src, write(book), unedited);
+        String table = part(out, "xl/tables/table1.xml");
+        assertNotNull(table, part(out, "xl/worksheets/sheet1.xml") + part(out, "[Content_Types].xml"));
+        int id = table.charAt(table.indexOf("headerRowDxfId=\"") + 16) - '0';
+        String st = part(out, "xl/styles.xml");
+        String dxfs = st.substring(st.indexOf("<dxfs"), st.indexOf("</dxfs>"));
+        int at = -1;
+        for (int i = 0; i <= id; i++) {
+            at = dxfs.indexOf("<dxf>", at + 1);
+        }
+        // the header still names the italic record, not the bold or struck look
+        assertTrue(dxfs.startsWith("<dxf><font><i/></font></dxf>", at), dxfs);
+        assertTrue(dxfs.indexOf("<strike/>") > 0, dxfs);
+    }
 }

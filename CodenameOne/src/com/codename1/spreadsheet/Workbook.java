@@ -202,6 +202,12 @@ public final class Workbook {
     /// not read from one.
     java.util.Map<CellStyle, String> xlsxDxfs;
 
+    /// The XLSX source's differential formats in source order, each the dxf element as
+    /// written or the look it reads as, so a save that numbers its own keeps every source
+    /// record at its source index: carried parts (tables, pivot tables, slicer styles)
+    /// name them by that number. Null for a book not read from one, or one without dxfs.
+    Object[] xlsxSourceDxfs;
+
     /// The XLSX source's built-in names (print areas, print titles, filter ranges) as
     /// `{name, text, localSheetId, hidden}`, the last two null when absent, and the names of the sheets in the order its
     /// `localSheetId` counts them. Written back only while the sheets are those, in that

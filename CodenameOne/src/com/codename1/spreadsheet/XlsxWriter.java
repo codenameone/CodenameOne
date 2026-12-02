@@ -823,7 +823,22 @@ final class XlsxWriter {
                 }
             }
             // only beside differential formats of this writer's own: without them the
-            // source's dxfs and table styles are carried back whole (PackagePassthrough)
+            // source's dxfs and table styles are carried back whole (PackagePassthrough).
+            // With them, every source record goes first at its source index, so the
+            // dxfId of a carried part (a table's headerRowDxfId, a pivot table's format, a
+            // slicer style, an x14 rule) still names the record it named in the source
+            if (book.xlsxSourceDxfs != null && !dxfs.isEmpty()) {
+                ArrayList<Object> own = dxfs;
+                dxfs = new ArrayList<Object>();
+                for (Object look : book.xlsxSourceDxfs) {
+                    dxfs.add(look);
+                }
+                for (Object look : own) {
+                    if (!dxfs.contains(look)) {
+                        dxfs.add(look);
+                    }
+                }
+            }
             if (book.xlsxTableStyles != null && !dxfs.isEmpty()) {
                 for (Object look : (Object[]) book.xlsxTableStyles[1]) {
                     if (!dxfs.contains(look)) {
@@ -1300,6 +1315,9 @@ final class XlsxWriter {
                     x.raw(kept);
                 } else if (d instanceof CellStyle) {
                     writeDxf(x, (CellStyle) d);
+                } else {
+                    // a source record read as no look: still holds its index
+                    x.raw("<dxf/>");
                 }
             }
             x.raw("</dxfs>");

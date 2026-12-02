@@ -1019,6 +1019,13 @@ final class XlsxReader {
                 }
             }
         }
+        if (!dxfs.isEmpty()) {
+            Object[] all = new Object[dxfs.size()];
+            for (int i = 0; i < all.length; i++) {
+                all[i] = dxfRaws.get(i) != null ? (Object) dxfRaws.get(i) : dxfs.get(i);
+            }
+            book.xlsxSourceDxfs = all;
+        }
         for (Object[] p : pendingConditionals) {
             if (!(p[0] instanceof Sheet) || !(p[1] instanceof List) || !(p[2] instanceof List)) {
                 continue;
