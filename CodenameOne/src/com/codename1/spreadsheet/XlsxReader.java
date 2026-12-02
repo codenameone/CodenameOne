@@ -1139,6 +1139,17 @@ final class XlsxReader {
                 if (at != null && (id != null || place != null)) {
                     links.add(new Object[]{at, id != null ? id : "#" + place});
                 }
+            } else if ("outlinePr".equals(tag) || "pageSetUpPr".equals(tag)) {
+                String[] kept = new String[x.attrCount() * 2];
+                for (int i = 0; i < x.attrCount(); i++) {
+                    kept[i * 2] = x.attrName(i);
+                    kept[i * 2 + 1] = x.attrValue(i);
+                }
+                if ("outlinePr".equals(tag)) {
+                    sheet.outlinePrAttributes = kept;
+                } else {
+                    sheet.pageSetUpPrAttributes = kept;
+                }
             } else if ("tabColor".equals(tag)) {
                 int c = rgb(x);
                 if (c != CellStyle.NO_COLOR) {

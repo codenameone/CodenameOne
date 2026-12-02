@@ -114,6 +114,11 @@ public final class Sheet extends AbstractTableModel {
     /// rather than rgb, as name/value pairs, written back verbatim while the tab colour is
     /// not changed. Null when the sheet was not read with one.
     String[] tabColorAttributes;
+    /// The attributes of the `outlinePr` and `pageSetUpPr` elements the sheet was read with,
+    /// as name/value pairs (how its outline sums up and whether it prints fitted to pages),
+    /// written back as they were. Null when the sheet was not read with one.
+    String[] outlinePrAttributes;
+    String[] pageSetUpPrAttributes;
     private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
     // a row's own style, as Excel keeps it on the row element: {number format id, style id}
     private final HashMap<Integer, int[]> rowStyles = new HashMap<Integer, int[]>();

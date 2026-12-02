@@ -509,6 +509,15 @@ final class XlsxWriter {
     private static final String HEX = "0123456789ABCDEF";
 
     /// An opaque ARGB colour as XLSX writes it, such as `FFFF0000`.
+    // the unprefixed attributes a sheet was read with, as name/value pairs
+    private static void sourceAttributes(XmlOut x, String[] pairs) throws IOException {
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            if (pairs[i].indexOf(':') < 0) {
+                x.attr(pairs[i], pairs[i + 1]);
+            }
+        }
+    }
+
     static String argb(int rgb) {
         StringBuilder sb = new StringBuilder(8).append("FF");
         for (int shift = 20; shift >= 0; shift -= 4) {
@@ -1204,23 +1213,31 @@ final class XlsxWriter {
         }
         int tab = sheet.getTabColor();
         String[] tabSource = tab >= 0 ? null : sheet.tabColorAttributes;
-        if (outline || tab >= 0 || tabSource != null) {
-            // the schema puts the tab color before the outline settings
+        String[] outlineSource = sheet.outlinePrAttributes;
+        String[] fitSource = sheet.pageSetUpPrAttributes;
+        if (outline || tab >= 0 || tabSource != null || outlineSource != null || fitSource != null) {
+            // the schema puts the tab color before the outline settings, and those before
+            // the page setup ones
             x.raw("<sheetPr>");
             if (tab >= 0) {
                 x.raw("<tabColor").attr("rgb", argb(tab)).raw("/>");
             } else if (tabSource != null) {
                 x.raw("<tabColor");
-                for (int i = 0; i + 1 < tabSource.length; i += 2) {
-                    if (tabSource[i].indexOf(':') < 0) {
-                        x.attr(tabSource[i], tabSource[i + 1]);
-                    }
-                }
+                sourceAttributes(x, tabSource);
                 x.raw("/>");
             }
-            if (outline) {
+            if (outlineSource != null) {
+                x.raw("<outlinePr");
+                sourceAttributes(x, outlineSource);
+                x.raw("/>");
+            } else if (outline) {
                 // a tree's children are under their parent, so a group is summed up above it
                 x.raw("<outlinePr summaryBelow=\"0\"/>");
+            }
+            if (fitSource != null) {
+                x.raw("<pageSetUpPr");
+                sourceAttributes(x, fitSource);
+                x.raw("/>");
             }
             x.raw("</sheetPr>");
         }
