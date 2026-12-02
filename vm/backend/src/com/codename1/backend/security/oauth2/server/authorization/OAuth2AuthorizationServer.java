@@ -22,6 +22,8 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import com.codename1.backend.security.pki.DistinguishedName;
+import com.codename1.backend.security.pki.Certificate;
 import com.codename1.backend.Base64;
 import com.codename1.backend.Base64Url;
 import com.codename1.backend.Crypto;
@@ -363,10 +365,13 @@ public final class OAuth2AuthorizationServer {
         m.put("backchannel_logout_session_supported", Boolean.TRUE);
         m.put("dpop_signing_alg_values_supported", list("RS256", "PS256", "ES256", "ES384"));
         m.put("token_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "private_key_jwt", "none"));
+                "client_secret_post", "private_key_jwt", "tls_client_auth",
+                "self_signed_tls_client_auth", "none"));
+        m.put("tls_client_certificate_bound_access_tokens", Boolean.TRUE);
         m.put("token_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("revocation_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "private_key_jwt", "none"));
+                "client_secret_post", "private_key_jwt", "tls_client_auth",
+                "self_signed_tls_client_auth", "none"));
         m.put("revocation_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("introspection_endpoint", issuer + settings.getTokenIntrospectionEndpoint());
         m.put("pushed_authorization_request_endpoint", issuer
@@ -452,6 +457,12 @@ public final class OAuth2AuthorizationServer {
             if (id == null || id.length() == 0) {
                 throw invalidClient(false);
             }
+            if (secret == null) {
+                RegisteredClient byCertificate = authenticateByCertificate(request, id);
+                if (byCertificate != null) {
+                    return byCertificate;
+                }
+            }
             method = secret == null ? ClientAuthenticationMethod.NONE
                     : ClientAuthenticationMethod.CLIENT_SECRET_POST;
         }
@@ -471,6 +482,66 @@ public final class OAuth2AuthorizationServer {
             }
         }
         return client;
+    }
+
+    /// RFC 8705 section 2: the client named by `client_id`, when it
+    /// authenticates with a TLS client certificate and the connection has
+    /// the right one. Null for a client that does not, so that it is
+    /// authenticated as before; a client that does is refused without one.
+    private RegisteredClient authenticateByCertificate(HttpServer.Request request, String id) {
+        RegisteredClient client = clients.findByClientId(id);
+        if (client == null) {
+            return null;
+        }
+        Set<ClientAuthenticationMethod> methods = client.getClientAuthenticationMethods();
+        boolean issued = methods.contains(ClientAuthenticationMethod.TLS_CLIENT_AUTH);
+        boolean selfSigned = methods.contains(ClientAuthenticationMethod.SELF_SIGNED_TLS_CLIENT_AUTH);
+        if (!issued && !selfSigned) {
+            return null;
+        }
+        Certificate certificate = certificate(request.getPeerCertificate());
+        if (certificate != null) {
+            if (certificate.isValidAt(clock.currentTimeMillis())
+                    && ((issued && request.isPeerCertificateVerified()
+                    && matchesRegistration(client.getClientSettings(), certificate))
+                    || (selfSigned && assertions.holdsKey(client, certificate.getPublicKey())))) {
+                return client;
+            }
+        }
+        if (methods.contains(ClientAuthenticationMethod.NONE)) {
+            return null;
+        }
+        throw invalidClient(false);
+    }
+
+    /// The parsed certificate, or null for none or one that is not X.509.
+    private static Certificate certificate(byte[] der) {
+        if (der == null) {
+            return null;
+        }
+        try {
+            return Certificate.decode(der);
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
+
+    /// The one name a `tls_client_auth` client was registered with, held to
+    /// its certificate. A client registered with none matches nothing.
+    private static boolean matchesRegistration(ClientSettings settings, Certificate certificate) {
+        if (settings.getTlsClientAuthSubjectDn() != null) {
+            try {
+                return DistinguishedName.parse(settings.getTlsClientAuthSubjectDn())
+                        .equals(certificate.getSubject());
+            } catch (IOException unparsable) {
+                return false;
+            }
+        }
+        if (settings.getTlsClientAuthSanDns() != null) {
+            return certificate.getDnsNames().contains(settings.getTlsClientAuthSanDns());
+        }
+        return settings.getTlsClientAuthSanUri() != null
+                && certificate.getUris().contains(settings.getTlsClientAuthSanUri());
     }
 
     private RegisteredClient authenticateByAssertion(HttpServer.Request request, String endpoint,
@@ -1803,9 +1874,19 @@ public final class OAuth2AuthorizationServer {
             access.claim("scope", OAuth2Parameters.scopes(scopes));
         }
         Object jkt = request.getAttribute(DPOP_JKT);
+        Map<String, Object> cnf = new LinkedHashMap<String, Object>();
         if (jkt != null) {
-            Map<String, Object> cnf = new LinkedHashMap<String, Object>();
             cnf.put("jkt", jkt);
+        }
+        if (settings.isX509CertificateBoundAccessTokens()) {
+            byte[] certificate = request.getPeerCertificate();
+            if (certificate == null) {
+                throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                        "This client's tokens are bound to its TLS client certificate, and there is none");
+            }
+            cnf.put("x5t#S256", Base64Url.encode(Crypto.sha256(certificate)));
+        }
+        if (!cnf.isEmpty()) {
             access.claim("cnf", cnf);
         }
         if (customizer != null) {
@@ -2136,7 +2217,8 @@ public final class OAuth2AuthorizationServer {
                 Map<String, Object> out = new LinkedHashMap<String, Object>();
                 out.put("active", Boolean.TRUE);
                 // cnf, below, is what a resource server checks the proof against.
-                out.put("token_type", access.getClaims().get("cnf") instanceof Map ? "DPoP" : "Bearer");
+                Object cnf = access.getClaims().get("cnf");
+                out.put("token_type", cnf instanceof Map && ((Map) cnf).containsKey("jkt") ? "DPoP" : "Bearer");
                 for (Map.Entry<String, Object> claim : access.getClaims().entrySet()) {
                     if (!"active".equals(claim.getKey()) && !"token_type".equals(claim.getKey())) {
                         out.put(claim.getKey(), claim.getValue());

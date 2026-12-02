@@ -54,6 +54,8 @@ final class ForwardedHeaders {
     /// {address bytes, prefix bits as a one-element array}, per trusted range.
     private final byte[][] networks;
     private final int[] prefixes;
+    private String certificateHeader;
+    private String certificateVerifyHeader;
 
     private ForwardedHeaders(byte[][] networks, int[] prefixes) {
         this.networks = networks;
@@ -66,7 +68,48 @@ final class ForwardedHeaders {
             return null;
         }
         String listed = config.get(TRUSTED);
-        return of(listed == null ? "" : listed);
+        ForwardedHeaders made = of(listed == null ? "" : listed);
+        made.certificateHeader = blank(config.get(Config.CLIENT_CERTIFICATE_HEADER));
+        made.certificateVerifyHeader = blank(config.get(Config.CLIENT_CERTIFICATE_VERIFY_HEADER));
+        return made;
+    }
+
+    private static String blank(String value) {
+        return value == null || value.trim().length() == 0 ? null : value.trim();
+    }
+
+    /// The header a trusted proxy forwards the client certificate in, or null.
+    String certificateHeader() {
+        return certificateHeader;
+    }
+
+    /// The header that proxy says `SUCCESS` in for a verified certificate, or null.
+    String certificateVerifyHeader() {
+        return certificateVerifyHeader;
+    }
+
+    /// The DER of a forwarded certificate: URL-encoded PEM, or PEM whose line
+    /// breaks a proxy turned into spaces. Null when it is not one.
+    static byte[] certificate(String header) {
+        String pem = header.indexOf('%') >= 0 ? StaticFiles.decode(header) : header;
+        if (pem == null) {
+            return null;
+        }
+        String begin = "-----BEGIN CERTIFICATE-----";
+        int start = pem.indexOf(begin);
+        int end = pem.indexOf("-----END CERTIFICATE-----");
+        if (start < 0 || end < start) {
+            return null;
+        }
+        StringBuilder body = new StringBuilder();
+        for (int iter = start + begin.length() ; iter < end ; iter++) {
+            char c = pem.charAt(iter);
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+                body.append(c);
+            }
+        }
+        byte[] der = Base64.decode(body.toString());
+        return der == null || der.length == 0 ? null : der;
     }
 
     /// A policy trusting these addresses and CIDR ranges.

@@ -311,8 +311,31 @@ public final class RegisteredClient {
                         + " authenticates with private_key_jwt and has no keys: set jwks or "
                         + "jwkSetUrl in its ClientSettings");
             }
+            boolean issuedCertificate = methods.contains(ClientAuthenticationMethod.TLS_CLIENT_AUTH);
+            boolean selfSignedCertificate = methods.contains(
+                    ClientAuthenticationMethod.SELF_SIGNED_TLS_CLIENT_AUTH);
+            if ((issuedCertificate || selfSignedCertificate)
+                    && methods.contains(ClientAuthenticationMethod.NONE)) {
+                // NONE beside a certificate would let the same client in with
+                // no certificate at all.
+                throw new IllegalArgumentException("The client " + clientId
+                        + " cannot combine NONE with TLS client authentication");
+            }
+            if (issuedCertificate && clientSettings.getTlsClientAuthSubjectDn() == null
+                    && clientSettings.getTlsClientAuthSanDns() == null
+                    && clientSettings.getTlsClientAuthSanUri() == null) {
+                throw new IllegalArgumentException("The client " + clientId
+                        + " authenticates with tls_client_auth and names no certificate: set "
+                        + "tlsClientAuthSubjectDn, tlsClientAuthSanDns or tlsClientAuthSanUri");
+            }
+            if (selfSignedCertificate && clientSettings.getJwks() == null
+                    && clientSettings.getJwkSetUrl() == null) {
+                throw new IllegalArgumentException("The client " + clientId
+                        + " authenticates with self_signed_tls_client_auth and has no keys: set "
+                        + "jwks or jwkSetUrl in its ClientSettings");
+            }
             if (grants.contains(AuthorizationGrantType.CLIENT_CREDENTIALS) && !secretMethod
-                    && !keyMethod) {
+                    && !keyMethod && !issuedCertificate && !selfSignedCertificate) {
                 throw new IllegalArgumentException("The client " + clientId + " asks for "
                         + "client_credentials, which a client without a secret or a key cannot "
                         + "use: there would be nothing to tell it from anyone else");

@@ -93,6 +93,15 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         if (c.isRequireDPoP()) {
             settings.put("requireDPoP", Boolean.TRUE);
         }
+        if (c.getTlsClientAuthSubjectDn() != null) {
+            settings.put("tlsClientAuthSubjectDn", c.getTlsClientAuthSubjectDn());
+        }
+        if (c.getTlsClientAuthSanDns() != null) {
+            settings.put("tlsClientAuthSanDns", c.getTlsClientAuthSanDns());
+        }
+        if (c.getTlsClientAuthSanUri() != null) {
+            settings.put("tlsClientAuthSanUri", c.getTlsClientAuthSanUri());
+        }
         if (c.isRequirePushedAuthorizationRequests()) {
             settings.put("requirePushedAuthorizationRequests", Boolean.TRUE);
         }
@@ -118,6 +127,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("reuseRefreshTokens", Boolean.valueOf(t.isReuseRefreshTokens()));
         if (t.isReferenceAccessTokens()) {
             settings.put("referenceAccessTokens", Boolean.TRUE);
+        }
+        if (t.isX509CertificateBoundAccessTokens()) {
+            settings.put("x509CertificateBoundAccessTokens", Boolean.TRUE);
         }
         if (!client.getResources().isEmpty()) {
             settings.put("resources", new ArrayList<Object>(client.getResources()));
@@ -239,6 +251,13 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
                         && flag(settings, "requirePushedAuthorizationRequests"))
                 .requireDPoP(settings.containsKey("requireDPoP") && flag(settings, "requireDPoP"))
                 .backChannelLogoutUri(text(settings, "backChannelLogoutUri"));
+        if (text(settings, "tlsClientAuthSubjectDn") != null) {
+            c.tlsClientAuthSubjectDn(text(settings, "tlsClientAuthSubjectDn"));
+        } else if (text(settings, "tlsClientAuthSanDns") != null) {
+            c.tlsClientAuthSanDns(text(settings, "tlsClientAuthSanDns"));
+        } else if (text(settings, "tlsClientAuthSanUri") != null) {
+            c.tlsClientAuthSanUri(text(settings, "tlsClientAuthSanUri"));
+        }
         if (settings.get("postLogoutRedirectUris") instanceof List) {
             for (Object uri : (List) settings.get("postLogoutRedirectUris")) {
                 if (uri instanceof String) {
@@ -264,6 +283,8 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         t.reuseRefreshTokens(flag(settings, "reuseRefreshTokens"));
         t.referenceAccessTokens(settings.containsKey("referenceAccessTokens")
                 && flag(settings, "referenceAccessTokens"));
+        t.x509CertificateBoundAccessTokens(settings.containsKey("x509CertificateBoundAccessTokens")
+                && flag(settings, "x509CertificateBoundAccessTokens"));
         b.tokenSettings(t.build());
         Object audience = settings.get("audience");
         if (audience != null) {

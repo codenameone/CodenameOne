@@ -578,6 +578,25 @@ include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/s
 A token that names an issuer not on the list is refused without a request
 being made anywhere.
 
+=== An opaque-token resource server
+
+A resource server whose authorization server issues opaque tokens can't read
+them, so it asks that server about each one at its introspection endpoint
+(RFC 7662). `oauth2ResourceServer(r -> r.opaqueToken(...))` turns that on in
+place of `jwt(...)`. Give `introspectionUri(...)` the endpoint and
+`introspectionClientCredentials(...)` the client id and secret this server
+introspects as. To authenticate with `private_key_jwt` instead of a secret,
+build a `RemoteOpaqueTokenIntrospector` with `withPrivateKeyJwt(...)` and pass
+it to `introspector(...)`.
+
+A token the authorization server calls inactive is refused with `401`. One it
+calls active becomes the request's authentication, with a `SCOPE_` authority
+for each scope it carries, as a JWT's would. Each request costs a round trip
+to the authorization server; in exchange, revoking a grant takes effect on the
+next request rather than when the token expires. `setCacheSeconds(...)` on the
+introspector keeps answers for a while to save those trips, and a cached
+answer outlives a revocation by up to that long.
+
 === API keys
 
 An API key is a long-lived secret that a program presents instead of signing
@@ -1454,6 +1473,137 @@ the numbers with
 `cn1.security.authorizationserver.device.verificationAttempts` and
 `cn1.security.authorizationserver.device.verificationWindowSeconds`. See
 <<backend-security-builtin-limits>> for where the tries are counted.
+
+==== How clients authenticate
+
+A confidential client proves who it is at the token, revocation,
+introspection, device and pushed authorization endpoints. The server accepts
+three methods:
+
+* `client_secret_basic` and `client_secret_post`, a shared secret in the
+`Authorization` header or the form.
+* `private_key_jwt` (RFC 7523): the client signs a short-lived JWT with its own
+private key and sends it as `client_assertion`. Register the client with
+`ClientAuthenticationMethod.PRIVATE_KEY_JWT` and its public keys, either
+inline with `jwks(...)` in its `ClientSettings` or with `jwkSetUrl(...)`, an
+`https` address the server fetches them from. The assertion's
+`iss` and `sub` must both be the client id, its `aud` must name the issuer or
+the token endpoint, it must expire within five minutes, and each `jti` is
+accepted once.
+* `none`, for a public client, which then has to use PKCE.
+
+No client secret ever leaves the server, so `private_key_jwt` is the method
+to ask of a client that handles money or health data. `client_secret_jwt` isn't
+supported: the server keeps only a hash of each secret, and that method needs
+the secret itself. A client that registers itself can't choose
+`private_key_jwt`, because the server would then fetch whatever address the
+registration named.
+
+==== Opaque tokens and introspection
+
+An access token is a signed JWT unless the client's `TokenSettings` sets
+`referenceAccessTokens(true)`. A reference token is a random string that means
+nothing outside this server: a resource server learns what it stands for by
+asking the introspection endpoint, `/oauth2/introspect` (RFC 7662). Revoking
+the grant behind a reference token ends it at once, where a JWT stays valid
+until it expires.
+
+The caller authenticates as a client. It learns about a token it was issued,
+or one whose audience names it; any other token comes back `"active": false`,
+as does an expired, revoked or unknown one. A resource server that needs to
+introspect every token is registered as a client with
+`introspectAnyToken` set in its `ClientSettings`.
+
+==== Pushed authorization requests
+
+A client can post its authorization request to `/oauth2/par` (RFC 9126)
+instead of putting it in the browser's address bar. The server checks it there,
+answers `201` with a `request_uri`, and the client then sends the browser to
+the authorization endpoint with only `client_id` and that `request_uri`. The
+parameters never pass through the browser, so it can't change them, and a
+confidential client is authenticated before the user sees anything. A
+`request_uri` lasts sixty seconds. `requirePushedAuthorizationRequests` in a
+client's `ClientSettings` refuses that client's requests that don't arrive this
+way.
+
+==== Tokens bound to a key with DPoP
+
+A client that sends a DPoP proof (RFC 9449) with its token request gets tokens
+bound to the proof's key. The access token names the key's thumbprint in
+`cnf.jkt` and has the token type `DPoP`, and a refresh token issued with a
+proof is refreshed only with a proof made by the same key. A stolen token is
+then useless without the private key that never left the client.
+`requireDPoP` in a client's `ClientSettings` refuses that client's token
+requests that carry no proof.
+
+A resource server accepts `Authorization: DPoP <token>` and, for a token that
+names a key, demands a proof made by that key for this method, this address
+and this token. Used proofs are remembered by the process that saw them, so
+behind a load balancer a proof replayed to another node is stopped only by its
+one-minute window. The server sends no `DPoP-Nonce`.
+
+==== Mutual TLS
+
+A client can prove who it is with a TLS client certificate (RFC 8705) instead
+of a secret. Register it with one of two methods:
+
+* `ClientAuthenticationMethod.TLS_CLIENT_AUTH`: the certificate comes from a
+certificate authority this server trusts, and names the client. Its
+`ClientSettings` names what to match, one of `tlsClientAuthSubjectDn(...)`
+(compared as a name, so spacing and case in the attribute types don't matter),
+`tlsClientAuthSanDns(...)` or `tlsClientAuthSanUri(...)`.
+* `ClientAuthenticationMethod.SELF_SIGNED_TLS_CLIENT_AUTH`: no authority is
+involved, and the certificate's public key has to be one of the client's
+registered keys, set with `jwks(...)` or `jwkSetUrl(...)`.
+
+`x509CertificateBoundAccessTokens(true)` in a client's `TokenSettings` binds
+its access tokens to the certificate: each carries the certificate's
+thumbprint in `cnf.x5t#S256`, and a resource server accepts it only on a
+connection authenticated with that certificate, so a stolen token is useless
+without the private key behind it. A token request with no certificate is
+then refused.
+
+The certificate reaches the server in one of two ways:
+
+* The server terminates TLS itself and asks for one. `cn1.server.tls.clientAuth`
+is `want` or `need`, and `cn1.server.tls.clientCa` names a PEM bundle of the
+authorities `tls_client_auth` trusts. The handshake accepts a self-signed
+certificate too, which the second method needs; whether the certificate
+chained to an authority is checked afterwards. This works in the native
+binary only, because the JavaSE runtime terminates no TLS.
+* A TLS-terminating proxy forwards it. `cn1.server.clientCertificateHeader`
+names the header the proxy puts the URL-encoded PEM in, and
+`cn1.server.clientCertificateVerifyHeader` the one where it reports
+`SUCCESS` for a certificate it verified. The header is believed only from a
+proxy listed in `cn1.server.trustedProxies`, with
+`cn1.server.forwardHeaders` on; from anyone else it's the client's own
+claim, and ignored. With nginx, those are `$ssl_client_escaped_cert` and
+`$ssl_client_verify`.
+
+Handlers see the same certificate through `Request.getPeerCertificate()` and
+`isPeerCertificateVerified()`.
+
+==== Signing out
+
+`/connect/logout` is the end-session endpoint of OpenID Connect RP-Initiated
+Logout. A client sends the browser there with the ID token it holds as
+`id_token_hint`, and may add a `post_logout_redirect_uri` registered in its
+`ClientSettings` and a `state`. The server ends the session the ID token was
+issued in, then sends the browser to that address or shows its own page. An
+address the client didn't register is refused.
+
+Ending a session there or at `/logout` also tells every client that signed in
+under it and registered a `backChannelLogoutUri`: the server posts each one a
+signed logout token (OpenID Connect Back-Channel Logout) naming the user and
+the session. The post happens once, in the background, with no retry.
+
+An application that signs users in with another provider takes part from the
+other side with `oidcLogout(...)`. `clientInitiated(...)` sends a user who
+signs out locally on to the provider's end-session endpoint, and
+`backChannel(...)` accepts the provider's logout tokens at
+`/logout/connect/back-channel/<registrationId>` and ends the sessions they
+name on their next request. That record belongs to the process: behind a load
+balancer, each node has to receive the logout.
 
 ==== What a resource server sees
 

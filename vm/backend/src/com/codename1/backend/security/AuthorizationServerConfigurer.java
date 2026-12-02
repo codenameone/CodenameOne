@@ -192,11 +192,21 @@ import java.io.IOException;
 /// Logout 1.0) to every client that signed in under it and registered a
 /// back-channel logout URI. Delivery is best effort: one attempt, no retry.
 ///
+/// Mutual TLS (RFC 8705): a client registered with `tls_client_auth` is
+/// authenticated by a certificate a trusted CA issued, matched by its subject
+/// or a subject alternative name, and one registered with
+/// `self_signed_tls_client_auth` by a certificate whose key is one of its
+/// registered keys. `TokenSettings.x509CertificateBoundAccessTokens` binds its
+/// access tokens to that certificate (`cnf.x5t#S256`). The certificate is the
+/// one [com.codename1.backend.HttpServer.Request#getPeerCertificate] answers:
+/// the TLS handshake's, or a trusted proxy's forwarded one. A refresh token is
+/// not bound to the certificate.
+///
 /// ## Not here
 ///
 /// Remembered consent, the RFC 7592 registration management endpoint,
-/// `client_secret_jwt` (secrets are kept only as hashes), mutual TLS client
-/// authentication, DPoP nonces and `dpop_jkt` at the authorization endpoint,
+/// `client_secret_jwt` (secrets are kept only as hashes), `mtls_endpoint_aliases`,
+/// DPoP nonces and `dpop_jkt` at the authorization endpoint,
 /// JWT-secured authorization requests, encrypted tokens, the implicit and
 /// password grants, and front-channel logout.
 public final class AuthorizationServerConfigurer extends SecurityConfigurer {

@@ -43,9 +43,11 @@ public final class TokenSettings {
     private final long deviceCodeTimeToLive;
     private final boolean reuseRefreshTokens;
     private final boolean referenceAccessTokens;
+    private final boolean x509CertificateBoundAccessTokens;
 
     private TokenSettings(Builder b) {
         this.referenceAccessTokens = b.referenceAccessTokens;
+        this.x509CertificateBoundAccessTokens = b.x509CertificateBoundAccessTokens;
         this.authorizationCodeTimeToLive = b.authorizationCodeTimeToLive;
         this.accessTokenTimeToLive = b.accessTokenTimeToLive;
         this.idTokenTimeToLive = b.idTokenTimeToLive;
@@ -95,6 +97,15 @@ public final class TokenSettings {
         return referenceAccessTokens;
     }
 
+    /// Whether the client's access tokens are bound to the TLS client
+    /// certificate it requested them with (RFC 8705 section 3): they carry
+    /// its thumbprint in `cnf.x5t#S256`, a resource server accepts them only
+    /// over a connection authenticated with that certificate, and a token
+    /// request without a certificate is refused. False unless set.
+    public boolean isX509CertificateBoundAccessTokens() {
+        return x509CertificateBoundAccessTokens;
+    }
+
     public static final class Builder {
         private long authorizationCodeTimeToLive = 300;
         private long accessTokenTimeToLive = 300;
@@ -103,6 +114,7 @@ public final class TokenSettings {
         private long deviceCodeTimeToLive = 300;
         private boolean reuseRefreshTokens;
         private boolean referenceAccessTokens;
+        private boolean x509CertificateBoundAccessTokens;
 
         Builder() {
         }
@@ -141,6 +153,12 @@ public final class TokenSettings {
 
         public Builder reuseRefreshTokens(boolean reuseRefreshTokens) {
             this.reuseRefreshTokens = reuseRefreshTokens;
+            return this;
+        }
+
+        /// See [TokenSettings#isX509CertificateBoundAccessTokens].
+        public Builder x509CertificateBoundAccessTokens(boolean bound) {
+            this.x509CertificateBoundAccessTokens = bound;
             return this;
         }
 

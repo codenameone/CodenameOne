@@ -266,6 +266,31 @@ class OAuth2StoresTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void certificateClientsKeepTheirNamesAndBinding(String engine) throws Exception {
+        JdbcRegisteredClientRepository clients = new JdbcRegisteredClientRepository(open(engine));
+        clients.save(RegisteredClient.withId("m-1").clientId("pki")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.TLS_CLIENT_AUTH)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().tlsClientAuthSanDns("svc.example.com").build())
+                .tokenSettings(com.codename1.backend.security.oauth2.server.authorization.TokenSettings
+                        .builder().x509CertificateBoundAccessTokens(true).build()).build());
+        clients.save(RegisteredClient.withId("m-2").clientId("dn")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.TLS_CLIENT_AUTH)
+                .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                .clientSettings(ClientSettings.builder().tlsClientAuthSubjectDn("CN=svc,O=Acme").build())
+                .build());
+        RegisteredClient pki = clients.findByClientId("pki");
+        assertTrue(pki.getClientAuthenticationMethods().contains(ClientAuthenticationMethod.TLS_CLIENT_AUTH));
+        assertEquals("svc.example.com", pki.getClientSettings().getTlsClientAuthSanDns());
+        assertNull(pki.getClientSettings().getTlsClientAuthSubjectDn());
+        assertTrue(pki.getTokenSettings().isX509CertificateBoundAccessTokens());
+        RegisteredClient dn = clients.findByClientId("dn");
+        assertEquals("CN=svc,O=Acme", dn.getClientSettings().getTlsClientAuthSubjectDn());
+        assertFalse(dn.getTokenSettings().isX509CertificateBoundAccessTokens());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
     void referenceTokensKeepTheirClaimsUntilRevokedOrExpired(String engine) throws Exception {
         JdbcOAuth2AuthorizationService store = new JdbcOAuth2AuthorizationService(open(engine));
         String hash = OAuth2Parameters.sha256("opaque-token");

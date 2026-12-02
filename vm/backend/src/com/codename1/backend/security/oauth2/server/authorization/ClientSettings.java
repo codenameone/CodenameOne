@@ -22,6 +22,8 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import java.io.IOException;
+import com.codename1.backend.security.pki.DistinguishedName;
 import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
 
 /// What is asked of one client beyond what OAuth2 asks of every client.
@@ -35,6 +37,9 @@ public final class ClientSettings {
     private final boolean introspectAnyToken;
     private final boolean requirePushedAuthorizationRequests;
     private final boolean requireDPoP;
+    private final String tlsClientAuthSubjectDn;
+    private final String tlsClientAuthSanDns;
+    private final String tlsClientAuthSanUri;
     private final java.util.Set<String> postLogoutRedirectUris;
     private final String backChannelLogoutUri;
     private final BackChannelLogoutSender logoutSender;
@@ -49,6 +54,9 @@ public final class ClientSettings {
         this.introspectAnyToken = b.introspectAnyToken;
         this.requirePushedAuthorizationRequests = b.requirePushedAuthorizationRequests;
         this.requireDPoP = b.requireDPoP;
+        this.tlsClientAuthSubjectDn = b.tlsClientAuthSubjectDn;
+        this.tlsClientAuthSanDns = b.tlsClientAuthSanDns;
+        this.tlsClientAuthSanUri = b.tlsClientAuthSanUri;
         this.postLogoutRedirectUris = java.util.Collections.unmodifiableSet(
                 new java.util.LinkedHashSet<String>(b.postLogoutRedirectUris));
         this.backChannelLogoutUri = b.backChannelLogoutUri;
@@ -141,6 +149,24 @@ public final class ClientSettings {
         return requireDPoP;
     }
 
+    /// The subject a `tls_client_auth` client's certificate must have, as an
+    /// RFC 4514 name; compared as names, not as text. Null unless set.
+    public String getTlsClientAuthSubjectDn() {
+        return tlsClientAuthSubjectDn;
+    }
+
+    /// The DNS name a `tls_client_auth` client's certificate must carry as a
+    /// subject alternative name. Null unless set.
+    public String getTlsClientAuthSanDns() {
+        return tlsClientAuthSanDns;
+    }
+
+    /// The URI a `tls_client_auth` client's certificate must carry as a
+    /// subject alternative name. Null unless set.
+    public String getTlsClientAuthSanUri() {
+        return tlsClientAuthSanUri;
+    }
+
     /// Builds a [ClientSettings].
     public static final class Builder {
         private boolean requireProofKey;
@@ -152,6 +178,9 @@ public final class ClientSettings {
         private boolean introspectAnyToken;
         private boolean requirePushedAuthorizationRequests;
         private boolean requireDPoP;
+        private String tlsClientAuthSubjectDn;
+        private String tlsClientAuthSanDns;
+        private String tlsClientAuthSanUri;
         private final java.util.Set<String> postLogoutRedirectUris = new java.util.LinkedHashSet<String>();
         private String backChannelLogoutUri;
         private BackChannelLogoutSender logoutSender;
@@ -202,6 +231,39 @@ public final class ClientSettings {
         /// See [ClientSettings#isRequirePushedAuthorizationRequests].
         public Builder requirePushedAuthorizationRequests(boolean require) {
             this.requirePushedAuthorizationRequests = require;
+            return this;
+        }
+
+        /// See [ClientSettings#getTlsClientAuthSubjectDn]. A client is
+        /// matched by one of the subject, a DNS name or a URI; setting one
+        /// clears the others.
+        public Builder tlsClientAuthSubjectDn(String subjectDn) {
+            if (subjectDn != null) {
+                try {
+                    DistinguishedName.parse(subjectDn);
+                } catch (IOException bad) {
+                    throw new IllegalArgumentException("Not an RFC 4514 name: " + subjectDn, bad);
+                }
+            }
+            this.tlsClientAuthSubjectDn = subjectDn;
+            this.tlsClientAuthSanDns = null;
+            this.tlsClientAuthSanUri = null;
+            return this;
+        }
+
+        /// See [ClientSettings#getTlsClientAuthSanDns].
+        public Builder tlsClientAuthSanDns(String dnsName) {
+            this.tlsClientAuthSubjectDn = null;
+            this.tlsClientAuthSanDns = dnsName;
+            this.tlsClientAuthSanUri = null;
+            return this;
+        }
+
+        /// See [ClientSettings#getTlsClientAuthSanUri].
+        public Builder tlsClientAuthSanUri(String uri) {
+            this.tlsClientAuthSubjectDn = null;
+            this.tlsClientAuthSanDns = null;
+            this.tlsClientAuthSanUri = uri;
             return this;
         }
 

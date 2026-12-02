@@ -25,6 +25,7 @@ package com.codename1.backend.security.oauth2.server.authorization;
 import com.codename1.backend.Base64Url;
 import com.codename1.backend.Json;
 import com.codename1.backend.security.Clock;
+import com.codename1.backend.security.crypto.Jwk;
 import com.codename1.backend.security.crypto.JwkSet;
 import com.codename1.backend.security.crypto.JwkSource;
 import com.codename1.backend.security.oauth2.core.OAuth2Parameters;
@@ -158,6 +159,27 @@ final class ClientAssertionVerifier {
         // assertion cannot use up a jti the real client has yet to send.
         return store.claimOnce(OAuth2AuthorizationService.CLIENT_ASSERTION,
                 OAuth2Parameters.sha256(id + ' ' + jti), (exp.longValue() + SKEW_SECONDS) * 1000L);
+    }
+
+    /// Whether `publicKey` (SubjectPublicKeyInfo DER) is one of the keys
+    /// registered for `client`: how a self-signed TLS client certificate is
+    /// matched to its client.
+    boolean holdsKey(RegisteredClient client, byte[] publicKey) {
+        JwkSource source = keysOf(client);
+        if (source == null || publicKey == null) {
+            return false;
+        }
+        try {
+            String presented = Jwk.ofPublicKey(publicKey).getThumbprint();
+            for (Jwk key : source.getKeys()) {
+                if (presented.equals(key.getThumbprint())) {
+                    return true;
+                }
+            }
+        } catch (IOException unreadable) {
+            return false;
+        }
+        return false;
     }
 
     private JwkSource keysOf(RegisteredClient client) {

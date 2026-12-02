@@ -22,6 +22,8 @@
  */
 package com.codename1.backend.security;
 
+import com.codename1.backend.Crypto;
+import com.codename1.backend.Base64Url;
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.security.oauth2.core.OAuth2AuthenticationException;
 import com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier;
@@ -106,6 +108,16 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
                 ? ((BearerTokenAuthentication) result).getTokenAttributes() : null;
         Object cnf = attributes == null ? null : attributes.get("cnf");
         Object jkt = cnf instanceof Map ? ((Map) cnf).get("jkt") : null;
+        Object x5t = cnf instanceof Map ? ((Map) cnf).get("x5t#S256") : null;
+        if (x5t != null) {
+            // RFC 8705 section 3: a token bound to a certificate is good only
+            // on a connection authenticated with that certificate.
+            byte[] presented = request.getPeerCertificate();
+            if (presented == null || !x5t.equals(Base64Url.encode(Crypto.sha256(presented)))) {
+                throw new BadCredentialsException(
+                        "The token is bound to a TLS client certificate this request did not present");
+            }
+        }
         String authorization = request.getHeader(resolver instanceof DefaultBearerTokenResolver
                 ? ((DefaultBearerTokenResolver) resolver).getBearerTokenHeaderName() : "Authorization");
         boolean dpopScheme = authorization != null
