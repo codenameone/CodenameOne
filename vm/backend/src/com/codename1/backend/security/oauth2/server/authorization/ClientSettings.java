@@ -34,6 +34,7 @@ public final class ClientSettings {
     private final SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
     private final boolean introspectAnyToken;
     private final boolean requirePushedAuthorizationRequests;
+    private final boolean requireDPoP;
 
     private ClientSettings(Builder b) {
         this.requireProofKey = b.requireProofKey;
@@ -44,6 +45,7 @@ public final class ClientSettings {
         this.tokenEndpointAuthenticationSigningAlgorithm = b.tokenEndpointAuthenticationSigningAlgorithm;
         this.introspectAnyToken = b.introspectAnyToken;
         this.requirePushedAuthorizationRequests = b.requirePushedAuthorizationRequests;
+        this.requireDPoP = b.requireDPoP;
     }
 
     public static Builder builder() {
@@ -107,6 +109,13 @@ public final class ClientSettings {
         return requirePushedAuthorizationRequests;
     }
 
+    /// Whether the token endpoint refuses this client a request without a
+    /// DPoP proof (RFC 9449), so that every token it gets is bound to its
+    /// key. False unless set.
+    public boolean isRequireDPoP() {
+        return requireDPoP;
+    }
+
     /// Builds a [ClientSettings].
     public static final class Builder {
         private boolean requireProofKey;
@@ -117,6 +126,7 @@ public final class ClientSettings {
         private SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
         private boolean introspectAnyToken;
         private boolean requirePushedAuthorizationRequests;
+        private boolean requireDPoP;
 
         Builder() {
         }
@@ -164,6 +174,12 @@ public final class ClientSettings {
         /// See [ClientSettings#isRequirePushedAuthorizationRequests].
         public Builder requirePushedAuthorizationRequests(boolean require) {
             this.requirePushedAuthorizationRequests = require;
+            return this;
+        }
+
+        /// See [ClientSettings#isRequireDPoP].
+        public Builder requireDPoP(boolean require) {
+            this.requireDPoP = require;
             return this;
         }
 

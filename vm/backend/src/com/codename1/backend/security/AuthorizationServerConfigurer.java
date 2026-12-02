@@ -178,11 +178,18 @@ import java.io.IOException;
 /// gets back; [com.codename1.backend.security.oauth2.server.authorization.ClientSettings]
 /// can require that.
 ///
+/// A token request carrying a DPoP proof (RFC 9449) gets tokens bound to the
+/// proof's key: the access token names it in `cnf.jkt`, and a refresh token
+/// issued with it is refreshed only with a proof by the same key. The server
+/// sends no `DPoP-Nonce`, and remembers used proofs in this process alone,
+/// so behind a load balancer a proof replayed to another node is stopped only
+/// by its one-minute window.
+///
 /// ## Not here
 ///
 /// Remembered consent, the RFC 7592 registration management endpoint,
 /// `client_secret_jwt` (secrets are kept only as hashes), mutual TLS client
-/// authentication, DPoP, JWT-secured authorization requests, encrypted tokens, the
+/// authentication, DPoP nonces and `dpop_jkt` at the authorization endpoint, JWT-secured authorization requests, encrypted tokens, the
 /// implicit and password grants, and back-channel or RP-initiated logout.
 public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     /// The setting that holds how many device codes one user may try at the

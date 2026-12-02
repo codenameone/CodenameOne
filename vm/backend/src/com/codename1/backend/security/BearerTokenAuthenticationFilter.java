@@ -31,6 +31,7 @@ import com.codename1.backend.security.oauth2.server.resource.BearerTokenAuthenti
 import com.codename1.backend.security.oauth2.server.resource.JwtAuthenticationToken;
 import java.util.Map;
 import com.codename1.backend.security.oauth2.server.resource.BearerTokenResolver;
+import com.codename1.backend.security.oauth2.server.resource.DefaultBearerTokenResolver;
 
 /// Authenticates a request from its bearer token.
 ///
@@ -105,7 +106,8 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
                 ? ((BearerTokenAuthentication) result).getTokenAttributes() : null;
         Object cnf = attributes == null ? null : attributes.get("cnf");
         Object jkt = cnf instanceof Map ? ((Map) cnf).get("jkt") : null;
-        String authorization = request.getHeader("Authorization");
+        String authorization = request.getHeader(resolver instanceof DefaultBearerTokenResolver
+                ? ((DefaultBearerTokenResolver) resolver).getBearerTokenHeaderName() : "Authorization");
         boolean dpopScheme = authorization != null
                 && authorization.trim().regionMatches(true, 0, "DPoP ", 0, 5);
         if (jkt == null) {

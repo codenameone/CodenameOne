@@ -52,6 +52,11 @@ public final class DefaultBearerTokenResolver implements BearerTokenResolver {
         this.bearerTokenHeaderName = bearerTokenHeaderName;
     }
 
+    /// The header the token is read from: `Authorization` unless set.
+    public String getBearerTokenHeaderName() {
+        return bearerTokenHeaderName;
+    }
+
     @Override
     public String resolve(HttpServer.Request request) {
         String fromHeader = fromHeader(request);

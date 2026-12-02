@@ -113,6 +113,11 @@ public final class OAuth2AuthorizationServer {
     private final Attempts attempts;
     private final ClientAssertionVerifier assertions;
     private static final String DPOP_JKT = "cn1.oauth2.dpop.jkt";
+    // A row naming the key a refresh token is bound to, under a hash derived
+    // from the refresh token's own. It lives until its grant is removed:
+    // expiring before a kept refresh token would unbind it.
+    private static final String DPOP_BINDING = "dpop_binding";
+    private static final long FOREVER = Long.MAX_VALUE / 4;
     // Its replay cache is this process's: a proof replayed to another node
     // behind a balancer is caught only by its one-minute window.
     private final com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier dpop;
@@ -1224,6 +1229,9 @@ public final class OAuth2AuthorizationServer {
         // A DPoP proof (RFC 9449) binds what is issued to the key it was
         // signed with; the thumbprint reaches issue() through the request.
         String proof = request.getHeader("DPoP");
+        if (proof == null && client.getClientSettings().isRequireDPoP()) {
+            throw new Refusal(400, "invalid_dpop_proof", "This client must send a DPoP proof");
+        }
         if (proof != null) {
             try {
                 request.setAttribute(DPOP_JKT, dpop.verify(proof, "POST",
@@ -1246,6 +1254,10 @@ public final class OAuth2AuthorizationServer {
                     "This server does not issue tokens for that grant_type");
         }
         return json(200, answer);
+    }
+
+    private static String bindingHash(String refreshTokenHash) {
+        return OAuth2Parameters.sha256("dpop:" + refreshTokenHash);
     }
 
     private static void requireGrant(RegisteredClient client, AuthorizationGrantType grant) {
@@ -1370,6 +1382,14 @@ public final class OAuth2AuthorizationServer {
         }
         if (stored.getExpiresAt() <= now) {
             throw invalidGrant();
+        }
+        // A refresh token issued with a proof is refreshed only with a proof
+        // by the same key (RFC 9449 section 5): otherwise a stolen one would
+        // buy plain bearer tokens.
+        String[] binding = authorizations.findTokenData(DPOP_BINDING, bindingHash(hash), now);
+        if (binding != null && !binding[0].equals(request.getAttribute(DPOP_JKT))) {
+            throw new Refusal(400, "invalid_dpop_proof",
+                    "This refresh token is bound to a key: send a DPoP proof signed by it");
         }
         Set<String> scopes = authorization.getScopes();
         String asked = formParam(request, "scope");
@@ -1625,6 +1645,10 @@ public final class OAuth2AuthorizationServer {
         }
         if (refreshToken != null) {
             answer.put("refresh_token", refreshToken);
+            if (jkt != null && keptRefreshToken == null) {
+                authorizations.addTokenData(DPOP_BINDING, authorization.getId(),
+                        bindingHash(OAuth2Parameters.sha256(refreshToken)), FOREVER, (String) jkt);
+            }
         }
         if (scopes.contains("openid")) {
             JwtClaimsSet.Builder id = JwtClaimsSet.builder();
