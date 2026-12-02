@@ -166,6 +166,8 @@ public final class DevicePush {
         // root so `SourceFile` attributes -- `MyApp.kt` for a Kotlin class --
         // resolve. Repeated `--source` on the command line each add one root.
         List<File> sources = new ArrayList<File>();
+        List<File> libraries = new ArrayList<File>();
+        List<File> librarySources = new ArrayList<File>();
         String mainClass = "";
         int port = 18234;
         boolean lan = false;
@@ -178,6 +180,12 @@ public final class DevicePush {
                 classDirs.add(new File(args[++i]));
             } else if ("--source".equals(a)) {
                 sources.add(new File(args[++i]));
+            } else if ("--lib-classes".equals(a) && i + 1 < args.length) {
+                // A cn1lib's Java half (jar or class directory): runs without source.
+                libraries.add(new File(args[++i]));
+            } else if ("--lib-source".equals(a) && i + 1 < args.length) {
+                // A cn1lib's sources (jar or directory), shown when present.
+                librarySources.add(new File(args[++i]));
             } else if ("--main".equals(a)) {
                 mainClass = args[++i];
             } else if ("--port".equals(a)) {
@@ -234,7 +242,7 @@ public final class DevicePush {
                         + " -- build the project first");
                 System.exit(2);
             }
-            bundle = buildBundle(present, sources, mainClass);
+            bundle = buildBundle(present, sources, libraries, librarySources, mainClass);
         }
         System.out.println(frame == FRAME_STOP ? "stopping the device's program"
                 : "bundle " + bundle.length + " bytes");
@@ -262,7 +270,12 @@ public final class DevicePush {
 
     private static void usage() {
         System.out.println("DevicePush [--classes dir] [--source dir] [--main Class]"
+                + " [--lib-classes jar] [--lib-source jar]"
                 + " [--port 18234] [--lan] [--device <address>] [--stop]");
+        System.out.println("  --lib-classes  a cn1lib's classes (jar or directory); they run"
+                + " without source, the project's own classes may not");
+        System.out.println("  --lib-source   a cn1lib's sources (jar or directory), shown when"
+                + " present");
         System.out.println("  --stop  end the program the device is running instead of"
                 + " pushing one");
         System.out.println("  --device  connect straight to a device at this address,"
@@ -275,9 +288,18 @@ public final class DevicePush {
 
     // ------------------------------------------------------------ the bundle
 
-    private static byte[] buildBundle(List<File> classDirs, List<File> sourceRoots, String mainClass)
+    private static byte[] buildBundle(List<File> classDirs, List<File> sourceRoots,
+            List<File> libraries, List<File> librarySources, String mainClass)
             throws Exception {
         InterpBundleWriter w = new InterpBundleWriter();
+        // cn1libs first: their resources are then overwritten by the project's
+        // own of the same path. Only the project's classes are searched for an
+        // entry point below.
+        for (File lib : libraries) {
+            if (lib.exists()) {
+                InterpBundleFiles.addLibrary(w, lib);
+            }
+        }
         List<File> classes = new ArrayList<File>();
         for (File dir : classDirs) {
             collect(dir, classes);
@@ -290,8 +312,9 @@ public final class DevicePush {
         }
         // Every configured root contributes sources and resources. A Kotlin
         // project passes `src/main/java` and `src/main/kotlin`; a mixed
-        // project may add another. The runtime refuses to run a class whose
-        // source it cannot show, and resources -- theme.res, CSS, images --
+        // project may add another. The runtime refuses a push in which one of
+        // the project's own classes has no source (cn1lib classes are exempt),
+        // and resources -- theme.res, CSS, images --
         // travel with the bundle so the program wears its own design rather
         // than the host app's.
         for (File sourceRoot : sourceRoots) {
@@ -303,6 +326,12 @@ public final class DevicePush {
             File res = new File(sourceRoot.getParentFile(), "resources");
             if (res.isDirectory()) {
                 InterpBundleFiles.addResourceTree(w, res);
+            }
+        }
+        // Added after the project's own: a library file never displaces one.
+        for (File src : librarySources) {
+            if (src.exists()) {
+                InterpBundleFiles.addLibrarySources(w, src);
             }
         }
         // A CSS project's theme is compiled into the classes directory, never

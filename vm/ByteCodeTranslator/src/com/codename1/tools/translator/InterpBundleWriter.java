@@ -61,7 +61,7 @@ public class InterpBundleWriter {
     // also lose the volatile flag the runtime now needs to fence field
     // accesses. 6 added the framework version after the main class. Kept in
     // sync with InterpBundle.VERSION on the reader side.
-    private static final int VERSION = 6;
+    private static final int VERSION = 7;
 
     private static final int EXTERN_CLASS = 0;
     private static final int EXTERN_METHOD = 1;
@@ -86,6 +86,9 @@ public class InterpBundleWriter {
     /// The program's own resources -- theme.res, CSS, images -- keyed by the
     /// path an application loads them with, e.g. `/theme.res`.
     private final Map<String, byte[]> resources = new LinkedHashMap<String, byte[]>();
+
+    /// Internal names of the classes added with addLibraryClass.
+    private final java.util.Set<String> libraryNames = new java.util.LinkedHashSet<String>();
     private String mainClass;
     private String frameworkVersion;
 
@@ -102,6 +105,21 @@ public class InterpBundleWriter {
         new ClassReader(classFile).accept(cn, ClassReader.SKIP_FRAMES);
         interpreted.add(cn);
         interpretedNames.add(cn.name);
+    }
+
+    /**
+     * Adds a compiled class from a cn1lib. It is interpreted like any other,
+     * but marked as library code: the runtime runs it without source, where
+     * the project's own classes must each have theirs in the bundle.
+     */
+    public void addLibraryClass(byte[] classFile) {
+        addClass(classFile);
+        libraryNames.add(interpreted.get(interpreted.size() - 1).name);
+    }
+
+    /** True when a source with this bundle key was already added. */
+    public boolean hasSource(String fileName) {
+        return sources.containsKey(fileName);
     }
 
     /**
@@ -556,6 +574,11 @@ public class InterpBundleWriter {
         for (ClassNode lambda : InterpLambdaDesugar.desugar(interpreted)) {
             interpreted.add(lambda);
             interpretedNames.add(lambda.name);
+            // A lambda of a library class is library code too.
+            int cut = lambda.name.indexOf("$$Lambda$");
+            if (cut > 0 && libraryNames.contains(lambda.name.substring(0, cut))) {
+                libraryNames.add(lambda.name);
+            }
         }
 
         // Bodies are encoded first: doing so interns every string and extern
@@ -605,6 +628,11 @@ public class InterpBundleWriter {
             out.writeUTF(e.getKey());
             out.writeInt(e.getValue().length);
             out.write(e.getValue());
+        }
+
+        out.writeInt(libraryNames.size());
+        for (String name : libraryNames) {
+            out.writeUTF(name);
         }
         out.flush();
     }

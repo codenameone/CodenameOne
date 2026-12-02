@@ -62,7 +62,10 @@ public final class InterpBundle {
     /// the program was compiled against, right after the main class. It sits
     /// inside the authenticated body, so a device can trust it when it warns
     /// about a desktop on a different version.
-    public static final int VERSION = 6;
+    ///
+    /// Bumped to 7 when a trailing section started naming the classes that came
+    /// from a cn1lib. Those may run without source; every other class may not.
+    public static final int VERSION = 7;
 
     /// Extern kinds -- what a reference into the host app names.
     public static final int EXTERN_CLASS = 0;
@@ -99,6 +102,10 @@ public final class InterpBundle {
     /// when the bundle is loaded, so `Resources.openLayered("/theme")` finds
     /// the pushed program's theme rather than the runtime host's.
     Hashtable resources = new Hashtable();
+
+    /// Internal names of the classes that came from a cn1lib, each mapped to
+    /// itself. They run without source; the project's own classes cannot.
+    Hashtable libraryClasses = new Hashtable();
 
     String mainClass;
     String frameworkVersion;
@@ -145,6 +152,11 @@ public final class InterpBundle {
     }
 
     /// The resources this bundle carries, keyed by load path.
+    /// True when the named class came from a cn1lib rather than the project.
+    public boolean isLibraryClass(String internalName) {
+        return libraryClasses.get(internalName) != null;
+    }
+
     public Hashtable getResources() {
         return resources;
     }

@@ -25,6 +25,7 @@ package com.codename1.gradle.tasks;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
+import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.TaskAction;
@@ -59,6 +60,26 @@ public abstract class PushToDeviceTask extends DefaultTask {
     /// The main source set's source directories, shown on the device.
     @Internal
     public abstract ConfigurableFileCollection getSourceDirs();
+
+    /// The cn1lib jars on the runtime class path (see `isLibrary`); they
+    /// run on the device without source.
+    @Internal
+    public abstract ListProperty<String> getLibraries();
+
+    /// Sources jars of those cn1libs, where the repository has one.
+    @Internal
+    public abstract ListProperty<String> getLibrarySources();
+
+    /// The same rule as the Maven plugin's `DevicePushMojo.isLibrary`:
+    /// Codename One itself and the Kotlin and Compose runtimes are on the
+    /// device already; every other jar on the class path is a cn1lib's Java half.
+    public static boolean isLibrary(String group, String artifact) {
+        // The framework's own artifacts are all codenameone-*; the cn1libs
+        // published under the same group (cn1-admob-common, ...) are not.
+        return group != null && artifact != null
+                && !("com.codenameone".equals(group) && artifact.startsWith("codenameone-"))
+                && !group.startsWith("org.jetbrains") && !group.startsWith("androidx");
+    }
 
     /// `codenameone-parparvm` at the plugin's own version.
     @Internal
@@ -109,6 +130,14 @@ public abstract class PushToDeviceTask extends DefaultTask {
             if (version != null && version.length() > 0) {
                 args.add("--cn1-version");
                 args.add(version);
+            }
+            for (String lib : getLibraries().getOrElse(new ArrayList<String>())) {
+                args.add("--lib-classes");
+                args.add(lib);
+            }
+            for (String src : getLibrarySources().getOrElse(new ArrayList<String>())) {
+                args.add("--lib-source");
+                args.add(src);
             }
             String mainClass = getMainClass().getOrNull();
             if (mainClass != null && mainClass.length() > 0) {

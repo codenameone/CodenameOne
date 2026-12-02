@@ -64,9 +64,11 @@ Any Codename One application that's plain Java should run unchanged. That includ
 
 When a program fails, the stack trace names your classes and line numbers.
 
+Every class of your own project must have its source in the push, so it can be shown on the device. If one doesn't, the device refuses the program and names the classes that lack source. Classes from cn1libs are exempt.
+
 === What doesn't
 
-*Native code.* Your project's native interfaces and a cn1lib's native code can't be sent. The Java half of a cn1lib runs, and `NativeLookup` returns an implementation whose `isSupported()` is false, so a well-written program carries on without the feature.
+*Native code.* Your project's native interfaces and a cn1lib's native code can't be sent. The Java half of a cn1lib is sent with your program and runs, with or without its source, and `NativeLookup` returns an implementation whose `isSupported()` is false, so a well-written program carries on without the feature.
 
 *Anything that belongs to the app itself.* The installed app's name, home screen icon, launch screen, URL schemes, push notifications, background modes, extensions and widgets are Instant's, not your program's. Build hints don't apply. A permission Instant doesn't declare can't be used.
 

@@ -92,6 +92,7 @@ public class DevicePushMojo extends AbstractCN1Mojo {
                 args.add(dir.getAbsolutePath());
             }
         }
+        addLibraries(args);
         if (mainClass != null && mainClass.length() > 0) {
             args.add("--main");
             args.add(mainClass);
@@ -169,5 +170,50 @@ public class DevicePushMojo extends AbstractCN1Mojo {
             Thread.currentThread().interrupt();
             throw new MojoExecutionException("Interrupted", err);
         }
+    }
+
+    /// Passes every cn1lib jar on the compile class path -- transitively, since
+    /// cn1libs use other cn1libs -- as library classes, with its sources jar
+    /// when the repository has one beside it. A cn1lib's Java half is an
+    /// ordinary jar dependency (`<name>-common`), never unpacked into
+    /// target/classes, so without this the device would lack it. Library
+    /// classes run without source; the project's own may not. Codename One
+    /// itself and the Kotlin and Compose runtimes are on the device already.
+    /// The same rule as the Gradle plugin's `PushToDeviceTask.isLibrary`.
+    private void addLibraries(List<String> args) {
+        for (Object o : project.getArtifacts()) {
+            if (!(o instanceof org.apache.maven.artifact.Artifact)) {
+                continue;
+            }
+            org.apache.maven.artifact.Artifact a = (org.apache.maven.artifact.Artifact) o;
+            File jar = a.getFile();
+            String scope = a.getScope();
+            if (jar == null || !jar.isFile() || !jar.getName().endsWith(".jar")
+                    || "provided".equals(scope) || "test".equals(scope) || "system".equals(scope)
+                    || !isLibrary(a.getGroupId(), a.getArtifactId())) {
+                continue;
+            }
+            args.add("--lib-classes");
+            args.add(jar.getAbsolutePath());
+            String name = jar.getName();
+            File sources = new File(jar.getParentFile(),
+                    name.substring(0, name.length() - ".jar".length()) + "-sources.jar");
+            if (!sources.isFile() && a.getClassifier() != null && a.getClassifier().length() > 0) {
+                sources = new File(jar.getParentFile(),
+                        a.getArtifactId() + "-" + a.getVersion() + "-sources.jar");
+            }
+            if (sources.isFile()) {
+                args.add("--lib-source");
+                args.add(sources.getAbsolutePath());
+            }
+        }
+    }
+
+    static boolean isLibrary(String group, String artifact) {
+        // The framework's own artifacts are all codenameone-*; the cn1libs
+        // published under the same group (cn1-admob-common, ...) are not.
+        return group != null && artifact != null
+                && !("com.codenameone".equals(group) && artifact.startsWith("codenameone-"))
+                && !group.startsWith("org.jetbrains") && !group.startsWith("androidx");
     }
 }

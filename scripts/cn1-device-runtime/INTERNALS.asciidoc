@@ -225,7 +225,7 @@ These are the ones that will actually bite you.
 
 Neither target has a runtime `invokedynamic`, so the bundle writer rewrites the ones `javac` emits before anything reaches the device, and pushed code needs no compiler flag at any Java level. String concatenation compiled by JDK 9 or later (an `invokedynamic` against `StringConcatFactory`) becomes the `StringBuilder` chain `javac` produces for Java 8. Any `invokedynamic` the writer doesn't recognise is rejected with the bootstrap method named, rather than producing something that fails obscurely on the device.
 
-`InterpLambdaDesugar` rewrites each site into the class `LambdaMetafactory` would have spun -- captures in fields, the single abstract method forwarding to the lambda body, the call site becoming a plain static call -- so lambdas, method references, constructor references and bound receivers all work. The generated class inherits the source file of the class that contained the lambda, which is both true and required, since the runtime won't execute a class whose source it can't show.
+`InterpLambdaDesugar` rewrites each site into the class `LambdaMetafactory` would have spun -- captures in fields, the single abstract method forwarding to the lambda body, the call site becoming a plain static call -- so lambdas, method references, constructor references and bound receivers all work. The generated class inherits the source file of the class that contained the lambda, which is both true and required, since the runtime won't execute a project class whose source it can't show. A lambda in a cn1lib class is marked library code with its owner.
 
 === The API on the device isn't the API on your machine
 
@@ -292,7 +292,7 @@ A runtime host must override that handler to report the error and stop. This isn
 
 === Native interfaces degrade rather than fail
 
-A `cn1lib` is Java plus native code. The Java half is interpreted like the rest of your program. For the native half, `NativeLookup.create` returns the real implementation if it was compiled into the runtime app, and otherwise a stub whose `isSupported()` returns false. Your program compiles and runs; the feature reports itself unavailable.
+A `cn1lib` is Java plus native code. The Java half -- the library's jar on the project's class path -- is pushed with the program (`--lib-classes`, with its sources jar as `--lib-source` when the repository has one) and interpreted like the rest of it. Its classes are listed in the bundle as library classes, which run without source; see below. For the native half, `NativeLookup.create` returns the real implementation if it was compiled into the runtime app, and otherwise a stub whose `isSupported()` returns false. Your program compiles and runs; the feature reports itself unavailable.
 
 === `super.` needs the generated bridge, not the peer's method
 
@@ -303,8 +303,15 @@ That's what the `super_` bridges on every shim are for: `super.paint(g)` from in
 === Pushing an application, not a file
 
 `cn1:push` sends the module's whole compiled tree with all of its source roots,
-and carries every source -- the runtime won't run a class whose source it
-can't show, and an application is many files.
+and carries every source, because an application is many files and the
+runtime won't run a project class whose source it can't show. That rule
+(App Store guideline 2.5.2) lives in `InterpBundleReader.requireSourcesFor`:
+every class must map to a pushed source by package plus `SourceFile` (inner,
+anonymous and lambda classes share their outer's file, `.kt` included), and a
+push that breaks it is refused naming up to ten of the classes. Classes the
+bundle lists as library classes -- a cn1lib's, since bundle version 7 -- are
+exempt; the entry point never may be one. The flag is the desktop tool's
+claim, so it is a guard against mistakes, not against a hostile desktop.
 
 The entry point is discovered rather than named: a `main(String[])` if the
 bundle has one, otherwise a `Lifecycle` subclass, which is what a real Codename

@@ -81,6 +81,8 @@ final class ToolSupport {
                 t.getClassDirs().from(main.getOutput().getClassesDirs());
                 t.getSourceDirs().from(project.provider(() -> main.getAllJava().getSrcDirs()));
                 t.getMainClass().set(project.getProviders().gradleProperty("cn1.push.main"));
+                t.getLibraries().set(project.provider(() -> pushLibraries(project, false)));
+                t.getLibrarySources().set(project.provider(() -> pushLibraries(project, true)));
             }
         });
     }
@@ -358,5 +360,47 @@ final class ToolSupport {
                     return DesktopTool.CERTIFICATE_WIZARD;
             }
         }
+    }
+
+    /// The cn1lib jars on the runtime class path for `cn1Push`, or with
+    /// `sources` their sources jars where the repository has them. A cn1lib's
+    /// Java half is an ordinary jar dependency, so it is on the class path and
+    /// nowhere in the main source set's output.
+    static List<String> pushLibraries(Project project, boolean sources) {
+        List<String> out = new java.util.ArrayList<String>();
+        org.gradle.api.artifacts.Configuration cp = project.getConfigurations().findByName("runtimeClasspath");
+        if (cp == null) {
+            return out;
+        }
+        List<org.gradle.api.artifacts.Dependency> sourceDeps = new java.util.ArrayList<org.gradle.api.artifacts.Dependency>();
+        for (org.gradle.api.artifacts.result.ResolvedArtifactResult a
+                : cp.getIncoming().artifactView(v -> v.setLenient(true)).getArtifacts().getArtifacts()) {
+            if (!(a.getId().getComponentIdentifier()
+                    instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier)) {
+                continue;
+            }
+            org.gradle.api.artifacts.component.ModuleComponentIdentifier id =
+                    (org.gradle.api.artifacts.component.ModuleComponentIdentifier) a.getId().getComponentIdentifier();
+            File f = a.getFile();
+            if (!f.getName().endsWith(".jar")
+                    || !com.codename1.gradle.tasks.PushToDeviceTask.isLibrary(id.getGroup(), id.getModule())) {
+                continue;
+            }
+            if (sources) {
+                sourceDeps.add(project.getDependencies().create(
+                        id.getGroup() + ":" + id.getModule() + ":" + id.getVersion() + ":sources@jar"));
+            } else {
+                out.add(f.getAbsolutePath());
+            }
+        }
+        if (sources && !sourceDeps.isEmpty()) {
+            org.gradle.api.artifacts.Configuration src = project.getConfigurations().detachedConfiguration(
+                    sourceDeps.toArray(new org.gradle.api.artifacts.Dependency[0]));
+            src.setTransitive(false);
+            for (File f : src.getIncoming().artifactView(v -> v.setLenient(true)).getFiles()) {
+                out.add(f.getAbsolutePath());
+            }
+        }
+        return out;
     }
 }

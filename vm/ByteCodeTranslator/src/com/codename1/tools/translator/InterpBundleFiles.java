@@ -157,4 +157,133 @@ public final class InterpBundleFiles {
             }
         }
     }
+
+    /**
+     * Adds a cn1lib's Java half -- a jar, or a directory of classes -- as
+     * library classes, which the runtime runs without source. Its other files
+     * are added as resources, except a {@code theme.res}, which is the
+     * project's to supply; add libraries before the project's own resources so
+     * a project file of the same path wins.
+     */
+    public static void addLibrary(InterpBundleWriter w, File lib) throws IOException {
+        if (lib.isDirectory()) {
+            addLibraryDir(w, lib, lib);
+            return;
+        }
+        java.util.zip.ZipFile zip = new java.util.zip.ZipFile(lib);
+        try {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> e = zip.entries();
+            while (e.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = e.nextElement();
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                InputStream in = zip.getInputStream(entry);
+                try {
+                    addLibraryEntry(w, entry.getName(), readAll(in));
+                } finally {
+                    in.close();
+                }
+            }
+        } finally {
+            zip.close();
+        }
+    }
+
+    private static void addLibraryDir(InterpBundleWriter w, File root, File dir) throws IOException {
+        File[] kids = dir.listFiles();
+        if (kids == null) {
+            return;
+        }
+        for (File f : kids) {
+            if (f.isDirectory()) {
+                addLibraryDir(w, root, f);
+            } else {
+                String rel = root.toPath().relativize(f.toPath()).toString().replace(File.separatorChar, '/');
+                addLibraryEntry(w, rel, Files.readAllBytes(f.toPath()));
+            }
+        }
+    }
+
+    private static void addLibraryEntry(InterpBundleWriter w, String name, byte[] data) {
+        if (name.startsWith("META-INF/") || name.endsWith("module-info.class")
+                || name.endsWith("package-info.class")) {
+            return;
+        }
+        if (name.endsWith(".class")) {
+            w.addLibraryClass(data);
+        } else if (!InterpBundleWriter.isSourceFile(name) && !"theme.res".equals(name)) {
+            w.addResource(name, data);
+        }
+    }
+
+    /**
+     * Adds the sources a cn1lib ships -- its sources jar, or a source
+     * directory -- so its classes can be shown too. Best effort: library code
+     * runs without source, so a file that collides with one already in the
+     * bundle, or that cannot be read, is skipped rather than failing the push.
+     */
+    public static void addLibrarySources(InterpBundleWriter w, File src) {
+        try {
+            if (src.isDirectory()) {
+                addLibrarySourceDir(w, src);
+                return;
+            }
+            java.util.zip.ZipFile zip = new java.util.zip.ZipFile(src);
+            try {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> e = zip.entries();
+                while (e.hasMoreElements()) {
+                    java.util.zip.ZipEntry entry = e.nextElement();
+                    String name = entry.getName();
+                    int slash = name.lastIndexOf('/');
+                    String file = name.substring(slash + 1);
+                    if (entry.isDirectory() || !InterpBundleWriter.isSourceFile(file)) {
+                        continue;
+                    }
+                    InputStream in = zip.getInputStream(entry);
+                    try {
+                        addLibrarySource(w, file, new String(readAll(in), StandardCharsets.UTF_8));
+                    } finally {
+                        in.close();
+                    }
+                }
+            } finally {
+                zip.close();
+            }
+        } catch (IOException ex) {
+            System.err.println("skipping library sources " + src + ": " + ex.getMessage());
+        }
+    }
+
+    private static void addLibrarySourceDir(InterpBundleWriter w, File dir) throws IOException {
+        File[] kids = dir.listFiles();
+        if (kids == null) {
+            return;
+        }
+        for (File f : kids) {
+            if (f.isDirectory()) {
+                addLibrarySourceDir(w, f);
+            } else if (InterpBundleWriter.isSourceFile(f.getName())) {
+                addLibrarySource(w, f.getName(),
+                        new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    private static void addLibrarySource(InterpBundleWriter w, String file, String text) {
+        String key = InterpBundleWriter.sourceKey(InterpBundleWriter.packageOf(text, file), file);
+        if (!w.hasSource(key)) {
+            w.addSource(key, text);
+        }
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
+    }
 }

@@ -138,6 +138,14 @@ public final class InterpBundleReader {
             b.resources.put(path, data);
         }
 
+        // Classes the desktop marked as coming from a cn1lib -- third-party
+        // library code, which may run without its source (see requireSourcesFor).
+        int libraryCount = in.readInt();
+        for (int i = 0; i < libraryCount; i++) {
+            String name = in.readUTF();
+            b.libraryClasses.put(name, name);
+        }
+
         requireSourcesFor(b);
         return b;
     }
@@ -160,23 +168,51 @@ public final class InterpBundleReader {
     /// than trusting the tool chain means a bundle built by any other route
     /// still cannot bypass it.
     private static void requireSourcesFor(InterpBundle b) throws IOException {
+        // The project's own classes must each be viewable. Classes from a
+        // cn1lib are third-party library code the user did not write and are
+        // allowed to run without source. The entry point is the project's by
+        // definition, so a bundle cannot declare its way out by marking it.
+        String main = b.getMainClass();
+        if (main != null && b.libraryClasses.get(main) != null) {
+            throw new IOException("the entry point " + main.replace('/', '.')
+                    + " is marked as library code; the device runtime only starts "
+                    + "a program whose source it can show");
+        }
+        StringBuilder missing = new StringBuilder();
+        int count = 0;
         for (int i = 0; i < b.classes.length; i++) {
             InterpClass c = b.classes[i];
-            if (c.sourceFile == null || c.sourceFile.length() == 0) {
-                throw new IOException("class " + c.name
-                        + " was compiled without source information; the device runtime "
-                        + "only executes code whose source it can show");
+            if (b.libraryClasses.get(c.name) != null) {
+                continue;
             }
             // Keyed by package, not by file name: two classes named Util in
             // different packages both declare "Util.java", and a bare-name map
-            // keeps only one of them.
-            if (b.sources.get(sourceKey(c)) == null) {
-                throw new IOException("bundle is missing the source file "
-                        + sourceKey(c) + " for class " + c.name
-                        + "; the device runtime only executes code whose source it can show");
+            // keeps only one of them. Inner, anonymous and lambda classes carry
+            // their outer class's SourceFile, so they share its file.
+            if (c.sourceFile == null || c.sourceFile.length() == 0
+                    || b.sources.get(sourceKey(c)) == null) {
+                if (count < MAX_LISTED) {
+                    if (count > 0) {
+                        missing.append(", ");
+                    }
+                    missing.append(c.name.replace('/', '.'));
+                }
+                count++;
             }
         }
+        if (count > 0) {
+            if (count > MAX_LISTED) {
+                missing.append(" and ").append(count - MAX_LISTED).append(" more");
+            }
+            throw new IOException("the push has no source for " + count
+                    + (count == 1 ? " class" : " classes") + " of the project: " + missing
+                    + ". The device runtime only executes the project's code when it can show "
+                    + "its source; push the source roots, or compile with source information");
+        }
     }
+
+    /// How many classes a refusal names before it summarizes the rest.
+    private static final int MAX_LISTED = 10;
 
     /// The bundle key for a class's source: its package, then the file name the
     /// SourceFile attribute records. Mirrors InterpBundleWriter.sourceKey.
