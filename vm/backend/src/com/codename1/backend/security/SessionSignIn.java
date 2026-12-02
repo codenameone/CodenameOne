@@ -132,11 +132,12 @@ public final class SessionSignIn {
     public HttpServer.Response complete(HttpServer.Request request, Authentication authentication,
                                         boolean rememberMe, AuthenticationSuccessHandler handler,
                                         boolean secondFactor) throws Exception {
-        sessionAuthentication.onAuthentication(request);
+        sessionAuthentication.onAuthentication(request, authentication);
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         SecurityContextHolder.setContext(context);
         repository.saveContext(context, request);
+        sessionAuthentication.registered(request, authentication);
         for (Listener listener : listeners) {
             listener.success(request, authentication, rememberMe, secondFactor);
         }

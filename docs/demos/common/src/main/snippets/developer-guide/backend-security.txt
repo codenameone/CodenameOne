@@ -17,9 +17,8 @@ Strict-Transport-Security: max-age=31536000 ; includeSubDomains
 // end::backend-security-headers[]
 
 // tag::backend-security-build-errors[]
-@PreAuthorize("hasPermission(#id, 'read')") on Reports.read: hasPermission(...) is not
-supported: there is no PermissionEvaluator. Write the decision as a bean method and call
-it: @permissions.canRead(authentication, #id).
+@PreAuthorize("hasPermission('read')") on Reports.read: hasPermission takes (target,
+permission) or (id, 'Type', permission); it was given 1 arguments
 
 @PreAuthorize("#order.owner.id == authentication.name") on Reports.open: #order.owner is a
 property chain, which is not supported: the build compiles expressions and does not read

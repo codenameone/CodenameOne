@@ -379,6 +379,20 @@ the `changeSessionId()` call that the sessions chapter asks you to make by
 hand. `sessionFixation` chooses otherwise: `newSession()` starts an empty
 session, and `none()` leaves the session as it is.
 
+`maximumSessions(n)` limits how many sessions one user can have. A sign-in past
+the limit expires the user's least recently used session. That session's next
+request is signed out and redirected to `expiredUrl`, or answered 401 when no
+URL is set. With `maxSessionsPreventsLogin(true)` the new sign-in is refused
+instead, as a wrong password is, until an earlier session signs out or times
+out. As in Spring, the count is kept in memory by each server instance. Pass a
+`SessionRegistry` to `sessionRegistry` to list or expire sessions from your
+own code.
+
+[source,java]
+----
+http.sessionManagement(s -> s.maximumSessions(1).expiredUrl("/login?expired"));
+----
+
 ==== Security headers
 
 Every chain puts these on its responses:
@@ -476,9 +490,40 @@ What the build can't compile, it refuses with the reason and the fix:
 include::../demos/common/src/main/snippets/developer-guide/backend-security.txt[tag=backend-security-build-errors,indent=0]
 ----
 
-The build also refuses `returnObject`, `T(...)`, `@PostAuthorize`, `@PreFilter`
-and `@PostFilter`, two security annotations on one element, and an annotation
+The build also refuses `T(...)`, a property chain on a parameter such as
+`#order.owner.id`, two security annotations on one element, and an annotation
 on an interface method or an abstract method.
+
+==== Permissions, results and filters
+
+`hasPermission(target, 'read')` and `hasPermission(#id, 'Doc', 'read')` ask the
+application's `PermissionEvaluator` bean, which has Spring's two methods. With
+no such bean every check is denied, as Spring's `DenyAllPermissionEvaluator`
+does. Two evaluator beans are a build error.
+
+`@PostAuthorize` runs after the method and reads its result as `returnObject`.
+A failed check throws `AccessDeniedException`, so the caller never sees the
+value. The method still ran, so keep it free of side effects.
+
+`@PreFilter` removes elements from a `Collection` or array argument, and
+`@PostFilter` removes them from the result. Each element is `filterObject`. A
+method with more than one collection argument names it with `filterTarget`. A
+mutable collection is filtered in place, and an array is replaced by a shorter
+copy. A `Map` or a stream is refused.
+
+[source,java]
+----
+@PostAuthorize("returnObject.owner == authentication.name or hasRole('ADMIN')")
+public Doc load(@P("id") long id) { ... }
+
+@PostFilter("hasPermission(filterObject, 'read')")
+public List<Doc> all() { ... }
+----
+
+`returnObject` and `filterObject` take property chains, such as
+`returnObject.owner`. The build resolves each step from the declared type to a
+public getter or field. ACL storage isn't provided: a `PermissionEvaluator`
+over your own tables is the replacement.
 
 Because the build rewrites the method itself instead of wrapping the object in
 a proxy, the check runs however the method is called: from another bean, from
@@ -2649,16 +2694,15 @@ read by the build, because it decides what's linked into the server.
 
 ==== What isn't supported
 
-* **In expressions:** `hasPermission` and ACLs, `returnObject`, `T(...)`,
-  property chains such as `#order.owner.id`, and `@PostAuthorize`,
-  `@PreFilter` and `@PostFilter`. Put the decision in a bean method and call
-  it.
+* **In expressions:** ACL storage, `T(...)`, and property chains on a
+  parameter such as `#order.owner.id`. Put the decision in a bean method or a
+  `PermissionEvaluator` and call it.
 * **Method security on an interface method or an abstract method,** and two
   security annotations on one element.
 * **Replaying a request after sign-in.** Only the address of a `GET` is
   remembered.
-* **Concurrent-session control.** `sessionManagement` sets the creation policy
-  and the fixation strategy, and nothing else.
+* **Concurrent-session control across servers.** `maximumSessions` counts the
+  sessions each instance served.
 * **Ways of signing in beyond this chapter's.** Form, HTTP Basic, OAuth2 and
   OpenID Connect, SAML 2.0, LDAP and Active Directory, passkeys, API keys,
   bearer tokens (JWTs) and `remember-me` are covered. Anything else is a filter

@@ -79,11 +79,12 @@ public final class RememberMeAuthenticationFilter implements SecurityFilter {
             }
             if (remembered != null) {
                 // A new session id for the signed-in state, as for any sign-in.
-                sessionAuthentication.onAuthentication(request);
+                sessionAuthentication.onAuthentication(request, remembered);
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(remembered);
                 SecurityContextHolder.setContext(context);
                 repository.saveContext(context, request);
+                sessionAuthentication.registered(request, remembered);
             }
         }
         return chain.doFilter(request);
