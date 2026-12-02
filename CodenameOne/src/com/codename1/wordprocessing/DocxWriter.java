@@ -1883,7 +1883,11 @@ final class DocxWriter {
             if (f.locked) {
                 b.append(" w:fldLock=\"1\"");
             }
-            b.append("/></w:r><w:r>");
+            if (f.docxFormData != null) {
+                b.append('>').append(f.docxFormData).append("</w:fldChar></w:r><w:r>");
+            } else {
+                b.append("/></w:r><w:r>");
+            }
             runProps(b, style, null);
             textElement(b, "instrText", " " + f.instruction + " ");
             b.append("</w:r><w:r>");

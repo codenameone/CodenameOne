@@ -229,6 +229,9 @@ final class DocxReader {
         int[] border;
         Integer dropCap;
         Boolean dropCapMargin;
+        /// The paragraph's own frame as the file wrote it, written back unless it became a
+        /// drop cap of the paragraph that follows.
+        String frame;
 
         void overlay(Para p) {
             if (p == null) {
@@ -1581,6 +1584,8 @@ final class DocxReader {
         boolean fieldResult;
         boolean fieldAbandoned;
         boolean fieldLocked;
+        /// The open field's form field data as written, or null.
+        String formData;
         final StringBuilder instr = new StringBuilder(); //NOPMD AvoidStringBufferField - one paragraph text, reset per paragraph
         RichText.Builder result;
         TextStyle fieldStyle;
@@ -1692,7 +1697,7 @@ final class DocxReader {
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
                 && built.runStyle(0).revision == null && st.bookmarks.isEmpty()
-                && direct.markup == null && !ownProps && built.runStyle(0).markup.length() == 0) {
+                && direct.markup == null && direct.frame == null && !ownProps && built.runStyle(0).markup.length() == 0) {
             // a paragraph with properties of its own (a style, alignment, indents, the run's
             // language) stays a paragraph: a picture block writes none of them back
             // a picture block holds no bookmark or paragraph markup the model does not hold, so
@@ -1708,6 +1713,9 @@ final class DocxReader {
             pendingDropLines = p.dropCap.intValue();
             pendingDropMargin = p.dropCapMargin != null && p.dropCapMargin.booleanValue();
             return;
+        }
+        if (direct.frame != null) {
+            direct.markup = direct.markup == null ? direct.frame : direct.markup + direct.frame;
         }
         int dropLines = 0;
         boolean dropMargin = false;
@@ -1837,6 +1845,15 @@ final class DocxReader {
                     }
                     p.dropCap = Integer.valueOf(lines);
                     p.dropCapMargin = Boolean.valueOf("margin".equals(dc));
+                }
+                if (styleId != null) {
+                    // a text frame (or a drop cap whose frame does not join the paragraph
+                    // that follows) has no place in the model; the file's own frame is kept
+                    String raw = x.rawElement();
+                    if (mainNamespaceOnly(raw)) {
+                        p.frame = raw;
+                    }
+                    continue;
                 }
             } else if ("jc".equals(n)) {
                 String v = x.attr("val");
@@ -2563,7 +2580,9 @@ final class DocxReader {
             return;
         }
         TextStyle s = st.fieldStyle != null ? st.fieldStyle : style(st.base, st.link, st.revision);
-        st.append(new Field(trimmed, result.displayText(), st.fieldLocked), s);
+        Field f = new Field(trimmed, result.displayText(), st.fieldLocked);
+        st.append(st.formData == null ? f : f.withDocxFormData(st.formData), s);
+        st.formData = null;
         st.fieldLocked = false;
     }
 
@@ -2683,7 +2702,13 @@ final class DocxReader {
                 if ("begin".equals(x.attr("fldCharType")) && st.fieldDepth == 0) {
                     st.fieldLocked = onOffAttr(x.attr("fldLock"));
                 }
+                boolean begin = "begin".equals(x.attr("fldCharType"));
                 fieldChar(x.attr("fldCharType"), st);
+                if (begin && st.fieldDepth == 1) {
+                    // a form field's data (its name, entries, defaults), kept as written
+                    st.formData = fieldFormData(x);
+                    continue;
+                }
             } else if ("footnoteReference".equals(n) || "endnoteReference".equals(n)) {
                 boolean foot = "footnoteReference".equals(n);
                 String id = x.attr("id");
@@ -2857,6 +2882,24 @@ final class DocxReader {
             v = v * 16 + d;
         }
         return v;
+    }
+
+    /// The `w:ffData` inside the `w:fldChar` the scanner stands on, as written, or null;
+    /// consumes the element.
+    private static String fieldFormData(XmlScanner x) throws IOException {
+        String out = null;
+        for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("ffData".equals(x.name)) {
+                String raw = x.rawElement();
+                out = wordOnly(raw) ? raw : null;
+            } else {
+                x.skipElement();
+            }
+        }
+        return out;
     }
 
     private void fieldChar(String type, ParaState st) {
@@ -3795,8 +3838,11 @@ final class DocxReader {
                         if (inner != null) {
                             cell.add(inner);
                         }
-                    } else if ("sdt".equals(x.name) || "sdtContent".equals(x.name)
-                            || "customXml".equals(x.name)) {
+                    } else if ("sdt".equals(x.name)) {
+                        // a content control around blocks of the cell keeps its properties,
+                        // as one in the body does
+                        blockSdt(x, cell, false, inMainBody || keptPart != null);
+                    } else if ("sdtContent".equals(x.name) || "customXml".equals(x.name)) {
                         content(x, cell, false);
                     } else {
                         x.skipElement();

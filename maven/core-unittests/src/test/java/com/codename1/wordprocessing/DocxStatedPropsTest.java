@@ -49,6 +49,44 @@ class DocxStatedPropsTest extends UITestBase {
     }
 
     @Test
+    void textFrameIsKeptButADropCapFrameStillJoins() throws IOException {
+        Document d = TextBreakTest.body("<w:p><w:pPr><w:framePr w:w=\"2000\" w:hSpace=\"180\""
+                + " w:wrap=\"around\" w:hAnchor=\"page\" w:x=\"1500\"/></w:pPr>"
+                + "<w:r><w:t>framed text</w:t></w:r></w:p>"
+                + "<w:p><w:pPr><w:framePr w:dropCap=\"drop\" w:lines=\"2\"/></w:pPr>"
+                + "<w:r><w:t>W</w:t></w:r></w:p><w:p><w:r><w:t>ord</w:t></w:r></w:p>");
+        String xml = TextBreakTest.documentXml(d);
+        assertTrue(xml.indexOf("<w:framePr w:w=\"2000\" w:hSpace=\"180\" w:wrap=\"around\""
+                + " w:hAnchor=\"page\" w:x=\"1500\"/>") > 0, xml);
+        // the drop cap is the writer's own frame again, written once
+        assertTrue(TextBreakTest.count(xml, "w:dropCap=\"drop\"") == 1, xml);
+        assertTrue(TextBreakTest.count(xml, "<w:framePr ") == 2, xml);
+    }
+
+    @Test
+    void formFieldDataIsKept() throws IOException {
+        String ff = "<w:ffData><w:name w:val=\"Pick\"/><w:enabled/><w:ddList>"
+                + "<w:listEntry w:val=\"one\"/><w:listEntry w:val=\"two\"/></w:ddList></w:ffData>";
+        Document d = TextBreakTest.body("<w:p><w:r><w:fldChar w:fldCharType=\"begin\">" + ff
+                + "</w:fldChar></w:r><w:r><w:instrText> FORMDROPDOWN </w:instrText></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>one</w:t></w:r>"
+                + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>");
+        String xml = TextBreakTest.documentXml(d);
+        assertTrue(xml.indexOf("<w:fldChar w:fldCharType=\"begin\">" + ff + "</w:fldChar>") > 0, xml);
+    }
+
+    @Test
+    void contentControlInsideACellKeepsItsProperties() throws IOException {
+        Document d = TextBreakTest.body("<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>"
+                + "<w:tr><w:tc><w:sdt><w:sdtPr><w:alias w:val=\"Cell\"/><w:id w:val=\"7\"/></w:sdtPr>"
+                + "<w:sdtContent><w:p><w:r><w:t>in</w:t></w:r></w:p></w:sdtContent></w:sdt></w:tc>"
+                + "</w:tr></w:tbl><w:p/>");
+        String xml = TextBreakTest.documentXml(d);
+        assertTrue(xml.indexOf("<w:alias w:val=\"Cell\"/>") > 0, xml);
+        assertTrue(xml.indexOf("<w:sdtContent>") > xml.indexOf("<w:tc>"), xml);
+    }
+
+    @Test
     void zeroIndentsAndNumberingZeroAreStatedAgain() throws IOException {
         Document d = TextBreakTest.body("<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/>"
                 + "<w:numId w:val=\"0\"/></w:numPr><w:ind w:left=\"0\" w:firstLine=\"0\"/></w:pPr>"

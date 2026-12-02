@@ -2894,7 +2894,9 @@ public final class PackagePassthrough {
                 if (!out.containsKey(name) && !derived(t)) {
                     labels.add(partLabel(t));
                 }
-            } else if (xml(t)) {
+            } else if (xml(t) && !derived(t)) {
+                // a derived part (Word 2010's styles copy) loses nothing when it is dropped,
+                // even while a glossary keeps a part of the same type to compare it with
                 elements(withoutEmptyRuns(e.getValue()), srcElements, t);
             }
         }
