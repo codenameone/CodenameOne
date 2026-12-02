@@ -36,7 +36,7 @@ Codename One has a free version and paid versions. So yes & no.
 
 The base product is open source but our build system requires servers (Macs, Windows machines etc.) and we place a quota on their usage to prevent overuse which would deprive paying users from service.
 
-With the free version, there is a JAR size limit of 4 MB. Notice that this is a very high limit as it applies only to your bytcode and not to the Codename One builtin API's and you can create pretty remarkable apps within this limit (all our demos fit within that limit).
+With the free version, there is a JAR size limit of 4 MB. Notice that this is a very high limit as it applies only to your bytecode and not to the Codename One built-in APIs and you can create pretty remarkable apps within this limit (all our demos fit within that limit).
 
 The free tier allows you to use your generated apps commercially and place have no restrictions on them. There are no nag screens or license limitations!
 
