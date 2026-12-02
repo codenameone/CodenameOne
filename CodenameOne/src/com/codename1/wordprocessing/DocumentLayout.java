@@ -1492,6 +1492,10 @@ public final class DocumentLayout {
                 // the first column sits at the right edge
                 x = colX[cols] - x - w;
             }
+            if (a[1] < t.gridBefore(a[0])) {
+                // a grid column the row skips before its first cell: nothing is drawn there
+                continue;
+            }
             Table.CellFormat f = t.cellFormat(a[0], a[1]);
             int fill = f.shading >= 0 || f.clearsFill() ? f.shading : t.styleFill(a[0], a[1]);
             if (fill < 0 && s.header && t.style().length() == 0 && !f.clearsFill()) {

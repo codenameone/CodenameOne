@@ -158,6 +158,26 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
         assertEquals("PNG", part(out, target));
     }
 
+    /// A drawing in the body that declares the VML namespace on its own element must not stand
+    /// in for a declaration on the root: the carried background sits outside that drawing, and
+    /// its `v:` prefix was left unbound (a malformed part) when any declaration in the part
+    /// counted.
+    @Test
+    void backgroundDeclaresVmlOnTheRootWhenOnlyADrawingDoes() throws IOException {
+        String body = "<w:document" + NS + "><w:background w:color=\"FFFFCC\"><v:background" + VNS
+                + " id=\"_x0000_s1025\" o:bwmode=\"white\" fillcolor=\"#ffc\"><v:fill r:id=\"rId2\" type=\"tile\"/>"
+                + "</v:background></w:background><w:body><w:p><w:r><w:pict><v:rect" + VNS
+                + " style=\"width:10pt;height:10pt\"/></w:pict></w:r></w:p><w:sectPr/></w:body></w:document>";
+        String rel = "<Relationship Id=\"rId2\" Type=\"" + REL + "image\" Target=\"media/bg.png\"/>";
+        byte[] src = pack(body, rel, SETTINGS, true);
+        byte[] out = PackagePassthrough.carry(src, save(DocxFormatTest.read(src)));
+        String s = part(out, "word/document.xml");
+        assertTrue(s.indexOf("<v:fill") >= 0, s);
+        int rootAt = s.indexOf("<w:document");
+        String root = s.substring(rootAt, s.indexOf('>', rootAt));
+        assertTrue(root.indexOf("xmlns:v=\"urn:schemas-microsoft-com:vml\"") >= 0, root);
+    }
+
     @Test
     void changedBackgroundColorDropsTheFill() throws IOException {
         String body = "<w:document" + NS + VNS + "><w:background w:color=\"FFFFCC\"><v:background "

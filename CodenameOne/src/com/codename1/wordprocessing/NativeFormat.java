@@ -354,6 +354,9 @@ final class NativeFormat {
         if (r != null) {
             x.attr("revision-id", r.id.length() == 0 ? "r0" : r.id).attr("revision-kind", r.kind)
                     .attr("revision-author", r.author).attr("revision-date", r.date);
+            if (r.name.length() > 0) {
+                x.attr("revision-name", r.name);
+            }
         }
         x.raw(">");
         x.text(text, false);
@@ -856,7 +859,7 @@ final class NativeFormat {
             return null;
         }
         return new Revision(id, x.attr("revision-kind"), x.attr("revision-author"),
-                x.attr("revision-date"));
+                x.attr("revision-date"), x.attr("revision-name"));
     }
 
     private static int hex(String s, int fallback) {

@@ -961,6 +961,10 @@ public final class Table implements Block {
         List<String> rowMarkup;
         // per row, an OpenDocument row's properties element as read, after the height it held
         List<String> odtRowMarkup;
+        // per row, the grid columns skipped before its first cell (w:gridBefore) and the
+        // w:wBefore element as read; null when no row skips any
+        List<Integer> before;
+        List<String> beforeWidth;
         String style = "";
         int look = LOOK_DEFAULT;
         String caption = "";
@@ -985,6 +989,8 @@ public final class Table implements Block {
             x.heights = new ArrayList<Float>(heights);
             x.rowMarkup = rowMarkup == null ? null : new ArrayList<String>(rowMarkup);
             x.odtRowMarkup = odtRowMarkup == null ? null : new ArrayList<String>(odtRowMarkup);
+            x.before = before == null ? null : new ArrayList<Integer>(before);
+            x.beforeWidth = beforeWidth == null ? null : new ArrayList<String>(beforeWidth);
             x.style = style;
             x.look = look;
             x.caption = caption;
@@ -1044,6 +1050,17 @@ public final class Table implements Block {
                 }
                 x.rowMarkup = m;
             }
+            if (in != null && in.before != null && in.beforeWidth != null) {
+                List<Integer> bn = new ArrayList<Integer>(rows);
+                List<String> bw = new ArrayList<String>(rows);
+                for (int r = 0; r < rows; r++) {
+                    boolean has = r < in.before.size() && r < in.beforeWidth.size();
+                    bn.add(has ? in.before.get(r) : Integer.valueOf(0));
+                    bw.add(has ? in.beforeWidth.get(r) : "");
+                }
+                x.before = bn;
+                x.beforeWidth = bw;
+            }
             if (in != null && in.odtRowMarkup != null) {
                 List<String> m = new ArrayList<String>(rows);
                 for (int r = 0; r < rows; r++) {
@@ -1067,6 +1084,10 @@ public final class Table implements Block {
             if (x.rowMarkup != null) {
                 x.rowMarkup.add(Math.min(at, x.rowMarkup.size()), "");
             }
+            if (x.before != null && x.beforeWidth != null) {
+                x.before.add(Math.min(at, x.before.size()), Integer.valueOf(0));
+                x.beforeWidth.add(Math.min(at, x.beforeWidth.size()), "");
+            }
             if (x.odtRowMarkup != null) {
                 x.odtRowMarkup.add(Math.min(at, x.odtRowMarkup.size()), "");
             }
@@ -1079,6 +1100,12 @@ public final class Table implements Block {
             x.heights.remove(at);
             if (x.rowMarkup != null && at < x.rowMarkup.size()) {
                 x.rowMarkup.remove(at);
+            }
+            if (x.before != null && at < x.before.size()) {
+                x.before.remove(at);
+            }
+            if (x.beforeWidth != null && at < x.beforeWidth.size()) {
+                x.beforeWidth.remove(at);
             }
             if (x.odtRowMarkup != null && at < x.odtRowMarkup.size()) {
                 x.odtRowMarkup.remove(at);
@@ -1467,6 +1494,69 @@ public final class Table implements Block {
     String odtRowMarkup(int row) {
         List<String> m = ex.odtRowMarkup;
         return m == null || row < 0 || row >= m.size() ? "" : m.get(row);
+    }
+
+    /// A copy carrying, per row, the grid columns a file skipped before the row's first cell
+    /// and that file's markup for their width (empty for none). The reader keeps an empty
+    /// cell in each skipped column, so the grid stays rectangular; a row inserted later skips
+    /// none.
+    Table withRowsBefore(List<Integer> skipped, List<String> widthMarkup) {
+        Extras x = ex.copy();
+        x.before = skipped == null ? null : new ArrayList<Integer>(skipped);
+        x.beforeWidth = skipped == null || widthMarkup == null ? null : new ArrayList<String>(widthMarkup);
+        if (x.beforeWidth == null) {
+            x.before = null;
+        }
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The grid columns skipped before the row's first cell: no cell is drawn or written in
+    /// them. Only the leading columns that are still empty and outside any merge count, so a
+    /// skipped column that has since been given content is an ordinary cell again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row
+    ///
+    /// #### Returns
+    ///
+    /// the number of leading columns the row skips, 0 for none
+    public int gridBefore(int row) {
+        List<Integer> b = ex.before;
+        if (b == null || row < 0 || row >= b.size() || row >= cells.size()) {
+            return 0;
+        }
+        int n = Math.min(b.get(row).intValue(), cells.get(row).size() - 1);
+        for (Merge m : merges) {
+            if (row >= m.row && row < m.row + m.rows && m.column < n) {
+                n = m.column;
+            }
+        }
+        for (int c = 0; c < n; c++) {
+            if (!emptyCell(cells.get(row).get(c))) {
+                return c;
+            }
+        }
+        return Math.max(0, n);
+    }
+
+    private static boolean emptyCell(List<Block> cell) {
+        if (cell.isEmpty()) {
+            return true;
+        }
+        return cell.size() == 1 && cell.get(0) instanceof Paragraph
+                && ((Paragraph) cell.get(0)).text.length() == 0;
+    }
+
+    /// The width markup [#withRowsBefore(List, List)] gave the row, while the row still skips
+    /// every column it was read with; empty otherwise.
+    String gridBeforeMarkup(int row) {
+        List<Integer> b = ex.before;
+        List<String> w = ex.beforeWidth;
+        if (b == null || w == null || row < 0 || row >= b.size() || row >= w.size()) {
+            return "";
+        }
+        return gridBefore(row) == b.get(row).intValue() ? w.get(row) : "";
     }
 
     /// The row properties [#withRowMarkup(List)] gave the row, or empty.

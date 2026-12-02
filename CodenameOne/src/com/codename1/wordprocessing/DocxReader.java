@@ -1847,6 +1847,8 @@ final class DocxReader {
         // the smart tags the runs being read sit in; see TextStyle.wrap
         String wrap = "";
         Revision revision;
+        // the name of the move range most recently opened, paired with the moved runs inside it
+        String moveName;
         boolean columnBreak;
         final List<String> bookmarks = new ArrayList<String>();
         int fieldDepth;
@@ -2591,9 +2593,10 @@ final class DocxReader {
         } else if ("ins".equals(n) || "moveTo".equals(n) || "del".equals(n)
                 || "moveFrom".equals(n)) {
             Revision saved = st.revision;
-            boolean deletion = "del".equals(n) || "moveFrom".equals(n);
-            st.revision = new Revision(x.attr("id"), deletion ? Revision.DELETE : Revision.INSERT,
-                    x.attr("author"), x.attr("date"));
+            String kind = "del".equals(n) ? Revision.DELETE : "moveFrom".equals(n) ? Revision.MOVE_FROM
+                    : "moveTo".equals(n) ? Revision.MOVE_TO : Revision.INSERT;
+            st.revision = new Revision(x.attr("id"), kind, x.attr("author"), x.attr("date"),
+                    st.moveName);
             children(x, st);
             st.revision = saved;
         } else if ("fldSimple".equals(n)) {
@@ -2632,6 +2635,9 @@ final class DocxReader {
             if (id != null) {
                 commentEnds.put(id, new String[] {st.id, String.valueOf(st.text.length())});
             }
+            x.skipElement();
+        } else if ("moveFromRangeStart".equals(n) || "moveToRangeStart".equals(n)) {
+            st.moveName = x.attr("name");
             x.skipElement();
         } else {
             x.skipElement();
@@ -4155,6 +4161,9 @@ final class DocxReader {
         List<Float> heights = new ArrayList<Float>();
         List<String> rowMarkup = new ArrayList<String>();
         boolean anyRowMarkup = false;
+        List<Integer> rowBefore = new ArrayList<Integer>();
+        List<String> rowBeforeWidth = new ArrayList<String>();
+        boolean anyBefore = false;
         String[] props = {"", "", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
         // rows a content control or custom XML wraps are rows of the table all the same: the
@@ -4205,6 +4214,8 @@ final class DocxReader {
             boolean header = false;
             float height = 0;
             StringBuilder kept = null;
+            int skipped = 0;
+            String beforeWidth = "";
             List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
             int col = 0;
             int cellsWrapped = 0;
@@ -4300,8 +4311,13 @@ final class DocxReader {
                                     kept.append(raw);
                                 }
                                 continue;
+                            } else if ("wBefore".equals(x.name)) {
+                                String raw = x.rawElement();
+                                beforeWidth = wordOnly(raw) ? raw : "";
+                                continue;
                             } else if ("gridBefore".equals(x.name)) {
                                 int skip = Math.max(0, Math.min(MAX_COLUMNS, x.intAttr("val", 0)));
+                                skipped = Math.max(skipped, skip);
                                 while (row.size() < skip) {
                                     row.add(new ArrayList<Block>());
                                     rowFormats.add(Table.CellFormat.DEFAULT);
@@ -4431,6 +4447,9 @@ final class DocxReader {
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
             rowMarkup.add(kept == null ? "" : kept.toString());
+            rowBefore.add(Integer.valueOf(skipped));
+            rowBeforeWidth.add(skipped > 0 ? beforeWidth : "");
+            anyBefore |= skipped > 0;
             anyRowMarkup |= kept != null;
             spans.add(span);
             kinds.add(kind);
@@ -4489,6 +4508,9 @@ final class DocxReader {
                 .withPropMarkup(props[4]).withLookMarkup(props[5]);
         if (anyRowMarkup) {
             t = t.withRowMarkup(rowMarkup);
+        }
+        if (anyBefore) {
+            t = t.withRowsBefore(rowBefore, rowBeforeWidth);
         }
         Style named = styles.get(props[0]);
         if (named != null && named.custom && "table".equals(named.type)) {

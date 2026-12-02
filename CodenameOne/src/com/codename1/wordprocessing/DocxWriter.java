@@ -62,6 +62,8 @@ final class DocxWriter {
     // Where this writer's own list ids start: past those of the numbering the document was read
     // with, which is written back beside them.
     private final int absOffset;
+    // the id of the move range last opened; ranges count from far above the revision ids
+    private int moveRange = 900000;
     private final int numOffset;
     private final Map<String, String> media = new LinkedHashMap<String, String>();
     private final List<byte[]> mediaData = new ArrayList<byte[]>();
@@ -1831,7 +1833,16 @@ final class DocxWriter {
         }
         Revision rev = style.revision;
         if (rev != null) {
-            b.append(rev.isDeletion() ? "<w:del" : "<w:ins").append(" w:id=\"")
+            String tag = revisionTag(rev);
+            if (rev.isMove()) {
+                // each moved run sits in a range of its own, named as the move was
+                moveRange++;
+                b.append('<').append(tag).append("RangeStart w:id=\"").append(moveRange)
+                        .append("\" w:name=\"");
+                esc(b, rev.name.length() > 0 ? rev.name : "move" + revisionId(rev));
+                b.append("\"/>");
+            }
+            b.append('<').append(tag).append(" w:id=\"")
                     .append(revisionId(rev)).append('"');
             if (rev.author != null) {
                 b.append(" w:author=\"");
@@ -1849,11 +1860,25 @@ final class DocxWriter {
 
     private void close(StringBuilder b, TextStyle style) {
         if (style.revision != null) {
-            b.append(style.revision.isDeletion() ? "</w:del>" : "</w:ins>");
+            String tag = revisionTag(style.revision);
+            b.append("</").append(tag).append('>');
+            if (style.revision.isMove()) {
+                b.append('<').append(tag).append("RangeEnd w:id=\"").append(moveRange).append("\"/>");
+            }
         }
         if (style.link != null && style.link.length() > 0) {
             b.append("</w:hyperlink>");
         }
+    }
+
+    private static String revisionTag(Revision r) {
+        if (Revision.MOVE_FROM.equals(r.kind)) {
+            return "w:moveFrom";
+        }
+        if (Revision.MOVE_TO.equals(r.kind)) {
+            return "w:moveTo";
+        }
+        return r.isDeletion() ? "w:del" : "w:ins";
     }
 
     private String revisionId(Revision r) {
@@ -2880,6 +2905,11 @@ final class DocxWriter {
                 b.append(rowKept, 0, cut);
                 rowKept = rowKept.substring(cut);
             }
+            int skip = t.gridBefore(r);
+            if (skip > 0) {
+                // trPr's children are a choice, in any order
+                rowKept = "<w:gridBefore w:val=\"" + skip + "\"/>" + t.gridBeforeMarkup(r) + rowKept;
+            }
             if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0) {
                 b.append("<w:trPr>").append(rowKept);
                 if (t.rowHeight(r) > 0) {
@@ -2890,7 +2920,7 @@ final class DocxWriter {
                 }
                 b.append("</w:trPr>");
             }
-            int c = 0;
+            int c = skip;
             while (c < columns) {
                 Table.Merge m = mergeAt(t, r, c);
                 int span = 1;

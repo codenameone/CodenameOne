@@ -556,6 +556,7 @@ public final class PackagePassthrough {
                 srcDefaults);
         pageBackground(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
+        formatRevisions(src, srcMain, outMain, result);
         uneditedCharts(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
         uneditedSheetDrawings(src, out, unedited, srcMain, outMain, result, carried, moved,
@@ -1260,6 +1261,261 @@ public final class PackagePassthrough {
     /// with the pictures it names. The model keeps the background color alone, so the fill is
     /// carried only while that color is unchanged: a different color is an edit, and the
     /// writer's plain background stands.
+    /// The source's tracked formatting changes (a `w:pPrChange` on a paragraph, a `w:rPrChange`
+    /// on a run: who changed the properties, when, and what they were before) put back on the
+    /// paragraphs and runs the writer wrote for them. The model holds the current properties
+    /// only. A paragraph is matched by its text, in document order, and a run by its text within
+    /// that paragraph; an edited paragraph or a run the writer merged with its neighbour no longer
+    /// matches, and keeps what the model wrote.
+    private static void formatRevisions(Map<String, byte[]> src, String srcMain, String outMain,
+            Map<String, byte[]> result) {
+        if (srcMain == null || outMain == null || src.get(srcMain) == null
+                || result.get(outMain) == null) {
+            return;
+        }
+        String s = str(src.get(srcMain));
+        if (s.indexOf("<w:pPrChange") < 0 && s.indexOf("<w:rPrChange") < 0) {
+            return;
+        }
+        String o = str(result.get(outMain));
+        List<int[]> sp = flatElements(s, "<w:p", "</w:p>");
+        List<int[]> op = flatElements(o, "<w:p", "</w:p>");
+        StringBuilder b = new StringBuilder(o.length() + 256);
+        int copied = 0;
+        int cursor = 0;
+        for (int[] p : sp) {
+            int pc = indexWithin(s, "<w:pPrChange", p[0], p[1]);
+            int rc = indexWithin(s, "<w:rPrChange", p[0], p[1]);
+            if (pc < 0 && rc < 0) {
+                continue;
+            }
+            String text = plainText(s, p[0], p[1]);
+            int match = -1;
+            for (int k = cursor; k < op.size() && match < 0; k++) {
+                int[] q = op.get(k);
+                if (text.equals(plainText(o, q[0], q[1]))) {
+                    match = k;
+                }
+            }
+            if (match < 0) {
+                continue;
+            }
+            cursor = match + 1;
+            int[] q = op.get(match);
+            String para = o.substring(q[0], q[1]);
+            if (rc >= 0 && para.indexOf("<w:rPrChange") < 0) {
+                para = runChanges(s.substring(p[0], p[1]), para);
+            }
+            if (pc >= 0 && para.indexOf("<w:pPrChange") < 0) {
+                String chg = wordMarkup(wholeElement(s, pc, "</w:pPrChange>"));
+                if (chg != null) {
+                    para = withLastChild(para, "<w:pPr", "</w:pPr>", chg, true);
+                }
+            }
+            b.append(o, copied, q[0]).append(para);
+            copied = q[1];
+        }
+        if (copied == 0) {
+            return;
+        }
+        b.append(o, copied, o.length());
+        result.put(outMain, utf8(b.toString()));
+    }
+
+    /// The written paragraph `para` with each `w:rPrChange` of the source paragraph `sp` put on
+    /// the written run that has the same text, runs taken in order.
+    private static String runChanges(String sp, String para) {
+        List<int[]> sr = flatElements(sp, "<w:r", "</w:r>");
+        List<int[]> or = flatElements(para, "<w:r", "</w:r>");
+        StringBuilder b = new StringBuilder(para.length() + 128);
+        int copied = 0;
+        int cursor = 0;
+        for (int[] r : sr) {
+            int rc = indexWithin(sp, "<w:rPrChange", r[0], r[1]);
+            String text = plainText(sp, r[0], r[1]);
+            if (rc < 0 || text.length() == 0) {
+                continue;
+            }
+            String chg = wordMarkup(wholeElement(sp, rc, "</w:rPrChange>"));
+            if (chg == null) {
+                continue;
+            }
+            for (int k = cursor; k < or.size(); k++) {
+                int[] q = or.get(k);
+                if (text.equals(plainText(para, q[0], q[1]))) {
+                    b.append(para, copied, q[0])
+                            .append(withLastChild(para.substring(q[0], q[1]), "<w:rPr", "</w:rPr>", chg, false));
+                    copied = q[1];
+                    cursor = k + 1;
+                    break;
+                }
+            }
+        }
+        if (copied == 0) {
+            return para;
+        }
+        return b.append(para, copied, para.length()).toString();
+    }
+
+    /// The element `el` (a paragraph or a run) with `child` appended as the last child of its
+    /// properties element, the properties made when it has none. The properties are the first
+    /// child of `el`; a paragraph's only, since its runs carry properties of the same kind.
+    private static String withLastChild(String el, String open, String close, String child,
+            boolean firstChildOnly) {
+        int head = tagEnd(el, 0);
+        if (head < 0 || el.charAt(head - 1) == '/') {
+            return el;
+        }
+        int at = el.indexOf(open, head + 1);
+        if (at >= 0 && at + open.length() < el.length()) {
+            char c = el.charAt(at + open.length());
+            if (c != '>' && c != ' ' && c != '/') {
+                at = -1;
+            }
+        }
+        if (at >= 0 && firstChildOnly && el.substring(head + 1, at).trim().length() > 0) {
+            at = -1;
+        }
+        if (at < 0) {
+            return el.substring(0, head + 1) + open + ">" + child + close + el.substring(head + 1);
+        }
+        int pe = tagEnd(el, at);
+        if (pe < 0) {
+            return el;
+        }
+        if (el.charAt(pe - 1) == '/') {
+            return el.substring(0, at) + open + ">" + child + close + el.substring(pe + 1);
+        }
+        int end = el.indexOf(close, pe);
+        return end < 0 ? el : el.substring(0, end) + child + el.substring(end);
+    }
+
+    /// The element starting at `at`, whole: self-closing, or up to and including `close`.
+    private static String wholeElement(String s, int at, String close) {
+        int gt = tagEnd(s, at);
+        if (gt < 0) {
+            return null;
+        }
+        if (s.charAt(gt - 1) == '/') {
+            return s.substring(at, gt + 1);
+        }
+        int end = s.indexOf(close, gt);
+        return end < 0 ? null : s.substring(at, end + close.length());
+    }
+
+    /// `xml` with every attribute outside the `w:` prefix left out (a `w16du:dateUtc` names a
+    /// namespace the written part may not declare), or null when an element is outside it.
+    private static String wordMarkup(String xml) {
+        if (xml == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder(xml.length());
+        int i = 0;
+        while (i < xml.length()) {
+            int lt = xml.indexOf('<', i);
+            if (lt < 0) {
+                b.append(xml, i, xml.length());
+                break;
+            }
+            int gt = tagEnd(xml, lt);
+            if (gt < 0) {
+                return null;
+            }
+            b.append(xml, i, lt);
+            int nameStart = xml.charAt(lt + 1) == '/' ? lt + 2 : lt + 1;
+            if (!xml.startsWith("w:", nameStart)) {
+                return null;
+            }
+            int k = nameStart;
+            while (k < gt && xml.charAt(k) > ' ' && xml.charAt(k) != '/' && xml.charAt(k) != '>') {
+                k++;
+            }
+            b.append(xml, lt, k);
+            while (k < gt) {
+                char c = xml.charAt(k);
+                if (c <= ' ') {
+                    k++;
+                    continue;
+                }
+                if (c == '/' || c == '>') {
+                    break;
+                }
+                int eq = xml.indexOf('=', k);
+                if (eq < 0 || eq > gt) {
+                    return null;
+                }
+                char quote = xml.charAt(eq + 1);
+                int close = xml.indexOf(quote, eq + 2);
+                if (close < 0 || close > gt) {
+                    return null;
+                }
+                if (xml.startsWith("w:", k)) {
+                    b.append(' ').append(xml, k, close + 1);
+                }
+                k = close + 1;
+            }
+            b.append(xml, k, gt + 1);
+            i = gt + 1;
+        }
+        return b.toString();
+    }
+
+    private static int indexWithin(String s, String what, int from, int to) {
+        int at = s.indexOf(what, from);
+        return at >= 0 && at < to ? at : -1;
+    }
+
+    /// The outermost elements named by `open` (say `<w:p`) in `xml`, as start and end offsets,
+    /// leaving out any that holds another of its name (a paragraph with a text box in it):
+    /// those are not matched by their text.
+    private static List<int[]> flatElements(String xml, String open, String close) {
+        List<int[]> r = new ArrayList<int[]>();
+        int depth = 0;
+        int start = -1;
+        boolean nested = false;
+        int i = 0;
+        while (i < xml.length()) {
+            int a = xml.indexOf(open, i);
+            int c = xml.indexOf(close, i);
+            if (a < 0 && c < 0) {
+                break;
+            }
+            if (a >= 0 && (c < 0 || a < c)) {
+                int n = a + open.length();
+                char ch = n < xml.length() ? xml.charAt(n) : 'x';
+                if (ch != '>' && ch != ' ' && ch != '/') {
+                    i = n;
+                    continue;
+                }
+                int gt = tagEnd(xml, a);
+                if (gt < 0) {
+                    break;
+                }
+                if (xml.charAt(gt - 1) == '/') {
+                    i = gt + 1;
+                    continue;
+                }
+                if (depth == 0) {
+                    start = a;
+                    nested = false;
+                } else {
+                    nested = true;
+                }
+                depth++;
+                i = gt + 1;
+            } else {
+                i = c + close.length();
+                if (depth > 0) {
+                    depth--;
+                    if (depth == 0 && !nested) {
+                        r.add(new int[] {start, i});
+                    }
+                }
+            }
+        }
+        return r;
+    }
+
     private static void pageBackground(Map<String, byte[]> src, Map<String, byte[]> out,
             String srcMain, String outMain, Map<String, byte[]> result,
             Map<String, byte[]> carried, Map<String, String> moved,
