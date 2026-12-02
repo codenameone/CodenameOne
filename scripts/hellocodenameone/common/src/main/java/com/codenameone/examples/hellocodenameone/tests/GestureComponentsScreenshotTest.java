@@ -23,7 +23,7 @@
 package com.codenameone.examples.hellocodenameone.tests;
 
 import com.codename1.components.IconMorph;
-import com.codename1.components.ImageCropper;
+import com.codename1.components.ImageViewer;
 import com.codename1.components.SwipeDeck;
 import com.codename1.components.ZoomContainer;
 import com.codename1.ui.CN;
@@ -43,7 +43,7 @@ import com.codename1.ui.table.DefaultTableModel;
 
 /// The gesture driven components at rest, in light and dark: a `SwipeDeck`
 /// with two cards behind the top one, a `ZoomContainer` at twice the size, an
-/// `ImageCropper` with a square crop, `IconMorph` in both of its states and a
+/// `ImageViewer` in crop mode with a square crop, `IconMorph` in both of its states and a
 /// `DataGrid` on its second page. Nothing animates: every state is set
 /// without animation before the form shows.
 public class GestureComponentsScreenshotTest extends DualAppearanceBaseTest {
@@ -101,8 +101,9 @@ public class GestureComponentsScreenshotTest extends DualAppearanceBaseTest {
         zoom.setScale(2f);
         zoom.setPreferredH(CN.convertToPixels(18));
 
-        ImageCropper cropper = new ImageCropper(pattern(400, 240));
-        cropper.setAspectRatio(1f);
+        ImageViewer cropper = new ImageViewer(pattern(400, 240));
+        cropper.setCropMode(true);
+        cropper.setCropAspectRatio(1f);
         cropper.setPreferredH(CN.convertToPixels(18));
 
         IconMorph play = new IconMorph(FontImage.MATERIAL_PLAY_ARROW, FontImage.MATERIAL_PAUSE);

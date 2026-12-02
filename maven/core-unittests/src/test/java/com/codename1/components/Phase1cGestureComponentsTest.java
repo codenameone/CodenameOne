@@ -146,9 +146,9 @@ class Phase1cGestureComponentsTest extends UITestBase {
     }
 
     @FormTest
-    void imageCropperBoundsAspectAndCrop() {
+    void imageViewerCropModeBoundsAspectAndCrop() {
         Image img = Image.createImage(200, 100, 0xffff0000);
-        ImageCropper cropper = new ImageCropper(img);
+        ImageViewer cropper = cropper(img);
         showCentered(cropper);
         cropper.setCropBounds(20, 10, 50, 40);
         Rectangle r = cropper.getCropBounds();
@@ -158,12 +158,12 @@ class Phase1cGestureComponentsTest extends UITestBase {
         assertEquals(r.getWidth(), out.getWidth());
         assertEquals(r.getHeight(), out.getHeight());
 
-        cropper.setAspectRatio(1f);
+        cropper.setCropAspectRatio(1f);
         r = cropper.getCropBounds();
         assertEquals(r.getWidth(), r.getHeight(), 1, "the aspect ratio squares the rectangle");
 
         // drag inside the rectangle moves it
-        float s = cropper.getImageScale();
+        float s = cropper.getCropImageScale();
         Rectangle before = cropper.getCropBounds();
         int px = cropper.getAbsoluteX() + Math.round((before.getX() + before.getWidth() / 2f) * s
                 + (cropper.getWidth() - img.getWidth() * s) / 2f);
@@ -175,9 +175,9 @@ class Phase1cGestureComponentsTest extends UITestBase {
         assertEquals(before.getX() + 10, cropper.getCropBounds().getX(), 1);
         assertEquals(before.getWidth(), cropper.getCropBounds().getWidth(), 1);
 
-        cropper.setImageScale(s * 2);
-        assertEquals(s * 2, cropper.getImageScale(), 0.001f);
-        cropper.setCircle(true);
+        cropper.setCropImageScale(s * 2);
+        assertEquals(s * 2, cropper.getCropImageScale(), 0.001f);
+        cropper.setCropCircle(true);
         Image round = cropper.getCroppedImage();
         assertTrue(round.getWidth() > 0);
         assertNotNull(cropper.getAccessibilityText());
@@ -252,9 +252,9 @@ class Phase1cGestureComponentsTest extends UITestBase {
     }
 
     @FormTest
-    void imageCropperKeepsTheCropAcrossAResize() {
+    void imageViewerCropModeKeepsTheCropAcrossAResize() {
         Image img = Image.createImage(200, 100, 0xffff0000);
-        ImageCropper cropper = new ImageCropper(img);
+        ImageViewer cropper = cropper(img);
         Form f = showCentered(cropper);
         cropper.setCropBounds(20, 10, 50, 40);
         Rectangle before = cropper.getCropBounds();
@@ -308,11 +308,11 @@ class Phase1cGestureComponentsTest extends UITestBase {
     }
 
     @FormTest
-    void imageCropperRejectsNullAndSurvivesEmptyImage() {
-        assertThrows(IllegalArgumentException.class, () -> new ImageCropper(null));
-        ImageCropper c = new ImageCropper(Image.createImage(10, 10, 0));
-        assertThrows(IllegalArgumentException.class, () -> c.setImage(null));
-        ImageCropper empty = new ImageCropper(new Image(null) {
+    void imageViewerCropModeNeedsAnImageAndSurvivesEmptyImage() {
+        assertThrows(IllegalStateException.class, () -> new ImageViewer().setCropMode(true));
+        ImageViewer c = new ImageViewer(Image.createImage(10, 10, 0));
+        assertThrows(IllegalStateException.class, () -> c.getCropBounds());
+        ImageViewer empty = cropper(new Image(null) {
             @Override
             public int getWidth() {
                 return 0;
@@ -323,8 +323,8 @@ class Phase1cGestureComponentsTest extends UITestBase {
                 return 0;
             }
         });
-        empty.setImageScale(1f);
-        assertFalse(Float.isInfinite(empty.getImageScale()));
+        empty.setCropImageScale(1f);
+        assertFalse(Float.isInfinite(empty.getCropImageScale()));
     }
 
     @FormTest
@@ -363,4 +363,11 @@ class Phase1cGestureComponentsTest extends UITestBase {
         mine[0] = "changed";
         assertEquals("USD", p.getOptions()[0]);
     }
+
+    private static ImageViewer cropper(Image img) {
+        ImageViewer v = new ImageViewer(img);
+        v.setCropMode(true);
+        return v;
+    }
+
 }

@@ -32,7 +32,7 @@ import com.codename1.components.CountryPicker;
 import com.codename1.components.CreditCardField;
 import com.codename1.components.DateRangePicker;
 import com.codename1.components.IconMorph;
-import com.codename1.components.ImageCropper;
+import com.codename1.components.ImageViewer;
 import com.codename1.components.Paginator;
 import com.codename1.components.RatingBar;
 import com.codename1.components.SearchablePicker;
@@ -322,9 +322,10 @@ public final class NewComponentFigures {
             new Fig("components-image-cropper", "Crop") {
                 @Override
                 void fill(Form f) {
-                    ImageCropper cropper = new ImageCropper(pattern(600, 400));
-                    cropper.setAspectRatio(1f);
-                    cropper.setCircle(true);
+                    ImageViewer cropper = new ImageViewer(pattern(600, 400));
+                    cropper.setCropMode(true);
+                    cropper.setCropAspectRatio(1f);
+                    cropper.setCropCircle(true);
                     cropper.setPreferredH(CN.convertToPixels(40));
                     f.add(cropper);
                 }

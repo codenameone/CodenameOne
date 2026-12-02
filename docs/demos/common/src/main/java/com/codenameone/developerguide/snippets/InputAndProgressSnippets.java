@@ -48,7 +48,7 @@ import com.codename1.components.MentionField;
 import com.codename1.components.ScaleImageLabel;
 import com.codename1.components.SwipeDeck;
 import com.codename1.components.ZoomContainer;
-import com.codename1.components.ImageCropper;
+import com.codename1.components.ImageViewer;
 import com.codename1.components.CircularSlider;
 import com.codename1.io.Log;
 import java.util.List;
@@ -423,9 +423,10 @@ public class InputAndProgressSnippets {
 
     public void imageCropper() {
         // tag::image-cropper[]
-        ImageCropper cropper = new ImageCropper(Image.createImage(600, 400, 0xff336699));
-        cropper.setAspectRatio(1f);
-        cropper.setCircle(true);
+        ImageViewer cropper = new ImageViewer(Image.createImage(600, 400, 0xff336699));
+        cropper.setCropMode(true);
+        cropper.setCropAspectRatio(1f);
+        cropper.setCropCircle(true);
         Button done = new Button("Use photo");
         done.addActionListener(e -> {
             Image avatar = cropper.getCroppedImage();

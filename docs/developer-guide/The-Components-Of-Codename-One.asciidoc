@@ -3793,18 +3793,18 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 The content is laid out once and drawn scaled, so text grows instead of reflowing. `getScale()` and `setScale(float)` read and set the zoom, within `setMinScale` and `setMaxScale`. A double tap goes to the `setDoubleTapScale` zoom and back.
 
 [[image-cropper-section]]
-=== ImageCropper
+=== Cropping Images
 
-image::img/generated/components-image-cropper.png["An ImageCropper over a striped picture with a square crop frame, a round outline inside it and the area outside the frame dimmed",scaledwidth=30%]
+image::img/generated/components-image-cropper.png["An ImageViewer in crop mode over a striped picture with a square crop frame, a round outline inside it and the area outside the frame dimmed",scaledwidth=30%]
 
-https://www.codenameone.com/javadoc/com/codename1/components/ImageCropper.html[ImageCropper] shows an image under a crop rectangle. A drag inside the rectangle moves it, and a drag on a corner resizes it. A drag outside it pans the image, and a pinch zooms the image.
+https://www.codenameone.com/javadoc/com/codename1/components/ImageViewer.html[ImageViewer] has a crop mode: `setCropMode(true)` shows the image under a crop rectangle. A drag inside the rectangle moves it, and a drag on a corner resizes it. A drag outside it pans the image, and a pinch zooms the image.
 
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=image-cropper,indent=0]
 ----
 
-`setAspectRatio(1f)` keeps the rectangle square, the usual choice for a profile picture. With `setCircle(true)` the cropper draws a round outline, and `getCroppedImage()` makes the corners transparent. `getCropBounds()` returns the rectangle in pixels of the source image.
+`setCropAspectRatio(1f)` keeps the rectangle square, the usual choice for a profile picture. With `setCropCircle(true)` the viewer draws a round outline, and `getCroppedImage()` makes the corners transparent. `getCropBounds()` returns the rectangle in pixels of the source image.
 
 [[circular-slider-section]]
 === CircularSlider

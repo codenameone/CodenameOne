@@ -23,35 +23,25 @@
 package com.codename1.components;
 
 import com.codename1.ui.CN;
-import com.codename1.ui.Component;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
-import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.Rectangle;
 
-/// Shows an image under a crop rectangle the user can move and resize, and returns
-/// the part inside it: the profile picture and attachment cropping step.
+/// The crop mode of `ImageViewer` (`ImageViewer#setCropMode(boolean)`): a crop
+/// rectangle the user moves and resizes over the image, and the part of the
+/// image inside it.
 ///
-/// ```java
-/// ImageCropper cropper = new ImageCropper(Image.createImage(600, 400, 0xff336699));
-/// cropper.setAspectRatio(1f);
-/// cropper.setCircle(true);
-/// Image avatar = cropper.getCroppedImage();
-/// Log.p("Cropped to " + avatar.getWidth() + "x" + avatar.getHeight());
-/// ```
-///
-/// Drag inside the rectangle to move it and drag a corner to resize it. Drag
-/// outside it to pan the image, and pinch to zoom the image. With an aspect ratio
-/// set, a resize keeps the rectangle's proportions. With the circle overlay on, a
-/// round outline is drawn and `#getCroppedImage()` makes the corners transparent.
-/// The image starts scaled to fit the component, and the rectangle starts at most
-/// of the visible image.
-public class ImageCropper extends Component {
+/// While cropping, the image is placed by this class rather than by the
+/// viewer's pan fractions: the image must keep covering the rectangle, a
+/// constraint the viewer's centre-of-view model does not express. The zoom and
+/// clamping arithmetic itself is `PinchZoom`'s, shared with `ZoomContainer`.
+final class CropOverlay {
     private static final int NONE = 0;
     private static final int MOVE = 1;
     private static final int PAN = 2;
     private static final int RESIZE = 3;
+    private final ImageViewer host;
     private Image image;
     private float aspectRatio;
     private boolean circle;
@@ -67,95 +57,46 @@ public class ImageCropper extends Component {
     private int lastX;
     private int lastY;
     private float pinchStartScale = -1f;
-    /// The crop in image pixels and the zoom over the fit scale, kept across a
-    /// resize so `ensureInit` restores the user's crop instead of the default.
     private float[] keptCrop;
     private float keptZoom;
 
-    /// A cropper over an image.
-    ///
-    /// #### Parameters
-    ///
-    /// - `image`: the image to crop
-    public ImageCropper(Image image) {
-        if (image == null) {
-            throw new IllegalArgumentException("ImageCropper needs an image, got null");
-        }
+    CropOverlay(ImageViewer host, Image image) {
+        this.host = host;
         this.image = image;
-        setUIID(Palette.uiid(this, "ImageCropper", "Container"));
-        setFocusable(true);
     }
 
-    /// The image being cropped.
-    ///
-    /// #### Returns
-    ///
-    /// the source image
-    public Image getImage() {
+    Image getImage() {
         return image;
     }
 
-    /// Replaces the image and resets the zoom and the rectangle.
-    ///
-    /// #### Parameters
-    ///
-    /// - `image`: the image to crop
-    public void setImage(Image image) {
-        if (image == null) {
-            throw new IllegalArgumentException("ImageCropper needs an image, got null");
-        }
+    void setImage(Image image) {
         this.image = image;
         imgScale = -1f;
-        repaint();
+        host.repaint();
     }
 
-    /// Fixes the shape of the rectangle.
-    ///
-    /// #### Parameters
-    ///
-    /// - `aspectRatio`: width divided by height, 1 for a square; 0 for a free shape
-    public void setAspectRatio(float aspectRatio) {
+    void setAspectRatio(float aspectRatio) {
         this.aspectRatio = Math.max(0f, aspectRatio);
         if (imgScale > 0f) {
             applyAspect();
-            repaint();
+            host.repaint();
         }
     }
 
-    /// The fixed shape of the rectangle.
-    ///
-    /// #### Returns
-    ///
-    /// width divided by height, or 0 for a free shape
-    public float getAspectRatio() {
+    float getAspectRatio() {
         return aspectRatio;
     }
 
-    /// Shows a round mask and makes the corners of the result transparent.
-    ///
-    /// #### Parameters
-    ///
-    /// - `circle`: true for a round crop
-    public void setCircle(boolean circle) {
+    void setCircle(boolean circle) {
         this.circle = circle;
-        repaint();
+        host.repaint();
     }
 
-    /// Whether the crop is round.
-    ///
-    /// #### Returns
-    ///
-    /// true when the circle overlay is on
-    public boolean isCircle() {
+    boolean isCircle() {
         return circle;
     }
 
-    /// The crop rectangle in pixels of the source image.
-    ///
-    /// #### Returns
-    ///
-    /// the area `#getCroppedImage()` copies, inside the image
-    public Rectangle getCropBounds() {
+    Rectangle getCropBounds() {
         ensureInit();
         int x = Math.round((cropX - imgX) / imgScale);
         int y = Math.round((cropY - imgY) / imgScale);
@@ -168,33 +109,17 @@ public class ImageCropper extends Component {
         return new Rectangle(x, y, w, h);
     }
 
-    /// Sets the crop rectangle in pixels of the source image.
-    ///
-    /// #### Parameters
-    ///
-    /// - `x`: the left edge
-    ///
-    /// - `y`: the top edge
-    ///
-    /// - `w`: the width
-    ///
-    /// - `h`: the height
-    public void setCropBounds(int x, int y, int w, int h) {
+    void setCropBounds(int x, int y, int w, int h) {
         ensureInit();
         cropX = imgX + x * imgScale;
         cropY = imgY + y * imgScale;
         cropW = w * imgScale;
         cropH = h * imgScale;
         applyAspect();
-        repaint();
+        host.repaint();
     }
 
-    /// The part of the image inside the rectangle.
-    ///
-    /// #### Returns
-    ///
-    /// a new image; with the circle on, its corners are transparent
-    public Image getCroppedImage() {
+    Image getCroppedImage() {
         Rectangle r = getCropBounds();
         int w = r.getWidth();
         int h = r.getHeight();
@@ -210,43 +135,29 @@ public class ImageCropper extends Component {
         return sub.applyMask(maskSource.createMask());
     }
 
-    /// The zoom of the image on screen.
-    ///
-    /// #### Returns
-    ///
-    /// screen pixels per image pixel
-    public float getImageScale() {
+    float getImageScale() {
         ensureInit();
         return imgScale;
     }
 
-    /// Zooms the image around the center of the rectangle.
-    ///
-    /// #### Parameters
-    ///
-    /// - `s`: screen pixels per image pixel, at least what keeps the rectangle covered
-    public void setImageScale(float s) {
+    void setImageScale(float s) {
         ensureInit();
         float minS = Math.max(cropW / Math.max(1, image.getWidth()), cropH / Math.max(1, image.getHeight()));
-        s = Math.max(minS, Math.min(minS * 20f, s));
-        float fx = cropX + cropW / 2f;
-        float fy = cropY + cropH / 2f;
-        float ix = (fx - imgX) / imgScale;
-        float iy = (fy - imgY) / imgScale;
+        s = PinchZoom.clamp(s, minS, minS * 20f);
+        imgX = PinchZoom.zoomAround(imgX, cropX + cropW / 2f, imgScale, s);
+        imgY = PinchZoom.zoomAround(imgY, cropY + cropH / 2f, imgScale, s);
         imgScale = s;
-        imgX = fx - ix * s;
-        imgY = fy - iy * s;
         constrainImage();
-        repaint();
+        host.repaint();
     }
 
     private void ensureInit() {
         if (imgScale > 0f) {
             return;
         }
-        int w = Math.max(1, getWidth());
-        int h = Math.max(1, getHeight());
-        if (getWidth() <= 0 || getHeight() <= 0) {
+        int w = Math.max(1, host.getWidth());
+        int h = Math.max(1, host.getHeight());
+        if (host.getWidth() <= 0 || host.getHeight() <= 0) {
             w = image.getWidth();
             h = image.getHeight();
         }
@@ -308,8 +219,8 @@ public class ImageCropper extends Component {
         // the image must keep covering the rectangle
         float dw = image.getWidth() * imgScale;
         float dh = image.getHeight() * imgScale;
-        imgX = Math.min(cropX, Math.max(cropX + cropW - dw, imgX));
-        imgY = Math.min(cropY, Math.max(cropY + cropH - dh, imgY));
+        imgX = PinchZoom.clampPan(imgX, cropX, cropW, dw);
+        imgY = PinchZoom.clampPan(imgY, cropY, cropH, dh);
     }
 
     private int cornerAt(float x, float y) {
@@ -324,12 +235,10 @@ public class ImageCropper extends Component {
         return -1;
     }
 
-    @Override
-    public void pointerPressed(int x, int y) {
-        super.pointerPressed(x, y);
+    void pointerPressed(int x, int y) {
         ensureInit();
-        float lx = x - getAbsoluteX();
-        float ly = y - getAbsoluteY();
+        float lx = x - host.getAbsoluteX();
+        float ly = y - host.getAbsoluteY();
         corner = cornerAt(lx, ly);
         if (corner >= 0) {
             mode = RESIZE;
@@ -342,8 +251,7 @@ public class ImageCropper extends Component {
         lastY = y;
     }
 
-    @Override
-    public void pointerDragged(int x, int y) {
+    void pointerDragged(int x, int y) {
         if (pinchStartScale > 0f || mode == NONE) {
             return;
         }
@@ -362,7 +270,7 @@ public class ImageCropper extends Component {
         } else {
             resize(dx, dy);
         }
-        repaint();
+        host.repaint();
     }
 
     private void resize(float dx, float dy) {
@@ -400,14 +308,11 @@ public class ImageCropper extends Component {
         cropY = top ? ay - h : ay;
     }
 
-    @Override
-    public void pointerReleased(int x, int y) {
-        super.pointerReleased(x, y);
+    void pointerReleased(int x, int y) {
         mode = NONE;
     }
 
-    @Override
-    protected boolean pinch(float s) {
+    boolean pinch(float s) {
         if (pinchStartScale < 0f) {
             pinchStartScale = getImageScale();
         }
@@ -415,45 +320,22 @@ public class ImageCropper extends Component {
         return true;
     }
 
-    @Override
-    protected void pinchReleased(int x, int y) {
+    void pinchReleased(int x, int y) {
         pinchStartScale = -1f;
         mode = NONE;
     }
 
-    @Override
-    protected boolean isStickyDrag() {
-        return true;
+
+
+    void sizeChanging() {
+        keepCropForResize();
     }
 
-    @Override
-    protected Dimension calcPreferredSize() {
-        int size = CN.convertToPixels(60);
-        return new Dimension(size, size);
-    }
 
-    @Override
-    public void setWidth(int width) {
-        if (width != getWidth()) {
-            keepCropForResize();
-        }
-        super.setWidth(width);
-    }
-
-    @Override
-    public void setHeight(int height) {
-        if (height != getHeight()) {
-            keepCropForResize();
-        }
-        super.setHeight(height);
-    }
-
-    /// Remembers the crop in image pixels, and the zoom, before the size
-    /// changes; the next paint refits the image and maps the crop back.
     private void keepCropForResize() {
-        if (imgScale > 0f && image != null && getWidth() > 0 && getHeight() > 0) {
-            float fit = Math.min(getWidth() / (float) Math.max(1, image.getWidth()),
-                getHeight() / (float) Math.max(1, image.getHeight()));
+        if (imgScale > 0f && image != null && host.getWidth() > 0 && host.getHeight() > 0) {
+            float fit = Math.min(host.getWidth() / (float) Math.max(1, image.getWidth()),
+                host.getHeight() / (float) Math.max(1, image.getHeight()));
             keptCrop = new float[]{(cropX - imgX) / imgScale, (cropY - imgY) / imgScale,
                 cropW / imgScale, cropH / imgScale};
             keptZoom = imgScale / fit;
@@ -461,11 +343,10 @@ public class ImageCropper extends Component {
         imgScale = -1f;
     }
 
-    @Override
-    public void paint(Graphics g) {
+    void paint(Graphics g) {
         ensureInit();
-        int x = getX();
-        int y = getY();
+        int x = host.getX();
+        int y = host.getY();
         int oldColor = g.getColor();
         int oldAlpha = g.getAlpha();
         g.drawImage(image, x + Math.round(imgX), y + Math.round(imgY),
@@ -476,10 +357,10 @@ public class ImageCropper extends Component {
         int ch = Math.round(cropH);
         g.setColor(0);
         g.setAlpha(140);
-        g.fillRect(x, y, getWidth(), cy - y);
-        g.fillRect(x, cy + ch, getWidth(), y + getHeight() - cy - ch);
+        g.fillRect(x, y, host.getWidth(), cy - y);
+        g.fillRect(x, cy + ch, host.getWidth(), y + host.getHeight() - cy - ch);
         g.fillRect(x, cy, cx - x, ch);
-        g.fillRect(cx + cw, cy, x + getWidth() - cx - cw, ch);
+        g.fillRect(cx + cw, cy, x + host.getWidth() - cx - cw, ch);
         boolean aa = g.isAntiAliased();
         g.setAntiAliased(true);
         if (circle && g.isShapeSupported()) {
@@ -516,12 +397,7 @@ public class ImageCropper extends Component {
         g.setAlpha(oldAlpha);
     }
 
-    @Override
-    public String getAccessibilityText() {
-        String t = super.getAccessibilityText();
-        if (t != null && t.length() > 0) {
-            return t;
-        }
+    String getAccessibilityText() {
         Rectangle r = getCropBounds();
         return "Crop " + r.getWidth() + " by " + r.getHeight();
     }

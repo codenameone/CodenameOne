@@ -125,12 +125,10 @@ public class ZoomContainer extends Container {
             // zoom, so none is kept and drags stay with the content.
             return;
         }
-        float s = Math.max(minScale, Math.min(maxScale, newScale));
-        float cx = (fx - panX) / scale;
-        float cy = (fy - panY) / scale;
+        float s = PinchZoom.clamp(newScale, minScale, maxScale);
+        panX = PinchZoom.zoomAround(panX, fx, scale, s);
+        panY = PinchZoom.zoomAround(panY, fy, scale, s);
         scale = s;
-        panX = fx - cx * s;
-        panY = fy - cy * s;
         constrain();
         repaint();
     }
@@ -207,15 +205,8 @@ public class ZoomContainer extends Container {
     private void constrain() {
         float w = getWidth();
         float h = getHeight();
-        panX = clampPan(panX, w, w * scale);
-        panY = clampPan(panY, h, h * scale);
-    }
-
-    private static float clampPan(float pan, float view, float size) {
-        if (size <= view) {
-            return (view - size) / 2f;
-        }
-        return Math.max(view - size, Math.min(0f, pan));
+        panX = PinchZoom.clampPan(panX, 0f, w, w * scale);
+        panY = PinchZoom.clampPan(panY, 0f, h, h * scale);
     }
 
     /// Whether the content is drawn transformed. Only then does this container
