@@ -80,6 +80,12 @@ public final class ContentControl implements Inline {
     /// file format stores.
     public final boolean design;
     private final String[] items;
+    // the w:sdtPr and w:sdtEndPr this control was read with, and the control as read: the
+    // writer puts them back while the properties are unchanged, so what the model has no
+    // field for (an id, a run style, a placeholder part) survives a save
+    private String sourceProps;
+    private String sourceEndProps;
+    private ContentControl readAs;
 
     /// Creates a control with no list items, placeholder or locks.
     ///
@@ -139,6 +145,47 @@ public final class ContentControl implements Inline {
         this.lockContent = lockContent;
         this.lockControl = lockControl;
         this.design = design;
+    }
+
+    /// `c` carrying the properties this control was read with, if it has them.
+    private ContentControl keep(ContentControl c) {
+        if (sourceProps != null) {
+            c.sourceProps = sourceProps;
+            c.sourceEndProps = sourceEndProps;
+            c.readAs = readAs;
+        }
+        return c;
+    }
+
+    /// A copy that remembers the `w:sdtPr` (and `w:sdtEndPr`, or null) it was read from.
+    ContentControl withSourceProps(String props, String endProps) {
+        ContentControl c = keep(new ContentControl(type, tag, title, text, placeholder, items,
+                dateFormat, gallery, checked, lockContent, lockControl, design));
+        c.sourceProps = props;
+        c.sourceEndProps = endProps;
+        c.readAs = this;
+        return c;
+    }
+
+    /// The `w:sdtPr` this control was read from, followed by its `w:sdtEndPr`, while every
+    /// property is as read; null once one was edited, or for a control that was never read.
+    String sourceMarkup() {
+        ContentControl r = readAs;
+        if (sourceProps == null || r == null || r.type != type || !r.tag.equals(tag)
+                || !r.title.equals(title) || !r.placeholder.equals(placeholder)
+                || !r.dateFormat.equals(dateFormat) || !r.gallery.equals(gallery)
+                || r.checked != checked || r.lockContent != lockContent
+                || r.lockControl != lockControl || r.design != design
+                || r.isShowingPlaceholder() != isShowingPlaceholder()
+                || r.items.length != items.length) {
+            return null;
+        }
+        for (int i = 0; i < items.length; i++) {
+            if (!items[i].equals(r.items[i])) {
+                return null;
+            }
+        }
+        return sourceEndProps == null ? sourceProps : sourceProps + sourceEndProps;
     }
 
     private static String[] copy(String[] a) {
@@ -243,8 +290,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withText(String value) {
-        return new ContentControl(type, tag, title, value, placeholder, items, dateFormat, gallery,
-                checked, lockContent, lockControl, design);
+        return keep(new ContentControl(type, tag, title, value, placeholder, items, dateFormat, gallery,
+                checked, lockContent, lockControl, design));
     }
 
     /// A copy checked or unchecked.
@@ -257,8 +304,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withChecked(boolean value) {
-        return new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
-                value, lockContent, lockControl, design);
+        return keep(new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
+                value, lockContent, lockControl, design));
     }
 
     /// A copy with new items.
@@ -271,8 +318,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withItems(String[] value) {
-        return new ContentControl(type, tag, title, text, placeholder, value, dateFormat, gallery,
-                checked, lockContent, lockControl, design);
+        return keep(new ContentControl(type, tag, title, text, placeholder, value, dateFormat, gallery,
+                checked, lockContent, lockControl, design));
     }
 
     /// A copy with a new tag, title and placeholder.
@@ -289,8 +336,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withProperties(String newTag, String newTitle, String newPlaceholder) {
-        return new ContentControl(type, newTag, newTitle, text, newPlaceholder, items, dateFormat,
-                gallery, checked, lockContent, lockControl, design);
+        return keep(new ContentControl(type, newTag, newTitle, text, newPlaceholder, items, dateFormat,
+                gallery, checked, lockContent, lockControl, design));
     }
 
     /// A copy with new locks.
@@ -305,8 +352,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withLocks(boolean content, boolean control) {
-        return new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
-                checked, content, control, design);
+        return keep(new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
+                checked, content, control, design));
     }
 
     /// A copy with a new date format.
@@ -319,8 +366,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withDateFormat(String value) {
-        return new ContentControl(type, tag, title, text, placeholder, items, value, gallery,
-                checked, lockContent, lockControl, design);
+        return keep(new ContentControl(type, tag, title, text, placeholder, items, value, gallery,
+                checked, lockContent, lockControl, design));
     }
 
     /// A copy with a new building block gallery.
@@ -333,8 +380,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withGallery(String value) {
-        return new ContentControl(type, tag, title, text, placeholder, items, dateFormat, value,
-                checked, lockContent, lockControl, design);
+        return keep(new ContentControl(type, tag, title, text, placeholder, items, dateFormat, value,
+                checked, lockContent, lockControl, design));
     }
 
     /// A copy that shows, or hides, its boundary and tag.
@@ -347,8 +394,8 @@ public final class ContentControl implements Inline {
     ///
     /// the control
     public ContentControl withDesign(boolean value) {
-        return new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
-                checked, lockContent, lockControl, value);
+        return keep(new ContentControl(type, tag, title, text, placeholder, items, dateFormat, gallery,
+                checked, lockContent, lockControl, value));
     }
 
     /// A copy whose value is a date written in the control's date format.

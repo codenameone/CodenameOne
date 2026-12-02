@@ -2204,6 +2204,9 @@ final class DocxReader {
 
     private void inlineSdt(XmlScanner x, ParaState st) throws IOException {
         SdtSpec spec = null;
+        boolean keep = inMainBody || keptPart != null;
+        String props = null;
+        String endProps = null;
         String value = "";
         List<String> items = new ArrayList<String>();
         TextStyle style = style(st.base, st.link, st.revision);
@@ -2215,7 +2218,15 @@ final class DocxReader {
                 continue;
             }
             if ("sdtPr".equals(x.name)) {
-                spec = sdtPr(x);
+                if (keep) {
+                    String raw = x.rawElement();
+                    props = keptRun(raw);
+                    spec = sdtPr(reread(raw));
+                } else {
+                    spec = sdtPr(x);
+                }
+            } else if ("sdtEndPr".equals(x.name) && keep) {
+                endProps = keptRun(x.rawElement());
             } else if ("sdtContent".equals(x.name)) {
                 if (spec == null || spec.control == null) {
                     children(x, st);
@@ -2245,6 +2256,9 @@ final class DocxReader {
             c = c.withProperties(c.tag, c.title, value);
         } else if (c.type != ContentControl.CHECK_BOX) {
             c = c.withText(value);
+        }
+        if (props != null) {
+            c = c.withSourceProps(props, endProps);
         }
         st.append(c, style);
     }

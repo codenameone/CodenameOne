@@ -191,4 +191,14 @@ class ContentControlTest extends UITestBase {
         assertFalse(plain.isShowingPlaceholder());
         assertEquals("x", plain.valueText());
     }
+
+    @Test
+    void sourcePropsSurviveUntilAPropertyChanges() {
+        ContentControl c = new ContentControl(ContentControl.PLAIN_TEXT, "t", "T", "v")
+                .withSourceProps("<w:sdtPr><w:id w:val=\"5\"/></w:sdtPr>", "<w:sdtEndPr/>");
+        assertEquals("<w:sdtPr><w:id w:val=\"5\"/></w:sdtPr><w:sdtEndPr/>", c.withText("w").sourceMarkup());
+        assertEquals(null, c.withProperties("u", "T", null).sourceMarkup());
+        assertEquals(null, c.withText("").sourceMarkup());
+        assertEquals(null, new ContentControl(ContentControl.PLAIN_TEXT, "t", "T", "v").sourceMarkup());
+    }
 }

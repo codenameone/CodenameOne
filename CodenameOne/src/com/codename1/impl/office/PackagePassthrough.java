@@ -446,7 +446,25 @@ public final class PackagePassthrough {
             String type = typeOf(e.getKey(), outOv, outDef);
             if (was != null && type != null
                     && type.equals(typeOf(e.getKey(), srcOverrides, srcDefaults))) {
-                byte[] merged = mergePart(type, was, e.getValue());
+                if (type.endsWith("wordprocessingml.settings+xml") && srcMain != null
+                        && outMain != null) {
+                    was = utf8(settingsNoteIds(str(was), src, out, srcMain, outMain));
+                }
+                byte[] written = e.getValue();
+                if ((type.endsWith("wordprocessingml.footnotes+xml")
+                        || type.endsWith("wordprocessingml.endnotes+xml")) && srcMain != null
+                        && outMain != null && src.get(srcMain) != null
+                        && out.get(outMain) != null) {
+                    String kind = type.endsWith("footnotes+xml") ? "footnote" : "endnote";
+                    String o = str(written);
+                    String r = noteMarks(str(was), o, str(src.get(srcMain)),
+                            str(out.get(outMain)), kind);
+                    if (!r.equals(o)) {
+                        written = utf8(r);
+                        result.put(e.getKey(), written);
+                    }
+                }
+                byte[] merged = mergePart(type, was, written);
                 if (merged != null) {
                     result.put(e.getKey(), merged);
                 }
@@ -1606,6 +1624,186 @@ public final class PackagePassthrough {
         int from = at + name.length() + 3;
         int end = head.indexOf('"', from);
         return end < 0 ? null : head.substring(from, end);
+    }
+
+    /// The source settings with the ids its note properties name moved onto the ids the
+    /// writer gave the same separator notes. Word numbers them 0 and 1, the writer -1 and 0,
+    /// so without this the source's list names a footnote of the text, and is dropped.
+    private static String settingsNoteIds(String settings, Map<String, byte[]> src,
+            Map<String, byte[]> out, String srcMain, String outMain) {
+        String r = noteIds(settings, "w:footnotePr", "w:footnote", src, out, srcMain, outMain,
+                "footnotes");
+        return noteIds(r, "w:endnotePr", "w:endnote", src, out, srcMain, outMain, "endnotes");
+    }
+
+    private static String noteIds(String settings, String qname, String child,
+            Map<String, byte[]> src, Map<String, byte[]> out, String srcMain, String outMain,
+            String rel) {
+        String e = RawXml.element(settings, qname);
+        String sp = related(src, srcMain, rel);
+        String op = related(out, outMain, rel);
+        if (e == null || sp == null || op == null) {
+            return settings;
+        }
+        String sn = str(src.get(sp));
+        String on = str(out.get(op));
+        String open = '<' + child + ' ';
+        StringBuilder b = new StringBuilder();
+        int last = 0;
+        for (int i = e.indexOf(open); i >= 0; i = e.indexOf(open, i + 1)) {
+            int gt = e.indexOf('>', i);
+            if (gt < 0) {
+                return settings;
+            }
+            String had = attrValue(e.substring(i, gt + 1), "w:id");
+            if (had == null) {
+                continue;
+            }
+            String kind = noteType(sn, child, had);
+            int[] o = kind == null ? null : noteAt(on, "w:type=\"" + kind + "\"");
+            String id = o == null ? null : attrValue(on.substring(o[0], o[1]), "w:id");
+            int at = e.indexOf("w:id=\"" + had + "\"", i);
+            if (id == null || at < 0 || at > gt) {
+                return settings;
+            }
+            b.append(e.substring(last, at)).append("w:id=\"").append(id).append('"');
+            last = at + 7 + had.length();
+        }
+        if (last == 0) {
+            return settings;
+        }
+        b.append(e.substring(last));
+        int at = settings.indexOf(e);
+        return settings.substring(0, at) + b + settings.substring(at + e.length());
+    }
+
+    /// The written notes part with each note's number-mark run (`w:footnoteRef` or
+    /// `w:endnoteRef`) put back as the source note had it. The model has no inline for the
+    /// mark, so the writer leaves it out and the note shows no number. Notes are paired by
+    /// the order the two documents reference them, and only when both reference as many,
+    /// since a note added or removed by an edit would pair every later one wrongly.
+    static String noteMarks(String srcNotes, String outNotes, String srcDoc, String outDoc,
+            String kind) {
+        List<String> si = refIds(srcDoc, kind);
+        List<String> oi = refIds(outDoc, kind);
+        if (si.isEmpty() || si.size() != oi.size()) {
+            return outNotes;
+        }
+        String ref = "<w:" + kind + "Ref/>";
+        Map<String, int[]> sb = noteBounds(srcNotes, kind);
+        Map<String, int[]> ob = noteBounds(outNotes, kind);
+        // insertion points in the written part, by position, so the copy is one pass
+        Map<Integer, String> adds = new HashMap<Integer, String>();
+        for (int k = 0; k < si.size(); k++) {
+            int[] s = sb.get(si.get(k));
+            int[] o = ob.get(oi.get(k));
+            if (s == null || o == null) {
+                continue;
+            }
+            String r = outNotes;
+            String note = srcNotes.substring(s[0], s[1]);
+            String wrote = r.substring(o[0], o[1]);
+            int m = note.indexOf(ref);
+            int pEnd = note.indexOf("</w:p>");
+            if (m < 0 || pEnd < m || wrote.indexOf(ref) >= 0) {
+                continue;
+            }
+            int rs = Math.max(note.lastIndexOf("<w:r>", m), note.lastIndexOf("<w:r ", m));
+            int re = note.indexOf("</w:r>", m);
+            if (rs < 0 || re < 0) {
+                continue;
+            }
+            String run = note.substring(rs, re + 6);
+            int p = wrote.indexOf("<w:p>");
+            int p2 = wrote.indexOf("<w:p ");
+            if (p < 0 || (p2 >= 0 && p2 < p)) {
+                p = p2;
+            }
+            int gt = p < 0 ? -1 : wrote.indexOf('>', p);
+            if (gt < 0 || wrote.charAt(gt - 1) == '/') {
+                continue;
+            }
+            int at = gt + 1;
+            if (wrote.startsWith("<w:pPr", at)) {
+                int pp = wrote.indexOf("</w:pPr>", at);
+                if (pp < 0) {
+                    continue;
+                }
+                at = pp + 8;
+            }
+            adds.put(Integer.valueOf(o[0] + at), run);
+        }
+        if (adds.isEmpty()) {
+            return outNotes;
+        }
+        List<Integer> at = new ArrayList<Integer>(new TreeSet<Integer>(adds.keySet()));
+        StringBuilder b = new StringBuilder(outNotes.length() + adds.size() * 64);
+        int last = 0;
+        for (Integer i : at) {
+            b.append(outNotes.substring(last, i.intValue())).append(adds.get(i));
+            last = i.intValue();
+        }
+        b.append(outNotes.substring(last));
+        return b.toString();
+    }
+
+    /// The bounds of every `w:footnote` (or endnote) of `xml` by id, in one pass.
+    private static Map<String, int[]> noteBounds(String xml, String kind) {
+        Map<String, int[]> m = new HashMap<String, int[]>();
+        String open = "<w:" + kind + ' ';
+        String close = "</w:" + kind + '>';
+        for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+            int gt = xml.indexOf('>', i);
+            if (gt < 0) {
+                break;
+            }
+            int end = xml.charAt(gt - 1) == '/' ? gt + 1 : xml.indexOf(close, gt);
+            if (end < 0) {
+                break;
+            }
+            if (xml.charAt(gt - 1) != '/') {
+                end += close.length();
+            }
+            String id = attrValue(xml.substring(i, gt + 1), "w:id");
+            if (id != null && !m.containsKey(id)) {
+                m.put(id, new int[] {i, end});
+            }
+            i = end - 1;
+        }
+        return m;
+    }
+
+    /// The ids of the `w:footnoteReference` (or endnote) elements of `doc`, in order.
+    private static List<String> refIds(String doc, String kind) {
+        List<String> ids = new ArrayList<String>();
+        String open = "<w:" + kind + "Reference ";
+        for (int i = doc.indexOf(open); i >= 0; i = doc.indexOf(open, i + 1)) {
+            int gt = doc.indexOf('>', i);
+            if (gt < 0) {
+                break;
+            }
+            String id = attrValue(doc.substring(i, gt + 1), "w:id");
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    /// The `w:type` of the note `child` with id `id` in `notes`, or null.
+    private static String noteType(String notes, String child, String id) {
+        String open = '<' + child + ' ';
+        for (int i = notes.indexOf(open); i >= 0; i = notes.indexOf(open, i + 1)) {
+            int gt = notes.indexOf('>', i);
+            if (gt < 0) {
+                return null;
+            }
+            String tag = notes.substring(i, gt + 1);
+            if (id.equals(attrValue(tag, "w:id"))) {
+                return attrValue(tag, "w:type");
+            }
+        }
+        return null;
     }
 
     /// The settings' note properties name the separator notes by id; the writer's are -1

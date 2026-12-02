@@ -485,4 +485,24 @@ class PackagePassthroughTest {
         z.close();
         return out.toByteArray();
     }
+
+    @Test
+    void noteMarkRunsComeBackPairedByReferenceOrder() {
+        String src = "<w:footnotes><w:footnote w:type=\"separator\" w:id=\"0\"><w:p/></w:footnote>"
+                + "<w:footnote w:id=\"7\"><w:p><w:pPr><w:pStyle w:val=\"FN\"/></w:pPr><w:r><w:rPr>"
+                + "<w:rStyle w:val=\"FootnoteReference\"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t>a</w:t>"
+                + "</w:r></w:p></w:footnote></w:footnotes>";
+        String out = "<w:footnotes><w:footnote w:type=\"separator\" w:id=\"-1\"><w:p/></w:footnote>"
+                + "<w:footnote w:id=\"1\"><w:p><w:pPr><w:pStyle w:val=\"FN\"/></w:pPr><w:r><w:t>a</w:t>"
+                + "</w:r></w:p></w:footnote></w:footnotes>";
+        String r = PackagePassthrough.noteMarks(src, out, "<w:footnoteReference w:id=\"7\"/>",
+                "<w:footnoteReference w:id=\"1\"/>", "footnote");
+        assertTrue(r.indexOf("</w:pPr><w:r><w:rPr><w:rStyle w:val=\"FootnoteReference\"/></w:rPr>"
+                + "<w:footnoteRef/></w:r><w:r><w:t>a") > 0, r);
+        assertEquals(r, PackagePassthrough.noteMarks(src, r, "<w:footnoteReference w:id=\"7\"/>",
+                "<w:footnoteReference w:id=\"1\"/>", "footnote"));
+        // a note added by an edit pairs nothing
+        assertEquals(out, PackagePassthrough.noteMarks(src, out, "<w:footnoteReference w:id=\"7\"/>",
+                "<w:footnoteReference w:id=\"1\"/><w:footnoteReference w:id=\"2\"/>", "footnote"));
+    }
 }

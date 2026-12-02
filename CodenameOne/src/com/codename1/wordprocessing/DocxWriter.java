@@ -1600,6 +1600,12 @@ final class DocxWriter {
     private void contentControl(StringBuilder b, ContentControl c, TextStyle style) {
         TextStyle plain = style.withLink(null);
         open(b, plain);
+        String kept = c.sourceMarkup();
+        if (kept != null) {
+            b.append("<w:sdt>").append(kept).append("<w:sdtContent>");
+            contentControlBody(b, c, style);
+            return;
+        }
         b.append("<w:sdt><w:sdtPr>");
         if (c.title.length() > 0) {
             val(b, "w:alias", c.title);
@@ -1661,6 +1667,13 @@ final class DocxWriter {
                 break;
         }
         b.append("</w:sdtPr><w:sdtContent>");
+        contentControlBody(b, c, style);
+    }
+
+    /// The content of a run-level w:sdt and its close, after the opening w:sdtContent.
+    private void contentControlBody(StringBuilder b, ContentControl c, TextStyle style) {
+        TextStyle plain = style.withLink(null);
+        boolean placeholder = c.isShowingPlaceholder();
         if (c.type == ContentControl.REPEATING_SECTION) {
             for (int i = 0; i < c.itemCount(); i++) {
                 b.append("<w:sdt><w:sdtPr><w15:repeatingSectionItem").append(W15_NS)
