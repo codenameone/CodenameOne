@@ -1057,7 +1057,8 @@ final class DocxWriter {
                 for (int k = 0; k <= l; k++) {
                     b.append('%').append(k + 1).append('.');
                 }
-            } else {
+            } else if (!Paragraph.FORMAT_NONE.equals(format)) {
+                // a level with no label (numFmt none) shows nothing
                 b.append('%').append(l + 1).append('.');
             }
             b.append("\"/><w:lvlJc w:val=\"left\"/><w:pPr><w:ind w:left=\"").append(720 * (l + 1))

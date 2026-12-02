@@ -2032,7 +2032,7 @@ final class DocxReader {
             String abs = numToAbstract.get(p.numId);
             String[] formats = abs == null ? null : abstractFormats.get(abs);
             String fmt = formats == null ? null : formats[level];
-            if (fmt != null && !"none".equals(fmt)) {
+            if (fmt != null) {
                 list = "bullet".equals(fmt) ? Paragraph.BULLET : Paragraph.NUMBERED;
                 String[] texts = abstractTexts.get(abs);
                 listFormat = listFormat(list, fmt, texts == null ? null : texts[level], level);
@@ -2162,7 +2162,7 @@ final class DocxReader {
         }
         if (Paragraph.FORMAT_DECIMAL.equals(fmt) || Paragraph.FORMAT_LOWER_LETTER.equals(fmt)
                 || Paragraph.FORMAT_UPPER_LETTER.equals(fmt) || Paragraph.FORMAT_LOWER_ROMAN.equals(fmt)
-                || Paragraph.FORMAT_UPPER_ROMAN.equals(fmt)) {
+                || Paragraph.FORMAT_UPPER_ROMAN.equals(fmt) || Paragraph.FORMAT_NONE.equals(fmt)) {
             return fmt;
         }
         return "";
