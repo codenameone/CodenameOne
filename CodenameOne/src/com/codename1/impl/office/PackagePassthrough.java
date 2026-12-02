@@ -65,6 +65,10 @@ public final class PackagePassthrough {
         "extensibility", "keyMapCustomizations", "attachedToolbars", "presProps", "viewProps",
         "tableStyles", "commentAuthors", "customData", "core-properties", "theme"};
 
+    /// Relationship kinds of a presentation the writer never makes, carried as they are:
+    /// PowerPoint's revision record, which co-authoring reads to merge saves.
+    private static final String[] PRESENTATION_CARRY = {"revisionInfo"};
+
     /// Part types (the end of the content type) whose absence loses nothing: caches
     /// the next application to save recomputes (the calculation chain), a copy of the styles
     /// part kept for Word 2010 alone, and printer driver state recorded per machine.
@@ -1882,7 +1886,7 @@ public final class PackagePassthrough {
                 continue;
             }
             String kind = tail(type);
-            if (!in(kind, CARRY)) {
+            if (!in(kind, CARRY) && !in(kind, PRESENTATION_CARRY)) {
                 continue;
             }
             String path = ZipParts.resolve(owner, target);
