@@ -120,6 +120,9 @@ final class OdpWriter {
     private final Map<String, String> xmlIds = new HashMap<String, String>();
     private final Set<String> xmlIdsUsed = new HashSet<String>();
     private int objects;
+    // directories of embedded objects carried with their pictures, which charts must not take
+    private final java.util.Set<String> keptObjects = new java.util.HashSet<String>();
+    private final java.util.Set<String> writtenObjects = new java.util.HashSet<String>();
     // what fingerprint folds the bytes of every part put into, null while writing a file
     private CRC32 parts;
 
@@ -298,6 +301,9 @@ final class OdpWriter {
 
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(body);
+        for (int i = 0; i < pres.slides.size(); i++) {
+            reserveObjects(pres.slides.get(i).elements);
+        }
         for (int i = 0; i < pres.slides.size(); i++) {
             page(x, pres.slides.get(i), i + 1);
         }
@@ -862,8 +868,9 @@ final class OdpWriter {
                     .attr("draw:mime-type", p.media.mimeType)
                     .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
         }
+        String replacement = pic == null ? null : keptObject(x, p.getOdfObject());
         if (pic != null) {
-            x.raw("<draw:image").attr("xlink:href", picture(pic))
+            x.raw("<draw:image").attr("xlink:href", replacement != null ? replacement : picture(pic))
                     .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
             // the alt text; ODF puts svg:desc after the frame's content
             if (pic.description != null && pic.description.length() > 0) {
@@ -871,6 +878,68 @@ final class OdpWriter {
             }
         }
         x.raw("</draw:frame>");
+    }
+
+    private void reserveObjects(java.util.List<SlideElement> elements) {
+        for (SlideElement e : elements) {
+            if (e instanceof GroupElement) {
+                reserveObjects(((GroupElement) e).children);
+            } else if (e instanceof PictureElement && ((PictureElement) e).getOdfObject() != null) {
+                keptObjects.add(((PictureElement) e).getOdfObject().dir);
+            } else if (e instanceof ChartElement && ((ChartElement) e).getOdfObject() != null) {
+                keptObjects.add(((ChartElement) e).getOdfObject().dir);
+            }
+        }
+    }
+
+    /// Writes the `draw:object` of an embedded object carried with its picture, and its parts
+    /// the first time; returns the replacement image's own path when the object carried it,
+    /// otherwise null. An object another frame already wrote is referenced again.
+    private String keptObject(XmlOut x, PictureElement.OdfObject o) throws IOException {
+        if (o == null) {
+            return null;
+        }
+        x.raw("<draw:object").attr("xlink:href", "./" + o.dir)
+                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        boolean first = writtenObjects.add(o.dir);
+        String replacement = null;
+        for (int i = 0; i < o.paths.length; i++) {
+            String path = o.paths[i];
+            if (path.startsWith("ObjectReplacements/")) {
+                replacement = path;
+                if (!writtenObjects.add(path)) {
+                    continue;
+                }
+            } else if (!first) {
+                continue;
+            }
+            if (o.data[i] != null) {
+                put(path, o.data[i]);
+            }
+            manifest.add(new String[] {path, o.types[i] == null || o.types[i].length() == 0
+                    ? "application/octet-stream" : o.types[i]});
+        }
+        return replacement;
+    }
+
+    /// The parts of an unchanged chart's source object the writer does not make itself: its
+    /// styles, metadata and other files. The content and the directory entry are the
+    /// writer's; the replacement image would show the chart as read, so it goes too.
+    private void keptChartParts(XmlOut x, PictureElement.OdfObject o) throws IOException {
+        for (int i = 0; i < o.paths.length; i++) {
+            String path = o.paths[i];
+            if (o.data[i] == null || path.equals(o.dir + "/content.xml")
+                    || !writtenObjects.add(path)) {
+                continue;
+            }
+            put(path, o.data[i]);
+            manifest.add(new String[] {path, o.types[i] == null || o.types[i].length() == 0
+                    ? "application/octet-stream" : o.types[i]});
+            if (path.startsWith("ObjectReplacements/")) {
+                x.raw("<draw:image").attr("xlink:href", "./" + path)
+                        .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+            }
+        }
     }
 
     // ------------------------------------------------------------------ tables
@@ -974,16 +1043,29 @@ final class OdpWriter {
     }
 
     private void chart(XmlOut x, ChartElement c) throws IOException {
-        objects++;
-        String dir = "Object " + objects;
+        PictureElement.OdfObject kept = c.getOdfObject();
+        String dir;
+        if (kept != null && writtenObjects.add(kept.dir)) {
+            dir = kept.dir;
+        } else {
+            kept = null;
+            objects++;
+            while (keptObjects.contains("Object " + objects)) {
+                objects++;
+            }
+            dir = "Object " + objects;
+        }
         x.raw("<draw:frame").attr("draw:style-name",
                 graphicStyle(" draw:fill=\"none\" draw:stroke=\"none\""));
         name(x, c);
         ids(x, c);
         geometry(x, c);
         x.raw("><draw:object").attr("xlink:href", "./" + dir)
-                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>"
-                        + "</draw:frame>");
+                .raw(" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>");
+        if (kept != null) {
+            keptChartParts(x, kept);
+        }
+        x.raw("</draw:frame>");
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut o = new XmlOut(b);
         chartContent(o, c);

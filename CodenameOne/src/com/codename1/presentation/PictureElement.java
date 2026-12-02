@@ -143,13 +143,13 @@ public final class PictureElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return keepLink(new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
-                cropTop, cropRight, cropBottom, line, media));
+                cropTop, cropRight, cropBottom, line, media).keepObject(object));
     }
 
     @Override
     public SlideElement withId(String value) {
         return keepLink(new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
-                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media));
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media).keepObject(object));
     }
 
     /// This picture cropped.
@@ -169,7 +169,7 @@ public final class PictureElement extends SlideElement {
     /// the picture element
     public PictureElement withCrop(float l, float t, float r, float b) {
         return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                l, t, r, b, line, media));
+                l, t, r, b, line, media).keepObject(object));
     }
 
     /// A copy that plays a clip, the picture being its poster.
@@ -184,6 +184,41 @@ public final class PictureElement extends SlideElement {
     public PictureElement withMedia(Picture value) {
         return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
                 cropLeft, cropTop, cropRight, cropBottom, line, value));
+    }
+
+    // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it
+    private OdfObject object;
+
+    private PictureElement keepObject(OdfObject value) {
+        object = value;
+        return this;
+    }
+
+    /// The parts of an OpenDocument embedded object (a formula, a drawing, a spreadsheet) this
+    /// picture is the replacement image of, carried as read so the object comes back while the
+    /// picture is not replaced. Package paths, their bytes (null for a directory entry) and
+    /// their manifest media types; `dir` is the object's directory, without a trailing slash.
+    static final class OdfObject {
+        final String dir;
+        final String[] paths;
+        final byte[][] data;
+        final String[] types;
+
+        OdfObject(String dir, String[] paths, byte[][] data, String[] types) {
+            this.dir = dir;
+            this.paths = paths;
+            this.data = data;
+            this.types = types;
+        }
+    }
+
+    PictureElement withOdfObject(OdfObject value) {
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, media)).keepObject(value);
+    }
+
+    OdfObject getOdfObject() {
+        return object;
     }
 
     /// Whether the picture is the poster of a clip.

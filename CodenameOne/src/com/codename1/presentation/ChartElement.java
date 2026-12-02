@@ -470,13 +470,33 @@ public final class ChartElement extends SlideElement {
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
         return new ChartElement(id, name, kind, nx, ny, nw, nh, rot, title, stacked, legend,
-                categories, seriesNames, values, colors);
+                categories, seriesNames, values, colors).keepObject(object);
     }
 
     @Override
     public SlideElement withId(String value) {
         return new ChartElement(value, name, kind, x, y, width, height, rotation, title,
-                stacked, legend, categories, seriesNames, values, colors);
+                stacked, legend, categories, seriesNames, values, colors).keepObject(object);
+    }
+
+    // set only on a fresh copy, by withOdfObject and keepObject, before anyone else holds it;
+    // every change to what the chart shows makes a copy without it
+    private PictureElement.OdfObject object;
+
+    private ChartElement keepObject(PictureElement.OdfObject value) {
+        object = value;
+        return this;
+    }
+
+    /// This chart with the parts of the OpenDocument chart object it was read from -- its
+    /// styles, metadata and replacement image -- written back while the chart is unchanged.
+    ChartElement withOdfObject(PictureElement.OdfObject value) {
+        return new ChartElement(id, name, kind, x, y, width, height, rotation, title,
+                stacked, legend, categories, seriesNames, values, colors).keepObject(value);
+    }
+
+    PictureElement.OdfObject getOdfObject() {
+        return object;
     }
 
     @Override

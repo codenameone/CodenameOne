@@ -1346,7 +1346,8 @@ final class OdpReader {
         if (object != null) {
             ChartElement chart = chart(object, id, name, b);
             if (chart != null) {
-                return chart;
+                PictureElement.OdfObject kept = odfObject(object, image);
+                return kept == null ? chart : chart.withOdfObject(kept);
             }
             if (image != null) {
                 warn(where() + "an embedded object was read as its replacement image");
@@ -1376,6 +1377,12 @@ final class OdpReader {
             } else if (plugin != null) {
                 warn(where() + "a clip outside the package was read as its poster picture");
             }
+            if (object != null && object.length() > 0) {
+                PictureElement.OdfObject kept = odfObject(object, image);
+                if (kept != null) {
+                    pe = pe.withOdfObject(kept);
+                }
+            }
             return pe;
         }
         if (blocks == null && cls == null) {
@@ -1384,6 +1391,57 @@ final class OdpReader {
         }
         return new ShapeElement(id, name, "rect", b[0], b[1], b[2], b[3], b[4], false, false,
                 fill(p), stroke(p), frame(blocks, p), placeholder(cls), null);
+    }
+
+    /// The parts of the embedded object at `href` and of its replacement image, with their
+    /// manifest types, for the frame to write back while its picture is kept; null when the
+    /// object is not a directory of this package.
+    private PictureElement.OdfObject odfObject(String href, String image) throws IOException {
+        String dir = href.startsWith("./") ? href.substring(2) : href;
+        while (dir.endsWith("/")) {
+            dir = dir.substring(0, dir.length() - 1);
+        }
+        if (dir.length() == 0 || dir.indexOf('"') >= 0 || dir.indexOf('<') >= 0
+                || dir.indexOf('&') >= 0 || dir.startsWith("Pictures") || dir.startsWith("META-INF")
+                || !parts.containsKey(dir + "/content.xml")) {
+            return null;
+        }
+        String img = image == null ? null : image.startsWith("./") ? image.substring(2) : image;
+        Map<String, String> types = new HashMap<String, String>();
+        XmlScanner m = scanner("META-INF/manifest.xml");
+        while (m != null) {
+            int e = m.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.START && "file-entry".equals(m.name)) {
+                String path = m.attr("manifest:full-path");
+                if (path != null) {
+                    types.put(path, m.attr("manifest:media-type"));
+                }
+            }
+        }
+        List<String> paths = new ArrayList<String>();
+        List<byte[]> data = new ArrayList<byte[]>();
+        List<String> kinds = new ArrayList<String>();
+        if (types.containsKey(dir + "/")) {
+            paths.add(dir + "/");
+            data.add(null);
+            kinds.add(types.get(dir + "/"));
+        }
+        String prefix = dir + "/";
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            String k = e.getKey();
+            // the replacement image under ObjectReplacements goes with it, as read
+            if (k.startsWith(prefix) || k.equals(img) && k.startsWith("ObjectReplacements/")) {
+                paths.add(k);
+                data.add(e.getValue());
+                String t = types.get(k);
+                kinds.add(t == null ? "" : t);
+            }
+        }
+        return new PictureElement.OdfObject(dir, paths.toArray(new String[paths.size()]),
+                data.toArray(new byte[data.size()][]), kinds.toArray(new String[kinds.size()]));
     }
 
     /// Top, right, bottom and left crop fractions from `fo:clip="rect(t, r, b, l)"`.
