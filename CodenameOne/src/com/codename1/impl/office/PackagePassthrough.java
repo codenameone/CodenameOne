@@ -548,10 +548,13 @@ public final class PackagePassthrough {
         }
         if (srcMain != null && outMain != null) {
             attachedTemplate(src, out, srcMain, outMain, result);
+            mailMerge(src, out, srcMain, outMain, result);
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef, slideSources);
         pivots(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
+                srcDefaults);
+        pageBackground(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
         uneditedCharts(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
@@ -1252,6 +1255,169 @@ public final class PackagePassthrough {
         result.put(relsOf(outSet), insertBefore(cur, RELS_END, rel));
     }
 
+    /// The source document's page background fill (a `v:background` inside `w:background`:
+    /// a pattern, a texture or a picture) put back inside the background the writer wrote,
+    /// with the pictures it names. The model keeps the background color alone, so the fill is
+    /// carried only while that color is unchanged: a different color is an edit, and the
+    /// writer's plain background stands.
+    private static void pageBackground(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (srcMain == null || outMain == null || src.get(srcMain) == null
+                || result.get(outMain) == null) {
+            return;
+        }
+        String s = str(src.get(srcMain));
+        String o = str(result.get(outMain));
+        int at = s.indexOf("<w:background");
+        int oat = o.indexOf("<w:background");
+        if (at < 0 || oat < 0 || s.indexOf("<v:background", at) < 0) {
+            return;
+        }
+        int close = s.indexOf("</w:background>", at);
+        int oend = tagEnd(o, oat);
+        int sopen = tagEnd(s, at);
+        if (close < 0 || oend < 0 || sopen < 0 || o.charAt(oend - 1) != '/'
+                || s.indexOf("<w:body", at) < close) {
+            return;
+        }
+        String color = attrValue(s.substring(at, sopen + 1), "w:color");
+        String ocolor = attrValue(o.substring(oat, oend + 1), "w:color");
+        if (color == null || ocolor == null || !color.equalsIgnoreCase(ocolor)) {
+            return;
+        }
+        String inner = s.substring(sopen + 1, close);
+        Map<String, String[]> rel = new HashMap<String, String[]>();
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null) {
+                rel.put(r.get("Id"), new String[] {r.get("Type"), r.get("Target"),
+                    r.get("TargetMode")});
+            }
+        }
+        StringBuilder ids = new StringBuilder();
+        StringBuilder rels = new StringBuilder();
+        StringBuilder types = new StringBuilder();
+        int n = 0;
+        int from = 0;
+        while (true) {
+            int k = inner.indexOf("r:id=\"", from);
+            if (k < 0) {
+                break;
+            }
+            int q = inner.indexOf('"', k + 6);
+            if (q < 0) {
+                return;
+            }
+            String[] r = rel.get(inner.substring(k + 6, q));
+            if (r == null || r[0] == null) {
+                return;
+            }
+            String newId = KEPT_ID + "Bg" + n++;
+            if ("External".equals(r[2])) {
+                rels.append("<Relationship Id=\"").append(newId).append("\" Type=\"")
+                        .append(attr(r[0])).append("\" Target=\"").append(attr(r[1]))
+                        .append("\" TargetMode=\"External\"/>");
+            } else {
+                String part = ZipParts.resolve(srcMain, r[1]);
+                if (src.get(part) == null) {
+                    return;
+                }
+                String placed = moved.get(part);
+                if (placed == null) {
+                    placed = carryPart(src, out, part, carried, moved);
+                    String type = typeOf(part, srcOverrides, srcDefaults);
+                    if (type != null) {
+                        types.append("<Override PartName=\"/").append(attr(placed))
+                                .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+                    }
+                }
+                rels.append("<Relationship Id=\"").append(newId).append("\" Type=\"")
+                        .append(attr(r[0])).append("\" Target=\"/").append(attr(placed))
+                        .append("\"/>");
+            }
+            ids.append(inner.substring(from, k + 6)).append(newId);
+            from = q;
+        }
+        ids.append(inner.substring(from));
+        String head = o.substring(oat, oend - 1);
+        while (head.endsWith(" ")) {
+            head = head.substring(0, head.length() - 1);
+        }
+        // the writer declares no VML namespaces on its root (a carried drawing may declare
+        // them for itself further on, which does not reach here); the fill brings its own
+        int docAt = o.indexOf("<w:document");
+        int docEnd = docAt < 0 ? -1 : tagEnd(o, docAt);
+        String root = docEnd < 0 ? "" : o.substring(docAt, docEnd);
+        if (root.indexOf("xmlns:v=") < 0) {
+            head += " xmlns:v=\"urn:schemas-microsoft-com:vml\"";
+        }
+        if (root.indexOf("xmlns:o=") < 0 && ids.indexOf("o:") >= 0) {
+            head += " xmlns:o=\"urn:schemas-microsoft-com:office:office\"";
+        }
+        if (root.indexOf("xmlns:r=") < 0) {
+            head += " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+        }
+        result.put(outMain, utf8(o.substring(0, oat) + head + ">" + ids + "</w:background>"
+                + o.substring(oend + 1)));
+        if (rels.length() > 0) {
+            byte[] cur = result.get(relsOf(outMain));
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relsOf(outMain), insertBefore(cur, RELS_END, rels));
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    /// The source settings' `w:mailMerge` (the main document type, the data source kind and
+    /// its query), put back as written. The model holds no mail merge setup, so the writer
+    /// never writes one and its absence is never an edit. One that names a relationship (a
+    /// `w:dataSource` or `w:headerSource` with an `r:id`) is left out: its target is a
+    /// relationship of the settings part this save does not carry, so the reference would
+    /// dangle.
+    private static void mailMerge(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result) {
+        String srcSet = related(src, srcMain, "/settings");
+        String outSet = related(out, outMain, "/settings");
+        if (srcSet == null || outSet == null || result.get(outSet) == null) {
+            return;
+        }
+        String s = str(src.get(srcSet));
+        String o = str(result.get(outSet));
+        int at = s.indexOf("<w:mailMerge");
+        if (at < 0 || o.indexOf("<w:mailMerge") >= 0) {
+            return;
+        }
+        int open = tagEnd(s, at);
+        if (open < 0) {
+            return;
+        }
+        int end;
+        if (s.charAt(open - 1) == '/') {
+            end = open + 1;
+        } else {
+            int close = s.indexOf("</w:mailMerge>", open);
+            if (close < 0) {
+                return;
+            }
+            end = close + "</w:mailMerge>".length();
+        }
+        String element = s.substring(at, end);
+        if (element.indexOf("r:id") >= 0) {
+            return;
+        }
+        int from = 0;
+        while (from < AFTER_TEMPLATE.length && !"<w:mailMerge".equals(AFTER_TEMPLATE[from])) {
+            from++;
+        }
+        String[] after = new String[AFTER_TEMPLATE.length - from - 1];
+        System.arraycopy(AFTER_TEMPLATE, from + 1, after, 0, after.length);
+        result.put(outSet, utf8(before(o, element, after)));
+    }
+
     /// The notes master of the source deck in place of the plain one the writer makes: the
     /// model holds no notes layout, so the source's placeholders, styles and theme stand. The
     /// writer's notes pages keep pointing at the same part.
@@ -1602,6 +1768,7 @@ public final class PackagePassthrough {
         {{"wordprocessingml.settings+xml"}, {"trackRevisions", "documentProtection",
                 "evenAndOddHeaders", "defaultTabStop", "autoHyphenation", "characterSpacingControl",
                 "compat", "rsids", "attachedTemplate", "mailMerge",
+                // (w:mailMerge is put back by #mailMerge, which knows when it is safe)
                 // (w:view is put back: the writer never writes the view the file opens in)
                 "documentType", "writeProtection", "zoom", "proofState"}, {}},
         // a style keeps only its name, font, size, color, bold, italic and underline (see

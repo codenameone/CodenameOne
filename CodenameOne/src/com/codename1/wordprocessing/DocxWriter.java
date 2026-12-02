@@ -1885,11 +1885,23 @@ final class DocxWriter {
         int from = 0;
         for (int i = 0; i <= s.length(); i++) {
             char c = i < s.length() ? s.charAt(i) : 0;
-            if (i == s.length() || c == '\t' || c == '\n' || c == 0xad) {
+            boolean sym = c >= 0xf000 && c <= 0xf0ff && i < s.length();
+            if (i == s.length() || c == '\t' || c == '\n' || c == 0xad || sym) {
                 if (i > from) {
                     textElement(b, deleted ? "delText" : "t", s.substring(from, i));
                 }
-                if (c == '\t') {
+                if (sym) {
+                    // a symbol font glyph (see DocxReader): Word's own form for it
+                    b.append("<w:sym w:font=\"");
+                    esc(b, style.font == null ? "Symbol" : style.font);
+                    b.append("\" w:char=\"");
+                    String hx = Integer.toHexString(c);
+                    for (int h = 0; h < hx.length(); h++) {
+                        char d = hx.charAt(h);
+                        b.append(d >= 'a' && d <= 'f' ? (char) (d - 'a' + 'A') : d);
+                    }
+                    b.append("\"/>");
+                } else if (c == '\t') {
                     b.append("<w:tab/>");
                 } else if (c == '\n') {
                     b.append("<w:br/>");

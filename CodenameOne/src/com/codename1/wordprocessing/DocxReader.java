@@ -2033,7 +2033,7 @@ final class DocxReader {
                         p.border == null ? 0.5f : p.border[2] / 8f)
                 .withOutlineLevel(p.outline != null && p.outline.intValue() >= 0 && p.outline.intValue() < 9
                         && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0)
-                .withSourceProps(direct.markup == null ? "" : direct.markup,
+                .withSourceProps(directMarkup(direct, style),
                         // a numbering stated on a paragraph that shows none (numId 0, which
                         // cancels its style's list, or a level formatted "none") is kept too
                         Paragraph.NO_LIST.equals(list) && direct.numId == null ? ""
@@ -2233,6 +2233,20 @@ final class DocxReader {
             }
             x.skipElement();
         }
+    }
+
+    /// The paragraph's own source properties the model keeps as markup, plus a stated outline
+    /// level the model does not stand for: one on a heading (whose level its style gives) or
+    /// level 9, body text. Without it a save drops what the file says outright.
+    private static String directMarkup(Para direct, String style) {
+        String m = direct.markup == null ? "" : direct.markup;
+        if (direct.outline != null) {
+            int v = direct.outline.intValue();
+            if (v < 0 || v >= 9 || style.startsWith("Heading")) {
+                m = m + "<w:outlineLvl w:val=\"" + v + "\"/>";
+            }
+        }
+        return m;
     }
 
     /// Paragraph properties nothing in the model stands for, kept as markup so a save writes
@@ -3102,12 +3116,18 @@ final class DocxReader {
                 ruby(x, st, p);
                 continue;
             } else if ("sym".equals(n)) {
+                // a symbol glyph: the code in its symbol font, kept in the private use range
+                // (F000-F0FF) a symbol font maps its glyphs to, and drawn in that font. The
+                // writer gives such a character back as a w:sym of the run's font
                 int code = hex4(x.attr("char"));
-                if (code >= 0xf000) {
-                    code -= 0xf000;
+                String symFont = x.attr("font");
+                if (code > 0 && code < 0x100 && symFont != null && symFont.length() > 0) {
+                    code += 0xf000;
                 }
                 if (code > 0) {
-                    st.append(String.valueOf((char) code), style);
+                    TextStyle symStyle = symFont != null && symFont.length() > 0
+                            ? style.withFont(symFont) : style;
+                    st.append(String.valueOf((char) code), symStyle);
                 }
             } else if ("fldChar".equals(n)) {
                 if ("begin".equals(x.attr("fldCharType")) && st.fieldDepth == 0) {
