@@ -1430,8 +1430,9 @@ public final class HttpServer {
 
         /// A request parameter, as `@RequestParam` reads it and as a servlet
         /// container does: the query string first, then the fields of a form body
-        /// -- `application/x-www-form-urlencoded`, or the parts of a
-        /// `multipart/form-data` one that are not files. Null when neither has it.
+        /// -- `application/x-www-form-urlencoded`, the parts of a
+        /// `multipart/form-data` one that are not files, or the `name=value`
+        /// lines of a `text/plain` one. Null when neither has it.
         ///
         /// @throws IllegalArgumentException when the body says it is multipart and
         /// is not well formed, as [#getParts] does; read as "no such field", a
@@ -1451,6 +1452,8 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 out.addAll(Multipart.formValues(getBody(), name));
+            } else if (Multipart.isTextPlain(type)) {
+                out.addAll(Multipart.textPlainValues(getBody(), name));
             } else if (Multipart.isMultipart(type)) {
                 for (Object each : getParts()) {
                     Part p = (Part) each;
@@ -1470,6 +1473,10 @@ public final class HttpServer {
             String type = getHeader("Content-Type");
             if (Multipart.isForm(type)) {
                 return Multipart.formValue(getBody(), name);
+            }
+            if (Multipart.isTextPlain(type)) {
+                List<String> values = Multipart.textPlainValues(getBody(), name);
+                return values.isEmpty() ? null : values.get(0);
             }
             if (Multipart.isMultipart(type)) {
                 Part p = getPart(name);
