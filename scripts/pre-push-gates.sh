@@ -257,12 +257,15 @@ if selected website-docs; then
     --step "Test developer guide chapter generation" \
     --step "Check developer guide links against the routes this site serves"
   if [ "$FULL" = 1 ]; then
-    # CI (website-docs.yml) builds against this tree's snapshots; without it the
-    # Skin Designer compiles this tree's JavaScript port against a published core.
-    gate "Hugo site build (scripts/website/build.sh)" on17 env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true scripts/website/build.sh
-    # The build restamps this tracked file on every run; CI discards its
-    # checkout, but here it would leave the tree dirty and the pass unrecorded.
-    git checkout -- docs/website/data/cn1libs.json
+    # As website-docs.yml runs it: against this checkout's snapshots, which is
+    # what switches the site apps (Skin Designer, Initializr) to JDK 17; without
+    # it they compile with JDK 8 and fail on "invalid target release". The build
+    # rewrites a tracked fetch timestamp and an unignored bundle; both are put
+    # back so a clean pass can be recorded.
+    gate "Hugo site build (scripts/website/build.sh)" env WEBSITE_BOOTSTRAP_CN1_SNAPSHOTS=true \
+      JAVA17_HOME="$JDK17" scripts/website/build.sh
+    git checkout -q -- docs/website/data/cn1libs.json 2>/dev/null || true
+    rm -rf docs/website/static/skindesigner-app
   else
     skip "Hugo site build" "--full runs scripts/website/build.sh (local Hugo must match the CI pin)"
   fi

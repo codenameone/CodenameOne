@@ -1550,7 +1550,10 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                         image = null;
                     }
                     long s = is.readLong();
-                    Display.getInstance().callSerially(new Runnable() {
+                    // PushDispatcher, not callSerially: held while a blocking call (a modal
+                    // Dialog in start()) is in progress, which is when a notification tap
+                    // that launched the app would otherwise be delivered.
+                    com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
                         @Override
                         public void run() {
                             Display.getInstance().setProperty("pendingPush", "true");

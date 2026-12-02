@@ -13914,7 +13914,9 @@ public class IOSImplementation extends CodenameOneImplementation {
             final long completionId, final boolean restore,
             final PushContent content) {
         if(pushCallback != null) {
-            Display.getInstance().callSerially(new Runnable() {
+            // PushDispatcher, not callSerially: it marshals to the EDT the same way, and holds
+            // the delivery while a blocking call (a modal Dialog in start()) is in progress.
+            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
                 public void run() {
                     try {
                         if (restore) {
