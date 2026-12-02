@@ -611,8 +611,13 @@ final class PptxDrawing {
         PptxNode click = rpr.child("hlinkClick");
         if (click != null && click.attr("r:id") != null) {
             String t = part.external(click.attr("r:id"));
+            String jump = part.target(click.attr("r:id"));
             if (t != null) {
                 link = t;
+            } else if (jump != null && r.slideIds.get(jump) != null) {
+                // a jump to another slide of the deck (a link only ppaction://hlinksldjump
+                // spells with a slide as its target), by that slide's id
+                link = "#" + r.slideIds.get(jump);
             }
         }
         return new TextStyle(font, size, color, rpr.flag("b", base.bold), rpr.flag("i",

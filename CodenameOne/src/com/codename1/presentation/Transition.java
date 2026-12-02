@@ -58,8 +58,8 @@ public final class Transition {
     public static final String FROM_BOTTOM = "down";
 
     /// No transition, advanced by a click.
-    // set by the PPTX reader on the transition it read from a choice of markups, before anyone
-    // else holds it: the choice as the source wrote it. A change makes a copy without it.
+    // set by the PPTX reader on the transition it read, the markup exactly as written, before anyone
+    // else holds it. A change makes a copy without it.
     String source;
 
     public static final Transition DEFAULT = new Transition(NONE, 0, FROM_RIGHT, true, -1);

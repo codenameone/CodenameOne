@@ -66,8 +66,9 @@ public final class PackagePassthrough {
         "tableStyles", "commentAuthors", "customData", "core-properties", "theme"};
 
     /// Relationship kinds of a presentation the writer never makes, carried as they are:
-    /// PowerPoint's revision record, which co-authoring reads to merge saves.
-    private static final String[] PRESENTATION_CARRY = {"revisionInfo"};
+    /// PowerPoint's revision record, which co-authoring reads to merge saves, and the change
+    /// history it keeps beside it (saves already made, true whatever comes next).
+    private static final String[] PRESENTATION_CARRY = {"revisionInfo", "changesInfo", "authors"};
 
     /// Part types (the end of the content type) whose absence loses nothing: caches
     /// the next application to save recomputes (the calculation chain), a copy of the styles
@@ -281,10 +282,10 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return withoutSourceMarks(pptxSourceElements(src, pptxEmptyNotes(src,
-                    pptxSourceNotes(src, pptxUneditedSlides(src, ooxml(src, out, uneditedSheets,
-                    slideSources), slideSources, uneditedSlides), slideSources), slideSources),
-                    slideSources));
+            return withoutSourceMarks(pptxSourceElements(src, pptxSlideComments(src,
+                    pptxEmptyNotes(src, pptxSourceNotes(src, pptxUneditedSlides(src,
+                    ooxml(src, out, uneditedSheets, slideSources), slideSources, uneditedSlides),
+                    slideSources), slideSources), slideSources), slideSources));
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -5950,6 +5951,102 @@ public final class PackagePassthrough {
         }
         out.put(CT, insertBefore(out.get(CT), "</Types>", types));
         return zip(out);
+    }
+
+    /// Puts back the comments of each written slide the writer gave none: the presentation
+    /// model holds no comments, so the source slide's comment part (classic or modern) goes
+    /// back verbatim and related from the written slide. Comments are a reviewer's notes on
+    /// the slide, not its content, so they stay true when the slide is edited. A comment part
+    /// with relationships of its own stays out, and so does every one when the authors part
+    /// they name by id did not reach the written package byte for byte.
+    static byte[] pptxSlideComments(Map<String, byte[]> src, byte[] carried, List<String> sources)
+            throws IOException {
+        if (sources == null || !zipped(carried)) {
+            return carried;
+        }
+        Map<String, byte[]> out = parts(carried);
+        String main = mainPart(out);
+        String srcMain = mainPart(src);
+        if (main == null || srcMain == null || !out.containsKey(CT) || !src.containsKey(CT)) {
+            return carried;
+        }
+        List<String> outSlides = slideOrder(out, main);
+        if (outSlides.size() != sources.size()) {
+            return carried;
+        }
+        boolean classic = authorsCarried(src, out, srcMain, "/commentAuthors");
+        boolean modern = authorsCarried(src, out, srcMain, "/authors");
+        Map<String, String> srcOv = new HashMap<String, String>();
+        Map<String, String> srcDef = new HashMap<String, String>();
+        contentTypes(src.get(CT), srcOv, srcDef);
+        StringBuilder types = new StringBuilder();
+        boolean changed = false;
+        for (int i = 0; i < sources.size(); i++) {
+            String from = sources.get(i);
+            String to = outSlides.get(i);
+            if (from == null || !src.containsKey(from) || related(out, to, "/comments") != null) {
+                continue;
+            }
+            StringBuilder rels = new StringBuilder();
+            int k = 1;
+            for (Map<String, String> r : tags(src.get(relsOf(from)), "Relationship")) {
+                String type = r.get("Type");
+                String target = r.get("Target");
+                if (type == null || target == null || !type.endsWith("/comments")
+                        || "External".equals(r.get("TargetMode"))) {
+                    continue;
+                }
+                boolean isModern = type.indexOf("schemas.microsoft.com") >= 0;
+                String part = ZipParts.resolve(from, target);
+                String ct = typeOf(part, srcOv, srcDef);
+                if (!(isModern ? modern : classic) || !src.containsKey(part) || ct == null
+                        || src.containsKey(relsOf(part))) {
+                    continue;
+                }
+                int slash = part.lastIndexOf('/');
+                int dot = part.lastIndexOf('.');
+                String base = part.substring(0, dot > slash ? dot : part.length());
+                String ext = dot > slash ? part.substring(dot) : "";
+                String dest = part;
+                for (int n = 1; out.containsKey(dest); n++) {
+                    dest = base + "Cn1" + n + ext;
+                }
+                out.put(dest, src.get(part));
+                types.append("<Override PartName=\"/").append(attr(dest)).append("\" ContentType=\"")
+                        .append(attr(ct)).append("\"/>");
+                rels.append("<Relationship Id=\"rIdCn1Cm").append(k++).append("\" Type=\"")
+                        .append(attr(type)).append("\" Target=\"/").append(attr(dest))
+                        .append("\"/>");
+            }
+            if (rels.length() > 0) {
+                byte[] own = out.get(relsOf(to));
+                out.put(relsOf(to), own == null ? utf8(RELS_HEAD + rels + RELS_END)
+                        : insertBefore(own, RELS_END, rels));
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return carried;
+        }
+        out.put(CT, insertBefore(out.get(CT), "</Types>", types));
+        return zip(out);
+    }
+
+    /// Whether the comment authors part the source presentation relates to by `type` is in
+    /// the written package with the same bytes, so ids naming its authors still name them.
+    private static boolean authorsCarried(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String type) {
+        String p = related(src, srcMain, type);
+        if (p == null) {
+            return false;
+        }
+        byte[] want = src.get(p);
+        for (byte[] v : out.values()) {
+            if (java.util.Arrays.equals(v, want)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Whether the body placeholder of a notes page holds any text, or the page is not

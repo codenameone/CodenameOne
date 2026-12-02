@@ -105,6 +105,8 @@ final class PptxReader {
     private final Map<String, Part> cache = new HashMap<String, Part>();
     private final Set<String> warnings = new LinkedHashSet<String>();
     private final List<String> raw = new ArrayList<String>();
+    /// The id each listed slide part is read under, for links that jump to a slide.
+    final Map<String, String> slideIds = new HashMap<String, String>();
     Theme theme = Theme.DEFAULT;
     private long seq;
     private long maxNumber;
@@ -170,6 +172,7 @@ final class PptxReader {
                     warn("A slide the presentation lists is missing");
                 } else {
                     slidePaths.add(t);
+                    slideIds.put(t, "s" + slidePaths.size());
                 }
             }
         }
@@ -1001,13 +1004,18 @@ final class PptxReader {
             } else if ("d".equals(d)) {
                 dir = Transition.FROM_TOP;
             }
-        } else if (after < 0 && click && (alt == null || alt.raw == null || sld.child("transition") != null)) {
-            // no transition; a choice of markups is kept as read even when it changes nothing
+        } else if (after < 0 && click && (alt == null || alt.raw == null || sld.child("transition") != null)
+                && t.raw == null) {
+            // no transition; a choice of markups, or a transition element, is kept as read
             return null;
         }
         Transition read = new Transition(type, duration, dir, click, after);
         if (sld.child("transition") == null && alt != null && alt.raw != null) {
             read.source = alt.raw;
+        } else if (t.raw != null) {
+            // the markup as read (sound, extensions, kinds the model has no name for, exact
+            // speeds); any change makes a copy without it, which is written from the model
+            read.source = t.raw;
         }
         return read;
     }

@@ -61,6 +61,9 @@ final class PptxWriter {
     /// A relationships part being collected.
     static final class Rels {
         private final List<String[]> list = new ArrayList<String[]>();
+        /// The number each slide of the deck is written as, by slide id, for links that
+        /// jump to a slide; null while a slide is written on its own.
+        Map<String, Integer> slides;
 
         /// Adds a relationship, or finds an equal one, and answers its id.
         String add(String type, String target, boolean external) {
@@ -101,6 +104,7 @@ final class PptxWriter {
 
     // per-slide state
     private Rels rels;
+    private Map<String, Integer> slideNumbers;
     private int nextShape;
     private final Map<String, Integer> shapeIds = new HashMap<String, Integer>();
 
@@ -193,6 +197,10 @@ final class PptxWriter {
             anyNotes |= s.notes != null && !s.notes.isEmpty();
         }
         List<String> slideRels = new ArrayList<String>();
+        slideNumbers = new HashMap<String, Integer>();
+        for (int i = 0; i < pres.slides.size(); i++) {
+            slideNumbers.put(pres.slides.get(i).id, Integer.valueOf(i + 1));
+        }
         for (int i = 0; i < pres.slides.size(); i++) {
             Slide s = pres.slides.get(i);
             slideRels.add(presRels.add(rel("slide"), "slides/slide" + (i + 1) + ".xml", false));
@@ -513,6 +521,7 @@ final class PptxWriter {
 
     private void slide(Slide s, int n) throws IOException {
         rels = new Rels();
+        rels.slides = slideNumbers;
         nextShape = 2;
         shapeIds.clear();
         textShapes.clear();

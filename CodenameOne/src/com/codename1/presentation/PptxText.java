@@ -203,7 +203,14 @@ final class PptxText {
         String font = font(s.font);
         x.raw("<a:latin").attr("typeface", font).raw("/><a:cs").attr("typeface", font)
                 .raw("/>");
-        if (rels != null && s.link != null && s.link.length() > 0) {
+        if (rels != null && s.link != null && s.link.startsWith("#")) {
+            // a jump to a slide of the deck by its id; one to a slide no longer there is dropped
+            Integer to = rels.slides == null ? null : rels.slides.get(s.link.substring(1));
+            if (to != null) {
+                x.raw("<a:hlinkClick").attr("r:id", rels.add(PptxWriter.NS_R + "/slide",
+                        "slide" + to + ".xml", false)).raw(" action=\"ppaction://hlinksldjump\"/>");
+            }
+        } else if (rels != null && s.link != null && s.link.length() > 0) {
             x.raw("<a:hlinkClick")
                     .attr("r:id", rels.add(PptxWriter.REL_HYPERLINK, s.link, true)).raw("/>");
         }

@@ -99,7 +99,8 @@ final class PptxNode {
                         && ("sp".equals(x.name) || "cxnSp".equals(x.name)
                         || "AlternateContent".equals(x.name) || "grpSp".equals(x.name)
                         || "pic".equals(x.name) || "graphicFrame".equals(x.name))
-                        || stack.size() == 1 && "AlternateContent".equals(x.name)) {
+                        || stack.size() == 1 && ("AlternateContent".equals(x.name)
+                        || "transition".equals(x.name))) {
                     String r = withNamespaces(x.rawElement(), stack.get(0).ns);
                     PptxNode n = parse(r.getBytes("UTF-8"), budget, warnings);
                     if (n != null) {
