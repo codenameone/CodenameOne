@@ -1721,6 +1721,8 @@ final class DocxReader {
                 content(x, out, body);
             } else if ("sectPr".equals(n) && body) {
                 section(x);
+            } else if ("permStart".equals(n) || "permEnd".equals(n)) {
+                blockPermission(x, out);
             } else if ("bookmarkStart".equals(n)) {
                 // a bookmark between blocks marks a point: it goes on the paragraph that follows
                 String name = x.attr("name");
@@ -1733,6 +1735,7 @@ final class DocxReader {
                 x.skipElement();
             }
         }
+        flushPermissions(out);
         if (!blockBookmarks.isEmpty()) {
             // none followed: the last paragraph of this content takes them
             for (int i = out.size() - 1; i >= 0; i--) {
@@ -1744,6 +1747,76 @@ final class DocxReader {
                     out.set(i, last.withBookmarks(names));
                     break;
                 }
+            }
+        }
+    }
+
+    /// Editing permission marks read between blocks, waiting for the paragraph they go before.
+    private final List<String> blockPerms = new ArrayList<String>();
+
+    /// A `w:permStart` or `w:permEnd` as the writer writes it back, with every attribute the
+    /// schema gives it; the element is consumed.
+    private static String permissionTag(XmlScanner x) throws IOException {
+        StringBuilder b = new StringBuilder("<w:").append(x.name);
+        String[] attrs = {"id", "edGrp", "ed", "colFirst", "colLast", "displacedByCustomXml"};
+        for (String a : attrs) {
+            String v = x.attr(a);
+            if (v != null) {
+                b.append(" w:").append(a).append("=\"");
+                for (int i = 0; i < v.length(); i++) {
+                    char c = v.charAt(i);
+                    if (c == '&') {
+                        b.append("&amp;");
+                    } else if (c == '<') {
+                        b.append("&lt;");
+                    } else if (c == '"') {
+                        b.append("&quot;");
+                    } else {
+                        b.append(c);
+                    }
+                }
+                b.append('"');
+            }
+        }
+        x.skipElement();
+        return b.append("/>").toString();
+    }
+
+    /// A permission mark between blocks: an end closes on the last paragraph of `before`
+    /// when there is one, anything else waits for the paragraph that follows.
+    private void blockPermission(XmlScanner x, List<Block> before) throws IOException {
+        boolean end = "permEnd".equals(x.name);
+        String tag = permissionTag(x);
+        if (blockPerms.size() >= MAX_BLOCK_BOOKMARKS) {
+            return;
+        }
+        if (end && before != null && blockPerms.isEmpty()) {
+            for (int i = before.size() - 1; i >= 0; i--) {
+                if (before.get(i) instanceof Paragraph) {
+                    Paragraph last = (Paragraph) before.get(i);
+                    List<String> after = new ArrayList<String>(last.permAfter);
+                    after.add(tag);
+                    before.set(i, last.withPermissions(last.permBefore, after));
+                    return;
+                }
+            }
+        }
+        blockPerms.add(tag);
+    }
+
+    /// Puts permission marks no paragraph followed after the last paragraph of `out`.
+    private void flushPermissions(List<Block> out) {
+        if (blockPerms.isEmpty()) {
+            return;
+        }
+        for (int i = out.size() - 1; i >= 0; i--) {
+            if (out.get(i) instanceof Paragraph) {
+                Paragraph last = (Paragraph) out.get(i);
+                List<String> after = new ArrayList<String>(last.permAfter);
+                after.addAll(blockPerms);
+                blockPerms.clear();
+                out.set(i, last.withPermissions(last.permBefore, after));
+                return;
             }
         }
     }
@@ -1952,6 +2025,8 @@ final class DocxReader {
         String moveName;
         boolean columnBreak;
         final List<String> bookmarks = new ArrayList<String>();
+        final List<String> permBefore = new ArrayList<String>();
+        final List<String> permAfter = new ArrayList<String>();
         int fieldDepth;
         boolean fieldResult;
         boolean fieldAbandoned;
@@ -2005,6 +2080,8 @@ final class DocxReader {
         ParaState st = new ParaState(ids.next('p'));
         st.bookmarks.addAll(blockBookmarks);
         blockBookmarks.clear();
+        st.permBefore.addAll(blockPerms);
+        blockPerms.clear();
         boolean propsDone = false;
         boolean ownProps = false;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
@@ -2085,6 +2162,7 @@ final class DocxReader {
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
                 && built.runStyle(0).revision == null && st.bookmarks.isEmpty()
+                && st.permBefore.isEmpty() && st.permAfter.isEmpty()
                 && direct.markup == null && direct.frame == null && !ownProps && built.runStyle(0).markup.length() == 0) {
             // a paragraph with properties of its own (a style, alignment, indents, the run's
             // language) stays a paragraph: a picture block writes none of them back
@@ -2096,6 +2174,8 @@ final class DocxReader {
         }
         if (p.dropCap != null && direct.dropCap != null && built.length() > 0 && built.length() <= 2) {
             blockBookmarks.addAll(0, st.bookmarks);
+            blockPerms.addAll(0, st.permAfter);
+            blockPerms.addAll(0, st.permBefore);
             // Word's drop cap frame: the letter joins the paragraph that follows
             pendingDropCap = built;
             pendingDropLines = p.dropCap.intValue();
@@ -2180,7 +2260,8 @@ final class DocxReader {
                 .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
                 .withWidowControl(p.widow != null ? p.widow.booleanValue()
                         : defaultWidow == null || defaultWidow.booleanValue())
-                .withColumnBreak(st.columnBreak).withBookmarks(st.bookmarks).withDropCap(dropLines, dropMargin)
+                .withColumnBreak(st.columnBreak).withBookmarks(st.bookmarks).withPermissions(st.permBefore, st.permAfter)
+                .withDropCap(dropLines, dropMargin)
                 .withDirection(p.rtl == null ? Paragraph.DIRECTION_INHERIT
                         : p.rtl.booleanValue() ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR)
                 .withShading(p.shading == null ? -1 : p.shading.intValue())
@@ -2835,6 +2916,8 @@ final class DocxReader {
                     "oMathPara".equals(n), true);
             eq.ommlXml = raw == null ? null : keptRun(raw);
             st.append(eq, style(st.base, st.link, st.revision));
+        } else if ("permStart".equals(n) || "permEnd".equals(n)) {
+            (st.text.length() == 0 ? st.permBefore : st.permAfter).add(permissionTag(x));
         } else if ("bookmarkStart".equals(n)) {
             String name = x.attr("name");
             if (name != null) {
@@ -4634,6 +4717,10 @@ final class DocxReader {
                     }
                     continue;
                 }
+                if ("permStart".equals(x.name) || "permEnd".equals(x.name)) {
+                    blockPermission(x, row.isEmpty() ? null : row.get(row.size() - 1));
+                    continue;
+                }
                 if ("bookmarkStart".equals(x.name)) {
                     // a bookmark between cells marks the end of the cell before it
                     rowBookmark(x, row.isEmpty() ? null : row.get(row.size() - 1));
@@ -4704,6 +4791,8 @@ final class DocxReader {
                         blockSdt(x, cell, false, inMainBody || keptPart != null);
                     } else if ("sdtContent".equals(x.name) || "customXml".equals(x.name)) {
                         content(x, cell, false);
+                    } else if ("permStart".equals(x.name) || "permEnd".equals(x.name)) {
+                        blockPermission(x, cell);
                     } else if ("bookmarkStart".equals(x.name)) {
                         // between the blocks of a cell: the paragraph that follows takes it,
                         // or the cell's last one when none does

@@ -3772,7 +3772,12 @@ public final class PackagePassthrough {
                 String o = str(out);
                 String from = str(src);
                 o = openRoot(o);
-                if (!samePrefixes(from, o)) {
+                String skipNs = null;
+                if (type.endsWith("core-properties+xml") && defaultCore(from)) {
+                    o = coreAsDefault(o);
+                    skipNs = CORE_NS;
+                }
+                if (!samePrefixes(from, o, skipNs)) {
                     // the merge matches elements by qualified name; a source that binds
                     // a namespace to another prefix (or as the default) would have its
                     // body put back beside the writer's copy of it
@@ -3798,9 +3803,17 @@ public final class PackagePassthrough {
     /// Whether every namespace the root of `src` declares is bound to the same prefix in
     /// the root of `out`, where `out` binds it at all.
     private static boolean samePrefixes(String src, String out) {
+        return samePrefixes(src, out, null);
+    }
+
+    /// [#samePrefixes(String, String)], not counting the namespace `skipNs` (null for none).
+    private static boolean samePrefixes(String src, String out, String skipNs) {
         Map<String, String> s = rootNamespaces(src);
         Map<String, String> o = rootNamespaces(out);
         for (Map.Entry<String, String> e : s.entrySet()) {
+            if (e.getValue().equals(skipNs)) {
+                continue;
+            }
             for (Map.Entry<String, String> f : o.entrySet()) {
                 if (e.getValue().equals(f.getValue()) && !e.getKey().equals(f.getKey())) {
                     return false;
@@ -3808,6 +3821,27 @@ public final class PackagePassthrough {
             }
         }
         return true;
+    }
+
+    /// The package core-properties namespace.
+    private static final String CORE_NS =
+            "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+
+    /// Whether a core-properties part writes its root unprefixed, in the default namespace
+    /// (Word 2007 and several generators do), so its children are `revision`, never
+    /// `cp:revision`.
+    private static boolean defaultCore(String xml) {
+        int at = xml.indexOf("coreProperties");
+        return at > 0 && xml.charAt(at - 1) == '<'
+                && CORE_NS.equals(rootNamespaces(xml).get("xmlns"));
+    }
+
+    /// The writer's core-properties part with its `cp:` names in the default namespace, so a
+    /// source written that way merges by qualified name. Without it the prefix check refused
+    /// the whole merge and the creation date and author were lost.
+    private static String coreAsDefault(String out) {
+        return replaceAll(replaceAll(replaceAll(out, "xmlns:cp=", "xmlns="), "<cp:", "<"),
+                "</cp:", "</");
     }
 
     /// `xml` with an empty root written as an open and a close tag, so children can be put

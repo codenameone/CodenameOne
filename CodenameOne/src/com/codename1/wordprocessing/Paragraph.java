@@ -194,6 +194,14 @@ public final class Paragraph implements Block {
     /// bookmark names a place that a cross-reference or "go to" can find.
     public final List<String> bookmarks;
 
+    /// The editing permission marks (`w:permStart`, `w:permEnd`) written before the
+    /// paragraph's text; a range runs from a start to the end of the same id, which may be in
+    /// a later paragraph. Anchored like the bookmarks.
+    final List<String> permBefore;
+
+    /// The editing permission marks written after the paragraph's text.
+    final List<String> permAfter;
+
     /// The number of lines a drop cap on the paragraph's first letter spans, or 0 for none.
     public final int dropCapLines;
 
@@ -376,6 +384,10 @@ public final class Paragraph implements Block {
             }
         }
         this.bookmarks = Collections.unmodifiableList(bm);
+        this.permBefore = x.permBefore == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<String>(x.permBefore));
+        this.permAfter = x.permAfter == null ? Collections.<String>emptyList()
+                : Collections.unmodifiableList(new ArrayList<String>(x.permAfter));
         this.dropCapLines = Math.max(0, Math.min(10, x.dropCapLines));
         this.dropCapMargin = this.dropCapLines > 0 && x.dropCapMargin;
         this.propMarkup = x.propMarkup == null ? "" : x.propMarkup;
@@ -544,6 +556,8 @@ public final class Paragraph implements Block {
         String listFormat = "";
         boolean columnBreak;
         List<String> bookmarks;
+        List<String> permBefore;
+        List<String> permAfter;
         int dropCapLines;
         boolean dropCapMargin;
         String propMarkup = "";
@@ -575,6 +589,8 @@ public final class Paragraph implements Block {
         x.listFormat = listFormat;
         x.columnBreak = columnBreak;
         x.bookmarks = bookmarks;
+        x.permBefore = permBefore;
+        x.permAfter = permAfter;
         x.dropCapLines = dropCapLines;
         x.dropCapMargin = dropCapMargin;
         x.propMarkup = propMarkup;
@@ -776,6 +792,14 @@ public final class Paragraph implements Block {
     public Paragraph withBookmarks(List<String> names) {
         Ext x = ext();
         x.bookmarks = names;
+        return with(x);
+    }
+
+    /// A copy with these editing permission marks before and after its text.
+    Paragraph withPermissions(List<String> before, List<String> after) {
+        Ext x = ext();
+        x.permBefore = before;
+        x.permAfter = after;
         return with(x);
     }
 

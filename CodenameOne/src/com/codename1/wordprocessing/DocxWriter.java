@@ -1704,11 +1704,33 @@ final class DocxWriter {
             esc(b, n);
             b.append("\"/>");
         }
+        permissions(b, p.permBefore);
         runs(b, p.id, dropCapBody(p));
         for (int i = 0; i < mi; i++) {
             b.append("<w:bookmarkEnd w:id=\"").append(marks[i]).append("\"/>");
         }
+        permissions(b, p.permAfter);
         b.append("</w:p>");
+    }
+
+    /// Permission ids whose start was written, and those whose end was.
+    private final Set<String> permStarted = new HashSet<String>();
+    private final Set<String> permEnded = new HashSet<String>();
+
+    /// Writes editing permission marks: a start once per id, and an end only after its start,
+    /// so a split or copied paragraph cannot repeat a range or close one never opened.
+    private void permissions(StringBuilder b, List<String> marks) {
+        for (String m : marks) {
+            int at = m.indexOf(" w:id=\"");
+            String id = at < 0 ? "" : m.substring(at + 7, Math.max(at + 7, m.indexOf('"', at + 7)));
+            if (m.startsWith("<w:permStart")) {
+                if (permStarted.add(id)) {
+                    b.append(m);
+                }
+            } else if (permStarted.contains(id) && permEnded.add(id)) {
+                b.append(m);
+            }
+        }
     }
 
     private int bookmarkId = 1000;
