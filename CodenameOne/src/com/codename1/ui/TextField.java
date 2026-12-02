@@ -898,6 +898,8 @@ public class TextField extends TextArea {
 
     private InputMask inputMask;
     private DataChangedListener inputMaskListener;
+    // the max size before a mask set its own, restored when the mask is removed
+    private int maxSizeBeforeMask = -1;
     private boolean applyingMask;
     // caret insertChars is about to set, -1 outside insertChars
     private int insertCaret = -1;
@@ -910,16 +912,25 @@ public class TextField extends TextArea {
     ///
     /// #### Parameters
     ///
-    /// - `mask`: the mask, or null to remove it
+    /// - `mask`: the mask, or null to remove it and restore the maximum size
+    ///   the field had before a mask was set
     public void setInputMask(InputMask mask) {
         if (inputMaskListener != null) {
             removeDataChangedListener(inputMaskListener);
             inputMaskListener = null;
         }
-        inputMask = mask;
         if (mask == null) {
+            if (inputMask != null && maxSizeBeforeMask >= 0) {
+                setMaxSize(maxSizeBeforeMask);
+                maxSizeBeforeMask = -1;
+            }
+            inputMask = null;
             return;
         }
+        if (inputMask == null) {
+            maxSizeBeforeMask = getMaxSize();
+        }
+        inputMask = mask;
         setMaxSize(mask.getLength());
         inputMaskListener = new DataChangedListener() {
             @Override

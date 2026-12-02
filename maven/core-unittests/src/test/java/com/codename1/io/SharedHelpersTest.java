@@ -78,13 +78,13 @@ class SharedHelpersTest extends UITestBase {
 
     @Test
     void parseJsonTypedKeepsTypesAndNulls() throws Exception {
-        Map<String, Object> m = JSONParser.parseJSONTyped("{\"b\":true,\"l\":3,\"d\":1.5,\"n\":null}");
+        Map<String, Object> m = com.codename1.cloud.CloudHttp.parseJson(StringUtil.getBytes("{\"b\":true,\"l\":3,\"d\":1.5,\"n\":null}"));
         assertEquals(Boolean.TRUE, m.get("b"));
         assertEquals(Long.valueOf(3), m.get("l"));
         assertEquals(Double.valueOf(1.5), m.get("d"));
         assertTrue(m.containsKey("n"));
         assertNull(m.get("n"));
-        assertTrue(JSONParser.parseJSONTyped("  ").isEmpty());
-        assertTrue(JSONParser.parseJSONTyped((byte[]) null).isEmpty());
+        assertTrue(com.codename1.cloud.CloudHttp.parseJson(StringUtil.getBytes(" \n ")).isEmpty());
+        assertTrue(com.codename1.cloud.CloudHttp.parseJson(null).isEmpty());
     }
 }

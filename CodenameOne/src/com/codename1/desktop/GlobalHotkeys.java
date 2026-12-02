@@ -49,6 +49,17 @@ import java.util.Map;
 /// }
 /// ```
 public final class GlobalHotkeys {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     /// The Control key.
     public static final int MOD_CTRL = 1;
     /// The Shift key.
@@ -70,7 +81,7 @@ public final class GlobalHotkeys {
     ///
     /// true on a desktop platform
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isHotkeySupported();
     }
 
@@ -80,7 +91,7 @@ public final class GlobalHotkeys {
     ///
     /// true for system wide shortcuts
     public static boolean isGlobal() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isHotkeySupported() && impl.isHotkeyGlobal();
     }
 
@@ -104,7 +115,7 @@ public final class GlobalHotkeys {
         if (k < 0 || (modifiers & (MOD_CTRL | MOD_SHIFT | MOD_ALT | MOD_META)) == 0) {
             throw new IllegalArgumentException("need a letter or digit and a modifier");
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isHotkeySupported()) {
             return -1;
         }
@@ -125,7 +136,7 @@ public final class GlobalHotkeys {
         if (LISTENERS.remove(Integer.valueOf(id)) == null) {
             return;
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl != null) {
             impl.unregisterHotkey(id);
         }

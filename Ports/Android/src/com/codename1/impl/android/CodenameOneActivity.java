@@ -136,7 +136,7 @@ public class CodenameOneActivity extends Activity {
     @Override
     public void onPictureInPictureModeChanged(boolean isInPictureInPictureMode) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode);
-        com.codename1.impl.CodenameOneImplementation impl = com.codename1.ui.Display.getPlatformImplementation();
+        com.codename1.impl.CodenameOneImplementation impl = AndroidImplementation.getInstance();
         if (impl != null) {
             impl.firePictureInPictureChanged(isInPictureInPictureMode);
         }

@@ -1443,17 +1443,35 @@ public final class Util {
     }
 
     private static String encode(char[] buf, String spaceChar, String doNotEncode) {
+        return encode(buf, spaceChar, doNotEncode, false);
+    }
+
+    /// `strict` keeps only the RFC 3986 unreserved set (and `doNotEncode`):
+    /// `!*'()` and the global ignore set are encoded too.
+    private static String encode(char[] buf, String spaceChar, String doNotEncode, boolean strict) {
         final StringBuilder sbuf = new StringBuilder(buf.length * 3);
         int blen = buf.length;
         for (int i = 0; i < blen; i++) {
             final char ch = buf[i];
 
             if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
-                    (ch == '-' || ch == '_' || ch == '.' || ch == '~' || ch == '!'
-                            || ch == '*' || ch == '\'' || ch == '(' || ch == ')' || ignoreCharsWhenEncoding.indexOf(ch) > -1) || (doNotEncode != null && doNotEncode.indexOf(ch) > -1)) {
+                    ch == '-' || ch == '_' || ch == '.' || ch == '~'
+                    || (!strict && (ch == '!' || ch == '*' || ch == '\'' || ch == '(' || ch == ')'
+                            || ignoreCharsWhenEncoding.indexOf(ch) > -1))
+                    || (doNotEncode != null && doNotEncode.indexOf(ch) > -1)) {
                 sbuf.append(ch);
             } else if (ch == ' ') {
                 sbuf.append(spaceChar);
+            } else if (ch >= 0xD800 && ch <= 0xDBFF && i + 1 < blen
+                    && buf[i + 1] >= 0xDC00 && buf[i + 1] <= 0xDFFF) {
+                // a surrogate pair is one code point: four UTF-8 bytes, not two
+                // three-byte encodings of the halves
+                int cp = 0x10000 + ((ch - 0xD800) << 10) + (buf[i + 1] - 0xDC00);
+                i++;
+                appendByte(sbuf, 0xF0 | (cp >> 18));
+                appendByte(sbuf, 0x80 | ((cp >> 12) & 0x3F));
+                appendByte(sbuf, 0x80 | ((cp >> 6) & 0x3F));
+                appendByte(sbuf, 0x80 | (cp & 0x3F));
             } else {
                 appendHex(sbuf, ch);
             }
@@ -1541,6 +1559,11 @@ public final class Util {
             b[iter] = (char) buf[iter];
         }
         return encode(b, "+");
+    }
+
+    private static void appendByte(StringBuilder sbuf, int b) {
+        String hex = "0123456789ABCDEF";
+        sbuf.append('%').append(hex.charAt((b >> 4) & 0xF)).append(hex.charAt(b & 0xF));
     }
 
     private static void appendHex(StringBuilder sbuf, char ch) {
@@ -3534,19 +3557,7 @@ public final class Util {
     ///
     /// the encoded component
     public static String encodeUriComponent(String s) {
-        byte[] b = StringUtil.getBytes(s);
-        StringBuilder sb = new StringBuilder(b.length + 8);
-        String hex = "0123456789ABCDEF";
-        for (int i = 0; i < b.length; i++) {
-            int c = b[i] & 0xff;
-            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
-                    || c == '-' || c == '_' || c == '.' || c == '~') {
-                sb.append((char) c);
-            } else {
-                sb.append('%').append(hex.charAt(c >> 4)).append(hex.charAt(c & 15));
-            }
-        }
-        return sb.toString();
+        return encode(toCharArray(s), "%20", null, true);
     }
 
     /// Encodes each `/`-separated segment of a path with
@@ -3560,18 +3571,12 @@ public final class Util {
     ///
     /// the encoded path
     public static String encodeUriPath(String path) {
-        StringBuilder sb = new StringBuilder();
-        int start = 0;
-        while (true) {
-            int slash = path.indexOf('/', start);
-            if (slash < 0) {
-                sb.append(encodeUriComponent(path.substring(start)));
-                return sb.toString();
-            }
-            sb.append(encodeUriComponent(path.substring(start, slash))).append('/');
-            start = slash + 1;
-        }
+        return encode(toCharArray(path), "%20", "/", true);
     }
+
+    // Public rather than package-private: OidcClient (com.codename1.io.oidc)
+    // and PlacesAutocomplete (com.codename1.maps.places) both need it, and a
+    // private copy in each is what this replaced.
 
     /// Returns an unguessable token: `byteLength` bytes from
     /// `com.codename1.security.SecureRandom`, base64url encoded without

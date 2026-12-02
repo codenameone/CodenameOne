@@ -51,6 +51,17 @@ import java.util.List;
 /// }
 /// ```
 public class Cast {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     /// The platform route: AirPlay on iOS.
     public static final int KIND_PLATFORM = 0;
 
@@ -111,7 +122,7 @@ public class Cast {
     ///
     /// true when the route picker can be shown
     public boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isCastSupported(kind);
     }
 
@@ -124,7 +135,7 @@ public class Cast {
     ///
     /// false when the picker cannot be shown here
     public boolean showRoutePicker() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isCastSupported(kind)) {
             return false;
         }
@@ -138,7 +149,7 @@ public class Cast {
     ///
     /// true while connected
     public boolean isSessionActive() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isCastSessionActive(kind);
     }
 
@@ -166,7 +177,7 @@ public class Cast {
         if (url == null) {
             throw new IllegalArgumentException("url is required");
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.castLoad(kind, url, contentType, title, subtitle, imageUrl, startMillis);
     }
 
@@ -211,7 +222,7 @@ public class Cast {
     }
 
     private boolean control(int op, long arg) {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.castControl(kind, op, arg);
     }
 
@@ -232,7 +243,7 @@ public class Cast {
     /// - `listener`: the listener
     public void addStateListener(SuccessCallback<Integer> listener) {
         listeners.add(listener);
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl != null) {
             impl.setCastStateListener(kind, new StateRelay(this));
         }

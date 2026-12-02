@@ -127,4 +127,16 @@ class InputMaskTest extends UITestBase {
         // caret after the rejected x: two characters accepted before it
         assertEquals(6, m.caretFor(raw, 3, formatted));
     }
+
+    @FormTest
+    void removingTheMaskRestoresTheMaxSize() {
+        TextField tf = new TextField();
+        tf.setMaxSize(42);
+        tf.setInputMask(new InputMask("99/99"));
+        assertEquals(5, tf.getMaxSize());
+        tf.setInputMask(new InputMask("999"));
+        assertEquals(3, tf.getMaxSize());
+        tf.setInputMask(null);
+        assertEquals(42, tf.getMaxSize());
+    }
 }

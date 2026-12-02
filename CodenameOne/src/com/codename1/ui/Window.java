@@ -4008,13 +4008,7 @@ public class Window extends Container implements TopLevelContainer {
             tactileTouchDuration = getUIManager().getLookAndFeel().getTactileTouchDuration();
         }
         if (tactileTouchDuration > 0 && cmp.isTactileTouch(x, y)) {
-            // Through the implementation rather than Haptics: naming that class
-            // here would make every application look like it uses Haptics.
-            if (Display.impl.isHapticsSupported()) {
-                Display.impl.hapticFeedback(Haptics.SELECTION);
-            } else {
-                Display.getInstance().vibrate(tactileTouchDuration);
-            }
+            Display.getInstance().vibrate(tactileTouchDuration);
         }
     }
 

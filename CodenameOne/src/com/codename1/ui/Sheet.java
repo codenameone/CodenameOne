@@ -139,7 +139,9 @@ public class Sheet extends Container {
     private final Container contentPane = new Container(BoxLayout.y());
     private Container actionList;
     private Button actionCancelButton;
-    private String actionCancelText = "Cancel";
+    private String actionCancelText;
+    // false until setCancelText: the text is then the localized "cancel"
+    private boolean actionCancelTextSet;
     private final ActionListener formPointerListener = new ActionListener() {
         @Override
         public void actionPerformed(ActionEvent evt) {
@@ -1133,9 +1135,11 @@ public class Sheet extends Container {
     ///
     /// #### Parameters
     ///
-    /// - `text`: the text, "Cancel" by default
+    /// - `text`: the text, by default the theme's localization of the key
+    ///   `cancel` ("Cancel")
     public void setCancelText(String text) {
         actionCancelText = text;
+        actionCancelTextSet = true;
         if (actionCancelButton != null) {
             if (text == null) {
                 actionCancelButton.remove();
@@ -1152,6 +1156,9 @@ public class Sheet extends Container {
     ///
     /// the cancel text
     public String getCancelText() {
+        if (!actionCancelTextSet) {
+            return getUIManager().localize("cancel", "Cancel");
+        }
         return actionCancelText;
     }
 
@@ -1177,8 +1184,9 @@ public class Sheet extends Container {
     }
 
     private void installActionCancel() {
-        if (actionList != null && actionCancelText != null && actionCancelButton == null) {
-            actionCancelButton = new Button(actionCancelText, themeUiid("ActionSheetCancel", "Button"));
+        String cancelText = getCancelText();
+        if (actionList != null && cancelText != null && actionCancelButton == null) {
+            actionCancelButton = new Button(cancelText, themeUiid("ActionSheetCancel", "Button"));
             actionCancelButton.addActionListener(new ActionPick(this, null));
             contentPane.add(actionCancelButton);
         }

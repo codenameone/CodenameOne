@@ -180,7 +180,7 @@ public final class NewComponentFigures {
                     trip.setRange(june(8), june(14));
                     Calendar cal = new Calendar(june(1).getTime(), TimeZone.getTimeZone("GMT"));
                     cal.setRangeSelectionEnabled(true);
-                    cal.setRange(june(8), june(14));
+                    cal.setSelectedDays(java.util.Arrays.asList(june(8), june(14)));
                     f.add(trip).add(cal);
                 }
             },

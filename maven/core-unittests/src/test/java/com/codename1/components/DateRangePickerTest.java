@@ -35,19 +35,22 @@ class DateRangePickerTest extends UITestBase {
     private static final long DAY = 24L * 3600 * 1000;
 
     @FormTest
-    void calendarRangeFillsDaysAndSwaps() {
+    void calendarRangeFillsTheMultipleSelection() {
         Calendar cal = new Calendar();
         cal.setRangeSelectionEnabled(true);
+        assertTrue(cal.isMultipleSelectionEnabled());
         Date a = new Date(System.currentTimeMillis());
         Date b = new Date(a.getTime() + 4 * DAY);
-        cal.setRange(b, a);
-        assertTrue(cal.getRangeStart().getTime() < cal.getRangeEnd().getTime());
+        cal.setSelectedDays(java.util.Arrays.asList(b, a));
         assertEquals(5, cal.getSelectedDays().size());
-        cal.setRange(a, null);
+        Date prev = null;
+        for (Date d : cal.getSelectedDays()) {
+            assertTrue(prev == null || prev.getTime() < d.getTime());
+            prev = d;
+        }
+        cal.getSelectedDays().clear();
+        cal.setSelectedDays(java.util.Collections.singletonList(a));
         assertEquals(1, cal.getSelectedDays().size());
-        assertNull(cal.getRangeEnd());
-        cal.setRangeSelectionEnabled(false);
-        assertNull(cal.getRangeStart());
     }
 
     @FormTest

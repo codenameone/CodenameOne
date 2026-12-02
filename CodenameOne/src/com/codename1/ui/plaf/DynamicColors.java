@@ -39,6 +39,17 @@ import com.codename1.ui.Display;
 /// title.getAllStyles().setFgColor(accent);
 /// ```
 public final class DynamicColors {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     /// The primary accent color.
     public static final int ACCENT = 0;
     /// A light tone of the accent, for containers.
@@ -75,7 +86,7 @@ public final class DynamicColors {
     ///
     /// a new array of `COUNT` RGB values, or null
     public static int[] getPalette() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null) {
             return null;
         }

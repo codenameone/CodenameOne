@@ -2157,7 +2157,7 @@ public class Picker extends Button {
     private void showSearchSheet() {
         final Sheet sheet = new Sheet(null, hint == null ? "" : hint);
         final TextField search = new TextField();
-        search.setHint("Search");
+        search.setHint(getUIManager().localize("search", "Search"));
         final Container list = new Container(BoxLayout.y());
         list.setScrollableY(true);
         sheet.getContentPane().setLayout(new BorderLayout());
@@ -2275,7 +2275,12 @@ public class Picker extends Button {
         final com.codename1.ui.Calendar cal = new com.codename1.ui.Calendar();
         cal.setRangeSelectionEnabled(true);
         if (rangeStart != null) {
-            cal.setRange(rangeStart, rangeEnd);
+            java.util.List<Date> ends = new java.util.ArrayList<Date>();
+            ends.add(rangeStart);
+            if (rangeEnd != null) {
+                ends.add(rangeEnd);
+            }
+            cal.setSelectedDays(ends);
             cal.setCurrentDate(rangeStart);
         }
         final Sheet sheet = new Sheet(null, hint == null ? "" : hint);
@@ -2286,9 +2291,16 @@ public class Picker extends Button {
         done.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                Date s = cal.getRangeStart();
-                Date e = cal.getRangeEnd();
-                setRange(s, e == null ? s : e);
+                // the range calendar keeps its selected days in order
+                Date s = null;
+                Date e = null;
+                for (Date d : cal.getSelectedDays()) {
+                    if (s == null) {
+                        s = d;
+                    }
+                    e = d;
+                }
+                setRange(s, e);
                 sheet.back();
                 fireActionEvent(-99, -99);
             }

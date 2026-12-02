@@ -28,10 +28,12 @@ import com.codename1.components.SpanLabel;
 import com.codename1.messaging.Message;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.TextArea;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BoxLayout;
@@ -77,6 +79,16 @@ final class RatingDialog {
         };
         stars.setStep(1f);
         stars.setValue(0f);
+        // A screen reader adjusts the stars with increment/decrement and sends
+        // the rating with a double tap, as Fire does from the keyboard.
+        stars.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.ACTIVATE, null,
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component source, Object argument) {
+                        commit(sheet, config, stars);
+                        return true;
+                    }
+                }));
         stars.addPointerReleasedListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {

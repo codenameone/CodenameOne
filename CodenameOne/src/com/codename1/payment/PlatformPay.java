@@ -69,6 +69,17 @@ import java.util.Map;
 /// its sheet as soon as it hands over the token, so there `complete` does
 /// nothing.
 public final class PlatformPay {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private static final ProviderHolder PROVIDER = new ProviderHolder();
 
     private PlatformPay() {
@@ -121,7 +132,7 @@ public final class PlatformPay {
         if (PROVIDER.provider != null) {
             return true;
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isPlatformPaySupported();
     }
 
@@ -143,7 +154,7 @@ public final class PlatformPay {
             p.isReadyToPay(request.toGoogleReadyJson(), request.test, edt);
             return;
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isPlatformPaySupported()) {
             edt.onSucess(Boolean.FALSE);
             return;
@@ -169,7 +180,7 @@ public final class PlatformPay {
             return;
         }
         SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback), true);
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isPlatformPaySupported()) {
             decode.onSucess("error:Platform payments are not supported here");
             return;
@@ -379,7 +390,7 @@ public final class PlatformPay {
             }
             completed = true;
             if (throughPort) {
-                CodenameOneImplementation impl = Display.getPlatformImplementation();
+                CodenameOneImplementation impl = implInstance;
                 if (impl != null) {
                     impl.completePlatformPayment(success);
                 }

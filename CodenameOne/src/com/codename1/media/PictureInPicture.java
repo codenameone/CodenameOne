@@ -49,6 +49,17 @@ import java.util.List;
 /// }
 /// ```
 public final class PictureInPicture {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private static final List<SuccessCallback<Boolean>> LISTENERS = new ArrayList<SuccessCallback<Boolean>>();
     private static final Relay RELAY = new Relay();
 
@@ -61,7 +72,7 @@ public final class PictureInPicture {
     ///
     /// true when supported
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isPictureInPictureSupported();
     }
 
@@ -81,7 +92,7 @@ public final class PictureInPicture {
         if (aspectWidth <= 0 || aspectHeight <= 0) {
             throw new IllegalArgumentException("Aspect ratio must be positive");
         }
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isPictureInPictureSupported()
                 && impl.enterPictureInPicture(aspectWidth, aspectHeight);
     }
@@ -92,7 +103,7 @@ public final class PictureInPicture {
     ///
     /// true while active
     public static boolean isActive() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isInPictureInPicture();
     }
 
@@ -108,7 +119,7 @@ public final class PictureInPicture {
         }
         LISTENERS.add(listener);
         if (LISTENERS.size() == 1) {
-            CodenameOneImplementation impl = Display.getPlatformImplementation();
+            CodenameOneImplementation impl = implInstance;
             if (impl != null) {
                 impl.setPictureInPictureListener(RELAY);
             }
@@ -122,7 +133,7 @@ public final class PictureInPicture {
     /// - `listener`: the listener to remove
     public static void removeListener(SuccessCallback<Boolean> listener) {
         if (LISTENERS.remove(listener) && LISTENERS.isEmpty()) {
-            CodenameOneImplementation impl = Display.getPlatformImplementation();
+            CodenameOneImplementation impl = implInstance;
             if (impl != null) {
                 impl.setPictureInPictureListener(null);
             }

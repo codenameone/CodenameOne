@@ -4393,13 +4393,7 @@ public class Form extends Container implements TopLevelContainer {
 
     private void tactileTouchVibe(int x, int y, Component cmp) {
         if (tactileTouchDuration > 0 && cmp.isTactileTouch(x, y)) {
-            // Through the implementation rather than Haptics: naming that class
-            // here would make every application look like it uses Haptics.
-            if (Display.impl.isHapticsSupported()) {
-                Display.impl.hapticFeedback(Haptics.SELECTION);
-            } else {
-                Display.getInstance().vibrate(tactileTouchDuration);
-            }
+            Display.getInstance().vibrate(tactileTouchDuration);
         }
     }
 

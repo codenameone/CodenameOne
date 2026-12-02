@@ -27,7 +27,9 @@ import com.codename1.util.AsyncResource;
 import com.codename1.util.StringUtil;
 import com.codename1.util.SuccessCallback;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -78,10 +80,34 @@ public final class CloudHttp {
         // Kept as a delegate rather than inlined at every caller: the handlers
         // need an empty map (never null, never an exception) for 204 bodies.
         try {
-            return JSONParser.parseJSONTyped(body);
+            return parseTyped(body);
         } catch (IOException ex) {
             return new HashMap<String, Object>();
         }
+    }
+
+    /// Parses JSON with typed values whatever the global `JSONParser`
+    /// defaults are: booleans as `Boolean`, integers as `Long`, and a JSON
+    /// null kept as a key mapped to null. Blank input answers an empty map.
+    static Map<String, Object> parseTyped(byte[] body) throws IOException {
+        if (body == null || isBlank(body)) {
+            return new HashMap<String, Object>();
+        }
+        JSONParser p = new JSONParser();
+        p.setIncludeNullsInstance(true);
+        p.setUseBooleanInstance(true);
+        p.setUseLongsInstance(true);
+        return p.parseJSON(new InputStreamReader(new ByteArrayInputStream(body), "UTF-8"));
+    }
+
+    private static boolean isBlank(byte[] body) {
+        for (int i = 0; i < body.length; i++) {
+            byte b = body[i];
+            if (b != ' ' && b != '\t' && b != '\n' && b != '\r') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Parses a JSON array response into a list of objects.

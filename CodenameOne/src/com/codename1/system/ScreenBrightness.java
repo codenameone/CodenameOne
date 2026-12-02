@@ -37,6 +37,17 @@ import com.codename1.ui.Display;
 /// ScreenBrightness.setKeepScreenOn(true);
 /// ```
 public final class ScreenBrightness {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private ScreenBrightness() {
     }
 
@@ -46,7 +57,7 @@ public final class ScreenBrightness {
     ///
     /// true when `#set(float)` has an effect
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isScreenBrightnessSupported();
     }
 
@@ -57,7 +68,7 @@ public final class ScreenBrightness {
     ///
     /// the brightness or a negative value
     public static float get() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl == null ? -1f : impl.getScreenBrightness();
     }
 
@@ -71,7 +82,7 @@ public final class ScreenBrightness {
     ///
     /// true when the platform applied it
     public static boolean set(float level) {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null) {
             return false;
         }
@@ -81,7 +92,7 @@ public final class ScreenBrightness {
 
     /// Returns the window to the system brightness.
     public static void reset() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl != null) {
             impl.setScreenBrightness(-1f);
         }

@@ -616,6 +616,17 @@ public final class Display extends CN1Constants {
             INSTANCE.dragPathTime = new long[INSTANCE.PATHLENGTH];
             com.codename1.util.StringUtil.setImplementation(impl);
             Util.setImplementation(impl);
+            com.codename1.desktop.DesktopNotifications.setImplementation(impl);
+            com.codename1.desktop.GlobalHotkeys.setImplementation(impl);
+            com.codename1.desktop.SystemTray.setImplementation(impl);
+            com.codename1.media.Cast.setImplementation(impl);
+            com.codename1.media.MediaLibrary.setImplementation(impl);
+            com.codename1.media.PictureInPicture.setImplementation(impl);
+            com.codename1.payment.PlatformPay.setImplementation(impl);
+            com.codename1.system.Battery.setImplementation(impl);
+            com.codename1.system.Permissions.setImplementation(impl);
+            com.codename1.system.ScreenBrightness.setImplementation(impl);
+            com.codename1.ui.plaf.DynamicColors.setImplementation(impl);
 
             // this can happen on some cases where an application was restarted etc...
             // generally its probably a bug but we can let it slide...
@@ -760,18 +771,6 @@ public final class Display extends CN1Constants {
     }
 
     CodenameOneImplementation getImplementation() {
-        return impl;
-    }
-
-    /// The platform implementation, for framework classes outside this
-    /// package (the device service facades such as
-    /// `com.codename1.system.Battery`). Internal API: application code should
-    /// use the public facades, and this may change without notice.
-    ///
-    /// #### Returns
-    ///
-    /// the implementation, or null before `Display` is initialized
-    public static CodenameOneImplementation getPlatformImplementation() {
         return impl;
     }
 

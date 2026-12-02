@@ -3626,7 +3626,7 @@ A `Picker` with `setRangeSelection(true)` picks a range of days, such as a hotel
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=date-range,indent=0]
 ----
 
-The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(true)`, which a form can also show inline. Its `getRangeStart` and `getRangeEnd` answer the range, and the days in it use the UIID `CalendarRangeDay`.
+The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(true)`, which a form can also show inline. That makes its multiple selection a contiguous range: `getSelectedDays` answers every day of it in order, `setSelectedDays` with the first and last day selects one from code, and the days use the UIID `CalendarRangeDay`.
 
 [[barcode-image-section]]
 === Barcode images

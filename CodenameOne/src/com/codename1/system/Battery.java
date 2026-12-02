@@ -46,6 +46,17 @@ import java.util.TimerTask;
 /// });
 /// ```
 public final class Battery {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     /// The platform cannot tell the battery state.
     public static final int STATE_UNKNOWN = 0;
     /// Running on battery.
@@ -96,7 +107,7 @@ public final class Battery {
     ///
     /// the charge percentage or -1
     public static int getLevel() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl == null ? -1 : impl.getBatteryLevel();
     }
 
@@ -106,7 +117,7 @@ public final class Battery {
     ///
     /// one of the `STATE_` constants
     public static int getState() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl == null ? STATE_UNKNOWN : impl.getBatteryState();
     }
 
@@ -117,7 +128,7 @@ public final class Battery {
     ///
     /// true in low power mode
     public static boolean isLowPowerMode() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isLowPowerMode();
     }
 

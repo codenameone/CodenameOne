@@ -55,6 +55,17 @@ import java.util.List;
 /// }
 /// ```
 public final class SystemTray {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private static final List<String> LABELS = new ArrayList<String>();
     private static final List<ActionListener> ACTIONS = new ArrayList<ActionListener>();
     private static final List<ActionListener> CLICK = new ArrayList<ActionListener>();
@@ -69,7 +80,7 @@ public final class SystemTray {
     ///
     /// true on a desktop platform with a system tray
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isSystemTraySupported();
     }
 
@@ -197,7 +208,7 @@ public final class SystemTray {
     }
 
     private static void update() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isSystemTraySupported()) {
             return;
         }

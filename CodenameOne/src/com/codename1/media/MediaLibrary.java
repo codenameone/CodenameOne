@@ -49,6 +49,17 @@ import com.codename1.util.SuccessCallback;
 /// });
 /// ```
 public final class MediaLibrary {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private MediaLibrary() {
     }
 
@@ -58,7 +69,7 @@ public final class MediaLibrary {
     ///
     /// true when saving is supported
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isMediaLibrarySupported();
     }
 
@@ -95,7 +106,7 @@ public final class MediaLibrary {
             throw new IllegalArgumentException("path is required");
         }
         SuccessCallback<Boolean> cb = callback == null ? new Ignore() : callback;
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         if (impl == null || !impl.isMediaLibrarySupported()) {
             CN.callSerially(new Deliver(cb, false));
             return;

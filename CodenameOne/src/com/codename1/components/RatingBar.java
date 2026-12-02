@@ -28,6 +28,9 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityRange;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.geom.Dimension;
@@ -73,6 +76,42 @@ public class RatingBar extends Component {
         this.stars = stars;
         setUIID(Palette.uiid(this, "RatingBar", "Container"));
         setFocusable(true);
+        // An adjustable control to screen readers, as Slider is: VoiceOver's
+        // swipe up/down and TalkBack's volume keys move the rating a step.
+        getSemantics().setRole(AccessibilityRole.SLIDER)
+                .addAction(new AccessibilityAction(AccessibilityAction.INCREMENT, null, new Adjust(1)))
+                .addAction(new AccessibilityAction(AccessibilityAction.DECREMENT, null, new Adjust(-1)));
+        updateSemantics();
+    }
+
+    private final class Adjust implements AccessibilityAction.Handler {
+        private final int direction;
+
+        Adjust(int direction) {
+            this.direction = direction;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            if (!editable) {
+                return false;
+            }
+            userSet(snap(value + direction * step));
+            return true;
+        }
+    }
+
+    private void updateSemantics() {
+        getSemantics().setRange(new AccessibilityRange(0, stars, value, step, valueText()));
+    }
+
+    /// "3 of 5 stars", with the words from the theme's localization
+    /// (`RatingBar.of`, `RatingBar.stars`).
+    private String valueText() {
+        int whole = (int) value;
+        String v = Math.abs(value - whole) < 0.0001f ? String.valueOf(whole) : String.valueOf(value);
+        return v + " " + getUIManager().localize("RatingBar.of", "of") + " " + stars + " "
+                + getUIManager().localize("RatingBar.stars", "stars");
     }
 
     /// The number of stars.
@@ -102,6 +141,7 @@ public class RatingBar extends Component {
         float v = Math.max(0f, Math.min(stars, value));
         if (Math.abs(v - this.value) > 0.0001f) {
             this.value = v;
+            updateSemantics();
             repaint();
         }
     }
@@ -135,6 +175,7 @@ public class RatingBar extends Component {
     public void setEditable(boolean editable) {
         this.editable = editable;
         setFocusable(editable);
+        getSemantics().setRole(editable ? AccessibilityRole.SLIDER : AccessibilityRole.PROGRESS_BAR);
     }
 
     /// Whether the user can change the rating.
@@ -203,10 +244,24 @@ public class RatingBar extends Component {
         userSet(valueAt(x));
     }
 
+    /// Left and right move the rating while the bar has focus, rather than
+    /// the focus; up and down still leave it.
+    @Override
+    public void keyPressed(int keyCode) {
+        int game = Display.getInstance().getGameAction(keyCode);
+        if (editable && (game == Display.GAME_LEFT || game == Display.GAME_RIGHT)) {
+            setHandlesInput(true);
+        }
+        super.keyPressed(keyCode);
+    }
+
     @Override
     public void keyReleased(int keyCode) {
         int game = Display.getInstance().getGameAction(keyCode);
         boolean rtl = isRTL();
+        if (game == Display.GAME_LEFT || game == Display.GAME_RIGHT) {
+            setHandlesInput(false);
+        }
         if (game == Display.GAME_RIGHT) {
             userSet(snap(value + (rtl ? -step : step)));
             return;
@@ -279,6 +334,6 @@ public class RatingBar extends Component {
         if (t != null && t.length() > 0) {
             return t;
         }
-        return value + " of " + stars;
+        return valueText();
     }
 }

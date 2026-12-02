@@ -87,7 +87,7 @@ public class JsonUrlRemoteConfigProvider implements RemoteConfigProvider {
                     return;
                 }
                 try {
-                    Map m = JSONParser.parseJSONTyped(bodyBytes);
+                    Map m = CloudHttp.parseTyped(bodyBytes);
                     out.complete(RemoteConfig.flatten(m));
                 } catch (java.io.IOException ex) {
                     out.error(ex);

@@ -38,6 +38,17 @@ import com.codename1.ui.Display;
 /// }
 /// ```
 public final class DesktopNotifications {
+    private static CodenameOneImplementation implInstance;
+
+    /// Invoked internally from Display, this method is for internal use only
+    ///
+    /// #### Parameters
+    ///
+    /// - `impl`: implementation instance
+    public static void setImplementation(CodenameOneImplementation impl) {
+        implInstance = impl;
+    }
+
     private DesktopNotifications() {
     }
 
@@ -47,7 +58,7 @@ public final class DesktopNotifications {
     ///
     /// true on a desktop platform with notifications
     public static boolean isSupported() {
-        CodenameOneImplementation impl = Display.getPlatformImplementation();
+        CodenameOneImplementation impl = implInstance;
         return impl != null && impl.isDesktopNotificationSupported();
     }
 

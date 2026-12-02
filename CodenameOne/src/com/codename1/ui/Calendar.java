@@ -100,8 +100,8 @@ public class Calendar extends Container implements ActionSource {
     private long originalCurrentDay = -1;
     private boolean multipleSelectionEnabled = false;
     private boolean rangeSelectionEnabled;
-    private Date rangeStart;
-    private Date rangeEnd;
+    /// True after the first tap of a range, while the end is still to come.
+    private boolean rangeOpen;
     private String selectedDaysUIID = "CalendarMultipleDay";
     private String todayUIID;
     private boolean todayUIIDSet;
@@ -731,6 +731,10 @@ public class Calendar extends Container implements ActionSource {
             this.selectedDays.add(cal.getTime());
         }
         selectedDaysUIID = "CalendarMultipleDay";
+        if (rangeSelectionEnabled) {
+            rangeOpen = false;
+            fillRange();
+        }
         mv.setCurrentDay(SELECTED_DAY, true);
         componentChanged();
     }
@@ -754,6 +758,10 @@ public class Calendar extends Container implements ActionSource {
             cal.set(java.util.Calendar.SECOND, 0);
             cal.set(java.util.Calendar.MILLISECOND, 0);
             this.selectedDays.add(cal.getTime());
+        }
+        if (rangeSelectionEnabled) {
+            rangeOpen = false;
+            fillRange();
         }
         selectedDaysUIID = uiid;
         mv.setCurrentDay(SELECTED_DAY, true);
@@ -980,69 +988,36 @@ public class Calendar extends Container implements ActionSource {
         this.multipleSelectionEnabled = multipleSelectionEnabled;
     }
 
-    /// Lets the user pick a range of days -- a stay, a trip, a report period -- as
-    /// Material's date range picker does. The first tap picks the start, the second the
-    /// end, and the days between are shown in the `CalendarRangeDay` style (falling back
-    /// to `CalendarMultipleDay`). A tap before the start moves the start; a tap once both
-    /// ends are set starts a new range. The days of the range are also answered by
-    /// `#getSelectedDays()`.
+    /// Makes the multiple selection (`#setMultipleSelectionEnabled(boolean)`)
+    /// a contiguous range of days -- a stay, a trip, a report period -- as
+    /// Material's date range picker does. Turning it on turns multiple
+    /// selection on. The first tap picks the start, the second the end, and
+    /// the selected days (`#getSelectedDays()`) become every day between them;
+    /// a tap before the start, or once both ends are set, starts a new range.
+    /// `#setSelectedDays(Collection)` selects a range from code: the selection
+    /// is filled from its earliest to its latest day. The days are drawn in the
+    /// `CalendarRangeDay` style when the theme defines it, otherwise in
+    /// `CalendarMultipleDay`.
     ///
     /// #### Parameters
     ///
     /// - `enabled`: true to select ranges
     public void setRangeSelectionEnabled(boolean enabled) {
         rangeSelectionEnabled = enabled;
-        if (!enabled) {
-            rangeStart = null;
-            rangeEnd = null;
+        rangeOpen = false;
+        if (enabled) {
+            multipleSelectionEnabled = true;
+            fillRange();
         }
     }
 
-    /// Whether the calendar selects ranges.
+    /// Whether the multiple selection is a range.
     ///
     /// #### Returns
     ///
     /// true when `#setRangeSelectionEnabled(boolean)` is on
     public boolean isRangeSelectionEnabled() {
         return rangeSelectionEnabled;
-    }
-
-    /// The first day of the selected range.
-    ///
-    /// #### Returns
-    ///
-    /// the start, or null when nothing is picked
-    public Date getRangeStart() {
-        return rangeStart;
-    }
-
-    /// The last day of the selected range.
-    ///
-    /// #### Returns
-    ///
-    /// the end, or null while only the start is picked
-    public Date getRangeEnd() {
-        return rangeEnd;
-    }
-
-    /// Selects a range from code.
-    ///
-    /// #### Parameters
-    ///
-    /// - `start`: the first day
-    ///
-    /// - `end`: the last day, or null for only a start; swapped with `start` when earlier
-    public void setRange(Date start, Date end) {
-        rangeStart = start == null ? null : dayOf(start);
-        rangeEnd = end == null ? null : dayOf(end);
-        if (rangeStart != null && rangeEnd != null && rangeEnd.getTime() < rangeStart.getTime()) {
-            Date t = rangeStart;
-            rangeStart = rangeEnd;
-            rangeEnd = t;
-        }
-        fillRange();
-        mv.setCurrentDay(SELECTED_DAY, true);
-        componentChanged();
     }
 
     private Date dayOf(Date d) {
@@ -1057,32 +1032,40 @@ public class Calendar extends Container implements ActionSource {
     }
 
     private void rangeTap(Date day) {
-        if (rangeStart == null || rangeEnd != null || day.getTime() < rangeStart.getTime()) {
-            rangeStart = day;
-            rangeEnd = null;
+        if (rangeOpen && !selectedDays.isEmpty()
+                && day.getTime() >= selectedDays.iterator().next().getTime()) {
+            selectedDays.add(day);
+            rangeOpen = false;
         } else {
-            rangeEnd = day;
+            selectedDays.clear();
+            selectedDays.add(day);
+            rangeOpen = true;
         }
         fillRange();
     }
 
+    /// Replaces the selected days with every day from the earliest to the
+    /// latest of them, in order.
     private void fillRange() {
+        if (getUIManager().isThemeStyleDefined("CalendarRangeDay")) {
+            selectedDaysUIID = "CalendarRangeDay";
+        }
+        if (selectedDays.size() < 2) {
+            return;
+        }
+        long first = Long.MAX_VALUE;
+        long last = Long.MIN_VALUE;
+        for (Date d : selectedDays) {
+            first = Math.min(first, d.getTime());
+            last = Math.max(last, d.getTime());
+        }
         selectedDays.clear();
-        selectedDaysUIID = getUIManager().isThemeStyleDefined("CalendarRangeDay")
-                ? "CalendarRangeDay" : "CalendarMultipleDay";
-        if (rangeStart == null) {
-            return;
-        }
-        if (rangeEnd == null) {
-            selectedDays.add(rangeStart);
-            return;
-        }
         java.util.Calendar cal = java.util.Calendar.getInstance(tmz);
-        cal.setTime(rangeStart);
+        cal.setTime(new Date(first));
         // a bound well past any real stay keeps a bad end date from looping for long
         for (int i = 0; i < 3700; i++) {
             Date d = dayOf(cal.getTime());
-            if (d.getTime() > rangeEnd.getTime()) {
+            if (d.getTime() > last) {
                 break;
             }
             selectedDays.add(d);
@@ -1316,7 +1299,7 @@ public class Calendar extends Container implements ActionSource {
                         }
                     }
 
-                    if (multipleSelectionEnabled || rangeSelectionEnabled) {
+                    if (multipleSelectionEnabled) {
                         if (selectedDays.contains(new Date(dates[j]))) {
                             setDayUIID(components[j], selectedDaysUIID);
                         }
@@ -1481,7 +1464,7 @@ public class Calendar extends Container implements ActionSource {
                     }
 
                     if (src == components[iter] || isContained) { //NOPMD CompareObjectsWithEquals
-                        if (rangeSelectionEnabled) {
+                        if (multipleSelectionEnabled && rangeSelectionEnabled) {
                             rangeTap(new Date(dates[iter]));
                             mv.setCurrentDay(SELECTED_DAY, true);
                         } else if (multipleSelectionEnabled) {

@@ -74,8 +74,8 @@ public class BarcodesAndCalendarRangeScreenshotTest extends DualAppearanceBaseTe
         Calendar cal = new Calendar(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 1).getTime(),
                 TimeZone.getTimeZone("GMT"));
         cal.setRangeSelectionEnabled(true);
-        cal.setRange(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 8),
-                InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 14));
+        cal.setSelectedDays(java.util.Arrays.asList(InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 8),
+                InputComponentsScreenshotTest.utc(2026, java.util.Calendar.JUNE, 14)));
 
         Container body = BoxLayout.encloseY(codes, strip, cal);
         body.setScrollableY(true);

@@ -24,6 +24,7 @@ package com.codename1.cloud;
 
 import com.codename1.io.JSONParser;
 import com.codename1.io.Preferences;
+import com.codename1.util.StringUtil;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
@@ -283,7 +284,7 @@ public class RemoteConfig {
             return out;
         }
         try {
-            Map m = JSONParser.parseJSONTyped(json);
+            Map m = CloudHttp.parseTyped(StringUtil.getBytes(json));
             Iterator it = m.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry e = (Map.Entry) it.next();
