@@ -638,6 +638,47 @@ final class XlsxWriter {
                 fillOf[i] = at + 2;
             }
         }
+        // the source's named cell styles, their fonts, fills and borders in the tables above
+        List<String[]> named = book.xlsxNamedStyles;
+        int[][] namedIds = named == null ? null : new int[named.size()][];
+        for (int i = 0; namedIds != null && i < namedIds.length; i++) {
+            String[] raw = named.get(i);
+            int font = 0;
+            if (raw[0] != null) {
+                Integer f = fontIds.get(raw[0]);
+                if (f == null) {
+                    f = Integer.valueOf(fonts.size());
+                    fonts.add(CellStyle.DEFAULT.sourced(new String[] {raw[0], null, null, null}));
+                    fontIds.put(raw[0], f);
+                }
+                font = f.intValue();
+            }
+            int fill = "1".equals(raw[6]) ? 1 : 0;
+            if (raw[1] != null) {
+                int at = fills.indexOf(raw[1]);
+                if (at < 0) {
+                    at = fills.size();
+                    fills.add(raw[1]);
+                }
+                fill = at + 2;
+            }
+            int border = 0;
+            if (raw[2] != null) {
+                border = borders.indexOf(raw[2]);
+                if (border < 0) {
+                    border = borders.size();
+                    borders.add(raw[2]);
+                }
+            }
+            int fmt = 0;
+            if (raw[3] != null) {
+                int builtin = CellFormat.builtinId(raw[3]);
+                // the reader added every code it declares to the book's table
+                int k = builtin >= 0 ? -1 : book.formatId(raw[3]);
+                fmt = builtin >= 0 ? builtin : k < ids.length ? ids[k] : 0;
+            }
+            namedIds[i] = new int[] {fmt, font, fill, border};
+        }
         x.raw("<fonts").attr("count", fonts.size()).raw(">");
         for (int i = 0; i < fonts.size(); i++) {
             CellStyle s = fonts.get(i);
@@ -670,14 +711,27 @@ final class XlsxWriter {
                     .raw(side("top", b, CellStyle.BORDER_TOP)).raw(side("bottom", b, CellStyle.BORDER_BOTTOM))
                     .raw("<diagonal/></border>");
         }
-        x.raw("</borders>")
-                .raw("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
+        x.raw("</borders>");
+        if (namedIds == null) {
+            x.raw("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
+        } else {
+            x.raw("<cellStyleXfs").attr("count", namedIds.length).raw(">");
+            for (int i = 0; i < namedIds.length; i++) {
+                String[] raw = named.get(i);
+                String tag = withAttr(raw[4], "numFmtId", namedIds[i][0]);
+                tag = withAttr(tag, "fontId", namedIds[i][1]);
+                tag = withAttr(tag, "fillId", namedIds[i][2]);
+                tag = withAttr(withAttr(tag, "borderId", namedIds[i][3]), "xfId", -1);
+                x.raw(tag).raw(raw[5].length() == 0 ? "/>" : ">" + raw[5] + "</xf>");
+            }
+            x.raw("</cellStyleXfs>");
+        }
         x.raw("<cellXfs").attr("count", n).raw(">");
         for (int i = 0; i < n; i++) {
             int numFmt = ids[xfFormats.get(i).intValue()];
             CellStyle s = xfStyles.get(i);
             x.raw("<xf").attr("numFmtId", numFmt).attr("fontId", fontOf[i]).attr("fillId", fillOf[i])
-                    .attr("borderId", borderOf[i]).raw(" xfId=\"0\"");
+                    .attr("borderId", borderOf[i]).attr("xfId", namedXf(s, namedIds));
             if (borderOf[i] != 0) {
                 x.raw(" applyBorder=\"1\"");
             }
@@ -737,7 +791,9 @@ final class XlsxWriter {
             }
             x.raw("/></xf>");
         }
-        x.raw("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>");
+        x.raw("</cellXfs>").raw(namedIds == null
+                ? "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
+                : book.xlsxCellStyles);
         ArrayList<CellStyle> looks = dxfs();
         if (!looks.isEmpty()) {
             x.raw("<dxfs").attr("count", looks.size()).raw(">");
@@ -747,6 +803,36 @@ final class XlsxWriter {
             x.raw("</dxfs>");
         }
         x.raw("</styleSheet>");
+    }
+
+    /// The named style a cell format was based on in the source, or 0 for the plain one.
+    private static int namedXf(CellStyle s, int[][] namedIds) {
+        String[] raw = s.xlsxSource;
+        if (namedIds == null || raw == null || raw.length < 5 || raw[4] == null) {
+            return 0;
+        }
+        int id = 0;
+        for (int i = 0; i < raw[4].length(); i++) {
+            char c = raw[4].charAt(i);
+            if (c < '0' || c > '9' || id > namedIds.length) {
+                return 0;
+            }
+            id = id * 10 + (c - '0');
+        }
+        return id < namedIds.length ? id : 0;
+    }
+
+    /// An open tag (without its closing bracket) with attribute `name` set to `value`, or
+    /// removed for a negative value.
+    static String withAttr(String tag, String name, int value) {
+        String key = " " + name + "=\"";
+        int at = tag.indexOf(key);
+        String rest = tag;
+        if (at >= 0) {
+            int end = tag.indexOf('"', at + key.length());
+            rest = tag.substring(0, at) + (end < 0 ? "" : tag.substring(end + 1));
+        }
+        return value < 0 ? rest : rest + key + value + "\"";
     }
 
     // the cells with a comment or a link, in order

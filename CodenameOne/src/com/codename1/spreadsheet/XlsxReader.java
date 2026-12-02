@@ -174,6 +174,13 @@ final class XlsxReader {
         if (!fontRaw.isEmpty()) {
             book.xlsxDefaultFont = fontRaw.get(0);
         }
+        // every custom number format the file declares, used by a cell or not
+        for (String code : formatCodes.values()) {
+            if (CellFormat.builtinId(code) < 0) {
+                book.formatId(code);
+            }
+        }
+        boolean named = sourceNamedStyles(xml, fontRaw, fillRaw, borderRaw);
         int n = Math.min(xfRaw.size(), styleLooks.size());
         for (int i = 0; i < n; i++) {
             String xf = xfRaw.get(i);
@@ -190,10 +197,57 @@ final class XlsxReader {
                 font >= 0 && font < fontRaw.size() ? fontRaw.get(font) : null,
                 fill >= 2 && fill < fillRaw.size() ? fillRaw.get(fill) : null,
                 border >= 1 && border < borderRaw.size() ? borderRaw.get(border) : null,
-                body.length() == 0 ? null : body
+                body.length() == 0 ? null : body,
+                named ? String.valueOf(Math.max(0, rawInt(open, "xfId"))) : null
             };
             styleLooks.set(i, styleLooks.get(i).sourced(src));
         }
+    }
+
+    /// Keeps the file's named cell styles: each entry of `cellStyleXfs` with the markup its
+    /// font, fill, border and number format ids stand for, and `cellStyles` as written, so a
+    /// save writes them back with ids of its own. Answers whether they were kept.
+    private boolean sourceNamedStyles(String xml, List<String> fontRaw, List<String> fillRaw,
+            List<String> borderRaw) {
+        List<String> raw = children(xml, "cellStyleXfs", "xf");
+        int[] names = com.codename1.impl.office.RawXml.span(xml, "cellStyles", 0);
+        if (raw.isEmpty() || names == null) {
+            return false;
+        }
+        String block = xml.substring(names[0], names[1]);
+        if (prefixed(block)) {
+            return false;
+        }
+        ArrayList<String[]> out = new ArrayList<String[]>();
+        for (String xf : raw) {
+            if (xf == null) {
+                return false;
+            }
+            int gt = xf.indexOf('>');
+            boolean empty = xf.endsWith("/>") && gt == xf.length() - 1;
+            String open = xf.substring(0, empty ? gt - 1 : gt);
+            String body = empty ? "" : xf.substring(gt + 1, xf.length() - 5);
+            int font = rawInt(open, "fontId");
+            int fill = rawInt(open, "fillId");
+            int border = rawInt(open, "borderId");
+            int fmt = rawInt(open, "numFmtId");
+            String code = formatCodes.get(Integer.valueOf(fmt));
+            if (code == null) {
+                code = CellFormat.builtin(fmt);
+            }
+            out.add(new String[] {
+                    font >= 0 && font < fontRaw.size() ? fontRaw.get(font) : null,
+                    fill >= 2 && fill < fillRaw.size() ? fillRaw.get(fill) : null,
+                    border >= 1 && border < borderRaw.size() ? borderRaw.get(border) : null,
+                    code,
+                    open,
+                    body,
+                    fill == 1 ? "1" : "0"
+            });
+        }
+        book.xlsxNamedStyles = out;
+        book.xlsxCellStyles = block;
+        return true;
     }
 
     /// The children named `child` of the first `parent` element, each as written, or null

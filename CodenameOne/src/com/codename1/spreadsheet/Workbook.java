@@ -167,6 +167,12 @@ public final class Workbook {
     /// The XLSX source's default font as written there, kept for a save.
     String xlsxDefaultFont;
 
+    /// The XLSX source's named cell styles as `{font, fill, border, format code, xf open tag,
+    /// xf body, low fill id}` per `cellStyleXfs` entry, and its `cellStyles` element as
+    /// written; both null for a book that did not come from one.
+    java.util.List<String[]> xlsxNamedStyles;
+    String xlsxCellStyles;
+
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
     WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();

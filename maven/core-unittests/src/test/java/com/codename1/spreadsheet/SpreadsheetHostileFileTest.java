@@ -200,6 +200,36 @@ class SpreadsheetHostileFileTest extends UITestBase {
         }
     }
 
+    /// Named cell styles, their alignment and protection, and number formats no cell uses
+    /// survive a save, with the ids they name renumbered into the written tables.
+    @Test
+    void namedStylesAndUnusedFormatsSurviveASave() throws IOException {
+        String styles = "<styleSheet xmlns=\"" + MAIN + "\"><numFmts count=\"1\">"
+                + "<numFmt numFmtId=\"170\" formatCode=\"0.000%\"/></numFmts>"
+                + "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><b/><sz val=\"15\"/><name val=\"Cambria\"/></font></fonts>"
+                + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>"
+                + "<xf numFmtId=\"170\" fontId=\"1\" fillId=\"0\" borderId=\"0\" applyAlignment=\"1\">"
+                + "<alignment horizontal=\"center\"/><protection locked=\"0\"/></xf></cellStyleXfs>"
+                + "<cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"1\"/></cellXfs>"
+                + "<cellStyles count=\"2\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"
+                + "<cellStyle name=\"Heading\" xfId=\"1\"/></cellStyles></styleSheet>";
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c></row>", styles);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        String written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("formatCode=\"0.000%\""), written);
+        assertTrue(written.contains("<cellStyle name=\"Heading\" xfId=\"1\"/>"), written);
+        assertTrue(written.contains("<alignment horizontal=\"center\"/><protection locked=\"0\"/>"), written);
+        assertTrue(written.contains("<b/><sz val=\"15\"/><name val=\"Cambria\"/>"), written);
+        assertTrue(written.contains("<cellStyleXfs count=\"2\">"), written);
+        assertTrue(written.contains("xfId=\"1\""), written);
+    }
+
     @Test
     void cellsOutsideTheSheet() throws IOException {
         refused("a row past the last", xlsx("<row r=\"2000000\"><c r=\"A2000000\"><v>1</v></c></row>", null),
