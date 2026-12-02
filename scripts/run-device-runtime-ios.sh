@@ -118,6 +118,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
         -Dcodename1.platform=ios \
         -Dcodename1.buildTarget=ios-source \
         -Dcodename1.arg.ios.interpHost=true \
+        ${CN1_REVIEW_RECORDING:+-Dinstant.reviewRecording=true} \
         -Dmaven.compiler.fork=true \
         -Dmaven.compiler.executable="${JAVA17_HOME:-$JAVA_HOME}/bin/javac" \
         -Dopen=false 2>&1 | tee "$WORK/translate.log" | grep -E "BUILD|ERROR" | head -20)

@@ -156,6 +156,7 @@ public final class DeviceRuntimePairing {
                 // someone answered it, refusing every later pairing as "a
                 // pairing prompt is already open".
                 prompt.setTimeout(PROMPT_TIMEOUT_MS);
+                ReviewRecording.answerPairing(prompt, code, pairBtn);
                 prompt.show();
                 if (!pairPressed[0]) {
                     lastFailure = "you chose Deny on the device";
@@ -311,6 +312,7 @@ public final class DeviceRuntimePairing {
                 actions.add(once).add(always).add(deny);
                 prompt.add(BorderLayout.CENTER, body);
                 prompt.add(BorderLayout.SOUTH, actions);
+                ReviewRecording.press(prompt, always, 1500);
                 prompt.show();
 
                 if (choice[0] == 2) {

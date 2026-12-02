@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 #
-# Records the App Review video of a real computer push, on the iOS simulator.
+# Records the App Review video of a real computer push, on the iOS simulator,
+# with nobody at it.
 #
-#   scripts/cn1-device-runtime/store/record-review-video.sh [output.mp4]
+#   scripts/cn1-device-runtime/store/record-review-video.sh [output-dir]
 #
-# Needs a person: the device prompts for the pairing code the push prints in
-# this terminal, and for Once/Always. Nothing here types or taps for you --
-# pairing that answered itself would not be pairing.
+# Needs the recording build of the app installed on a booted simulator:
 #
-# The app must already be installed on the simulator; build and install it
-# with scripts/run-device-runtime-ios.sh. M2_LOCAL is passed to cn1-push.sh
-# (the local Maven repository holding codenameone-core and -parparvm).
+#   CN1_REVIEW_RECORDING=1 scripts/run-device-runtime-ios.sh \
+#       scripts/cn1-device-runtime/sample-push
 #
-# The recording shows the simulator screen only, not this terminal.
+# That build (Maven profile review-recording) forgets its pairings at launch
+# and answers the pairing prompts itself: this script reads the code the push
+# prints and writes it into the app's Documents, and the prompt types it and
+# presses Pair, then Always. The device checks the code like a typed one.
+# Never submit that build; a normal build deletes the marker it depends on.
+#
+# Writes to output-dir (default: this directory, not committed):
+#   simulator.mp4  the simulator's own display, recorded by simctl
+#   push.log       the push tool's output, each line prefixed with its time
+#   t0             when the recording started, in the same clock
+# compose-review-video.py turns the three into the reviewer video.
+#
+# M2_LOCAL is passed to cn1-push.sh (the local Maven repository holding
+# codenameone-core and -parparvm).
 #
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-OUT="${1:-$HERE/review-video.mp4}"
+OUTDIR="${1:-$HERE}"
+mkdir -p "$OUTDIR"
+OUT="$OUTDIR/simulator.mp4"
+PUSHLOG="$OUTDIR/push.log"
 BUNDLE_ID=com.codenameone.devruntime
 SAMPLE="$ROOT/scripts/cn1-device-runtime/sample-push"
 
@@ -37,7 +51,6 @@ if ! xcrun simctl get_app_container "$SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1; th
     echo "the app is not installed on $SIM_UDID; run scripts/run-device-runtime-ios.sh first" >&2
     exit 1
 fi
-open -a Simulator
 xcrun simctl terminate "$SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" >/dev/null
 
@@ -58,22 +71,41 @@ for _ in $(seq 1 20); do
     grep -q "Recording started" "$LOG" 2>/dev/null && break
     sleep 0.5
 done
+if ! kill -0 "$REC" 2>/dev/null; then
+    # "Host recording is already in progress" outlives a recorder that was
+    # killed rather than interrupted; xcrun simctl shutdown + boot clears it.
+    echo "the simulator recorder did not start:" >&2
+    cat "$LOG" >&2
+    exit 1
+fi
 
-echo
-echo "Recording. On the simulator: open the computer icon (top left) so the"
-echo "pairing screen shows, then press Enter here to push."
-read -r _
-echo "When the code appears below, type it on the device, tap Pair, then Always."
-"$ROOT/scripts/cn1-push.sh" "$SAMPLE" 18234 || echo "the push did not complete; recording continues"
-echo
-echo "Tap around in the program for a few seconds, then press Enter to stop it."
-read -r _
-"$ROOT/scripts/cn1-push.sh" --stop 18234 || true
+date +%s.%N | sed 's/N$//' > "$OUTDIR/t0"
+sleep 3
+DATA="$(xcrun simctl get_app_container "$SIM_UDID" "$BUNDLE_ID" data)"
+mkdir -p "$DATA/Documents"
+rm -f "$DATA/Documents/cn1-recording-code" "$PUSHLOG"
+# Each line stamped with the time it appeared, for the terminal panel.
+( "$ROOT/scripts/cn1-push.sh" "$SAMPLE" 18234 2>&1 | grep --line-buffered -v '^Note:' \
+    | perl -MTime::HiRes=time -ne '$|=1; printf "%.2f\t%s", time, $_' > "$PUSHLOG" ) &
+PUSH=$!
+CODE=""
+for _ in $(seq 1 240); do
+    CODE="$(sed -n 's/.*Pairing code: *\([0-9]\{6\}\).*/\1/p' "$PUSHLOG" 2>/dev/null | tail -1)"
+    [ -n "$CODE" ] && break
+    kill -0 "$PUSH" 2>/dev/null || break
+    sleep 0.5
+done
+if [ -n "$CODE" ]; then
+    printf '%s' "$CODE" > "$DATA/Documents/cn1-recording-code"
+fi
+wait "$PUSH" || echo "the push did not complete; see $PUSHLOG" >&2
+# A few seconds of the program running.
+sleep 8
 sleep 3
 stop_recording
 trap - EXIT
 if [ -s "$OUT" ]; then
-    echo "video: $OUT ($(du -h "$OUT" | cut -f1))"
+    echo "video: $OUT ($(du -h "$OUT" | cut -f1)), log: $PUSHLOG"
 else
     echo "no video was written" >&2
     exit 1

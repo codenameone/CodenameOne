@@ -81,6 +81,10 @@ public class DeviceRuntimeApp extends Lifecycle {
         // and this comes back when the app is resumed, which is what you want
         // from a debugging proxy: somewhere to see where it is dialling and what
         // it last loaded.
+        if (ReviewRecording.isEnabled()) {
+            // Every take shows a pairing from scratch.
+            DeviceRuntimePairing.forgetAll();
+        }
         IdeForm.showIt();
     }
 

@@ -71,6 +71,44 @@
     <!-- The following are profiles to cover special cases -->
     <profiles>
 
+        <!-- Review recording only (-Dinstant.reviewRecording): adds the marker
+             resource that lets ReviewRecording answer the pairing prompts by
+             itself, so a reviewer video can be recorded with nobody at the
+             simulator. Never used for a store build; StoreAudit and the
+             runtime both treat the resource as test-only. -->
+        <profile>
+            <id>review-recording</id>
+            <activation>
+                <property>
+                    <name>instant.reviewRecording</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-antrun-plugin</artifactId>
+                        <version>3.1.0</version>
+                        <executions>
+                            <execution>
+                                <id>review-recording-marker</id>
+                                <phase>process-resources</phase>
+                                <goals>
+                                    <goal>run</goal>
+                                </goals>
+                                <configuration>
+                                    <target>
+                                        <echo file="${project.build.outputDirectory}/cn1-review-recording.txt"
+                                              message="recording build: pairing prompts answer themselves"/>
+                                    </target>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+
         <!-- A profile to install Codename One support libraries to your home directory
             if they aren't installed yet. -->
         <profile>
@@ -391,6 +429,22 @@
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.1.0</version>
                 <executions>
+                    <execution>
+                        <!-- Every build starts without the review-recording
+                             marker; only the review-recording profile, later
+                             in the build, writes it again. A marker left in
+                             target/classes must never reach a normal build. -->
+                        <id>no-review-recording-marker</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <delete file="${project.build.outputDirectory}/cn1-review-recording.txt" quiet="true"/>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>instant-notices</id>
                         <phase>process-resources</phase>
