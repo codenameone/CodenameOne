@@ -220,6 +220,25 @@ public final class Paragraph implements Block {
     /// no form for it (a picture bullet); written back while the list still matches it.
     final OdfFrames.KeptList odfList;
 
+    /// The area fill an OpenDocument file gave this paragraph's own style, as the
+    /// `graphic-properties` element it wrote (an explicit "no fill", a gradient or hatch name,
+    /// a colour without a fill kind), or null. Written back while `shading` still equals
+    /// `odfFillShading`, the shading it was read with; an edited shading writes the model's.
+    /// Not part of equals.
+    final String odfFill;
+
+    /// The shading this paragraph was read with alongside `odfFill`.
+    final int odfFillShading;
+
+    /// True when an OpenDocument file stated an empty tab stop list for this paragraph, which
+    /// clears the tab stops its style would give; written back while `tabs` is still empty.
+    /// Not part of equals.
+    final boolean odfNoTabs;
+
+    /// True when an OpenDocument file gave this paragraph's own style an empty
+    /// `style:background-image`, an explicit "no background picture". Not part of equals.
+    final boolean odfNoImage;
+
     static final int STATED_LEFT = 1;
     static final int STATED_RIGHT = 2;
     static final int STATED_FIRST = 4;
@@ -341,6 +360,43 @@ public final class Paragraph implements Block {
         this.statedIndent = x.statedIndent;
         this.listHeader = x.listHeader;
         this.odfList = x.odfList;
+        this.odfFill = x.odfFill;
+        this.odfFillShading = x.odfFillShading;
+        this.odfNoTabs = x.odfNoTabs;
+        this.odfNoImage = x.odfNoImage;
+    }
+
+    /// A copy that does, or does not, state "no background picture"; see `odfNoImage`.
+    Paragraph withOdfNoImage(boolean value) {
+        if (value == odfNoImage) {
+            return this;
+        }
+        Ext x = ext();
+        x.odfNoImage = value;
+        return with(x);
+    }
+
+    /// A copy that does, or does not, state an empty tab stop list; see `odfNoTabs`.
+    Paragraph withOdfNoTabs(boolean value) {
+        if (value == odfNoTabs) {
+            return this;
+        }
+        Ext x = ext();
+        x.odfNoTabs = value;
+        return with(x);
+    }
+
+    /// A copy carrying the OpenDocument area fill its style was read with; see `odfFill`.
+    Paragraph withOdfFill(String raw, int readShading) {
+        Ext x = ext();
+        x.odfFill = raw;
+        x.odfFillShading = readShading < 0 ? -1 : readShading & 0xffffff;
+        return with(x);
+    }
+
+    /// The kept OpenDocument fill element while the shading is the one it was read with, else null.
+    String keptOdfFill() {
+        return odfFill != null && odfFillShading == shading ? odfFill : null;
     }
 
     /// A copy carrying the OpenDocument list style it was read with; see `odfList`.
@@ -398,6 +454,10 @@ public final class Paragraph implements Block {
         int statedIndent;
         boolean listHeader;
         OdfFrames.KeptList odfList;
+        String odfFill;
+        int odfFillShading = -1;
+        boolean odfNoTabs;
+        boolean odfNoImage;
     }
 
     private Ext ext() {
@@ -421,6 +481,10 @@ public final class Paragraph implements Block {
         x.statedIndent = statedIndent;
         x.listHeader = listHeader;
         x.odfList = odfList;
+        x.odfFill = odfFill;
+        x.odfFillShading = odfFillShading;
+        x.odfNoTabs = odfNoTabs;
+        x.odfNoImage = odfNoImage;
         return x;
     }
 

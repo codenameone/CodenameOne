@@ -773,10 +773,15 @@ final class OdtWriter {
         if (p.keepNext) {
             key.append(" fo:keep-with-next=\"always\"");
         }
-        if (p.tabs.isEmpty() && p.dropCapLines <= 0) {
+        boolean noTabs = p.tabs.isEmpty() && p.odfNoTabs;
+        if (p.tabs.isEmpty() && p.dropCapLines <= 0 && !noTabs) {
             key.append("/></style:style>");
         } else {
             key.append('>');
+            if (noTabs) {
+                // the source cleared the tab stops its style gives
+                key.append("<style:tab-stops/>");
+            }
             if (p.dropCapLines > 0) {
                 // ODF has no margin drop cap; the distance records it, read back as in-margin
                 key.append("<style:drop-cap style:lines=\"").append(p.dropCapLines)
@@ -784,7 +789,7 @@ final class OdtWriter {
                         ? " style:distance=\"-0.001in\"" : "").append("/>");
             }
         }
-        if (p.tabs.isEmpty() && p.dropCapLines > 0) {
+        if (p.tabs.isEmpty() && (p.dropCapLines > 0 || noTabs)) {
             key.append("</style:paragraph-properties></style:style>");
         } else if (!p.tabs.isEmpty()) {
             key.append("<style:tab-stops>");
@@ -804,7 +809,22 @@ final class OdtWriter {
             }
             key.append("</style:tab-stops></style:paragraph-properties></style:style>");
         }
-        if (p.shading >= 0) {
+        if (p.odfNoImage) {
+            // the source said "no background picture" outright
+            String close = "</style:paragraph-properties>";
+            int at = key.indexOf(close);
+            if (at >= 0) {
+                key.insert(at, "<style:background-image/>");
+            } else {
+                key.setLength(key.length() - "/></style:style>".length());
+                key.append("><style:background-image/>").append(close).append("</style:style>");
+            }
+        }
+        String keptFill = p.keptOdfFill();
+        if (keptFill != null) {
+            // the source's own area, while the shading is unedited
+            key.insert(key.length() - "</style:style>".length(), keptFill);
+        } else if (p.shading >= 0) {
             // LibreOffice reads a paragraph's area from its fill; fo:background-color alone is
             // the legacy spelling it keeps for older consumers
             key.insert(key.length() - "</style:style>".length(),

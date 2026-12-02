@@ -123,6 +123,10 @@ final class OdtReader {
         float shapeTextSize = 12;
         boolean shapeBold;
         String clip;
+        /// A paragraph style's own area fill element, as written; see `Paragraph.odfFill`.
+        String paraFill;
+        /// Whether a paragraph style has an empty `style:background-image`: no picture, stated.
+        boolean paraNoImage;
         int columns;
         float columnGap = 36;
         float columnWidth;
@@ -441,7 +445,11 @@ final class OdtReader {
                         textProps(x, s.run);
                     } else if ("paragraph-properties".equals(c)) {
                         paraProps(x, s.para);
-                        s.para.tabs = tabStops(x, s.para);
+                        s.para.tabs = tabStops(x, s.para, s);
+                        continue;
+                    } else if ("graphic-properties".equals(c) && "paragraph".equals(s.family)) {
+                        // a paragraph's area: kept as written, "no fill" and fill names included
+                        s.paraFill = keptRaw(x.rawElement());
                         continue;
                     } else if ("graphic-properties".equals(c)) {
                         String wrap = x.attr("wrap");
@@ -617,7 +625,8 @@ final class OdtReader {
     }
 
     /// The tab stops among a paragraph-properties element's children, read to its end.
-    private static List<TabStop> tabStops(XmlScanner x, DocxReader.Para para) throws IOException {
+    private static List<TabStop> tabStops(XmlScanner x, DocxReader.Para para, Style style)
+            throws IOException {
         List<TabStop> out = null;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -637,6 +646,9 @@ final class OdtReader {
                 } catch (NumberFormatException ignored) {
                     // no drop cap
                 }
+            }
+            if ("background-image".equals(x.name) && x.attr("href") == null && style != null) {
+                style.paraNoImage = true;
             }
             if (!"tab-stops".equals(x.name)) {
                 x.skipElement();
@@ -883,6 +895,18 @@ final class OdtReader {
         if (s.display != null && "text".equals(s.family) && !s.name.startsWith("!")) {
             out.charStyle = s.display;
         }
+    }
+
+    /// The area fill element of automatic paragraph style `name` itself, or null.
+    private String ownFill(String name) {
+        Style s = name == null || !isAutomatic(name) ? null : styles.get(name);
+        return s == null ? null : s.paraFill;
+    }
+
+    /// Whether automatic paragraph style `name` itself has an empty background picture.
+    private boolean ownNoImage(String name) {
+        Style s = name == null || !isAutomatic(name) ? null : styles.get(name);
+        return s != null && s.paraNoImage;
     }
 
     private DocxReader.Para paraOf(String name) {
@@ -1251,7 +1275,10 @@ final class OdtReader {
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
                         props.border == null ? 0.5f : props.border[2] / 8f)
-                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)).withOdfList(keptList));
+                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)).withOdfList(keptList)
+                .withOdfFill(ownFill(styleName), props.shading == null ? -1 : props.shading.intValue())
+                .withOdfNoTabs(props.tabs != null && props.tabs.isEmpty())
+                .withOdfNoImage(ownNoImage(styleName)));
     }
 
     /// The kept form of list style `ls` when it has a picture bullet, made once per style, or
