@@ -40,6 +40,7 @@ import static com.codename1.ui.CN.addNetworkErrorListener;
 /// implementations to help keep sample code smaller.
 public class Lifecycle {
     private Form current;
+    private boolean started;
     private Resources theme;
 
     /// Invoked when the app is "cold launched", this acts like a constructor
@@ -115,24 +116,76 @@ public class Lifecycle {
         Dialog.show("Connection Error", "There was a networking error in the connection to " + err.getConnectionRequest().getUrl(), "OK", null);
     }
 
-    /// Default start callback that's invoked on application resume
+    /// Called by the OS on the first launch and every time the application comes back to the
+    /// foreground: after `stop()`, when the user taps a notification, or when another application
+    /// (a provisioning flow, a share sheet, a payment app) brings this one forward.
+    ///
+    /// Shows the form the application was on through `#onResume(Form)` when there is one, and calls
+    /// `#runApp()` otherwise. Either way it then schedules `#onReady(boolean)`, which runs after
+    /// this method has returned.
+    ///
+    /// Do not block here, or in `runApp()` or `onResume(Form)`, which run inside it: no modal
+    /// `Dialog.show()`, `invokeAndBlock()` or `NetworkManager.addToQueueAndWait()`. The OS expects
+    /// this method to return, and a push can arrive while it is blocked. The simulator throws a
+    /// `com.codename1.ui.BlockingDisallowedException` for a blocking call made here so the mistake
+    /// is found at the line that makes it. Put such code in `onReady(boolean)`.
     public void start() {
+        final boolean firstLaunch = !started;
+        started = true;
         if (current != null) {
-            current.show();
-            return;
+            onResume(current);
+        } else {
+            runApp();
         }
-
-        runApp();
+        CN.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                onReady(firstLaunch);
+            }
+        });
     }
 
-
-    /// This method is invoked by start to show the first form of the application
+    /// Shows the first form of the application. Called by `#start()` when there is no form to
+    /// return to: on the first launch, and on a later start when `stop()` found none.
+    ///
+    /// It runs inside `start()`, so it must not block; see `#start()`. Build and show the form
+    /// here, and do anything that waits -- a login check against the server, an SDK that shows its
+    /// own dialog, a permission prompt -- in `#onReady(boolean)`.
     public void runApp() {
         Form hello = new Form("Hello", BoxLayout.y());
         hello.add(new Label("You should override runApp() with your code"));
         hello.show();
     }
 
+    /// Called by `#start()` when the application returns to the foreground with a form to
+    /// return to. The default shows `current` again. Override it to refresh what that form shows,
+    /// or to route somewhere else, for example back to a login form after a timeout.
+    ///
+    /// It runs inside `start()`, so it must not block; see `#start()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `current`: the form that was showing when the application was stopped
+    protected void onResume(Form current) {
+        current.show();
+    }
+
+    /// Called once the application is on screen and `#start()` has returned: after the first
+    /// launch and after every resume, as its own task on the EDT.
+    ///
+    /// This is the place for startup work that waits or shows something on top of the form:
+    /// validation dialogs, a backend or SDK call, re-authentication when the application
+    /// returns. Blocking calls are allowed here. Pushes that arrive while such a call is in
+    /// progress are held until it returns (see `com.codename1.push.Push#setDeliveryDeferred(boolean)`),
+    /// so a `push()` callback does not run in the middle of it.
+    ///
+    /// The default does nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `firstLaunch`: true the first time after the application process started, false on a resume
+    protected void onReady(boolean firstLaunch) {
+    }
 
     /// Callback when the app is suspended
     public void stop() {

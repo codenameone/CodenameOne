@@ -38,4 +38,13 @@ public class BlockingDisallowedException extends IllegalStateException {
     public BlockingDisallowedException() {
         super("Attempt to run invokeAndBlock while blocking is disabled.");
     }
+
+    /// Creates the exception with a message that explains why blocking is disabled here.
+    ///
+    /// #### Parameters
+    ///
+    /// - `message`: the explanation shown to the developer
+    public BlockingDisallowedException(String message) {
+        super(message);
+    }
 }

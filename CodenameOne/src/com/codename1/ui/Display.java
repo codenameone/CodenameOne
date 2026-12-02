@@ -32,6 +32,7 @@ import com.codename1.contacts.Contact;
 import com.codename1.db.Database;
 import com.codename1.db.DatabaseConfig;
 import com.codename1.impl.CodenameOneImplementation;
+import com.codename1.impl.PushDispatcher;
 import com.codename1.impl.CodenameOneThread;
 import com.codename1.impl.ImplementationFactory;
 import com.codename1.impl.VirtualKeyboardInterface;
@@ -249,6 +250,10 @@ public final class Display extends CN1Constants {
     /// Tracks whether the initial window size hint has already been consumed for the first shown form.
     private boolean initialWindowSizeApplied;
     private boolean disableInvokeAndBlock;
+
+    /// Why blocking is disabled, set by `#invokeWithoutBlocking(java.lang.Runnable, java.lang.String)`;
+    /// null for the generic message.
+    private String disableInvokeAndBlockReason;
     /// Enable Async stack traces.  This is disabled by default, but will cause
     /// stack traces of callSerially() calls to be stored, and logged if the
     /// Runnable throws an exception.
@@ -1367,6 +1372,9 @@ public final class Display extends CN1Constants {
         if (!isEdt()) {
             return;
         }
+        // Not counted by PushDispatcher, unlike invokeAndBlock: this is a short internal pump,
+        // not a blocking call application code makes, and counting it would push every held
+        // delivery past the next EDT turn.
         while (!shouldEDTSleepNoFormAnimation()) {
             edtLoopImpl();
         }
@@ -2149,6 +2157,30 @@ public final class Display extends CN1Constants {
         }
     }
 
+    /// Same as `#invokeWithoutBlocking(java.lang.Runnable)`, but a blocking call made inside
+    /// `r` fails with a `BlockingDisallowedException` carrying `reason` as its message, so the
+    /// developer is told why blocking is not allowed at that point and what to do instead.
+    ///
+    /// #### Parameters
+    ///
+    /// - `r`: runnable to run immediately
+    ///
+    /// - `reason`: the message of the exception thrown when `r` attempts to block
+    public void invokeWithoutBlocking(Runnable r, String reason) {
+        if (disableInvokeAndBlock || !isEdt()) {
+            r.run();
+        } else {
+            disableInvokeAndBlock = true;
+            disableInvokeAndBlockReason = reason;
+            try {
+                r.run();
+            } finally {
+                disableInvokeAndBlock = false;
+                disableInvokeAndBlockReason = null;
+            }
+        }
+    }
+
     /// Invokes a RunnableWithResultSync with blocking disabled.  If any attempt is made to block
     /// (i.e. call `#invokeAndBlock(java.lang.Runnable)` from inside this Runnable,
     /// it will result in a `BlockingDisallowedException` being thrown.
@@ -2197,54 +2229,64 @@ public final class Display extends CN1Constants {
         try {
             if (isEdt()) {
                 if (disableInvokeAndBlock) {
+                    if (disableInvokeAndBlockReason != null) {
+                        throw new BlockingDisallowedException(disableInvokeAndBlockReason);
+                    }
                     throw new BlockingDisallowedException();
                 }
-                // this class allows a runtime exception to propogate correctly out of the
-                // internal thread
-                RunnableWrapper w = new RunnableWrapper(r, 1);
-                RunnableWrapper.pushToThreadPool(w);
+                // Pushes are held while any blocking call is in progress on the EDT; see
+                // PushDispatcher. The matching blockingEnded() is in the inner finally.
+                PushDispatcher.blockingStarted();
+                try {
+                    // this class allows a runtime exception to propogate correctly out of the
+                    // internal thread
+                    RunnableWrapper w = new RunnableWrapper(r, 1);
+                    RunnableWrapper.pushToThreadPool(w);
 
-                synchronized (lock) {
-                    // prevent an invoke and block loop from breaking the ongoing event processing
-                    if (inputEventStackPointerTmp > 0) {
-                        inputEventStackPointerTmp = inputEventStackPointer;
-                    }
-                    try {
-                        // yield the CPU for a very short time to let the invoke thread
-                        // get started
-                        lock.wait(2);
-                    } catch (InterruptedException ex) {
-                        ex.printStackTrace();
-                    }
-
-                    while (!runningSerialCallsQueue.isEmpty()) {
-                        // Held as an Object and tested: the catch below takes RuntimeException,
-                        // and ParparVM's unchecked cast would never reach it.
-                        Object call = runningSerialCallsQueue.removeLast();
-                        if (call instanceof Runnable) {
-                            pendingSerialCalls.add(0, (Runnable) call);
-                        }
-                    }
-                }
-
-
-                // loop over the EDT until the thread completes then return
-                while (!w.isDone() && codenameOneRunning) {
-                    edtLoopImpl();
                     synchronized (lock) {
-                        if (shouldEDTSleep()) {
-                            impl.edtIdle(true);
-                            try {
-                                lock.wait(10);
-                            } catch (InterruptedException ex) {
+                        // prevent an invoke and block loop from breaking the ongoing event processing
+                        if (inputEventStackPointerTmp > 0) {
+                            inputEventStackPointerTmp = inputEventStackPointer;
+                        }
+                        try {
+                            // yield the CPU for a very short time to let the invoke thread
+                            // get started
+                            lock.wait(2);
+                        } catch (InterruptedException ex) {
+                            ex.printStackTrace();
+                        }
+
+                        while (!runningSerialCallsQueue.isEmpty()) {
+                            // Held as an Object and tested: the catch below takes RuntimeException,
+                            // and ParparVM's unchecked cast would never reach it.
+                            Object call = runningSerialCallsQueue.removeLast();
+                            if (call instanceof Runnable) {
+                                pendingSerialCalls.add(0, (Runnable) call);
                             }
-                            impl.edtIdle(false);
                         }
                     }
-                }
-                // if the thread thew an exception we need to throw it onwards
-                if (w.getErr() != null) {
-                    throw w.getErr();
+
+
+                    // loop over the EDT until the thread completes then return
+                    while (!w.isDone() && codenameOneRunning) {
+                        edtLoopImpl();
+                        synchronized (lock) {
+                            if (shouldEDTSleep()) {
+                                impl.edtIdle(true);
+                                try {
+                                    lock.wait(10);
+                                } catch (InterruptedException ex) {
+                                }
+                                impl.edtIdle(false);
+                            }
+                        }
+                    }
+                    // if the thread thew an exception we need to throw it onwards
+                    if (w.getErr() != null) {
+                        throw w.getErr();
+                    }
+                } finally {
+                    PushDispatcher.blockingEnded();
                 }
             } else {
                 r.run();
