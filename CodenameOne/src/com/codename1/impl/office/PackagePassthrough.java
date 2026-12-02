@@ -1292,7 +1292,7 @@ public final class PackagePassthrough {
         for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
             if (r.get("Id") != null && r.get("Target") != null) {
                 rel.put(r.get("Id"), new String[] {r.get("Type"), r.get("Target"),
-                    r.get("TargetMode")});
+                        r.get("TargetMode")});
             }
         }
         StringBuilder ids = new StringBuilder();
