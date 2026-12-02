@@ -557,13 +557,7 @@ public class PhoneNumberField extends Container {
                     + " +" + offered[i].getDialCode();
             byLabel.put(labels[i], offered[i]);
         }
-        final Picker picker = new Picker() {
-            @Override
-            protected boolean matchesSearch(String option, String query) {
-                Country c = byLabel.get(option);
-                return c != null && PhoneNumberField.matchesSearch(option, c, foldCase(query));
-            }
-        };
+        final Picker picker = new CountrySearchPicker(byLabel);
         picker.setStrings(labels);
         picker.setSearchable(true);
         picker.setMaxSearchResults(Math.max(1, labels.length));
@@ -595,6 +589,21 @@ public class PhoneNumberField extends Container {
     /// #### Returns
     ///
     /// true when the country matches
+    /// A searchable picker matching a country by name, ISO code or calling code.
+    private static final class CountrySearchPicker extends Picker {
+        private final Map<String, Country> byLabel;
+
+        CountrySearchPicker(Map<String, Country> byLabel) {
+            this.byLabel = byLabel;
+        }
+
+        @Override
+        protected boolean matchesSearch(String option, String query) {
+            Country c = byLabel.get(option);
+            return c != null && PhoneNumberField.matchesSearch(option, c, foldCase(query));
+        }
+    }
+
     static boolean matchesSearch(String label, Country c, String needle) {
         if (needle.length() == 0) {
             return true;

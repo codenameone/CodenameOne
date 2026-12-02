@@ -45,7 +45,6 @@ import com.codename1.ui.TextField;
 import com.codename1.ui.VirtualInputDevice;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
-import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -2192,12 +2191,7 @@ public class Picker extends Button {
                 list.revalidate();
             }
         };
-        search.addDataChangedListener(new DataChangedListener() {
-            @Override
-            public void dataChanged(int t, int index) {
-                fill.run();
-            }
-        });
+        search.addDataChangedListener((t, index) -> fill.run());
         fill.run();
         sheet.show();
     }
