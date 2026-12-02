@@ -60,6 +60,11 @@ final class OdtReader {
     // the row properties of the table being read, one entry per row (see Table.withOdtRowMarkup)
     private List<String> tableRowRaw;
     private final Map<String, String[]> listStyles = new HashMap<String, String[]>();
+    // list styles with a picture bullet, as markup, and the kept form made of each when used
+    private final Map<String, String> pictureLists = new HashMap<String, String>();
+    // kept sections open around the content being read
+    private int sectionDepth;
+    private final Map<String, OdfFrames.KeptList> keptLists = new HashMap<String, OdfFrames.KeptList>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
     private final Map<String, RichText> deletions = new HashMap<String, RichText>();
@@ -492,26 +497,33 @@ final class OdtReader {
                 String name = x.attr("name");
                 String[] kinds = new String[10];
                 String[] formats = new String[10];
-                for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
+                // read as markup first: a list with picture bullets goes back verbatim
+                String raw = x.rawElement();
+                XmlScanner lx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+                lx.next();
+                for (int f = lx.next(); f != XmlScanner.END; f = lx.next()) {
                     if (f == XmlScanner.EOF) {
                         throw new IOException("The OpenDocument file is truncated");
                     }
                     if (f != XmlScanner.START) {
                         continue;
                     }
-                    int level = x.intAttr("level", 0);
+                    int level = lx.intAttr("level", 0);
                     if (level >= 1 && level <= 10) {
-                        if ("list-level-style-bullet".equals(x.name)) {
+                        if ("list-level-style-bullet".equals(lx.name)) {
                             kinds[level - 1] = Paragraph.BULLET;
-                            formats[level - 1] = bulletFormat(x.attr("bullet-char"), level - 1);
-                        } else if ("list-level-style-number".equals(x.name)) {
-                            String fmt = x.attr("num-format");
+                            formats[level - 1] = bulletFormat(lx.attr("bullet-char"), level - 1);
+                        } else if ("list-level-style-number".equals(lx.name)) {
+                            String fmt = lx.attr("num-format");
                             kinds[level - 1] = fmt == null || fmt.length() == 0
                                     ? Paragraph.NO_LIST : Paragraph.NUMBERED;
-                            formats[level - 1] = numberFormat(fmt, x.intAttr("display-levels", 1), level - 1);
+                            formats[level - 1] = numberFormat(fmt, lx.intAttr("display-levels", 1), level - 1);
                         }
                     }
-                    x.skipElement();
+                    lx.skipElement();
+                }
+                if (name != null && raw.indexOf("list-level-style-image") >= 0) {
+                    pictureLists.put(name, raw);
                 }
                 if (name != null) {
                     listStyles.put(name, kinds);
@@ -1060,7 +1072,18 @@ final class OdtReader {
             } else if ("section".equals(n) && inBody && list == null) {
                 Style st = styles.get(x.attr("style-name"));
                 int cols = st == null ? 0 : st.columns;
-                if (cols > 1) {
+                OdfFrames.Kept head = sectionDepth == 0 ? keptSection(x) : null;
+                if (head != null) {
+                    // a section of the body goes back as it was read, its style too
+                    PageSpec around = pageNow();
+                    out.add(new SectionBreak(ids.next('p'), cols > 1 ? around.withColumns(cols,
+                            st.columnGap) : around, false).withOdfSection(head));
+                    sectionDepth++;
+                    content(x, out, null);
+                    sectionDepth--;
+                    out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                            new OdfFrames.Kept("", head.styles, head.parts, head.types)));
+                } else if (cols > 1 && sectionDepth == 0) {
                     PageSpec around = pageNow();
                     out.add(new SectionBreak(ids.next('p'), around.withColumns(cols,
                             st.columnGap), false));
@@ -1156,6 +1179,7 @@ final class OdtReader {
         String listFormat = "";
         int listLevel = 0;
         int start = 0;
+        OdfFrames.KeptList keptList = null;
         if (list != null) {
             Style ps = styleName == null ? null : styles.get(styleName);
             String ls = list.style != null ? list.style : ps == null ? null : ps.listStyle;
@@ -1166,6 +1190,7 @@ final class OdtReader {
             String[] fs = ls == null ? null : listStyleFormats.get(ls);
             listFormat = fs == null || fs[list.level] == null ? "" : fs[list.level];
             start = Paragraph.NUMBERED.equals(kind) ? list.start : 0;
+            keptList = ls == null ? null : keptList(ls, kinds, fs);
         }
         RichText text = trimEnd(p.text.build());
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
@@ -1196,7 +1221,48 @@ final class OdtReader {
                 .withShading(props.shading == null ? -1 : props.shading.intValue())
                 .withBorders(props.border == null ? 0 : props.border[0], props.border == null ? 0 : props.border[1],
                         props.border == null ? 0.5f : props.border[2] / 8f)
-                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)));
+                .withOutlineLevel(level > 0 ? 0 : outlineOf(styleName)).withOdfList(keptList));
+    }
+
+    /// The kept form of list style `ls` when it has a picture bullet, made once per style, or
+    /// null: the style goes back verbatim, with its pictures, while a paragraph's list is unedited.
+    /// The kept form of the start tag of the `text:section` the scanner is on, or null when it
+    /// cannot be kept.
+    private OdfFrames.Kept keptSection(XmlScanner x) {
+        StringBuilder b = new StringBuilder("<").append(x.qname);
+        for (int i = 0; i < x.attrCount(); i++) {
+            b.append(' ').append(x.attrName(i)).append("=\"");
+            DocxWriter.esc(b, x.attrValue(i));
+            b.append('"');
+        }
+        b.append('>');
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        return frames.keep(b.toString());
+    }
+
+    private OdfFrames.KeptList keptList(String ls, String[] kinds, String[] formats) {
+        String raw = pictureLists.get(ls);
+        if (raw == null) {
+            return null;
+        }
+        if (keptLists.containsKey(ls)) {
+            return keptLists.get(ls);
+        }
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        OdfFrames.Kept kept = frames.keep(raw);
+        String[] ks = new String[10];
+        String[] fs = new String[10];
+        for (int i = 0; i < 10; i++) {
+            ks[i] = kinds == null || kinds[i] == null ? Paragraph.BULLET : kinds[i];
+            fs[i] = formats == null || formats[i] == null ? "" : formats[i];
+        }
+        OdfFrames.KeptList k = kept == null ? null : new OdfFrames.KeptList(kept, ks, fs);
+        keptLists.put(ls, k);
+        return k;
     }
 
     // The outline level the paragraph's style chain declares, for a paragraph that is not a heading.

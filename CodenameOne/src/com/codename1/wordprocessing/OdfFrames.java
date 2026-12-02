@@ -98,6 +98,27 @@ final class OdfFrames {
         }
     }
 
+    /// A list style kept as markup, with the label kind and format of each of its ten levels as
+    /// the reader gave them to the paragraphs, so a writer can tell an edited list from one that
+    /// still matches the style.
+    static final class KeptList {
+        final Kept kept;
+        final String[] kinds;
+        final String[] formats;
+
+        KeptList(Kept kept, String[] kinds, String[] formats) {
+            this.kept = kept;
+            this.kinds = kinds;
+            this.formats = formats;
+        }
+
+        /// Whether a paragraph of this list kind and format at `level` still matches the style.
+        boolean matches(String kind, String format, int level) {
+            return level >= 0 && level < kinds.length && kinds[level].equals(kind)
+                    && formats[level].equals(format);
+        }
+    }
+
     private final Map<String, byte[]> pkg;
     private Map<String, String> auto;
     private Map<String, String> manifest;

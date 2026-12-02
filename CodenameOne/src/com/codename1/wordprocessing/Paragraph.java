@@ -216,6 +216,10 @@ public final class Paragraph implements Block {
     /// True for a list paragraph that shows no label, an OpenDocument `text:list-header`.
     final boolean listHeader;
 
+    /// The OpenDocument list style this paragraph was read with, as markup, when the model has
+    /// no form for it (a picture bullet); written back while the list still matches it.
+    final OdfFrames.KeptList odfList;
+
     static final int STATED_LEFT = 1;
     static final int STATED_RIGHT = 2;
     static final int STATED_FIRST = 4;
@@ -336,6 +340,17 @@ public final class Paragraph implements Block {
         this.sourceList = x.sourceList == null ? "" : x.sourceList;
         this.statedIndent = x.statedIndent;
         this.listHeader = x.listHeader;
+        this.odfList = x.odfList;
+    }
+
+    /// A copy carrying the OpenDocument list style it was read with; see `odfList`.
+    Paragraph withOdfList(OdfFrames.KeptList value) {
+        if (value == odfList) { //NOPMD CompareObjectsWithEquals - the same kept style is no change
+            return this;
+        }
+        Ext x = ext();
+        x.odfList = value;
+        return with(x);
     }
 
     /// A copy that is, or is not, an unlabelled list paragraph; see `listHeader`.
@@ -382,6 +397,7 @@ public final class Paragraph implements Block {
         String sourceList = "";
         int statedIndent;
         boolean listHeader;
+        OdfFrames.KeptList odfList;
     }
 
     private Ext ext() {
@@ -404,6 +420,7 @@ public final class Paragraph implements Block {
         x.sourceList = sourceList;
         x.statedIndent = statedIndent;
         x.listHeader = listHeader;
+        x.odfList = odfList;
         return x;
     }
 

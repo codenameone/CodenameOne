@@ -41,7 +41,21 @@ public final class SectionBreak implements Block {
     /// the copy
     @Override
     public SectionBreak withId(String value) {
-        return new SectionBreak(value, page, newPage, headers);
+        SectionBreak b = new SectionBreak(value, page, newPage, headers);
+        return odfSection == null ? b : b.withOdfSection(odfSection);
+    }
+
+    /// The OpenDocument `text:section` this break opened when it was read, as its start tag and
+    /// styles, or a kept form with no markup for the break that closed one. Written back as it
+    /// was; any change to the break makes a new one without it, which the writer then writes
+    /// from the model.
+    OdfFrames.Kept odfSection;
+
+    /// A copy carrying the OpenDocument section it was read from; see `odfSection`.
+    SectionBreak withOdfSection(OdfFrames.Kept value) {
+        SectionBreak b = new SectionBreak(id, page, newPage, headers);
+        b.odfSection = value;
+        return b;
     }
 
     /// The block id.

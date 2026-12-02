@@ -133,6 +133,14 @@ final class OdtWriter {
                 inSection = false;
             }
             SectionBreak br = (SectionBreak) block;
+            if (br.odfSection != null && !br.newPage) {
+                // a section read from OpenDocument, unedited: its own start tag, or only the close
+                if (br.odfSection.xml.length() > 0) {
+                    kept.write(body, br.odfSection);
+                    inSection = true;
+                }
+                continue;
+            }
             // a continuous section cannot change the master page, so its own headers start
             // with the next section that does
             if (br.headers != null) {
@@ -172,6 +180,7 @@ final class OdtWriter {
         }
         listStyle(content, "L1", true, "");
         listStyle(content, "L2", false, "");
+        content.append(keptListXml);
         for (int i = 0; i < listFormats.size(); i++) {
             String k = listFormats.get(i);
             int colon = k.indexOf(':');
@@ -528,6 +537,29 @@ final class OdtWriter {
     }
 
     private final List<String> listFormats = new ArrayList<String>();
+    // list styles kept as markup (picture bullets): the name each is written under, and the markup
+    private final Map<OdfFrames.KeptList, String> keptListNames = new HashMap<OdfFrames.KeptList, String>();
+    private final StringBuilder keptListXml = new StringBuilder(); //NOPMD AvoidStringBufferField - one writer per save
+
+    // The name a kept list style is written under, writing it the first time it is used. The
+    // source name may be one this writer gives its own lists, so it is always renamed.
+    private String keptListName(OdfFrames.KeptList k) {
+        String name = keptListNames.get(k);
+        if (name == null) {
+            name = OdfFrames.RENAMED + "L" + (keptListNames.size() + 1);
+            keptListNames.put(k, name);
+            String xml = k.kept.xml;
+            String mark = "style:name=\"";
+            int at = xml.indexOf(mark);
+            int gt = xml.indexOf('>');
+            if (at > 0 && at < gt) {
+                int end = xml.indexOf('"', at + mark.length());
+                xml = xml.substring(0, at + mark.length()) + name + xml.substring(end);
+            }
+            kept.write(keptListXml, new OdfFrames.Kept(xml, k.kept.styles, k.kept.parts, k.kept.types));
+        }
+        return name;
+    }
 
     // The list style a list of this kind and format is written with.
     private String listName(String kind, String format) {
@@ -799,7 +831,10 @@ final class OdtWriter {
             } else {
                 int level = p.listLevel;
                 closeLists(b, open, items, level + 1);
-                String key = p.list + ":" + p.listFormat;
+                OdfFrames.KeptList kl = p.odfList != null
+                        && p.odfList.matches(p.list, p.listFormat, level) ? p.odfList : null;
+                String keptName = kl == null ? null : keptListName(kl);
+                String key = (keptName == null ? "" : keptName + "#") + p.list + ":" + p.listFormat;
                 if (open.size() == level + 1 && (!open.get(level).equals(key)
                         || p.listStart > 0)) {
                     closeLists(b, open, items, level);
@@ -813,7 +848,8 @@ final class OdtWriter {
                         boolean last = open.size() == level;
                         String kind = last ? p.list : Paragraph.BULLET;
                         b.append("<text:list text:style-name=\"")
-                                .append(listName(kind, last ? p.listFormat : "")).append('"');
+                                .append(keptName != null ? keptName
+                                        : listName(kind, last ? p.listFormat : "")).append('"');
                         if (last && Paragraph.NUMBERED.equals(kind) && p.listStart == 0) {
                             b.append(" text:continue-numbering=\"true\"");
                         }
@@ -823,7 +859,7 @@ final class OdtWriter {
                             b.append(" text:start-value=\"").append(p.listStart).append('"');
                         }
                         b.append('>');
-                        open.add(kind + ":" + (last ? p.listFormat : ""));
+                        open.add(last ? key : kind + ":");
                         items.add(opened);
                     }
                 }
