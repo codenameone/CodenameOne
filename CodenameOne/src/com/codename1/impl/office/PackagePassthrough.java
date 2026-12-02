@@ -542,11 +542,96 @@ public final class PackagePassthrough {
                 srcDefaults, outOv, outDef, slideSources);
         pivots(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
+        uneditedCharts(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
+                srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);
         notesMaster(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults);
         result.putAll(carried);
         return zip(result);
+    }
+
+    /// The source's chart parts, byte for byte, in place of the ones the writer made for a
+    /// sheet saved exactly as it was read: the chart model holds a subset of a chart, and the
+    /// rest (alternate content, axis crossing, text bodies) is lost by a rewrite. Charts are
+    /// paired in the order their drawings name them, and only when both drawings name as many;
+    /// a source chart with relationships of its own is carried only when every part it points
+    /// to sits beside it in the saved package unchanged.
+    private static void uneditedCharts(Map<String, byte[]> src, Map<String, byte[]> out,
+            Set<String> unedited, String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (unedited == null || unedited.isEmpty() || srcMain == null || outMain == null) {
+            return;
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        Map<String, String> srcSheets = sheets(src, srcMain);
+        Map<String, String> outSheets = sheets(out, outMain);
+        for (String name : unedited) {
+            String sp = srcSheets.get(name);
+            String op = outSheets.get(name);
+            if (sp == null || op == null) {
+                continue;
+            }
+            List<String> was = drawingCharts(src, related(src, sp, "/drawing"));
+            List<String> now = drawingCharts(out, related(out, op, "/drawing"));
+            if (was.isEmpty() || was.size() != now.size()) {
+                continue;
+            }
+            for (int i = 0; i < was.size(); i++) {
+                String from = was.get(i);
+                String to = now.get(i);
+                if (moved.containsKey(from) || out.containsKey(relsOf(to))) {
+                    continue;
+                }
+                // carried under a name of its own first, so the parts it points to (style,
+                // colours, user shapes) come along with relationships that resolve, and then
+                // put where the writer's drawing points
+                String placed = carryPart(src, out, from, carried, moved);
+                moved.remove(from);
+                result.put(to, carried.remove(placed));
+                byte[] rels = carried.remove(relsOf(placed));
+                if (rels != null) {
+                    result.put(relsOf(to), rels);
+                }
+            }
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    /// The chart parts a drawing names, in the order its frames name them.
+    private static List<String> drawingCharts(Map<String, byte[]> parts, String drawing) {
+        List<String> found = new ArrayList<String>();
+        if (drawing == null) {
+            return found;
+        }
+        Map<String, String> targets = new HashMap<String, String>();
+        for (Map<String, String> r : tags(parts.get(relsOf(drawing)), "Relationship")) {
+            String t = r.get("Type");
+            if (t != null && t.endsWith("/chart") && r.get("Target") != null && r.get("Id") != null
+                    && !"External".equals(r.get("TargetMode"))) {
+                targets.put(r.get("Id"), ZipParts.resolve(drawing, r.get("Target")));
+            }
+        }
+        for (Map<String, String> c : tags(parts.get(drawing), "chart")) {
+            // tags() strips prefixes: this is the frame's r:id
+            String id = c.get("id");
+            String p = id == null ? null : targets.get(id);
+            if (p != null && parts.containsKey(p)) {
+                found.add(p);
+            }
+        }
+        return found;
     }
 
     /// The notes master of the source deck in place of the plain one the writer makes: the

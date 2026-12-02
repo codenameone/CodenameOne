@@ -103,6 +103,12 @@ public final class Sheet extends AbstractTableModel {
     private int frozenColumns;
     private int tabColor = -1;
     private boolean protectedSheet;
+
+    /// The attributes of the `sheetProtection` element the sheet was read with, as name/value
+    /// pairs -- the password hash, salt, spin count and algorithm and the per-action locks --
+    /// written back verbatim so a save keeps the protection the file had. Null when the sheet
+    /// was not read with one, or once its protection was changed.
+    String[] protectionAttributes;
     private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
 
     Sheet(Workbook workbook, String name) {
@@ -119,7 +125,7 @@ public final class Sheet extends AbstractTableModel {
     String readName;
 
     /// Whether the sheet is known to be written exactly as it was when its file was read.
-    /// Only an Excel workbook with pivot tables and an OpenDocument spreadsheet keep what this
+    /// Only an Excel workbook with pivot tables or charts and an OpenDocument spreadsheet keep what this
     /// compares against, since what a save carries over from such a file depends on which
     /// sheets were edited; for any other sheet the answer is `false`. A sheet renamed since is
     /// edited, even when renamed back and forth.
@@ -2610,6 +2616,7 @@ public final class Sheet extends AbstractTableModel {
         if (p == protectedSheet) {
             return;
         }
+        protectionAttributes = null;
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {

@@ -292,6 +292,10 @@ final class XlsxWriter {
         XmlOut x = new XmlOut(o);
         w.writeSheet(x, sheet, !sheet.getCharts().isEmpty() || !sheet.getPictures().isEmpty());
         w.writeStyles(x);
+        // the charts too: a sheet whose charts changed must not get the source's back
+        for (SheetChart sc : sheet.getCharts()) {
+            writeChart(x, sheet, sc);
+        }
         for (int i = 0; i < w.strings.size(); i++) {
             String text = w.strings.get(i);
             String rich = w.stringRich.get(i);
@@ -890,7 +894,12 @@ final class XlsxWriter {
         if (!looks.isEmpty()) {
             x.raw("<dxfs").attr("count", looks.size()).raw(">");
             for (CellStyle d : looks) {
-                writeDxf(x, d);
+                String kept = book.xlsxDxfs == null ? null : book.xlsxDxfs.get(d);
+                if (kept != null) {
+                    x.raw(kept);
+                } else {
+                    writeDxf(x, d);
+                }
             }
             x.raw("</dxfs>");
         }
@@ -1170,7 +1179,15 @@ final class XlsxWriter {
             x.raw("</row>");
         }
         x.raw("</sheetData>");
-        if (sheet.isProtected()) {
+        String[] kept = sheet.protectionAttributes;
+        if (kept != null) {
+            // as read: a protected sheet keeps its password hash and locks
+            x.raw("<sheetProtection");
+            for (int i = 0; i + 1 < kept.length; i += 2) {
+                x.attr(kept[i], kept[i + 1]);
+            }
+            x.raw("/>");
+        } else if (sheet.isProtected()) {
             // no password: protection that keeps a cell from a slip, not a lock
             x.raw("<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"/>");
         }

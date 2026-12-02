@@ -177,6 +177,12 @@ public final class Workbook {
     java.util.List<String[]> xlsxNamedStyles;
     String xlsxCellStyles;
 
+    /// The XLSX source's differential formats as written, by the look each reads as, so a
+    /// conditional format whose look is unchanged writes back the source's record (theme
+    /// colours, patterns, borders) rather than what this model holds of it; null for a book
+    /// not read from one.
+    java.util.Map<CellStyle, String> xlsxDxfs;
+
     /// The XLSX source's custom number formats declared with a built-in code, as
     /// `{numFmtId, formatCode}`; empty when the source declared none of those but had a
     /// `numFmts` element, null when it had no element at all.

@@ -110,7 +110,8 @@ final class XlsxReader {
                 continue;
             }
             any = true;
-            if (path.startsWith("xl/pivotTables/")) {
+            // a save carries these back verbatim for the sheets it did not change
+            if (path.startsWith("xl/pivotTables/") || path.startsWith("xl/charts/chart")) {
                 book.fingerprintSheets = true;
             }
             if (path.startsWith("xl/media/")) {
@@ -552,16 +553,35 @@ final class XlsxReader {
     }
 
     private void readDxfs(XmlScanner x) throws IOException {
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END && "dxfs".equals(x.name)) {
+                return;
+            }
+            if (e == XmlScanner.START && "dxf".equals(x.name)) {
+                // kept as written, so a save puts back what this model cannot hold (theme
+                // colours, patterns, borders, number formats) while the look stays the same
+                String raw = x.rawElement();
+                CellStyle s = dxf(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
+                dxfs.add(s);
+                if (book.xlsxDxfs == null) {
+                    book.xlsxDxfs = new HashMap<CellStyle, String>();
+                }
+                // a prefixed child would need a namespace this element does not declare
+                if (raw.indexOf(':') < 0 && !book.xlsxDxfs.containsKey(s)) {
+                    book.xlsxDxfs.put(s, raw);
+                }
+            }
+        }
+    }
+
+    // one dxf element, read alone
+    private CellStyle dxf(XmlScanner x) throws IOException {
         CellStyle s = null;
         boolean inFill = false;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END) {
-                if ("dxfs".equals(x.name)) {
-                    return;
-                }
                 if ("dxf".equals(x.name) && s != null) {
-                    dxfs.add(s);
-                    s = null;
+                    return s;
                 } else if ("fill".equals(x.name)) {
                     inFill = false;
                 }
@@ -594,6 +614,7 @@ final class XlsxReader {
                 }
             }
         }
+        return s == null ? CellStyle.DEFAULT : s;
     }
 
     // a conditionalFormatting element: each rule it has that this model can hold, over each
@@ -1008,6 +1029,12 @@ final class XlsxReader {
                 }
             } else if ("sheetProtection".equals(tag)) {
                 sheet.setProtected(x.boolAttr("sheet"));
+                String[] kept = new String[x.attrCount() * 2];
+                for (int i = 0; i < x.attrCount(); i++) {
+                    kept[i * 2] = x.attrName(i);
+                    kept[i * 2 + 1] = x.attrValue(i);
+                }
+                sheet.protectionAttributes = kept;
             } else if ("c".equals(tag)) {
                 String ref = x.attr("r");
                 if (ref == null) {
