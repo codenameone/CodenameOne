@@ -127,6 +127,8 @@ final class OdtWriter {
         // continues on the page is a text:section with its own columns
         List<Block> section = new ArrayList<Block>();
         boolean inSection = false;
+        // the end of the kept element in force: a section, or an index (its body read as blocks)
+        String sectionEnd = "</text:section>";
         for (Block block : doc.blocks) {
             if (!(block instanceof SectionBreak)) {
                 section.add(block);
@@ -135,7 +137,8 @@ final class OdtWriter {
             blocks(body, section);
             section.clear();
             if (inSection) {
-                body.append("</text:section>");
+                body.append(sectionEnd);
+                sectionEnd = "</text:section>";
                 inSection = false;
             }
             SectionBreak br = (SectionBreak) block;
@@ -143,6 +146,7 @@ final class OdtWriter {
                 // a section read from OpenDocument, unedited: its own start tag, or only the close
                 if (br.odfSection.xml.length() > 0) {
                     kept.write(body, br.odfSection);
+                    sectionEnd = indexEnd(br.odfSection.xml);
                     inSection = true;
                 }
                 continue;
@@ -174,7 +178,7 @@ final class OdtWriter {
             paragraph(body, empty);
         }
         if (inSection) {
-            body.append("</text:section>");
+            body.append(sectionEnd);
         }
         StringBuilder content = new StringBuilder(XML);
         content.append("<office:document-content").append(NS).append("><office:automatic-styles>");
@@ -891,6 +895,18 @@ final class OdtWriter {
             b.append("</").append(items.remove(items.size() - 1)).append("></text:list>");
             open.remove(open.size() - 1);
         }
+    }
+
+    /// The end tags that close a kept start: a table of contents or other index is kept as its
+    /// start tag, its source and the start of its body, so its end closes both.
+    private static String indexEnd(String head) {
+        if (head.startsWith("<text:section")) {
+            return "</text:section>";
+        }
+        int sp = head.indexOf(' ');
+        int gt = head.indexOf('>');
+        int end = sp > 0 && sp < gt ? sp : gt;
+        return "</text:index-body></" + head.substring(1, end) + ">";
     }
 
     private static String hex6(int rgb) {

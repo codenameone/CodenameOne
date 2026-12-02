@@ -1152,15 +1152,15 @@ public final class PackagePassthrough {
     /// The whole element in `[from, to)` of `xml` whose `style:name` is `name`, or null.
     private static String namedElement(String xml, int from, int to, String name) {
         String mark = " style:name=\"" + name + "\"";
-        for (int k = xml.indexOf(mark, from); k >= 0 && k < to; k = xml.indexOf(mark, k + 1)) {
-            int lt = xml.lastIndexOf('<', k);
-            if (lt < from || xml.indexOf('>', lt) < k) {
-                continue;
+        int lt = -1;
+        for (int k = xml.indexOf(mark, from); lt < 0 && k >= 0 && k < to; k = xml.indexOf(mark, k + 1)) {
+            int open = xml.lastIndexOf('<', k);
+            if (open >= from && xml.indexOf('>', open) >= k) {
+                lt = open;
             }
-            int[] span = elementSpan(xml, lt);
-            return span == null || span[1] > to ? null : xml.substring(span[0], span[1]);
         }
-        return null;
+        int[] span = lt < 0 ? null : elementSpan(xml, lt);
+        return span == null || span[1] > to ? null : xml.substring(span[0], span[1]);
     }
 
     /// The `[start, end)` of the element whose start tag opens at `lt`, or null. The element's

@@ -1119,7 +1119,10 @@ final class OdtReader {
                 } else {
                     content(x, out, null);
                 }
+            } else if (isIndex(n) && inBody && list == null && sectionDepth == 0) {
+                keptIndex(x, out);
             } else if ("section".equals(n) || "index-body".equals(n) || "deletion".equals(n)
+                    || "index-title".equals(n)
                     || "table-of-content".equals(n) || "alphabetical-index".equals(n)) {
                 if ("table-of-content".equals(n) || "alphabetical-index".equals(n)) {
                     // read only the generated body, not the template
@@ -1256,17 +1259,76 @@ final class OdtReader {
     /// The kept form of the start tag of the `text:section` the scanner is on, or null when it
     /// cannot be kept.
     private OdfFrames.Kept keptSection(XmlScanner x) {
+        StringBuilder b = startTag(x);
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        return frames.keep(b.toString());
+    }
+
+    private static final String[] INDEXES = {"table-of-content", "alphabetical-index",
+        "illustration-index", "table-index", "object-index", "user-index", "bibliography"};
+
+    private static boolean isIndex(String n) {
+        for (String i : INDEXES) {
+            if (i.equals(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Reads a table of contents or other index of the body. Its generated body is read as
+    /// blocks; its start tag and its source (the template an update regenerates the body from)
+    /// go back as they were read, around those blocks, the way a section's start tag does.
+    private void keptIndex(XmlScanner x, List<Block> out) throws IOException {
+        StringBuilder head = startTag(x);
+        List<Block> inner = new ArrayList<Block>();
+        boolean body = false;
+        int nestedBefore = nestedSections;
+        for (int f = x.next(); f != XmlScanner.END && f != XmlScanner.EOF; f = x.next()) {
+            if (f != XmlScanner.START) {
+                continue;
+            }
+            String c = x.name;
+            if (!body && c.endsWith("-source")) {
+                head.append(x.rawElement());
+            } else if (!body && "index-body".equals(c) && x.attrCount() == 0) {
+                head.append('<').append(x.qname).append('>');
+                sectionDepth++;
+                content(x, inner, null);
+                sectionDepth--;
+                body = true;
+            } else if ("index-body".equals(c)) {
+                content(x, inner, null);
+            } else {
+                x.skipElement();
+            }
+        }
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        OdfFrames.Kept k = body && nestedSections == nestedBefore ? frames.keep(head.toString())
+                : null;
+        if (k == null) {
+            out.addAll(inner);
+            return;
+        }
+        PageSpec around = pageNow();
+        out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(k));
+        out.addAll(inner);
+        out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                new OdfFrames.Kept("", k.styles, k.parts, k.types)));
+    }
+
+    private static StringBuilder startTag(XmlScanner x) {
         StringBuilder b = new StringBuilder("<").append(x.qname);
         for (int i = 0; i < x.attrCount(); i++) {
             b.append(' ').append(x.attrName(i)).append("=\"");
             DocxWriter.esc(b, x.attrValue(i));
             b.append('"');
         }
-        b.append('>');
-        if (frames == null) {
-            frames = new OdfFrames(parts);
-        }
-        return frames.keep(b.toString());
+        return b.append('>');
     }
 
     private OdfFrames.KeptList keptList(String ls, String[] kinds, String[] formats) {
