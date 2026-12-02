@@ -122,13 +122,9 @@ precedence. A handler on a `@ControllerAdvice` bean answers for every field.
 Within one class, the handler naming the closest superclass of the exception is
 chosen. The build makes that choice, with no lookup at run time:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
-@GraphQlExceptionHandler
-public GraphQLError notFound(BookNotFound e, DataFetchingEnvironment env) {
-    return GraphQLError.newError().errorType(GraphQLError.ErrorType.NOT_FOUND)
-            .message("No book " + e.getId()).build();
-}
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/graphql/BookErrors.java[tag=backend-graphql-exception-handler,indent=0]
 ----
 
 A handler takes the exception and the `DataFetchingEnvironment`, in any order,

@@ -388,9 +388,9 @@ out. As in Spring, the count is kept in memory by each server instance. Pass a
 `SessionRegistry` to `sessionRegistry` to list or expire sessions from your
 own code.
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
-http.sessionManagement(s -> s.maximumSessions(1).expiredUrl("/login?expired"));
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SessionLimitConfig.java[tag=backend-security-max-sessions,indent=0]
 ----
 
 ==== Security headers
@@ -511,13 +511,9 @@ method with more than one collection argument names it with `filterTarget`. A
 mutable collection is filtered in place, and an array is replaced by a shorter
 copy. A `Map` or a stream is refused.
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
-@PostAuthorize("returnObject.owner == authentication.name or hasRole('ADMIN')")
-public Doc load(@P("id") long id) { ... }
-
-@PostFilter("hasPermission(filterObject, 'read')")
-public List<Doc> all() { ... }
+include::../demos/backend/src/main/java/com/codenameone/developerguide/backend/security/SharedDocuments.java[tag=backend-security-post-filter,indent=0]
 ----
 
 `returnObject` and `filterObject` take property chains, such as
@@ -2277,7 +2273,7 @@ stored hash, so the old store's hashes can stay as they are:
   PHC strings of passlib and argon2-cffi and Django's `argon2$...`;
   `SCryptPasswordEncoder` also reads Django (`scrypt$...`), Werkzeug
   (`scrypt:...`) and passlib (`$scrypt$...`). A stored value that asks for more
-  memory, passes or lanes than the encoder's limits is not verified.
+  memory, passes or lanes than the encoder's limits isn't verified.
 * Any other algorithm is a `PasswordEncoder` you write and register under its
   own id.
 
@@ -2710,7 +2706,7 @@ read by the build, because it decides what's linked into the server.
 * **Other password schemes.** The delegating encoder knows `{pbkdf2-sha256}`,
   `{bcrypt}`, the two Spring PBKDF2 schemes, `{argon2}`, `{scrypt}` and
   `{noop}`. A password stored under another id is refused unless you register
-  an encoder for it. Argon2 and scrypt are computed in Java, one lane at a
+  an encoder for it. Argon2 and `scrypt` are computed in Java, one lane at a
   time, so they cost a sign-in more than the default.
 * **Opaque access tokens and token introspection.** A resource server verifies
   JWTs, and the authorization server issues them.

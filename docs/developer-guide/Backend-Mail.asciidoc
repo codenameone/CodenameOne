@@ -298,7 +298,7 @@ than UTF-8 or ISO-8859-1 is read as UTF-8.
 
 `MailReceivers.fromConfig` opens a mailbox over IMAP or POP3 and signs in. The
 `MailReceiver` it returns fetches a folder's messages as `FetchedMail`
-objects, each a uid and a parsed `ReceivedMessage`. Pass the uid back to
+objects, each with a UID and a parsed `ReceivedMessage`. Pass the UID back to
 `markSeen` or `delete`, and call `close` when done. A receiver is one session
 with the server and isn't thread safe.
 
