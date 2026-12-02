@@ -159,7 +159,7 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
     }
 
     /// A drawing in the body that declares the VML namespace on its own element must not stand
-    /// in for a declaration on the root: the carried background sits outside that drawing, and
+    /// in for a declaration in scope of the background: the carried background sits outside that drawing, and
     /// its `v:` prefix was left unbound (a malformed part) when any declaration in the part
     /// counted.
     @Test
@@ -173,9 +173,79 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
         byte[] out = PackagePassthrough.carry(src, save(DocxFormatTest.read(src)));
         String s = part(out, "word/document.xml");
         assertTrue(s.indexOf("<v:fill") >= 0, s);
-        int rootAt = s.indexOf("<w:document");
-        String root = s.substring(rootAt, s.indexOf('>', rootAt));
-        assertTrue(root.indexOf("xmlns:v=\"urn:schemas-microsoft-com:vml\"") >= 0, root);
+        // declared on w:background itself, the nearest element holding the fill
+        int bgAt = s.indexOf("<w:background");
+        String bg = s.substring(bgAt, s.indexOf('>', bgAt));
+        assertTrue(bg.indexOf("xmlns:v=\"urn:schemas-microsoft-com:vml\"") >= 0, bg);
+    }
+
+    @Test
+    void movesStayMovesWithTheirRangeName() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:p><w:moveFromRangeStart w:id=\"1\" w:name=\"move1\""
+                + " w:author=\"A\"/><w:moveFrom w:id=\"2\" w:author=\"A\" w:date=\"2020-01-01T00:00:00Z\"><w:r>"
+                + "<w:t>gone</w:t></w:r></w:moveFrom><w:moveFromRangeEnd w:id=\"1\"/></w:p><w:p>"
+                + "<w:moveToRangeStart w:id=\"3\" w:name=\"move1\" w:author=\"A\"/><w:moveTo w:id=\"4\" w:author=\"A\">"
+                + "<w:r><w:t>gone</w:t></w:r></w:moveTo><w:moveToRangeEnd w:id=\"3\"/></w:p><w:sectPr/></w:body></w:document>";
+        byte[] src = pack(body, "", SETTINGS, false);
+        Document d = DocxFormatTest.read(src);
+        Paragraph from = (Paragraph) d.blocks.get(0);
+        Revision r = from.text.styleAt(0).revision;
+        assertEquals(Revision.MOVE_FROM, r.kind);
+        assertTrue(r.isDeletion());
+        assertEquals("move1", r.name);
+        String s = part(save(d), "word/document.xml");
+        assertTrue(s.indexOf("<w:moveFromRangeStart") >= 0 && s.indexOf("w:name=\"move1\"") >= 0, s);
+        assertTrue(s.indexOf("<w:moveFrom w:id=") >= 0 && s.indexOf("<w:moveTo w:id=") >= 0, s);
+        assertTrue(s.indexOf("<w:moveToRangeEnd") >= 0 && s.indexOf("<w:delText") >= 0, s);
+    }
+
+    @Test
+    void formattingChangesAreCarriedOnUneditedText() throws IOException {
+        String body = "<w:document" + NS + " xmlns:w16du=\"http://schemas.microsoft.com/office/word/2023/wordml/"
+                + "word16du\"><w:body><w:p><w:pPr><w:jc w:val=\"center\"/><w:pPrChange w:id=\"5\" w:author=\"B\">"
+                + "<w:pPr/></w:pPrChange></w:pPr><w:r><w:rPr><w:b/><w:rPrChange w:id=\"6\" w:author=\"B\""
+                + " w16du:dateUtc=\"2025-01-01T00:00:00Z\"><w:rPr/></w:rPrChange></w:rPr><w:t>bold</w:t></w:r>"
+                + "</w:p><w:sectPr/></w:body></w:document>";
+        byte[] src = pack(body, "", SETTINGS, false);
+        byte[] out = PackagePassthrough.carry(src, save(DocxFormatTest.read(src)));
+        String s = part(out, "word/document.xml");
+        int pc = s.indexOf("<w:pPrChange w:id=\"5\"");
+        assertTrue(pc >= 0 && pc < s.indexOf("</w:pPr>"), s);
+        int rc = s.indexOf("<w:rPrChange w:id=\"6\" w:author=\"B\">");
+        assertTrue(rc >= 0 && rc < s.indexOf("<w:t>bold"), s);
+        assertTrue(s.indexOf("w16du:") < 0, s);
+    }
+
+    @Test
+    void gridBeforeIsWrittenBackInsteadOfEmptyCells() throws IOException {
+        String body = "<w:document" + NS + "><w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"1000\"/>"
+                + "</w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r>"
+                + "</w:p></w:tc></w:tr><w:tr><w:trPr><w:gridBefore w:val=\"1\"/><w:wBefore w:w=\"1000\" w:type=\"dxa\"/>"
+                + "</w:trPr><w:tc><w:p><w:r><w:t>c</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/><w:sectPr/></w:body></w:document>";
+        byte[] src = pack(body, "", SETTINGS, false);
+        Document d = DocxFormatTest.read(src);
+        Table t = null;
+        for (Block b : d.blocks) {
+            if (b instanceof Table) {
+                t = (Table) b;
+            }
+        }
+        assertEquals(1, t.gridBefore(1));
+        assertEquals(0, t.gridBefore(0));
+        String s = part(save(d), "word/document.xml");
+        int row = s.indexOf("<w:gridBefore w:val=\"1\"/>");
+        assertTrue(row >= 0 && s.indexOf("<w:wBefore w:w=\"1000\"", row) > row, s);
+        assertEquals(3, count(s, "<w:tc>") + count(s, "<w:tc "), s);
+        Table filled = t.withCell(1, 0, java.util.Collections.<Block>singletonList(new Paragraph("px", RichText.of("x"))));
+        assertEquals(0, filled.gridBefore(1));
+    }
+
+    private static int count(String s, String what) {
+        int n = 0;
+        for (int at = s.indexOf(what); at >= 0; at = s.indexOf(what, at + 1)) {
+            n++;
+        }
+        return n;
     }
 
     @Test
