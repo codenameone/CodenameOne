@@ -113,6 +113,18 @@ class DocxEvenOddAndSimpleFieldTest extends UITestBase {
     }
 
     @Test
+    void evenPartsEqualToTheDefaultKeepTheSettingAndShowTheSameHeader() throws IOException {
+        Document d = DocxFormatTest.read(source("<w:p><w:r><w:t>Body</w:t></w:r></w:p>",
+                "<w:headerReference w:type=\"even\" r:id=\"rId2\"/>"
+                + "<w:headerReference w:type=\"default\" r:id=\"rId2\"/>", true));
+        byte[] out = save(d);
+        assertTrue(part(out, "word/settings.xml").indexOf("<w:evenAndOddHeaders/>") >= 0);
+        assertTrue(part(out, "word/document.xml").indexOf("w:type=\"even\"") >= 0);
+        HeaderFooters again = DocxFormatTest.read(out).headerFooters();
+        assertEquals("Odd", ((Paragraph) again.headerFor(false, true).get(0)).plainText());
+    }
+
+    @Test
     void blankFurnitureKeepsTheSettingOnlyWhileBlank() throws IOException {
         Document d = DocxFormatTest.read(source("<w:p><w:r><w:t>Body</w:t></w:r></w:p>", "", false));
         assertTrue(part(save(d), "word/settings.xml").indexOf("<w:evenAndOddHeaders/>") >= 0);

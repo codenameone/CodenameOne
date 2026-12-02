@@ -335,16 +335,11 @@ final class DocxWriter {
             }
         }
         boolean mark = doc.watermark.length() > 0;
-        if (!evenAndOdd && doc.sourceEvenAndOdd && !mark) {
-            // the file turned odd and even pages on with nothing to tell them apart: kept
-            // while every page top and bottom is still blank, where it changes nothing
-            boolean blank = true;
-            for (HeaderFooters h : own) {
-                if (h != null && (!h.header.isEmpty() || !h.footer.isEmpty())) {
-                    blank = false;
-                }
-            }
-            evenAndOdd = blank;
+        if (!evenAndOdd && doc.sourceEvenAndOdd) {
+            // the file turned odd and even pages on with nothing to tell them apart (its even
+            // parts equal the default ones): kept, and every even slot is written with the
+            // default's content, so even pages show what odd ones do, as they did
+            evenAndOdd = true;
         }
         for (HeaderFooters h : own) {
             sectionOwn.add(h);
