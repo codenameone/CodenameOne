@@ -919,6 +919,13 @@ final class PptxReader {
                         ((PictureElement) p).picture, at[0], at[1], at[2], at[3], at[4], false, false,
                         0, 0, 0, 0, null);
             }
+            if (preview == null) {
+                // an object whose preview is a legacy (VML) drawing the model does not read:
+                // an element without a picture keeps its place, so a carrying save puts the
+                // object back while it is unedited and a deleted one stays deleted
+                return new EmbeddedPartElement(id(cNvPr, c), name(cNvPr), "ole", "object", null,
+                        at[0], at[1], at[2], at[3], at[4]);
+            }
             warn("An embedded object was left out");
         } else {
             warn("A graphic frame of an unknown kind was left out");

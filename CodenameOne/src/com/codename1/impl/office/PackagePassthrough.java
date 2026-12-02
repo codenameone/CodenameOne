@@ -4058,11 +4058,14 @@ public final class PackagePassthrough {
 
     /// Whether the presentation model reads the graphic frame `frame` of the source slide
     /// `slide` after all, so the model's own element (carried as read while unedited) stands
-    /// for it: an embedded object with a preview picture, and a SmartArt diagram whose data
-    /// names a drawing the slide relates to. Such a frame is never written back a second time.
+    /// for it: an embedded object with a preview picture or none at all, and a SmartArt
+    /// diagram whose data names a drawing the slide relates to. Such a frame is never written
+    /// back a second time.
     private static boolean modelReadsFrame(String frame, String slide, Map<String, byte[]> src) {
         if (frame.indexOf("oleObj") >= 0) {
-            return frame.indexOf("<p:pic") >= 0 && frame.indexOf("r:embed=\"") >= 0;
+            // one with no preview at all is read as an element without a picture
+            return frame.indexOf("<p:pic") < 0 && frame.indexOf(":pic>") < 0
+                    || frame.indexOf("<p:pic") >= 0 && frame.indexOf("r:embed=\"") >= 0;
         }
         int rel = frame.indexOf("relIds");
         if (rel < 0) {
