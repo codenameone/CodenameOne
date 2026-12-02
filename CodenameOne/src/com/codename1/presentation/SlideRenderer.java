@@ -227,13 +227,64 @@ public class SlideRenderer {
             return;
         }
         if (f.kind == Fill.PICTURE) {
-            p.picture(f.picture, 0, 0, w, h, 0, 0, 0, 0, false, false, f.alpha);
+            pictureFill(p, f, 0, 0, w, h);
         } else if (f.kind == Fill.GRADIENT) {
             p.gradient(area, f.color, f.color2, f.angle, f.alpha, 0, 0, w, h);
         } else {
             p.fill(area, f.color, f.alpha);
         }
     }
+
+    /// Paints a picture fill over a box: stretched, or repeated as tiles when the fill tiles.
+    /// Each tile is one picture call cropped to the part of it inside the box, so every
+    /// painter (screen and PDF) repeats the picture without knowing about tiles.
+    static void pictureFill(SlidePainter p, Fill f, float x, float y, float w, float h) {
+        float[] t = f.getTile();
+        float[] n = t == null ? null : com.codename1.impl.office.OdfText.imageSize(
+                f.picture.data());
+        float tw = n == null ? 0 : n[0] * t[0];
+        float th = n == null ? 0 : n[1] * t[1];
+        if (n == null || tw < 0.5f || th < 0.5f
+                || (w / tw + 2) * (h / th + 2) > MAX_TILES) {
+            p.picture(f.picture, x, y, w, h, 0, 0, 0, 0, false, false, f.alpha);
+            return;
+        }
+        String a = f.tileAlign == null ? "tl" : f.tileAlign;
+        float ox = x + t[2];
+        float oy = y + t[3];
+        if (a.endsWith("r") && !"ctr".equals(a)) {
+            ox += w - tw;
+        } else if (!a.endsWith("l")) {
+            ox += (w - tw) / 2;
+        }
+        if (a.startsWith("b")) {
+            oy += h - th;
+        } else if (!a.startsWith("t")) {
+            oy += (h - th) / 2;
+        }
+        int i0 = (int) Math.floor((x - ox) / tw);
+        int j0 = (int) Math.floor((y - oy) / th);
+        for (int j = j0; oy + j * th < y + h; j++) {
+            float ty = oy + j * th;
+            float iy = Math.max(y, ty);
+            float ih = Math.min(y + h, ty + th) - iy;
+            boolean fv = t[5] != 0 && (j & 1) != 0;
+            for (int i = i0; ox + i * tw < x + w; i++) {
+                float tx = ox + i * tw;
+                float ix = Math.max(x, tx);
+                float iw = Math.min(x + w, tx + tw) - ix;
+                if (iw <= 0 || ih <= 0) {
+                    continue;
+                }
+                boolean fh = t[4] != 0 && (i & 1) != 0;
+                p.picture(f.picture, ix, iy, iw, ih, (ix - tx) / tw, (iy - ty) / th,
+                        (tx + tw - ix - iw) / tw, (ty + th - iy - ih) / th, fh, fv, f.alpha);
+            }
+        }
+    }
+
+    // a picture tiled finer than this many tiles is stretched instead
+    private static final int MAX_TILES = 4096;
 
     // the round play button a clip's poster carries, in its middle
     private static void playBadge(SlidePainter p, SlideElement e) {
@@ -372,8 +423,7 @@ public class SlideRenderer {
                 p.gradient(path, s.fill.color, s.fill.color2, s.fill.angle, s.fill.alpha, s.x,
                         s.y, s.width, s.height);
             } else if (s.fill.kind == Fill.PICTURE) {
-                p.picture(s.fill.picture, s.x, s.y, s.width, s.height, 0, 0, 0, 0, false, false,
-                        s.fill.alpha);
+                pictureFill(p, s.fill, s.x, s.y, s.width, s.height);
             } else {
                 p.fill(path, s.fill.color, s.fill.alpha);
             }
