@@ -31,7 +31,9 @@ import java.io.IOException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,5 +120,28 @@ class DocxSourceMarkupTest extends UITestBase {
         assertFalse(comments.indexOf("12345678") >= 0, comments);
         assertNull(DocxReader.commentBody("<w:comment w:id=\"1\"/>"));
         assertNull(DocxReader.commentBody("<w:comment><w:p w14:other=\"1\"/></w:comment>"));
+    }
+
+    @Test
+    void keepsAnIndentedCommentBodyWithColonsAndSpacePreserve() throws IOException {
+        String p = "<w:p><w:r><w:rPr><w:u w:val=\"single\"/></w:rPr><w:t xml:space=\"preserve\">"
+                + "Note: see </w:t></w:r></w:p>";
+        assertEquals(p, DocxReader.commentBody("<w:comment w:id=\"0\">\n    " + p + "\n  </w:comment>"));
+        assertNull(DocxReader.commentBody("<w:comment><w:p><a:x/></w:p></w:comment>"));
+    }
+
+    @Test
+    void readsACommentAnchoredByItsReferenceAlone() throws IOException {
+        String body = "<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>Hi</w:t></w:r><w:r>"
+                + "<w:commentReference w:id=\"0\"/></w:r></w:p></w:body></w:document>";
+        String comments = "<w:comments xmlns:w=\"w\"><w:comment w:id=\"0\" w:author=\"A\">"
+                + COMMENT_BODY + "</w:comment></w:comments>";
+        Document d = DocxFormatTest.read(DocxFormatTest.zip(new String[] {"word/document.xml",
+                "word/_rels/document.xml.rels", "word/styles.xml", "word/comments.xml"},
+                new String[] {body, RELS, "<w:styles xmlns:w=\"w\"/>", comments}));
+        String written = part(d, "word/comments.xml");
+        assertNotNull(written);
+        assertTrue(written.indexOf("<w:annotationRef/></w:r><w:r><w:t>Note</w:t>") >= 0, written);
+        assertTrue(part(d, "word/document.xml").indexOf("<w:commentReference w:id=") >= 0);
     }
 }

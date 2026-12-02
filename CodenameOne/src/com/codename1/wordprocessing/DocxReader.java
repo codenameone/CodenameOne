@@ -1069,9 +1069,21 @@ final class DocxReader {
                 return false;
             }
         }
-        for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
-            if (i < 1 || raw.charAt(i - 1) != 'w' || i < 2 || isNameChar(raw.charAt(i - 2))) {
+        // only markup names a namespace; a colon in the text between tags is just text
+        for (int lt = raw.indexOf('<'); lt >= 0; lt = raw.indexOf('<', lt + 1)) {
+            int gt = raw.indexOf('>', lt);
+            if (gt < 0) {
                 return false;
+            }
+            boolean quoted = false;
+            for (int i = lt; i < gt; i++) {
+                char c = raw.charAt(i);
+                if (c == '"') {
+                    quoted = !quoted;
+                } else if (c == ':' && !quoted && !raw.startsWith(" xml:space=", i - 4)
+                        && (i < 2 || raw.charAt(i - 1) != 'w' || isNameChar(raw.charAt(i - 2)))) {
+                    return false;
+                }
             }
         }
         return true;
@@ -1358,6 +1370,16 @@ final class DocxReader {
             i = q2 + 1;
         }
         String body = b.toString();
+        // an indented part puts layout whitespace before the first paragraph and after the last
+        int lead = 0;
+        while (lead < body.length() && body.charAt(lead) <= ' ') {
+            lead++;
+        }
+        int trail = body.length();
+        while (trail > lead && body.charAt(trail - 1) <= ' ') {
+            trail--;
+        }
+        body = body.substring(lead, trail);
         return body.startsWith("<w:p") && body.indexOf("<w:tbl") < 0 && wordOnly(body) ? body : null;
     }
 
@@ -2810,6 +2832,18 @@ final class DocxReader {
                     // a form field's data (its name, entries, defaults), kept as written
                     st.formData = fieldFormData(x);
                     continue;
+                }
+            } else if ("commentReference".equals(n)) {
+                // a comment anchored by its reference alone, with no range around any text:
+                // it marks the point where the reference sits
+                String id = x.attr("id");
+                if (id != null && !commentStarts.containsKey(id)) {
+                    String[] at = new String[] {st.id, String.valueOf(st.text.length())};
+                    commentStarts.put(id, at);
+                    commentOrder.add(id);
+                    if (!commentEnds.containsKey(id)) {
+                        commentEnds.put(id, at);
+                    }
                 }
             } else if ("footnoteReference".equals(n) || "endnoteReference".equals(n)) {
                 boolean foot = "footnoteReference".equals(n);
