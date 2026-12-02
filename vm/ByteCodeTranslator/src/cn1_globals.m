@@ -4245,8 +4245,36 @@ void cn1SatbEnqueueRangeLocked(JAVA_ARRAY_OBJECT* refs, int count) {
 #endif
 }
 
+// THE SAME REFERENCE, LOGGED AGAIN BY THE SAME THREAD IN THE SAME CYCLE, IS REDUNDANT.
+//
+// cn1SatbNeedsEnqueue rejects an object the marker has already reached, but a hot
+// constant -- a static the marker reaches late in the cycle -- stays unmarked for most of
+// it, and a loop storing over it logs it once per store. Measured on AWFY's Sieve, a
+// Python `flags[k] = False` over a list of True: ONE PyBool object logged 13.9 million
+// times in a single cycle, a mutex acquisition each, the log grown to 128MB (the
+// process's peak was 380MB against a live set under 1MB), and satbDrainAlready ==
+// satbRefs -- every entry already marked by the time it was drained.
+//
+// Two entries, because a store logs two references -- the deletion half the value it
+// overwrites, the insertion half the value it writes -- so `flags[k] = False` over True
+// alternates between them and a one-entry memo would miss on every call.
+//
+// Remembering the last references this thread logged, with the epoch they were logged in, is
+// sound: an entry logged in this epoch is either still in the log, which the mark drains
+// before it can terminate (the only exit is an empty catch), or already taken, and taking
+// it marks it. The memo is set only after the entry is really in the log, so an OOM drop
+// below leaves it clear. A new cycle has a new epoch, so a memo never outlives its cycle.
+static __thread JAVA_OBJECT cn1SatbLastRef[2] = { JAVA_NULL, JAVA_NULL };
+static __thread int cn1SatbLastEpoch = 0;
+
 void cn1SatbEnqueue(JAVA_OBJECT old) {
     if(!cn1SatbNeedsEnqueue(old)) return;
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    int satbEpoch = atomic_load_explicit(&bibopGcEpoch, memory_order_acquire);
+    if(satbEpoch == cn1SatbLastEpoch && (old == cn1SatbLastRef[0] || old == cn1SatbLastRef[1])) {
+        return;
+    }
+#endif
 #ifdef CN1_GC_CONFORM
     {
         // Same reasoning as the filter above; a census may misclassify but must not be a
@@ -4287,6 +4315,15 @@ void cn1SatbEnqueue(JAVA_OBJECT old) {
     }
     gcSatbStack[gcSatbTop++] = old;
     pthread_mutex_unlock(&gcSatbMutex);
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+    if(satbEpoch != cn1SatbLastEpoch) {
+        cn1SatbLastRef[1] = JAVA_NULL;
+        cn1SatbLastEpoch = satbEpoch;
+    } else {
+        cn1SatbLastRef[1] = cn1SatbLastRef[0];
+    }
+    cn1SatbLastRef[0] = old;
+#endif
 }
 
 // Atomically take the current SATB batch (swap the log empty) into *out (caller owns
