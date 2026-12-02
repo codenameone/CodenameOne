@@ -7882,6 +7882,46 @@ final class TypedEmit {
             Layouts.Cls o = Layouts.resolver(scalars.get(n).k, ((Attribute) c.func).attr);
             return scalarRead(n, getterField(in.emitFns().get(o.typable.get(((Attribute) c.func).attr))));
         }
+        if (in.isMathCall(c, sc)) {
+            String fn = in.mathFn(c, sc);
+            List<E> xs = new ArrayList<E>();
+            StringBuilder guard = new StringBuilder();
+            for (Expr a : c.args) {
+                E x = expr(a);
+                if (x.gview != null && x.gstable && !x.gview.t.opt
+                        && (x.gview.t.k == Ty.K.INT || x.gview.t.k == Ty.K.FLOAT)) {
+                    // A guessed number (a pair): typed while its test holds.
+                    guard.append(guard.length() == 0 ? "" : " && ").append(x.gg);
+                } else if (x.t.opt || x.t.k != Ty.K.INT && x.t.k != Ty.K.FLOAT) {
+                    throw new Unsupported("math of " + x.t);
+                }
+                xs.add(x);
+            }
+            if (guard.length() > 0) {
+                // Otherwise the call as generic code makes it. Every one of
+                // these functions answers a float or raises, so the result
+                // is a float either way: NBody's `sqrt(d_squared)` of a
+                // guessed float ran boxed, and so did all that followed it.
+                StringBuilder typed = new StringBuilder("PyMath.").append(fn).append('(');
+                StringBuilder generic = new StringBuilder("Typed.asFloat(Py.call(").append(box(expr(c.func)));
+                for (int i = 0; i < xs.size(); i++) {
+                    E x = xs.get(i);
+                    typed.append(i == 0 ? "" : ", ").append(toD(x.gview != null && x.gstable ? x.gview : x));
+                    generic.append(", ").append(x.gview != null && x.gstable ? x.ga : box(x));
+                }
+                return new E("(" + guard + " ? " + typed + ") : " + generic + ")))", Ty.FLOAT);
+            }
+            StringBuilder sb = new StringBuilder("PyMath.").append(fn).append('(');
+            List<String> ds = new ArrayList<String>();
+            for (int i = 0; i < c.args.size(); i++) {
+                E x = xs.get(i);
+                ds.add(toD(x));
+                sb.append(i == 0 ? "" : ", ").append(ds.get(i));
+            }
+            sb.append(')');
+            String in0 = inlineMath(fn, ds);
+            return new E(in0 != null ? "(" + in0 + " : " + sb + ")" : sb.toString(), Ty.FLOAT);
+        }
         if (c.func instanceof Name) {
             String n = ((Name) c.func).id;
             Scope.Binding b = binding(n);
@@ -8000,22 +8040,6 @@ final class TypedEmit {
             // Any other callable a name holds: a class without a layout,
             // an imported function, a parameter.
             return genericCall(box(name((Name) c.func)), c);
-        }
-        if (in.isMathCall(c, sc)) {
-            String fn = ((Attribute) c.func).attr;
-            StringBuilder sb = new StringBuilder("PyMath.").append(fn).append('(');
-            List<String> ds = new ArrayList<String>();
-            for (int i = 0; i < c.args.size(); i++) {
-                E x = expr(c.args.get(i));
-                if (x.t.opt || x.t.k != Ty.K.INT && x.t.k != Ty.K.FLOAT) {
-                    throw new Unsupported("math of " + x.t);
-                }
-                ds.add(toD(x));
-                sb.append(i == 0 ? "" : ", ").append(ds.get(i));
-            }
-            sb.append(')');
-            String in0 = inlineMath(fn, ds);
-            return new E(in0 != null ? "(" + in0 + " : " + sb + ")" : sb.toString(), Ty.FLOAT);
         }
         if (c.func instanceof Attribute) {
             Ty nr = in.nativeCalls.get(c);

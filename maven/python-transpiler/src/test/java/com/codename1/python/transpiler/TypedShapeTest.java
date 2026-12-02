@@ -132,4 +132,46 @@ class TypedShapeTest {
         assertFalse(typed.matcher(main(src.replace("globals = d\n    return globals", "return globals()"))).find(),
                 "the builtin itself still does not");
     }
+
+    /// AWFY's harness: a registry function returns one of several classes,
+    /// a field holds it, and a method of the instance it makes is called
+    /// with an int. The int must reach the typed bodies.
+    @Test
+    void registryOfClassesKeepsArgumentTypes() throws Exception {
+        String j = main("class Base:\n    def loop(self, n):\n        return self.work(n)\n\n"
+                + "class A(Base):\n    def work(self, n):\n        return A._calc(n)\n\n"
+                + "    @staticmethod\n    def _calc(size):\n        s = 0.0\n        y = 0\n"
+                + "        while y < size:\n            s += 2.0 * y / size\n            y += 1\n        return s\n\n"
+                + "class B(Base):\n    def work(self, n):\n        return n * 2\n\n"
+                + "def pick(name):\n    if name == 'A':\n        return A\n    if name == 'B':\n        return B\n"
+                + "    raise ValueError(name)\n\n"
+                + "class Runner:\n    def __init__(self, name):\n        self.suite = pick(name)\n        self.inner = 1\n\n"
+                + "    def measure(self, bench):\n        return bench.loop(self.inner)\n\n"
+                + "    def go(self):\n        return self.measure(self.suite())\n\n"
+                + "import sys\nprint(Runner(sys.argv[0]).go())\n");
+        assertTrue(Pattern.compile("TM_L\\d+_Runner_measure\\([^)]*L\\d+_Base v_bench\\)").matcher(j).find(),
+                "an instance of a class a field holds is typed");
+        assertTrue(Pattern.compile("TM_L\\d+_Base_loop\\([^)]*long v_n").matcher(j).find(),
+                "a method called on a union of classes takes the argument typed");
+        assertTrue(Pattern.compile("static double TM_L\\d+_A__calc\\(long v_size").matcher(j).find(),
+                "a staticmethod's first parameter is an argument, not a receiver");
+    }
+
+    /// NBody: a zero-argument staticmethod builds the list, and
+    /// `from math import sqrt` of a guessed float stays a float.
+    @Test
+    void staticFactoryAndFromMathAreTyped() throws Exception {
+        String j = main("from math import sqrt\n\n"
+                + "class Body:\n    def __init__(self, x):\n        self.x = x\n\n"
+                + "class System:\n    def __init__(self):\n        self.bodies = self._make()\n\n"
+                + "    @staticmethod\n    def _make():\n        return [Body(1.0), Body(4.0)]\n\n"
+                + "    def norm(self):\n        t = 0.0\n        for b in self.bodies:\n"
+                + "            d = b.x * b.x\n            r = sqrt(d)\n            t += r\n        return t\n\n"
+                + "print(System().norm())\n");
+        assertTrue(Pattern.compile("static PyList TM_L\\d+_System__make\\(\\)").matcher(j).find(),
+                "a staticmethod with no parameters has a typed body");
+        assertTrue(Pattern.compile("L\\d+_Body v_b = null;").matcher(j).find(),
+                "the list a static factory returns is typed");
+        assertTrue(j.contains("double v_r = 0.0;"), "sqrt of a float from `from math import` is a float");
+    }
 }

@@ -831,6 +831,9 @@ final class Infer {
     /// Globals bound once, by `import math`: calls of its functions on
     /// numbers are typed (see `MATH_FNS`) and run as `PyMath` directly.
     final Set<String> mathNames = new HashSet<String>();
+    /// Globals only `from math import f [as n]` binds, each to the name of
+    /// its [#MATH_FNS] function: called, they run as `math.f` does.
+    final Map<String, String> mathFrom = new HashMap<String, String>();
     /// The globals only `import struct` binds.
     final Set<String> structNames = new HashSet<String>();
     /// Global names bound by `import` to a module of [#NATIVE_RET], to the
@@ -960,7 +963,7 @@ final class Infer {
                 // `arg` and every `__init__` of the program lost its types.
                 continue;
             }
-            for (int i = f.cls != null ? 1 : 0; i < f.params.length; i++) {
+            for (int i = f.cls != null && !staticDef(f.def, f.cls) ? 1 : 0; i < f.params.length; i++) {
                 if (f.params[i].k == Ty.K.BOT) {
                     Ty pin = pin(f, i);
                     f.params[i] = joinInto(f.params[i], seed(f, i, pin));
@@ -1865,14 +1868,20 @@ final class Infer {
                 // call site binds it directly, so what the decorator or the
                 // lookup does with it changes nothing.
                 if (st instanceof FunctionDef && !fns.containsKey(st) && doorOnly((FunctionDef) st)
-                        && !((FunctionDef) st).args.names().isEmpty()) {
+                        && (!((FunctionDef) st).args.names().isEmpty() || staticDef((FunctionDef) st, k))) {
                     FunctionDef f = (FunctionDef) st;
                     compCells.put(f.scope, compOnlyCells(f));
                     Fn fn = new Fn(f, k);
                     fn.analysisOnly = !k.compiled;
                     // `__new__` takes the class: what each construction
                     // passes it ([#callKnown]).
-                    fn.params[0] = "__new__".equals(f.name) ? Ty.BOT : plainDecorators(f) ? Ty.inst(k, false) : Ty.OBJECT;
+                    // A staticmethod has no receiver: its first parameter is
+                    // an argument like the rest. Taken for the receiver, it
+                    // was OBJECT before any call reached it.
+                    if (fn.params.length > 0) {
+                        fn.params[0] = "__new__".equals(f.name) || staticDef(f, k) ? Ty.BOT
+                                : plainDecorators(f) ? Ty.inst(k, false) : Ty.OBJECT;
+                    }
                     starParams(fn);
                     fns.put(f, fn);
                     p.fns.put(f, fn);
@@ -1906,6 +1915,13 @@ final class Infer {
                 Layouts.Cls k = layouts.all().get(s);
                 if (k != null && stable(((ClassDef) s).name)) {
                     globalClasses.put(((ClassDef) s).name, k);
+                }
+            } else if (s instanceof ImportFrom && "math".equals(((ImportFrom) s).module) && ((ImportFrom) s).level == 0) {
+                for (Alias a : ((ImportFrom) s).names) {
+                    String n = a.asname != null ? a.asname : a.name;
+                    if (MATH_FNS.containsKey(a.name) && stable(n)) {
+                        mathFrom.put(n, a.name);
+                    }
                 }
             } else if (s instanceof Import) {
                 for (Alias a : ((Import) s).names) {
@@ -2016,12 +2032,26 @@ final class Infer {
     /// Whether `c` is a `math` function typed code runs, on the right number
     /// of plain positional arguments.
     boolean isMathCall(Call c, Scope sc) {
-        if (!(c.func instanceof Attribute) || !c.keywords.isEmpty() || anyStarred(c.args)) {
-            return false;
+        return mathFn(c, sc) != null;
+    }
+
+    /// The [#MATH_FNS] function `c` calls -- `math.sqrt(x)`, or `sqrt(x)`
+    /// after `from math import sqrt` -- on the right number of plain
+    /// positional arguments, or null.
+    String mathFn(Call c, Scope sc) {
+        if (!c.keywords.isEmpty() || anyStarred(c.args)) {
+            return null;
         }
-        Attribute a = (Attribute) c.func;
-        Integer n = MATH_FNS.get(a.attr);
-        return n != null && n.intValue() == c.args.size() && isMath(a.value, sc);
+        String f;
+        if (c.func instanceof Attribute && isMath(((Attribute) c.func).value, sc)) {
+            f = ((Attribute) c.func).attr;
+        } else if (c.func instanceof Name && sc.resolve(((Name) c.func).id) == Scope.Binding.GLOBAL) {
+            f = mathFrom.get(((Name) c.func).id);
+        } else {
+            return null;
+        }
+        Integer n = f == null ? null : MATH_FNS.get(f);
+        return n != null && n.intValue() == c.args.size() ? f : null;
     }
 
     /// The return type of expression function `f` called with `args`, or
@@ -3224,6 +3254,37 @@ final class Infer {
     /// Whether method `f` of class `c` is decorated with nothing but the
     /// builtin `classmethod` or `staticmethod`: the name must still mean the
     /// builtin where the class body runs, since a module may rebind it.
+    /// The staticmethod a call of `attr` on `k` -- on an instance or on
+    /// the class itself -- runs, when [#classLevel] holds, or null.
+    private Fn staticFn(Layouts.Cls k, String attr) {
+        if (!closedFor(k, attr) || !classLevel(k, attr)) {
+            return null;
+        }
+        FunctionDef d = bodyDef(Layouts.resolver(k, attr), attr);
+        if (d == null || d.isAsync || !"staticmethod".equals(((Name) d.decorators.get(0)).id)) {
+            return null;
+        }
+        Fn f = p.fns.get(d);
+        return f == null || f.analysisOnly ? null : f;
+    }
+
+    /// A call of staticmethod `f`: its arguments reach its parameters as a
+    /// plain function's do, and the call goes through its door, whose
+    /// guard picks the version that runs. Escaped instead, the parameters
+    /// of every staticmethod were untyped: AWFY's Mandelbrot, all of it
+    /// in `self._mandelbrot(size)`, ran its float loop boxed.
+    private Ty staticCall(Call c, Fn f, List<Ty> args, boolean simple) {
+        callFn(f, args, 0, simple && c.keywords.isEmpty() && !hasStarred(c.args) && binds(f, args.size()), true);
+        doors.add(c);
+        return retOf(f, f.ret);
+    }
+
+    /// Whether `f`, of class `c`, is a staticmethod: decorated with the
+    /// builtin `staticmethod` alone.
+    static boolean staticDef(FunctionDef f, Layouts.Cls c) {
+        return classOrStatic(f, c) && "staticmethod".equals(((Name) f.decorators.get(0)).id);
+    }
+
     private static boolean classOrStatic(FunctionDef f, Layouts.Cls c) {
         if (f.decorators.size() != 1 || !(f.decorators.get(0) instanceof Name)) {
             return false;
@@ -10523,6 +10584,22 @@ final class Infer {
                 return t;
             }
         }
+        // Before a global's call: `from math import sqrt` binds a function
+        // of the stdlib's math module, whose result is not typed.
+        if (isMathCall(c, sc)) {
+            boolean numbers = true;
+            boolean unreached = false;
+            for (Expr x : c.args) {
+                Ty t = type(x, fn, sc);
+                numbers &= (t.k == Ty.K.INT || t.k == Ty.K.FLOAT) && !t.opt;
+                unreached |= t.k == Ty.K.BOT;
+            }
+            // An argument nothing reaches yet leaves the result to a later
+            // round, as an operator's does: OBJECT now stays for good, and
+            // NBody's `distance = sqrt(d_squared)` was boxed from the first
+            // round on.
+            return numbers ? Ty.FLOAT : unreached ? Ty.BOT : Ty.OBJECT;
+        }
         if (c.func instanceof Name && sc.resolve(((Name) c.func).id) == Scope.Binding.GLOBAL) {
             String n = ((Name) c.func).id;
             Fn f = globalFns.get(n);
@@ -11092,14 +11169,6 @@ final class Infer {
         if (fresh != null) {
             return fresh;
         }
-        if (isMathCall(c, sc)) {
-            boolean numbers = true;
-            for (Expr x : c.args) {
-                Ty t = type(x, fn, sc);
-                numbers &= (t.k == Ty.K.INT || t.k == Ty.K.FLOAT) && !t.opt;
-            }
-            return numbers ? Ty.FLOAT : Ty.OBJECT;
-        }
         if (!c.args.isEmpty() || c.func instanceof Attribute) {
             List<Ty> na = new ArrayList<Ty>();
             for (Expr x : c.args) {
@@ -11233,6 +11302,10 @@ final class Infer {
                     // generically, and its generic body may answer.
                     Fn g = !d && p.fnHome.get(f) == this ? null : generic.get(m); //NOPMD CompareObjectsWithEquals - identity is meant
                     return retOf(f, g == null ? f.ret : mix(f.ret, g.ret));
+                }
+                Fn sf = m == null && !open.contains(k) ? staticFn(k, a.attr) : null;
+                if (sf != null) {
+                    return staticCall(c, sf, args, simple);
                 }
                 for (Ty t : args) {
                     escape(t);
@@ -11418,7 +11491,15 @@ final class Infer {
                 // `self.match_function(element)`: a function held in a
                 // field. The call gets the field's value, not the
                 // instance, so only the value and the arguments escape.
-                escape(attrType(r, a.attr));
+                Ty held = attrType(r, a.attr);
+                if (held.k == Ty.K.CLS && !held.opt && held.sites.length > 0) {
+                    // `self.suite()`: classes the field is known to hold,
+                    // constructed as a call of a local holding them is.
+                    // Escaped, AWFY's harness lost the type of every
+                    // benchmark it ran, and with it their arguments.
+                    return constructAny(c, held, fn, sc, simple);
+                }
+                escape(held);
                 for (Ty t : args) {
                     escape(t);
                 }
@@ -11430,6 +11511,10 @@ final class Infer {
                 // escape. bs4's `self._make_match_rules(...)` in
                 // SoupStrainer.__init__ made every field of SoupStrainer
                 // untyped.
+                Fn sf = staticFn(r.cls, a.attr);
+                if (sf != null) {
+                    return staticCall(c, sf, args, simple);
+                }
                 for (Ty t : args) {
                     escape(t);
                 }
@@ -11802,7 +11887,13 @@ final class Infer {
                     t = Layouts.resolver(m.cls, name) == null ? Ty.BOT : null;
                     for (FunctionDef d : cand) {
                         Fn f = p.fns.get(d);
-                        callFn(f, args, 1, false, true);
+                        // The arguments reach each method's parameters as
+                        // for one class: the call goes through the doors,
+                        // whose guards pick the version that runs. Escaped
+                        // instead, a registry of classes (`pick(name)()`)
+                        // untyped every method it called, and AWFY's
+                        // Mandelbrot ran its float loop boxed.
+                        callFn(f, args, 1, simple && binds(f, args.size() + 1), true);
                         Fn g = generic.get(d);
                         t = mix(t, retOf(f, g == null ? f.ret : mix(f.ret, g.ret)));
                     }
