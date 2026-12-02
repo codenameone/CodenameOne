@@ -1742,7 +1742,10 @@ final class DocxReader {
                 .withOutlineLevel(p.outline != null && p.outline.intValue() >= 0 && p.outline.intValue() < 9
                         && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0)
                 .withSourceProps(direct.markup == null ? "" : direct.markup,
-                        Paragraph.NO_LIST.equals(list) ? "" : p.numId + '|' + list + '|'
+                        // a numbering stated on a paragraph that shows none (numId 0, which
+                        // cancels its style's list, or a level formatted "none") is kept too
+                        Paragraph.NO_LIST.equals(list) && direct.numId == null ? ""
+                                : p.numId + '|' + list + '|'
                                 + listFormat + '|' + level + '|' + start)
                 .withStatedIndent(direct.indent != null || direct.rightIndent != null
                         || direct.firstLine != null));

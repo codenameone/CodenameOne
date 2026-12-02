@@ -41,13 +41,13 @@ class TextBreakTest extends UITestBase {
     private static final String NS =
             "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
 
-    private static Document body(String paragraphs) throws IOException {
+    static Document body(String paragraphs) throws IOException {
         String xml = "<w:document " + NS + "><w:body>" + paragraphs + "</w:body></w:document>";
         return DocxFormatTest.read(DocxFormatTest.zip(new String[] {"word/document.xml"},
                 new String[] {xml}));
     }
 
-    private static String documentXml(Document d) throws IOException {
+    static String documentXml(Document d) throws IOException {
         ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(DocxFormatTest.docx(d)));
         ZipEntry e;
         while ((e = in.getNextEntry()) != null) {
@@ -64,7 +64,7 @@ class TextBreakTest extends UITestBase {
         return "";
     }
 
-    private static int count(String s, String what) {
+    static int count(String s, String what) {
         int n = 0;
         for (int i = s.indexOf(what); i >= 0; i = s.indexOf(what, i + 1)) {
             n++;

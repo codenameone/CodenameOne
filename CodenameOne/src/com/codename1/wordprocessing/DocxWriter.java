@@ -869,17 +869,24 @@ final class DocxWriter {
     /// The numbering the file gave this paragraph, when the paragraph is still the list item
     /// it was read as and that file's definitions are being written; null otherwise.
     private String keptList(Paragraph p) {
-        if (doc.sourceNumbering == null || p.sourceList.length() == 0) {
+        if (doc.sourceNumbering == null || !keptListUnchanged(p)) {
             return null;
         }
-        int bar = p.sourceList.indexOf('|');
-        String id = p.sourceList.substring(0, bar);
-        String now = "|" + p.list + '|' + p.listFormat + '|' + p.listLevel + '|' + p.listStart;
-        if (!p.sourceList.substring(bar).equals(now)
-                || doc.sourceNumbering.indexOf("w:numId=\"" + id + "\"") < 0) {
+        String id = p.sourceList.substring(0, p.sourceList.indexOf('|'));
+        if (doc.sourceNumbering.indexOf("w:numId=\"" + id + "\"") < 0) {
             return null;
         }
         return id;
+    }
+
+    /// Whether the paragraph's list is still the one the file gave it.
+    private static boolean keptListUnchanged(Paragraph p) {
+        int bar = p.sourceList.indexOf('|');
+        if (bar < 0) {
+            return false;
+        }
+        String now = "|" + p.list + '|' + p.listFormat + '|' + p.listLevel + '|' + p.listStart;
+        return p.sourceList.substring(bar).equals(now);
     }
 
     private static void abstractNum(StringBuilder b, int id, boolean bullet) {
@@ -1223,6 +1230,16 @@ final class DocxWriter {
                 b.append(num);
             }
             b.append("\"/></w:numPr>");
+        } else {
+            // a paragraph out of any list that the file still gave a numbering: numId 0, which
+            // cancels the list of its style, or a definition whose level shows no number
+            String kept = p.sourceList.startsWith("0|") && keptListUnchanged(p) ? "0" : keptList(p);
+            if (kept != null) {
+                b.append("<w:numPr><w:ilvl w:val=\"").append(p.listLevel)
+                        .append("\"/><w:numId w:val=\"");
+                esc(b, kept);
+                b.append("\"/></w:numPr>");
+            }
         }
         if (p.borders != 0) {
             b.append("<w:pBdr>");
