@@ -111,6 +111,7 @@ public final class OAuth2AuthorizationServer {
     private final RateLimiter verificationLimiter;
     private final Clock clock;
     private final Attempts attempts;
+    private final ClientAssertionVerifier assertions;
     private long purgedAt;
     private ClientRegistrationPolicy registration;
     private AuthorizationConsentPolicy consent;
@@ -152,6 +153,7 @@ public final class OAuth2AuthorizationServer {
         this.verificationLimiter = verificationLimiter;
         this.attempts = new Attempts(verificationAttempts, verificationWindowSeconds * 1000L);
         this.clock = clock == null ? Clock.SYSTEM : clock;
+        this.assertions = new ClientAssertionVerifier(authorizations, this.clock, null);
         // Tokens of this server's own, read back at the user info and
         // revocation endpoints: under the two algorithms it signs with, and
         // only with a key of the algorithm's kind.
@@ -329,9 +331,11 @@ public final class OAuth2AuthorizationServer {
         // RegisteredClientRepository cannot enumerate every client's custom scopes.
         // Omit the optional member rather than advertise an incomplete scope list.
         m.put("token_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "none"));
+                "client_secret_post", "private_key_jwt", "none"));
+        m.put("token_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("revocation_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "none"));
+                "client_secret_post", "private_key_jwt", "none"));
+        m.put("revocation_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("code_challenge_methods_supported", list("S256"));
         m.put("claims_supported", list("sub", "iss", "aud", "exp", "iat", "auth_time", "amr", "nonce",
                 "at_hash", "preferred_username", "name", "email", "email_verified"));
@@ -340,6 +344,9 @@ public final class OAuth2AuthorizationServer {
         return new HttpServer.Response(200, "application/json", OAuth2Parameters.utf8(
                 Json.write(m)), headers);
     }
+
+    private static final List<Object> ASSERTION_ALGORITHMS = Collections.unmodifiableList(
+            list("RS256", "PS256", "ES256", "ES384"));
 
     private static List<Object> list(String... values) {
         List<Object> out = new ArrayList<Object>();
@@ -368,13 +375,27 @@ public final class OAuth2AuthorizationServer {
     // ---------------------------------------------------- the client, proven
 
     /// Who a request to the token, revocation or device endpoint is from.
-    private RegisteredClient authenticateClient(HttpServer.Request request) {
+    ///
+    /// @param endpoint the path of the endpoint asked, which a client
+    /// assertion may name as its audience
+    private RegisteredClient authenticateClient(HttpServer.Request request, String endpoint) {
         requireEndpointForm(request);
         String header = request.getHeader("Authorization");
+        String assertionType = formParam(request, "client_assertion_type");
+        String assertion = formParam(request, "client_assertion");
+        boolean basic = header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
+        if (assertionType != null || assertion != null) {
+            // RFC 7523 section 3: one way of authenticating per request, so an
+            // assertion beside a secret or a Basic header is refused rather
+            // than one of them silently preferred.
+            if (basic || formParam(request, "client_secret") != null) {
+                throw invalidClient(false);
+            }
+            return authenticateByAssertion(request, endpoint, assertionType, assertion);
+        }
         String id;
         String secret = null;
         ClientAuthenticationMethod method;
-        boolean basic = header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
         if (basic) {
             byte[] decoded = Base64.decode(header.substring(6).trim());
             String pair = decoded == null ? "" : OAuth2Parameters.string(decoded);
@@ -408,6 +429,32 @@ public final class OAuth2AuthorizationServer {
                     || !secrets.matches(secret, client.getClientSecret())) {
                 throw invalidClient(basic);
             }
+        }
+        return client;
+    }
+
+    private RegisteredClient authenticateByAssertion(HttpServer.Request request, String endpoint,
+                                                     String assertionType, String assertion) {
+        if (!ClientAssertionVerifier.JWT_BEARER.equals(assertionType) || assertion == null) {
+            throw invalidClient(false);
+        }
+        String id = ClientAssertionVerifier.claimedClient(assertion);
+        String named = formParam(request, "client_id");
+        if (id == null || (named != null && !named.equals(id))) {
+            throw invalidClient(false);
+        }
+        RegisteredClient client = clients.findByClientId(id);
+        if (client == null || !client.getClientAuthenticationMethods()
+                .contains(ClientAuthenticationMethod.PRIVATE_KEY_JWT)) {
+            throw invalidClient(false);
+        }
+        String issuer = issuer(request);
+        List<String> audiences = new ArrayList<String>();
+        audiences.add(issuer);
+        audiences.add(issuer + settings.getTokenEndpoint());
+        audiences.add(issuer + endpoint);
+        if (!assertions.verify(client, assertion, audiences)) {
+            throw invalidClient(false);
         }
         return client;
     }
@@ -860,6 +907,11 @@ public final class OAuth2AuthorizationServer {
         } else {
             b.clientName(((String) name).trim());
         }
+        // private_key_jwt is registered by the application, not here. A
+        // stranger's jwks_uri would be an address this server fetches on the
+        // stranger's say-so (a request forgery into the server's network), and
+        // open registration has no initial access token or software statement
+        // to vouch for the keys; a public client with PKCE loses nothing by it.
         Object method = metadata.get("token_endpoint_auth_method");
         if (method != null && !"none".equals(method)) {
             throw new Refusal(400, metadataError, "Only public clients may register: "
@@ -1115,7 +1167,7 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response token(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getTokenEndpoint());
         String grantType = formParam(request, "grant_type");
         if (grantType == null) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "grant_type is required");
@@ -1286,7 +1338,7 @@ public final class OAuth2AuthorizationServer {
     private Map<String, Object> clientCredentials(HttpServer.Request request,
                                                   RegisteredClient client, long now) {
         requireGrant(client, AuthorizationGrantType.CLIENT_CREDENTIALS);
-        if (client.getClientSecret() == null) {
+        if (client.isPublic()) {
             throw invalidClient(false);
         }
         Set<String> scopes = OAuth2Parameters.scopes(formParam(request, "scope"));
@@ -1568,7 +1620,7 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response revoke(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getTokenRevocationEndpoint());
         String token = formParam(request, "token");
         if (token == null || token.length() == 0) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "token is required");
@@ -1679,7 +1731,7 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response deviceAuthorization(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getDeviceAuthorizationEndpoint());
         requireGrant(client, AuthorizationGrantType.DEVICE_CODE);
         Set<String> scopes = OAuth2Parameters.scopes(formParam(request, "scope"));
         if (!client.getScopes().containsAll(scopes)) {

@@ -22,6 +22,7 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
 import com.codename1.impl.backend.security.SecuritySupport;
 
 import com.codename1.backend.security.SecuritySchema;
@@ -82,6 +83,17 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         // the flag, would silently stop asking.
         settings.put("requireAuthorizationConsent",
                 Boolean.valueOf(client.getClientSettings().isRequireAuthorizationConsent()));
+        ClientSettings c = client.getClientSettings();
+        if (c.getJwkSetUrl() != null) {
+            settings.put("jwkSetUrl", c.getJwkSetUrl());
+        }
+        if (c.getJwks() != null) {
+            settings.put("jwks", c.getJwks());
+        }
+        if (c.getTokenEndpointAuthenticationSigningAlgorithm() != null) {
+            settings.put("tokenEndpointAuthenticationSigningAlgorithm",
+                    c.getTokenEndpointAuthenticationSigningAlgorithm().getName());
+        }
         TokenSettings t = client.getTokenSettings();
         settings.put("authorizationCodeTimeToLive", Long.valueOf(t.getAuthorizationCodeTimeToLive()));
         settings.put("accessTokenTimeToLive", Long.valueOf(t.getAccessTokenTimeToLive()));
@@ -200,8 +212,18 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
             b.scope(scope);
         }
         Map settings = Json.parseObject(SecuritySupport.storedText(row.get("settings")));
-        b.clientSettings(ClientSettings.builder().requireProofKey(flag(settings, "requireProofKey"))
-                .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent")).build());
+        ClientSettings.Builder c = ClientSettings.builder().requireProofKey(flag(settings, "requireProofKey"))
+                .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent"))
+                .jwkSetUrl(text(settings, "jwkSetUrl")).jwks(text(settings, "jwks"));
+        String algorithm = text(settings, "tokenEndpointAuthenticationSigningAlgorithm");
+        if (algorithm != null) {
+            SignatureAlgorithm named = SignatureAlgorithm.from(algorithm);
+            if (named == null) {
+                throw new IllegalArgumentException("Unknown signing algorithm " + algorithm);
+            }
+            c.tokenEndpointAuthenticationSigningAlgorithm(named);
+        }
+        b.clientSettings(c.build());
         TokenSettings.Builder t = TokenSettings.builder();
         t.authorizationCodeTimeToLive(seconds(settings, "authorizationCodeTimeToLive", 300));
         t.accessTokenTimeToLive(seconds(settings, "accessTokenTimeToLive", 300));
@@ -238,6 +260,14 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
             throw new IllegalArgumentException(name + " must be a boolean");
         }
         return ((Boolean) value).booleanValue();
+    }
+
+    private static String text(Map settings, String name) {
+        Object value = settings.get(name);
+        if (value != null && !(value instanceof String)) {
+            throw new IllegalArgumentException(name + " must be a string");
+        }
+        return (String) value;
     }
 
     private static long seconds(Map settings, String name, long fallback) {

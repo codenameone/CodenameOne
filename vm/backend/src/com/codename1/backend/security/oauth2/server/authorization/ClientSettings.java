@@ -22,14 +22,22 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
+
 /// What is asked of one client beyond what OAuth2 asks of every client.
 public final class ClientSettings {
     private final boolean requireProofKey;
     private final boolean requireAuthorizationConsent;
+    private final String jwkSetUrl;
+    private final String jwks;
+    private final SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
 
-    private ClientSettings(boolean requireProofKey, boolean requireAuthorizationConsent) {
-        this.requireProofKey = requireProofKey;
-        this.requireAuthorizationConsent = requireAuthorizationConsent;
+    private ClientSettings(Builder b) {
+        this.requireProofKey = b.requireProofKey;
+        this.requireAuthorizationConsent = b.requireAuthorizationConsent;
+        this.jwkSetUrl = b.jwkSetUrl;
+        this.jwks = b.jwks;
+        this.tokenEndpointAuthenticationSigningAlgorithm = b.tokenEndpointAuthenticationSigningAlgorithm;
     }
 
     public static Builder builder() {
@@ -51,10 +59,34 @@ public final class ClientSettings {
         return requireAuthorizationConsent;
     }
 
+    /// The https address of the client's JSON Web Key Set, whose public keys
+    /// verify the assertions a `private_key_jwt` client signs; null when the
+    /// keys are given inline with [#getJwks] or the client does not use one.
+    public String getJwkSetUrl() {
+        return jwkSetUrl;
+    }
+
+    /// The client's public keys as a JSON Web Key Set document, for a
+    /// `private_key_jwt` client that publishes no [#getJwkSetUrl]; null for
+    /// none.
+    public String getJwks() {
+        return jwks;
+    }
+
+    /// The one algorithm the client's assertions may be signed with; null to
+    /// accept RS256, PS256, ES256 and ES384 -- each still only with a key of
+    /// its own kind.
+    public SignatureAlgorithm getTokenEndpointAuthenticationSigningAlgorithm() {
+        return tokenEndpointAuthenticationSigningAlgorithm;
+    }
+
     /// Builds a [ClientSettings].
     public static final class Builder {
         private boolean requireProofKey;
         private boolean requireAuthorizationConsent;
+        private String jwkSetUrl;
+        private String jwks;
+        private SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
 
         Builder() {
         }
@@ -70,8 +102,44 @@ public final class ClientSettings {
             return this;
         }
 
+        /// See [ClientSettings#getJwkSetUrl]. Must be https, except for a
+        /// loopback address used in development.
+        public Builder jwkSetUrl(String jwkSetUrl) {
+            if (jwkSetUrl != null && !jwkSetUrl.startsWith("https://") && !loopback(jwkSetUrl)) {
+                throw new IllegalArgumentException("A client's JWK Set URL must be https: " + jwkSetUrl);
+            }
+            this.jwkSetUrl = jwkSetUrl;
+            return this;
+        }
+
+        /// See [ClientSettings#getJwks].
+        public Builder jwks(String jwks) {
+            this.jwks = jwks;
+            return this;
+        }
+
+        /// See [ClientSettings#getTokenEndpointAuthenticationSigningAlgorithm].
+        public Builder tokenEndpointAuthenticationSigningAlgorithm(SignatureAlgorithm algorithm) {
+            this.tokenEndpointAuthenticationSigningAlgorithm = algorithm;
+            return this;
+        }
+
+        private static boolean loopback(String url) {
+            String[] hosts = {"http://localhost", "http://127.0.0.1", "http://[::1]"};
+            for (String host : hosts) {
+                if (url.startsWith(host) && (url.length() == host.length()
+                        || url.charAt(host.length()) == ':' || url.charAt(host.length()) == '/')) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public ClientSettings build() {
-            return new ClientSettings(requireProofKey, requireAuthorizationConsent);
+            if (jwkSetUrl != null && jwks != null) {
+                throw new IllegalArgumentException("A client has a JWK Set URL or inline keys, not both");
+            }
+            return new ClientSettings(this);
         }
     }
 }

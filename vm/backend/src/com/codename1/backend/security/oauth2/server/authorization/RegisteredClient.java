@@ -300,10 +300,22 @@ public final class RegisteredClient {
                 throw new IllegalArgumentException("The client " + clientId
                         + " authenticates with a secret and has none");
             }
-            if (grants.contains(AuthorizationGrantType.CLIENT_CREDENTIALS) && !secretMethod) {
+            boolean keyMethod = methods.contains(ClientAuthenticationMethod.PRIVATE_KEY_JWT);
+            if (keyMethod && methods.contains(ClientAuthenticationMethod.NONE)) {
+                throw new IllegalArgumentException("The client " + clientId
+                        + " cannot combine NONE with private_key_jwt");
+            }
+            if (keyMethod && clientSettings.getJwks() == null
+                    && clientSettings.getJwkSetUrl() == null) {
+                throw new IllegalArgumentException("The client " + clientId
+                        + " authenticates with private_key_jwt and has no keys: set jwks or "
+                        + "jwkSetUrl in its ClientSettings");
+            }
+            if (grants.contains(AuthorizationGrantType.CLIENT_CREDENTIALS) && !secretMethod
+                    && !keyMethod) {
                 throw new IllegalArgumentException("The client " + clientId + " asks for "
-                        + "client_credentials, which a client without a secret cannot use: "
-                        + "there would be nothing to tell it from anyone else");
+                        + "client_credentials, which a client without a secret or a key cannot "
+                        + "use: there would be nothing to tell it from anyone else");
             }
             if (grants.contains(AuthorizationGrantType.AUTHORIZATION_CODE)
                     && redirectUris.isEmpty()) {

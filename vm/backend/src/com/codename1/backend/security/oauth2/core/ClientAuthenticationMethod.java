@@ -33,6 +33,12 @@ public final class ClientAuthenticationMethod {
     /// No secret: a public client, which proves itself with PKCE.
     public static final ClientAuthenticationMethod NONE = new ClientAuthenticationMethod("none");
 
+    /// A JWT the client signs with its private key, RFC 7523: the
+    /// `client_assertion` form field, verified with the public keys registered
+    /// for the client.
+    public static final ClientAuthenticationMethod PRIVATE_KEY_JWT =
+            new ClientAuthenticationMethod("private_key_jwt");
+
     private final String value;
 
     public ClientAuthenticationMethod(String value) {

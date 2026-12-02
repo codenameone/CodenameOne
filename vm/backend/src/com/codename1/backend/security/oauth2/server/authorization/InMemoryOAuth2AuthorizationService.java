@@ -63,6 +63,16 @@ public final class InMemoryOAuth2AuthorizationService implements OAuth2Authoriza
     }
 
     @Override
+    public synchronized boolean claimOnce(String kind, String valueHash, long expiresAt) {
+        String key = key(kind, valueHash);
+        if (tokens.containsKey(key)) {
+            return false;
+        }
+        tokens.put(key, new Object[] {"", Boolean.TRUE, Long.valueOf(expiresAt), Long.valueOf(0)});
+        return true;
+    }
+
+    @Override
     public synchronized void addToken(String authorizationId, String kind, String tokenHash,
                                       long expiresAt) {
         tokens.put(key(kind, tokenHash), new Object[] {authorizationId, Boolean.FALSE,

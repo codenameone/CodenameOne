@@ -48,6 +48,9 @@ public interface OAuth2AuthorizationService {
     /// The kind of an RFC 8628 user code.
     String USER_CODE = "user_code";
 
+    /// The kind of the `jti` of a client assertion already accepted.
+    String CLIENT_ASSERTION = "client_assertion";
+
     /// One stored secret, as [OAuth2AuthorizationService#findToken] reports it.
     final class StoredToken {
         private final String authorizationId;
@@ -112,6 +115,21 @@ public interface OAuth2AuthorizationService {
     default boolean issueTokens(String authorizationId, long now, long expiresAt,
                                 String refreshTokenHash, boolean reuse) {
         throw new UnsupportedOperationException("Atomic token issuance is not supported by this store");
+    }
+
+    /// Records a value that may be presented only once -- the `jti` of a
+    /// client assertion -- unless it is already recorded. Checking and
+    /// recording must be one atomic operation, including across processes
+    /// sharing the store. The record may be forgotten once `expiresAt` has
+    /// passed. Custom stores must implement this before accepting
+    /// `private_key_jwt`; the default fails closed.
+    ///
+    /// @param kind what the value is, such as [#CLIENT_ASSERTION]
+    /// @param valueHash the SHA-256 of the value
+    /// @param expiresAt epoch milliseconds
+    /// @return whether THIS call recorded it; false when it was already recorded
+    default boolean claimOnce(String kind, String valueHash, long expiresAt) {
+        throw new UnsupportedOperationException("One-time claims are not supported by this store");
     }
 
     /// What is stored for a secret, whatever its state; null when nothing is.
