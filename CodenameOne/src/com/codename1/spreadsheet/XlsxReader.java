@@ -59,7 +59,10 @@ final class XlsxReader {
     private final ArrayList<Object[]> pendingConditionals = new ArrayList<Object[]>();
     // {sheet, raw conditionalFormatting} kept whole until the dxf records are known
     private final ArrayList<Object[]> pendingRawConditionals = new ArrayList<Object[]>();
-    private final ArrayList<Integer> fills = new ArrayList<Integer>();
+    // each an Integer rgb colour, or a String[] {theme index, tint} theme colour
+    private final ArrayList<Object> fills = new ArrayList<Object>();
+    // the workbook theme's colours in theme index order, null until its part is read
+    private int[] themeColors;
     private final ArrayList<Integer> borders = new ArrayList<Integer>();
     private final HashMap<Integer, String> formatCodes = new HashMap<Integer, String>();
     private final HashMap<String, Sheet> parts = new HashMap<String, Sheet>();
@@ -340,6 +343,11 @@ final class XlsxReader {
             }
         } else if ("comments".equals(x.name)) {
             commentParts.put(path, readComments(x));
+        } else if ("theme".equals(x.name) && themeColors == null) {
+            // kept whole: the cells' theme colour references mean nothing without it
+            String raw = x.rawElement();
+            book.xlsxTheme = raw;
+            themeColors = readTheme(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
         } else if ("wsDr".equals(x.name)) {
             try {
                 readDrawing(path, x);
@@ -538,7 +546,7 @@ final class XlsxReader {
             } else if ("border".equals(x.name)) {
                 borders.add(Integer.valueOf(readBorder(x)));
             } else if ("fill".equals(x.name)) {
-                fills.add(Integer.valueOf(readFill(x)));
+                fills.add(readFill(x));
             } else if ("cellXfs".equals(x.name)) {
                 for (e = x.next(); e != XmlScanner.EOF; e = x.next()) {
                     if (e == XmlScanner.END && "cellXfs".equals(x.name)) {
@@ -849,7 +857,8 @@ final class XlsxReader {
             } else if ("strike".equals(x.name)) {
                 s = s.withStrikethrough(on(x));
             } else if ("color".equals(x.name)) {
-                s = s.withTextColor(rgb(x));
+                int theme = x.intAttr("theme", -1);
+                s = theme >= 0 ? s.withTextTheme(theme, x.attr("tint"), CellStyle.NO_COLOR) : s.withTextColor(rgb(x));
             } else if ("sz".equals(x.name)) {
                 String v = x.attr("val");
                 if (v != null) {
@@ -864,6 +873,79 @@ final class XlsxReader {
             }
         }
         return s;
+    }
+
+    /// The colour scheme of a theme part, in the order cells index it: the scheme lists
+    /// `dk1, lt1, dk2, lt2`, a cell's theme index means `lt1, dk1, lt2, dk2`.
+    private static int[] readTheme(XmlScanner x) throws IOException {
+        int[] colors = new int[12];
+        for (int i = 0; i < colors.length; i++) {
+            colors[i] = CellStyle.NO_COLOR;
+        }
+        String[] names = {"lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5",
+            "accent6", "hlink", "folHlink"};
+        boolean inScheme = false;
+        int slot = -1;
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.END) {
+                if ("clrScheme".equals(x.name)) {
+                    return colors;
+                }
+                continue;
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("clrScheme".equals(x.name)) {
+                inScheme = true;
+            } else if (inScheme && ("srgbClr".equals(x.name) || "sysClr".equals(x.name))) {
+                String v = "srgbClr".equals(x.name) ? x.attr("val") : x.attr("lastClr");
+                if (slot >= 0 && v != null && v.length() >= 6) {
+                    try {
+                        colors[slot] = Integer.parseInt(v.substring(v.length() - 6), 16);
+                    } catch (NumberFormatException bad) {
+                        // a colour that is not hex leaves the slot without one
+                    }
+                }
+            } else if (inScheme) {
+                slot = -1;
+                for (int i = 0; i < names.length; i++) {
+                    if (names[i].equals(x.name)) {
+                        slot = i;
+                    }
+                }
+            }
+        }
+        return colors;
+    }
+
+    /// Shows every look's theme colours as the workbook theme defines them. Runs once the
+    /// whole package is read, since the theme part may come after the styles.
+    private void resolveThemeColors() {
+        for (int i = 0; i < styleLooks.size(); i++) {
+            CellStyle s = styleLooks.get(i);
+            if (s.getTextThemeColor() >= 0 || s.getFillThemeColor() >= 0) {
+                styleLooks.set(i, s.resolvedTheme(themeColor(s.getTextThemeColor(), s.getTextThemeTint()),
+                        themeColor(s.getFillThemeColor(), s.getFillThemeTint())));
+            }
+        }
+    }
+
+    /// Theme colour `index` with `tint` applied, none when the theme lacks it.
+    private int themeColor(int index, String tint) {
+        if (themeColors == null || index < 0 || index >= themeColors.length
+                || themeColors[index] == CellStyle.NO_COLOR) {
+            return CellStyle.NO_COLOR;
+        }
+        double t = 0;
+        if (tint != null) {
+            try {
+                t = Double.parseDouble(tint);
+            } catch (NumberFormatException bad) {
+                t = 0;
+            }
+        }
+        return CellStyle.tint(themeColors[index], t);
     }
 
     private String defaultFontName;
@@ -896,10 +978,11 @@ final class XlsxReader {
         return sides;
     }
 
-    /// A `fill` element: the colour of a solid pattern, none for anything else.
-    private static int readFill(XmlScanner x) throws IOException {
+    /// A `fill` element: the colour of a solid pattern, none for anything else, as an
+    /// Integer rgb value or a `{theme index, tint}` pair.
+    private static Object readFill(XmlScanner x) throws IOException {
         boolean solid = false;
-        int color = CellStyle.NO_COLOR;
+        Object color = Integer.valueOf(CellStyle.NO_COLOR);
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END && "fill".equals(x.name)) {
                 break;
@@ -910,10 +993,12 @@ final class XlsxReader {
             if ("patternFill".equals(x.name)) {
                 solid = "solid".equals(x.attr("patternType"));
             } else if ("fgColor".equals(x.name)) {
-                color = rgb(x);
+                int theme = x.intAttr("theme", -1);
+                color = theme >= 0 ? (Object) new String[] {String.valueOf(theme), x.attr("tint")}
+                        : (Object) Integer.valueOf(rgb(x));
             }
         }
-        return solid ? color : CellStyle.NO_COLOR;
+        return solid ? color : Integer.valueOf(CellStyle.NO_COLOR);
     }
 
     /// An `xf` element of the cell formats: its font, fill and alignment as a style.
@@ -926,7 +1011,13 @@ final class XlsxReader {
             s = s.withBorders(borders.get(border).intValue());
         }
         if (fill >= 0 && fill < fills.size()) {
-            s = s.withFillColor(fills.get(fill).intValue());
+            Object f = fills.get(fill);
+            if (f instanceof String[]) {
+                String[] t = (String[]) f;
+                s = s.withFillTheme(Integer.parseInt(t[0]), t[1], CellStyle.NO_COLOR);
+            } else {
+                s = s.withFillColor(((Integer) f).intValue());
+            }
         }
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END && "xf".equals(x.name)) {
@@ -1426,6 +1517,7 @@ final class XlsxReader {
     /// Gives every cell the text and the format its indices stand for, and the sheets their
     /// names and their order.
     private void finish() {
+        resolveThemeColors();
         resolveConditionals();
         int[] formats = new int[styleFormats.size()];
         for (int i = 0; i < formats.length; i++) {

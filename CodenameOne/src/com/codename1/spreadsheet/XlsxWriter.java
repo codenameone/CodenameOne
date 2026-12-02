@@ -183,6 +183,9 @@ final class XlsxWriter {
         for (int i = 1; i <= chartCount; i++) {
             x.raw("<Override PartName=\"/xl/charts/chart").raw(i).raw(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
         }
+        if (book.xlsxTheme != null) {
+            x.raw("<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
+        }
         x.raw("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
                 .raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>")
                 .raw("</Types>");
@@ -206,7 +209,12 @@ final class XlsxWriter {
         }
         x.raw("<Relationship Id=\"rId").raw(sheets + 1).raw("\" Type=\"").raw(REL).raw("/styles\" Target=\"styles.xml\"/>")
                 .raw("<Relationship Id=\"rId").raw(sheets + 2).raw("\" Type=\"").raw(REL)
-                .raw("/sharedStrings\" Target=\"sharedStrings.xml\"/>").raw("</Relationships>");
+                .raw("/sharedStrings\" Target=\"sharedStrings.xml\"/>");
+        if (book.xlsxTheme != null) {
+            x.raw("<Relationship Id=\"rId").raw(sheets + 3).raw("\" Type=\"").raw(REL)
+                    .raw("/theme\" Target=\"theme/theme1.xml\"/>");
+        }
+        x.raw("</Relationships>");
         end(zip, x);
 
         for (int i = 0; i < sheets; i++) {
@@ -263,6 +271,12 @@ final class XlsxWriter {
         x = part(zip, "xl/styles.xml");
         writeStyles(x);
         end(zip, x);
+
+        if (book.xlsxTheme != null) {
+            x = part(zip, "xl/theme/theme1.xml");
+            x.raw(HEAD).raw(book.xlsxTheme);
+            end(zip, x);
+        }
 
         x = part(zip, "xl/sharedStrings.xml");
         x.raw(HEAD).raw("<sst xmlns=\"").raw(MAIN).raw("\"").attr("count", stringUses).attr("uniqueCount", strings.size())
@@ -446,9 +460,28 @@ final class XlsxWriter {
         return sb.toString();
     }
 
+    /// A solid fill of the theme colour `s` refers to.
+    private static String themeFill(CellStyle s) {
+        String tint = s.getFillThemeTint();
+        return "<fill><patternFill patternType=\"solid\"><fgColor theme=\"" + s.getFillThemeColor() + "\""
+                + (tint == null || !isNumber(tint) ? "" : " tint=\"" + tint + "\"")
+                + "/><bgColor indexed=\"64\"/></patternFill></fill>";
+    }
+
+    // a tint is a number; anything else would need escaping and means nothing to Excel
+    private static boolean isNumber(String v) {
+        try {
+            Double.parseDouble(v);
+            return true;
+        } catch (NumberFormatException bad) {
+            return false;
+        }
+    }
+
     private static String fontKey(CellStyle s) {
         return (s.isBold() ? "b" : "") + (s.isItalic() ? "i" : "") + (s.isUnderline() ? "u" : "")
-                + (s.isStrikethrough() ? "s" : "") + s.getTextColor() + "|" + s.getFontSize() + "|" + s.getFontName();
+                + (s.isStrikethrough() ? "s" : "") + s.getTextColor() + "|" + s.getTextThemeColor() + "/"
+                + s.getTextThemeTint() + "|" + s.getFontSize() + "|" + s.getFontName();
     }
 
     private static String side(String name, int sides, int bit) {
@@ -635,7 +668,13 @@ final class XlsxWriter {
             x.raw("<u/>");
         }
         x.raw("<sz").attr("val", s.getFontSize() > 0 ? s.getFontSize() : 11).raw("/>");
-        if (s.getTextColor() != CellStyle.NO_COLOR) {
+        if (s.getTextThemeColor() >= 0) {
+            x.raw("<color").attr("theme", s.getTextThemeColor());
+            if (s.getTextThemeTint() != null) {
+                x.attr("tint", s.getTextThemeTint());
+            }
+            x.raw("/>");
+        } else if (s.getTextColor() != CellStyle.NO_COLOR) {
             x.raw("<color").attr("rgb", argb(s.getTextColor())).raw("/>");
         }
         if (s.getFontName() == null) {
@@ -724,8 +763,9 @@ final class XlsxWriter {
                 borders.add(sides);
             }
             borderOf[i] = b;
-            if (raw != null && raw[1] != null || s.getFillColor() != CellStyle.NO_COLOR) {
-                Object color = raw != null && raw[1] != null ? (Object) raw[1] : Integer.valueOf(s.getFillColor());
+            if (raw != null && raw[1] != null || s.getFillColor() != CellStyle.NO_COLOR || s.getFillThemeColor() >= 0) {
+                Object color = raw != null && raw[1] != null ? (Object) raw[1]
+                        : s.getFillThemeColor() >= 0 ? (Object) themeFill(s) : Integer.valueOf(s.getFillColor());
                 int at = fills.indexOf(color);
                 if (at < 0) {
                     at = fills.size();

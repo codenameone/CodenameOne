@@ -167,6 +167,10 @@ public final class Workbook {
     /// The XLSX source's default font as written there, kept for a save.
     String xlsxDefaultFont;
 
+    /// The source's theme part as written, null for none; an Excel save writes it back so
+    /// theme colour references in the styles keep their colours.
+    String xlsxTheme;
+
     /// The XLSX source's fonts as written, null for one naming a namespace the writer would
     /// not declare, so a save keeps the ones no cell uses; null for a book not read from one.
     java.util.List<String> xlsxFonts;

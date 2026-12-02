@@ -90,6 +90,12 @@ public final class CellStyle {
     private final int fontSize;
     private final int borders;
     private final int rotation;
+    // a theme colour reference, -1 for none, with the tint as written (null for none); the
+    // matching rgb field holds its colour resolved through the workbook theme
+    private int textTheme = -1;
+    private String textTint;
+    private int fillTheme = -1;
+    private String fillTint;
 
     private CellStyle(int flags, int textColor, int fillColor, int alignment, int verticalAlignment) {
         this(flags, textColor, fillColor, alignment, verticalAlignment, null, 0, 0, 0);
@@ -120,12 +126,124 @@ public final class CellStyle {
         CellStyle c = new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName,
                 fontSize, borders, rotation);
         c.xlsxSource = source;
+        return carry(c, false, false);
+    }
+
+    /// `c` with this look's theme colour references, less the ones a new rgb colour replaced.
+    private CellStyle carry(CellStyle c, boolean clearText, boolean clearFill) {
+        if (!clearText) {
+            c.textTheme = textTheme;
+            c.textTint = textTint;
+        }
+        if (!clearFill) {
+            c.fillTheme = fillTheme;
+            c.fillTint = fillTint;
+        }
         return c;
+    }
+
+    /// A copy whose text colour is theme colour `index` with `tint` (as written, null for
+    /// none), shown as `rgb` until the workbook theme resolves it.
+    CellStyle withTextTheme(int index, String tint, int rgb) {
+        // withTextColor always answers a new look
+        CellStyle c = withTextColor(rgb);
+        c.textTheme = index < 0 ? -1 : index;
+        c.textTint = index < 0 ? null : tint;
+        return c;
+    }
+
+    /// A copy whose fill is theme colour `index` with `tint`, shown as `rgb`.
+    CellStyle withFillTheme(int index, String tint, int rgb) {
+        // withFillColor always answers a new look
+        CellStyle c = withFillColor(rgb);
+        c.fillTheme = index < 0 ? -1 : index;
+        c.fillTint = index < 0 ? null : tint;
+        return c;
+    }
+
+    /// A copy showing `text` and `fill` for its theme colours, references and source kept.
+    CellStyle resolvedTheme(int text, int fill) {
+        CellStyle c = new CellStyle(flags, textTheme >= 0 ? text : textColor, fillTheme >= 0 ? fill : fillColor,
+                alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        c.xlsxSource = xlsxSource;
+        return carry(c, false, false);
+    }
+
+    /// `rgb` with an Office tint: a negative tint darkens the luminance by that fraction, a
+    /// positive one lightens it by that fraction of what is left to white.
+    static int tint(int rgb, double tint) {
+        if (tint == 0) {
+            return rgb;
+        }
+        double r = ((rgb >> 16) & 0xff) / 255.0;
+        double g = ((rgb >> 8) & 0xff) / 255.0;
+        double b = (rgb & 0xff) / 255.0;
+        double max = Math.max(r, Math.max(g, b));
+        double min = Math.min(r, Math.min(g, b));
+        double l = (max + min) / 2;
+        double h = 0;
+        double sat = 0;
+        if (max != min) {
+            double d = max - min;
+            sat = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+            if (max == r) {
+                h = (g - b) / d + (g < b ? 6 : 0);
+            } else if (max == g) {
+                h = (b - r) / d + 2;
+            } else {
+                h = (r - g) / d + 4;
+            }
+            h /= 6;
+        }
+        l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
+        l = Math.max(0, Math.min(1, l));
+        if (sat == 0) {
+            int v = (int) (l * 255 + 0.5);
+            return (v << 16) | (v << 8) | v;
+        }
+        double q = l < 0.5 ? l * (1 + sat) : l + sat - l * sat;
+        double p = 2 * l - q;
+        return (channel(p, q, h + 1.0 / 3) << 16) | (channel(p, q, h) << 8) | channel(p, q, h - 1.0 / 3);
+    }
+
+    private static int channel(double p, double q, double t) {
+        double u = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+        double v;
+        if (u < 1.0 / 6) {
+            v = p + (q - p) * 6 * u;
+        } else if (u < 0.5) {
+            v = q;
+        } else if (u < 2.0 / 3) {
+            v = p + (q - p) * (2.0 / 3 - u) * 6;
+        } else {
+            v = p;
+        }
+        return Math.max(0, Math.min(255, (int) (v * 255 + 0.5)));
+    }
+
+    /// The theme colour index of the text, `-1` when the text colour is an rgb value or none.
+    public int getTextThemeColor() {
+        return textTheme;
+    }
+
+    /// The tint of the theme text colour as written in the source, null for none.
+    public String getTextThemeTint() {
+        return textTint;
+    }
+
+    /// The theme colour index of the fill, `-1` when the fill is an rgb value or none.
+    public int getFillThemeColor() {
+        return fillTheme;
+    }
+
+    /// The tint of the theme fill as written in the source, null for none.
+    public String getFillThemeTint() {
+        return fillTint;
     }
 
     private CellStyle flag(int bit, boolean on) {
         int f = on ? flags | bit : flags & ~bit;
-        return f == flags ? this : new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        return f == flags ? this : carry(new CellStyle(f, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation), false, false);
     }
 
     /// Whether the text is bold.
@@ -284,7 +402,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withTextColor(int rgb) {
-        return new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        return carry(new CellStyle(flags, rgb, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation), true, false);
     }
 
     /// A copy with another background colour.
@@ -297,7 +415,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFillColor(int rgb) {
-        return new CellStyle(flags, textColor, rgb, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        return carry(new CellStyle(flags, textColor, rgb, alignment, verticalAlignment, fontName, fontSize, borders, rotation), false, true);
     }
 
     /// A copy with another horizontal alignment.
@@ -310,7 +428,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withAlignment(int alignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation), false, false);
     }
 
     /// A copy with another vertical alignment.
@@ -323,7 +441,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withVerticalAlignment(int verticalAlignment) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, rotation), false, false);
     }
 
     /// The name of the font, such as `Arial`, or null for the workbook's default font.
@@ -364,7 +482,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFontName(String name) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, name, fontSize, borders, rotation);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, name, fontSize, borders, rotation), false, false);
     }
 
     /// A copy with text of another size.
@@ -377,7 +495,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withFontSize(int points) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, points, borders, rotation);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, points, borders, rotation), false, false);
     }
 
     /// A copy with thin borders on the given sides and none on the others.
@@ -390,7 +508,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withBorders(int sides) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, sides, rotation);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, sides, rotation), false, false);
     }
 
     /// The angle the text is turned by, in degrees counter-clockwise from -90 to 90, or
@@ -413,7 +531,7 @@ public final class CellStyle {
     ///
     /// the changed style
     public CellStyle withRotation(int degrees) {
-        return new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, degrees);
+        return carry(new CellStyle(flags, textColor, fillColor, alignment, verticalAlignment, fontName, fontSize, borders, degrees), false, false);
     }
 
     /// Whether this is the plain style.
@@ -434,7 +552,10 @@ public final class CellStyle {
         return s.flags == flags && s.textColor == textColor && s.fillColor == fillColor
                 && s.alignment == alignment && s.verticalAlignment == verticalAlignment
                 && s.fontSize == fontSize && s.borders == borders && s.rotation == rotation
-                && (s.fontName == null ? fontName == null : s.fontName.equals(fontName));
+                && (s.fontName == null ? fontName == null : s.fontName.equals(fontName))
+                && s.textTheme == textTheme && s.fillTheme == fillTheme
+                && (s.textTint == null ? textTint == null : s.textTint.equals(textTint))
+                && (s.fillTint == null ? fillTint == null : s.fillTint.equals(fillTint));
     }
 
     @Override
@@ -447,6 +568,10 @@ public final class CellStyle {
         h = h * 31 + fontSize;
         h = h * 31 + borders;
         h = h * 31 + rotation;
+        h = h * 31 + textTheme;
+        h = h * 31 + fillTheme;
+        h = h * 31 + (textTint == null ? 0 : textTint.hashCode());
+        h = h * 31 + (fillTint == null ? 0 : fillTint.hashCode());
         return h * 31 + (fontName == null ? 0 : fontName.hashCode());
     }
 
@@ -454,6 +579,7 @@ public final class CellStyle {
     public String toString() {
         return "CellStyle[flags=" + flags + ", text=" + textColor + ", fill=" + fillColor + ", align=" + alignment
                 + ", valign=" + verticalAlignment + ", font=" + fontName + ", size=" + fontSize
-                + ", borders=" + borders + ", rotation=" + rotation + "]";
+                + ", borders=" + borders + ", rotation=" + rotation
+                + ", textTheme=" + textTheme + "/" + textTint + ", fillTheme=" + fillTheme + "/" + fillTint + "]";
     }
 }
