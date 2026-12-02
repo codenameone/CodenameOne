@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 
 /// PowerPoint 2007+ (`.pptx`, OOXML PresentationML). One slide master with one blank layout
@@ -116,6 +117,25 @@ final class PptxWriter {
         new PptxWriter(p, out).run();
     }
 
+    // what fingerprint folds every part the slide writes into, null while writing a file
+    private CRC32 print;
+    private long printLength;
+
+    /// A hash of how `s` is written in `p`: the slide part, its relationships, its notes and
+    /// the bytes of every picture it holds. The place of the slide in the deck is not part of
+    /// it, so a slide that only moved still reads as unedited.
+    static long fingerprint(Presentation p, Slide s) throws IOException {
+        PptxWriter w = new PptxWriter(p, new OutputStream() {
+            @Override
+            public void write(int b) {
+                // every part is hashed in put, nothing reaches the stream
+            }
+        });
+        w.print = new CRC32();
+        w.slide(s, 1);
+        return (w.print.getValue() << 24) ^ w.printLength;
+    }
+
     static String emu(float points) {
         return String.valueOf(Math.round((double) points * 12700));
     }
@@ -137,6 +157,12 @@ final class PptxWriter {
     }
 
     private void put(String name, byte[] data) throws IOException {
+        if (print != null) {
+            print.update(com.codename1.util.StringUtil.getBytes(name));
+            print.update(data, 0, data.length);
+            printLength += name.length() + data.length;
+            return;
+        }
         zip.putNextEntry(new ZipEntry(name));
         zip.write(data);
         zip.closeEntry();

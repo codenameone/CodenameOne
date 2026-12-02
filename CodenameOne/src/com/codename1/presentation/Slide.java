@@ -440,12 +440,14 @@ public final class Slide {
     // one; every edit makes a new slide, which has none
     long readPrint;
     boolean printed;
+    // whether readPrint is the PowerPoint writer's hash rather than the OpenDocument one
+    boolean pptxPrint;
 
     /// Whether the slide is known to be written exactly as it was when its file was read, so
     /// a save can put the source page back verbatim with everything the model does not hold
-    /// (custom shape geometry, forms, animation). Only a slide read from an OpenDocument
-    /// presentation keeps what this compares against; for any other slide the answer is
-    /// `false`.
+    /// (custom shape geometry, forms, animation). Only a slide read from an OpenDocument or a
+    /// PowerPoint (`.pptx`) presentation keeps what this compares against; for any other slide
+    /// the answer is `false`.
     ///
     /// #### Parameters
     ///
@@ -459,7 +461,9 @@ public final class Slide {
             return false;
         }
         try {
-            return OdpWriter.fingerprint(deck, this) == readPrint;
+            long now = pptxPrint ? PptxWriter.fingerprint(deck, this)
+                    : OdpWriter.fingerprint(deck, this);
+            return now == readPrint;
         } catch (java.io.IOException e) {
             return false;
         }

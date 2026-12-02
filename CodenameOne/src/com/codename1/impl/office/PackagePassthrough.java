@@ -281,7 +281,8 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return ooxml(src, out, uneditedSheets, slideSources);
+            return pptxUneditedSlides(src, ooxml(src, out, uneditedSheets, slideSources),
+                    slideSources, uneditedSlides);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -3629,6 +3630,411 @@ public final class PackagePassthrough {
             values.add(xml.substring(k + mark.length(), q));
         }
         return values;
+    }
+
+    /// The relationships of a slide that stay the written slide's own when its source part is
+    /// put back verbatim: the layout (the source's own, carried byte for byte), the notes and the
+    /// comments, which are written from the model and point back at the slide.
+    private static final String[] WRITTEN_SLIDE_RELS = {"/slideLayout", "/notesSlide",
+        "/comments", "/comment"};
+
+    /// Puts back, in the PowerPoint package `carried`, the source part of each written slide
+    /// that is unedited since it was read, with relationships remapped onto the package being
+    /// saved: pictures by identical bytes, other parts copied under fresh names with what they
+    /// relate to, a link to another slide onto that slide's written part. A slide is left as
+    /// written when anything it relates to cannot be placed, its layout is not the source's
+    /// own, or the slide count does not match the slides named.
+    static byte[] pptxUneditedSlides(Map<String, byte[]> src, byte[] carried, List<String> sources,
+            Set<Integer> unedited) throws IOException {
+        if (sources == null || unedited == null || unedited.isEmpty() || !zipped(carried)) {
+            return carried;
+        }
+        Map<String, byte[]> out = parts(carried);
+        String main = mainPart(out);
+        if (main == null || !out.containsKey(CT) || !src.containsKey(CT)) {
+            return carried;
+        }
+        List<String> outSlides = slideOrder(out, main);
+        if (outSlides.size() != sources.size()) {
+            return carried;
+        }
+        Map<String, String> slideOf = new HashMap<String, String>();
+        for (int i = 0; i < sources.size(); i++) {
+            if (sources.get(i) != null) {
+                slideOf.put(sources.get(i), outSlides.get(i));
+            }
+        }
+        Map<String, String> srcOv = new HashMap<String, String>();
+        Map<String, String> srcDef = new HashMap<String, String>();
+        contentTypes(src.get(CT), srcOv, srcDef);
+        Map<String, String> outOv = new HashMap<String, String>();
+        Map<String, String> outDef = new HashMap<String, String>();
+        contentTypes(out.get(CT), outOv, outDef);
+        Map<Integer, List<String>> bySize = new HashMap<Integer, List<String>>();
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            if (!e.getKey().endsWith(".rels") && !CT.equals(e.getKey())) {
+                Integer k = Integer.valueOf(e.getValue().length);
+                List<String> l = bySize.get(k);
+                if (l == null) {
+                    l = new ArrayList<String>();
+                    bySize.put(k, l);
+                }
+                l.add(e.getKey());
+            }
+        }
+        Map<String, String> copied = new HashMap<String, String>();
+        StringBuilder types = new StringBuilder();
+        List<String> orphans = new ArrayList<String>();
+        boolean changed = false;
+        for (int i = 0; i < sources.size(); i++) {
+            String from = sources.get(i);
+            String to = outSlides.get(i);
+            if (!unedited.contains(Integer.valueOf(i)) || from == null || !src.containsKey(from)
+                    || !out.containsKey(to)) {
+                continue;
+            }
+            Map<String, byte[]> add = new HashMap<String, byte[]>();
+            Map<String, String> addCopied = new HashMap<String, String>(copied);
+            StringBuilder addTypes = new StringBuilder();
+            List<Map<String, String>> written = tags(out.get(relsOf(to)), "Relationship");
+            String rels = sourceSlideRels(src, out, from, to, written, slideOf, bySize, add,
+                    addCopied, addTypes, srcOv, srcDef, outOv, outDef);
+            if (rels == null) {
+                continue;
+            }
+            for (Map<String, String> w : written) {
+                if (w.get("Target") != null && !"External".equals(w.get("TargetMode"))
+                        && (w.get("Type") == null || writtenKind(w.get("Type")) == null)) {
+                    orphans.add(ZipParts.resolve(to, w.get("Target")));
+                }
+            }
+            out.putAll(add);
+            copied = addCopied;
+            types.append(addTypes);
+            out.put(to, src.get(from));
+            out.put(relsOf(to), utf8(rels));
+            changed = true;
+            // the notes are part of what the slide's fingerprint covers, so they are unedited
+            // too: the source notes page goes back over the written one the same way
+            String notesFrom = related(src, from, "/notesSlide");
+            String notesTo = writtenTarget(written, "/notesSlide", to);
+            String notesMaster = related(out, main, "/notesMaster");
+            boolean fresh = notesTo == null && notesFrom != null && notesMaster != null
+                    && typeOf(notesFrom, srcOv, srcDef) != null;
+            if (fresh) {
+                // notes the model kept nothing of (an empty page) still go back with the slide
+                notesTo = notesFrom;
+                for (int n = 1; out.containsKey(notesTo); n++) {
+                    notesTo = notesFrom.substring(0, notesFrom.length() - 4) + "Cn1"
+                            + (n == 1 ? "" : String.valueOf(n)) + ".xml";
+                }
+            }
+            if (notesFrom != null && notesTo != null && src.containsKey(notesFrom)
+                    && (fresh || out.containsKey(notesTo))) {
+                add = new HashMap<String, byte[]>();
+                addCopied = new HashMap<String, String>(copied);
+                addTypes = new StringBuilder();
+                List<Map<String, String>> writtenNotes;
+                if (fresh) {
+                    writtenNotes = new ArrayList<Map<String, String>>();
+                    Map<String, String> m = new HashMap<String, String>();
+                    m.put("Type", "/notesMaster");
+                    m.put("Target", "/" + notesMaster);
+                    writtenNotes.add(m);
+                } else {
+                    writtenNotes = tags(out.get(relsOf(notesTo)), "Relationship");
+                }
+                String notesRels = sourceNotesRels(src, out, notesFrom, notesTo, to, writtenNotes,
+                        bySize, add, addCopied, addTypes, srcOv, srcDef, outOv, outDef);
+                if (notesRels != null) {
+                    for (Map<String, String> w : writtenNotes) {
+                        String t = w.get("Type");
+                        if (w.get("Target") != null && !"External".equals(w.get("TargetMode"))
+                                && t != null && !t.endsWith("/notesMaster")
+                                && !t.endsWith("/slide")) {
+                            orphans.add(ZipParts.resolve(notesTo, w.get("Target")));
+                        }
+                    }
+                    out.putAll(add);
+                    copied = addCopied;
+                    types.append(addTypes);
+                    out.put(notesTo, src.get(notesFrom));
+                    out.put(relsOf(notesTo), utf8(notesRels));
+                    if (fresh) {
+                        String type = typeOf(notesFrom, srcOv, srcDef);
+                        types.append("<Override PartName=\"/").append(attr(notesTo))
+                                .append("\" ContentType=\"").append(attr(type))
+                                .append("\"/>");
+                        out.put(relsOf(to), insertBefore(out.get(relsOf(to)), RELS_END,
+                                "<Relationship Id=\"rIdCn1N\" Type=\"http://schemas.openxmlformats"
+                                + ".org/officeDocument/2006/relationships/notesSlide\" Target=\"/"
+                                + attr(notesTo) + "\"/>"));
+                    }
+                }
+            }
+        }
+        if (!changed) {
+            return carried;
+        }
+        if (types.length() > 0) {
+            out.put(CT, insertBefore(out.get(CT), "</Types>", types));
+        }
+        dropOrphans(out, orphans);
+        return zip(out);
+    }
+
+    /// The relationships part for the source slide `from` put back as the written slide `to`,
+    /// or null when one of its relationships cannot be placed in `out`.
+    private static String sourceSlideRels(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String to, List<Map<String, String>> written, Map<String, String> slideOf,
+            Map<Integer, List<String>> bySize, Map<String, byte[]> add, Map<String, String> copied,
+            StringBuilder types, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        StringBuilder rels = new StringBuilder(RELS_HEAD);
+        Set<String> kinds = new HashSet<String>();
+        for (Map<String, String> r : tags(src.get(relsOf(from)), "Relationship")) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null) {
+                return null;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            String kind = writtenKind(type);
+            String dest;
+            if (external) {
+                dest = target;
+            } else if (kind != null) {
+                dest = writtenTarget(written, kind, to);
+                if (dest == null) {
+                    // a layout is required; notes or comments the model dropped go with it
+                    if ("/slideLayout".equals(kind)) {
+                        return null;
+                    }
+                    continue;
+                }
+                // the very layout the source slide stood on, carried as it was; a layout of
+                // the same name the writer made would put other placeholders under the slide
+                if ("/slideLayout".equals(kind) && !java.util.Arrays.equals(out.get(dest),
+                        src.get(ZipParts.resolve(from, target)))) {
+                    return null;
+                }
+                kinds.add(kind);
+                dest = "/" + dest;
+            } else if (type.endsWith("/slide")) {
+                dest = slideOf.get(ZipParts.resolve(from, target));
+                if (dest == null) {
+                    return null;
+                }
+                dest = "/" + dest;
+            } else {
+                dest = placePart(src, out, ZipParts.resolve(from, target), bySize, add, copied,
+                        types, srcOv, srcDef, outOv, outDef, 0);
+                if (dest == null) {
+                    return null;
+                }
+                dest = "/" + dest;
+            }
+            rels.append("<Relationship Id=\"").append(attr(id)).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"").append(attr(dest))
+                    .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+        }
+        // a slide must stand on a layout; one whose source named none stays the writer's
+        if (!kinds.contains("/slideLayout")) {
+            return null;
+        }
+        // the written notes and comments the source slide had none of still belong to it
+        int k = 1;
+        for (Map<String, String> w : written) {
+            String kind = w.get("Type") == null ? null : writtenKind(w.get("Type"));
+            if (kind != null && !kinds.contains(kind) && !"/slideLayout".equals(kind)
+                    && w.get("Target") != null) {
+                rels.append("<Relationship Id=\"rIdCn1W").append(k++).append("\" Type=\"")
+                        .append(attr(w.get("Type"))).append("\" Target=\"/")
+                        .append(attr(ZipParts.resolve(to, w.get("Target")))).append("\"/>");
+            }
+        }
+        return rels.append(RELS_END).toString();
+    }
+
+    /// The relationships part for the source notes page `from` put back as the written notes
+    /// page `to` of the written slide `slide`, or null when its notes master is not the
+    /// source's own or one of its relationships cannot be placed in `out`.
+    private static String sourceNotesRels(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String to, String slide, List<Map<String, String>> written,
+            Map<Integer, List<String>> bySize, Map<String, byte[]> add, Map<String, String> copied,
+            StringBuilder types, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        StringBuilder rels = new StringBuilder(RELS_HEAD);
+        for (Map<String, String> r : tags(src.get(relsOf(from)), "Relationship")) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null) {
+                return null;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            String dest;
+            if (external) {
+                dest = target;
+            } else if (type.endsWith("/notesMaster")) {
+                dest = writtenTarget(written, "/notesMaster", to);
+                if (dest == null || !java.util.Arrays.equals(out.get(dest),
+                        src.get(ZipParts.resolve(from, target)))) {
+                    return null;
+                }
+                dest = "/" + dest;
+            } else if (type.endsWith("/slide")) {
+                dest = "/" + slide;
+            } else {
+                dest = placePart(src, out, ZipParts.resolve(from, target), bySize, add, copied,
+                        types, srcOv, srcDef, outOv, outDef, 0);
+                if (dest == null) {
+                    return null;
+                }
+                dest = "/" + dest;
+            }
+            rels.append("<Relationship Id=\"").append(attr(id)).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"").append(attr(dest))
+                    .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+        }
+        return rels.append(RELS_END).toString();
+    }
+
+    /// Which of [#WRITTEN_SLIDE_RELS] a relationship type is, or null.
+    private static String writtenKind(String type) {
+        for (String k : WRITTEN_SLIDE_RELS) {
+            if (type.endsWith(k)) {
+                return k;
+            }
+        }
+        return null;
+    }
+
+    /// The part the written slide `to` relates to by `kind`, or null.
+    private static String writtenTarget(List<Map<String, String>> written, String kind, String to) {
+        for (Map<String, String> w : written) {
+            String t = w.get("Type");
+            if (t != null && t.endsWith(kind) && w.get("Target") != null
+                    && !"External".equals(w.get("TargetMode"))) {
+                return ZipParts.resolve(to, w.get("Target"));
+            }
+        }
+        return null;
+    }
+
+    /// Where the source part `path` stands in `out`: a part of identical bytes, type and no
+    /// relationships of its own, or a copy under a fresh name, with the parts it relates to
+    /// placed the same way. Null when it, or anything it relates to, cannot be placed.
+    private static String placePart(Map<String, byte[]> src, Map<String, byte[]> out, String path,
+            Map<Integer, List<String>> bySize, Map<String, byte[]> add, Map<String, String> copied,
+            StringBuilder types, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef, int depth) {
+        byte[] data = src.get(path);
+        String type = typeOf(path, srcOv, srcDef);
+        if (data == null || type == null || depth > 4) {
+            return null;
+        }
+        if (copied.containsKey(path)) {
+            return copied.get(path);
+        }
+        byte[] rels = src.get(relsOf(path));
+        if (rels == null) {
+            List<String> same = bySize.get(Integer.valueOf(data.length));
+            if (same != null) {
+                for (String o : same) {
+                    if (out.get(relsOf(o)) == null && type.equals(typeOf(o, outOv, outDef))
+                            && java.util.Arrays.equals(out.get(o), data)) {
+                        return o;
+                    }
+                }
+            }
+        }
+        int slash = path.lastIndexOf('/');
+        int dot = path.lastIndexOf('.');
+        String stem = dot > slash ? path.substring(0, dot) : path;
+        String ext = dot > slash ? path.substring(dot) : "";
+        // its own name while that is free, so a reader sees the part it saved
+        String fresh = path;
+        for (int n = 1; out.containsKey(fresh) || add.containsKey(fresh); n++) {
+            fresh = stem + "Cn1" + (n == 1 ? "" : String.valueOf(n)) + ext;
+        }
+        copied.put(path, fresh);
+        add.put(fresh, data);
+        if (!type.equals(typeOf(fresh, outOv, outDef))) {
+            types.append("<Override PartName=\"/").append(attr(fresh)).append("\" ContentType=\"")
+                    .append(attr(type)).append("\"/>");
+        }
+        if (rels != null) {
+            StringBuilder b = new StringBuilder(RELS_HEAD);
+            for (Map<String, String> r : tags(rels, "Relationship")) {
+                String t = r.get("Target");
+                if (r.get("Id") == null || r.get("Type") == null || t == null) {
+                    return null;
+                }
+                boolean external = "External".equals(r.get("TargetMode"));
+                String dest = t;
+                if (!external) {
+                    dest = placePart(src, out, ZipParts.resolve(path, t), bySize, add, copied,
+                            types, srcOv, srcDef, outOv, outDef, depth + 1);
+                    if (dest == null) {
+                        return null;
+                    }
+                    dest = "/" + dest;
+                }
+                b.append("<Relationship Id=\"").append(attr(r.get("Id"))).append("\" Type=\"")
+                        .append(attr(r.get("Type"))).append("\" Target=\"").append(attr(dest))
+                        .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+            }
+            add.put(relsOf(fresh), utf8(b.append(RELS_END).toString()));
+        }
+        return fresh;
+    }
+
+    /// Removes each of `candidates` that no relationship in `out` names any more, with its
+    /// own relationships, its content type override and, the same way, what only it named.
+    private static void dropOrphans(Map<String, byte[]> out, List<String> candidates) {
+        List<String> pending = candidates;
+        while (!pending.isEmpty()) {
+            Set<String> named = new HashSet<String>();
+            for (Map.Entry<String, byte[]> e : out.entrySet()) {
+                if (e.getKey().endsWith(".rels")) {
+                    String owner = ROOT_RELS.equals(e.getKey()) ? "" : ownerOf(e.getKey());
+                    for (Map<String, String> r : tags(e.getValue(), "Relationship")) {
+                        if (r.get("Target") != null && !"External".equals(r.get("TargetMode"))) {
+                            named.add(ZipParts.resolve(owner, r.get("Target")));
+                        }
+                    }
+                }
+            }
+            List<String> next = new ArrayList<String>();
+            for (String c : pending) {
+                if (named.contains(c) || !out.containsKey(c)) {
+                    continue;
+                }
+                out.remove(c);
+                for (Map<String, String> r : tags(out.remove(relsOf(c)), "Relationship")) {
+                    if (r.get("Target") != null && !"External".equals(r.get("TargetMode"))) {
+                        next.add(ZipParts.resolve(c, r.get("Target")));
+                    }
+                }
+                String ct = str(out.get(CT));
+                int at = ct.indexOf("PartName=\"/" + attr(c) + "\"");
+                int lt = at < 0 ? -1 : ct.lastIndexOf('<', at);
+                int gt = at < 0 ? -1 : ct.indexOf('>', at);
+                if (lt >= 0 && gt > lt) {
+                    out.put(CT, utf8(ct.substring(0, lt) + ct.substring(gt + 1)));
+                }
+            }
+            pending = next;
+        }
+    }
+
+    /// The part a relationships part belongs to: `ppt/slides/_rels/slide1.xml.rels` is
+    /// `ppt/slides/slide1.xml`.
+    private static String ownerOf(String rels) {
+        int r = rels.lastIndexOf("_rels/");
+        return rels.substring(0, r) + rels.substring(r + 6, rels.length() - 5);
     }
 
     /// `out` with the page of each written slide in `unedited` replaced by the source page it

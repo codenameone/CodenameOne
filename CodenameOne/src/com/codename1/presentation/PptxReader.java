@@ -210,8 +210,16 @@ final class PptxReader {
             warn(item);
         }
         long next = Math.max(seq, Math.max(maxNumber, slides.size())) + 1;
-        return new Presentation(slideWidth, slideHeight, slides, theme, title, next,
+        Presentation deck = new Presentation(slideWidth, slideHeight, slides, theme, title, next,
                 new ArrayList<String>(warnings));
+        // how each slide is written now, so a save over this package can put an unedited
+        // slide's source part back verbatim (Slide.isUneditedSinceRead)
+        for (Slide s : deck.slides) {
+            s.readPrint = PptxWriter.fingerprint(deck, s);
+            s.printed = true;
+            s.pptxPrint = true;
+        }
+        return deck;
     }
 
     private Part part(String name) {
