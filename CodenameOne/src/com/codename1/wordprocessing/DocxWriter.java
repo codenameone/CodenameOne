@@ -183,6 +183,10 @@ final class DocxWriter {
         if (!commentIds.isEmpty()) {
             entry(zip, "word/comments.xml", comments());
             entry(zip, "word/commentsExtended.xml", commentsExtended());
+            if (hasDurableIds()) {
+                entry(zip, "word/commentsIds.xml", commentsIds());
+                entry(zip, "word/commentsExtensible.xml", commentsExtensible());
+            }
         }
         if (!doc.sources.isEmpty()) {
             entry(zip, "customXml/item1.xml", sources());
@@ -498,6 +502,10 @@ final class DocxWriter {
         if (!commentIds.isEmpty()) {
             override(b, "/word/comments.xml", wp + "comments+xml");
             override(b, "/word/commentsExtended.xml", wp + "commentsExtended+xml");
+            if (hasDurableIds()) {
+                override(b, "/word/commentsIds.xml", wp + "commentsIds+xml");
+                override(b, "/word/commentsExtensible.xml", wp + "commentsExtensible+xml");
+            }
         }
         if (!doc.sources.isEmpty()) {
             override(b, "/customXml/itemProps1.xml",
@@ -639,6 +647,13 @@ final class DocxWriter {
             b.append("<Relationship Id=\"rIdCommentsEx\" Type=\"http://schemas.microsoft.com/")
                     .append("office/2011/relationships/commentsExtended\" Target=\"")
                     .append("commentsExtended.xml\"/>");
+            if (hasDurableIds()) {
+                b.append("<Relationship Id=\"rIdCommentsIds\" Type=\"http://schemas.microsoft.com/")
+                        .append("office/2016/09/relationships/commentsIds\" Target=\"")
+                        .append("commentsIds.xml\"/><Relationship Id=\"rIdCommentsExt\" Type=\"")
+                        .append("http://schemas.microsoft.com/office/2018/08/relationships/")
+                        .append("commentsExtensible\" Target=\"commentsExtensible.xml\"/>");
+            }
         }
         if (!doc.sources.isEmpty()) {
             rel(b, "rIdSources", "customXml", "../customXml/item1.xml", false);
@@ -1268,6 +1283,56 @@ final class DocxWriter {
         return b.append(hex).toString();
     }
 
+    /// Whether a written comment carries Word's durable id, which `commentsIds.xml` keeps.
+    private boolean hasDurableIds() {
+        for (Comment c : doc.comments) {
+            if (c.durableId != null && commentIds.get(c.id) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Word's durable comment ids, by the paragraph id `comments.xml` gives each comment.
+    private String commentsIds() {
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<w16cid:commentsIds xmlns:w16cid=\"http://schemas.microsoft.com/office/word/")
+                .append("2016/wordml/cid\" xmlns:mc=\"http://schemas.openxmlformats.org/")
+                .append("markup-compatibility/2006\" mc:Ignorable=\"w16cid\">");
+        for (Comment c : doc.comments) {
+            Integer id = commentIds.get(c.id);
+            if (id != null && c.durableId != null) {
+                b.append("<w16cid:commentId w16cid:paraId=\"").append(paraId(id.intValue()))
+                        .append("\" w16cid:durableId=\"");
+                esc(b, c.durableId);
+                b.append("\"/>");
+            }
+        }
+        return b.append("</w16cid:commentsIds>").toString();
+    }
+
+    /// The UTC date of each comment with a durable id, which `comments.xml` has no place for.
+    private String commentsExtensible() {
+        StringBuilder b = new StringBuilder(XML);
+        b.append("<w16cex:commentsExtensible xmlns:w16cex=\"http://schemas.microsoft.com/office/")
+                .append("word/2018/wordml/cex\" xmlns:mc=\"http://schemas.openxmlformats.org/")
+                .append("markup-compatibility/2006\" mc:Ignorable=\"w16cex\">");
+        for (Comment c : doc.comments) {
+            if (c.durableId != null && commentIds.get(c.id) != null) {
+                b.append("<w16cex:commentExtensible w16cex:durableId=\"");
+                esc(b, c.durableId);
+                b.append('"');
+                if (c.dateUtc != null) {
+                    b.append(" w16cex:dateUtc=\"");
+                    esc(b, c.dateUtc);
+                    b.append('"');
+                }
+                b.append("/>");
+            }
+        }
+        return b.append("</w16cex:commentsExtensible>").toString();
+    }
+
     /// Resolved state and reply threads, which `comments.xml` has no place for.
     private String commentsExtended() {
         StringBuilder b = new StringBuilder(XML);
@@ -1304,6 +1369,11 @@ final class DocxWriter {
         b.append("<b:Sources SelectedStyle=\"\" xmlns:b=\"").append(BIB).append("\" xmlns=\"")
                 .append(BIB).append("\">");
         for (Source src : doc.sources) {
+            if (src.markup != null) {
+                // unchanged since it was read: the source's own element, every part kept
+                b.append(src.markup);
+                continue;
+            }
             b.append("<b:Source>");
             sourceField(b, "Tag", src.tag);
             sourceField(b, "SourceType", src.type);

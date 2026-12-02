@@ -517,6 +517,12 @@ public final class PackagePassthrough {
         Map<String, String> outOv = new HashMap<String, String>();
         Map<String, String> outDef = new HashMap<String, String>();
         contentTypes(out.get(CT), outOv, outDef);
+        Set<String> typedNotes = SEPARATOR_IDS;
+        if (srcMain != null && outMain != null) {
+            continuationNotice(src, out, srcMain, outMain, "footnotes", result);
+            continuationNotice(src, out, srcMain, outMain, "endnotes", result);
+            typedNotes = typedNoteIds(out, outMain);
+        }
         for (Map.Entry<String, byte[]> e : out.entrySet()) {
             byte[] was = src.get(e.getKey());
             String type = typeOf(e.getKey(), outOv, outDef);
@@ -540,7 +546,7 @@ public final class PackagePassthrough {
                         result.put(e.getKey(), written);
                     }
                 }
-                byte[] merged = mergePart(type, was, written);
+                byte[] merged = mergePart(type, was, written, typedNotes);
                 if (merged != null) {
                     result.put(e.getKey(), merged);
                 }
@@ -3524,6 +3530,171 @@ public final class PackagePassthrough {
     }
 
     private static byte[] mergePart(String type, byte[] src, byte[] out) {
+        return mergePart(type, src, out, SEPARATOR_IDS);
+    }
+
+    /// The ids the writer always gives its two separator notes, as `child:id`.
+    private static final Set<String> SEPARATOR_IDS = new HashSet<String>();
+
+    static {
+        SEPARATOR_IDS.add("w:footnote:-1");
+        SEPARATOR_IDS.add("w:footnote:0");
+        SEPARATOR_IDS.add("w:endnote:-1");
+        SEPARATOR_IDS.add("w:endnote:0");
+    }
+
+    /// The ids of the written separator and notice notes (every note with a `w:type` other
+    /// than normal), as `child:id`: what the settings' note properties may name.
+    private static Set<String> typedNoteIds(Map<String, byte[]> out, String outMain) {
+        Set<String> ids = new HashSet<String>(SEPARATOR_IDS);
+        String[][] kinds = {{"footnotes", "w:footnote"}, {"endnotes", "w:endnote"}};
+        for (String[] k : kinds) {
+            String op = related(out, outMain, k[0]);
+            byte[] data = op == null ? null : out.get(op);
+            if (data == null) {
+                continue;
+            }
+            String xml = str(data);
+            String open = '<' + k[1] + ' ';
+            for (int i = xml.indexOf(open); i >= 0; i = xml.indexOf(open, i + 1)) {
+                int gt = xml.indexOf('>', i);
+                if (gt < 0) {
+                    break;
+                }
+                String tag = xml.substring(i, gt + 1);
+                String type = attrValue(tag, "w:type");
+                String id = attrValue(tag, "w:id");
+                if (type != null && !"normal".equals(type) && id != null) {
+                    ids.add(k[1] + ':' + id);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /// Puts the source's continuation notice note (what Word prints where a note continues on
+    /// the next page) into the written notes part, which has no place for it in the model and
+    /// so never holds one. It goes after the continuation separator under an id past every id
+    /// the part uses, and only when the note is wordprocessing markup alone. The model never
+    /// edits it, so the source's copy is current.
+    private static void continuationNotice(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, String rel, Map<String, byte[]> result) {
+        String sp = related(src, srcMain, rel);
+        String op = related(out, outMain, rel);
+        if (sp == null || op == null || src.get(sp) == null || out.get(op) == null) {
+            return;
+        }
+        String o = str(out.get(op));
+        String r = continuationNotice(str(src.get(sp)), o);
+        if (!r.equals(o)) {
+            byte[] b = utf8(r);
+            out.put(op, b);
+            result.put(op, b);
+        }
+    }
+
+    /// `out`, a written notes part, with the continuation notice note of `src` put after its
+    /// continuation separator under an unused id, or `out` itself when there is nothing to add.
+    ///
+    /// #### Parameters
+    ///
+    /// - `src`: the source notes part
+    ///
+    /// - `out`: the written notes part
+    ///
+    /// #### Returns
+    ///
+    /// the notes part
+    public static String continuationNotice(String src, String out) {
+        String mark = "w:type=\"continuationNotice\"";
+        int[] s = noteAt(src, mark);
+        int[] cs = noteAt(out, "w:type=\"continuationSeparator\"");
+        if (s == null || cs == null || noteAt(out, mark) != null) {
+            return out;
+        }
+        // paragraph ids are unique per part, so the copy goes without them
+        String note = withoutAttr(withoutAttr(src.substring(s[0], s[1]), "w14:paraId"),
+                "w14:textId");
+        String had = attrValue(note, "w:id");
+        if (had == null || !wordMarkupOnly(note)) {
+            return out;
+        }
+        int max = 0;
+        for (int i = out.indexOf(" w:id=\""); i >= 0; i = out.indexOf(" w:id=\"", i + 1)) {
+            int end = out.indexOf('"', i + 7);
+            if (end < 0) {
+                break;
+            }
+            try {
+                max = Math.max(max, Integer.parseInt(out.substring(i + 7, end)));
+            } catch (NumberFormatException ex) {
+                return out;
+            }
+        }
+        int gt = note.indexOf('>');
+        String head = note.substring(0, gt);
+        int at = head.indexOf("w:id=\"" + had + "\"");
+        if (at < 0) {
+            return out;
+        }
+        note = head.substring(0, at) + "w:id=\"" + (max + 1) + "\""
+                + head.substring(at + 7 + had.length()) + note.substring(gt);
+        return out.substring(0, cs[1]) + note + out.substring(cs[1]);
+    }
+
+    /// `xml` without any ` name="..."` attribute.
+    private static String withoutAttr(String xml, String name) {
+        String key = ' ' + name + "=\"";
+        StringBuilder b = new StringBuilder(xml.length());
+        int from = 0;
+        for (int i = xml.indexOf(key); i >= 0; i = xml.indexOf(key, from)) {
+            int end = xml.indexOf('"', i + key.length());
+            if (end < 0) {
+                break;
+            }
+            b.append(xml.substring(from, i));
+            from = end + 1;
+        }
+        return b.append(xml.substring(from)).toString();
+    }
+
+    /// Whether every element and attribute of `xml` is in the `w:` prefix (or is unprefixed
+    /// `xml:space`), so it means the same in any wordprocessing part.
+    private static boolean wordMarkupOnly(String xml) {
+        for (int i = xml.indexOf('<'); i >= 0; i = xml.indexOf('<', i + 1)) {
+            int n = i + 1;
+            if (n < xml.length() && xml.charAt(n) == '/') {
+                n++;
+            }
+            if (!xml.startsWith("w:", n)) {
+                return false;
+            }
+            int gt = xml.indexOf('>', n);
+            if (gt < 0) {
+                return false;
+            }
+            String tag = xml.substring(n, gt);
+            for (int a = tag.indexOf(' '); a >= 0; a = tag.indexOf(' ', a + 1)) {
+                int q = a + 1;
+                while (q < tag.length() && tag.charAt(q) == ' ') {
+                    q++;
+                }
+                if (q < tag.length() && tag.charAt(q) != '/' && !tag.startsWith("w:", q)
+                        && !tag.startsWith("xml:space", q)) {
+                    return false;
+                }
+                int eq = tag.indexOf('"', q);
+                int eq2 = eq < 0 ? -1 : tag.indexOf('"', eq + 1);
+                if (eq2 < 0) {
+                    break;
+                }
+                a = eq2;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] mergePart(String type, byte[] src, byte[] out, Set<String> typedNotes) {
         if (type.endsWith("wordprocessingml.footnotes+xml")
                 || type.endsWith("wordprocessingml.endnotes+xml")) {
             String o = str(out);
@@ -3546,8 +3717,8 @@ public final class PackagePassthrough {
                     return null;
                 }
                 if (type.endsWith("wordprocessingml.settings+xml")) {
-                    from = separatorsOnly(separatorsOnly(from, "w:footnotePr", "w:footnote"),
-                            "w:endnotePr", "w:endnote");
+                    from = separatorsOnly(separatorsOnly(from, "w:footnotePr", "w:footnote",
+                            typedNotes), "w:endnotePr", "w:endnote", typedNotes);
                 }
                 if (type.endsWith("wordprocessingml.styles+xml")) {
                     o = styleContainers(from, o);
@@ -3979,7 +4150,8 @@ public final class PackagePassthrough {
     /// The settings' note properties name the separator notes by id; the writer's are -1
     /// and 0, so properties naming any other id are left out rather than pointing at a
     /// footnote of the text.
-    private static String separatorsOnly(String settings, String qname, String child) {
+    private static String separatorsOnly(String settings, String qname, String child,
+            Set<String> typedNotes) {
         String e = RawXml.element(settings, qname);
         if (e == null) {
             return settings;
@@ -3993,7 +4165,7 @@ public final class PackagePassthrough {
             }
             int end = e.indexOf('"', id + 6);
             String v = end < 0 ? "" : e.substring(id + 6, end);
-            if (!"-1".equals(v) && !"0".equals(v)) {
+            if (!typedNotes.contains(child + ':' + v)) {
                 return RawXml.replace(settings, qname, "");
             }
         }

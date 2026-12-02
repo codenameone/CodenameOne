@@ -958,14 +958,38 @@ final class DocxReader {
             }
             for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
                 if (e == XmlScanner.START && "Source".equals(x.name)) {
-                    Source src = readSource(x);
+                    String raw = x.rawElement();
+                    XmlScanner sx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                    sx.next();
+                    Source src = readSource(sx);
                     if (src != null) {
-                        out.add(src);
+                        out.add(bibliographyOnly(raw) ? src.withMarkup(raw) : src);
                     }
                 }
             }
         }
         return out;
+    }
+
+    /// Whether every element of a `b:Source` is in the bibliography namespace as `b:` or
+    /// unprefixed, with no declaration of its own, so it means the same in the writer's part.
+    static boolean bibliographyOnly(String raw) {
+        if (raw.indexOf("xmlns") >= 0) {
+            return false;
+        }
+        for (int i = raw.indexOf('<'); i >= 0; i = raw.indexOf('<', i + 1)) {
+            int n = raw.charAt(i + 1) == '/' ? i + 2 : i + 1;
+            int end = n;
+            while (end < raw.length() && raw.charAt(end) > ' ' && raw.charAt(end) != '>'
+                    && raw.charAt(end) != '/') {
+                end++;
+            }
+            int colon = raw.indexOf(':', n);
+            if (colon >= 0 && colon < end && !raw.startsWith("b:", n)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Source readSource(XmlScanner x) throws IOException {
@@ -1574,6 +1598,8 @@ final class DocxReader {
 
     private List<Comment> buildComments() throws IOException {
         Map<String, String[]> extended = readCommentsExtended();
+        Map<String, String> durableIds = readCommentIds();
+        Map<String, String> utcDates = readCommentDates();
         List<Comment> out = new ArrayList<Comment>();
         for (String id : commentOrder) {
             String[] data = commentData.get(id);
@@ -1590,6 +1616,51 @@ final class DocxReader {
                     : data[1], data == null ? null : data[2], ex != null && ex[0].length() > 0,
                     start[0], Integer.parseInt(start[1]), end[0], Integer.parseInt(end[1]),
                     ex == null || ex[1] == null ? null : "c" + ex[1]));
+            String durable = durableIds.get(id);
+            if (durable != null) {
+                out.set(out.size() - 1, out.get(out.size() - 1).withDurableId(durable,
+                        utcDates.get(durable)));
+            }
+        }
+        return out;
+    }
+
+    /// Word's durable comment ids from `commentsIds.xml`, by Word comment id.
+    private Map<String, String> readCommentIds() throws IOException {
+        Map<String, String> out = new HashMap<String, String>();
+        String part = relPart("commentsIds");
+        XmlScanner x = part == null ? null : scanner(part);
+        if (x == null) {
+            return out;
+        }
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && "commentId".equals(x.name)) {
+                String id = commentByPara.get(x.attr("paraId"));
+                String durable = x.attr("durableId");
+                if (id != null && durable != null && durable.length() > 0) {
+                    out.put(id, durable);
+                }
+            }
+        }
+        return out;
+    }
+
+    /// The UTC dates from `commentsExtensible.xml`, by durable id.
+    private Map<String, String> readCommentDates() throws IOException {
+        Map<String, String> out = new HashMap<String, String>();
+        String part = relPart("commentsExtensible");
+        XmlScanner x = part == null ? null : scanner(part);
+        if (x == null) {
+            return out;
+        }
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e == XmlScanner.START && "commentExtensible".equals(x.name)) {
+                String durable = x.attr("durableId");
+                String date = x.attr("dateUtc");
+                if (durable != null && date != null) {
+                    out.put(durable, date);
+                }
+            }
         }
         return out;
     }

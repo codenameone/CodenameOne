@@ -60,6 +60,11 @@ public final class Source {
     /// The address of a web source.
     public final String url;
 
+    // the b:Source element as the package wrote it, which holds what the fields above have no
+    // place for (each author's parts, the GUID, the month, the city); null for a source made or
+    // changed here, since a change makes a new Source and so drops it
+    final String markup;
+
     /// Creates a source.
     ///
     /// #### Parameters
@@ -89,6 +94,23 @@ public final class Source {
         this.year = year == null ? "" : year;
         this.publisher = publisher == null ? "" : publisher;
         this.url = url == null ? "" : url;
+        this.markup = null;
+    }
+
+    private Source(Source s, String markup) {
+        this.tag = s.tag;
+        this.type = s.type;
+        this.author = s.author;
+        this.title = s.title;
+        this.year = s.year;
+        this.publisher = s.publisher;
+        this.url = s.url;
+        this.markup = markup;
+    }
+
+    /// A copy that writes `raw`, the source element it was read from.
+    Source withMarkup(String raw) {
+        return new Source(this, raw);
     }
 
     /// The short form a citation shows: `(Author, Year)`, or the title when there is no author.

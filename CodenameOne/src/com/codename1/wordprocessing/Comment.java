@@ -57,6 +57,13 @@ public final class Comment {
     /// carries its parent's anchors.
     public final String parentId;
 
+    /// The id Word keeps for the comment across edits (`w16cid:durableId`, eight hex digits),
+    /// or null when it has none yet.
+    public final String durableId;
+
+    /// When the comment was made in UTC (`w16cex:dateUtc`), or null when the source did not say.
+    public final String dateUtc;
+
     /// Creates a comment.
     ///
     /// #### Parameters
@@ -121,6 +128,44 @@ public final class Comment {
         this.endId = endId;
         this.end = Math.max(0, end);
         this.parentId = parentId == null || parentId.length() == 0 ? null : parentId;
+        this.durableId = null;
+        this.dateUtc = null;
+    }
+
+    private Comment(Comment c, String startId, int start, String endId, int end, boolean resolved,
+            String parentId, String durableId, String dateUtc) {
+        this.id = c.id;
+        this.author = c.author;
+        this.date = c.date;
+        this.text = c.text;
+        this.resolved = resolved;
+        this.startId = startId;
+        this.start = Math.max(0, start);
+        this.endId = endId;
+        this.end = Math.max(0, end);
+        this.parentId = parentId == null || parentId.length() == 0 ? null : parentId;
+        this.durableId = empty(durableId) ? null : durableId;
+        this.dateUtc = empty(dateUtc) ? null : dateUtc;
+    }
+
+    private static boolean empty(String s) {
+        return s == null || s.length() == 0;
+    }
+
+    /// A copy carrying Word's durable id and UTC date, which the comment keeps through edits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `newDurableId`: the durable id, or null
+    ///
+    /// - `newDateUtc`: the UTC date, or null
+    ///
+    /// #### Returns
+    ///
+    /// the comment
+    public Comment withDurableId(String newDurableId, String newDateUtc) {
+        return new Comment(this, startId, start, endId, end, resolved, parentId, newDurableId,
+                newDateUtc);
     }
 
     /// A copy marked resolved or open.
@@ -133,7 +178,7 @@ public final class Comment {
     ///
     /// the comment
     public Comment withResolved(boolean value) {
-        return new Comment(id, author, date, text, value, startId, start, endId, end, parentId);
+        return new Comment(this, startId, start, endId, end, value, parentId, durableId, dateUtc);
     }
 
     /// A copy anchored elsewhere, keeping everything else.
@@ -152,8 +197,8 @@ public final class Comment {
     ///
     /// the comment
     public Comment withAnchors(String newStartId, int newStart, String newEndId, int newEnd) {
-        return new Comment(id, author, date, text, resolved, newStartId, newStart, newEndId, newEnd,
-                parentId);
+        return new Comment(this, newStartId, newStart, newEndId, newEnd, resolved, parentId,
+                durableId, dateUtc);
     }
 
     /// A copy that replies to another comment, or starts a thread.
@@ -166,7 +211,7 @@ public final class Comment {
     ///
     /// the comment
     public Comment withParent(String value) {
-        return new Comment(id, author, date, text, resolved, startId, start, endId, end, value);
+        return new Comment(this, startId, start, endId, end, resolved, value, durableId, dateUtc);
     }
 
     @Override
@@ -178,7 +223,9 @@ public final class Comment {
         return id.equals(c.id) && author.equals(c.author) && date.equals(c.date) && text.equals(c.text)
                 && resolved == c.resolved && startId.equals(c.startId) && start == c.start
                 && endId.equals(c.endId) && end == c.end
-                && (parentId == null ? c.parentId == null : parentId.equals(c.parentId));
+                && (parentId == null ? c.parentId == null : parentId.equals(c.parentId))
+                && (durableId == null ? c.durableId == null : durableId.equals(c.durableId))
+                && (dateUtc == null ? c.dateUtc == null : dateUtc.equals(c.dateUtc));
     }
 
     @Override
