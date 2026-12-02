@@ -1934,6 +1934,9 @@ final class DocxWriter {
                 b.append("<w:fldChar w:fldCharType=\"end\"/></w:r>");
             }
             close(b, style.withLink(null));
+        } else if (o instanceof Field && "alphabetical-index-mark-end".equals(((Field) o).odfElement)) {
+            // the end of an OpenDocument index range: Word's XE field at its start is the entry
+            return;
         } else if (o instanceof Field) {
             Field f = (Field) o;
             open(b, style.withLink(null));

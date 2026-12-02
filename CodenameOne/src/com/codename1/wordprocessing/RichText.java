@@ -211,6 +211,27 @@ public final class RichText {
             return this;
         }
 
+        /// The number of runs appended so far; an object is always a run of its own.
+        int runCount() {
+            return texts.size();
+        }
+
+        /// The characters of the runs from `run` on, objects left out.
+        String textFrom(int run) {
+            StringBuilder b = new StringBuilder();
+            for (int i = run; i < texts.size(); i++) {
+                if (objects.get(i) == null) {
+                    b.append(texts.get(i));
+                }
+            }
+            return b.toString();
+        }
+
+        /// Replaces the object of run `run`, which must hold one.
+        void setObject(int run, Inline object) {
+            objects.set(run, object);
+        }
+
         /// The number of characters appended so far.
         ///
         /// #### Returns

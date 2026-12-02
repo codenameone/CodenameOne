@@ -1234,6 +1234,8 @@ final class OdtReader {
         Revision revision;
         boolean space = true;
         final List<String> bookmarks = new ArrayList<String>();
+        // index marks opened in this paragraph and not yet closed: id, run, attributes
+        List<Object> openMarks;
 
         Para(String id) {
             this.id = id;
@@ -1286,6 +1288,7 @@ final class OdtReader {
             start = Paragraph.NUMBERED.equals(kind) ? list.start : 0;
             keptList = ls == null ? null : keptList(ls, kinds, fs);
         }
+        closeIndexMarks(p, null);
         RichText text = trimEnd(p.text.build());
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(kind)) {
@@ -1755,6 +1758,25 @@ final class OdtReader {
                 p.space = false;
             } else if (referenceField(n, x, p, props)) {
                 p.space = false;
+            } else if ("alphabetical-index-mark-start".equals(n)) {
+                // a range: its entry is the text the range spans, known at its end
+                if (p.openMarks == null) {
+                    p.openMarks = new ArrayList<Object>();
+                }
+                String id = x.attr("id");
+                p.openMarks.add(id == null ? "" : id);
+                p.openMarks.add(Integer.valueOf(p.text.runCount()));
+                p.openMarks.add(fieldAttributes(x));
+                x.skipElement();
+                p.text.append(new Field("XE", "", false), style(props, p.link, p.revision));
+            } else if ("alphabetical-index-mark-end".equals(n)) {
+                String id = x.attr("id");
+                String attrs = fieldAttributes(x);
+                x.skipElement();
+                closeIndexMarks(p, id == null ? "" : id);
+                // the end of the range, which only OpenDocument writes
+                p.text.append(new Field("", "", false).withOdfElement(n, attrs),
+                        style(props, p.link, p.revision));
             } else if ("ruby".equals(n) || "meta".equals(n) || "sequence".equals(n)
                     || "bibliography-mark".equals(n)) {
                 spans(x, p, props);
@@ -1815,6 +1837,33 @@ final class OdtReader {
         }
         p.text.append(new Field(instruction, x.elementText(), false), style(props, p.link, p.revision));
         return true;
+    }
+
+    /// Gives the index mark opened with `id` (every open one when null) the term its range
+    /// spans so far: a Word XE field carrying the OpenDocument start element.
+    private static void closeIndexMarks(Para p, String id) {
+        if (p.openMarks == null) {
+            return;
+        }
+        for (int i = p.openMarks.size() - 3; i >= 0; i -= 3) {
+            if (id == null || id.equals(p.openMarks.get(i))) {
+                int run = ((Integer) p.openMarks.get(i + 1)).intValue();
+                String attrs = (String) p.openMarks.get(i + 2);
+                String term = p.text.textFrom(run + 1).trim();
+                StringBuilder ins = new StringBuilder("XE \"");
+                for (int c = 0; c < term.length(); c++) {
+                    char ch = term.charAt(c);
+                    if (ch != '"') {
+                        ins.append(ch);
+                    }
+                }
+                p.text.setObject(run, new Field(ins.append('"').toString(), "", false)
+                        .withOdfElement("alphabetical-index-mark-start", attrs));
+                p.openMarks.remove(i + 2);
+                p.openMarks.remove(i + 1);
+                p.openMarks.remove(i);
+            }
+        }
     }
 
     private static void text(Para p, String raw, DocxReader.Props props) {

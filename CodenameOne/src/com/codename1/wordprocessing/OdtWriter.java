@@ -1093,6 +1093,25 @@ final class OdtWriter {
         return true;
     }
 
+    // the ids of the index ranges whose start this writer wrote, so an end is written only
+    // after its start: a start edited into a plain index entry leaves its end unwritten
+    private final java.util.Set<String> indexRanges = new java.util.HashSet<String>();
+
+    /// Whether field `f`, kept as the OpenDocument element it was read from, is written; an
+    /// index range's end is written only when its start was.
+    private boolean keepOdfMark(Field f) {
+        boolean start = "alphabetical-index-mark-start".equals(f.odfElement);
+        if (!start && !"alphabetical-index-mark-end".equals(f.odfElement)) {
+            return true;
+        }
+        String id = OdfFrames.attr(f.odfAttributes == null ? "" : f.odfAttributes, "text:id");
+        if (start) {
+            indexRanges.add(id);
+            return true;
+        }
+        return indexRanges.contains(id);
+    }
+
     // point field marks (check boxes) written for a Word begin mark, whose end writes nothing
     private int pointMarks;
 
@@ -1460,18 +1479,12 @@ final class OdtWriter {
         } else if (o instanceof FieldMark) {
             fieldMark(b, (FieldMark) o);
             lastSpace = false;
-        } else if (o instanceof Field && isFormField(((Field) o).type())) {
-            // a Word form field held whole: a field mark around its result
-            Field f = (Field) o;
-            fieldMark(b, new FieldMark(f.instruction, f.locked, f.docxFormData));
-            span(b, f.result, style);
-            fieldMark(b, new FieldMark(null, false, null));
-            lastSpace = false;
-        } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
-            lastSpace = false;
         } else if (o instanceof Field && ((Field) o).odfElement != null) {
             // a field read from an element the instruction cannot name, unedited
             Field f = (Field) o;
+            if (!keepOdfMark(f)) {
+                return;
+            }
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
                     .append("\"><text:").append(f.odfElement);
             if (f.locked) {
@@ -1487,6 +1500,15 @@ final class OdtWriter {
             b.append('>');
             DocxWriter.esc(b, f.result);
             b.append("</text:").append(f.odfElement).append("></text:span>");
+            lastSpace = false;
+        } else if (o instanceof Field && isFormField(((Field) o).type())) {
+            // a Word form field held whole: a field mark around its result
+            Field f = (Field) o;
+            fieldMark(b, new FieldMark(f.instruction, f.locked, f.docxFormData));
+            span(b, f.result, style);
+            fieldMark(b, new FieldMark(null, false, null));
+            lastSpace = false;
+        } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
         } else if (o instanceof Field) {
             Field f = (Field) o;
