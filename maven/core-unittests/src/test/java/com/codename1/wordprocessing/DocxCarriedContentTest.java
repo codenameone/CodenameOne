@@ -96,6 +96,65 @@ class DocxCarriedContentTest extends UITestBase {
     }
 
     @Test
+    void aRunLanguageWithEastAsianAndBidiRoundTripsOnce() throws IOException {
+        String lang = "<w:lang w:val=\"fr-FR\" w:eastAsia=\"ja-JP\" w:bidi=\"ar-SA\"/>";
+        Document d = body("<w:p><w:r><w:rPr>" + lang + "</w:rPr><w:t>Bonjour</w:t></w:r></w:p>"
+                + "<w:p><w:r><w:rPr><w:lang w:eastAsia=\"zh-CN\"/></w:rPr><w:t>Ni</w:t></w:r></w:p>");
+        String doc = saved(d, "word/document.xml");
+        assertEquals(1, count(doc, lang), doc);
+        assertEquals(1, count(doc, "<w:lang w:eastAsia=\"zh-CN\"/>"), doc);
+        assertEquals(2, count(doc, "<w:lang "), "no second lang element: " + doc);
+    }
+
+    @Test
+    void aRunGivenAnotherLanguageWritesItAndKeepsTheOtherScripts() {
+        String carried = "<w:b/><w:lang w:val=\"fr-FR\" w:eastAsia=\"ja-JP\" w:bidi=\"ar-SA\"/>";
+        assertEquals(carried, DocxWriter.languageReconciled(carried, "fr-FR"));
+        assertEquals("<w:b/><w:lang w:val=\"de-DE\" w:eastAsia=\"ja-JP\" w:bidi=\"ar-SA\"/>",
+                DocxWriter.languageReconciled(carried, "de-DE"));
+        assertEquals("<w:b/><w:lang w:eastAsia=\"ja-JP\" w:bidi=\"ar-SA\"/>",
+                DocxWriter.languageReconciled(carried, ""));
+        assertEquals("<w:b/>", DocxWriter.languageReconciled("<w:b/><w:lang w:val=\"fr-FR\"/>", ""));
+        assertEquals("<w:lang w:val=\"de-DE\" w:eastAsia=\"zh-CN\"/>",
+                DocxWriter.languageReconciled("<w:lang w:eastAsia=\"zh-CN\"/>", "de-DE"));
+    }
+
+    @Test
+    void anEditedRunLanguageIsSavedNotTheStaleOne() throws IOException {
+        Document d = body("<w:p><w:r><w:rPr><w:lang w:val=\"fr-FR\" w:eastAsia=\"ja-JP\"/></w:rPr>"
+                + "<w:t>Bonjour</w:t></w:r></w:p>");
+        Paragraph p = (Paragraph) d.get(0);
+        TextStyle read = p.text.runStyle(0);
+        assertEquals("fr-FR", read.getLanguage());
+        d = d.withBlock(0, p.withText(RichText.of("Hallo", read.withLanguage("de-DE"))));
+        String doc = saved(d, "word/document.xml");
+        assertTrue(doc.indexOf("<w:lang w:val=\"de-DE\" w:eastAsia=\"ja-JP\"/>") >= 0, doc);
+        assertTrue(doc.indexOf("fr-FR") < 0, doc);
+    }
+
+    @Test
+    void aDefaultTypingEveryXmlFileDoesNotReportTheContentTypesAsLost() throws IOException {
+        String ct = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"xml\" ContentType=\"application/vnd.openxmlformats-"
+                + "officedocument.wordprocessingml.document.main+xml\"/><Default Extension=\"rels\" "
+                + "ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/></Types>";
+        String rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/"
+                + "relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/"
+                + "officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
+                + "</Relationships>";
+        String body = "<w:document" + NS + "><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body>"
+                + "</w:document>";
+        byte[] src = DocxFormatTest.zip(new String[] {"[Content_Types].xml", "_rels/.rels",
+                "word/document.xml"}, new String[] {ct, rels, body});
+        Document d = DocxFormatTest.read(src);
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        d.write(o, Document.Format.DOCX);
+        String labels = String.valueOf(com.codename1.impl.office.PackagePassthrough.losses(src,
+                o.toByteArray()));
+        assertTrue(labels.indexOf("Types") < 0 && labels.indexOf("Default") < 0, labels);
+    }
+
+    @Test
     void anEditedControlFallsBackToItsText() {
         ContentControl read = new ContentControl(ContentControl.PLAIN_TEXT, "t", "", "Bonjour")
                 .withSourceProps("<w:sdtPr/>", null).withSourceContent("<w:sdtContent>X</w:sdtContent>");

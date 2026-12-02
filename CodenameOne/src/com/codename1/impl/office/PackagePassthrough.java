@@ -7678,6 +7678,12 @@ public final class PackagePassthrough {
 
     private static String typeOf(String part, Map<String, String> overrides,
             Map<String, String> defaults) {
+        if (CT.equals(part)) {
+            // the content types stream is not a part and has no type, even when a Default
+            // types every .xml file (as the main document): its Types and Default elements
+            // would otherwise count as document markup a save lost
+            return null;
+        }
         String t = overrides.get(part);
         if (t != null) {
             return t;

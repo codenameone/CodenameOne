@@ -2090,6 +2090,41 @@ final class DocxWriter {
         "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle",
         "rPr", "sectPr", "pPrChange"};
 
+    /// Carried run markup whose `w:lang` states the model's language: a run given another
+    /// language after it was read writes that one, while the element's East Asian and complex
+    /// script languages, which the model does not hold, stay as read. An unchanged run comes
+    /// back as it was.
+    static String languageReconciled(String markup, String lang) {
+        int at = markup.indexOf("<w:lang ");
+        if (at < 0) {
+            return markup;
+        }
+        int end = markup.indexOf('>', at);
+        if (end < 0) {
+            return markup;
+        }
+        String old = DocxReader.wordLanguage(markup);
+        if (lang.equals(old == null ? "" : old)) {
+            return markup;
+        }
+        String tag = markup.substring(at, end + 1);
+        int v = tag.indexOf(" w:val=\"");
+        if (v >= 0) {
+            int q = tag.indexOf('"', v + 8);
+            tag = q < 0 ? tag : tag.substring(0, v) + tag.substring(q + 1);
+        }
+        if (lang.length() > 0) {
+            StringBuilder l = new StringBuilder(" w:val=\"");
+            esc(l, lang);
+            l.append('"');
+            tag = "<w:lang" + l + tag.substring(7);
+        }
+        String rest = markup.substring(0, at) + markup.substring(end + 1);
+        // a lang left with no attribute says nothing
+        boolean empty = tag.indexOf('=') < 0;
+        return empty ? rest : markup.substring(0, at) + tag + markup.substring(end + 1);
+    }
+
     /// The children of CT_RPr in schema order, which a reader may insist on.
     private static final String[] RPR_ORDER = {"rStyle", "rFonts", "b", "bCs", "i", "iCs",
         "caps", "smallCaps", "strike", "dstrike", "outline", "shadow", "emboss", "imprint",
@@ -2230,7 +2265,7 @@ final class DocxWriter {
             b.append(sorted);
         }
         if (s.markup.length() > 0) {
-            String carried = s.markup;
+            String carried = languageReconciled(s.markup, lang);
             int rs = carried.indexOf(RSTYLE_OPEN);
             if (rs >= 0 && s.charStyle.length() > 0) {
                 // restyled after it was read: its own rStyle is already written above
