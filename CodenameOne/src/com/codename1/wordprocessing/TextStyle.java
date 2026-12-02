@@ -238,7 +238,7 @@ public final class TextStyle {
         }
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, v);
+                themeColor, themeFill, highlight, markup, v, formatChange);
     }
 
     /// A copy carrying run properties of the source file the model does not hold.
@@ -257,7 +257,7 @@ public final class TextStyle {
         }
         return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, v, wrap);
+                themeColor, themeFill, highlight, v, wrap, formatChange);
     }
 
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
@@ -265,6 +265,35 @@ public final class TextStyle {
             Revision revision, int effects, float spacing, float position, int scale, String ruby,
             int enclose, String charStyle, String themeColor, String themeFill, String highlight,
             String markup, String wrap) {
+        this(font, size, color, bold, italic, underline, strike, background, link, script,
+                revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor,
+                themeFill, highlight, markup, wrap, "");
+    }
+
+    /// The source file's tracked formatting change on this run (a `w:rPrChange`: who changed
+    /// the run's properties, when, and what they were before), as its markup, or empty. Every
+    /// derived copy starts without it, so changing the run's formatting again drops the record
+    /// and the change is never written beside properties it does not describe. Part of
+    /// equality, so a changed run is not merged with an unchanged neighbour.
+    final String formatChange;
+
+    /// A copy carrying a tracked formatting change, given as `formatChange` is.
+    TextStyle withFormatChange(String value) {
+        String v = value == null ? "" : value;
+        if (v.equals(formatChange)) {
+            return this;
+        }
+        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, v);
+    }
+
+    private TextStyle(String font, float size, int color, boolean bold, boolean italic,
+            boolean underline, boolean strike, int background, String link, String script,
+            Revision revision, int effects, float spacing, float position, int scale, String ruby,
+            int enclose, String charStyle, String themeColor, String themeFill, String highlight,
+            String markup, String wrap, String formatChange) {
+        this.formatChange = formatChange == null ? "" : formatChange;
         if (Float.isNaN(size) || size <= 0 || size > 1638) {
             throw new IllegalArgumentException("Invalid font size " + size);
         }
@@ -729,6 +758,7 @@ public final class TextStyle {
                 && themeColor.equals(t.themeColor) && themeFill.equals(t.themeFill)
                 && highlight.equals(t.highlight)
                 && markup.equals(t.markup) && wrap.equals(t.wrap)
+                && formatChange.equals(t.formatChange)
                 && (revision == null ? t.revision == null : revision.equals(t.revision));
     }
 
@@ -739,7 +769,7 @@ public final class TextStyle {
     /// the hash
     @Override
     public int hashCode() {
-        int h = font.hashCode() + markup.hashCode() * 17 + wrap.hashCode() * 13;
+        int h = font.hashCode() + markup.hashCode() * 17 + wrap.hashCode() * 13 + formatChange.hashCode();
         h = h * 31 + Float.floatToIntBits(size);
         h = h * 31 + color;
         h = h * 31 + background;

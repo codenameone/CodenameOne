@@ -204,6 +204,13 @@ public final class Paragraph implements Block {
     // format, written back beside the modelled ones. Not part of equals.
     final String propMarkup;
 
+    // The source file's tracked formatting change on this paragraph (a w:pPrChange: who
+    // changed its properties, when, and what they were before) as markup, and the paragraph
+    // format it was read beside (formatKey). Not part of equals; read through formatChange(),
+    // which answers it only while the format is unchanged.
+    private final String formatChange;
+    private final String formatChangeKey;
+
     // The list a file numbered this paragraph by and what it decoded to, so a writer can keep
     // that file's list definition while the paragraph's list is unchanged. Not part of equals.
     final String sourceList;
@@ -363,6 +370,8 @@ public final class Paragraph implements Block {
         this.dropCapLines = Math.max(0, Math.min(10, x.dropCapLines));
         this.dropCapMargin = this.dropCapLines > 0 && x.dropCapMargin;
         this.propMarkup = x.propMarkup == null ? "" : x.propMarkup;
+        this.formatChange = x.formatChange == null ? "" : x.formatChange;
+        this.formatChangeKey = x.formatChangeKey == null ? "" : x.formatChangeKey;
         this.sourceList = x.sourceList == null ? "" : x.sourceList;
         this.statedIndent = x.statedIndent;
         this.listHeader = x.listHeader;
@@ -455,6 +464,45 @@ public final class Paragraph implements Block {
         return with(x);
     }
 
+    /// A copy carrying a tracked formatting change read from a file, recorded against this
+    /// paragraph's current format: a later change of that format drops it.
+    Paragraph withFormatChange(String value) {
+        Ext x = ext();
+        x.formatChange = value == null ? "" : value;
+        x.formatChangeKey = formatKey();
+        return with(x);
+    }
+
+    /// The tracked formatting change this paragraph was read with, or empty when it had none
+    /// or its format has changed since, which makes the record describe properties it no
+    /// longer has.
+    String formatChange() {
+        if (formatChange.length() == 0 || !formatChangeKey.equals(formatKey())) {
+            return "";
+        }
+        return formatChange;
+    }
+
+    /// The paragraph's format, everything but its id, text and bookmarks, as one string.
+    String formatKey() {
+        StringBuilder b = new StringBuilder(128);
+        b.append(style).append('|').append(align).append('|').append(list).append('|')
+                .append(listLevel).append('|').append(listStart).append('|').append(before)
+                .append('|').append(after).append('|').append(indent).append('|')
+                .append(lineSpacing).append('|').append(pageBreak).append(keepNext)
+                .append(keepLines).append(widowControl).append(rtl).append(ltr).append(columnBreak)
+                .append(dropCapMargin).append(listHeader).append('|').append(firstLine)
+                .append('|').append(rightIndent).append('|');
+        for (TabStop t : tabs) {
+            b.append(t.position).append(t.alignment).append(t.leader).append(',');
+        }
+        b.append('|')
+                .append(outlineLevel).append('|').append(shading).append('|').append(borders)
+                .append('|').append(borderColor).append('|').append(borderWidth).append('|')
+                .append(listFormat).append('|').append(dropCapLines);
+        return b.toString();
+    }
+
     // The attributes added after the public constructors were fixed, carried as one value so a
     // copy changes one of them without a constructor per combination.
     private static final class Ext {
@@ -473,6 +521,8 @@ public final class Paragraph implements Block {
         int dropCapLines;
         boolean dropCapMargin;
         String propMarkup = "";
+        String formatChange = "";
+        String formatChangeKey = "";
         String sourceList = "";
         int statedIndent;
         boolean listHeader;
@@ -501,6 +551,8 @@ public final class Paragraph implements Block {
         x.dropCapLines = dropCapLines;
         x.dropCapMargin = dropCapMargin;
         x.propMarkup = propMarkup;
+        x.formatChange = formatChange;
+        x.formatChangeKey = formatChangeKey;
         x.sourceList = sourceList;
         x.statedIndent = statedIndent;
         x.listHeader = listHeader;

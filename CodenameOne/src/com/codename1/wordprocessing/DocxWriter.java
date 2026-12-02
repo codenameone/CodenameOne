@@ -1616,6 +1616,9 @@ final class DocxWriter {
             b.setLength(inner);
             b.append(sorted);
         }
+        // a tracked formatting change, the schema's last child; dropped once the format the
+        // file recorded it against has been changed again
+        b.append(p.formatChange());
         b.append("</w:pPr>");
         if (p.columnBreak) {
             b.append("<w:r><w:br w:type=\"column\"/></w:r>");
@@ -2124,6 +2127,8 @@ final class DocxWriter {
             b.setLength(inner);
             b.append(sorted);
         }
+        // the run's tracked formatting change, the schema's last child
+        b.append(s.formatChange);
         b.append("</w:rPr>");
     }
 

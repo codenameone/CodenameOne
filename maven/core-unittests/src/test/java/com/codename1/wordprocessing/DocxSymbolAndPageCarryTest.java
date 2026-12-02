@@ -217,6 +217,35 @@ class DocxSymbolAndPageCarryTest extends UITestBase {
     }
 
     @Test
+    void formattingChangesStayOnTheirOwnParagraphAmongIdenticalOnes() throws IOException {
+        String plain = "<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>same</w:t></w:r></w:p>";
+        String body = "<w:document" + NS + "><w:body>" + plain + "<w:p><w:pPr><w:jc w:val=\"center\"/>"
+                + "<w:pPrChange w:id=\"5\" w:author=\"B\" w:date=\"2020-01-01T00:00:00Z\"><w:pPr/></w:pPrChange></w:pPr>"
+                + "<w:r><w:rPr><w:b/><w:rPrChange w:id=\"6\" w:author=\"B\"><w:rPr/></w:rPrChange></w:rPr>"
+                + "<w:t>same</w:t></w:r></w:p>" + plain + "<w:sectPr/></w:body></w:document>";
+        Document d = DocxFormatTest.read(pack(body, "", SETTINGS, false));
+        Paragraph a = (Paragraph) d.blocks.get(0);
+        Paragraph b = (Paragraph) d.blocks.get(1);
+        assertEquals("", a.formatChange());
+        assertEquals("", a.text.styleAt(0).formatChange);
+        assertTrue(b.formatChange().indexOf("w:id=\"5\"") >= 0, b.formatChange());
+        assertTrue(b.text.styleAt(0).formatChange.indexOf("w:id=\"6\"") >= 0);
+        String s = part(save(d), "word/document.xml");
+        assertEquals(1, count(s, "<w:pPrChange"), s);
+        assertEquals(1, count(s, "<w:rPrChange"), s);
+        int first = s.indexOf("same");
+        int pc = s.indexOf("<w:pPrChange");
+        int rc = s.indexOf("<w:rPrChange");
+        int second = s.indexOf("same", first + 4);
+        assertTrue(pc > first && pc < second && rc > first && rc < second, s);
+        assertTrue(s.indexOf("w:date=\"2020-01-01T00:00:00Z\"") > 0, s);
+        // a later change of that formatting drops the record; a new id does not
+        assertEquals("", b.withAlign(Paragraph.RIGHT).formatChange());
+        assertEquals("", b.text.styleAt(0).withBold(false).formatChange);
+        assertEquals(b.formatChange(), b.withId("other").formatChange());
+    }
+
+    @Test
     void gridBeforeIsWrittenBackInsteadOfEmptyCells() throws IOException {
         String body = "<w:document" + NS + "><w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"1000\"/><w:gridCol w:w=\"1000\"/>"
                 + "</w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r>"

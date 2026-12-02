@@ -157,6 +157,8 @@ final class DocxReader {
         String markup;
         String charStyle;
         Integer enclose;
+        /// The run's tracked formatting change (`w:rPrChange`) as markup; never inherited.
+        String change;
 
         void effect(int bit, boolean on) {
             if (on) {
@@ -214,6 +216,8 @@ final class DocxReader {
     static final class Para {
         /// Paragraph properties the model does not hold, as markup; never inherited.
         String markup;
+        /// The paragraph's tracked formatting change (`w:pPrChange`) as markup; never inherited.
+        String change;
         String align;
         Float before;
         Float after;
@@ -2043,7 +2047,8 @@ final class DocxReader {
                                 + listFormat + '|' + level + '|' + start)
                 .withStatedIndent((direct.indent != null ? Paragraph.STATED_LEFT : 0)
                         | (direct.rightIndent != null ? Paragraph.STATED_RIGHT : 0)
-                        | (direct.firstLine != null ? Paragraph.STATED_FIRST : 0)));
+                        | (direct.firstLine != null ? Paragraph.STATED_FIRST : 0))
+                .withFormatChange(direct.change));
     }
 
     /// Whether an element only wraps rows of a table, or cells of a row: a content control or
@@ -2115,6 +2120,11 @@ final class DocxReader {
                 continue;
             }
             String n = x.name;
+            if ("pPrChange".equals(n) && styleId != null) {
+                String raw = x.rawElement();
+                p.change = changeMarkup(raw);
+                continue;
+            }
             if ("pStyle".equals(n) && styleId != null) {
                 styleId[0] = x.attr("val");
                 // A paragraph that names the default style outright says so again on save: the
@@ -2261,6 +2271,67 @@ final class DocxReader {
 
     /// Whether every prefixed name in `raw` is of the main namespace or `w14`, which are all
     /// the writer declares (`w14` on the root of a part whose markup uses it).
+    /// A tracked formatting change's markup kept for the writer: every element must be of the
+    /// main namespace (or the change is not kept, null), and attributes of any other
+    /// namespace (a `w16du:dateUtc`) are left out, since the writer declares none of them.
+    static String changeMarkup(String raw) {
+        StringBuilder b = new StringBuilder(raw.length());
+        int i = 0;
+        int n = raw.length();
+        while (i < n) {
+            int lt = raw.indexOf('<', i);
+            if (lt < 0) {
+                b.append(raw, i, n);
+                break;
+            }
+            b.append(raw, i, lt);
+            int k = lt + 1;
+            if (k < n && raw.charAt(k) == '/') {
+                k++;
+            }
+            if (!raw.startsWith("w:", k)) {
+                return null;
+            }
+            int nameEnd = k;
+            while (nameEnd < n && " \t\r\n/>".indexOf(raw.charAt(nameEnd)) < 0) {
+                nameEnd++;
+            }
+            b.append(raw, lt, nameEnd);
+            int j = nameEnd;
+            while (j < n) {
+                char c = raw.charAt(j);
+                if (c == '>' || c == '/') {
+                    break;
+                }
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                    j++;
+                    continue;
+                }
+                int eq = raw.indexOf('=', j);
+                if (eq < 0 || eq + 1 >= n) {
+                    return null;
+                }
+                char q = raw.charAt(eq + 1);
+                int close = raw.indexOf(q, eq + 2);
+                if ((q != '"' && q != '\'') || close < 0) {
+                    return null;
+                }
+                String name = raw.substring(j, eq).trim();
+                if (name.startsWith("w:")) {
+                    b.append(' ').append(raw, j, close + 1);
+                }
+                j = close + 1;
+            }
+            int gt = raw.indexOf('>', j);
+            if (gt < 0) {
+                return null;
+            }
+            b.append(raw, j, gt + 1);
+            i = gt + 1;
+        }
+        return b.toString();
+    }
+
     private static boolean mainNamespaceOnly(String raw) {
         for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
             int at = i;
@@ -3045,6 +3116,7 @@ final class DocxReader {
         Props p = st.base == null ? defaults.copy() : st.base.copy();
         Props direct = null;
         String markup = null;
+        String change = null;
         String charStyle = null;
         Note pendingNote = null;
         TextStyle pendingStyle = null;
@@ -3060,6 +3132,7 @@ final class DocxReader {
                 direct = new Props();
                 charStyle = runPropsWithStyle(x, direct);
                 markup = direct.markup;
+                change = direct.change;
                 if (charStyle != null && customCharStyle(charStyle) == null) {
                     // a built-in character style (Hyperlink, a note reference) the model folds
                     // into the run's formatting: its reference was in the file, so a save keeps it
@@ -3079,6 +3152,9 @@ final class DocxReader {
             String charName = customCharStyle(charStyle);
             if (charName != null) {
                 style = style.withCharStyle(charName);
+            }
+            if (change != null) {
+                style = style.withFormatChange(change);
             }
             if (("t".equals(n) || "delText".equals(n)) && pendingNote != null) {
                 String mark = x.elementText();
@@ -3237,6 +3313,9 @@ final class DocxReader {
             if ("rStyle".equals(x.name)) {
                 styleId = x.attr("val");
                 x.skipElement();
+            } else if ("rPrChange".equals(x.name)) {
+                String raw = x.rawElement();
+                p.change = changeMarkup(raw);
             } else if (unmodeledRunProp(x) || w14(x)) {
                 String raw = x.rawElement();
                 p.markup = p.markup == null ? raw : p.markup + raw;
