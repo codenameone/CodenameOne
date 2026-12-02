@@ -2227,8 +2227,19 @@ stored hash, so the old store's hashes can stay as they are:
   (`pbkdf2_sha256$...`), passlib (`$pbkdf2-sha256$...`) and Werkzeug
   (`pbkdf2:sha256:...`) hashes, with the digest and the round count taken from
   each stored value. Register it under an id of your choosing.
+* `{argon2}` and `{scrypt}` read what Spring Security's `Argon2PasswordEncoder`
+  and `SCryptPasswordEncoder` store. `Argon2PasswordEncoder` also reads the
+  PHC strings of passlib and argon2-cffi and Django's `argon2$...`;
+  `SCryptPasswordEncoder` also reads Django (`scrypt$...`), Werkzeug
+  (`scrypt:...`) and passlib (`$scrypt$...`). A stored value that asks for more
+  memory, passes or lanes than the encoder's limits is not verified.
 * Any other algorithm is a `PasswordEncoder` you write and register under its
   own id.
+
+One framework's table can mix schemes. Django keeps `pbkdf2_sha256$` and
+`argon2$` rows side by side, so `IdentityMigration.addPasswordPrefix("argon2$",
+"django-argon2")` files the argon2 rows under their own id, ahead of the
+prefix `setPasswordPrefix` gives everything else.
 
 [source,java,role=cn1-no-try]
 ----
@@ -2653,9 +2664,10 @@ read by the build, because it decides what's linked into the server.
   bearer tokens (JWTs) and `remember-me` are covered. Anything else is a filter
   or an `AuthenticationProvider` of your own.
 * **Other password schemes.** The delegating encoder knows `{pbkdf2-sha256}`,
-  `{bcrypt}`, the two Spring PBKDF2 schemes and `{noop}`. A password stored
-  under another id, such as `{argon2}` or `{scrypt}`, is refused unless you register
-  an encoder for it.
+  `{bcrypt}`, the two Spring PBKDF2 schemes, `{argon2}`, `{scrypt}` and
+  `{noop}`. A password stored under another id is refused unless you register
+  an encoder for it. Argon2 and scrypt are computed in Java, one lane at a
+  time, so they cost a sign-in more than the default.
 * **Opaque access tokens and token introspection.** A resource server verifies
   JWTs, and the authorization server issues them.
 * **In the authorization server:** remembered consent, the RFC 7592
