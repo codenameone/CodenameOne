@@ -41,7 +41,7 @@ class ImapStoreTest {
             "S: * OK IMAP ready",
             "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
             "C: A2 SELECT \"INBOX\"", "S: * 3 EXISTS", "S: A2 OK [READ-WRITE] done",
-            "C: A3 UID SEARCH UNSEEN", "S: * SEARCH 42", "S: A3 OK done",
+            "C: A3 UID SEARCH UNSEEN NOT DELETED", "S: * SEARCH 42", "S: A3 OK done",
             "C: A4 UID FETCH 42 BODY.PEEK[]",
             "S: * 1 FETCH (UID 42 BODY[] {" + BODY.length() + "}\r\n" + BODY + ")",
             "S: A4 OK done",
@@ -97,7 +97,7 @@ class ImapStoreTest {
             "S: * OK IMAP ready",
             "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
             "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
-            "C: A3 UID SEARCH ALL", "S: A3 OK done",
+            "C: A3 UID SEARCH NOT DELETED", "S: A3 OK done",
             "C: A4 UID STORE 7 +FLAGS (\\Deleted)", "S: A4 OK done",
             "C: A5 CAPABILITY", "S: * CAPABILITY IMAP4rev1", "S: A5 OK done",
             "C: A6 UID STORE 8 +FLAGS (\\Deleted)", "S: A6 OK done",
@@ -115,13 +115,37 @@ class ImapStoreTest {
     }
 
     @Test
+    void aPendingDeleteIsClosedBeforeAnotherFolderIsSelected() throws Throwable {
+        String[] script = {
+            "S: * OK IMAP ready",
+            "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
+            "C: A2 SELECT \"A\"", "S: A2 OK done",
+            "C: A3 UID SEARCH NOT DELETED", "S: A3 OK done",
+            "C: A4 UID STORE 7 +FLAGS (\\Deleted)", "S: A4 OK done",
+            "C: A5 CAPABILITY", "S: * CAPABILITY IMAP4rev1", "S: A5 OK done",
+            "C: A6 CLOSE", "S: A6 OK closed",
+            "C: A7 SELECT \"B\"", "S: A7 OK done",
+            "C: A8 UID SEARCH NOT DELETED", "S: A8 OK done",
+            "C: A9 LOGOUT", "S: * BYE", "S: A9 OK bye",
+        };
+        try (ScriptedMailServer server = new ScriptedMailServer(script)) {
+            MailReceiver r = MailReceivers.fromConfig(server.config("imap", true));
+            assertTrue(r.fetch("A", false).isEmpty());
+            r.delete("7");
+            assertTrue(r.fetch("B", false).isEmpty());
+            r.close();
+            server.verify(script.length);
+        }
+    }
+
+    @Test
     void oversizedMessageIsSkippedAndTheRestFetched() throws Throwable {
         String big = "From: a@example.com\r\n\r\n" + "x".repeat(300) + "\r\n";
         String[] script = {
             "S: * OK IMAP ready",
             "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
             "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
-            "C: A3 UID SEARCH ALL", "S: * SEARCH 5 6", "S: A3 OK done",
+            "C: A3 UID SEARCH NOT DELETED", "S: * SEARCH 5 6", "S: A3 OK done",
             "C: A4 UID FETCH 5 BODY.PEEK[]",
             "S: * 1 FETCH (UID 5 BODY[] {" + big.length() + "}\r\n" + big + ")",
             "S: A4 OK done",
@@ -149,7 +173,7 @@ class ImapStoreTest {
             "S: * OK IMAP ready",
             "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
             "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
-            "C: A3 UID SEARCH ALL", "S: * SEARCH 42", "S: A3 OK done",
+            "C: A3 UID SEARCH NOT DELETED", "S: * SEARCH 42", "S: A3 OK done",
             "C: A4 UID FETCH 42 BODY.PEEK[]",
             "S: * 3 FETCH (FLAGS (\\Seen) UID 99)",
             "S: * 2 FETCH (UID 99 BODY[] {" + other.length() + "}\r\n" + other + ")",

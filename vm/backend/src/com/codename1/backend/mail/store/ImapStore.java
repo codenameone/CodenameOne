@@ -41,7 +41,8 @@ import java.util.List;
 ///   (when `cn1.mail.store.accessToken` is set), and only over TLS unless
 ///   `allowInsecureAuth` is set.
 /// - `STARTTLS`, with injected cleartext refused as in SMTP.
-/// - [#fetch] selects the folder, runs `UID SEARCH UNSEEN` or `ALL` and then
+/// - [#fetch] selects the folder, runs `UID SEARCH UNSEEN NOT DELETED` or
+///   `UID SEARCH NOT DELETED` and then
 ///   `UID FETCH <uid> BODY.PEEK[]` per message, which leaves its read mark
 ///   alone; [#markSeen] sets it.
 /// - [#markSeen] and [#delete] act on the folder of the last [#fetch].
@@ -50,8 +51,9 @@ import java.util.List;
 ///   `UID EXPUNGE <uid>`. Without UIDPLUS the message is only flagged: a bare
 ///   EXPUNGE would also remove every message another client flagged
 ///   `\Deleted` and has not yet expunged. It is removed when [#close] ends
-///   the session (IMAP `CLOSE`) or when [#expunge] is called, and both remove
-///   every flagged message in the folder.
+///   the session (IMAP `CLOSE`), when a [#fetch] of another folder closes this
+///   one, or when [#expunge] is called, and each removes every flagged message
+///   in the folder. A flagged message is not fetched again meanwhile.
 /// - A message larger than `cn1.mail.store.maxMessageSize` is drained from
 ///   the connection without being kept and listed as skipped
 ///   ([FetchedMail#getSkipped]); the rest of the folder is still read.
@@ -286,6 +288,12 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                         + name);
             }
         }
+        if (pendingExpunge && selected != null && !selected.equals(name)) {
+            // SELECT closes the current folder without expunging it (RFC 3501
+            // 6.4.2), so a delete flagged there would be lost: CLOSE it first.
+            run("CLOSE", "CLOSE", null, false);
+            pendingExpunge = false;
+        }
         run("SELECT " + quoted(name), "SELECT " + name, null, false);
         selected = name;
     }
@@ -293,7 +301,8 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
     @Override
     public List<FetchedMail> fetch(String folder, boolean unseenOnly) throws IOException {
         select(folder);
-        run(unseenOnly ? "UID SEARCH UNSEEN" : "UID SEARCH ALL", "SEARCH", null, false);
+        // A message flagged for deletion but not yet expunged is not handed out again.
+        run(unseenOnly ? "UID SEARCH UNSEEN NOT DELETED" : "UID SEARCH NOT DELETED", "SEARCH", null, false);
         List<String> uids = new ArrayList<String>();
         for (Untagged u : untagged) {
             String l = u.line;

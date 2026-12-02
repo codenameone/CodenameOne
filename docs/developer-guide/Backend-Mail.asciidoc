@@ -331,8 +331,10 @@ An IMAP delete flags the message as deleted. When the server supports UIDPLUS,
 which most do, the message is then removed at once, and no other message is
 touched. Without UIDPLUS the message is only flagged, because removing it
 would also remove every message another client flagged and hasn't removed
-yet. It goes when `close` ends the session, or when you call `expunge()` on
-the `ImapStore`, and either one removes every flagged message in the folder.
+yet. It goes when `close` ends the session, when a `fetch` of another folder
+leaves this one, or when you call `expunge()` on the `ImapStore`, and each one
+removes every flagged message in the folder. Until then, `fetch` doesn't
+return the flagged message again.
 
 A message larger than `cn1.mail.store.maxMessageSize` isn't read. `fetch`
 still lists it, with a null `getMessage()` and the reason in `getSkipped()`,
