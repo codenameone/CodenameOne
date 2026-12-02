@@ -793,13 +793,60 @@ final class DocxWriter {
                 }
             }
         }
-        tableStyles(b, doc.blocks, new ArrayList<String>());
+        tableStyles(b, doc.blocks, new ArrayList<String>(), doc.sourceStyleIds);
         return b.append("</w:styles>").toString();
+    }
+
+    /// The source's table style of id `id` as written, when the fills its conditional parts
+    /// give are `fills` (read as DocxReader reads them), else null.
+    static String sourceTableStyle(Map<String, String[]> source, String id, int[] fills) {
+        if (source == null || id == null) {
+            return null;
+        }
+        String raw = null;
+        for (String[] s : source.values()) {
+            if (s[3] != null && id.equals(s[0]) && s[3].indexOf("w:type=\"table\"") >= 0) {
+                raw = s[3];
+                break;
+            }
+        }
+        if (raw != null) {
+            int[] read = {-1, -1, -1};
+            String open = "<w:tblStylePr ";
+            for (int at = raw.indexOf(open); at >= 0; at = raw.indexOf(open, at + 1)) {
+                int gt = raw.indexOf('>', at);
+                int end = raw.indexOf("</w:tblStylePr>", at);
+                if (gt < 0) {
+                    break;
+                }
+                String head = raw.substring(at, gt);
+                int slot = head.indexOf("w:type=\"firstRow\"") >= 0 ? 0
+                        : head.indexOf("w:type=\"band1Horz\"") >= 0 ? 1
+                        : head.indexOf("w:type=\"firstCol\"") >= 0 ? 2 : -1;
+                if (slot < 0 || end < 0) {
+                    continue;
+                }
+                String body = raw.substring(gt, end);
+                for (int sh = body.indexOf("<w:shd "); sh >= 0; sh = body.indexOf("<w:shd ", sh + 1)) {
+                    int f = body.indexOf("w:fill=\"", sh);
+                    int tagEnd = body.indexOf('>', sh);
+                    if (f >= 0 && f < tagEnd) {
+                        int q = body.indexOf('"', f + 8);
+                        read[slot] = Table.hex(q < 0 ? "" : body.substring(f + 8, q));
+                    }
+                }
+            }
+            if (read[0] == fills[0] && read[1] == fills[1] && read[2] == fills[2]) {
+                return raw;
+            }
+        }
+        return null;
     }
 
     /// Writes each custom table style once, as a table style whose conditional parts carry
     /// its fills.
-    private static void tableStyles(StringBuilder b, List<Block> blocks, List<String> done) {
+    private static void tableStyles(StringBuilder b, List<Block> blocks, List<String> done,
+            Map<String, String[]> source) {
         for (Block block : blocks) {
             if (!(block instanceof Table)) {
                 continue;
@@ -808,6 +855,13 @@ final class DocxWriter {
             int[] fills = t.customStyleColors();
             if (fills != null && !done.contains(t.style())) {
                 done.add(t.style());
+                String kept = sourceTableStyle(source, t.style(), fills);
+                if (kept != null) {
+                    // the source's own definition, whose fills the model left as they were read:
+                    // its borders, margins and conditional formats are kept with it
+                    b.append(kept);
+                    continue;
+                }
                 b.append("<w:style w:type=\"table\" w:customStyle=\"1\" w:styleId=\"");
                 esc(b, t.style());
                 b.append("\"><w:name w:val=\"");
@@ -824,7 +878,7 @@ final class DocxWriter {
             }
             for (int r = 0; r < t.rows(); r++) {
                 for (int c = 0; c < t.columns(); c++) {
-                    tableStyles(b, t.cell(r, c), done);
+                    tableStyles(b, t.cell(r, c), done, source);
                 }
             }
         }
@@ -1158,6 +1212,7 @@ final class DocxWriter {
                         at.put(list.get(j).id(), Integer.valueOf(j));
                     }
                 }
+                starts = clampToSection(starts, list, at);
                 closing = openSdt(b, i, starts, at, closing);
             }
             if (block instanceof Paragraph) {
@@ -1176,6 +1231,39 @@ final class DocxWriter {
                 b.append(closing.remove(closing.size() - 1));
             }
         }
+    }
+
+    /// `starts` with each control whose last block lies in a later section of the document
+    /// (the writer writes one section's blocks at a time) ended at the last block of `list`
+    /// instead, so a control around a section break is kept around the part before it.
+    private List<String[]> clampToSection(List<String[]> starts, List<Block> list,
+            Map<String, Integer> at) {
+        List<String[]> out = starts;
+        boolean copied = false;
+        for (int w = 0; w < starts.size(); w++) {
+            String[] s = starts.get(w);
+            if (at.containsKey(s[1]) || list.isEmpty() || !laterInDocument(s[0], s[1])) {
+                continue;
+            }
+            if (!copied) {
+                out = new ArrayList<String[]>(starts);
+                copied = true;
+            }
+            out.set(w, new String[] {s[0], list.get(list.size() - 1).id(), s[2], s[3]});
+        }
+        return out;
+    }
+
+    private boolean laterInDocument(String first, String last) {
+        boolean seen = false;
+        for (Block k : doc.blocks) {
+            if (k.id().equals(first)) {
+                seen = true;
+            } else if (seen && k.id().equals(last)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the source content controls by the id of their first block, built on first use
@@ -1512,6 +1600,7 @@ final class DocxWriter {
         Map<Integer, StringBuilder> anchors = paragraphId == null
                 ? new LinkedHashMap<Integer, StringBuilder>() : anchors(paragraphId);
         int offset = 0;
+        String wrap = "";
         for (int i = 0; i < text.runCount(); i++) {
             String s = text.runText(i);
             TextStyle style = text.runStyle(i);
@@ -1529,6 +1618,13 @@ final class DocxWriter {
                         end = rel;
                     }
                 }
+                if (!style.wrap.equals(wrap)) {
+                    // the tags both share stay open; only the inner ones change
+                    int keep = sharedWrap(wrap, style.wrap);
+                    closeWrap(b, wrap.substring(keep));
+                    wrap = style.wrap;
+                    b.append(wrap, keep, wrap.length());
+                }
                 if (object != null) {
                     inlineObject(b, object, style);
                 } else {
@@ -1538,8 +1634,40 @@ final class DocxWriter {
             }
             offset += s.length();
         }
+        closeWrap(b, wrap);
         for (StringBuilder rest : anchors.values()) {
             b.append(rest);
+        }
+    }
+
+    /// The length of the outer smart tags `a` and `b` open alike: a common prefix that ends
+    /// where a tag of each starts (or at the end of either).
+    static int sharedWrap(String a, String b) {
+        int best = 0;
+        int n = Math.min(a.length(), b.length());
+        for (int i = 1; i <= n; i++) {
+            if (a.charAt(i - 1) != b.charAt(i - 1)) {
+                break;
+            }
+            if (wrapBoundary(a, i) && wrapBoundary(b, i)) {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private static boolean wrapBoundary(String w, int i) {
+        return i == w.length() || w.startsWith("<w:smartTag ", i) || w.startsWith("<w:smartTag>", i);
+    }
+
+    /// Ends the smart tags `wrap` opened (see TextStyle.wrap): one end tag per start tag.
+    private static void closeWrap(StringBuilder b, String wrap) {
+        String open = "<w:smartTag";
+        for (int at = wrap.indexOf(open); at >= 0; at = wrap.indexOf(open, at + 1)) {
+            char c = at + open.length() < wrap.length() ? wrap.charAt(at + open.length()) : 'P';
+            if (c == ' ' || c == '>') {
+                b.append("</w:smartTag>");
+            }
         }
     }
 

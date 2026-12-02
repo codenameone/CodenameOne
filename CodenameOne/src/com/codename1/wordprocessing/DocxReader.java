@@ -1769,6 +1769,8 @@ final class DocxReader {
         final RichText.Builder text = new RichText.Builder();
         Props base;
         String link = "";
+        // the smart tags the runs being read sit in; see TextStyle.wrap
+        String wrap = "";
         Revision revision;
         boolean columnBreak;
         final List<String> bookmarks = new ArrayList<String>();
@@ -1787,7 +1789,8 @@ final class DocxReader {
             this.id = id;
         }
 
-        void append(String s, TextStyle style) {
+        void append(String s, TextStyle given) {
+            TextStyle style = wrap.length() > 0 ? given.withWrap(wrap) : given;
             if (fieldDepth > 0 && !fieldAbandoned) {
                 if (fieldResult && result != null) {
                     if (fieldStyle == null) {
@@ -1800,7 +1803,8 @@ final class DocxReader {
             text.append(s, style);
         }
 
-        void append(Inline o, TextStyle style) {
+        void append(Inline o, TextStyle given) {
+            TextStyle style = wrap.length() > 0 ? given.withWrap(wrap) : given;
             if (fieldDepth > 0 && !fieldAbandoned) {
                 if (fieldResult && result != null) {
                     result.append(o, style);
@@ -2522,7 +2526,9 @@ final class DocxReader {
             st.fieldSimple = false;
         } else if ("sdt".equals(n)) {
             inlineSdt(x, st);
-        } else if ("smartTag".equals(n) || "customXml".equals(n)
+        } else if ("smartTag".equals(n)) {
+            smartTag(x, st);
+        } else if ("customXml".equals(n)
                 || "sdtContent".equals(n) || "dir".equals(n) || "bdo".equals(n)) {
             children(x, st);
         } else if ("commentRangeStart".equals(n)) {
@@ -2786,6 +2792,41 @@ final class DocxReader {
         if (open != null) {
             sdtWraps.add(new String[] {first, last, open, "</w:sdtContent></w:sdt>"});
         }
+    }
+
+    /// A w:smartTag: its runs are read as any others, each carrying the tag's start tag and
+    /// properties in TextStyle.wrap so the writer puts the tag back around them.
+    private void smartTag(XmlScanner x, ParaState st) throws IOException {
+        StringBuilder open = new StringBuilder("<w:smartTag");
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            String local = a.indexOf(':') < 0 ? a : a.substring(a.indexOf(':') + 1);
+            if ("uri".equals(local) || "element".equals(local)) {
+                open.append(" w:").append(local).append("=\"");
+                DocxWriter.esc(open, x.attrValue(i));
+                open.append('"');
+            }
+        }
+        open.append('>');
+        String saved = st.wrap;
+        st.wrap = saved + open;
+        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+            if (e == XmlScanner.EOF) {
+                throw new IOException("The Word document is truncated");
+            }
+            if (e != XmlScanner.START) {
+                continue;
+            }
+            if ("smartTagPr".equals(x.name)) {
+                String raw = x.rawElement();
+                if (mainNamespaceOnly(raw)) {
+                    st.wrap = saved + open + raw;
+                }
+            } else {
+                inline(x, st);
+            }
+        }
+        st.wrap = saved;
     }
 
     private void children(XmlScanner x, ParaState st) throws IOException {
