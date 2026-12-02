@@ -4024,7 +4024,7 @@ public final class PackagePassthrough {
                 continue;
             }
             String s = str(data);
-            if (s.indexOf("<!--cn1-src ") < 0) {
+            if (s.indexOf("<!--cn1-src ") < 0 && !hasLegacy(src, sources.get(i))) {
                 continue;
             }
             if (bySize == null) {
@@ -4057,8 +4057,11 @@ public final class PackagePassthrough {
                 at = s.indexOf("<!--cn1-src ", last);
             }
             b.append(s.substring(last));
-            out.put(to, utf8(b.toString()));
+            String fin = slideLegacy(src, out, from, to, srcXml, b.toString(), srcRels, bySize,
+                    copied, types, rels, srcOv, srcDef, outOv, outDef);
+            out.put(to, utf8(fin));
             if (rels.length() > 0) {
+                changed = true;
                 out.put(relsOf(to), insertBefore(out.get(relsOf(to)), RELS_END, rels));
             }
         }
@@ -5744,6 +5747,123 @@ public final class PackagePassthrough {
             q + "defaultTextStyle", q + "modifyVerifier", q + "extLst",
             "</" + pfx + ":presentation>"};
         result.put(outMain, utf8(before(o, b.toString(), after)));
+    }
+
+
+    /// `slide`, the written markup of an edited slide read from `from`, with the source
+    /// slide's ActiveX controls (`p:controls`) and its legacy (VML) drawing put back, which
+    /// the presentation model holds neither of and so never edits. The controls come back
+    /// when the written slide has none, with the parts they name; the VML drawing comes back
+    /// when the written slide has none and something on it names a VML shape (`spid`), as a
+    /// kept embedded object or a control does. Nothing comes back when a part cannot be
+    /// placed, so a slide never names a part it lacks.
+    static String slideLegacy(Map<String, byte[]> src, Map<String, byte[]> out, String from,
+            String to, String srcXml, String slide, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, String> copied, StringBuilder types,
+            StringBuilder rels, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        if (from == null || srcXml == null || srcRels == null) {
+            return slide;
+        }
+        String result = slide;
+        int k = srcXml.indexOf(":controls>");
+        int lt = k < 0 ? -1 : srcXml.lastIndexOf('<', k);
+        if (lt >= 0 && srcXml.charAt(lt + 1) != '/' && result.indexOf(":controls>") < 0) {
+            String qname = srcXml.substring(lt + 1, k + 9);
+            int end = srcXml.indexOf("</" + qname + ">", k);
+            String pfx = qname.substring(0, qname.indexOf(':'));
+            int close = result.indexOf("</" + pfx + ":cSld>");
+            if (end > 0 && close > 0) {
+                String block = srcXml.substring(lt, end + qname.length() + 3);
+                String put = legacyRefs(src, out, from, block, srcRels, bySize, copied, types,
+                        rels, srcOv, srcDef, outOv, outDef, "/control", "/image");
+                if (put != null) {
+                    put = RawXml.declareFrom(srcXml, put);
+                    int tree = result.lastIndexOf("</" + pfx + ":spTree>", close);
+                    int ext = tree < 0 ? -1 : result.indexOf("<" + pfx + ":extLst", tree);
+                    int at = ext >= 0 && ext < close ? ext : close;
+                    result = result.substring(0, at) + put + result.substring(at);
+                }
+            }
+        }
+        if (result.indexOf("spid=\"") < 0) {
+            return result;
+        }
+        String have = str(out.get(relsOf(to))) + rels;
+        if (have.indexOf("/vmlDrawing\"") >= 0) {
+            return result;
+        }
+        for (Map<String, String> r : srcRels) {
+            String type = r.get("Type");
+            if (type != null && type.endsWith("/vmlDrawing") && r.get("Id") != null
+                    && r.get("Target") != null && !"External".equals(r.get("TargetMode"))) {
+                legacyRefs(src, out, from, "=\"" + r.get("Id") + "\"", srcRels, bySize, copied,
+                        types, rels, srcOv, srcDef, outOv, outDef, "/vmlDrawing", null);
+                break;
+            }
+        }
+        return result;
+    }
+
+    /// `xml` with every relationship id of the source slide `from` it names, of a type
+    /// ending in `kind` or `other`, placed in `out` and renamed to a fresh id added to
+    /// `rels`; null, adding nothing, when it names another kind or a part cannot be placed.
+    private static String legacyRefs(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String xml, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, String> copied, StringBuilder types,
+            StringBuilder rels, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef, String kind, String other) {
+        Map<String, byte[]> add = new HashMap<String, byte[]>();
+        Map<String, String> addCopied = new HashMap<String, String>(copied);
+        StringBuilder addTypes = new StringBuilder();
+        StringBuilder addRels = new StringBuilder();
+        String put = xml;
+        for (Map<String, String> r : srcRels) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null
+                    || xml.indexOf("=\"" + id + "\"") < 0) {
+                continue;
+            }
+            if (!type.endsWith(kind) && (other == null || !type.endsWith(other))) {
+                return null;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            String dest = target;
+            if (!external) {
+                dest = placePart(src, out, ZipParts.resolve(from, target), bySize, add,
+                        addCopied, addTypes, srcOv, srcDef, outOv, outDef, 0);
+                if (dest == null) {
+                    return null;
+                }
+                dest = "/" + dest;
+            }
+            String fresh = "rIdCn1L" + (rels.length() + addRels.length()) + "x" + id;
+            addRels.append("<Relationship Id=\"").append(attr(fresh)).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"").append(attr(dest))
+                    .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+            put = replaceAll(put, "=\"" + id + "\"", "=\"" + fresh + "\"");
+        }
+        out.putAll(add);
+        copied.putAll(addCopied);
+        types.append(addTypes);
+        rels.append(addRels);
+        return put;
+    }
+
+
+    /// Whether the source slide `from` has ActiveX controls or a legacy (VML) drawing, which
+    /// [#slideLegacy] puts back on a written slide even when nothing else on it is unedited.
+    static boolean hasLegacy(Map<String, byte[]> src, String from) {
+        if (from == null || src.get(from) == null) {
+            return false;
+        }
+        if (str(src.get(from)).indexOf(":controls>") >= 0) {
+            return true;
+        }
+        byte[] rels = src.get(relsOf(from));
+        return rels != null && str(rels).indexOf("/vmlDrawing\"") >= 0;
     }
 
 }
