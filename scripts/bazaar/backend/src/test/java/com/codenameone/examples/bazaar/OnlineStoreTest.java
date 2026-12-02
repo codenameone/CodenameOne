@@ -380,7 +380,7 @@ class OnlineStoreTest {
         // the store-currency refunds did not cover all of it.
         Map settledRow = db.queryOne("SELECT SUM(amount_cents) AS a FROM refund WHERE order_id = ?",
                 new Object[] {o.id()});
-        long settledLeft = total - ((Number) settledRow.get("a")).longValue();
+        long settledLeft = total - Rows.number(settledRow.get("a"));
         long cardLeft = ((Number) end.get("amount_cents")).longValue()
                 - ((Number) end.get("refunded_cents")).longValue();
         long expectLeft = (settledLeft * eurTotal + total / 2) / total;
@@ -392,7 +392,7 @@ class OnlineStoreTest {
         Map sum = db.queryOne("SELECT SUM(presentment_cents) AS p FROM refund WHERE order_id = ?",
                 new Object[] {o.id()});
         long refundedEur = ((Number) end.get("refunded_cents")).longValue();
-        assertEquals(((Number) sum.get("p")).longValue(), refundedEur, "each refund went back in EUR");
+        assertEquals(Rows.number(sum.get("p")), refundedEur, "each refund went back in EUR");
         assertTrue(refundedEur <= ((Number) end.get("amount_cents")).longValue());
         // The math guards a zero total and overflow.
         assertEquals(0, Checkouts.atRate(0, 920000));
@@ -462,7 +462,7 @@ class OnlineStoreTest {
                 free.shippingCents(), false, "All"));
         Map refunded = db.queryOne("SELECT SUM(amount_cents) AS a FROM refund WHERE order_id = ?",
                 new Object[] {free.id()});
-        assertTrue(((Number) refunded.get("a")).longValue() <= free.totalCents(),
+        assertTrue(Rows.number(refunded.get("a")) <= free.totalCents(),
                 refunded.get("a") + " refunded of " + free.totalCents());
     }
 
