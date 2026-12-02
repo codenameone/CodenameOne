@@ -700,6 +700,9 @@ public final class Table implements Block {
         // markup as the file gave it; both null when none
         final String odfDataStyleName;
         final String odfDataStyle;
+        // the properties (w:sdtPr, and w:sdtEndPr when present) of a Word content control
+        // wrapping the cell itself inside its row, as written; null when none
+        final String docxWrapper;
 
         /// Creates a cell format.
         ///
@@ -720,11 +723,13 @@ public final class Table implements Block {
 
         private CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin,
                 int textDirection) {
-            this(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, "", null, null);
+            this(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, "", null, null, null);
         }
 
         private CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin,
-                int textDirection, String odfChildren, String dataStyleName, String dataStyle) {
+                int textDirection, String odfChildren, String dataStyleName, String dataStyle,
+                String docxWrapper) {
+            this.docxWrapper = docxWrapper;
             this.odfChildren = odfChildren == null ? "" : odfChildren;
             this.odfDataStyleName = dataStyleName == null || dataStyle == null ? null : dataStyleName;
             this.odfDataStyle = this.odfDataStyleName == null ? null : dataStyle;
@@ -749,7 +754,7 @@ public final class Table implements Block {
         public CellFormat withShading(int value) {
             // a new fill replaces a background picture the file gave, so that markup goes
             return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection, "",
-                    odfDataStyleName, odfDataStyle);
+                    odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy with other borders.
@@ -764,7 +769,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withBorder(float width, int color) {
-            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
+            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy with another vertical alignment.
@@ -777,7 +782,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withVerticalAlign(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
+            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy with another margin.
@@ -790,7 +795,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withMargin(float value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy whose text runs another way.
@@ -803,19 +808,26 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withTextDirection(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value, odfChildren, odfDataStyleName, odfDataStyle);
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy carrying OpenDocument cell property children as markup; see `odfChildren`.
         CellFormat withOdfChildren(String value) {
             return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, value,
-                    odfDataStyleName, odfDataStyle);
+                    odfDataStyleName, odfDataStyle, docxWrapper);
         }
 
         /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
         CellFormat withOdfDataStyle(String name, String markup) {
             return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
-                    odfChildren, name, markup);
+                    odfChildren, name, markup, docxWrapper);
+        }
+
+        /// A copy wrapped, in a Word row, in a content control with these properties; see
+        /// `docxWrapper`.
+        CellFormat withDocxWrapper(String value) {
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
+                    odfChildren, odfDataStyleName, odfDataStyle, value);
         }
 
         /// Whether the text runs vertically.
@@ -855,7 +867,7 @@ public final class Table implements Block {
                     && borderColor == f.borderColor && verticalAlign == f.verticalAlign
                     && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection
                     && odfChildren.equals(f.odfChildren) && same(odfDataStyle, f.odfDataStyle)
-                    && same(odfDataStyleName, f.odfDataStyleName);
+                    && same(odfDataStyleName, f.odfDataStyleName) && same(docxWrapper, f.docxWrapper);
         }
 
         private static boolean same(String a, String b) {

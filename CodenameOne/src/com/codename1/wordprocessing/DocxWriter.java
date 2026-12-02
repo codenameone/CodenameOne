@@ -1874,6 +1874,30 @@ final class DocxWriter {
             }
         } else if (o instanceof ContentControl) {
             contentControl(b, (ContentControl) o, style);
+        } else if (o instanceof FieldMark) {
+            FieldMark m = (FieldMark) o;
+            open(b, style.withLink(null));
+            b.append("<w:r>");
+            runProps(b, style, null);
+            if (m.isBegin()) {
+                b.append("<w:fldChar w:fldCharType=\"begin\"");
+                if (m.locked) {
+                    b.append(" w:fldLock=\"1\"");
+                }
+                if (m.formData != null) {
+                    b.append('>').append(m.formData).append("</w:fldChar></w:r><w:r>");
+                } else {
+                    b.append("/></w:r><w:r>");
+                }
+                runProps(b, style, null);
+                textElement(b, "instrText", " " + m.instruction + " ");
+                b.append("</w:r><w:r>");
+                runProps(b, style, null);
+                b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
+            } else {
+                b.append("<w:fldChar w:fldCharType=\"end\"/></w:r>");
+            }
+            close(b, style.withLink(null));
         } else if (o instanceof Field) {
             Field f = (Field) o;
             open(b, style.withLink(null));
@@ -2450,6 +2474,12 @@ final class DocxWriter {
                 for (int k = c; k < Math.min(columns, c + span); k++) {
                     cellWidth += width[k];
                 }
+                Table.CellFormat wrapped = t.cellFormat(r, c);
+                String wrapper = wrapped == null ? null : wrapped.docxWrapper;
+                if (wrapper != null) {
+                    // the content control the source wrapped this cell in, kept around it
+                    b.append("<w:sdt>").append(wrapper).append("<w:sdtContent>");
+                }
                 b.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(cellWidth)
                         .append("\" w:type=\"dxa\"/>");
                 if (span > 1) {
@@ -2466,6 +2496,9 @@ final class DocxWriter {
                     b.append("<w:p/>");
                 }
                 b.append("</w:tc>");
+                if (wrapper != null) {
+                    b.append("</w:sdtContent></w:sdt>");
+                }
                 c += span;
             }
             b.append("</w:tr>");

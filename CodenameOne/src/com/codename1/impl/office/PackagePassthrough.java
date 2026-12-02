@@ -538,6 +538,9 @@ public final class PackagePassthrough {
                 }
             }
         }
+        if (srcMain != null && outMain != null) {
+            attachedTemplate(src, out, srcMain, outMain, result);
+        }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef, slideSources);
         pivots(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
@@ -816,6 +819,85 @@ public final class PackagePassthrough {
             }
         }
         return found;
+    }
+
+    /// The siblings that follow `w:attachedTemplate` in `w:settings`, in schema order.
+    private static final String[] AFTER_TEMPLATE = {"<w:linkStyles", "<w:stylePaneFormatFilter",
+        "<w:stylePaneSortMethod", "<w:documentType", "<w:mailMerge", "<w:revisionView",
+        "<w:trackRevisions", "<w:doNotTrackMoves", "<w:doNotTrackFormatting",
+        "<w:documentProtection", "<w:autoFormatOverride", "<w:styleLockTheme",
+        "<w:styleLockQFSet", "<w:defaultTabStop", "<w:autoHyphenation",
+        "<w:consecutiveHyphenLimit", "<w:hyphenationZone", "<w:doNotHyphenateCaps",
+        "<w:showEnvelope", "<w:summaryLength", "<w:clickAndTypeStyle", "<w:defaultTableStyle",
+        "<w:evenAndOddHeaders", "<w:bookFold", "<w:drawingGrid", "<w:displayHorizontalDrawingGrid",
+        "<w:displayVerticalDrawingGrid", "<w:doNotUseMarginsForDrawingGridOrigin",
+        "<w:doNotShadeFormData", "<w:noPunctuationKerning", "<w:characterSpacingControl",
+        "<w:printTwoOnOne", "<w:strictFirstAndLastChars", "<w:noLineBreaks", "<w:savePreviewPicture",
+        "<w:doNotValidateAgainstSchema", "<w:saveInvalidXml", "<w:ignoreMixedContent",
+        "<w:alwaysShowPlaceholderText", "<w:doNotDemarcateInvalidXml", "<w:saveXmlDataOnly",
+        "<w:useXSLTWhenSaving", "<w:saveThroughXslt", "<w:showXMLTags",
+        "<w:alwaysMergeEmptyNamespace", "<w:updateFields", "<w:hdrShapeDefaults",
+        "<w:footnotePr", "<w:endnotePr", "<w:compat", "<w:docVars", "<w:rsids", "<m:mathPr",
+        "<w:attachedSchema", "<w:themeFontLang", "<w:clrSchemeMapping",
+        "<w:doNotIncludeSubdocsInStats", "<w:doNotAutoCompressPictures", "<w:forceUpgrade",
+        "<w:captions", "<w:readModeInkLockDown", "<w:smartTagType", "<sl:schemaLibrary",
+        "<w:shapeDefaults", "<w:doNotEmbedSmartTags", "<w:decimalSymbol", "<w:listSeparator",
+        "</w:settings>"};
+
+    /// The source settings' `w:attachedTemplate` (the template the document was made from),
+    /// put back with its relationship. The model holds no template, so the writer never writes
+    /// one and its absence is never an edit. Only an external target is carried, verbatim with
+    /// its target mode: an internal one would name a part this save may not hold. The element
+    /// is kept out of the generic settings merge (see [#MERGE]) because its `r:id` is only
+    /// valid together with the relationship, which is renamed here so it cannot collide with
+    /// the writer's own ids.
+    private static void attachedTemplate(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result) {
+        String srcSet = related(src, srcMain, "/settings");
+        String outSet = related(out, outMain, "/settings");
+        if (srcSet == null || outSet == null || result.get(outSet) == null) {
+            return;
+        }
+        String s = str(src.get(srcSet));
+        String o = str(result.get(outSet));
+        int at = s.indexOf("<w:attachedTemplate");
+        if (at < 0 || o.indexOf("<w:attachedTemplate") >= 0) {
+            return;
+        }
+        int end = tagEnd(s, at);
+        if (end < 0) {
+            return;
+        }
+        String id = attrValue(s.substring(at, end + 1), "r:id");
+        if (id == null) {
+            return;
+        }
+        String target = null;
+        String relType = null;
+        for (Map<String, String> r : tags(src.get(relsOf(srcSet)), "Relationship")) {
+            String type = r.get("Type");
+            if (id.equals(r.get("Id")) && type != null && type.endsWith("/attachedTemplate")
+                    && "External".equals(r.get("TargetMode"))) {
+                target = r.get("Target");
+                relType = type;
+            }
+        }
+        if (target == null) {
+            return;
+        }
+        String newId = KEPT_ID + "Template";
+        result.put(outSet, utf8(before(o, "<w:attachedTemplate xmlns:r=\""
+                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\""
+                + newId + "\"/>", AFTER_TEMPLATE)));
+        StringBuilder rel = new StringBuilder();
+        rel.append("<Relationship Id=\"").append(newId).append("\" Type=\"").append(attr(relType))
+                .append("\" Target=\"").append(attr(target))
+                .append("\" TargetMode=\"External\"/>");
+        byte[] cur = result.get(relsOf(outSet));
+        if (cur == null) {
+            cur = utf8(RELS_HEAD + RELS_END);
+        }
+        result.put(relsOf(outSet), insertBefore(cur, RELS_END, rel));
     }
 
     /// The notes master of the source deck in place of the plain one the writer makes: the

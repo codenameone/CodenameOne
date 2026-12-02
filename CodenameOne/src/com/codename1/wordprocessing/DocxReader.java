@@ -1653,7 +1653,17 @@ final class DocxReader {
             st.base = paragraphBase(styleId);
         }
         if (st.fieldDepth > 0 && st.result != null) {
-            // a field whose result runs past this paragraph: keep what it showed here
+            // a field whose result runs past this paragraph: keep what it showed here, after
+            // a mark carrying its code; the paragraph it ends in gets the end mark
+            if (!st.fieldAbandoned) {
+                st.text.append(new FieldMark(st.instr.toString().trim(), st.fieldLocked,
+                        st.formData), st.fieldStyle != null ? st.fieldStyle
+                        : style(st.base, st.link, st.revision));
+                openFieldEnds = st.fieldDepth;
+                fieldEndDue = true;
+                st.formData = null;
+                st.fieldLocked = false;
+            }
             st.text.append(st.result.build());
             st.result = new RichText.Builder();
         }
@@ -1808,6 +1818,11 @@ final class DocxReader {
 
     /// A field still open when its paragraph ended; its result continues as ordinary text.
     private ParaState pendingField;
+    // the ends still to come of a field whose begin mark an earlier paragraph took (see
+    // FieldMark), counting the fields nested in it that were open there too
+    private int openFieldEnds;
+    // whether the end mark of that field is still to be written
+    private boolean fieldEndDue;
 
     private Props paragraphBase(String styleId) {
         Props base = defaults.copy();
@@ -2924,6 +2939,14 @@ final class DocxReader {
             if (st.fieldDepth == 0) {
                 // the end of a field that began in an earlier paragraph
                 pendingField = null;
+                if (openFieldEnds > 0) {
+                    openFieldEnds--;
+                }
+                if (openFieldEnds == 0 && fieldEndDue) {
+                    fieldEndDue = false;
+                    st.append(new FieldMark(null, false, null), style(st.base, st.link,
+                            st.revision));
+                }
                 return;
             }
             st.fieldDepth--;
@@ -3742,9 +3765,26 @@ final class DocxReader {
             List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
             int col = 0;
             int cellsWrapped = 0;
+            // a content control around a single cell of the row: its properties as written,
+            // the cells read inside it, the first one's index and its format unwrapped
+            StringBuilder wrapHead = null;
+            int wrapCells = 0;
+            int wrapFirst = -1;
+            Table.CellFormat wrapWas = null;
             for (int f = x.next(); f != XmlScanner.END || cellsWrapped > 0; f = x.next()) {
                 if (f == XmlScanner.END) {
                     cellsWrapped--;
+                    if (wrapHead != null && cellsWrapped == 0) {
+                        if (wrapCells != 1 && wrapFirst >= 0) {
+                            // one control around several cells is read as plain cells
+                            for (int k = wrapFirst; k < rowFormats.size(); k++) {
+                                if (rowFormats.get(k).docxWrapper != null) {
+                                    rowFormats.set(k, wrapWas);
+                                }
+                            }
+                        }
+                        wrapHead = null;
+                    }
                     continue;
                 }
                 if (f == XmlScanner.EOF) {
@@ -3755,7 +3795,17 @@ final class DocxReader {
                 }
                 if (rowWrapper(x.name)) {
                     // cells inside a content control: read as cells of the row
+                    if ("sdt".equals(x.name) && cellsWrapped == 0) {
+                        wrapHead = new StringBuilder();
+                        wrapCells = 0;
+                        wrapFirst = -1;
+                    }
                     cellsWrapped++;
+                    continue;
+                }
+                if (wrapHead != null && wrapCells == 0 && cellsWrapped == 1
+                        && ("sdtPr".equals(x.name) || "sdtEndPr".equals(x.name))) {
+                    wrapHead.append(x.rawElement());
                     continue;
                 }
                 if ("trPr".equals(x.name)) {
@@ -3852,6 +3902,15 @@ final class DocxReader {
                     continue;
                 }
                 gridSpan = Math.min(gridSpan, MAX_COLUMNS - col);
+                if (wrapHead != null) {
+                    wrapCells++;
+                    String head = wrapHead.toString();
+                    if (wrapCells == 1 && head.length() > 0 && wordOnly(head)) {
+                        wrapFirst = rowFormats.size();
+                        wrapWas = format;
+                        format = format.withDocxWrapper(head);
+                    }
+                }
                 row.add(cell);
                 rowFormats.add(format);
                 span[col] = gridSpan;
