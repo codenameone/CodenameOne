@@ -1203,7 +1203,17 @@ final class PptxWriter {
 
     private static void line(XmlOut x, LineStyle l) throws IOException {
         if (l == null || !l.isVisible()) {
-            x.raw("<a:ln><a:noFill/></a:ln>");
+            if (l == null || l.width <= 0 && l.getJoin() == null && !l.hasEnds()) {
+                x.raw("<a:ln><a:noFill/></a:ln>");
+                return;
+            }
+            x.raw("<a:ln");
+            if (l.width > 0) {
+                x.attr("w", emu(l.width));
+            }
+            x.raw("><a:noFill/>");
+            joinAndEnds(x, l);
+            x.raw("</a:ln>");
             return;
         }
         x.raw("<a:ln").attr("w", emu(l.width)).raw("><a:solidFill>");
@@ -1221,15 +1231,45 @@ final class PptxWriter {
         } else {
             x.raw("<a:prstDash val=\"solid\"/>");
         }
-        String head = arrow(l.head);
-        String tail = arrow(l.tail);
-        if (head != null) {
-            x.raw("<a:headEnd").attr("type", head).raw("/>");
-        }
-        if (tail != null) {
-            x.raw("<a:tailEnd").attr("type", tail).raw("/>");
-        }
+        joinAndEnds(x, l);
         x.raw("</a:ln>");
+    }
+
+    // the corner join and the line ends of `l`, in the schema's order
+    private static void joinAndEnds(XmlOut x, LineStyle l) throws IOException {
+        if (LineStyle.JOIN_ROUND.equals(l.getJoin())) {
+            x.raw("<a:round/>");
+        } else if (LineStyle.JOIN_BEVEL.equals(l.getJoin())) {
+            x.raw("<a:bevel/>");
+        } else if (LineStyle.JOIN_MITER.equals(l.getJoin())) {
+            x.raw("<a:miter");
+            if (l.getMiterLimit() > 0) {
+                x.attr("lim", String.valueOf(Math.round(l.getMiterLimit() * 100000)));
+            }
+            x.raw("/>");
+        }
+        lineEnd(x, "headEnd", arrow(l.head), l.hasEnds(), l.getHeadWidth(), l.getHeadLength());
+        lineEnd(x, "tailEnd", arrow(l.tail), l.hasEnds(), l.getTailWidth(), l.getTailLength());
+    }
+
+    private static void lineEnd(XmlOut x, String tag, String type, boolean stated, String w,
+            String len) throws IOException {
+        if (type == null && !stated) {
+            return;
+        }
+        x.raw("<a:" + tag);
+        if (type != null) {
+            x.attr("type", type);
+        } else if (w != null || len != null) {
+            x.attr("type", "none");
+        }
+        if (w != null) {
+            x.attr("w", w);
+        }
+        if (len != null) {
+            x.attr("len", len);
+        }
+        x.raw("/>");
     }
 
     private void frameStart(XmlOut x, SlideElement e, String kind, String uri)

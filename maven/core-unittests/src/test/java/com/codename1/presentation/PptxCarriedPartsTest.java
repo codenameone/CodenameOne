@@ -179,6 +179,47 @@ class PptxCarriedPartsTest extends UITestBase {
         assertTrue(text(first).indexOf("slide1") >= 0, text(first));
     }
 
+    @Test
+    void lineJoinsAndEndSizesRoundTripAndAnInvisibleOutlineKeepsThem() throws Exception {
+        LineStyle line = new LineStyle(0x112233, 2).withArrows(LineStyle.ARROW_NONE,
+                LineStyle.ARROW_TRIANGLE).withJoin(LineStyle.JOIN_MITER, 8)
+                .withEnds(LineStyle.SIZE_SMALL, null, LineStyle.SIZE_LARGE, LineStyle.SIZE_MEDIUM);
+        LineStyle hidden = new LineStyle(0, 0.75f, LineStyle.SOLID, 0, LineStyle.ARROW_NONE,
+                LineStyle.ARROW_NONE).withJoin(LineStyle.JOIN_BEVEL, 0).withEnds(null, null, null,
+                null);
+        List<SlideElement> els = new ArrayList<SlideElement>();
+        els.add(Decks.title("a", "a").withLine(line));
+        els.add(Decks.title("b", "b").withLine(hidden));
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, els, null, Transition.DEFAULT, null, false));
+        Presentation p = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        byte[] b = p.toBytes(Presentation.Format.PPTX);
+        String xml = str(unzip(b).get("ppt/slides/slide1.xml"));
+        assertTrue(xml.indexOf("<a:miter lim=\"800000\"/><a:headEnd type=\"none\" w=\"sm\"/>"
+                + "<a:tailEnd type=\"triangle\" w=\"lg\" len=\"med\"/>") > 0, xml);
+        assertTrue(xml.indexOf("<a:ln w=\"9525\"><a:noFill/><a:bevel/><a:headEnd/><a:tailEnd/>"
+                + "</a:ln>") > 0, xml);
+        List<SlideElement> back = read(b).getSlides().get(0).elements;
+        LineStyle l = ((ShapeElement) back.get(0)).line;
+        assertEquals(LineStyle.JOIN_MITER, l.getJoin());
+        assertEquals(8f, l.getMiterLimit(), 0.001);
+        assertEquals(LineStyle.SIZE_SMALL, l.getHeadWidth());
+        assertEquals(null, l.getHeadLength());
+        assertEquals(LineStyle.SIZE_LARGE, l.getTailWidth());
+        assertEquals(LineStyle.ARROW_TRIANGLE, l.tail);
+        LineStyle h = ((ShapeElement) back.get(1)).line;
+        assertFalse(h.isVisible());
+        assertEquals(LineStyle.JOIN_BEVEL, h.getJoin());
+        assertTrue(h.hasEnds());
+        // a style without them writes neither
+        String plain = str(unzip(read(b).withSlide(0, slides.get(0).withElements(
+                java.util.Collections.<SlideElement>singletonList(Decks.title("c", "c")
+                .withLine(new LineStyle(0, 1))))).toBytes(Presentation.Format.PPTX))
+                .get("ppt/slides/slide1.xml"));
+        assertFalse(plain.indexOf("headEnd") >= 0 || plain.indexOf("miter") >= 0, plain);
+    }
+
     private static boolean hasEmbedded(Slide s) {
         for (SlideElement e : s.elements) {
             if (e instanceof EmbeddedPartElement) {

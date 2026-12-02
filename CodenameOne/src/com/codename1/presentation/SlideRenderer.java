@@ -465,14 +465,28 @@ public class SlideRenderer {
         float y2 = s.flipV ? s.y : s.y + s.height;
         float size = Math.max(6, s.line.width * 3.5f);
         LineStyle solid = s.line.withDash(LineStyle.SOLID);
-        GeneralPath head = ShapeGeometry.arrowHead(s.line.head, x1, y1, x2, y2, size);
-        GeneralPath tail = ShapeGeometry.arrowHead(s.line.tail, x2, y2, x1, y1, size);
+        // a stated arrowhead size scales the medium one by its width and length together
+        GeneralPath head = ShapeGeometry.arrowHead(s.line.head, x1, y1, x2, y2,
+                size * endScale(s.line.getHeadWidth(), s.line.getHeadLength()));
+        GeneralPath tail = ShapeGeometry.arrowHead(s.line.tail, x2, y2, x1, y1,
+                size * endScale(s.line.getTailWidth(), s.line.getTailLength()));
         if (head != null) {
             arrow(p, head, s.line.head, solid);
         }
         if (tail != null) {
             arrow(p, tail, s.line.tail, solid);
         }
+    }
+
+    private static float endScale(String w, String len) {
+        return (sizeScale(w) + sizeScale(len)) / 2;
+    }
+
+    private static float sizeScale(String s) {
+        if (LineStyle.SIZE_SMALL.equals(s)) {
+            return 0.6f;
+        }
+        return LineStyle.SIZE_LARGE.equals(s) ? 1.5f : 1;
     }
 
     private static void arrow(SlidePainter p, GeneralPath path, String kind, LineStyle line) {
@@ -704,7 +718,10 @@ public class SlideRenderer {
                         Math.round(b[3] * scale));
                 return;
             }
-            Stroke st = new Stroke(wpx, Stroke.CAP_ROUND, Stroke.JOIN_ROUND, 4);
+            Stroke st = new Stroke(wpx, Stroke.CAP_ROUND, LineStyle.JOIN_MITER.equals(line.getJoin())
+                    ? Stroke.JOIN_MITER : LineStyle.JOIN_BEVEL.equals(line.getJoin())
+                    ? Stroke.JOIN_BEVEL : Stroke.JOIN_ROUND,
+                    line.getMiterLimit() > 0 ? line.getMiterLimit() : 4);
             if (LineStyle.SOLID.equals(line.dash)) {
                 g.drawShape(pixels(path), st);
                 return;

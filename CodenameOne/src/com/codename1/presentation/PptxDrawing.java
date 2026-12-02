@@ -548,7 +548,13 @@ final class PptxDrawing {
             return base;
         }
         if (ln.child("noFill") != null) {
-            return LineStyle.NONE;
+            // an invisible outline keeps its width, join and ends, which a save writes back
+            if (ln.attr("w") == null && !stroked(ln)) {
+                return LineStyle.NONE;
+            }
+            return strokeOf(ln, new LineStyle(0, ln.attr("w") == null ? 0
+                    : Math.max(0, Math.min(1000, pt(ln.num("w", 9525)))), LineStyle.SOLID, 0,
+                    LineStyle.ARROW_NONE, LineStyle.ARROW_NONE));
         }
         float width = ln.attr("w") == null ? base == null || !base.isVisible() ? 0.75f
                 : base.width : Math.max(0, Math.min(1000, pt(ln.num("w", 9525))));
@@ -586,6 +592,14 @@ final class PptxDrawing {
         String head = arrow(ln.child("headEnd"), base == null ? null : base.head);
         String tail = arrow(ln.child("tailEnd"), base == null ? null : base.tail);
         LineStyle out = new LineStyle(rgb, width, dash, a, head, tail);
+        if (base != null) {
+            out = out.withJoin(base.getJoin(), base.getMiterLimit());
+            if (base.hasEnds()) {
+                out = out.withEnds(base.getHeadWidth(), base.getHeadLength(), base.getTailWidth(),
+                        base.getTailLength());
+            }
+        }
+        out = strokeOf(ln, out);
         PptxNode solid = ln.child("solidFill");
         String src = solid == null ? null : colorSource(solid);
         if (src == null && solid == null && c == NONE && base != null && base.isVisible()) {
@@ -593,6 +607,32 @@ final class PptxDrawing {
             src = base.getColorSource();
         }
         return src == null ? out : out.withColorSource(src);
+    }
+
+    // whether `ln` states a corner join or its line ends
+    private static boolean stroked(PptxNode ln) {
+        return ln.child("miter") != null || ln.child("round") != null || ln.child("bevel") != null
+                || ln.child("headEnd") != null || ln.child("tailEnd") != null;
+    }
+
+    // `l` with the corner join and line-end sizes `ln` states
+    private static LineStyle strokeOf(PptxNode ln, LineStyle l) {
+        PptxNode miter = ln.child("miter");
+        if (miter != null) {
+            l = l.withJoin(LineStyle.JOIN_MITER, miter.attr("lim") == null ? 0
+                    : (float) (miter.num("lim", 800000) / 100000.0));
+        } else if (ln.child("round") != null) {
+            l = l.withJoin(LineStyle.JOIN_ROUND, 0);
+        } else if (ln.child("bevel") != null) {
+            l = l.withJoin(LineStyle.JOIN_BEVEL, 0);
+        }
+        PptxNode h = ln.child("headEnd");
+        PptxNode t = ln.child("tailEnd");
+        if (h != null || t != null) {
+            l = l.withEnds(h == null ? null : h.attr("w"), h == null ? null : h.attr("len"),
+                    t == null ? null : t.attr("w"), t == null ? null : t.attr("len"));
+        }
+        return l;
     }
 
     private static String arrow(PptxNode end, String fallback) {
