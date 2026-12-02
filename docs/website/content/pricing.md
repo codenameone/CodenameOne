@@ -23,7 +23,7 @@ These limits apply to cloud builds only.
 
 - 100 free cloud build credits each month.
 - 1 build credit per build (iOS uses 8 credits due to Mac build costs).
-- 8.5 MB user JAR size limit.
+- 4 MB user JAR size limit.
 
 You can still use generated apps commercially. Paid plans mainly add higher quotas and advanced cloud features.
 
