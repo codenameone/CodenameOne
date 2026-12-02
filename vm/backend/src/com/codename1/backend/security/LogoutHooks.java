@@ -40,6 +40,9 @@ final class LogoutHooks {
 
     /// Filled in by [LogoutConfigurer#configure]; read at request time.
     final List<LogoutHandler> handlers = new ArrayList<LogoutHandler>();
+    // Run first by the logout configurer, ahead of its own: added by other
+    // configurers that must not name it, or every binary would link it.
+    final List<LogoutHandler> early = new ArrayList<LogoutHandler>();
     final List<Wrapper> wrappers = new ArrayList<Wrapper>();
     /// `last`, behind every wrapper -- resolved at the first sign-out, since a
     /// configurer that adds a wrapper may configure after [LogoutConfigurer].

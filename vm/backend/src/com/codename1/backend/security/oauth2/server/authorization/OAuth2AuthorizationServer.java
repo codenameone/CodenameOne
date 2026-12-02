@@ -22,6 +22,8 @@
  */
 package com.codename1.backend.security.oauth2.server.authorization;
 
+import com.codename1.backend.security.pki.DistinguishedName;
+import com.codename1.backend.security.pki.Certificate;
 import com.codename1.backend.Base64;
 import com.codename1.backend.Base64Url;
 import com.codename1.backend.Crypto;
@@ -29,6 +31,9 @@ import com.codename1.backend.HttpServer;
 import com.codename1.backend.HttpSession;
 import com.codename1.backend.Json;
 import com.codename1.backend.security.Authentication;
+import com.codename1.backend.security.LogoutHandler;
+import com.codename1.backend.security.oauth2.core.OAuth2TokenValidator;
+import com.codename1.backend.security.oauth2.core.OAuth2TokenValidatorResult;
 import com.codename1.backend.security.Clock;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.InsufficientAuthenticationException;
@@ -105,12 +110,25 @@ public final class OAuth2AuthorizationServer {
     private final JwkSource keys;
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
+    // Verifies an id_token_hint: signed here, at any age.
+    private final JwtDecoder hintDecoder;
     private final PasswordEncoder secrets;
     private final OAuth2TokenCustomizer customizer;
     private final OidcUserInfoMapper userInfo;
     private final RateLimiter verificationLimiter;
     private final Clock clock;
     private final Attempts attempts;
+    private final ClientAssertionVerifier assertions;
+    private static final String DPOP_JKT = "cn1.oauth2.dpop.jkt";
+    private static final String DPOP_PROOF = "cn1.oauth2.dpop.proof";
+    // A row naming the key a refresh token is bound to, under a hash derived
+    // from the refresh token's own. It lives until its grant is removed:
+    // expiring before a kept refresh token would unbind it.
+    private static final String DPOP_BINDING = "dpop_binding";
+    private static final long FOREVER = Long.MAX_VALUE / 4;
+    // Its replay cache is this process's: a proof replayed to another node
+    // behind a balancer is caught only by its one-minute window.
+    private final com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier dpop;
     private long purgedAt;
     private ClientRegistrationPolicy registration;
     private AuthorizationConsentPolicy consent;
@@ -152,11 +170,28 @@ public final class OAuth2AuthorizationServer {
         this.verificationLimiter = verificationLimiter;
         this.attempts = new Attempts(verificationAttempts, verificationWindowSeconds * 1000L);
         this.clock = clock == null ? Clock.SYSTEM : clock;
+        this.assertions = new ClientAssertionVerifier(authorizations, this.clock);
+        this.dpop = new com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier(this.clock, null);
         // Tokens of this server's own, read back at the user info and
         // revocation endpoints: under the two algorithms it signs with, and
         // only with a key of the algorithm's kind.
-        this.decoder = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
+        DefaultJwtDecoder own = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
                 new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
+        // Access tokens only (this server types them at+jwt): its ID tokens
+        // are signed by the same keys, carry no grant to check and are never
+        // bound, and must not introspect as live bearer tokens.
+        own.setAcceptedTypes(false, "at+jwt");
+        this.decoder = own;
+        DefaultJwtDecoder hints = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
+                new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
+        hints.setJwtValidator(new AnyTime());
+        // ID tokens only: this server types its access tokens at+jwt, and one
+        // of those (anybody's own) must not pass as a hint that signs a
+        // browser out.
+        hints.setAcceptedTypes(false, "JWT");
+        this.hintDecoder = hints;
+        // Off until clientRegistration(...) turns it on; every use checks it.
+        this.registration = null;
     }
 
     /// Turns on client registration (RFC 7591) at
@@ -244,8 +279,17 @@ public final class OAuth2AuthorizationServer {
             if (path.equals(settings.getTokenRevocationEndpoint())) {
                 return revoke(request);
             }
+            if (path.equals(settings.getTokenIntrospectionEndpoint())) {
+                return introspect(request);
+            }
+            if (path.equals(settings.getPushedAuthorizationRequestEndpoint())) {
+                return pushAuthorizationRequest(request);
+            }
             if (path.equals(settings.getDeviceAuthorizationEndpoint())) {
                 return deviceAuthorization(request);
+            }
+            if (path.equals(settings.getEndSessionEndpoint())) {
+                return endSession(request);
             }
             if (path.equals(settings.getOidcUserInfoEndpoint())) {
                 return userInfo(request);
@@ -277,7 +321,10 @@ public final class OAuth2AuthorizationServer {
     }
 
     /// The request's issuer: the configured one, or on a development profile
-    /// without one, the address the request was made to.
+    /// without one, the address the request was made to. Everything checked
+    /// against the issuer (assertion and proof audiences, hint issuers) is
+    /// only as fixed as this: a production profile refuses to start without
+    /// a configured issuer, so the Host header names it only in development.
     String issuer(HttpServer.Request request) {
         if (fixedIssuer != null) {
             return fixedIssuer;
@@ -328,10 +375,27 @@ public final class OAuth2AuthorizationServer {
         m.put("id_token_signing_alg_values_supported", algorithms);
         // RegisteredClientRepository cannot enumerate every client's custom scopes.
         // Omit the optional member rather than advertise an incomplete scope list.
+        m.put("end_session_endpoint", issuer + settings.getEndSessionEndpoint());
+        m.put("backchannel_logout_supported", Boolean.TRUE);
+        m.put("backchannel_logout_session_supported", Boolean.TRUE);
+        m.put("dpop_signing_alg_values_supported", list("RS256", "PS256", "ES256", "ES384"));
         m.put("token_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "none"));
+                "client_secret_post", "private_key_jwt", "tls_client_auth",
+                "self_signed_tls_client_auth", "none"));
+        m.put("tls_client_certificate_bound_access_tokens", Boolean.TRUE);
+        m.put("token_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("revocation_endpoint_auth_methods_supported", list("client_secret_basic",
-                "client_secret_post", "none"));
+                "client_secret_post", "private_key_jwt", "tls_client_auth",
+                "self_signed_tls_client_auth", "none"));
+        m.put("revocation_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
+        m.put("introspection_endpoint", issuer + settings.getTokenIntrospectionEndpoint());
+        m.put("pushed_authorization_request_endpoint", issuer
+                + settings.getPushedAuthorizationRequestEndpoint());
+        m.put("require_pushed_authorization_requests",
+                Boolean.valueOf(settings.isRequirePushedAuthorizationRequests()));
+        m.put("introspection_endpoint_auth_methods_supported", list("client_secret_basic",
+                "client_secret_post", "private_key_jwt"));
+        m.put("introspection_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("code_challenge_methods_supported", list("S256"));
         m.put("claims_supported", list("sub", "iss", "aud", "exp", "iat", "auth_time", "amr", "nonce",
                 "at_hash", "preferred_username", "name", "email", "email_verified"));
@@ -340,6 +404,9 @@ public final class OAuth2AuthorizationServer {
         return new HttpServer.Response(200, "application/json", OAuth2Parameters.utf8(
                 Json.write(m)), headers);
     }
+
+    private static final List<Object> ASSERTION_ALGORITHMS = Collections.unmodifiableList(
+            list("RS256", "PS256", "ES256", "ES384"));
 
     private static List<Object> list(String... values) {
         List<Object> out = new ArrayList<Object>();
@@ -368,13 +435,27 @@ public final class OAuth2AuthorizationServer {
     // ---------------------------------------------------- the client, proven
 
     /// Who a request to the token, revocation or device endpoint is from.
-    private RegisteredClient authenticateClient(HttpServer.Request request) {
+    ///
+    /// @param endpoint the path of the endpoint asked, which a client
+    /// assertion may name as its audience
+    private RegisteredClient authenticateClient(HttpServer.Request request, String endpoint) {
         requireEndpointForm(request);
         String header = request.getHeader("Authorization");
+        String assertionType = formParam(request, "client_assertion_type");
+        String assertion = formParam(request, "client_assertion");
+        boolean basic = header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
+        if (assertionType != null || assertion != null) {
+            // RFC 7523 section 3: one way of authenticating per request, so an
+            // assertion beside a secret or a Basic header is refused rather
+            // than one of them silently preferred.
+            if (basic || formParam(request, "client_secret") != null) {
+                throw invalidClient(false);
+            }
+            return authenticateByAssertion(request, endpoint, assertionType, assertion);
+        }
         String id;
         String secret = null;
         ClientAuthenticationMethod method;
-        boolean basic = header != null && header.regionMatches(true, 0, "Basic ", 0, 6);
         if (basic) {
             byte[] decoded = Base64.decode(header.substring(6).trim());
             String pair = decoded == null ? "" : OAuth2Parameters.string(decoded);
@@ -390,6 +471,12 @@ public final class OAuth2AuthorizationServer {
             secret = formParam(request, "client_secret");
             if (id == null || id.length() == 0) {
                 throw invalidClient(false);
+            }
+            if (secret == null) {
+                RegisteredClient byCertificate = authenticateByCertificate(request, id);
+                if (byCertificate != null) {
+                    return byCertificate;
+                }
             }
             method = secret == null ? ClientAuthenticationMethod.NONE
                     : ClientAuthenticationMethod.CLIENT_SECRET_POST;
@@ -408,6 +495,92 @@ public final class OAuth2AuthorizationServer {
                     || !secrets.matches(secret, client.getClientSecret())) {
                 throw invalidClient(basic);
             }
+        }
+        return client;
+    }
+
+    /// RFC 8705 section 2: the client named by `client_id`, when it
+    /// authenticates with a TLS client certificate and the connection has
+    /// the right one. Null for a client that does not, so that it is
+    /// authenticated as before; a client that does is refused without one.
+    private RegisteredClient authenticateByCertificate(HttpServer.Request request, String id) {
+        RegisteredClient client = clients.findByClientId(id);
+        if (client == null) {
+            return null;
+        }
+        Set<ClientAuthenticationMethod> methods = client.getClientAuthenticationMethods();
+        boolean issued = methods.contains(ClientAuthenticationMethod.TLS_CLIENT_AUTH);
+        boolean selfSigned = methods.contains(ClientAuthenticationMethod.SELF_SIGNED_TLS_CLIENT_AUTH);
+        if (!issued && !selfSigned) {
+            return null;
+        }
+        Certificate certificate = certificate(request.getPeerCertificate());
+        if (certificate != null) {
+            if (certificate.isValidAt(clock.currentTimeMillis())
+                    && ((issued && request.isPeerCertificateVerified()
+                    && matchesRegistration(client.getClientSettings(), certificate))
+                    || (selfSigned && assertions.holdsKey(client, certificate.getPublicKey())))) {
+                return client;
+            }
+        }
+        if (methods.contains(ClientAuthenticationMethod.NONE)) {
+            return null;
+        }
+        throw invalidClient(false);
+    }
+
+    /// The parsed certificate, or null for none or one that is not X.509.
+    private static Certificate certificate(byte[] der) {
+        if (der == null) {
+            return null;
+        }
+        try {
+            return Certificate.decode(der);
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
+
+    /// The one name a `tls_client_auth` client was registered with, held to
+    /// its certificate. A client registered with none matches nothing.
+    private static boolean matchesRegistration(ClientSettings settings, Certificate certificate) {
+        if (settings.getTlsClientAuthSubjectDn() != null) {
+            try {
+                return DistinguishedName.parse(settings.getTlsClientAuthSubjectDn())
+                        .equals(certificate.getSubject());
+            } catch (IOException unparsable) {
+                return false;
+            }
+        }
+        if (settings.getTlsClientAuthSanDns() != null) {
+            return certificate.getDnsNames().contains(settings.getTlsClientAuthSanDns());
+        }
+        return settings.getTlsClientAuthSanUri() != null
+                && certificate.getUris().contains(settings.getTlsClientAuthSanUri());
+    }
+
+    private RegisteredClient authenticateByAssertion(HttpServer.Request request, String endpoint,
+                                                     String assertionType, String assertion) {
+        if (!ClientAssertionVerifier.JWT_BEARER.equals(assertionType) || assertion == null) {
+            throw invalidClient(false);
+        }
+        String id = ClientAssertionVerifier.claimedClient(assertion);
+        String named = formParam(request, "client_id");
+        if (id == null || (named != null && !named.equals(id))) {
+            throw invalidClient(false);
+        }
+        RegisteredClient client = clients.findByClientId(id);
+        if (client == null || !client.getClientAuthenticationMethods()
+                .contains(ClientAuthenticationMethod.PRIVATE_KEY_JWT)) {
+            throw invalidClient(false);
+        }
+        String issuer = issuer(request);
+        List<String> audiences = new ArrayList<String>();
+        audiences.add(issuer);
+        audiences.add(issuer + settings.getTokenEndpoint());
+        audiences.add(issuer + endpoint);
+        if (!assertions.verify(client, assertion, audiences)) {
+            throw invalidClient(false);
         }
         return client;
     }
@@ -469,12 +642,35 @@ public final class OAuth2AuthorizationServer {
             throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "This endpoint takes GET, "
                     + "and POST for an answer to its consent page").header("Allow", "GET, POST");
         }
-        String clientId = request.queryParam("client_id");
+        String query = query(request);
+        Map<String, String> sent = OAuth2Parameters.parse(query);
+        String clientId = sent.get("client_id");
         RegisteredClient client = clientId == null ? null : clients.findByClientId(clientId);
         if (client == null) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "Unknown client_id");
         }
-        String asked = request.queryParam("redirect_uri");
+        long now = clock.currentTimeMillis();
+        String requestUri = sent.get("request_uri");
+        if (requestUri != null) {
+            // RFC 9126 section 4: the pushed parameters are the request; any
+            // others beside request_uri and client_id are ignored. It stays
+            // usable until a code is issued for it (or it expires), because a
+            // sign-in and a consent page each bring the browser back here.
+            String[] pushed = authorizations.findTokenData(OAuth2AuthorizationService.PUSHED_REQUEST,
+                    OAuth2Parameters.sha256(requestUri), now);
+            Map<String, String> stored = pushed == null ? null : OAuth2Parameters.parse(pushed[0]);
+            if (stored == null || !clientId.equals(stored.get("client_id"))) {
+                throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                        "The request_uri is unknown, used or expired, or another client's");
+            }
+            query = pushed[0];
+            sent = stored;
+        } else if (settings.isRequirePushedAuthorizationRequests()
+                || client.getClientSettings().isRequirePushedAuthorizationRequests()) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "This client must push its authorization request and send its request_uri");
+        }
+        String asked = sent.get("redirect_uri");
         String redirectUri = asked;
         if (redirectUri == null && client.getRedirectUris().size() == 1) {
             redirectUri = client.getRedirectUris().iterator().next();
@@ -484,31 +680,31 @@ public final class OAuth2AuthorizationServer {
                     "The redirect_uri is not one the client registered");
         }
         // From here on the address is the client's: errors go back to it.
-        String state = request.queryParam("state");
+        String state = sent.get("state");
         String issuer = issuer(request);
         if (!client.getAuthorizationGrantTypes().contains(
                 AuthorizationGrantType.AUTHORIZATION_CODE)) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
                     "The client may not use the authorization code grant");
         }
-        if (!"code".equals(request.queryParam("response_type"))) {
+        if (!"code".equals(sent.get("response_type"))) {
             return redirectError(redirectUri, state, issuer,
                     OAuth2ErrorCodes.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code");
         }
-        Set<String> scopes = OAuth2Parameters.scopes(request.queryParam("scope"));
+        Set<String> scopes = OAuth2Parameters.scopes(sent.get("scope"));
         if (!client.getScopes().containsAll(scopes)) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_SCOPE,
                     "A scope asked for is not one the client was registered with");
         }
         List<String> resources;
         try {
-            resources = resources(client, OAuth2Parameters.values(query(request), "resource"));
+            resources = resources(client, OAuth2Parameters.values(query, "resource"));
         } catch (Refusal target) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_TARGET,
                     target.description);
         }
-        String challenge = request.queryParam("code_challenge");
-        String challengeMethod = request.queryParam("code_challenge_method");
+        String challenge = sent.get("code_challenge");
+        String challengeMethod = sent.get("code_challenge_method");
         if (challenge == null) {
             if (client.isPublic() || client.getClientSettings().isRequireProofKey()) {
                 return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
@@ -520,13 +716,13 @@ public final class OAuth2AuthorizationServer {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
                     "code_challenge_method must be S256, with a 43 character challenge");
         }
-        Set<String> prompts = OAuth2Parameters.scopes(request.queryParam("prompt"));
+        Set<String> prompts = OAuth2Parameters.scopes(sent.get("prompt"));
         if (prompts.contains("none") && prompts.size() > 1) {
             return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.INVALID_REQUEST,
                     "prompt=none cannot be combined with another prompt");
         }
         long maxAge = -1;
-        String maxAgeParameter = request.queryParam("max_age");
+        String maxAgeParameter = sent.get("max_age");
         if (maxAgeParameter != null) {
             try {
                 maxAge = Long.parseLong(maxAgeParameter);
@@ -538,7 +734,6 @@ public final class OAuth2AuthorizationServer {
                         "max_age must be a nonnegative integer");
             }
         }
-        long now = clock.currentTimeMillis();
         HttpSession session = request.getSession(false);
         Object authenticatedAt = session == null ? null : session.getAttribute(AUTH_TIME);
         boolean tooOld = maxAge >= 0 && (maxAge == 0 || !(authenticatedAt instanceof Number)
@@ -605,8 +800,8 @@ public final class OAuth2AuthorizationServer {
                 return askConsent(request, client, scopes, redirectUri, ticket, authentication,
                         csrfParameter, csrfToken);
             }
-            String sent = form(request);
-            String ticket = OAuth2Parameters.parse(sent).get("ticket");
+            String answer = form(request);
+            String ticket = OAuth2Parameters.parse(answer).get("ticket");
             HttpSession held = request.getSession(false);
             Object question = held == null || ticket == null ? null
                     : held.getAttribute(CONSENT_TICKET + "." + ticket);
@@ -628,12 +823,12 @@ public final class OAuth2AuthorizationServer {
                 throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "This is not an answer to "
                         + "a consent question this server asked; start the sign-in again");
             }
-            if (!"approve".equals(OAuth2Parameters.parse(sent).get("decision"))) {
+            if (!"approve".equals(OAuth2Parameters.parse(answer).get("decision"))) {
                 return redirectError(redirectUri, state, issuer, OAuth2ErrorCodes.ACCESS_DENIED,
                         "The user denied access");
             }
             Set<String> ticked = new java.util.HashSet<String>();
-            for (String field : OAuth2Parameters.values(sent, "scope")) {
+            for (String field : OAuth2Parameters.values(answer, "scope")) {
                 ticked.addAll(OAuth2Parameters.scopes(field));
             }
             // In the order asked for; openid is the sign-in itself, which the
@@ -656,13 +851,17 @@ public final class OAuth2AuthorizationServer {
         if (challenge != null) {
             attributes.put("code_challenge", challenge);
         }
-        String nonce = request.queryParam("nonce");
+        String nonce = sent.get("nonce");
         if (nonce != null) {
             attributes.put("nonce", nonce);
         }
         long authTime = authTime(request);
         if (authTime >= 0) {
             attributes.put("auth_time", Long.valueOf(authTime));
+        }
+        String sid = sessionSid(request, client);
+        if (sid != null) {
+            attributes.put("sid", sid);
         }
         List<Object> amr = authMethods(request);
         if (amr != null) {
@@ -678,15 +877,20 @@ public final class OAuth2AuthorizationServer {
                 client.getId(), authentication.getName(),
                 AuthorizationGrantType.AUTHORIZATION_CODE.getValue(), scopes,
                 OAuth2Authorization.ACTIVE, attributes, now, codeExpires);
+        if (requestUri != null && !authorizations.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256(requestUri), now)) {
+            // Another tab finished with it first: one pushed request, one code.
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "The request_uri was already used");
+        }
         authorizations.save(authorization);
         String code = OAuth2Parameters.random(32);
         authorizations.addToken(authorization.getId(), OAuth2AuthorizationService.CODE,
                 OAuth2Parameters.sha256(code), codeExpires);
-        Map<String, Object> answer = new LinkedHashMap<String, Object>();
-        answer.put("code", code);
-        answer.put("state", state);
-        answer.put("iss", issuer);
-        return redirect(OAuth2Parameters.append(redirectUri, answer));
+        Map<String, Object> reply = new LinkedHashMap<String, Object>();
+        reply.put("code", code);
+        reply.put("state", state);
+        reply.put("iss", issuer);
+        return redirect(OAuth2Parameters.append(redirectUri, reply));
     }
 
     private boolean needsConsent(RegisteredClient client, Set<String> scopes,
@@ -860,6 +1064,11 @@ public final class OAuth2AuthorizationServer {
         } else {
             b.clientName(((String) name).trim());
         }
+        // private_key_jwt is registered by the application, not here. A
+        // stranger's jwks_uri would be an address this server fetches on the
+        // stranger's say-so (a request forgery into the server's network), and
+        // open registration has no initial access token or software statement
+        // to vouch for the keys; a public client with PKCE loses nothing by it.
         Object method = metadata.get("token_endpoint_auth_method");
         if (method != null && !"none".equals(method)) {
             throw new Refusal(400, metadataError, "Only public clients may register: "
@@ -1115,13 +1324,30 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response token(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getTokenEndpoint());
         String grantType = formParam(request, "grant_type");
         if (grantType == null) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "grant_type is required");
         }
         long now = clock.currentTimeMillis();
         purge(now);
+        // A DPoP proof (RFC 9449) binds what is issued to the key it was
+        // signed with; the thumbprint reaches issue() through the request.
+        String proof = request.getHeader("DPoP");
+        if (proof == null && client.getClientSettings().isRequireDPoP()) {
+            throw new Refusal(400, "invalid_dpop_proof", "This client must send a DPoP proof");
+        }
+        if (proof != null) {
+            try {
+                // Recorded as used only in issue(), once the grant holds.
+                com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof checked = dpop.check(proof,
+                        "POST", issuer(request) + settings.getTokenEndpoint(), null);
+                request.setAttribute(DPOP_PROOF, checked);
+                request.setAttribute(DPOP_JKT, checked.getThumbprint());
+            } catch (JwtException bad) {
+                throw new Refusal(400, "invalid_dpop_proof", bad.getMessage(), bad);
+            }
+        }
         Map<String, Object> answer;
         if ("authorization_code".equals(grantType)) {
             answer = redeemCode(request, client, now);
@@ -1136,6 +1362,217 @@ public final class OAuth2AuthorizationServer {
                     "This server does not issue tokens for that grant_type");
         }
         return json(200, answer);
+    }
+
+    private static String bindingHash(String refreshTokenHash) {
+        return OAuth2Parameters.sha256("dpop:" + refreshTokenHash);
+    }
+
+    // ------------------------------------------------------------------- logout
+
+    /// The session attribute naming the user's session to the clients it
+    /// signed in to (OpenID Connect `sid`), and the one listing those clients.
+    private static final String SESSION_SID = "cn1.oauth2.sid";
+    private static final String SESSION_CLIENTS = "cn1.oauth2.sid.clients";
+    private static final String SESSION_SUB = "cn1.oauth2.sid.sub";
+
+    /// What the end-session endpoint does to end the session once the request
+    /// checks out. The configurer hands over the server's logout handlers; on
+    /// its own the server notifies clients and invalidates the session.
+    private LogoutHandler endSessionHandler;
+
+    /// Sets how the end-session endpoint signs the user out; see
+    /// [#backChannelLogout] for the part that notifies clients.
+    public void endSessionHandler(LogoutHandler handler) {
+        this.endSessionHandler = handler;
+    }
+
+    /// The logout handler that posts a logout token (OpenID Connect
+    /// Back-Channel Logout 1.0) to each client the session signed in to that
+    /// has a back-channel logout URI. It runs before the session is
+    /// invalidated, since that is where it finds the clients.
+    public LogoutHandler backChannelLogout() {
+        return new LogoutHandler() {
+            @Override
+            public void logout(HttpServer.Request request, Authentication authentication) {
+                notifyClients(request, authentication == null ? null : authentication.getName());
+            }
+        };
+    }
+
+    /// The name of the user signed in to `session`, or null. A hint with no
+    /// sid (one issued before sids were recorded) ends a session only when
+    /// it names that user: otherwise anyone's ID token would sign anyone out.
+    private static String sessionPrincipal(HttpSession session) {
+        Object context = session.getAttribute(
+                com.codename1.backend.security.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        if (!(context instanceof com.codename1.backend.security.SecurityContext)) {
+            return null;
+        }
+        Authentication signedIn = ((com.codename1.backend.security.SecurityContext) context).getAuthentication();
+        return signedIn == null ? null : signedIn.getName();
+    }
+
+    /// The sid of the request's session, made on first use, and a note that
+    /// `client` signed in under it. Null with no session (a stateless
+    /// server has nothing a logout could end).
+    private static String sessionSid(HttpServer.Request request, RegisteredClient client) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object sid = session.getAttribute(SESSION_SID);
+        if (!(sid instanceof String)) {
+            sid = OAuth2Parameters.random(16);
+            session.setAttribute(SESSION_SID, sid);
+        }
+        Object listed = session.getAttribute(SESSION_CLIENTS);
+        Set<String> ids = listed instanceof String ? OAuth2Parameters.scopes((String) listed)
+                : new LinkedHashSet<String>();
+        if (client.getId().indexOf(' ') < 0 && ids.add(client.getId())) {
+            session.setAttribute(SESSION_CLIENTS, OAuth2Parameters.scopes(ids));
+        }
+        return (String) sid;
+    }
+
+    private void notifyClients(HttpServer.Request request, String subject) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return;
+        }
+        Object sid = session.getAttribute(SESSION_SID);
+        Object listed = session.getAttribute(SESSION_CLIENTS);
+        Object hinted = session.getAttribute(SESSION_SUB);
+        session.removeAttribute(SESSION_SUB);
+        if (subject == null && hinted instanceof String) {
+            subject = (String) hinted;
+        }
+        session.removeAttribute(SESSION_CLIENTS);
+        if (!(sid instanceof String) || !(listed instanceof String)) {
+            return;
+        }
+        String issuer;
+        try {
+            issuer = issuer(request);
+        } catch (Refusal noHost) {
+            return;
+        }
+        for (String id : OAuth2Parameters.scopes((String) listed)) {
+            RegisteredClient client = clients.findById(id);
+            BackChannelLogoutSender sender = client == null ? null : client.getClientSettings().logoutSender();
+            if (sender != null) {
+                sender.send(client.getClientSettings().getBackChannelLogoutUri(),
+                        logoutToken(issuer, client.getClientId(), subject, (String) sid));
+            }
+        }
+    }
+
+    /// A logout token: who signed out and of which session, for one client.
+    String logoutToken(String issuer, String clientId, String subject, String sid) {
+        Jwk signing = signer();
+        long now = clock.currentTimeMillis() / 1000L;
+        Map<String, Object> events = new LinkedHashMap<String, Object>();
+        events.put("http://schemas.openid.net/event/backchannel-logout", new LinkedHashMap<String, Object>());
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder().issuer(issuer).audience(clientId)
+                .issuedAt(now).expiresAt(now + 120).id(OAuth2Parameters.random(12))
+                .claim("events", events).claim("sid", sid);
+        if (subject != null) {
+            claims.subject(subject);
+        }
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.from(
+                AuthorizationServerKeys.algorithm(signing))).keyId(signing.getKeyId())
+                .type("logout+jwt").build(), claims.build())).getTokenValue();
+    }
+
+    private Jwk signer() {
+        for (Jwk key : signingKeys()) {
+            if (key.isPrivate() && AuthorizationServerKeys.algorithm(key) != null) {
+                return key;
+            }
+        }
+        throw new IllegalStateException("There is no private key to sign with");
+    }
+
+    /// OpenID Connect RP-Initiated Logout 1.0. An `id_token_hint` this server
+    /// issued is required, as Spring Authorization Server requires it: it is
+    /// what makes a cross-site request to sign out more than a forgery. An
+    /// expired one is accepted, since a user signs out long after signing in.
+    private HttpServer.Response endSession(HttpServer.Request request) {
+        boolean post = "POST".equals(request.getMethod());
+        if (!post && !"GET".equals(request.getMethod())) {
+            throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "GET or POST");
+        }
+        String hint = endSessionParam(request, post, "id_token_hint");
+        if (hint == null) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "id_token_hint is required");
+        }
+        Jwt id;
+        try {
+            id = hintDecoder.decode(hint);
+        } catch (JwtException notOurs) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint is not one this server issued", notOurs);
+        }
+        List<String> audience = id.getAudience();
+        if (!issuer(request).equals(id.getIssuer()) || audience.isEmpty()) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint is not one this server issued");
+        }
+        String clientId = endSessionParam(request, post, "client_id");
+        if (clientId != null && !audience.contains(clientId)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint was not issued to that client");
+        }
+        if (clientId == null) {
+            String azp = id.getClaimAsString("azp");
+            clientId = azp != null ? azp : audience.get(0);
+        }
+        RegisteredClient client = clients.findByClientId(clientId);
+        if (client == null) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "Unknown client");
+        }
+        String target = endSessionParam(request, post, "post_logout_redirect_uri");
+        if (target != null && !client.getClientSettings().getPostLogoutRedirectUris().contains(target)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "post_logout_redirect_uri is not registered for this client");
+        }
+        // The session is ended only when it is the one the hint was issued in:
+        // a token from another session signs nobody else out.
+        HttpSession session = request.getSession(false);
+        String hintSid = id.getClaimAsString("sid");
+        if (session != null && (hintSid == null ? id.getSubject() != null
+                && id.getSubject().equals(sessionPrincipal(session))
+                : hintSid.equals(session.getAttribute(SESSION_SID)))) {
+            if (endSessionHandler != null) {
+                // The handlers are given no authentication here; the hint
+                // says who is signing out.
+                session.setAttribute(SESSION_SUB, id.getSubject());
+                endSessionHandler.logout(request, null);
+            } else {
+                notifyClients(request, id.getSubject());
+                session.invalidate();
+            }
+        }
+        if (target != null) {
+            String state = endSessionParam(request, post, "state");
+            return redirect(state == null ? target : target + (target.indexOf('?') < 0 ? '?' : '&')
+                    + "state=" + OAuth2Parameters.encode(state));
+        }
+        Map<String, Object> headers = new LinkedHashMap<String, Object>();
+        headers.put("Cache-Control", "no-store");
+        return new HttpServer.Response(200, "text/html; charset=utf-8", OAuth2Parameters.utf8(
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Signed out</title></head>"
+                + "<body><p>You are signed out.</p></body></html>"), headers);
+    }
+
+    private static String endSessionParam(HttpServer.Request request, boolean post, String name) {
+        String value;
+        try {
+            value = post ? formParam(request, name) : request.queryParam(name);
+        } catch (RuntimeException malformed) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "The request is malformed", malformed);
+        }
+        return value == null || value.length() == 0 ? null : value;
     }
 
     private static void requireGrant(RegisteredClient client, AuthorizationGrantType grant) {
@@ -1223,6 +1660,7 @@ public final class OAuth2AuthorizationServer {
         // other is refused and takes nothing away from the one that won --
         // revoking here would race the winner's own writes, and a code
         // presented after this moment is caught above, by its mark.
+        spendProof(request);
         if (!authorizations.consumeToken(OAuth2AuthorizationService.CODE, hash, now)) {
             throw invalidGrant();
         }
@@ -1261,6 +1699,14 @@ public final class OAuth2AuthorizationServer {
         if (stored.getExpiresAt() <= now) {
             throw invalidGrant();
         }
+        // A refresh token issued with a proof is refreshed only with a proof
+        // by the same key (RFC 9449 section 5): otherwise a stolen one would
+        // buy plain bearer tokens.
+        String[] binding = binding(hash, now);
+        if (binding != null && !binding[0].equals(request.getAttribute(DPOP_JKT))) {
+            throw new Refusal(400, "invalid_dpop_proof",
+                    "This refresh token is bound to a key: send a DPoP proof signed by it");
+        }
         Set<String> scopes = authorization.getScopes();
         String asked = formParam(request, "scope");
         if (asked != null) {
@@ -1271,6 +1717,7 @@ public final class OAuth2AuthorizationServer {
             }
             scopes = narrowed;
         }
+        spendProof(request);
         if (!reuse && !authorizations.consumeToken(OAuth2AuthorizationService.REFRESH_TOKEN,
                 hash, now)) {
             // Another request used it between the read and here: of two that
@@ -1286,7 +1733,7 @@ public final class OAuth2AuthorizationServer {
     private Map<String, Object> clientCredentials(HttpServer.Request request,
                                                   RegisteredClient client, long now) {
         requireGrant(client, AuthorizationGrantType.CLIENT_CREDENTIALS);
-        if (client.getClientSecret() == null) {
+        if (client.isPublic()) {
             throw invalidClient(false);
         }
         Set<String> scopes = OAuth2Parameters.scopes(formParam(request, "scope"));
@@ -1461,21 +1908,48 @@ public final class OAuth2AuthorizationServer {
         if (!scopes.isEmpty()) {
             access.claim("scope", OAuth2Parameters.scopes(scopes));
         }
+        Object jkt = request.getAttribute(DPOP_JKT);
+        spendProof(request);
+        Map<String, Object> cnf = new LinkedHashMap<String, Object>();
+        if (jkt != null) {
+            cnf.put("jkt", jkt);
+        }
+        if (settings.isX509CertificateBoundAccessTokens()) {
+            byte[] certificate = request.getPeerCertificate();
+            if (certificate == null) {
+                throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                        "This client's tokens are bound to its TLS client certificate, and there is none");
+            }
+            cnf.put("x5t#S256", Base64Url.encode(Crypto.sha256(certificate)));
+        }
+        if (!cnf.isEmpty()) {
+            access.claim("cnf", cnf);
+        }
         if (customizer != null) {
             customizer.customize(new OAuth2TokenContext(OAuth2TokenContext.ACCESS_TOKEN, client,
                     authorization, principal, grantType, scopes, access));
         }
-        String accessToken = encoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(algorithm).keyId(signing.getKeyId()).type("at+jwt").build(),
-                access.build())).getTokenValue();
+        JwtClaimsSet accessClaims = access.build();
+        // An opaque token is a random reference to claims kept here (RFC
+        // 7662): it has no dot, which is how it is told from a JWT when it
+        // comes back.
+        boolean reference = settings.isReferenceAccessTokens();
+        String accessToken = reference ? OAuth2Parameters.random(32) : encoder.encode(
+                JwtEncoderParameters.from(JwsHeader.with(algorithm).keyId(signing.getKeyId())
+                        .type("at+jwt").build(), accessClaims)).getTokenValue();
+        long accessExpiresAt = now + settings.getAccessTokenTimeToLive() * 1000L;
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
         answer.put("access_token", accessToken);
-        answer.put("token_type", "Bearer");
+        answer.put("token_type", jkt != null ? "DPoP" : "Bearer");
         answer.put("expires_in", Long.valueOf(settings.getAccessTokenTimeToLive()));
         if (!scopes.isEmpty()) {
             answer.put("scope", OAuth2Parameters.scopes(scopes));
         }
         if (authorization == null) {
+            if (reference) {
+                authorizations.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, "", OAuth2Parameters.sha256(accessToken),
+                        accessExpiresAt, Json.write(accessClaims.getClaims()));
+            }
             return answer;
         }
         String refreshToken = null;
@@ -1490,8 +1964,31 @@ public final class OAuth2AuthorizationServer {
                 keptRefreshToken != null)) {
             throw invalidGrant();
         }
+        if (reference) {
+            // After the grant was extended, not before: a token stored for a
+            // grant revoked in between is caught at introspection, which asks
+            // whether the grant still stands.
+            authorizations.addTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, authorization.getId(), OAuth2Parameters.sha256(accessToken),
+                    accessExpiresAt, Json.write(accessClaims.getClaims()));
+        }
         if (refreshToken != null) {
-            answer.put("refresh_token", refreshToken);
+            boolean handOut = true;
+            if (jkt != null && keptRefreshToken == null) {
+                try {
+                    // Never expires on its own (see DPOP_BINDING); a rotated
+                    // token's row goes when the grant does, so rows grow with
+                    // rotations of one grant, never past its lifetime.
+                    authorizations.addTokenData(DPOP_BINDING, authorization.getId(),
+                            bindingHash(OAuth2Parameters.sha256(refreshToken)), FOREVER, (String) jkt);
+                } catch (UnsupportedOperationException noBinding) {
+                    // A store that cannot keep the binding gets no refresh
+                    // token: an unbound one would buy bearer tokens.
+                    handOut = false;
+                }
+            }
+            if (handOut) {
+                answer.put("refresh_token", refreshToken);
+            }
         }
         if (scopes.contains("openid")) {
             JwtClaimsSet.Builder id = JwtClaimsSet.builder();
@@ -1513,6 +2010,10 @@ public final class OAuth2AuthorizationServer {
             Object nonce = authorization.getAttribute("nonce");
             if (nonce instanceof String) {
                 id.claim("nonce", nonce);
+            }
+            Object sid = authorization.getAttribute("sid");
+            if (sid instanceof String) {
+                id.claim("sid", sid);
             }
             if (customizer != null) {
                 customizer.customize(new OAuth2TokenContext(OAuth2TokenContext.ID_TOKEN, client,
@@ -1568,7 +2069,7 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response revoke(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getTokenRevocationEndpoint());
         String token = formParam(request, "token");
         if (token == null || token.length() == 0) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "token is required");
@@ -1578,11 +2079,15 @@ public final class OAuth2AuthorizationServer {
                 OAuth2AuthorizationService.REFRESH_TOKEN, OAuth2Parameters.sha256(token));
         if (stored != null) {
             authorizationId = stored.getAuthorizationId();
-        } else if (token.indexOf('.') > 0) {
-            try {
-                authorizationId = grantOf(decoder.decode(token));
-            } catch (JwtException notOurs) {
-                authorizationId = null;
+        } else {
+            Jwt access = readAccessToken(token, clock.currentTimeMillis());
+            authorizationId = access == null ? null : grantOf(access);
+            if (access != null && authorizationId == null && token.indexOf('.') < 0
+                    && client.getClientId().equals(access.getClaimAsString("client_id"))) {
+                // An opaque client_credentials token has no grant to end: it
+                // is used up by itself.
+                authorizations.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN,
+                        OAuth2Parameters.sha256(token), clock.currentTimeMillis());
             }
         }
         OAuth2Authorization authorization = authorizationId == null ? null
@@ -1602,25 +2107,282 @@ public final class OAuth2AuthorizationServer {
         return dot <= 0 ? null : jti.substring(0, dot);
     }
 
+    /// An access token this server issued, read back: a JWT whose signature
+    /// verifies and that has not expired, or an opaque token that is stored,
+    /// not used up and unexpired. Null for anything else. Whether its grant
+    /// still stands is the caller's to ask.
+    private Jwt readAccessToken(String token, long now) {
+        if (token == null || token.length() == 0) {
+            return null;
+        }
+        if (token.indexOf('.') < 0) {
+            String[] stored;
+            try {
+                stored = authorizations.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN,
+                        OAuth2Parameters.sha256(token), now);
+            } catch (UnsupportedOperationException noOpaqueTokens) {
+                return null;
+            }
+            if (stored == null) {
+                return null;
+            }
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> claims = Json.parseObject(stored[0]);
+                return new Jwt(token, Collections.<String, Object>singletonMap("typ", "opaque"), claims);
+            } catch (IOException damaged) {
+                return null;
+            }
+        }
+        Jwt jwt;
+        try {
+            jwt = decoder.decode(token);
+        } catch (JwtException notOurs) {
+            return null;
+        }
+        Long exp = jwt.getExpiresAt();
+        return exp == null || exp.longValue() * 1000L <= now ? null : jwt;
+    }
+
+    /// Whether the grant with this id exists and is active.
+    private boolean liveGrant(String id, long now) {
+        OAuth2Authorization grant = authorizations.findById(id);
+        return grant != null && OAuth2Authorization.ACTIVE.equals(grant.getStatus())
+                && grant.getExpiresAt() > now;
+    }
+
+    // -------------------------------------------------------- introspection
+
+    /// RFC 7662: what a token is, for the client it was issued to, or for a
+    /// resource server registered with
+    /// [ClientSettings#isIntrospectAnyToken]. Every other caller, and every
+    /// token that is not active -- revoked, expired, used, another issuer's,
+    /// never issued -- gets `{"active": false}` and nothing else.
+    /// Client authentication fields: never part of the pushed request.
+    private static final String[] CREDENTIAL_PARAMETERS = {"client_secret", "client_assertion",
+        "client_assertion_type"};
+
+    /// The RFC 9126 endpoint: a client posts what it would have put in the
+    /// authorization URL, authenticated as it would be at the token endpoint,
+    /// and gets a `request_uri` to send the browser with instead. The checks
+    /// here only fail early; the authorization endpoint checks the stored
+    /// parameters again exactly as if they had come in its query.
+    private HttpServer.Response pushAuthorizationRequest(HttpServer.Request request) {
+        requireMethod(request, "POST");
+        requireEndpointForm(request);
+        RegisteredClient client = authenticateClient(request,
+                settings.getPushedAuthorizationRequestEndpoint());
+        String form = form(request);
+        Map<String, String> sent = OAuth2Parameters.parse(form);
+        if (sent.containsKey("request_uri") || sent.containsKey("request")) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "A pushed request cannot itself name a request_uri or a request object");
+        }
+        if (!client.getAuthorizationGrantTypes().contains(AuthorizationGrantType.AUTHORIZATION_CODE)) {
+            throw new Refusal(400, OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
+                    "The client may not use the authorization code grant");
+        }
+        String redirectUri = sent.get("redirect_uri");
+        if (redirectUri == null ? client.getRedirectUris().size() != 1 : !registered(client, redirectUri)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The redirect_uri is not one the client registered");
+        }
+        if (!"code".equals(sent.get("response_type"))) {
+            throw new Refusal(400, OAuth2ErrorCodes.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code");
+        }
+        if (!client.getScopes().containsAll(OAuth2Parameters.scopes(sent.get("scope")))) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_SCOPE,
+                    "A scope asked for is not one the client was registered with");
+        }
+        String challenge = sent.get("code_challenge");
+        if (challenge == null ? client.isPublic() || client.getClientSettings().isRequireProofKey()
+                : !"S256".equals(sent.get("code_challenge_method")) || !isChallenge(challenge)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "A code_challenge with code_challenge_method S256 is required");
+        }
+        StringBuilder kept = new StringBuilder("client_id=").append(OAuth2Parameters.encode(client.getClientId()));
+        int start = 0;
+        while (start < form.length()) {
+            int amp = form.indexOf('&', start);
+            int end = amp < 0 ? form.length() : amp;
+            int equals = form.indexOf('=', start);
+            String name = OAuth2Parameters.decode(form.substring(start, equals < 0 || equals > end ? end : equals));
+            boolean drop = "client_id".equals(name);
+            for (String credential : CREDENTIAL_PARAMETERS) {
+                drop |= credential.equals(name);
+            }
+            if (!drop && end > start) {
+                kept.append('&').append(form, start, end);
+            }
+            start = end + 1;
+        }
+        long now = clock.currentTimeMillis();
+        String requestUri = "urn:ietf:params:oauth:request_uri:" + OAuth2Parameters.random(32);
+        authorizations.addTokenData(OAuth2AuthorizationService.PUSHED_REQUEST, "",
+                OAuth2Parameters.sha256(requestUri), now + PUSHED_REQUEST_SECONDS * 1000L, kept.toString());
+        Map<String, Object> answer = new LinkedHashMap<String, Object>();
+        answer.put("request_uri", requestUri);
+        answer.put("expires_in", Long.valueOf(PUSHED_REQUEST_SECONDS));
+        return json(201, answer);
+    }
+
+    /// How long a `request_uri` may be used: RFC 9126 suggests 5 to 600
+    /// seconds; long enough for a sign-in page, short enough to be useless
+    /// to anyone who reads it from a log.
+    private static final long PUSHED_REQUEST_SECONDS = 90;
+
+    private HttpServer.Response introspect(HttpServer.Request request) {
+        requireMethod(request, "POST");
+        RegisteredClient caller = authenticateClient(request, settings.getTokenIntrospectionEndpoint());
+        if (caller.isPublic()) {
+            // A public client proves nothing about who it is, so it may not
+            // learn anything about any token (RFC 7662 section 4).
+            throw invalidClient(false);
+        }
+        String token = formParam(request, "token");
+        if (token == null || token.length() == 0) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "token is required");
+        }
+        long now = clock.currentTimeMillis();
+        Map<String, Object> answer = introspection(request, token, now);
+        if (answer == null || !(caller.getClientId().equals(answer.get("client_id"))
+                || caller.getClientSettings().isIntrospectAnyToken())) {
+            answer = new LinkedHashMap<String, Object>();
+            answer.put("active", Boolean.FALSE);
+        }
+        return json(200, answer);
+    }
+
+    /// Records the request's DPoP proof as used, once: after the grant was
+    /// checked (a junk request records nothing) and before the code or
+    /// refresh token is spent (a reused proof leaves the grant as it was).
+    private void spendProof(HttpServer.Request request) {
+        Object proof = request.getAttribute(DPOP_PROOF);
+        if (proof instanceof com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) {
+            request.setAttribute(DPOP_PROOF, null);
+            if (!dpop.firstUse((com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) proof)) {
+                throw new Refusal(400, "invalid_dpop_proof", "The DPoP proof was used before");
+            }
+        }
+    }
+
+    /// The key a refresh token is bound to, `{jkt}`, or null for none or a
+    /// store that keeps no bindings (it never bound one either).
+    private String[] binding(String refreshHash, long now) {
+        try {
+            return authorizations.findTokenData(DPOP_BINDING, bindingHash(refreshHash), now);
+        } catch (UnsupportedOperationException noBinding) {
+            return null;
+        }
+    }
+
+    private Map<String, Object> introspection(HttpServer.Request request, String token, long now) {
+        if (!"refresh_token".equals(formParam(request, "token_type_hint")) || token.indexOf('.') >= 0) {
+            Jwt access = readAccessToken(token, now);
+            if (access != null) {
+                String grant = grantOf(access);
+                if ((grant != null && !liveGrant(grant, now))
+                        || !issuer(request).equals(access.getIssuer())) {
+                    return null;
+                }
+                Map<String, Object> out = new LinkedHashMap<String, Object>();
+                out.put("active", Boolean.TRUE);
+                // cnf, below, is what a resource server checks the proof against.
+                Object cnf = access.getClaims().get("cnf");
+                out.put("token_type", cnf instanceof Map && ((Map) cnf).containsKey("jkt") ? "DPoP" : "Bearer");
+                for (Map.Entry<String, Object> claim : access.getClaims().entrySet()) {
+                    if (!"active".equals(claim.getKey()) && !"token_type".equals(claim.getKey())) {
+                        out.put(claim.getKey(), claim.getValue());
+                    }
+                }
+                return out;
+            }
+        }
+        OAuth2AuthorizationService.StoredToken refresh = authorizations.findToken(
+                OAuth2AuthorizationService.REFRESH_TOKEN, OAuth2Parameters.sha256(token));
+        if (refresh == null || refresh.isUsed() || refresh.getExpiresAt() <= now
+                || !liveGrant(refresh.getAuthorizationId(), now)) {
+            return null;
+        }
+        OAuth2Authorization grant = authorizations.findById(refresh.getAuthorizationId());
+        RegisteredClient owner = clients.findById(grant.getRegisteredClientId());
+        if (owner == null) {
+            return null;
+        }
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("active", Boolean.TRUE);
+        out.put("token_type", "refresh_token");
+        String[] bound = binding(OAuth2Parameters.sha256(token), now);
+        if (bound != null) {
+            out.put("cnf", Collections.<String, Object>singletonMap("jkt", bound[0]));
+        }
+        out.put("client_id", owner.getClientId());
+        out.put("sub", grant.getPrincipalName());
+        out.put("iss", issuer(request));
+        if (!grant.getScopes().isEmpty()) {
+            out.put("scope", OAuth2Parameters.scopes(grant.getScopes()));
+        }
+        out.put("exp", Long.valueOf(refresh.getExpiresAt() / 1000L));
+        return out;
+    }
+
     // ----------------------------------------------------------- user info
+
+    /// This server's own protected resource honours a token's binding as a
+    /// resource server does: a DPoP-bound token only with the DPoP scheme
+    /// and a proof by its key, a certificate-bound one only with that
+    /// certificate. Otherwise a stolen bound token would read the profile.
+    private void checkUserInfoBinding(HttpServer.Request request, Jwt token, String presented,
+            boolean dpopScheme) {
+        Object cnf = token.getClaims().get("cnf");
+        Object jkt = cnf instanceof Map ? ((Map) cnf).get("jkt") : null;
+        Object x5t = cnf instanceof Map ? ((Map) cnf).get("x5t#S256") : null;
+        if (x5t != null) {
+            byte[] der = request.getPeerCertificate();
+            if (der == null || !x5t.equals(Base64Url.encode(Crypto.sha256(der)))) {
+                throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN,
+                        "The token is bound to a TLS client certificate this request did not present");
+            }
+        }
+        if (jkt == null) {
+            if (dpopScheme) {
+                throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The DPoP scheme needs a token bound to a key");
+            }
+            return;
+        }
+        if (!dpopScheme) {
+            throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The token is bound to a key: send it with DPoP");
+        }
+        String thumbprint;
+        try {
+            thumbprint = dpop.verify(request.getHeader("DPoP"), request.getMethod(),
+                    issuer(request) + settings.getOidcUserInfoEndpoint(), presented);
+        } catch (JwtException bad) {
+            Refusal refusal = bearer(401, "invalid_dpop_proof", bad.getMessage());
+            refusal.initCause(bad);
+            throw refusal;
+        }
+        if (!jkt.equals(thumbprint)) {
+            throw bearer(401, "invalid_dpop_proof", "The DPoP proof is signed by another key");
+        }
+    }
 
     private HttpServer.Response userInfo(HttpServer.Request request) {
         if (!"GET".equals(request.getMethod()) && !"POST".equals(request.getMethod())) {
             throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "GET or POST");
         }
         String header = request.getHeader("Authorization");
-        if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+        boolean dpopScheme = header != null && header.regionMatches(true, 0, "DPoP ", 0, 5);
+        if (header == null || !(dpopScheme || header.regionMatches(true, 0, "Bearer ", 0, 7))) {
             throw new Refusal(401, null, null).header("WWW-Authenticate", "Bearer");
         }
-        Jwt token;
-        try {
-            token = decoder.decode(header.substring(7).trim());
-        } catch (JwtException bad) {
-            Refusal refusal = bearer(401, OAuth2ErrorCodes.INVALID_TOKEN,
-                    "The access token is not valid");
-            // Why, for the server's log; the answer says only that it is not.
-            refusal.initCause(bad);
-            throw refusal;
+        String presented = header.substring(dpopScheme ? 5 : 7).trim();
+        Jwt token = readAccessToken(presented, clock.currentTimeMillis());
+        if (token != null) {
+            checkUserInfoBinding(request, token, presented, dpopScheme);
+        }
+        if (token == null) {
+            throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The access token is not valid");
         }
         String grant = grantOf(token);
         OAuth2Authorization authorization = grant == null ? null : authorizations.findById(grant);
@@ -1679,7 +2441,7 @@ public final class OAuth2AuthorizationServer {
 
     private HttpServer.Response deviceAuthorization(HttpServer.Request request) {
         requireMethod(request, "POST");
-        RegisteredClient client = authenticateClient(request);
+        RegisteredClient client = authenticateClient(request, settings.getDeviceAuthorizationEndpoint());
         requireGrant(client, AuthorizationGrantType.DEVICE_CODE);
         Set<String> scopes = OAuth2Parameters.scopes(formParam(request, "scope"));
         if (!client.getScopes().containsAll(scopes)) {
@@ -1792,6 +2554,7 @@ public final class OAuth2AuthorizationServer {
             authorizations.remove(authorization.getId());
             throw new Refusal(400, OAuth2ErrorCodes.ACCESS_DENIED, "The user refused");
         }
+        spendProof(request);
         if (!authorizations.consumeToken(OAuth2AuthorizationService.DEVICE_CODE, hash, now)) {
             throw invalidGrant();
         }
@@ -2009,6 +2772,10 @@ public final class OAuth2AuthorizationServer {
         long authTime = authTime(request);
         if (authTime >= 0) {
             attributes.put("auth_time", Long.valueOf(authTime));
+        }
+        String sid = sessionSid(request, client);
+        if (sid != null) {
+            attributes.put("sid", sid);
         }
         List<Object> amr = authMethods(request);
         if (amr != null) {
@@ -2309,6 +3076,13 @@ public final class OAuth2AuthorizationServer {
 
         HttpServer.Response response() {
             return error(status, code, description, headers);
+        }
+    }
+
+    private static final class AnyTime implements OAuth2TokenValidator<Jwt> {
+        @Override
+        public OAuth2TokenValidatorResult validate(Jwt token) {
+            return OAuth2TokenValidatorResult.success();
         }
     }
 }

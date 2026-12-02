@@ -154,6 +154,10 @@ public final class ClientRegistrations {
         if (value != null) {
             b.userEmailsUri(value);
         }
+        value = config.get(provider + "end-session-uri");
+        if (value != null) {
+            b.endSessionUri(value);
+        }
         value = config.get(provider + "jwk-set-uri");
         if (value != null) {
             b.jwkSetUri(value);
@@ -241,6 +245,9 @@ public final class ClientRegistrations {
         }
         if (p.getUserInfoUri() == null) {
             b.userInfoUri(text(metadata, "userinfo_endpoint"));
+        }
+        if (p.getEndSessionUri() == null) {
+            b.endSessionUri(text(metadata, "end_session_endpoint"));
         }
         if (Boolean.TRUE.equals(metadata.get("authorization_response_iss_parameter_supported"))) {
             b.authorizationResponseIssParameterSupported(true);
