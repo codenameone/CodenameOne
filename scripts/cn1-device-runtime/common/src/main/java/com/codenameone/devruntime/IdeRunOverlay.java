@@ -150,14 +150,38 @@ public final class IdeRunOverlay {
         badge.addLongPressListener(new ActionListener() {
             public void actionPerformed(ActionEvent ev) {
                 longPressed[0] = true;
+                DeviceRuntimeService svc = DeviceRuntimeService.getInstance();
+                // A program the editor started has its source open in the
+                // editor already. A pushed one exists nowhere else on the
+                // device, and stopping it discards its source -- so its user
+                // (and App Review, under 2.5.2) must be offered the source
+                // before the stop, not after.
+                if (svc.isLoadedFromComputer()) {
+                    final Form programForm = com.codename1.ui.CN.getCurrentForm();
+                    com.codename1.ui.Command view = new com.codename1.ui.Command("View and edit source");
+                    com.codename1.ui.Command stop = new com.codename1.ui.Command("Stop the program");
+                    com.codename1.ui.Command cancel = new com.codename1.ui.Command("Keep running");
+                    com.codename1.ui.Command c = com.codename1.ui.Dialog.show("Pushed program",
+                            "This program was sent from a computer. Its source is on this device "
+                            + "only while it runs.", new com.codename1.ui.Command[] {view, stop, cancel});
+                    if (c == view) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+                        DeviceRuntimeSourceForm.showIt(programForm);
+                        return;
+                    }
+                    if (c != stop) { //NOPMD CompareObjectsWithEquals - the command the dialog returned
+                        return;
+                    }
+                }
                 listener = null;
-                DeviceRuntimeService.getInstance().stopProgram();
+                svc.stopProgram();
             }
         });
         badge.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent ev) {
                 if (longPressed[0]) {
-                    // The release that ends a long press is not a tap.
+                    // The release that ends a long press is not a tap; the
+                    // next one is (the program may still be running).
+                    longPressed[0] = false;
                     return;
                 }
                 ToastBar.showInfoMessage("This program runs in an interpreter, much slower "

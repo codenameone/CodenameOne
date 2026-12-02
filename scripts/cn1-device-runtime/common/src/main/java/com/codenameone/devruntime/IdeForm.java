@@ -756,7 +756,9 @@ public class IdeForm extends Form {
     /// this form while it was current) would otherwise stay on it.
     static void refreshCachedTheme() {
         if (current != null) {
-            current.refreshTheme(false);
+            // Merge: the editor sets its chips, status bar and console styles in
+            // code, and a non-merging refresh resets them to the theme.
+            current.refreshTheme(true);
         }
     }
 

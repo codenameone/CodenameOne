@@ -17,8 +17,8 @@ Running a program sent from a computer, without a computer:
 3. The usual pairing prompt appears. Type the code and tap Pair.
 4. Choose Once or Always to approve the program.
 5. The sample runs with the "Slow interpreted mode" label. Long-press the
-   label to stop it. Its source is under "View and edit source", and "Edit"
-   saves it as a project in the editor.
+   label: "View and edit source" shows the program's source, and "Edit"
+   there saves it as a project in the editor; "Stop the program" ends it.
 The attached video shows the same steps with a real computer: the Codename
 One Maven plugin sends a project over the network, the code is typed on the
 device, and the program runs.

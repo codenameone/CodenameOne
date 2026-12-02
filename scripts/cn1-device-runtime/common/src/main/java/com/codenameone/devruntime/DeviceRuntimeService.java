@@ -140,6 +140,9 @@ public class DeviceRuntimeService {
     private volatile String status = "idle";
     private volatile String loadedSource = "";
     /// The loaded program's sources by path, for opening it in the editor.
+    /// True while the loaded program came over the network rather than from
+    /// the editor: its source then exists on the device only while it runs.
+    private volatile boolean loadedFromComputer;
     private volatile java.util.Hashtable<String, String> loadedSources =
             new java.util.Hashtable<String, String>();
 
@@ -1618,11 +1621,11 @@ public class DeviceRuntimeService {
             // Under the install lock, so a push racing an editor run cannot
             // leave this naming the other one's origin.
             localRun = local;
-            return install(payload);
+            return install(payload, local);
         }
     }
 
-    private String install(byte[] payload) throws Throwable {
+    private String install(byte[] payload, boolean local) throws Throwable {
         // Before anything, parsing included: a stop pressed while the bundle is
         // being read is a stop during this installation, and a snapshot taken
         // later would record that stop as this install's own baseline.
@@ -1675,6 +1678,7 @@ public class DeviceRuntimeService {
         }
         loadedSource = src.toString();
         loadedSources = byPath;
+        loadedFromComputer = !local;
         String main = bundle.getMainClass();
         loadedName = main == null ? "" : main.replace('/', '.');
 
@@ -1978,6 +1982,11 @@ public class DeviceRuntimeService {
     /// The mocked subsystems this program has used, empty when it has used none.
     public String getMocksUsed() {
         return mocksUsed;
+    }
+
+    /// Whether the loaded program was pushed, not started by the editor.
+    public boolean isLoadedFromComputer() {
+        return loadedFromComputer && !loadedSources.isEmpty();
     }
 
     /// The loaded program's sources, path to text; empty when nothing is loaded.
