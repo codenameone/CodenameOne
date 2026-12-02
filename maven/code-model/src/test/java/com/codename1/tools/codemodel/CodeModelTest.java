@@ -304,6 +304,41 @@ class CodeModelTest {
     }
 
     @Test
+    void aBodyMovedIntoANewOverloadIsComparedWhereItWent() throws IOException {
+        File repo = new File(tmp, "moved");
+        String body = "        if (x < 0) {\n            return 0;\n        }\n        for (int i = 0; i < x; i++) {\n"
+                + "            x += step(i);\n        }\n        return x;\n    }\n";
+        write(repo, "src/p/Ex.java", "package p;\nclass Ex {\n    int await(int x) {\n" + body
+                + "    int step(int i) {\n        return i;\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        write(repo, "src/p/Ex.java", "package p;\nclass Ex {\n    int await(int x) {\n        return await(x, true);\n"
+                + "    }\n\n    int await(int x, boolean close) {\n        if (close) {\n            step(-1);\n        }\n"
+                + body + "    int step(int i) {\n        return i;\n    }\n}\n");
+
+        CodeModel model = new ProjectScanner(repo).scan();
+        new GitChanges(model).apply("main");
+        CodeModel.Method proxy = method(model, "p.Ex", "await", 1);
+        CodeModel.Method moved = method(model, "p.Ex", "await", 2);
+        assertEquals(moved, proxy.bodyMovedTo, "the old body lives in the new overload");
+        assertEquals("M", moved.change);
+        assertEquals("p.Ex#await(int)", moved.oldKey);
+
+        List<Highlights.Item> items = new Highlights(model).rank();
+        assertFalse(items.isEmpty());
+        Highlights.Item top = items.get(0);
+        assertEquals(moved, top.method, "the overload is the change, compared against the old body");
+        assertEquals(0, top.stepsRemoved, "nothing of the old flow was lost");
+        assertEquals(2, top.stepsAdded, "only the new if and its call");
+        assertEquals(2, top.decisionsBefore);
+        assertEquals(3, top.decisionsAfter);
+        for (Highlights.Item it : items) {
+            assertFalse(it.method == proxy, "the delegate is not reported as a deleted flow");
+        }
+    }
+
+    @Test
     void aFlowChartGoesInsideCallbacks() {
         String text = "package p;\nclass Cb {\n    void load() {\n        ask(\"x\", r -> {\n"
                 + "            if (r == null) {\n                return;\n            }\n            use(r);\n"

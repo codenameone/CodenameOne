@@ -52,6 +52,16 @@ final class ChangeLens {
     /// The before and after charts of a `flowdiff` answer, stacked on the left with the
     /// file's diff on the right: a step of either chart picked scrolls the diff to it.
     static Component beforeAfter(CodeVisualizer app, Map<String, Object> fd) {
+        final Container holder = new Container(new BorderLayout());
+        holder.add(BorderLayout.CENTER, beforeAfter(app, fd, true, holder));
+        return holder;
+    }
+
+    /// One rendering of the lens. Folded, both charts show only what changed with one step
+    /// of context on either side; every other run of shared steps is one grey "N unchanged
+    /// steps" box, so a method that gained one step reads as that one step.
+    private static Component beforeAfter(final CodeVisualizer app, final Map<String, Object> fd,
+                                         final boolean folded, final Container holder) {
         Map<String, Object> before = Data.map(fd, "before");
         Map<String, Object> after = Data.map(fd, "after");
         String path = Data.s(fd, "path", "");
@@ -74,12 +84,36 @@ final class ChangeLens {
         }
         body.add(BorderLayout.NORTH, expandable("Green steps are new, red ones are gone. Click a step to see "
                 + "its code.", more.toString()));
-        NodeGraph ag = chart(app, after, path, afterStyles, Data.maps(fd, "notes"), false);
+        Map<String, Object> shownAfter = after;
+        Map<String, Object> shownBefore = before;
+        int hidden = 0;
+        if (folded && before != null && after != null && counts[0] + counts[1] > 0) {
+            Map<Object, String> fa = new IdentityHashMap<Object, String>();
+            Map<Object, String> fb = new IdentityHashMap<Object, String>();
+            int[] h = new int[1];
+            shownAfter = fold(after, afterStyles, fa, h);
+            shownBefore = fold(before, beforeStyles, fb, new int[1]);
+            afterStyles = fa;
+            beforeStyles = fb;
+            hidden = h[0];
+        }
+        if (hidden > 0 || !folded) {
+            final com.codename1.ui.Button all = new com.codename1.ui.Button(folded
+                    ? "Show all steps (" + hidden + " unchanged hidden)" : "Hide unchanged steps", "VizLink");
+            all.setName("ShowAllSteps");
+            all.addActionListener(e -> {
+                holder.removeAll();
+                holder.add(BorderLayout.CENTER, beforeAfter(app, fd, !folded, holder));
+                holder.revalidate();
+            });
+            body.add(BorderLayout.SOUTH, BorderLayout.east(all));
+        }
+        NodeGraph ag = chart(app, shownAfter, path, afterStyles, Data.maps(fd, "notes"), false);
         Component right = column("After, on this branch", ag, null);
         NodeGraph bg = null;
         Component charts = right;
         if (before != null) {
-            bg = chart(app, before, path, beforeStyles, Data.maps(fd, "oldNotes"), true);
+            bg = chart(app, shownBefore, path, beforeStyles, Data.maps(fd, "oldNotes"), true);
             Component left = column("Before, at the base", bg, null);
             charts = new SplitPane(Theme.split("20%", "50%", "80%"), left, right);
         }
@@ -330,6 +364,81 @@ final class ChangeLens {
         e.setLineStyle(dashed ? GraphEdge.LINE_DASHED : GraphEdge.LINE_SOLID);
         e.setTargetArrow(dashed ? GraphEdge.ARROW_OPEN : GraphEdge.ARROW_NONE);
         model.addEdge(e);
+    }
+
+    /// A copy of `flow` in which every run of unchanged steps that is not next to a change
+    /// becomes one `fold` step. A step stays when it, or anything nested in it, changed; its
+    /// unchanged neighbours stay as context. Styles move to the copies in `out`, and the
+    /// number of steps hidden is added to `hidden[0]`.
+    static Map<String, Object> fold(Map<String, Object> flow, Map<Object, String> styles,
+                                    Map<Object, String> out, int[] hidden) {
+        Map<String, Object> copy = new java.util.LinkedHashMap<String, Object>(flow);
+        List<Object> branches = new ArrayList<Object>();
+        for (Map<String, Object> b : Data.maps(flow, "b")) {
+            Map<String, Object> nb = new java.util.LinkedHashMap<String, Object>(b);
+            nb.put("s", foldSteps(Data.maps(b, "s"), styles, out, hidden));
+            branches.add(nb);
+        }
+        copy.put("b", branches);
+        if (styles.containsKey(flow)) {
+            out.put(copy, styles.get(flow));
+        }
+        return copy;
+    }
+
+    private static List<Object> foldSteps(List<Map<String, Object>> steps, Map<Object, String> styles,
+                                          Map<Object, String> out, int[] hidden) {
+        int n = steps.size();
+        boolean[] touched = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            touched[i] = touched(steps.get(i), styles);
+        }
+        boolean[] keep = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            String k = Data.s(steps.get(i), "k", "");
+            // An exit stays: folded into a plain box it would let the flow run past it.
+            keep[i] = touched[i] || i > 0 && touched[i - 1] || i + 1 < n && touched[i + 1]
+                    || "return".equals(k) || "throw".equals(k) || "break".equals(k);
+        }
+        List<Object> result = new ArrayList<Object>();
+        int i = 0;
+        while (i < n) {
+            if (keep[i]) {
+                Map<String, Object> s = steps.get(i);
+                result.add(touched[i] ? fold(s, styles, out, hidden) : s);
+                i++;
+                continue;
+            }
+            int start = i;
+            int count = 0;
+            while (i < n && !keep[i]) {
+                count += 1 + flatten(steps.get(i)).size();
+                i++;
+            }
+            if (i - start == 1 && count == 1) {
+                result.add(steps.get(start));
+                continue;
+            }
+            Map<String, Object> f = new java.util.LinkedHashMap<String, Object>();
+            f.put("k", "fold");
+            f.put("t", "... " + count + " unchanged steps");
+            f.put("l", Integer.valueOf(Data.i(steps.get(start), "l", 1)));
+            result.add(f);
+            hidden[0] += count;
+        }
+        return result;
+    }
+
+    private static boolean touched(Map<String, Object> step, Map<Object, String> styles) {
+        if (styles.containsKey(step)) {
+            return true;
+        }
+        for (Map<String, Object> s : flatten(step)) {
+            if (styles.containsKey(s)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Every step of a flow in reading order.
