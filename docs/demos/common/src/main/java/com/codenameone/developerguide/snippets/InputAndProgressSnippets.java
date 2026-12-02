@@ -62,7 +62,6 @@ import com.codename1.components.Confetti;
 import com.codename1.components.Banner;
 import com.codename1.components.Breadcrumbs;
 import com.codename1.components.SplitButton;
-import com.codename1.components.ActionSheet;
 import com.codename1.components.Paginator;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.Container;
@@ -472,7 +471,7 @@ public class InputAndProgressSnippets {
 
     public void actionSheet() {
         // tag::action-sheet[]
-        ActionSheet sheet = new ActionSheet("Photo");
+        Sheet sheet = new Sheet(null, "Photo");
         sheet.addAction("Share", e -> Log.p("Share"));
         sheet.addAction("Duplicate", e -> Log.p("Duplicate"));
         sheet.addDestructiveAction("Delete", e -> Log.p("Delete"));

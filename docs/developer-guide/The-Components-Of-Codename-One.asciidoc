@@ -3871,18 +3871,18 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 A web address must start with `http://`, `https://` or `www.`, in any case. A bare name such as `report.pdf` isn't a link. Tapping a label with one link opens it. A label with several links offers them in an action sheet. To handle a link yourself, for example to open it in a `BrowserComponent`, call `setLinkListener`.
 
 [[action-sheet-section]]
-=== ActionSheet
+=== Action Sheets
 
 image::img/generated/components-action-sheet.png["An action sheet titled Photo at the bottom of the screen with Share, Duplicate and Delete actions and a Cancel button",scaledwidth=30%]
 
-https://www.codenameone.com/javadoc/com/codename1/components/ActionSheet.html[ActionSheet] is a list of actions that slides up from the bottom of the screen, with a cancel button under it. It's built on `Sheet`:
+An action sheet is a list of actions that slides up from the bottom of the screen, with a cancel button under it. Any https://www.codenameone.com/javadoc/com/codename1/ui/Sheet.html[Sheet] becomes one when you call `addAction` on it:
 
 [source,java]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/InputAndProgressSnippets.java[tag=action-sheet,indent=0]
 ----
 
-Picking an action closes the sheet, then calls the listener. A destructive action uses the UIID `ActionSheetDestructive`, which the native themes draw in red.
+Picking an action closes the sheet, then calls the listener. A destructive action uses the UIID `ActionSheetDestructive`, which the native themes draw in red. `setCancelText(null)` removes the cancel button.
 
 [[small-widgets-section]]
 === Small Widgets

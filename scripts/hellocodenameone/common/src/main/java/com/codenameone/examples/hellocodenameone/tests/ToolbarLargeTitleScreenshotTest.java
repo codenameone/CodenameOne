@@ -22,7 +22,7 @@
  */
 package com.codenameone.examples.hellocodenameone.tests;
 
-/// The large title at rest, with an `ActionSheet` open.
+/// The large title at rest, with an action `Sheet` open.
 public class ToolbarLargeTitleScreenshotTest extends ToolbarAndSheetChromeTestBase {
     // cn1ss-skip: watchos -- the base class captures nothing on this port.
     public ToolbarLargeTitleScreenshotTest() {

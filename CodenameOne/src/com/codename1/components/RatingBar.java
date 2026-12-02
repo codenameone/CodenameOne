@@ -170,13 +170,20 @@ public class RatingBar extends Component {
     }
 
     private void userSet(float v) {
+        userSet(v, -1);
+    }
+
+    /// Changes the value as the user did and fires the listeners; a key change
+    /// carries its key code, so a listener can tell it from a press or a drag
+    /// (`ActionEvent#getKeyEvent()` is -1 for those).
+    private void userSet(float v, int keyCode) {
         if (!editable) {
             return;
         }
         float old = value;
         setValue(v);
         if (Math.abs(old - value) > 0.0001f) {
-            listeners.fireActionEvent(new ActionEvent(this));
+            listeners.fireActionEvent(keyCode < 0 ? new ActionEvent(this) : new ActionEvent(this, keyCode));
         }
     }
 
@@ -208,11 +215,11 @@ public class RatingBar extends Component {
         int game = Display.getInstance().getGameAction(keyCode);
         boolean rtl = isRTL();
         if (game == Display.GAME_RIGHT) {
-            userSet(snap(value + (rtl ? -step : step)));
+            userSet(snap(value + (rtl ? -step : step)), keyCode);
             return;
         }
         if (game == Display.GAME_LEFT) {
-            userSet(snap(value + (rtl ? step : -step)));
+            userSet(snap(value + (rtl ? step : -step)), keyCode);
             return;
         }
         super.keyReleased(keyCode);

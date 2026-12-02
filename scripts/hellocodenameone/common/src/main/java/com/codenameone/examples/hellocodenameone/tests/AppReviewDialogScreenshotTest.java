@@ -1,9 +1,9 @@
 package com.codenameone.examples.hellocodenameone.tests;
 
 import com.codename1.components.SpanLabel;
+import com.codename1.components.RatingBar;
 import com.codename1.ui.Button;
 import com.codename1.ui.Container;
-import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.Sheet;
@@ -22,8 +22,7 @@ import com.codename1.ui.util.UITimer;
  * can't be captured here. This test therefore exercises the Codename One drawn
  * fallback sheet, which is what renders on the simulator, desktop and the web
  * target. It builds the same sheet content as the real {@code RatingDialog}
- * (a leading-aligned {@link BoxLayout} star strip, so the stars sit together
- * at the start of the row rather than spread out) and shows a genuine
+ * (the {@link RatingBar} star control) and shows a genuine
  * {@code Sheet.show()} -- following the {@link SheetScreenshotTest} pattern --
  * so the capture includes the actual sheet chrome.</p>
  */
@@ -56,13 +55,9 @@ public class AppReviewDialogScreenshotTest extends BaseTest {
         prompt.setUIID("DialogBody");
         content.add(prompt);
 
-        Container stars = new Container(BoxLayout.x());
-        for (int i = 0; i < MAX_STARS; i++) {
-            Button star = new Button();
-            star.setUIID("Label");
-            FontImage.setMaterialIcon(star, FontImage.MATERIAL_STAR_BORDER, 5);
-            stars.add(star);
-        }
+        RatingBar stars = new RatingBar(MAX_STARS);
+        stars.setStep(1f);
+        stars.setValue(0f);
         content.add(stars);
 
         Button never = new Button("Don't ask again");

@@ -216,7 +216,7 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
 
     /// Makes the web addresses, email addresses and phone numbers in the
     /// text tappable, as `Linkify` finds them. Tapping the label opens its
-    /// link, or offers its links in an `ActionSheet` when it has several. A
+    /// link, or offers its links in an action `Sheet` when it has several. A
     /// link listener, when set, is called instead of opening the link; the
     /// event's source is the `Linkify.Link`.
     ///
@@ -275,7 +275,7 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
             openLink(links.get(0));
             return;
         }
-        ActionSheet sheet = new ActionSheet();
+        com.codename1.ui.Sheet sheet = new com.codename1.ui.Sheet(null, "");
         for (int i = 0; i < links.size(); i++) {
             sheet.addAction(links.get(i).getText(), new OpenLink(this, links.get(i)));
         }

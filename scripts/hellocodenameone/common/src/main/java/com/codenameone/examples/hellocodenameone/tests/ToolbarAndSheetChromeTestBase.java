@@ -22,7 +22,6 @@
  */
 package com.codenameone.examples.hellocodenameone.tests;
 
-import com.codename1.components.ActionSheet;
 import com.codename1.components.ScaleImageLabel;
 import com.codename1.components.SpanLabel;
 import com.codename1.ui.CN;
@@ -37,7 +36,7 @@ import com.codename1.ui.util.UITimer;
 
 /// The new toolbar and sheet chrome, one capture per mode:
 ///
-/// - `ToolbarLargeTitle`: a large title at rest, with an `ActionSheet` open
+/// - `ToolbarLargeTitle`: a large title at rest, with an action `Sheet` open
 ///   over the bottom of the form.
 /// - `ToolbarCollapsingHeader`: a collapsing header with the content scrolled
 ///   past it, so the bar title has faded in.
@@ -90,7 +89,7 @@ public abstract class ToolbarAndSheetChromeTestBase extends BaseTest {
     @Override
     protected void registerReadyCallback(Form parent, Runnable run) {
         if (mode == LARGE_TITLE) {
-            ActionSheet sheet = new ActionSheet("Message");
+            Sheet sheet = new Sheet(null, "Message");
             sheet.addAction("Reply", null);
             sheet.addAction("Forward", null);
             sheet.addDestructiveAction("Delete", null);

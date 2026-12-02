@@ -137,6 +137,9 @@ public class Sheet extends Container {
             BorderLayout.centerEastWest(null, commandsContainer, backButton)
     ));
     private final Container contentPane = new Container(BoxLayout.y());
+    private Container actionList;
+    private Button actionCancelButton;
+    private String actionCancelText = "Cancel";
     private final ActionListener formPointerListener = new ActionListener() {
         @Override
         public void actionPerformed(ActionEvent evt) {
@@ -1077,7 +1080,130 @@ public class Sheet extends Container {
     ///
     /// - #show()
     public void show(final int duration) {
+        installActionCancel();
         showOnHost(duration, null);
+    }
+
+    /// Adds an action row to this sheet, turning it into an action sheet: the
+    /// action sheet of iOS and the bottom sheet menu of Material.
+    ///
+    /// ```java
+    /// Sheet sheet = new Sheet(null, "Photo");
+    /// sheet.addAction("Share", e -> Log.p("Share"));
+    /// sheet.addDestructiveAction("Delete", e -> Log.p("Delete"));
+    /// sheet.show();
+    /// ```
+    ///
+    /// Picking an action closes the sheet and then calls its listener. The rows
+    /// use the UIID `ActionSheetItem` (falling back to `Button`) inside an
+    /// `ActionSheetList` container added to the content pane. Once a sheet has
+    /// actions, `#show()` adds a cancel button under them (UIID
+    /// `ActionSheetCancel`); `#setCancelText(String)` changes or removes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the label of the action
+    /// - `l`: called when it is picked; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the button added for the action
+    public Button addAction(String text, ActionListener l) {
+        return addActionRow(text, l, false);
+    }
+
+    /// Adds an action that deletes or discards something, drawn in the UIID
+    /// `ActionSheetDestructive` (red in the native themes).
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the label of the action
+    /// - `l`: called when it is picked; may be null
+    ///
+    /// #### Returns
+    ///
+    /// the button added for the action
+    public Button addDestructiveAction(String text, ActionListener l) {
+        return addActionRow(text, l, true);
+    }
+
+    /// Sets the text of the cancel button shown under the actions added with
+    /// `#addAction(String, ActionListener)`; null removes it, and the sheet
+    /// still closes by swiping it down or tapping outside it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the text, "Cancel" by default
+    public void setCancelText(String text) {
+        actionCancelText = text;
+        if (actionCancelButton != null) {
+            if (text == null) {
+                actionCancelButton.remove();
+                actionCancelButton = null;
+            } else {
+                actionCancelButton.setText(text);
+            }
+        }
+    }
+
+    /// The text of the cancel button of an action sheet, null for none.
+    ///
+    /// #### Returns
+    ///
+    /// the cancel text
+    public String getCancelText() {
+        return actionCancelText;
+    }
+
+    /// The number of actions added with `#addAction(String, ActionListener)`
+    /// and `#addDestructiveAction(String, ActionListener)`.
+    ///
+    /// #### Returns
+    ///
+    /// the action count, the cancel button not counted
+    public int getActionCount() {
+        return actionList == null ? 0 : actionList.getComponentCount();
+    }
+
+    private Button addActionRow(String text, ActionListener l, boolean destructive) {
+        if (actionList == null) {
+            actionList = new Container(BoxLayout.y(), themeUiid("ActionSheetList", "Container"));
+            contentPane.add(actionList);
+        }
+        Button b = new Button(text, destructive ? themeUiid("ActionSheetDestructive", "Button") : themeUiid("ActionSheetItem", "Button"));
+        b.addActionListener(new ActionPick(this, l));
+        actionList.add(b);
+        return b;
+    }
+
+    private void installActionCancel() {
+        if (actionList != null && actionCancelText != null && actionCancelButton == null) {
+            actionCancelButton = new Button(actionCancelText, themeUiid("ActionSheetCancel", "Button"));
+            actionCancelButton.addActionListener(new ActionPick(this, null));
+            contentPane.add(actionCancelButton);
+        }
+    }
+
+    private static String themeUiid(String uiid, String fallback) {
+        return UIManager.getInstance().isThemeStyleDefined(uiid) ? uiid : fallback;
+    }
+
+    private static final class ActionPick implements ActionListener {
+        private final Sheet sheet;
+        private final ActionListener target;
+
+        ActionPick(Sheet sheet, ActionListener target) {
+            this.sheet = sheet;
+            this.target = target;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            sheet.back();
+            if (target != null) {
+                target.actionPerformed(evt);
+            }
+        }
     }
 
     /// Shows this sheet, optionally on a surface that has already been decided.

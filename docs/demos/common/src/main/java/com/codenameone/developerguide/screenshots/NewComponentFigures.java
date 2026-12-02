@@ -22,7 +22,6 @@
  */
 package com.codenameone.developerguide.screenshots;
 
-import com.codename1.components.ActionSheet;
 import com.codename1.components.AnimatedNumber;
 import com.codename1.components.Avatar;
 import com.codename1.components.AvatarGroup;
@@ -343,7 +342,7 @@ public final class NewComponentFigures {
 
                 @Override
                 public void afterShow(Form form) {
-                    ActionSheet sheet = new ActionSheet("Photo");
+                    Sheet sheet = new Sheet(null, "Photo");
                     sheet.addAction("Share", null);
                     sheet.addAction("Duplicate", null);
                     sheet.addDestructiveAction("Delete", null);

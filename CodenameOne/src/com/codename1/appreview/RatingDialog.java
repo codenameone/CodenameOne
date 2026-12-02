@@ -23,12 +23,12 @@
  */
 package com.codename1.appreview;
 
+import com.codename1.components.RatingBar;
 import com.codename1.components.SpanLabel;
 import com.codename1.messaging.Message;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Container;
-import com.codename1.ui.FontImage;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
@@ -59,24 +59,27 @@ final class RatingDialog {
         prompt.setUIID("DialogBody");
         content.add(prompt);
 
-        // A horizontal box keeps the stars together at the leading edge
-        // (left, or right under RTL) on a single row -- a grid would space
-        // them across the full width and a flow layout would wrap them.
-        Container stars = new Container(BoxLayout.x());
-        for (int i = 1; i <= MAX_STARS; i++) {
-            final int value = i;
-            Button star = new Button();
-            star.setUIID("Label");
-            FontImage.setMaterialIcon(star, FontImage.MATERIAL_STAR_BORDER, 5);
-            star.addActionListener(new ActionListener() {
-                @Override
-                public void actionPerformed(ActionEvent evt) {
-                    sheet.back();
-                    onRating(config, value);
+        // The one star control of the framework: RatingBar paints, hit-tests
+        // and keys the stars. Whole stars only, and the rating is committed
+        // when the finger lifts (or a key changes it), so dragging across the
+        // row previews a value before it is sent.
+        final RatingBar stars = new RatingBar(MAX_STARS);
+        stars.setStep(1f);
+        stars.setValue(0f);
+        stars.addPointerReleasedListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                commit(sheet, config, stars);
+            }
+        });
+        stars.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                if (evt.getKeyEvent() >= 0) {
+                    commit(sheet, config, stars);
                 }
-            });
-            stars.add(star);
-        }
+            }
+        });
         content.add(stars);
 
         Button never = new Button("Don't ask again");
@@ -91,6 +94,16 @@ final class RatingDialog {
         content.add(never);
 
         sheet.show();
+    }
+
+    private static void commit(Sheet sheet, AppReview config, RatingBar stars) {
+        int value = Math.round(stars.getValue());
+        if (value < 1 || !stars.isEditable()) {
+            return;
+        }
+        stars.setEditable(false);
+        sheet.back();
+        onRating(config, value);
     }
 
     private static void onRating(AppReview config, int rating) {

@@ -144,20 +144,23 @@ class Phase1cComponentsTest extends UITestBase {
     @FormTest
     void actionSheetBuildsItems() {
         Counter c = new Counter();
-        ActionSheet a = new ActionSheet("Photo").addAction("Share", c).addDestructiveAction("Delete", c);
-        assertEquals(2, a.getActionCount());
-        Sheet s = a.createSheet();
+        Sheet s = new Sheet(null, "Photo");
+        s.addAction("Share", c);
+        s.addDestructiveAction("Delete", c);
+        assertEquals(2, s.getActionCount());
         Container list = (Container) s.getContentPane().getComponentAt(0);
         // Unthemed, the parts fall back to UIIDs every theme defines.
         assertEquals("Button", list.getComponentAt(1).getUIID());
         java.util.Hashtable<String, Object> props = new java.util.Hashtable<String, Object>();
         props.put("ActionSheetDestructive.fgColor", "ff0000");
         com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(props);
-        Container themed = (Container) a.createSheet().getContentPane().getComponentAt(0);
+        Sheet themedSheet = new Sheet(null, "Photo");
+        themedSheet.addAction("Share", c);
+        themedSheet.addDestructiveAction("Delete", c);
+        Container themed = (Container) themedSheet.getContentPane().getComponentAt(0);
         assertEquals("ActionSheetDestructive", themed.getComponentAt(1).getUIID());
         assertEquals("Button", themed.getComponentAt(0).getUIID());
-        assertEquals(2, s.getContentPane().getComponentCount());
-        assertEquals(1, new ActionSheet().setCancelText(null).createSheet().getContentPane().getComponentCount());
+        assertEquals("Cancel", s.getCancelText());
     }
 
     @FormTest

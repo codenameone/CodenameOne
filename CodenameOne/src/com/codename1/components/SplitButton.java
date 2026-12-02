@@ -39,12 +39,12 @@ import com.codename1.ui.layouts.BoxLayout;
 /// save.addMenuAction("Save a copy", e -> Log.p("Save a copy"));
 /// ```
 ///
-/// The arrow opens the other actions in an `ActionSheet`. The two halves use
+/// The arrow opens the other actions in an action `Sheet` (`Sheet.addAction`). The two halves use
 /// the UIIDs `SplitButton` and `SplitButtonArrow`.
 public class SplitButton extends Container {
     private final Button main;
     private final Button arrow;
-    private final ActionSheet menu = new ActionSheet();
+    private final java.util.List<Object[]> menuActions = new java.util.ArrayList<Object[]>();
 
     /// A split button with the given text on its main half.
     ///
@@ -98,16 +98,20 @@ public class SplitButton extends Container {
     /// - `text`: the label of the action
     /// - `l`: called when it is picked
     public void addMenuAction(String text, ActionListener l) {
-        menu.addAction(text, l);
+        menuActions.add(new Object[]{text, l});
     }
 
     /// The number of actions behind the arrow.
     public int getMenuActionCount() {
-        return menu.getActionCount();
+        return menuActions.size();
     }
 
     /// Opens the menu of other actions.
     public void showMenu() {
+        com.codename1.ui.Sheet menu = new com.codename1.ui.Sheet(null, "");
+        for (Object[] a : menuActions) {
+            menu.addAction((String) a[0], (ActionListener) a[1]);
+        }
         menu.show();
     }
 
