@@ -745,6 +745,10 @@ public final class PackagePassthrough {
             }
             String drawing = related(src, sp, "/drawing");
             String o = str(result.get(op));
+            if (drawing != null && o.indexOf("<drawing ") >= 0 && src.get(drawing) != null
+                    && unmodelledDrawing(str(src.get(drawing)))) {
+                o = withoutWriterDrawing(result, op, o);
+            }
             if (drawing == null || o.indexOf("<drawing ") >= 0) {
                 continue;
             }
@@ -787,6 +791,46 @@ public final class PackagePassthrough {
         if (types.length() > 0) {
             result.put(CT, insertBefore(result.get(CT), "</Types>", types));
         }
+    }
+
+    /// Whether a sheet drawing holds what the model does not: shapes with their text bodies
+    /// and outlines, groups, connectors, or a hyperlink on a shape or picture. The writer's
+    /// drawing of an unedited sheet then gives way to the source's, which has every picture
+    /// and chart the model read from it as well.
+    private static boolean unmodelledDrawing(String xml) {
+        return xml.indexOf("<xdr:sp>") >= 0 || xml.indexOf("<xdr:sp ") >= 0
+                || xml.indexOf("<xdr:grpSp") >= 0 || xml.indexOf("<xdr:cxnSp") >= 0
+                || xml.indexOf("hlinkClick") >= 0 || xml.indexOf("hlinkHover") >= 0;
+    }
+
+    /// Takes the writer's `drawing` element and its relationship out of a sheet, so the
+    /// source's drawing can stand in its place; the writer's drawing part is left unreferenced.
+    /// Returns the sheet's markup without it, already stored in `result`.
+    private static String withoutWriterDrawing(Map<String, byte[]> result, String sheetPart, String o) {
+        int at = o.indexOf("<drawing ");
+        int end = o.indexOf("/>", at);
+        if (end < 0) {
+            return o;
+        }
+        String el = o.substring(at, end + 2);
+        int idAt = el.indexOf("r:id=\"");
+        String id = idAt < 0 ? null : el.substring(idAt + 6, el.indexOf('"', idAt + 6));
+        String rest = o.substring(0, at) + o.substring(end + 2);
+        result.put(sheetPart, utf8(rest));
+        String relsPart = relsOf(sheetPart);
+        byte[] rels = result.get(relsPart);
+        if (id != null && rels != null) {
+            String r = str(rels);
+            int ra = r.indexOf("Id=\"" + id + "\"");
+            if (ra >= 0) {
+                int open = r.lastIndexOf("<Relationship", ra);
+                int close = r.indexOf("/>", ra);
+                if (open >= 0 && close > 0) {
+                    result.put(relsPart, utf8(r.substring(0, open) + r.substring(close + 2)));
+                }
+            }
+        }
+        return rest;
     }
 
     /// Whether a VML drawing holds a shape other than a comment box: a form control.
@@ -3522,6 +3566,13 @@ public final class PackagePassthrough {
                 }
             }
         }
+        StringBuilder outShared = new StringBuilder();
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            String t = typeOf(e.getKey(), oo, od);
+            if (t != null && t.endsWith(".sharedStrings+xml")) {
+                outShared.append(str(e.getValue()));
+            }
+        }
         for (Map.Entry<String, byte[]> e : src.entrySet()) {
             String name = e.getKey();
             if (name.startsWith("_xmlsignatures/")) {
@@ -3540,7 +3591,11 @@ public final class PackagePassthrough {
             } else if (xml(t) && !derived(t)) {
                 // a derived part (Word 2010's styles copy) loses nothing when it is dropped,
                 // even while a glossary keeps a part of the same type to compare it with
-                elements(withoutEmptyRuns(e.getValue()), srcElements, t);
+                byte[] data = withoutEmptyRuns(e.getValue());
+                if (t.endsWith(".worksheet+xml") && outShared.length() > 0) {
+                    data = withoutSharedInlineStrings(data, outShared.toString());
+                }
+                elements(data, srcElements, t);
             }
         }
         elementLosses(srcElements, outElements, labels);
@@ -5279,6 +5334,48 @@ public final class PackagePassthrough {
             }
         }
         return false;
+    }
+
+    /// A worksheet without the inline strings (`<is><t>text</t></is>`, cell type `inlineStr`)
+    /// whose text the written file keeps as a shared string, for the loss check only. A writer
+    /// that stores every string in the shared string table writes the same text a different
+    /// way: the source's `is` and `t` are then missing from the sheet, though not one character
+    /// is lost. An inline string with runs (`r`), or whose text the shared strings lack, is
+    /// kept and checked as before.
+    private static byte[] withoutSharedInlineStrings(byte[] data, String shared) {
+        String s = str(data);
+        if (s.indexOf("<is>") < 0) {
+            return data;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        int copied = 0;
+        int at = s.indexOf("<is>");
+        while (at >= 0) {
+            int end = s.indexOf("</is>", at);
+            if (end < 0) {
+                break;
+            }
+            String inner = s.substring(at + 4, end);
+            boolean same = false;
+            if (inner.indexOf("<r>") < 0 && inner.indexOf("<r ") < 0 && inner.startsWith("<t")) {
+                int gt = inner.indexOf('>');
+                int close = inner.indexOf("</t>");
+                if (gt > 0 && close > gt && inner.charAt(gt - 1) != '/') {
+                    String text = inner.substring(gt + 1, close);
+                    same = shared.indexOf(">" + text + "</t>") >= 0;
+                }
+            }
+            if (same) {
+                b.append(s, copied, at);
+                copied = end + 5;
+            }
+            at = s.indexOf("<is>", end);
+        }
+        if (copied == 0) {
+            return data;
+        }
+        b.append(s, copied, s.length());
+        return utf8(b.toString());
     }
 
     /// Adds `{namespace}local` for every element of an XML part to the set kept under `key`.

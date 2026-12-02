@@ -52,6 +52,10 @@ final class XlsxReader {
     /// The style of every cell format, in the same order.
     private final ArrayList<CellStyle> styleLooks = new ArrayList<CellStyle>();
     private final ArrayList<CellStyle> fonts = new ArrayList<CellStyle>();
+    // each sheet's row and column styles as the cell format indices the file wrote, resolved
+    // with its cells once the styles part is known: {row, xf} and {first, last, xf}
+    private final HashMap<Sheet, ArrayList<int[]>> pendingRowStyles = new HashMap<Sheet, ArrayList<int[]>>();
+    private final HashMap<Sheet, ArrayList<int[]>> pendingColumnStyles = new HashMap<Sheet, ArrayList<int[]>>();
     // the differential formats conditional formats lay over a cell
     private final ArrayList<CellStyle> dxfs = new ArrayList<CellStyle>();
     // each sheet's rules with the dxf each names, resolved once the styles part is read,
@@ -1112,6 +1116,9 @@ final class XlsxReader {
                 if (x.boolAttr("hidden")) {
                     sheet.setRowHidden(row, true);
                 }
+                if (x.boolAttr("customFormat")) {
+                    pending(pendingRowStyles, sheet).add(new int[] {row, x.count("s", 0, 0, Integer.MAX_VALUE)});
+                }
                 String ht = x.attr("ht");
                 if (ht != null && x.boolAttr("customHeight")) {
                     // a height no file can hold is the default, not a damaged file: Excel
@@ -1193,6 +1200,9 @@ final class XlsxReader {
                     throw new IllegalArgumentException("a column set that ends before it starts");
                 }
                 book.allocated(max - min + 1);
+                if (x.attr("style") != null) {
+                    pending(pendingColumnStyles, sheet).add(new int[] {min, max, x.count("style", 0, 0, Integer.MAX_VALUE)});
+                }
                 if (x.boolAttr("hidden")) {
                     // "every column from here on" hidden is a sheet cut down to size; it is kept
                     // as the columns that could hold anything, not a million entries
@@ -1720,7 +1730,36 @@ final class XlsxReader {
         return path;
     }
 
+    private static ArrayList<int[]> pending(HashMap<Sheet, ArrayList<int[]>> map, Sheet sheet) {
+        ArrayList<int[]> list = map.get(sheet);
+        if (list == null) {
+            list = new ArrayList<int[]>();
+            map.put(sheet, list);
+        }
+        return list;
+    }
+
+    private int xfStyle(int xf) {
+        return xf > 0 && xf < styleLooks.size() ? book.styleId(styleLooks.get(xf)) : 0;
+    }
+
+    private static int xfFormat(int xf, int[] formats) {
+        return xf > 0 && xf < formats.length ? formats[xf] : 0;
+    }
+
     private void resolve(Sheet sheet, int[] formats) {
+        ArrayList<int[]> rowStyles = pendingRowStyles.remove(sheet);
+        if (rowStyles != null) {
+            for (int[] r : rowStyles) {
+                sheet.storeRowStyle(r[0], xfFormat(r[1], formats), xfStyle(r[1]));
+            }
+        }
+        ArrayList<int[]> columnStyles = pendingColumnStyles.remove(sheet);
+        if (columnStyles != null) {
+            for (int[] c : columnStyles) {
+                sheet.storeColumnStyle(c[0], c[1], xfFormat(c[2], formats), xfStyle(c[2]));
+            }
+        }
         int rows = sheet.usedRows();
         for (int r = 0; r < rows; r++) {
             Cell[] cells = sheet.rowCells(r);

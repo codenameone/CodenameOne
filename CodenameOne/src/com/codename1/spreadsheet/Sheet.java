@@ -115,6 +115,11 @@ public final class Sheet extends AbstractTableModel {
     /// not changed. Null when the sheet was not read with one.
     String[] tabColorAttributes;
     private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
+    // a row's own style, as Excel keeps it on the row element: {number format id, style id}
+    private final HashMap<Integer, int[]> rowStyles = new HashMap<Integer, int[]>();
+    // column styles as Excel keeps them, in spans that may run to the last column:
+    // {first column, last column, number format id, style id}, sorted and never overlapping
+    private final ArrayList<int[]> columnStyles = new ArrayList<int[]>();
 
     Sheet(Workbook workbook, String name) {
         this.workbook = workbook;
@@ -219,6 +224,13 @@ public final class Sheet extends AbstractTableModel {
         Cell c = cells[col];
         if (c == null) {
             c = new Cell(this, row, col);
+            // a cell typed into a styled row takes the row's style, else its column's, as in
+            // Excel; a file reader overwrites both with what the cell itself was written with
+            int[] inherited = inheritedStyle(row, col);
+            if (inherited != null) {
+                c.format = inherited[0];
+                c.style = inherited[1];
+            }
             cells[col] = c;
         }
         if (col >= usedColumns) {
@@ -623,7 +635,11 @@ public final class Sheet extends AbstractTableModel {
     /// a format code such as `#,##0.00`, `General` when the cell has none
     public String getCellFormat(int row, int column) {
         Cell c = cell(row, column);
-        return workbook.format(c == null ? 0 : c.format).code();
+        if (c == null) {
+            int[] inherited = inheritedStyle(row, column);
+            return workbook.format(inherited == null ? 0 : inherited[0]).code();
+        }
+        return workbook.format(c.format).code();
     }
 
     /// Sets the number format of a cell: how its value is shown, and for a number whether
@@ -674,7 +690,11 @@ public final class Sheet extends AbstractTableModel {
     /// the cell's style, `CellStyle.DEFAULT` when it has none; never null
     public CellStyle getCellStyle(int row, int column) {
         Cell c = cell(row, column);
-        return workbook.style(c == null ? 0 : c.style);
+        if (c == null) {
+            int[] inherited = inheritedStyle(row, column);
+            return workbook.style(inherited == null ? 0 : inherited[1]);
+        }
+        return workbook.style(c.style);
     }
 
     /// Sets the style of a cell. The change is a step of the workbook's history, and the
@@ -715,6 +735,182 @@ public final class Sheet extends AbstractTableModel {
 
     void storeFormat(int row, int col, int format) {
         ensure(row, col).format = format;
+    }
+
+    // ------------------------------------------------------------------ row and column styles
+
+    /// What an empty cell shows and a new cell starts with: the row's style when the row has
+    /// one, else the column's, as {number format id, style id}; null when neither has one.
+    int[] inheritedStyle(int row, int col) {
+        int[] r = rowStyles.isEmpty() ? null : rowStyles.get(Integer.valueOf(row));
+        return r != null ? r : columnStyle(col);
+    }
+
+    /// The row's own style as {number format id, style id}, or null.
+    int[] rowStyle(int row) {
+        return rowStyles.get(Integer.valueOf(row));
+    }
+
+    /// One past the last row with a style of its own.
+    int rowStyleExtent() {
+        int last = 0;
+        for (Integer r : rowStyles.keySet()) {
+            last = Math.max(last, r.intValue() + 1);
+        }
+        return last;
+    }
+
+    /// The column's style as {number format id, style id}, or null.
+    int[] columnStyle(int col) {
+        for (int[] span : columnStyles) {
+            if (col >= span[0] && col <= span[1]) {
+                return new int[] {span[2], span[3]};
+            }
+        }
+        return null;
+    }
+
+    /// The column style spans, {first, last, number format id, style id}, in column order.
+    List<int[]> columnStyleSpans() {
+        return columnStyles;
+    }
+
+    /// Gives a row a style of its own. The plain style is a style too: in a styled column it
+    /// says the row's empty cells are plain, as Excel's `customFormat` row with no `s` does.
+    void storeRowStyle(int row, int format, int style) {
+        rowStyles.put(Integer.valueOf(row), new int[] {format, style});
+    }
+
+    /// Gives columns first..last a style; a negative `format` takes their style away.
+    void storeColumnStyle(int first, int last, int format, int style) {
+        cutColumnStyles(first, last);
+        if (format >= 0) {
+            int at = 0;
+            while (at < columnStyles.size() && columnStyles.get(at)[0] < first) {
+                at++;
+            }
+            columnStyles.add(at, new int[] {first, last, format, style});
+        }
+    }
+
+    // removes columns first..last from every span, splitting one that covers them in part
+    private void cutColumnStyles(int first, int last) {
+        for (int i = columnStyles.size() - 1; i >= 0; i--) {
+            int[] s = columnStyles.get(i);
+            if (s[1] < first || s[0] > last) {
+                continue;
+            }
+            columnStyles.remove(i);
+            if (s[1] > last) {
+                columnStyles.add(i, new int[] {last + 1, s[1], s[2], s[3]});
+            }
+            if (s[0] < first) {
+                columnStyles.add(i, new int[] {s[0], first - 1, s[2], s[3]});
+            }
+        }
+    }
+
+    // inserted columns widen a span they fall inside, as Excel does, and push later ones on
+    private void shiftColumnStyles(int column, int delta) {
+        if (columnStyles.isEmpty()) {
+            return;
+        }
+        if (delta < 0) {
+            int last = column - delta - 1;
+            for (int i = columnStyles.size() - 1; i >= 0; i--) {
+                int[] s = columnStyles.get(i);
+                if (s[1] < column) {
+                    continue;
+                }
+                int removedBefore = Math.max(0, Math.min(s[0], last + 1) - column);
+                int removedInside = Math.max(0, Math.min(s[1], last) - Math.max(s[0], column) + 1);
+                int first = s[0] - removedBefore;
+                int end = s[1] - removedBefore - removedInside;
+                if (end < first) {
+                    columnStyles.remove(i);
+                } else {
+                    s[0] = first;
+                    s[1] = end;
+                }
+            }
+            return;
+        }
+        for (int i = columnStyles.size() - 1; i >= 0; i--) {
+            int[] s = columnStyles.get(i);
+            if (s[1] < column) {
+                continue;
+            }
+            if (s[0] >= column) {
+                s[0] += delta;
+            }
+            s[1] = Math.min(Node.MAX_COL, s[1] + delta);
+            if (s[0] > Node.MAX_COL) {
+                columnStyles.remove(i);
+            }
+        }
+    }
+
+    /// The style of a row: what its empty cells show and what a cell typed into it starts
+    /// with, as Excel keeps a style on the row itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the row's style, or null when the row has none of its own
+    public CellStyle getRowStyle(int row) {
+        int[] r = rowStyle(row);
+        return r == null ? null : workbook.style(r[1]);
+    }
+
+    /// Sets the style of a row, which its empty cells show and cells typed into it later
+    /// start with. The cells it holds keep their own styles, as in Excel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `row`: the row of the sheet
+    ///
+    /// - `style`: the style; null removes the row's own style
+    public void setRowStyle(int row, CellStyle style) {
+        int[] r = rowStyle(row);
+        if (style == null) {
+            rowStyles.remove(Integer.valueOf(row));
+        } else {
+            storeRowStyle(row, r == null ? 0 : r[0], workbook.styleId(style));
+        }
+        fireAll();
+    }
+
+    /// The style of a column: what its empty cells show, unless their row has a style of
+    /// its own, and what a cell typed into it starts with.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column of the sheet
+    ///
+    /// #### Returns
+    ///
+    /// the column's style, or null when the column has none
+    public CellStyle getColumnStyle(int column) {
+        int[] c = columnStyle(column);
+        return c == null ? null : workbook.style(c[1]);
+    }
+
+    /// Sets the style of a column, which its empty cells show and cells typed into it later
+    /// start with. The cells it holds keep their own styles, as in Excel.
+    ///
+    /// #### Parameters
+    ///
+    /// - `column`: the column of the sheet
+    ///
+    /// - `style`: the style; null removes the column's style
+    public void setColumnStyle(int column, CellStyle style) {
+        int[] c = columnStyle(column);
+        storeColumnStyle(column, column, style == null ? -1 : c == null ? 0 : c[0],
+                style == null ? 0 : workbook.styleId(style));
+        fireAll();
     }
 
     /// Reads a cell address such as `B7`, as a formula names a cell.
@@ -1214,6 +1410,7 @@ public final class Sheet extends AbstractTableModel {
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
             shiftKeys(hiddenRows, row, count, Node.MAX_ROW);
             shiftKeys(rowHeights, row, count, Node.MAX_ROW);
+            shiftKeys(rowStyles, row, count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row) {
@@ -1902,6 +2099,7 @@ public final class Sheet extends AbstractTableModel {
             shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
             shiftKeys(hiddenRows, row, -count, Node.MAX_ROW);
             shiftKeys(rowHeights, row, -count, Node.MAX_ROW);
+            shiftKeys(rowStyles, row, -count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[0] >= row && m[2] < row + count) {
@@ -1973,6 +2171,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(columnWidths, column, count, Node.MAX_COL);
+            shiftColumnStyles(column, count);
             shiftKeys(hiddenColumns, column, count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
@@ -2061,6 +2260,7 @@ public final class Sheet extends AbstractTableModel {
             usedColumns -= n;
             renumber();
             shiftKeys(columnWidths, column, -count, Node.MAX_COL);
+            shiftColumnStyles(column, -count);
             shiftKeys(hiddenColumns, column, -count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);

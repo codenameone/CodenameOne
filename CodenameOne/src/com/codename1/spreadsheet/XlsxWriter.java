@@ -1196,6 +1196,7 @@ final class XlsxWriter {
         }
         int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
                 sheet.rowHeightExtent());
+        rows = Math.max(rows, sheet.rowStyleExtent());
         int columns = Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent());
         boolean outline = false;
         for (int r = 0; r < rows && !outline; r++) {
@@ -1253,7 +1254,8 @@ final class XlsxWriter {
         for (int c = 0; c < columns; c++) {
             double w = sheet.getColumnWidth(c);
             boolean hidden = sheet.isColumnHidden(c);
-            if (w > 0 || hidden) {
+            int[] colStyle = sheet.columnStyle(c);
+            if (w > 0 || hidden || colStyle != null) {
                 if (!cols) {
                     x.raw("<cols>");
                     cols = true;
@@ -1262,11 +1264,28 @@ final class XlsxWriter {
                 x.raw("<col").attr("min", c + 1).attr("max", c + 1)
                         .attr("width", w > 0 ? FormulaParser.numberText(w) : "8.43")
                         .raw(w > 0 ? " customWidth=\"1\"" : " customWidth=\"0\"");
+                if (colStyle != null) {
+                    x.attr("style", xf(colStyle[0], book.style(colStyle[1])));
+                }
                 if (hidden) {
                     x.raw(" hidden=\"1\"");
                 }
                 x.raw("/>");
             }
+        }
+        // a column style that runs on past the columns written above ("every column from
+        // here on") is one span, as Excel writes it
+        for (int[] span : sheet.columnStyleSpans()) {
+            if (span[1] < columns) {
+                continue;
+            }
+            if (!cols) {
+                x.raw("<cols>");
+                cols = true;
+            }
+            x.raw("<col").attr("min", Math.max(span[0], columns) + 1).attr("max", span[1] + 1)
+                    .raw(" width=\"8.43\" customWidth=\"0\"")
+                    .attr("style", xf(span[2], book.style(span[3]))).raw("/>");
         }
         if (cols) {
             x.raw("</cols>");
@@ -1285,10 +1304,14 @@ final class XlsxWriter {
             }
             boolean hidden = sheet.isRowHidden(r);
             double height = sheet.getRowHeight(r);
-            if (!any && level == 0 && !hidden && height <= 0) {
+            int[] rowStyle = sheet.rowStyle(r);
+            if (!any && level == 0 && !hidden && height <= 0 && rowStyle == null) {
                 continue;
             }
             x.raw("<row").attr("r", r + 1);
+            if (rowStyle != null) {
+                x.attr("s", xf(rowStyle[0], book.style(rowStyle[1]))).raw(" customFormat=\"1\"");
+            }
             if (height > 0) {
                 x.attr("ht", FormulaParser.numberText(height)).raw(" customHeight=\"1\"");
             }
