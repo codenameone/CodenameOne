@@ -3673,6 +3673,23 @@
         "url": "https://dev.to/codenameone/fieldline-launch-your-own-field-service-app-with-a-scheduler-that-plans-the-week-1faj",
         "syndicated_at": "2026-12-01T04:11:34+00:00"
       }
+    },
+    "diagrams-flowcharts-and-kanban-boards": {
+      "hashnode": {
+        "url": "https://debugagent.com/flowcharts-node-editors-and-kanban-boards-are-now-standard-components",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b0f6d9d66336abe9a931a6b",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-02T01:01:08+00:00"
+      },
+      "devto": {
+        "id": 5167107,
+        "url": "https://dev.to/codenameone/flowcharts-node-editors-and-kanban-boards-are-now-standard-components-46g5",
+        "syndicated_at": "2026-12-02T11:46:56+00:00"
+      }
     }
   }
 }

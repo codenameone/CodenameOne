@@ -149,7 +149,7 @@ final class BackendBeans {
 
     /// Every annotation this pass reads, for the processor's declared interest.
     static final Set<String> DESCRIPTORS = Collections.unmodifiableSet(
-            new LinkedHashSet<String>(java.util.Arrays.asList(COMPONENT,
+            new LinkedHashSet<String>(java.util.Arrays.asList(COMPONENT, BackendGrpc.GRPC_SERVICE,
                     CONFIGURATION, BEAN, AUTOWIRED, VALUE, CONFIG_PROPERTIES, SCOPE,
                     PROFILE, ON_PROPERTY, ON_EXPRESSION, ON_MISSING,
                     POST_CONSTRUCT, PRE_DESTROY, TRANSACTIONAL, ASYNC, SCHEDULED,
@@ -162,7 +162,7 @@ final class BackendBeans {
                     BackendExceptionHandlers.REST_CONTROLLER_ADVICE)));
 
     private static final String[] STEREOTYPES = {COMPONENT, CONFIGURATION,
-            REST_CONTROLLER, MVC_CONTROLLER, WEBSOCKET_MAPPING,
+            REST_CONTROLLER, MVC_CONTROLLER, WEBSOCKET_MAPPING, BackendGrpc.GRPC_SERVICE,
             BackendExceptionHandlers.CONTROLLER_ADVICE,
             BackendExceptionHandlers.REST_CONTROLLER_ADVICE};
 
@@ -404,6 +404,9 @@ final class BackendBeans {
         /// Its GraphQL resolvers, and the adapter class registering them.
         final List<BackendGraphQL.Mapping> graphql = new ArrayList<BackendGraphQL.Mapping>();
         String graphqlAdapter;
+        /// Its gRPC methods, and the adapter class registering them.
+        final List<BackendGrpc.Rpc> grpc = new ArrayList<BackendGrpc.Rpc>();
+        String grpcAdapter;
         Managed managed;
         /// Request, session and lazy beans: the number the build gives each.
         int slot = -1;
@@ -752,6 +755,7 @@ final class BackendBeans {
     /// The adapter class names the wiring registers, as the main build named them.
     private void nameAdapters() {
         BackendGraphQL.name(this);
+        BackendGrpc.name(this);
         for (Bean b : beans) {
             String pkg = RestClientAnnotationProcessor.packageOf(b.type.replace('/', '.'));
             for (int i = 0; i < b.tools.size(); i++) {
@@ -897,6 +901,16 @@ final class BackendBeans {
     /// has none and serves no GraphQL.
     String graphQLSchema;
 
+    /// Whether any bean serves gRPC methods.
+    boolean hasGrpc() {
+        for (Bean b : beans) {
+            if (!b.grpc.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean hasGraphQL() {
         return graphQLSchema != null;
     }
@@ -982,8 +996,14 @@ final class BackendBeans {
         if (cls.isSynthetic() || cls.getClassAnnotation(GENERATED) != null) {
             return false;
         }
-        return BuildHintAnnotationProcessor.hasBackingSource(cls, ctx.getCompileSourceRoots(),
-                ctx.getSourceEncoding());
+        Map<String, Boolean> known = ctx.getBackingSources();
+        Boolean answer = known.get(cls.getBinaryName());
+        if (answer == null) {
+            answer = Boolean.valueOf(BuildHintAnnotationProcessor.hasBackingSource(cls,
+                    ctx.getCompileSourceRoots(), ctx.getSourceEncoding()));
+            known.put(cls.getBinaryName(), answer);
+        }
+        return answer.booleanValue();
     }
 
     private static boolean isStereotyped(AnnotatedClass cls) {
@@ -1058,6 +1078,7 @@ final class BackendBeans {
         collectJobs(bean);
         collectTools(bean);
         BackendGraphQL.collect(this, bean);
+        BackendGrpc.collect(this, bean);
         collectManaged(bean);
         return bean;
     }
@@ -1221,7 +1242,7 @@ final class BackendBeans {
         for (String s : STEREOTYPES) {
             AnnotationValues v = cls.getClassAnnotation(s);
             if (v != null && v.getString("value") != null && !REST_CONTROLLER.equals(s)
-                    && !WEBSOCKET_MAPPING.equals(s)) {
+                    && !WEBSOCKET_MAPPING.equals(s) && !BackendGrpc.GRPC_SERVICE.equals(s)) {
                 String name = v.getString("value").trim();
                 if (name.length() > 0) {
                     return name;
@@ -1424,6 +1445,7 @@ final class BackendBeans {
             collectJobs(bean);
             collectTools(bean);
             BackendGraphQL.collect(this, bean);
+            BackendGrpc.collect(this, bean);
             collectManaged(bean);
         }
         AnnotationValues props = m.getAnnotation(CONFIG_PROPERTIES);
@@ -4041,7 +4063,7 @@ final class BackendBeans {
         return m.getAnnotation(AUTOWIRED) != null || m.getAnnotation(POST_CONSTRUCT) != null
                 || m.getAnnotation(PRE_DESTROY) != null || m.getAnnotation(BEAN) != null
                 || m.getAnnotation(SCHEDULED) != null || m.getAnnotation(MCP_TOOL) != null
-                || BackendGraphQL.isMapping(m)
+                || BackendGraphQL.isMapping(m) || BackendGrpc.isRpc(m)
                 || m.getAnnotation(MANAGED_ATTRIBUTE) != null
                 || m.getAnnotation(MANAGED_OPERATION) != null;
     }
@@ -4069,6 +4091,7 @@ final class BackendBeans {
         }
         BackendSources writer = new BackendSources(this);
         BackendGraphQL.emit(this, sources);
+        BackendGrpc.emit(this, sources);
         if (ctx.hasErrors()) {
             return;
         }

@@ -842,7 +842,7 @@ void* Java_com_codename1_impl_ios_IOSImplementation_createImageImpl
         dispatch_sync(dispatch_get_main_queue(), decodeImageData);
     }
 #else
-    img = CN1AppleImageWithDataCompat(nd);
+    img = CN1AppleImageWithDataCompat(nd); // mrr: no block in this branch; the watch-only block above is not compiled
 #endif
     if (img == nil) {
 #if TARGET_OS_WATCH

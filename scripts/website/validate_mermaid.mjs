@@ -151,8 +151,19 @@ async function main(args) {
         }
         for (const item of renderedFiles) {
           const relative = path.relative(site, item.file).split(path.sep).map(encodeURIComponent).join("/");
-          try { await checkRenderedPage(page, `${served.base}/${relative}`, item.count); }
-          catch (err) { failures.push(`${engine}: ${item.source} -> ${item.file}\n${err.message}`); }
+          // Every generated page imports Mermaid from the CDN again, so over a
+          // few hundred pages one slow fetch times a page out. Retry a timeout
+          // once; a render error is reported the first time, and a page that
+          // times out twice still fails.
+          let attempt = 0;
+          for (;;) {
+            try { await checkRenderedPage(page, `${served.base}/${relative}`, item.count); break; }
+            catch (err) {
+              if (attempt++ === 0 && /timed out|Timeout \d+ms exceeded/.test(err.message)) continue;
+              failures.push(`${engine}: ${item.source} -> ${item.file}\n${err.message}`);
+              break;
+            }
+          }
         }
         console.log(`${engine}: checked ${diagrams.length} source renders and ${renderedFiles.length} generated pages.`);
       } finally { await browser.close(); }

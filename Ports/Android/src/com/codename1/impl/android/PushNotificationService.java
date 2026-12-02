@@ -112,7 +112,9 @@ public abstract class PushNotificationService extends Service implements PushCal
             if (delayPushCompletion) {
                 AndroidImplementation.acquirePushWakeLock(30000);
             }
-            Display.getInstance().callSerially(new Runnable() {
+            // PushDispatcher, not callSerially: it marshals to the EDT the same way, and holds
+            // the delivery while a blocking call (a modal Dialog in start()) is in progress.
+            com.codename1.impl.PushDispatcher.dispatch(new Runnable() {
                 public void run() {
                     try {
                         callback.push(value);

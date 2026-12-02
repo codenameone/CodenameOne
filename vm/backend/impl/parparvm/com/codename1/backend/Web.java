@@ -635,12 +635,41 @@ public final class Web {
             }
         }
 
+        /// The status, read WITHOUT closing the request body: for a full-duplex
+        /// exchange (a bidirectional gRPC call) whose server answers before the
+        /// request ends. [#getStatus] closes the request body first.
+        ///
+        /// @return the HTTP status
+        /// @throws IOException when the exchange failed
+        public int getStatusWhileSending() throws IOException {
+            awaitResponse(false);
+            return status;
+        }
+
+        /// The response trailers, once [#getResponseBody] has been read to its
+        /// end: the header fields that followed the body (HTTP/2 trailers, which is
+        /// where gRPC puts its status). Empty when there were none.
+        ///
+        /// @return lower-case names to every value, in arrival order
+        /// @throws IOException when the body has not been read to its end
+        public Map getTrailers() throws IOException {
+            requireOpen();
+            if (!ended) {
+                throw new IOException("the trailers follow the body; read it to its end first");
+            }
+            return parseHeaders(trailerText(headersImpl(handle)));
+        }
+
         private void awaitResponse() throws IOException {
+            awaitResponse(true);
+        }
+
+        private void awaitResponse(boolean closeRequest) throws IOException {
             requireOpen();
             if (headersRead) {
                 return;
             }
-            if (!requestDone) {
+            if (!requestDone && closeRequest) {
                 getRequestBody().close();
             }
             int state = streamStepImpl(handle, WANT_HEADERS);
@@ -732,6 +761,32 @@ public final class Web {
             default:
                 return null;
         }
+    }
+
+    /// What libcurl appended to the header buffer after the final response's
+    /// header block: the trailers. 1xx blocks come first, each opened by its own
+    /// status line, so the block that matters is the one after the last one.
+    static String trailerText(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        int status = raw.startsWith("HTTP/") ? 0 : -1;
+        int at = raw.indexOf("\nHTTP/");
+        while (at >= 0) {
+            status = at + 1;
+            at = raw.indexOf("\nHTTP/", at + 1);
+        }
+        if (status < 0) {
+            return null;
+        }
+        int blank = raw.indexOf("\r\n\r\n", status);
+        int skip = 4;
+        int bare = raw.indexOf("\n\n", status);
+        if (blank < 0 || (bare >= 0 && bare < blank)) {
+            blank = bare;
+            skip = 2;
+        }
+        return blank < 0 ? null : raw.substring(blank + skip);
     }
 
     /// libcurl hands back the raw header block, status lines and all. Redirects

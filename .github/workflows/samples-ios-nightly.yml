@@ -65,7 +65,7 @@ jobs:
           # Watch-app samples (dash, pulse, splat, slate) are the slow ones;
           # they are split across the shards.
           - shard: a
-            samples: ' parley savor dash pulse bastion fieldline papercut ledge '
+            samples: ' parley savor dash pulse bastion fieldline lingo papercut ledge '
           - shard: b
             samples: ' wayline reel splat slate skirmish bazaar '
     steps:
@@ -187,6 +187,10 @@ jobs:
       - name: 'iOS: fieldline'
         if: ${{ !cancelled() && contains(matrix.samples, ' fieldline ') }}
         run: scripts/ci/build-sample-ios-simulator.sh scripts/fieldline
+        timeout-minutes: 45
+      - name: 'iOS: lingo'
+        if: ${{ !cancelled() && contains(matrix.samples, ' lingo ') }}
+        run: scripts/ci/build-sample-ios-simulator.sh scripts/lingo
         timeout-minutes: 45
       - name: 'iOS: skirmish'
         if: ${{ !cancelled() && contains(matrix.samples, ' skirmish ') }}
