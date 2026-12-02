@@ -328,7 +328,16 @@ final class GitChanges {
     /// "now delegates to" is a claim only a real call backs.
     private static boolean calls(CodeModel.Method m, CodeModel.Method target) {
         for (CodeModel.Call c : m.rawCalls) {
-            if (!c.creation && c.name.equals(target.name) && c.argCount == target.paramTypes.size()) {
+            if (c.creation || !c.name.equals(target.name)) {
+                continue;
+            }
+            int n = target.paramTypes.size();
+            // A varargs target takes any count from n - 1 up; the outline may spell the last
+            // parameter either way. Same-arity overloads cannot be told apart without types,
+            // and the line evidence has already picked the target, so they are accepted.
+            String last = n == 0 ? "" : target.paramTypes.get(n - 1);
+            boolean varargs = last.endsWith("...") || last.endsWith("[]");
+            if (c.argCount == n || varargs && c.argCount >= n - 1) {
                 return true;
             }
         }

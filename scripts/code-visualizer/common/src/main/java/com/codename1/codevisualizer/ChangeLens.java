@@ -411,7 +411,9 @@ final class ChangeLens {
         while (i < n) {
             if (keep[i]) {
                 Map<String, Object> s = steps.get(i);
-                result.add(touched[i] ? fold(s, styles, out, hidden) : s);
+                // An untouched neighbour kept for context folds inside too, so a long loop
+                // next to the change shows as the loop and one folded box, not its body.
+                result.add(fold(s, styles, out, hidden));
                 i++;
                 continue;
             }
