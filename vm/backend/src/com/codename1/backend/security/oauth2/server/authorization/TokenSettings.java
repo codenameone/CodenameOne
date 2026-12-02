@@ -42,8 +42,10 @@ public final class TokenSettings {
     private final long refreshTokenTimeToLive;
     private final long deviceCodeTimeToLive;
     private final boolean reuseRefreshTokens;
+    private final boolean referenceAccessTokens;
 
     private TokenSettings(Builder b) {
+        this.referenceAccessTokens = b.referenceAccessTokens;
         this.authorizationCodeTimeToLive = b.authorizationCodeTimeToLive;
         this.accessTokenTimeToLive = b.accessTokenTimeToLive;
         this.idTokenTimeToLive = b.idTokenTimeToLive;
@@ -83,6 +85,16 @@ public final class TokenSettings {
     }
 
     /// Builds a [TokenSettings]. Every time is in seconds, and positive.
+    /// Whether the client's access tokens are opaque references rather than
+    /// signed JWTs. A resource server learns what an opaque token grants only
+    /// by asking the introspection endpoint, so a revoked grant stops working
+    /// at once everywhere and the token's claims never leave this server;
+    /// the price is a call per token (or per cache period) at the resource
+    /// server. False unless set.
+    public boolean isReferenceAccessTokens() {
+        return referenceAccessTokens;
+    }
+
     public static final class Builder {
         private long authorizationCodeTimeToLive = 300;
         private long accessTokenTimeToLive = 300;
@@ -90,6 +102,7 @@ public final class TokenSettings {
         private long refreshTokenTimeToLive = 3600;
         private long deviceCodeTimeToLive = 300;
         private boolean reuseRefreshTokens;
+        private boolean referenceAccessTokens;
 
         Builder() {
         }
@@ -128,6 +141,12 @@ public final class TokenSettings {
 
         public Builder reuseRefreshTokens(boolean reuseRefreshTokens) {
             this.reuseRefreshTokens = reuseRefreshTokens;
+            return this;
+        }
+
+        /// See [TokenSettings#isReferenceAccessTokens].
+        public Builder referenceAccessTokens(boolean referenceAccessTokens) {
+            this.referenceAccessTokens = referenceAccessTokens;
             return this;
         }
 

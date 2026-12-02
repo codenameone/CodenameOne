@@ -48,6 +48,9 @@ public final class AuthorizationServerSettings {
     private final String tokenEndpoint;
     private final String jwkSetEndpoint;
     private final String tokenRevocationEndpoint;
+    private final String endSessionEndpoint;
+    private final String pushedAuthorizationRequestEndpoint;
+    private final String tokenIntrospectionEndpoint;
     private final String deviceAuthorizationEndpoint;
     private final String deviceVerificationEndpoint;
     private final String oidcUserInfoEndpoint;
@@ -60,6 +63,9 @@ public final class AuthorizationServerSettings {
         this.tokenEndpoint = b.tokenEndpoint;
         this.jwkSetEndpoint = b.jwkSetEndpoint;
         this.tokenRevocationEndpoint = b.tokenRevocationEndpoint;
+        this.endSessionEndpoint = b.endSessionEndpoint;
+        this.pushedAuthorizationRequestEndpoint = b.pushedAuthorizationRequestEndpoint;
+        this.tokenIntrospectionEndpoint = b.tokenIntrospectionEndpoint;
         this.deviceAuthorizationEndpoint = b.deviceAuthorizationEndpoint;
         this.deviceVerificationEndpoint = b.deviceVerificationEndpoint;
         this.oidcUserInfoEndpoint = b.oidcUserInfoEndpoint;
@@ -94,6 +100,21 @@ public final class AuthorizationServerSettings {
     /// `/oauth2/jwks` unless set.
     public String getJwkSetEndpoint() {
         return jwkSetEndpoint;
+    }
+
+    /// The RFC 7662 token introspection endpoint; `/oauth2/introspect` unless set.
+    public String getTokenIntrospectionEndpoint() {
+        return tokenIntrospectionEndpoint;
+    }
+
+    /// The RFC 9126 pushed authorization requests endpoint; `/oauth2/par` unless set.
+    public String getPushedAuthorizationRequestEndpoint() {
+        return pushedAuthorizationRequestEndpoint;
+    }
+
+    /// The OpenID Connect RP-initiated logout endpoint; `/connect/logout` unless set.
+    public String getEndSessionEndpoint() {
+        return endSessionEndpoint;
     }
 
     /// `/oauth2/revoke` unless set.
@@ -132,6 +153,9 @@ public final class AuthorizationServerSettings {
         private String tokenEndpoint = "/oauth2/token";
         private String jwkSetEndpoint = "/oauth2/jwks";
         private String tokenRevocationEndpoint = "/oauth2/revoke";
+        private String endSessionEndpoint = "/connect/logout";
+        private String pushedAuthorizationRequestEndpoint = "/oauth2/par";
+        private String tokenIntrospectionEndpoint = "/oauth2/introspect";
         private String deviceAuthorizationEndpoint = "/oauth2/device_authorization";
         private String deviceVerificationEndpoint = "/oauth2/device_verification";
         private String oidcUserInfoEndpoint = "/userinfo";
@@ -184,6 +208,21 @@ public final class AuthorizationServerSettings {
 
         public Builder jwkSetEndpoint(String path) {
             this.jwkSetEndpoint = path(path, "jwkSetEndpoint");
+            return this;
+        }
+
+        public Builder tokenIntrospectionEndpoint(String path) {
+            this.tokenIntrospectionEndpoint = path(path, "tokenIntrospectionEndpoint");
+            return this;
+        }
+
+        public Builder pushedAuthorizationRequestEndpoint(String path) {
+            this.pushedAuthorizationRequestEndpoint = path(path, "pushedAuthorizationRequestEndpoint");
+            return this;
+        }
+
+        public Builder endSessionEndpoint(String path) {
+            this.endSessionEndpoint = path(path, "endSessionEndpoint");
             return this;
         }
 

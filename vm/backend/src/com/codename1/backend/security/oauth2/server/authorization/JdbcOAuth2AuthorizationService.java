@@ -156,6 +156,37 @@ public final class JdbcOAuth2AuthorizationService implements OAuth2Authorization
     }
 
     @Override
+    public void addAccessToken(String authorizationId, String tokenHash, long expiresAt, String claims) {
+        try {
+            dataSource.execute("INSERT INTO " + SecuritySchema.table("cn1_oauth2_token") + " (token_hash, authorization_id, "
+                    + "kind, used, expires_at, polled_at, claims) VALUES (?, ?, ?, 0, ?, 0, ?)",
+                    new Object[] {tokenHash, authorizationId, ACCESS_TOKEN, Long.valueOf(expiresAt), claims});
+        } catch (IOException err) {
+            throw failed("store an access token", err);
+        }
+    }
+
+    @Override
+    public String[] findAccessTokenClaims(String tokenHash, long now) {
+        if (tokenHash == null) {
+            return null;
+        }
+        StoredToken stored = findToken(ACCESS_TOKEN, tokenHash);
+        if (stored == null || stored.isUsed() || stored.getExpiresAt() <= now) {
+            return null;
+        }
+        try {
+            Map row = dataSource.queryOne("SELECT claims FROM " + SecuritySchema.table("cn1_oauth2_token")
+                    + " WHERE token_hash = ? AND kind = ?", new Object[] {tokenHash, ACCESS_TOKEN});
+            String claims = row == null ? null : SecuritySupport.storedText(row.get("claims"));
+            return claims == null || claims.length() == 0 ? null
+                    : new String[] {claims, stored.getAuthorizationId()};
+        } catch (IOException err) {
+            throw failed("read an access token", err);
+        }
+    }
+
+    @Override
     public boolean claimOnce(String kind, String valueHash, long expiresAt) {
         // The primary key on token_hash makes the insert itself the atomic
         // check: of two processes inserting one hash, the database lets one

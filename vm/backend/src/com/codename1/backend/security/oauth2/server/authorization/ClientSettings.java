@@ -31,6 +31,7 @@ public final class ClientSettings {
     private final String jwkSetUrl;
     private final String jwks;
     private final SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
+    private final boolean introspectAnyToken;
 
     private ClientSettings(Builder b) {
         this.requireProofKey = b.requireProofKey;
@@ -38,6 +39,7 @@ public final class ClientSettings {
         this.jwkSetUrl = b.jwkSetUrl;
         this.jwks = b.jwks;
         this.tokenEndpointAuthenticationSigningAlgorithm = b.tokenEndpointAuthenticationSigningAlgorithm;
+        this.introspectAnyToken = b.introspectAnyToken;
     }
 
     public static Builder builder() {
@@ -80,6 +82,14 @@ public final class ClientSettings {
         return tokenEndpointAuthenticationSigningAlgorithm;
     }
 
+    /// Whether the client may introspect a token issued to any client: what a
+    /// resource server is registered with. Otherwise the introspection
+    /// endpoint tells a client about its own tokens only, and answers
+    /// `"active": false` for the rest. False unless set.
+    public boolean isIntrospectAnyToken() {
+        return introspectAnyToken;
+    }
+
     /// Builds a [ClientSettings].
     public static final class Builder {
         private boolean requireProofKey;
@@ -87,6 +97,7 @@ public final class ClientSettings {
         private String jwkSetUrl;
         private String jwks;
         private SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
+        private boolean introspectAnyToken;
 
         Builder() {
         }
@@ -121,6 +132,12 @@ public final class ClientSettings {
         /// See [ClientSettings#getTokenEndpointAuthenticationSigningAlgorithm].
         public Builder tokenEndpointAuthenticationSigningAlgorithm(SignatureAlgorithm algorithm) {
             this.tokenEndpointAuthenticationSigningAlgorithm = algorithm;
+            return this;
+        }
+
+        /// See [ClientSettings#isIntrospectAnyToken].
+        public Builder introspectAnyToken(boolean introspectAnyToken) {
+            this.introspectAnyToken = introspectAnyToken;
             return this;
         }
 

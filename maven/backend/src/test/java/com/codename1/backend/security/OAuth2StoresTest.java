@@ -266,6 +266,22 @@ class OAuth2StoresTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
+    void referenceTokensKeepTheirClaimsUntilRevokedOrExpired(String engine) throws Exception {
+        JdbcOAuth2AuthorizationService store = new JdbcOAuth2AuthorizationService(open(engine));
+        String hash = OAuth2Parameters.sha256("opaque-token");
+        String claims = "{\"sub\":\"svc\",\"scope\":\"orders:read\"}";
+        store.addAccessToken("", hash, 2000L, claims);
+        String[] found = store.findAccessTokenClaims(hash, 1000L);
+        assertEquals(claims, found[0]);
+        assertEquals("", found[1]);
+        assertNull(store.findAccessTokenClaims(hash, 2000L), "expired");
+        assertNull(store.findAccessTokenClaims(OAuth2Parameters.sha256("other"), 1000L));
+        assertTrue(store.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L));
+        assertNull(store.findAccessTokenClaims(hash, 1000L), "revoked");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SQLITE", "POSTGRES", "MYSQL", "SQLSERVER"})
     void oneAssertionIsClaimedByExactlyOneOfManyProcesses(String engine) throws Exception {
         final DataSource one = open(engine);
         final DataSource two = again(engine);

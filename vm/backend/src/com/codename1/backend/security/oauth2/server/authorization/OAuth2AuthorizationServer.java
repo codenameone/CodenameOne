@@ -246,6 +246,9 @@ public final class OAuth2AuthorizationServer {
             if (path.equals(settings.getTokenRevocationEndpoint())) {
                 return revoke(request);
             }
+            if (path.equals(settings.getTokenIntrospectionEndpoint())) {
+                return introspect(request);
+            }
             if (path.equals(settings.getDeviceAuthorizationEndpoint())) {
                 return deviceAuthorization(request);
             }
@@ -336,6 +339,10 @@ public final class OAuth2AuthorizationServer {
         m.put("revocation_endpoint_auth_methods_supported", list("client_secret_basic",
                 "client_secret_post", "private_key_jwt", "none"));
         m.put("revocation_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
+        m.put("introspection_endpoint", issuer + settings.getTokenIntrospectionEndpoint());
+        m.put("introspection_endpoint_auth_methods_supported", list("client_secret_basic",
+                "client_secret_post", "private_key_jwt"));
+        m.put("introspection_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
         m.put("code_challenge_methods_supported", list("S256"));
         m.put("claims_supported", list("sub", "iss", "aud", "exp", "iat", "auth_time", "amr", "nonce",
                 "at_hash", "preferred_username", "name", "email", "email_verified"));
@@ -1517,9 +1524,15 @@ public final class OAuth2AuthorizationServer {
             customizer.customize(new OAuth2TokenContext(OAuth2TokenContext.ACCESS_TOKEN, client,
                     authorization, principal, grantType, scopes, access));
         }
-        String accessToken = encoder.encode(JwtEncoderParameters.from(
-                JwsHeader.with(algorithm).keyId(signing.getKeyId()).type("at+jwt").build(),
-                access.build())).getTokenValue();
+        JwtClaimsSet accessClaims = access.build();
+        // An opaque token is a random reference to claims kept here (RFC
+        // 7662): it has no dot, which is how it is told from a JWT when it
+        // comes back.
+        boolean reference = settings.isReferenceAccessTokens();
+        String accessToken = reference ? OAuth2Parameters.random(32) : encoder.encode(
+                JwtEncoderParameters.from(JwsHeader.with(algorithm).keyId(signing.getKeyId())
+                        .type("at+jwt").build(), accessClaims)).getTokenValue();
+        long accessExpiresAt = now + settings.getAccessTokenTimeToLive() * 1000L;
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
         answer.put("access_token", accessToken);
         answer.put("token_type", "Bearer");
@@ -1528,6 +1541,10 @@ public final class OAuth2AuthorizationServer {
             answer.put("scope", OAuth2Parameters.scopes(scopes));
         }
         if (authorization == null) {
+            if (reference) {
+                authorizations.addAccessToken("", OAuth2Parameters.sha256(accessToken),
+                        accessExpiresAt, Json.write(accessClaims.getClaims()));
+            }
             return answer;
         }
         String refreshToken = null;
@@ -1541,6 +1558,13 @@ public final class OAuth2AuthorizationServer {
                 refreshToken == null ? null : OAuth2Parameters.sha256(refreshToken),
                 keptRefreshToken != null)) {
             throw invalidGrant();
+        }
+        if (reference) {
+            // After the grant was extended, not before: a token stored for a
+            // grant revoked in between is caught at introspection, which asks
+            // whether the grant still stands.
+            authorizations.addAccessToken(authorization.getId(), OAuth2Parameters.sha256(accessToken),
+                    accessExpiresAt, Json.write(accessClaims.getClaims()));
         }
         if (refreshToken != null) {
             answer.put("refresh_token", refreshToken);
@@ -1630,11 +1654,15 @@ public final class OAuth2AuthorizationServer {
                 OAuth2AuthorizationService.REFRESH_TOKEN, OAuth2Parameters.sha256(token));
         if (stored != null) {
             authorizationId = stored.getAuthorizationId();
-        } else if (token.indexOf('.') > 0) {
-            try {
-                authorizationId = grantOf(decoder.decode(token));
-            } catch (JwtException notOurs) {
-                authorizationId = null;
+        } else {
+            Jwt access = readAccessToken(token, clock.currentTimeMillis());
+            authorizationId = access == null ? null : grantOf(access);
+            if (access != null && authorizationId == null && token.indexOf('.') < 0
+                    && client.getClientId().equals(access.getClaimAsString("client_id"))) {
+                // An opaque client_credentials token has no grant to end: it
+                // is used up by itself.
+                authorizations.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN,
+                        OAuth2Parameters.sha256(token), clock.currentTimeMillis());
             }
         }
         OAuth2Authorization authorization = authorizationId == null ? null
@@ -1654,6 +1682,122 @@ public final class OAuth2AuthorizationServer {
         return dot <= 0 ? null : jti.substring(0, dot);
     }
 
+    /// An access token this server issued, read back: a JWT whose signature
+    /// verifies and that has not expired, or an opaque token that is stored,
+    /// not used up and unexpired. Null for anything else. Whether its grant
+    /// still stands is the caller's to ask.
+    private Jwt readAccessToken(String token, long now) {
+        if (token == null || token.length() == 0) {
+            return null;
+        }
+        if (token.indexOf('.') < 0) {
+            String[] stored;
+            try {
+                stored = authorizations.findAccessTokenClaims(OAuth2Parameters.sha256(token), now);
+            } catch (UnsupportedOperationException noOpaqueTokens) {
+                return null;
+            }
+            if (stored == null) {
+                return null;
+            }
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> claims = Json.parseObject(stored[0]);
+                return new Jwt(token, Collections.<String, Object>singletonMap("typ", "opaque"), claims);
+            } catch (IOException damaged) {
+                return null;
+            }
+        }
+        Jwt jwt;
+        try {
+            jwt = decoder.decode(token);
+        } catch (JwtException notOurs) {
+            return null;
+        }
+        Long exp = jwt.getExpiresAt();
+        return exp == null || exp.longValue() * 1000L <= now ? null : jwt;
+    }
+
+    /// Whether the grant with this id exists and is active.
+    private boolean liveGrant(String id, long now) {
+        OAuth2Authorization grant = authorizations.findById(id);
+        return grant != null && OAuth2Authorization.ACTIVE.equals(grant.getStatus())
+                && grant.getExpiresAt() > now;
+    }
+
+    // -------------------------------------------------------- introspection
+
+    /// RFC 7662: what a token is, for the client it was issued to, or for a
+    /// resource server registered with
+    /// [ClientSettings#isIntrospectAnyToken]. Every other caller, and every
+    /// token that is not active -- revoked, expired, used, another issuer's,
+    /// never issued -- gets `{"active": false}` and nothing else.
+    private HttpServer.Response introspect(HttpServer.Request request) {
+        requireMethod(request, "POST");
+        RegisteredClient caller = authenticateClient(request, settings.getTokenIntrospectionEndpoint());
+        if (caller.isPublic()) {
+            // A public client proves nothing about who it is, so it may not
+            // learn anything about any token (RFC 7662 section 4).
+            throw invalidClient(false);
+        }
+        String token = formParam(request, "token");
+        if (token == null || token.length() == 0) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "token is required");
+        }
+        long now = clock.currentTimeMillis();
+        Map<String, Object> answer = introspection(request, token, now);
+        if (answer == null || !(caller.getClientId().equals(answer.get("client_id"))
+                || caller.getClientSettings().isIntrospectAnyToken())) {
+            answer = new LinkedHashMap<String, Object>();
+            answer.put("active", Boolean.FALSE);
+        }
+        return json(200, answer);
+    }
+
+    private Map<String, Object> introspection(HttpServer.Request request, String token, long now) {
+        if (!"refresh_token".equals(formParam(request, "token_type_hint")) || token.indexOf('.') >= 0) {
+            Jwt access = readAccessToken(token, now);
+            if (access != null) {
+                String grant = grantOf(access);
+                if ((grant != null && !liveGrant(grant, now))
+                        || !issuer(request).equals(access.getIssuer())) {
+                    return null;
+                }
+                Map<String, Object> out = new LinkedHashMap<String, Object>();
+                out.put("active", Boolean.TRUE);
+                out.put("token_type", "Bearer");
+                for (Map.Entry<String, Object> claim : access.getClaims().entrySet()) {
+                    if (!"active".equals(claim.getKey()) && !"token_type".equals(claim.getKey())) {
+                        out.put(claim.getKey(), claim.getValue());
+                    }
+                }
+                return out;
+            }
+        }
+        OAuth2AuthorizationService.StoredToken refresh = authorizations.findToken(
+                OAuth2AuthorizationService.REFRESH_TOKEN, OAuth2Parameters.sha256(token));
+        if (refresh == null || refresh.isUsed() || refresh.getExpiresAt() <= now
+                || !liveGrant(refresh.getAuthorizationId(), now)) {
+            return null;
+        }
+        OAuth2Authorization grant = authorizations.findById(refresh.getAuthorizationId());
+        RegisteredClient owner = clients.findById(grant.getRegisteredClientId());
+        if (owner == null) {
+            return null;
+        }
+        Map<String, Object> out = new LinkedHashMap<String, Object>();
+        out.put("active", Boolean.TRUE);
+        out.put("token_type", "refresh_token");
+        out.put("client_id", owner.getClientId());
+        out.put("sub", grant.getPrincipalName());
+        out.put("iss", issuer(request));
+        if (!grant.getScopes().isEmpty()) {
+            out.put("scope", OAuth2Parameters.scopes(grant.getScopes()));
+        }
+        out.put("exp", Long.valueOf(refresh.getExpiresAt() / 1000L));
+        return out;
+    }
+
     // ----------------------------------------------------------- user info
 
     private HttpServer.Response userInfo(HttpServer.Request request) {
@@ -1664,15 +1808,9 @@ public final class OAuth2AuthorizationServer {
         if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
             throw new Refusal(401, null, null).header("WWW-Authenticate", "Bearer");
         }
-        Jwt token;
-        try {
-            token = decoder.decode(header.substring(7).trim());
-        } catch (JwtException bad) {
-            Refusal refusal = bearer(401, OAuth2ErrorCodes.INVALID_TOKEN,
-                    "The access token is not valid");
-            // Why, for the server's log; the answer says only that it is not.
-            refusal.initCause(bad);
-            throw refusal;
+        Jwt token = readAccessToken(header.substring(7).trim(), clock.currentTimeMillis());
+        if (token == null) {
+            throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The access token is not valid");
         }
         String grant = grantOf(token);
         OAuth2Authorization authorization = grant == null ? null : authorizations.findById(grant);

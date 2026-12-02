@@ -164,13 +164,23 @@ import java.io.IOException;
 /// table starts, says once that it cannot check secrets, and refuses a client
 /// that presents one with `invalid_client`.
 ///
+/// ## Client authentication and introspection
+///
+/// A confidential client authenticates with its secret or, when it lists
+/// `private_key_jwt`, with a JWT signed by a key from its `jwks` or
+/// `jwkSetUrl` (RFC 7523); each assertion is accepted once. RFC 7662
+/// introspection answers at `/oauth2/introspect`, to the client a token was
+/// issued to and to clients flagged `introspectAnyToken`. A client whose
+/// [com.codename1.backend.security.oauth2.server.authorization.TokenSettings]
+/// asks for reference access tokens gets opaque ones, kept here and verified
+/// by introspection.
+///
 /// ## Not here
 ///
-/// Remembered consent, the RFC 7592 registration management endpoint, token
-/// introspection, opaque
-/// access tokens, `private_key_jwt` and mutual TLS client authentication,
-/// pushed authorization requests, DPoP, encrypted tokens, the implicit and
-/// password grants, and back-channel or RP-initiated logout.
+/// Remembered consent, the RFC 7592 registration management endpoint,
+/// `client_secret_jwt` (secrets are kept only as hashes), mutual TLS client
+/// authentication, pushed authorization requests, DPoP, encrypted tokens, the
+/// implicit and password grants, and back-channel or RP-initiated logout.
 public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     /// The setting that holds how many device codes one user may try at the
     /// verification page in one window; 10 unless set.
@@ -376,6 +386,7 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
             csrf.ignoringRequestMatchers(
                     AntPathRequestMatcher.antMatcher("POST", s.getTokenEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getTokenRevocationEndpoint()),
+                    AntPathRequestMatcher.antMatcher("POST", s.getTokenIntrospectionEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getDeviceAuthorizationEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getOidcUserInfoEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getClientRegistrationEndpoint()));

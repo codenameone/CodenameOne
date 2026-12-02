@@ -45,6 +45,9 @@ import com.codename1.backend.security.oauth2.server.resource.BearerTokenAuthenti
 import com.codename1.backend.security.oauth2.server.resource.BearerTokenResolver;
 import com.codename1.backend.security.oauth2.server.resource.DefaultBearerTokenResolver;
 import com.codename1.backend.security.oauth2.server.resource.JwtAuthenticationProvider;
+import com.codename1.backend.security.oauth2.server.resource.OpaqueTokenAuthenticationProvider;
+import com.codename1.backend.security.oauth2.server.resource.OpaqueTokenIntrospector;
+import com.codename1.backend.security.oauth2.server.resource.RemoteOpaqueTokenIntrospector;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -104,6 +107,16 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
     private String realmName;
     private AuthenticationManagerResolver authenticationManagerResolver;
     private JwtConfigurer jwt;
+    private OpaqueTokenConfigurer opaqueToken;
+
+    /// The setting naming the authorization server's RFC 7662 introspection
+    /// endpoint, for [#opaqueToken] when it is told nothing else.
+    public static final String INTROSPECTION_URI = "cn1.security.oauth2.resourceserver.opaquetoken.introspection-uri";
+    /// The client id this resource server introspects as.
+    public static final String INTROSPECTION_CLIENT_ID = "cn1.security.oauth2.resourceserver.opaquetoken.client-id";
+    /// The secret it introspects with.
+    public static final String INTROSPECTION_CLIENT_SECRET =
+            "cn1.security.oauth2.resourceserver.opaquetoken.client-secret";
 
     OAuth2ResourceServerConfigurer() {
     }
@@ -119,6 +132,20 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
 
     /// Where the token is looked for in a request; the `Authorization` header
     /// unless set. See [DefaultBearerTokenResolver].
+    /// Tokens are opaque, and verified by asking the authorization server
+    /// what each one grants (RFC 7662). The customizer names the endpoint and
+    /// how to authenticate to it; with nothing set, the
+    /// `cn1.security.oauth2.resourceserver.opaquetoken.*` settings do.
+    public OAuth2ResourceServerConfigurer opaqueToken(Customizer<OpaqueTokenConfigurer> customizer) {
+        if (opaqueToken == null) {
+            opaqueToken = new OpaqueTokenConfigurer();
+        }
+        if (customizer != null) {
+            customizer.customize(opaqueToken);
+        }
+        return this;
+    }
+
     public OAuth2ResourceServerConfigurer bearerTokenResolver(BearerTokenResolver resolver) {
         if (resolver == null) {
             throw new IllegalArgumentException("bearerTokenResolver cannot be null");
@@ -178,13 +205,16 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
 
     @Override
     public void init(HttpSecurity http) {
-        if (jwt == null && authenticationManagerResolver == null) {
+        int ways = (jwt != null ? 1 : 0) + (opaqueToken != null ? 1 : 0)
+                + (authenticationManagerResolver != null ? 1 : 0);
+        if (ways == 0) {
             throw new IllegalStateException("oauth2ResourceServer() needs to be told how tokens "
-                    + "are verified: call jwt(...), or authenticationManagerResolver(...)");
+                    + "are verified: call jwt(...), opaqueToken(...), or "
+                    + "authenticationManagerResolver(...)");
         }
-        if (jwt != null && authenticationManagerResolver != null) {
-            throw new IllegalStateException("oauth2ResourceServer() was given both jwt(...) and "
-                    + "authenticationManagerResolver(...); it takes one");
+        if (ways > 1) {
+            throw new IllegalStateException("oauth2ResourceServer() was given more than one of "
+                    + "jwt(...), opaqueToken(...) and authenticationManagerResolver(...); it takes one");
         }
         if (realmName != null) {
             if (authenticationEntryPoint instanceof BearerTokenAuthenticationEntryPoint) {
@@ -215,7 +245,7 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
     public void configure(HttpSecurity http) {
         AuthenticationManagerResolver managers = authenticationManagerResolver;
         if (managers == null) {
-            managers = new Fixed(jwt.manager(http));
+            managers = new Fixed(jwt != null ? jwt.manager(http) : opaqueToken.manager(http));
         }
         http.addFilter(new BearerTokenAuthenticationFilter(managers, resolver(),
                 authenticationEntryPoint), HttpSecurity.ORDER_BEARER_TOKEN);
@@ -351,6 +381,89 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
                 provider.setJwtAuthenticationConverter(convert);
             }
             return new ProviderManager(provider);
+        }
+    }
+
+    /// How opaque tokens are introspected; see [#opaqueToken].
+    public static final class OpaqueTokenConfigurer {
+        private String introspectionUri;
+        private String clientId;
+        private String clientSecret;
+        private OpaqueTokenIntrospector introspector;
+        private AuthenticationManager authenticationManager;
+
+        OpaqueTokenConfigurer() {
+        }
+
+        /// The authorization server's introspection endpoint.
+        public OpaqueTokenConfigurer introspectionUri(String uri) {
+            this.introspectionUri = uri;
+            return this;
+        }
+
+        /// The client this resource server introspects as, with HTTP Basic.
+        /// For `private_key_jwt`, pass a
+        /// [RemoteOpaqueTokenIntrospector#withPrivateKeyJwt] to [#introspector].
+        public OpaqueTokenConfigurer introspectionClientCredentials(String clientId, String clientSecret) {
+            this.clientId = clientId;
+            this.clientSecret = clientSecret;
+            return this;
+        }
+
+        /// The introspector itself, in place of the one built from the URI
+        /// and credentials.
+        public OpaqueTokenConfigurer introspector(OpaqueTokenIntrospector introspector) {
+            if (introspector == null) {
+                throw new IllegalArgumentException("introspector cannot be null");
+            }
+            this.introspector = introspector;
+            return this;
+        }
+
+        public OpaqueTokenConfigurer authenticationManager(AuthenticationManager authenticationManager) {
+            if (authenticationManager == null) {
+                throw new IllegalArgumentException("authenticationManager cannot be null");
+            }
+            this.authenticationManager = authenticationManager;
+            return this;
+        }
+
+        AuthenticationManager manager(HttpSecurity http) {
+            if (authenticationManager != null) {
+                return authenticationManager;
+            }
+            OpaqueTokenIntrospector use = introspector;
+            if (use == null) {
+                use = http.uniqueSharedObject(OpaqueTokenIntrospector.class,
+                        "The opaque token resource server", "oauth2ResourceServer().opaqueToken().introspector(...)");
+            }
+            if (use == null) {
+                Config config = http.getConfig();
+                String uri = introspectionUri != null ? introspectionUri : setting(config, INTROSPECTION_URI);
+                String id = clientId != null ? clientId : setting(config, INTROSPECTION_CLIENT_ID);
+                String secret = clientSecret != null ? clientSecret
+                        : setting(config, INTROSPECTION_CLIENT_SECRET);
+                if (uri == null || id == null || secret == null) {
+                    throw new IllegalStateException("oauth2ResourceServer().opaqueToken() needs an "
+                            + "introspection URI and client credentials: set them, an introspector, or "
+                            + INTROSPECTION_URI + ", " + INTROSPECTION_CLIENT_ID + " and "
+                            + INTROSPECTION_CLIENT_SECRET);
+                }
+                use = new RemoteOpaqueTokenIntrospector(uri, id, secret);
+            }
+            return new ProviderManager(new OpaqueTokenAuthenticationProvider(use));
+        }
+
+        private static String setting(Config config, String key) {
+            if (config == null) {
+                return null;
+            }
+            try {
+                return config.get(key, null);
+            } catch (IOException err) {
+                throw new IllegalStateException("The setting " + key + " cannot be read: "
+                        + err.getMessage(), err);
+            }
         }
     }
 

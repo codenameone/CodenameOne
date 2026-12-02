@@ -84,6 +84,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("requireAuthorizationConsent",
                 Boolean.valueOf(client.getClientSettings().isRequireAuthorizationConsent()));
         ClientSettings c = client.getClientSettings();
+        if (c.isIntrospectAnyToken()) {
+            settings.put("introspectAnyToken", Boolean.TRUE);
+        }
         if (c.getJwkSetUrl() != null) {
             settings.put("jwkSetUrl", c.getJwkSetUrl());
         }
@@ -101,6 +104,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("refreshTokenTimeToLive", Long.valueOf(t.getRefreshTokenTimeToLive()));
         settings.put("deviceCodeTimeToLive", Long.valueOf(t.getDeviceCodeTimeToLive()));
         settings.put("reuseRefreshTokens", Boolean.valueOf(t.isReuseRefreshTokens()));
+        if (t.isReferenceAccessTokens()) {
+            settings.put("referenceAccessTokens", Boolean.TRUE);
+        }
         if (!client.getResources().isEmpty()) {
             settings.put("resources", new ArrayList<Object>(client.getResources()));
         }
@@ -214,7 +220,9 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         Map settings = Json.parseObject(SecuritySupport.storedText(row.get("settings")));
         ClientSettings.Builder c = ClientSettings.builder().requireProofKey(flag(settings, "requireProofKey"))
                 .requireAuthorizationConsent(flag(settings, "requireAuthorizationConsent"))
-                .jwkSetUrl(text(settings, "jwkSetUrl")).jwks(text(settings, "jwks"));
+                .jwkSetUrl(text(settings, "jwkSetUrl")).jwks(text(settings, "jwks"))
+                .introspectAnyToken(settings.containsKey("introspectAnyToken")
+                        && flag(settings, "introspectAnyToken"));
         String algorithm = text(settings, "tokenEndpointAuthenticationSigningAlgorithm");
         if (algorithm != null) {
             SignatureAlgorithm named = SignatureAlgorithm.from(algorithm);
@@ -231,6 +239,8 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         t.refreshTokenTimeToLive(seconds(settings, "refreshTokenTimeToLive", 3600));
         t.deviceCodeTimeToLive(seconds(settings, "deviceCodeTimeToLive", 300));
         t.reuseRefreshTokens(flag(settings, "reuseRefreshTokens"));
+        t.referenceAccessTokens(settings.containsKey("referenceAccessTokens")
+                && flag(settings, "referenceAccessTokens"));
         b.tokenSettings(t.build());
         Object audience = settings.get("audience");
         if (audience != null) {

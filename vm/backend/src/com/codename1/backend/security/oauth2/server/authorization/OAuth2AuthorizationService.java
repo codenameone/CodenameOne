@@ -48,6 +48,9 @@ public interface OAuth2AuthorizationService {
     /// The kind of an RFC 8628 user code.
     String USER_CODE = "user_code";
 
+    /// The kind of an opaque access token, one stored with its claims.
+    String ACCESS_TOKEN = "access_token";
+
     /// The kind of the `jti` of a client assertion already accepted.
     String CLIENT_ASSERTION = "client_assertion";
 
@@ -130,6 +133,30 @@ public interface OAuth2AuthorizationService {
     /// @return whether THIS call recorded it; false when it was already recorded
     default boolean claimOnce(String kind, String valueHash, long expiresAt) {
         throw new UnsupportedOperationException("One-time claims are not supported by this store");
+    }
+
+    /// Records an opaque access token with the claims introspection answers
+    /// for it, as a JSON object. Custom stores must implement this, and
+    /// [#findAccessTokenClaims], before issuing opaque tokens; the default
+    /// fails closed.
+    ///
+    /// @param authorizationId the grant it was issued under, or the empty
+    /// string for a client_credentials token, which has none
+    /// @param tokenHash the SHA-256 of the token
+    /// @param expiresAt epoch milliseconds
+    default void addAccessToken(String authorizationId, String tokenHash, long expiresAt, String claims) {
+        throw new UnsupportedOperationException("Opaque access tokens are not supported by this store");
+    }
+
+    /// The claims of an opaque access token that is stored, not used up (a
+    /// revoked client_credentials token is) and unexpired at `now`; null
+    /// otherwise. Whether the grant it names is still live is the caller's
+    /// to ask.
+    ///
+    /// @return the claims as [#addAccessToken] stored them, and the grant's
+    /// id: a two-element array, or null
+    default String[] findAccessTokenClaims(String tokenHash, long now) {
+        throw new UnsupportedOperationException("Opaque access tokens are not supported by this store");
     }
 
     /// What is stored for a secret, whatever its state; null when nothing is.
