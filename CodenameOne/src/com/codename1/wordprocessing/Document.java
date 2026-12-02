@@ -314,8 +314,13 @@ public final class Document {
     // its blocks are those very blocks. Carried by every copy.
     List<Object[]> sourceFurniture;
 
+    // the Word parts the first section names for pages it does not show; see
+    // HeaderFooters.hiddenDocx. Carried by every copy.
+    String[] hiddenDocx;
+
     private Document keep(Document d) {
         d.sourceFurniture = sourceFurniture;
+        d.hiddenDocx = hiddenDocx;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceNumbering = sourceNumbering;

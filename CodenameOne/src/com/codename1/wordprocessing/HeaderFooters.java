@@ -48,6 +48,12 @@ public final class HeaderFooters {
     /// The footer of even pages, or null to use `footer`.
     public final List<Block> evenFooter;
 
+    // the Word header and footer parts a section names for a page kind it does not show (a
+    // first page header without a title page, an even one without odd and even pages), as
+    // the file wrote them, by slot: header first, header even, footer first, footer even;
+    // null when the set was not read from Word or names none
+    String[] hiddenDocx;
+
     /// Creates a set.
     ///
     /// #### Parameters

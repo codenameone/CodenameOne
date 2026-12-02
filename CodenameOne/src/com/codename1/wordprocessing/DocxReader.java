@@ -394,6 +394,7 @@ final class DocxReader {
             prev = h;
             if (i == 0) {
                 d = d.withHeaderFooters(h);
+                d.hiddenDocx = h.hiddenDocx;
             } else {
                 int at = breaks.get(i - 1).intValue();
                 Block br = d.blocks.get(at);
@@ -479,10 +480,45 @@ final class DocxReader {
         }
         if (evenAndOdd && (eh != null || ef != null)) {
             // one side differing keeps the pair: the other side is the default again
-            return new HeaderFooters(h, f, fh, ff, eh != null ? eh : set.header,
-                    ef != null ? ef : set.footer);
+            return hidden(new HeaderFooters(h, f, fh, ff, eh != null ? eh : set.header,
+                    ef != null ? ef : set.footer), p, title);
         }
-        return new HeaderFooters(h, f, fh, ff, null, null);
+        return hidden(new HeaderFooters(h, f, fh, ff, null, null), p, title);
+    }
+
+    /// `set` holding, as written, the parts `p` names for page kinds the section does not
+    /// show, so a save keeps them.
+    private HeaderFooters hidden(HeaderFooters set, String[] p, boolean title) throws IOException {
+        int[] slots = {1, 2, 4, 5};
+        String[] kept = null;
+        for (int k = 0; k < slots.length; k++) {
+            int s = slots[k];
+            boolean shown = s == 1 || s == 4 ? title : evenAndOdd;
+            if (shown || p[s] == null) {
+                continue;
+            }
+            String markup = hiddenMarkup(p[s]);
+            if (markup != null) {
+                if (kept == null) {
+                    kept = new String[4];
+                }
+                kept[k] = markup;
+            }
+        }
+        set.hiddenDocx = kept;
+        return set;
+    }
+
+    /// The kept markup of a header or footer part read only to be written back, or null.
+    private String hiddenMarkup(String part) throws IOException {
+        int had = furnitureMarkup.size();
+        String mark = watermark;
+        furniture(part);
+        watermark = mark;
+        if (furnitureMarkup.size() == had) {
+            return null;
+        }
+        return (String) furnitureMarkup.remove(furnitureMarkup.size() - 1)[1];
     }
 
     private List<Block> furnitureOrEmpty(String part) throws IOException {

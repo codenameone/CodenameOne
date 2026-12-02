@@ -313,7 +313,9 @@ final class DocxWriter {
     /// previous".
     private void headerParts() {
         List<HeaderFooters> own = new ArrayList<HeaderFooters>();
-        own.add(doc.headerFooters());
+        HeaderFooters docSet = doc.headerFooters();
+        docSet.hiddenDocx = doc.hiddenDocx;
+        own.add(docSet);
         for (Block b : doc.blocks) {
             if (b instanceof SectionBreak) {
                 own.add(((SectionBreak) b).headers);
@@ -343,6 +345,19 @@ final class DocxWriter {
             furniturePart(refs, "footer", "ftr", "first", h.firstFooter, h.firstFooter != null);
             furniturePart(refs, "footer", "ftr", "even", h.evenFooter != null ? h.evenFooter
                     : h.footer, evenAndOdd && (h.evenFooter != null || !h.footer.isEmpty()));
+            if (h.hiddenDocx != null) {
+                // parts the section names for pages it does not show, as the file had them
+                boolean[] shown = {h.firstHeader != null,
+                    evenAndOdd && (h.evenHeader != null || !h.header.isEmpty() || mark),
+                    h.firstFooter != null, evenAndOdd && (h.evenFooter != null || !h.footer.isEmpty())};
+                String[] kinds = {"header", "header", "footer", "footer"};
+                String[] types = {"first", "even", "first", "even"};
+                for (int k = 0; k < 4; k++) {
+                    if (!shown[k] && h.hiddenDocx[k] != null) {
+                        keptFurniturePart(refs, kinds[k], types[k], h.hiddenDocx[k]);
+                    }
+                }
+            }
             sectionRefs.add(refs.toString());
         }
     }
@@ -383,13 +398,8 @@ final class DocxWriter {
         if (kept != null) {
             // unedited since it was read: the source part as written, styles and run
             // properties the model does not hold included
-            b.setLength(0);
-            b.append(XML).append(kept);
-            furniture.add(new Object[] {name, b.toString(), rels});
             rels = saved;
-            rels.add(new String[] {id, kind, name, ""});
-            refs.append("<w:").append(kind).append("Reference w:type=\"").append(type)
-                    .append("\" r:id=\"").append(id).append("\"/>");
+            keptFurniturePart(refs, kind, type, kept);
             return;
         }
         if (mark) {
@@ -411,6 +421,16 @@ final class DocxWriter {
     /// The source markup of the header or footer part `blocks` was read from, when it holds
     /// exactly the blocks read from it (blocks are immutable, so any edit replaces one); null
     /// otherwise.
+    /// Writes a header or footer part as the file had it, and its reference into `refs`.
+    private void keptFurniturePart(StringBuilder refs, String kind, String type, String kept) {
+        String name = kind + (furniture.size() + 1) + ".xml";
+        String id = "rIdH" + (furniture.size() + 1);
+        furniture.add(new Object[] {name, XML + kept, new ArrayList<String[]>()});
+        rels.add(new String[] {id, kind, name, ""});
+        refs.append("<w:").append(kind).append("Reference w:type=\"").append(type)
+                .append("\" r:id=\"").append(id).append("\"/>");
+    }
+
     private String keptFurniture(List<Block> blocks, String mark) {
         if (doc.sourceFurniture == null || (blocks.isEmpty() && mark == null)) {
             return null;

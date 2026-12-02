@@ -215,6 +215,47 @@ class SectionHeadersTest {
         assertTrue(changed.indexOf("OTHER") > 0, changed);
     }
 
+    /// An even page header named while odd and even pages are off is not shown, and is
+    /// written back as the file had it rather than dropped.
+    @Test
+    void hiddenEvenHeaderIsWrittenBack() throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        Document base = new Document();
+        List<Block> head = new ArrayList<Block>();
+        head.add(new Paragraph("h", RichText.of("Shown", TextStyle.DEFAULT)));
+        base.withHeaders(head, null, null, null).write(first, Document.Format.DOCX);
+        java.util.Map<String, byte[]> parts = unzip(first.toByteArray());
+        String doc = new String(parts.get("word/document.xml"), "UTF-8");
+        int sect = doc.indexOf('>', doc.lastIndexOf("<w:sectPr")) + 1;
+        doc = doc.substring(0, sect) + "<w:headerReference w:type=\"even\" r:id=\"rIdHid\"/>"
+                + doc.substring(sect);
+        parts.put("word/document.xml", doc.getBytes("UTF-8"));
+        String rels = new String(parts.get("word/_rels/document.xml.rels"), "UTF-8");
+        rels = rels.replace("</Relationships>", "<Relationship Id=\"rIdHid\" Type=\"http://schemas."
+                + "openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"hidden1.xml\"/>"
+                + "</Relationships>");
+        parts.put("word/_rels/document.xml.rels", rels.getBytes("UTF-8"));
+        String ct = new String(parts.get("[Content_Types].xml"), "UTF-8");
+        ct = ct.replace("</Types>", "<Override PartName=\"/word/hidden1.xml\" ContentType=\"application/"
+                + "vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/></Types>");
+        parts.put("[Content_Types].xml", ct.getBytes("UTF-8"));
+        parts.put("word/hidden1.xml", ("<?xml version=\"1.0\"?><w:hdr xmlns:w=\"http://schemas."
+                + "openxmlformats.org/wordprocessingml/2006/main\"><w:p><w:pPr><w:jc w:val=\"right\"/>"
+                + "</w:pPr><w:r><w:t>Hidden even</w:t></w:r></w:p></w:hdr>").getBytes("UTF-8"));
+        Document d = Document.read(new ByteArrayInputStream(zip(parts)), Document.Format.DOCX);
+        assertNull(d.evenHeader);
+        String written = headers(d);
+        assertTrue(written.indexOf("Hidden even") > 0, written);
+        assertTrue(written.indexOf("Shown") > 0, written);
+        ByteArrayOutputStream again = new ByteArrayOutputStream();
+        d.write(again, Document.Format.DOCX);
+        String body = new String(unzip(again.toByteArray()).get("word/document.xml"), "UTF-8");
+        assertTrue(body.indexOf("w:type=\"even\"") > 0, body);
+        Document back = Document.read(new ByteArrayInputStream(again.toByteArray()), Document.Format.DOCX);
+        assertNull(back.evenHeader);
+        assertEquals("Shown", text(back.header));
+    }
+
     private static String headers(Document d) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         d.write(out, Document.Format.DOCX);
