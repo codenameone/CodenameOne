@@ -1310,7 +1310,9 @@ public final class PackagePassthrough {
             if (from == null) {
                 from = e.getKey();
             }
-            if (src.get(from) != null && type.equals(typeOf(from, srcOverrides, srcDefaults))) {
+            if (src.get(from) != null && (type.equals(typeOf(from, srcOverrides, srcDefaults))
+                    || sameMainKind(from, e.getKey(), srcMain, outMain, type,
+                    typeOf(from, srcOverrides, srcDefaults)))) {
                 byte[] merged = mergeOrderedPart(type, src, out, from, e.getKey(), result,
                         carried, moved, srcMain, outMain);
                 if (merged != null) {
@@ -5301,7 +5303,8 @@ public final class PackagePassthrough {
                 uri = scopes.get(k).get(prefix);
             }
             if (!inert(name, attrs, s.charAt(gt - 1) == '/')) {
-                set.add("{" + (uri == null ? prefix : uri) + "}" + name.substring(colon + 1));
+                set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
+                        + name.substring(colon + 1));
             }
             if (s.charAt(gt - 1) != '/') {
                 scopes.add(ns);
@@ -5629,4 +5632,40 @@ public final class PackagePassthrough {
         zip.finish();
         return bytes.toByteArray();
     }
+
+    /// Whether `from` and `to` are the main parts of the two packages and of the same kind
+    /// apart from the variant: the writer saves a plain main content type, and the source of a
+    /// macro-enabled document or a template kept its own (it is put back), so the two types
+    /// differ only by that variant and the source part still merges into the written one.
+    static boolean sameMainKind(String from, String to, String srcMain, String outMain,
+            String outType, String srcType) {
+        if (srcType == null || outType == null || !from.equals(srcMain) || !to.equals(outMain)) {
+            return false;
+        }
+        return ordered(srcType) != null && ordered(srcType) == ordered(outType);
+    }
+
+    /// The transitional namespace of a Strict OOXML one, so the loss check compares the
+    /// elements of a Strict source with the transitional ones the writer saved them as; any
+    /// other namespace is returned as it is.
+    static String transitional(String uri) {
+        String strict = "http://purl.oclc.org/ooxml/";
+        if (!uri.startsWith(strict)) {
+            return uri;
+        }
+        String rest = uri.substring(strict.length());
+        if ("officeDocument/extendedProperties".equals(rest)) {
+            return "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+        }
+        if ("officeDocument/customProperties".equals(rest)) {
+            return "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
+        }
+        int slash = rest.indexOf('/');
+        if (slash < 0) {
+            return uri;
+        }
+        return "http://schemas.openxmlformats.org/" + rest.substring(0, slash) + "/2006"
+                + rest.substring(slash);
+    }
+
 }
