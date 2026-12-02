@@ -32,6 +32,15 @@ RUN set -e; arch=$(uname -m); case "$arch" in x86_64) g=amd64;; aarch64) g=aarch
     curl -fsSL "https://github.com/oracle/graalpython/releases/download/graal-${GRAALPY}/graalpy-${GRAALPY}-linux-${g}.tar.gz" \
         | tar -xz -C /opt && mv /opt/graalpy-* /opt/graalpy
 
+# The CPython arms of awfy/awfy.py: python-build-standalone, built with PGO,
+# LTO and --enable-experimental-jit=yes-off, so one binary is both CPython and
+# CPython's JIT (PYTHON_JIT=1). Moving the version is a deliberate re-baseline.
+ARG UV=0.11.29
+ARG PBS_CPYTHON=3.14.6
+RUN pip install --no-cache-dir "uv==${UV}" \
+    && UV_PYTHON_INSTALL_DIR=/opt/pbs uv python install "${PBS_CPYTHON}" \
+    && ln -s "$(ls -d /opt/pbs/cpython-${PBS_CPYTHON}-*/bin/python3.14 | head -1)" /usr/local/bin/python-pbs
+
 ENV JDK_8_HOME=/opt/jdk8 \
     CC=clang \
     CN1_DISPLAY=headless

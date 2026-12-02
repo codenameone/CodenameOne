@@ -6640,10 +6640,12 @@ final class TypedEmit {
             return pairE(r, o, t);
         }
         if (v.gr != null) {
-            if (v.gr.indexOf('.') < 0) {
-                return v;
-            }
-            // A field's pair: a copy, which nothing evaluated later changes.
+            // A pair -- a field's or a local's -- copied, which nothing
+            // evaluated later changes. A local's too: the caller spills
+            // because what follows may store into it, and `lo, hi = hi, lo`
+            // over two guessed locals stored hi into lo, then read lo's
+            // object slot back for hi (AWFY CD's _is_in_voxel lost every
+            // voxel a falling aircraft crossed).
             String r = fresh();
             String o = fresh();
             indent(into, ind);

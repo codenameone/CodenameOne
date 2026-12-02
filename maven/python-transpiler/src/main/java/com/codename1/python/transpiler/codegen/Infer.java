@@ -8927,7 +8927,8 @@ final class Infer {
         boolean saved = guessSeen;
         guessSeen = false;
         Ty t = loc(type0(e, fn, sc));
-        boolean g = guessSeen && !construction(e, t, sc);
+        boolean read = guessSeen;
+        boolean g = read && !construction(e, t, sc);
         // An unseen value is no evidence of a slot's type (Ty#UNSEEN), but
         // it is a value the slot really gets: whatever it lands in holds
         // what the other sources say as a guess, guarded, the generic way
@@ -8938,8 +8939,16 @@ final class Infer {
             if ((t.k == Ty.K.LIST || t.k == Ty.K.TUPLE || t.k == Ty.K.DICT) && t.sites.length > 0) {
                 guessSites(t.sites);
             }
+        }
+        if (read) {
             // The generic way of computing it, which runs when a guess
             // fails: as the generic code does, over values of no known type.
+            // A construction too: its result is the class whatever the
+            // guess was, but the code still constructs it generically when
+            // the guess misses, and the constructor's generic body stores
+            // what it is given (AWFY CD: `_InsertResult(False, None,
+            // old_value)` with `old_value` a guessed str, while the value
+            // was a `_Vector3D`, reached a str-only slot and raised).
             shadow = true;
             try {
                 type0(e, fn, sc);
