@@ -37,6 +37,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -169,6 +170,77 @@ class PptxEditedSlideTest extends UITestBase {
         Presentation q = new Presentation(p.width, p.height, out, p.theme, "t", 10, null);
         String xml = str(unzip(q.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
         assertTrue(xml.indexOf("<a:solidFill>" + clr + "</a:solidFill>") >= 0, xml);
+    }
+
+    @Test
+    void anEditedShapeKeepsItsLineThemeColorAndShapeStyle() throws Exception {
+        String clr = "<a:schemeClr val=\"accent2\"><a:shade val=\"50000\"/></a:schemeClr>";
+        String style = "<p:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"></a:schemeClr></a:lnRef>"
+                + "<a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"></a:schemeClr></a:fillRef>"
+                + "<a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"></a:schemeClr></a:effectRef>"
+                + "<a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"></a:schemeClr></a:fontRef></p:style>";
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, new ArrayList<SlideElement>(), null,
+                Transition.DEFAULT, null, false));
+        Presentation base = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(base.toBytes(Presentation.Format.PPTX));
+        String s = str(parts.get("ppt/slides/slide1.xml"));
+        int at = s.indexOf("</p:grpSpPr>") + 12;
+        String sp = "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"Box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:ln w=\"12700\"><a:solidFill>"
+                + clr + "</a:solidFill></a:ln></p:spPr>" + style + "</p:sp>";
+        parts.put("ppt/slides/slide1.xml", (s.substring(0, at) + sp + s.substring(at))
+                .getBytes("UTF-8"));
+        Presentation p = read(zip(parts));
+        List<SlideElement> edited = new ArrayList<SlideElement>();
+        ShapeElement box = null;
+        for (SlideElement e : p.getSlides().get(0).elements) {
+            if (e instanceof ShapeElement) {
+                box = (ShapeElement) e;
+                e = box.withTransform(box.x + 5, box.y, box.width, box.height, 0, false, false);
+            }
+            edited.add(e);
+        }
+        assertTrue(box != null && clr.equals(box.line.getColorSource()), String.valueOf(box));
+        assertTrue(style.equals(box.getStyleSource()), box.getStyleSource());
+        assertTrue(box.line.withDash(LineStyle.DASH).getColorSource() != null);
+        assertTrue(new LineStyle(0xff0000, 1).getColorSource() == null);
+        assertTrue(box.withStyleSource(null).getStyleSource() == null);
+        List<Slide> out = new ArrayList<Slide>();
+        out.add(new Slide("s", null, Fill.NO_FILL, edited, null, Transition.DEFAULT, null, false));
+        Presentation q = new Presentation(p.width, p.height, out, p.theme, "t", 10, null);
+        String xml = str(unzip(q.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
+        assertTrue(xml.indexOf("<a:solidFill>" + clr + "</a:solidFill>") >= 0, xml);
+        assertTrue(xml.indexOf("</p:spPr>" + style) >= 0, xml);
+    }
+
+    @Test
+    void aShapeLinkSurvivesAnEditAndASave() throws Exception {
+        ShapeElement box = new ShapeElement("b", "rect", 10, 10, 100, 50, Fill.solid(0x336699),
+                null, null);
+        SlideElement linked = box.withLink("https://example.com/x");
+        SlideElement moved = ((ShapeElement) linked).withFill(Fill.solid(0x112233));
+        assertEquals("https://example.com/x", moved.getLink());
+        assertTrue(linked.withLink(null).getLink() == null);
+        List<SlideElement> els = new ArrayList<SlideElement>();
+        els.add(moved);
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, els, null, Transition.DEFAULT, null, false));
+        Presentation q = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        byte[] bytes = q.toBytes(Presentation.Format.PPTX);
+        String xml = str(unzip(bytes).get("ppt/slides/slide1.xml"));
+        assertTrue(xml.indexOf("<a:hlinkClick r:id=") > 0, xml);
+        Presentation back = read(bytes);
+        String got = null;
+        for (SlideElement e : back.getSlides().get(0).elements) {
+            if (e instanceof ShapeElement) {
+                got = e.getLink();
+            }
+        }
+        assertEquals("https://example.com/x", got);
     }
 
     @Test

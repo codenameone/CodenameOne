@@ -137,6 +137,42 @@ public abstract class SlideElement {
         return c;
     }
 
+    // set only on a fresh copy, by withLink and keepLink, before anyone else holds it
+    private String link;
+
+    /// Where a click on the element goes in a slide show: a web address, or `#` and the id of
+    /// a slide of the deck. Saved with the deck.
+    ///
+    /// #### Returns
+    ///
+    /// the link, or null for none
+    public String getLink() {
+        return link;
+    }
+
+    /// This element with another click target; shapes and pictures keep it through every
+    /// other edit.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: a web address, `#` and a slide id, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the element
+    public SlideElement withLink(String value) {
+        SlideElement c = withId(id);
+        c.link = value == null || value.length() == 0 ? null : value;
+        c.locked = locked;
+        return c;
+    }
+
+    // a copy made from this element keeps its click target
+    final <T extends SlideElement> T keepLink(T c) {
+        ((SlideElement) c).link = link;
+        return c;
+    }
+
     private static float finite(float f) {
         return Float.isNaN(f) || Float.isInfinite(f) ? 0 : f;
     }

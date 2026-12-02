@@ -739,13 +739,32 @@ final class PptxWriter {
         return count == 1 ? "adj" : "adj" + (i + 1);
     }
 
-    private static void nv(XmlOut x, int id, SlideElement e, String kind) throws IOException {
+    private void nv(XmlOut x, int id, SlideElement e, String kind) throws IOException {
         String name = e.name != null && e.name.length() > 0 ? e.name
                 : kind + " " + (id - 1);
         // a picture's description is its alt text
         String descr = e instanceof PictureElement ? ((PictureElement) e).picture.description
                 : null;
-        x.raw("<p:cNvPr").attr("id", id).attr("name", name).attr("descr", descr).raw("/>");
+        x.raw("<p:cNvPr").attr("id", id).attr("name", name).attr("descr", descr);
+        String link = e.getLink();
+        String rid = null;
+        String action = null;
+        if (link != null && link.startsWith("#")) {
+            // a jump to a slide of the deck by its id; one to a slide no longer there is dropped
+            Integer to = rels.slides == null ? null : rels.slides.get(link.substring(1));
+            if (to != null) {
+                rid = rels.add(NS_R + "/slide", "slide" + to + ".xml", false);
+                action = "ppaction://hlinksldjump";
+            }
+        } else if (link != null) {
+            rid = rels.add(REL_HYPERLINK, link, true);
+        }
+        if (rid == null) {
+            x.raw("/>");
+        } else {
+            x.raw("><a:hlinkClick").attr("r:id", rid).attr("action", action)
+                    .raw("/></p:cNvPr>");
+        }
     }
 
     private static void xfrm(XmlOut x, String tag, SlideElement e, boolean group)
@@ -903,6 +922,10 @@ final class PptxWriter {
                     + "</a:outerShdw></a:effectLst>");
         }
         x.raw("</p:spPr>");
+        if (s.getStyleSource() != null) {
+            // the theme references as read; the properties above override what they cover
+            x.raw(s.getStyleSource());
+        }
         if (s.text != null) {
             PptxText.body(x, "p:txBody", s.text, rels);
         }
@@ -1179,7 +1202,12 @@ final class PptxWriter {
             return;
         }
         x.raw("<a:ln").attr("w", emu(l.width)).raw("><a:solidFill>");
-        color(x, l.color, l.alpha);
+        if (l.getColorSource() != null) {
+            // the theme color and modifiers as read, which the theme resolves again
+            x.raw(l.getColorSource());
+        } else {
+            color(x, l.color, l.alpha);
+        }
         x.raw("</a:solidFill>");
         if (LineStyle.DASH.equals(l.dash)) {
             x.raw("<a:prstDash val=\"dash\"/>");

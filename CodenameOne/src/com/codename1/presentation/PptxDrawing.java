@@ -121,6 +121,48 @@ final class PptxDrawing {
         return b.append("</a:").append(c.name).append('>').toString();
     }
 
+    /// A shape's `p:style` (its line, fill, effect and font references into the theme) as
+    /// DrawingML, or null when there is none or it holds anything unexpected. Each reference
+    /// keeps its index and its color, spelled as read. When the shape's own properties list
+    /// effects, those replace the theme's, so the effect reference is written as index 0.
+    static String styleSource(PptxNode style, boolean explicitEffects) {
+        if (style == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<p:style>");
+        for (int i = 0; i < STYLE_REFS.length; i++) {
+            PptxNode ref = style.child(STYLE_REFS[i]);
+            if (ref == null) {
+                return null;
+            }
+            String idx = ref.attr("idx");
+            if (idx == null || !plain(idx)) {
+                return null;
+            }
+            if (i == 2 && explicitEffects) {
+                idx = "0";
+            }
+            b.append("<a:").append(STYLE_REFS[i]).append(" idx=\"").append(idx).append("\">");
+            String c = colorSource(ref);
+            if (c == null) {
+                PptxNode rgb = ref.child("srgbClr");
+                String v = rgb == null ? null : rgb.attr("val");
+                if (v != null && plain(v)) {
+                    c = "<a:srgbClr val=\"" + v + "\"/>";
+                } else if (!ref.children.isEmpty()) {
+                    return null;
+                }
+            }
+            if (c != null) {
+                b.append(c);
+            }
+            b.append("</a:").append(STYLE_REFS[i]).append('>');
+        }
+        return b.append("</p:style>").toString();
+    }
+
+    private static final String[] STYLE_REFS = {"lnRef", "fillRef", "effectRef", "fontRef"};
+
     // letters, digits and a leading minus: every color name and modifier value
     private static boolean plain(String v) {
         if (v.length() == 0 || v.length() > 32) {
@@ -467,7 +509,14 @@ final class PptxDrawing {
         }
         String head = arrow(ln.child("headEnd"), base == null ? null : base.head);
         String tail = arrow(ln.child("tailEnd"), base == null ? null : base.tail);
-        return new LineStyle(rgb, width, dash, a, head, tail);
+        LineStyle out = new LineStyle(rgb, width, dash, a, head, tail);
+        PptxNode solid = ln.child("solidFill");
+        String src = solid == null ? null : colorSource(solid);
+        if (src == null && solid == null && c == NONE && base != null && base.isVisible()) {
+            // the color is the base's, taken unchanged above, and so is its spelling
+            src = base.getColorSource();
+        }
+        return src == null ? out : out.withColorSource(src);
     }
 
     private static String arrow(PptxNode end, String fallback) {

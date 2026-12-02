@@ -246,7 +246,39 @@ public final class ShapeElement extends SlideElement {
     // a copy made from this shape keeps its shadow
     private ShapeElement keep(ShapeElement c) {
         c.shadow = shadow;
+        c.styleSource = styleSource;
+        return keepLink(c);
+    }
+
+    // set only on a fresh copy, by withStyleSource and keep, before anyone else holds it
+    private String styleSource;
+
+    /// This shape remembering its file's shape style: the `p:style` element that points its
+    /// line, fill, effects and font at the theme. Every other copy made from this shape
+    /// keeps it; the shape's own fill, line and text always override what it covers, so it
+    /// is never stale. A save writes it back.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the `p:style` element, or null for none
+    ///
+    /// #### Returns
+    ///
+    /// the shape
+    public ShapeElement withStyleSource(String xml) {
+        ShapeElement c = (ShapeElement) withId(id);
+        c.styleSource = xml;
         return c;
+    }
+
+    /// The shape style element the file gave this shape, or null; see
+    /// [#withStyleSource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the `p:style` element, or null
+    public String getStyleSource() {
+        return styleSource;
     }
 
     /// true for a line

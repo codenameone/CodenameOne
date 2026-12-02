@@ -479,6 +479,19 @@ final class PptxReader {
         if (out instanceof ShapeElement && s.path("spPr", "effectLst", "outerShdw") != null) {
             out = ((ShapeElement) out).withShadow(true);
         }
+        if (out instanceof ShapeElement || out instanceof PictureElement) {
+            String link = link(s, c);
+            if (link != null) {
+                out = out.withLink(link);
+            }
+        }
+        if (out instanceof ShapeElement) {
+            String style = PptxDrawing.styleSource(s.child("style"),
+                    s.path("spPr", "effectLst") != null || s.path("spPr", "effectDag") != null);
+            if (style != null) {
+                out = ((ShapeElement) out).withStyleSource(style);
+            }
+        }
         return out;
     }
 
@@ -551,6 +564,28 @@ final class PptxReader {
             }
         }
         return true;
+    }
+
+    // a shape's or picture's click target: a web address, or a jump to a slide of the deck
+    private String link(PptxNode s, Context c) {
+        PptxNode cNvPr = null;
+        for (PptxNode k : s.children) {
+            if (k.name.startsWith("nv")) {
+                cNvPr = k.child("cNvPr");
+                break;
+            }
+        }
+        PptxNode click = cNvPr == null || c.part == null ? null : cNvPr.child("hlinkClick");
+        String rid = click == null ? null : click.attr("r:id");
+        if (rid == null || rid.length() == 0) {
+            return null;
+        }
+        String t = c.part.external(rid);
+        if (t != null) {
+            return t;
+        }
+        String jump = c.part.target(rid);
+        return jump != null && slideIds.get(jump) != null ? "#" + slideIds.get(jump) : null;
     }
 
     private static String name(PptxNode cNvPr) {

@@ -119,7 +119,7 @@ public final class LineStyle {
     ///
     /// the style
     public LineStyle withArrows(String start, String end) {
-        return new LineStyle(color, width, dash, alpha, start, end);
+        return new LineStyle(color, width, dash, alpha, start, end).keep(colorSource);
     }
 
     /// This style with a dash pattern.
@@ -132,7 +132,7 @@ public final class LineStyle {
     ///
     /// the style
     public LineStyle withDash(String value) {
-        return new LineStyle(color, width, value, alpha, head, tail);
+        return new LineStyle(color, width, value, alpha, head, tail).keep(colorSource);
     }
 
     /// True when the line draws something.
@@ -158,5 +158,40 @@ public final class LineStyle {
     public int hashCode() {
         return (color * 31 + Float.floatToIntBits(width)) * 31 + dash.hashCode()
                 + head.hashCode() * 7 + tail.hashCode();
+    }
+
+    // the source's spelling of the color (a theme color with its modifiers), or null; set
+    // only on a fresh copy, before anyone else holds it
+    private String colorSource;
+
+    private LineStyle keep(String src) {
+        colorSource = src;
+        return this;
+    }
+
+    /// This line remembering how its file spelled the color: a theme color and its
+    /// modifiers, as a DrawingML color element. A line made from this one with another
+    /// color or opacity forgets it, so it is never stale; a save writes it in place of the
+    /// resolved color.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the color element, such as `<a:schemeClr val="accent1"/>`
+    ///
+    /// #### Returns
+    ///
+    /// the line
+    public LineStyle withColorSource(String xml) {
+        return new LineStyle(color, width, dash, alpha, head, tail).keep(xml);
+    }
+
+    /// The color element the file spelled this line's color with, or null; see
+    /// [#withColorSource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the DrawingML color element, or null
+    public String getColorSource() {
+        return colorSource;
     }
 }

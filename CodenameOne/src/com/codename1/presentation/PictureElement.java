@@ -142,14 +142,14 @@ public final class PictureElement extends SlideElement {
     @Override
     public SlideElement withTransform(float nx, float ny, float nw, float nh, float rot,
             boolean fh, boolean fv) {
-        return new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
-                cropTop, cropRight, cropBottom, line, media);
+        return keepLink(new PictureElement(id, name, picture, nx, ny, nw, nh, rot, fh, fv, cropLeft,
+                cropTop, cropRight, cropBottom, line, media));
     }
 
     @Override
     public SlideElement withId(String value) {
-        return new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
-                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media);
+        return keepLink(new PictureElement(value, name, picture, x, y, width, height, rotation, flipH,
+                flipV, cropLeft, cropTop, cropRight, cropBottom, line, media));
     }
 
     /// This picture cropped.
@@ -168,8 +168,8 @@ public final class PictureElement extends SlideElement {
     ///
     /// the picture element
     public PictureElement withCrop(float l, float t, float r, float b) {
-        return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                l, t, r, b, line, media);
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                l, t, r, b, line, media));
     }
 
     /// A copy that plays a clip, the picture being its poster.
@@ -182,8 +182,8 @@ public final class PictureElement extends SlideElement {
     ///
     /// the copy
     public PictureElement withMedia(Picture value) {
-        return new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
-                cropLeft, cropTop, cropRight, cropBottom, line, value);
+        return keepLink(new PictureElement(id, name, picture, x, y, width, height, rotation, flipH, flipV,
+                cropLeft, cropTop, cropRight, cropBottom, line, value));
     }
 
     /// Whether the picture is the poster of a clip.
