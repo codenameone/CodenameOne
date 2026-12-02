@@ -256,6 +256,13 @@ final class NativeFormat {
         // markup a source file gave, kept while the model says it still describes the paragraph
         x.attr("formatChange", nonEmpty(p.formatChange())).attr("odfMarkText", p.odfMarkText);
         x.raw(">");
+        Paragraph previous = p.formatBefore();
+        if (previous != null) {
+            // the format rejecting the tracked change restores; its text is this paragraph's
+            x.raw("<previousFormat>");
+            paragraph(x, previous.withText(new RichText.Builder().build()));
+            x.raw("</previousFormat>");
+        }
         for (TabStop tab : p.tabs) {
             x.raw("<tab").attr("pos", Ids.fmt(tab.position)).attr("align", tab.alignment)
                     .attr("leader", tab.leader == 0 ? "" : String.valueOf(tab.leader)).raw("/>");
@@ -367,6 +374,13 @@ final class NativeFormat {
             }
         }
         x.raw(">");
+        TextStyle previous = s.formatChange.length() > 0 ? s.formatBefore() : null;
+        if (previous != null) {
+            // the style rejecting the tracked change restores, ahead of the text
+            x.raw("<previousFormat>");
+            run(x, previous, "");
+            x.raw("</previousFormat>");
+        }
         x.text(text, false);
         x.raw("</r>");
     }
@@ -686,13 +700,20 @@ final class NativeFormat {
         RichText.Builder text = new RichText.Builder();
         int depth = 0;
         TextStyle style0 = null;
+        Paragraph previous = null;
         for (int ev = x.next(); ; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw new IOException("Truncated paragraph " + id);
             }
             if (ev == XmlScanner.START) {
-                if ("previousFormat".equals(x.name)) {
-                    x.skipElement();
+                if ("previousFormat".equals(x.name) && depth > 0) {
+                    // inside a run: the style before the run's tracked change
+                    TextStyle runBefore = readPreviousStyle(x);
+                    if (style0 != null && runBefore != null) {
+                        style0 = style0.withFormatChange(style0.formatChange, runBefore);
+                    }
+                } else if ("previousFormat".equals(x.name)) {
+                    previous = readPreviousParagraph(x);
                 } else if ("tab".equals(x.name)) {
                     String l = x.attr("leader");
                     tabs.add(new TabStop((float) x.doubleAttr("pos", 0), x.attr("align"),
@@ -757,7 +778,47 @@ final class NativeFormat {
                 .withDirection(direction).withShading(shading).withBorders(borders, borderColor, borderWidth)
                 .withListFormat(listFormat).withColumnBreak(columnBreak)
                 .withBookmarks(bookmarks).withDropCap(dropCap, dropCapMargin)
-                .withOdfMarkText(odfMarkText).withFormatChange(formatChange);
+                .withOdfMarkText(odfMarkText).withFormatChange(formatChange, previous);
+    }
+
+    /// The paragraph inside a `previousFormat` element, read to the element's end; null when
+    /// it holds none.
+    private static Paragraph readPreviousParagraph(XmlScanner x) throws IOException {
+        Paragraph p = null;
+        for (int ev = x.next(); ; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw new IOException("Truncated previous format");
+            }
+            if (ev == XmlScanner.START) {
+                if ("p".equals(x.name) && p == null) {
+                    // its id repeats the paragraph's own, so it is checked against no others
+                    p = readParagraph(x, new HashSet<String>());
+                } else {
+                    x.skipElement();
+                }
+            } else if (ev == XmlScanner.END) {
+                return p;
+            }
+        }
+    }
+
+    /// The run style inside a `previousFormat` element, read to the element's end; null when
+    /// it holds none.
+    private static TextStyle readPreviousStyle(XmlScanner x) throws IOException {
+        TextStyle s = null;
+        for (int ev = x.next(); ; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw new IOException("Truncated previous format");
+            }
+            if (ev == XmlScanner.START) {
+                if ("r".equals(x.name) && s == null) {
+                    s = readStyle(x);
+                }
+                x.skipElement();
+            } else if (ev == XmlScanner.END) {
+                return s;
+            }
+        }
     }
 
     /// Reads to the end of a field and answers the style of the run inside it.

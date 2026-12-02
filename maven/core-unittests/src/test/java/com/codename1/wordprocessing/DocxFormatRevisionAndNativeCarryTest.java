@@ -129,6 +129,53 @@ class DocxFormatRevisionAndNativeCarryTest extends UITestBase {
         assertEquals("", a.formatChange());
     }
 
+    @Test
+    void acceptingAParagraphOnlyFormatChangeIsOneUndoStep() throws IOException {
+        DocumentModel m = new DocumentModel(docx(PARA_CHANGE));
+        assertTrue(m.acceptRevisions("6") > 0);
+        assertEquals("", first(m.getDocument()).formatChange());
+        assertTrue(m.undo());
+        assertTrue(first(m.getDocument()).formatChange().length() > 0);
+        assertTrue(m.redo());
+        assertEquals("", first(m.getDocument()).formatChange());
+    }
+
+    @Test
+    void rejectAfterANativeReloadRestoresTheOldFormat() throws IOException {
+        String both = "<w:p><w:pPr><w:jc w:val=\"center\"/><w:pPrChange w:id=\"6\" w:author=\"A\">"
+                + "<w:pPr><w:jc w:val=\"right\"/></w:pPr></w:pPrChange></w:pPr><w:r><w:rPr><w:b/>"
+                + "<w:rPrChange w:id=\"5\" w:author=\"A\"><w:rPr><w:i/></w:rPr></w:rPrChange></w:rPr>"
+                + "<w:t>Hi</w:t></w:r></w:p>";
+        Document d = nativeRoundTrip(docx(both));
+        Paragraph p = first(d);
+        assertNotNull(p.formatBefore());
+        assertNotNull(p.text.styleAt(0).formatBefore());
+        DocumentModel m = new DocumentModel(d);
+        assertTrue(m.rejectRevisions(null) > 0);
+        Paragraph r = first(m.getDocument());
+        assertEquals(Paragraph.RIGHT, r.align);
+        assertEquals("Hi", r.text.toString());
+        assertFalse(r.text.styleAt(0).bold);
+        assertTrue(r.text.styleAt(0).italic);
+    }
+
+    @Test
+    void rejectingAParagraphChangeRestoresTheOldList() throws IOException {
+        String numbering = "<w:numbering" + NS + "><w:abstractNum w:abstractNumId=\"0\"><w:lvl w:ilvl=\"0\">"
+                + "<w:numFmt w:val=\"bullet\"/><w:lvlText w:val=\"o\"/></w:lvl></w:abstractNum>"
+                + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num></w:numbering>";
+        String body = "<w:p><w:pPr><w:pPrChange w:id=\"6\" w:author=\"A\"><w:pPr><w:numPr>"
+                + "<w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:pPrChange></w:pPr>"
+                + "<w:r><w:t>Hi</w:t></w:r></w:p>";
+        Document d = DocxFormatTest.read(DocxFormatTest.zip(new String[] {"word/document.xml",
+                "word/numbering.xml"}, new String[] {"<w:document" + NS + "><w:body>" + body
+                + "</w:body></w:document>", numbering}));
+        DocumentModel m = new DocumentModel(d);
+        assertEquals(Paragraph.NO_LIST, first(m.getDocument()).list);
+        assertTrue(m.rejectRevisions(null) > 0);
+        assertEquals(Paragraph.BULLET, first(m.getDocument()).list);
+    }
+
     private static Document nativeRoundTrip(Document d) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         d.write(o, Document.Format.NATIVE);

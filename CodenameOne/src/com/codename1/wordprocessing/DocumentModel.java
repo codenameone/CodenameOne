@@ -119,6 +119,17 @@ public class DocumentModel {
         replace(next);
     }
 
+    /// Replaces the document with an undo step even when `next` equals the current document,
+    /// for a change equality does not see (a tracked formatting record).
+    private void recordStep(Document next) {
+        if (groupDepth == 0 || !groupRecorded) {
+            push(undo, document);
+            groupRecorded = groupDepth > 0;
+        }
+        redo.clear();
+        replace(next);
+    }
+
     /// Whether table formulas are calculated again after every edit.
     ///
     /// #### Returns
@@ -890,9 +901,10 @@ public class DocumentModel {
                     changed += Math.max(1, p.text.length());
                     replace(resolved, null);
                     if (findParagraph(id).formatChange().length() > 0) {
-                        // only the record went, which paragraph equality does not see, so no
-                        // undo step was taken for it: drop it in place, as nothing shows
-                        replace(withList(id, new SetAt(resolved)));
+                        // only the record went, which paragraph equality does not see, so
+                        // setDocument took no undo step for it: take one here, so undo brings
+                        // the record back
+                        recordStep(withList(id, new SetAt(resolved)));
                     }
                     p = findParagraph(id);
                 }

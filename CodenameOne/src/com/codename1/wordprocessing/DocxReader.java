@@ -2110,8 +2110,9 @@ final class DocxReader {
         Paragraph before = null;
         if (direct.change != null) {
             // what rejecting the change restores: the paragraph built again from the properties
-            // the record says it had. Its list stays the current one: numbering is counted as
-            // the document is read, and a second count would advance it
+            // the record says it had, its list too. The list is resolved without counting: the
+            // numbering counters advance as the document is read, so the old list continues
+            // where it stands (start 0) rather than claiming a first-of-list start
             Para oldDirect = new Para();
             String[] oldSid = new String[1];
             if (changeProps(direct.change, "pPr", oldDirect, oldSid, null)) {
@@ -2119,8 +2120,33 @@ final class DocxReader {
                 Para old = stylePara(oldId);
                 Integer oldOutline = old.outline;
                 old.overlay(oldDirect);
-                before = makeParagraph(st, old, oldDirect, styleName(oldId, oldOutline), list, level,
-                        start, listFormat, built, dropLines, dropMargin);
+                String oldList = list;
+                String oldFormat = listFormat;
+                int oldLevel = level;
+                int oldStart = start;
+                int ol = old.level == null ? 0 : Math.max(0, Math.min(8, old.level.intValue()));
+                boolean sameList = old.numId == null ? p.numId == null
+                        : old.numId.equals(p.numId) && ol == level;
+                if (!sameList) {
+                    oldList = Paragraph.NO_LIST;
+                    oldFormat = "";
+                    oldLevel = ol;
+                    oldStart = 0;
+                    String abs = old.numId == null || "0".equals(old.numId) ? null
+                            : numToAbstract.get(old.numId);
+                    String[] formats = abs == null ? null : abstractFormats.get(abs);
+                    String fmt = formats == null ? null : formats[ol];
+                    if (fmt != null) {
+                        oldList = "bullet".equals(fmt) ? Paragraph.BULLET : Paragraph.NUMBERED;
+                        String[] texts = abstractTexts.get(abs);
+                        oldFormat = listFormat(oldList, fmt, texts == null ? null : texts[ol], ol);
+                        if (Paragraph.NUMBERED.equals(oldList) && multilevel(texts)) {
+                            oldFormat = Paragraph.FORMAT_MULTILEVEL;
+                        }
+                    }
+                }
+                before = makeParagraph(st, old, oldDirect, styleName(oldId, oldOutline), oldList,
+                        oldLevel, oldStart, oldFormat, built, dropLines, dropMargin);
             }
         }
         out.add(made.withFormatChange(direct.change, before));
