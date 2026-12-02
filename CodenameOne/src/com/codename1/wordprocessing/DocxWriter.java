@@ -218,7 +218,7 @@ final class DocxWriter {
 
     private static void entry(ZipArchiveOutputStream zip, String name, String content)
             throws IOException {
-        byte[] b = StringUtil.getBytes(content);
+        byte[] b = StringUtil.getBytes(declareW14(content));
         zip.putNextEntry(new ZipEntry(name));
         zip.write(b, 0, b.length);
         zip.closeEntry();
@@ -1711,7 +1711,10 @@ final class DocxWriter {
                 String q = xml.substring(start + 1, e);
                 String local = q.substring(q.indexOf(':') + 1);
                 int rank = order.length;
-                for (int k = 0; k < order.length; k++) {
+                // an extension element (w14:shadow) is not the w: one of its local name: it
+                // goes after every main namespace element, as the schema's extension point
+                boolean ext = q.indexOf(':') >= 0 && !q.startsWith("w:");
+                for (int k = 0; k < order.length && !ext; k++) {
                     if (order[k].equals(local)) {
                         rank = k;
                         break;
@@ -1775,9 +1778,9 @@ final class DocxWriter {
         b.append("/>");
         spacing(b, s);
         b.append("<w:sz w:val=\"").append(Math.max(2, Math.round(s.size * 2))).append("\"/>");
-        if (s.background != TextStyle.NO_BACKGROUND && s.themeFill.startsWith(DocxReader.HIGHLIGHT_REF)) {
+        if (s.background != TextStyle.NO_BACKGROUND && s.highlight.length() > 0) {
             b.append("<w:highlight w:val=\"");
-            esc(b, s.themeFill.substring(DocxReader.HIGHLIGHT_REF.length()));
+            esc(b, s.highlight);
             b.append("\"/>");
         } else if (s.background != TextStyle.NO_BACKGROUND) {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(s.background))
@@ -1838,6 +1841,40 @@ final class DocxWriter {
         if (s.position != 0) {
             b.append("<w:position w:val=\"").append(Math.round(s.position * 2)).append("\"/>");
         }
+    }
+
+    /// `part` with `xmlns:w14` (and `mc:Ignorable`, as Word requires of an extension
+    /// namespace) on its root when carried markup in it uses a `w14:` element, such as a run's
+    /// Word 2010 text effects; unchanged otherwise.
+    static String declareW14(String part) {
+        if (part.indexOf("<w14:") < 0) {
+            return part;
+        }
+        int lt = part.indexOf('<');
+        while (lt >= 0 && lt + 1 < part.length()
+                && (part.charAt(lt + 1) == '?' || part.charAt(lt + 1) == '!')) {
+            lt = part.indexOf('<', lt + 1);
+        }
+        if (lt < 0) {
+            return part;
+        }
+        int gt = part.indexOf('>', lt);
+        if (gt < 0) {
+            return part;
+        }
+        int end = part.charAt(gt - 1) == '/' ? gt - 1 : gt;
+        String tag = part.substring(lt, end);
+        if (tag.indexOf(" xmlns:w14=") >= 0) {
+            return part;
+        }
+        StringBuilder add = new StringBuilder(W14_NS);
+        if (tag.indexOf(" xmlns:mc=") < 0) {
+            add.append(" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"");
+        }
+        if (tag.indexOf(" mc:Ignorable=") < 0) {
+            add.append(" mc:Ignorable=\"w14\"");
+        }
+        return part.substring(0, end) + add + part.substring(end);
     }
 
     private static final String W14_NS = " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"";
@@ -2543,6 +2580,13 @@ final class DocxWriter {
         for (int r = 0; r < t.rows(); r++) {
             b.append("<w:tr>");
             String rowKept = t.rowMarkup(r);
+            if (rowKept.startsWith("<w:tblPrEx")) {
+                // the row's table property exceptions, which precede its trPr
+                int end = rowKept.indexOf("</w:tblPrEx>");
+                int cut = end < 0 ? rowKept.indexOf("/>") + 2 : end + "</w:tblPrEx>".length();
+                b.append(rowKept, 0, cut);
+                rowKept = rowKept.substring(cut);
+            }
             if (r < t.headerRows || t.rowHeight(r) > 0 || rowKept.length() > 0) {
                 b.append("<w:trPr>").append(rowKept);
                 if (t.rowHeight(r) > 0) {

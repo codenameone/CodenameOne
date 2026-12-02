@@ -139,6 +139,7 @@ final class DocxReader {
         Integer background;
         String themeColor;
         String themeFill;
+        String highlight;
         Boolean bold;
         Boolean italic;
         Boolean underline;
@@ -183,6 +184,7 @@ final class DocxReader {
             if (p.background != null) {
                 background = p.background;
                 themeFill = p.themeFill;
+                highlight = p.highlight;
             }
             bold = p.bold != null ? p.bold : bold;
             italic = p.italic != null ? p.italic : italic;
@@ -2162,14 +2164,18 @@ final class DocxReader {
         "adjustRightInd", "snapToGrid", "mirrorIndents", "suppressOverlap", "textDirection",
         "textAlignment", "textboxTightWrap", "suppressLineNumbers", "divId", "cnfStyle", "rPr"};
 
-    /// Whether every prefixed name in `raw` is of the main namespace, which is all the writer
-    /// declares.
+    /// Whether every prefixed name in `raw` is of the main namespace or `w14`, which are all
+    /// the writer declares (`w14` on the root of a part whose markup uses it).
     private static boolean mainNamespaceOnly(String raw) {
         for (int i = raw.indexOf(':'); i >= 0; i = raw.indexOf(':', i + 1)) {
-            if (i < 2 || raw.charAt(i - 1) != 'w') {
+            int at = i;
+            if (at >= 3 && raw.charAt(at - 1) == '4' && raw.charAt(at - 2) == '1') {
+                at -= 2;
+            }
+            if (at < 2 || raw.charAt(at - 1) != 'w') {
                 return false;
             }
-            char c = raw.charAt(i - 2);
+            char c = raw.charAt(at - 2);
             if (c != '<' && c != ' ' && c != '/') {
                 return false;
             }
@@ -2195,6 +2201,12 @@ final class DocxReader {
                 continue;
             }
             String n = x.name;
+            if (x.qname != null && x.qname.indexOf(':') >= 0 && !x.qname.startsWith("w:")) {
+                // an extension element, such as a w14 text effect: not the w: property of
+                // the same local name
+                x.skipElement();
+                continue;
+            }
             if ("rFonts".equals(n)) {
                 String f = x.attr("ascii") != null ? x.attr("ascii") : x.attr("hAnsi");
                 String theme = x.attr("asciiTheme") != null ? x.attr("asciiTheme")
@@ -2235,6 +2247,7 @@ final class DocxReader {
                 String fill = x.attr("fill");
                 if (fill != null && !"auto".equals(fill)) {
                     p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
+                    p.highlight = null;
                 }
                 runThemeFill(x, p);
             } else if ("vertAlign".equals(n)) {
@@ -2325,16 +2338,14 @@ final class DocxReader {
         "800000", "darkYellow", "808000", "darkGray", "808080", "lightGray", "c0c0c0", "black",
         "000000", "white", "ffffff"};
 
-    /// A `w:highlight`: the colour as the run's background, and the name kept in its theme
-    /// fill slot as `highlight:<name>` so a save writes a highlight again rather than shading.
-    /// Any edit of the background clears that slot, so the name never outlives its colour.
+    /// A `w:highlight`: the colour as the run's background, and the name as its highlight, so
+    /// a save writes a highlight again rather than shading.
     private static void highlightProp(String name, Props p) {
         int rgb = highlight(name);
         p.background = Integer.valueOf(rgb);
-        p.themeFill = rgb == TextStyle.NO_BACKGROUND ? null : HIGHLIGHT_REF + name;
+        p.themeFill = null;
+        p.highlight = rgb == TextStyle.NO_BACKGROUND ? null : name;
     }
-
-    static final String HIGHLIGHT_REF = "highlight:";
 
     private static int highlight(String name) {
         for (int i = 0; i < HIGHLIGHTS.length; i += 2) {
@@ -2370,6 +2381,7 @@ final class DocxReader {
         p.themeFill = rgb < 0 ? null : ref;
         if (rgb >= 0) {
             p.background = Integer.valueOf(rgb);
+            p.highlight = null;
         }
     }
 
@@ -2400,7 +2412,9 @@ final class DocxReader {
         if (p.themeColor != null && p.color != null) {
             t = t.withThemeColor(p.themeColor, p.color.intValue());
         }
-        if (p.themeFill != null && p.background != null) {
+        if (p.highlight != null && p.background != null) {
+            t = t.withHighlight(p.highlight, p.background.intValue());
+        } else if (p.themeFill != null && p.background != null) {
             t = t.withThemeFill(p.themeFill, p.background.intValue());
         }
         return t;
@@ -3024,7 +3038,7 @@ final class DocxReader {
             if ("rStyle".equals(x.name)) {
                 styleId = x.attr("val");
                 x.skipElement();
-            } else if (unmodeledRunProp(x)) {
+            } else if (unmodeledRunProp(x) || w14(x)) {
                 String raw = x.rawElement();
                 p.markup = p.markup == null ? raw : p.markup + raw;
             } else {
@@ -3043,7 +3057,17 @@ final class DocxReader {
         "kern", "snapToGrid", "webHidden", "specVanish", "fitText", "cs",
         "bdr", "oMath", "rtl"};
 
+    /// Whether the element is a Word 2010 text effect (`w14:textFill`, `w14:glow`,
+    /// `w14:shadow`...). Nothing in the model stands for them, so they ride in the run's
+    /// markup; the prefix is what tells `w14:shadow` from the main namespace's `w:shadow`.
+    private static boolean w14(XmlScanner x) {
+        return x.qname != null && x.qname.startsWith("w14:");
+    }
+
     private static boolean unmodeledRunProp(XmlScanner x) {
+        if (x.qname != null && x.qname.indexOf(':') >= 0 && !x.qname.startsWith("w:")) {
+            return false;
+        }
         for (String n : UNMODELED_RUN) {
             if (n.equals(x.name)) {
                 return true;
@@ -3057,6 +3081,10 @@ final class DocxReader {
         // Reuse runProps by treating the element as a one-child container: emulate with a
         // small dispatcher over the same names.
         String n = x.name;
+        if (x.qname != null && x.qname.indexOf(':') >= 0 && !x.qname.startsWith("w:")) {
+            x.skipElement();
+            return;
+        }
         if ("rFonts".equals(n)) {
             String f = x.attr("ascii") != null ? x.attr("ascii") : x.attr("hAnsi");
             String theme = x.attr("asciiTheme") != null ? x.attr("asciiTheme")
@@ -3095,6 +3123,7 @@ final class DocxReader {
             String fill = x.attr("fill");
             if (fill != null && !"auto".equals(fill)) {
                 p.background = Integer.valueOf(hex(fill, TextStyle.NO_BACKGROUND));
+                p.highlight = null;
             }
             runThemeFill(x, p);
         } else if ("vertAlign".equals(n)) {
@@ -4027,6 +4056,19 @@ final class DocxReader {
                 if (wrapHead != null && wrapCells == 0 && cellsWrapped == 1
                         && ("sdtPr".equals(x.name) || "sdtEndPr".equals(x.name))) {
                     wrapHead.append(x.rawElement());
+                    continue;
+                }
+                if ("tblPrEx".equals(x.name)) {
+                    // the row's table property exceptions (its own borders, cell margins):
+                    // nothing in the model stands for them, so they ride first in the row's
+                    // markup, where the writer finds them and puts them back before trPr
+                    String raw = x.rawElement();
+                    if (wordOnly(raw)) {
+                        if (kept == null) {
+                            kept = new StringBuilder();
+                        }
+                        kept.insert(0, raw);
+                    }
                     continue;
                 }
                 if ("trPr".equals(x.name)) {

@@ -669,7 +669,7 @@ final class OdtWriter {
             DocxWriter.esc(extra, s.themeColor);
             extra.append('"');
         }
-        if (s.themeFill.length() > 0 && !s.themeFill.startsWith(DocxReader.HIGHLIGHT_REF)) {
+        if (s.themeFill.length() > 0) {
             extra.append(" loext:cn1-theme-fill=\"");
             DocxWriter.esc(extra, s.themeFill);
             extra.append('"');

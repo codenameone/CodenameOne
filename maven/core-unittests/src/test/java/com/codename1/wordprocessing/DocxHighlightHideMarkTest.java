@@ -47,7 +47,9 @@ class DocxHighlightHideMarkTest extends UITestBase {
         assertTrue(doc(again).indexOf("<w:highlight w:val=\"lightGray\"/>") >= 0, "a second save keeps it");
         Paragraph p = (Paragraph) d.blocks.get(0);
         TextStyle edited = p.text.runStyle(0).withBackground(0x123456);
-        assertTrue(edited.themeFill.length() == 0, "an edited background drops the highlight name");
+        assertTrue(edited.highlight.length() == 0, "an edited background drops the highlight name");
+        assertTrue("lightGray".equals(p.text.runStyle(0).highlight), "the name is the highlight property");
+        assertTrue(p.text.runStyle(0).themeFill.length() == 0, "not in the theme fill slot");
     }
 
     @Test
