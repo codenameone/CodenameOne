@@ -2949,7 +2949,7 @@ public final class PackagePassthrough {
             Set<String> taken = shapeIds(o);
             for (int k = 0; k < kids.size(); k++) {
                 String frame = s.substring(kids.get(k)[0], kids.get(k)[1]);
-                if (!keptFrame(frame)) {
+                if (!keptFrame(frame) || modelReadsFrame(frame, sp, src)) {
                     continue;
                 }
                 List<String> ids = new ArrayList<String>();
@@ -3043,6 +3043,36 @@ public final class PackagePassthrough {
             kept.add(new String[] {op, sp, id});
         }
         return head + timing + rest;
+    }
+
+    /// Whether the presentation model reads the graphic frame `frame` of the source slide
+    /// `slide` after all, so the model's own element (carried as read while unedited) stands
+    /// for it: an embedded object with a preview picture, and a SmartArt diagram whose data
+    /// names a drawing the slide relates to. Such a frame is never written back a second time.
+    private static boolean modelReadsFrame(String frame, String slide, Map<String, byte[]> src) {
+        if (frame.indexOf("oleObj") >= 0) {
+            return frame.indexOf("<p:pic") >= 0 && frame.indexOf("r:embed=\"") >= 0;
+        }
+        int rel = frame.indexOf("relIds");
+        if (rel < 0) {
+            return false;
+        }
+        List<Map<String, String>> rels = tags(src.get(relsOf(slide)), "Relationship");
+        Map<String, String> dm = relById(rels, attrAfter(frame.substring(rel), ":dm=\""));
+        byte[] data = dm == null || dm.get("Target") == null ? null
+                : src.get(ZipParts.resolve(slide, dm.get("Target")));
+        String xml = data == null ? null : str(data);
+        int ext = xml == null ? -1 : xml.indexOf("dataModelExt");
+        Map<String, String> drawing = ext < 0 ? null
+                : relById(rels, attrAfter(xml.substring(ext), "relId=\""));
+        return drawing != null && drawing.get("Target") != null
+                && !"External".equals(drawing.get("TargetMode"))
+                && hasShape(src.get(ZipParts.resolve(slide, drawing.get("Target"))));
+    }
+
+    // whether a diagram drawing part holds a shape, which the reader then reads
+    private static boolean hasShape(byte[] drawing) {
+        return drawing != null && str(drawing).indexOf("spPr") >= 0;
     }
 
     /// Whether a top-level slide element is a graphic frame the model does not read.
@@ -4214,6 +4244,11 @@ public final class PackagePassthrough {
                 put = replaceAll(put, "=\"" + id + "\"", "=\"" + fresh + "\"");
             }
         }
+        if (srcRels != null && put.indexOf("relIds") >= 0
+                && !diagramDrawing(src, out, from, el, srcRels, bySize, add, addCopied, addTypes,
+                        addRels, rels.length(), srcOv, srcDef, outOv, outDef)) {
+            return null;
+        }
         // the element's prefixes, declared on the source slide's root
         put = RawXml.declareFrom(srcXml, put);
         out.putAll(add);
@@ -4221,6 +4256,93 @@ public final class PackagePassthrough {
         types.append(addTypes);
         rels.append(addRels);
         return put;
+    }
+
+    /// Carries the drawing of the SmartArt frame `el` (source markup of the slide `from`)
+    /// along with its data part: the data part names the drawing by a relationship of the
+    /// slide (`dataModelExt relId`), which the frame itself never names. The drawing gets a
+    /// fresh relationship in `addRels` and the copied data part in `add` names that one.
+    /// False when the data part was not copied fresh, so its reference cannot be rewritten,
+    /// or the drawing cannot be placed; true when there is nothing to carry.
+    private static boolean diagramDrawing(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String el, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, byte[]> add,
+            Map<String, String> addCopied, StringBuilder addTypes, StringBuilder addRels,
+            int relsBefore, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        // every data part the markup names: a choice of markups names one per branch
+        for (int at = el.indexOf(":dm=\""); at >= 0; at = el.indexOf(":dm=\"", at + 5)) {
+            if (!diagramDrawingOf(src, out, from, attrAfter(el.substring(at), ":dm=\""), srcRels,
+                    bySize, add, addCopied, addTypes, addRels, relsBefore, srcOv, srcDef, outOv,
+                    outDef)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean diagramDrawingOf(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String dmId, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, byte[]> add,
+            Map<String, String> addCopied, StringBuilder addTypes, StringBuilder addRels,
+            int relsBefore, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        Map<String, String> dmRel = relById(srcRels, dmId);
+        if (dmRel == null || dmRel.get("Target") == null) {
+            return true;
+        }
+        String dmPath = ZipParts.resolve(from, dmRel.get("Target"));
+        byte[] dmData = src.get(dmPath);
+        String dmXml = dmData == null ? null : str(dmData);
+        int ext = dmXml == null ? -1 : dmXml.indexOf("dataModelExt");
+        String drawingId = ext < 0 ? null : attrAfter(dmXml.substring(ext), "relId=\"");
+        Map<String, String> drawingRel = relById(srcRels, drawingId);
+        if (drawingRel == null || drawingRel.get("Target") == null
+                || drawingRel.get("Type") == null || "External".equals(drawingRel.get("TargetMode"))) {
+            return true;
+        }
+        String dmDest = addCopied.get(dmPath);
+        if (dmDest == null || add.get(dmDest) == null) {
+            return false;
+        }
+        String dest = placePart(src, out, ZipParts.resolve(from, drawingRel.get("Target")), bySize,
+                add, addCopied, addTypes, srcOv, srcDef, outOv, outDef, 0);
+        if (dest == null) {
+            return false;
+        }
+        String fresh = "rIdCn1E" + (relsBefore + addRels.length()) + "x" + drawingId;
+        addRels.append("<Relationship Id=\"").append(attr(fresh)).append("\" Type=\"")
+                .append(attr(drawingRel.get("Type"))).append("\" Target=\"/").append(attr(dest))
+                .append("\"/>");
+        String at = dmXml.substring(0, ext);
+        String rest = dmXml.substring(ext);
+        add.put(dmDest, utf8(at + replaceFirstAttr(rest, "relId=\"" + drawingId + "\"",
+                "relId=\"" + fresh + "\"")));
+        return true;
+    }
+
+    /// The value of the attribute whose name and opening quote `head` is, first in `xml`.
+    private static String attrAfter(String xml, String head) {
+        int at = xml.indexOf(head);
+        int end = at < 0 ? -1 : xml.indexOf('"', at + head.length());
+        return end < 0 ? null : xml.substring(at + head.length(), end);
+    }
+
+    private static Map<String, String> relById(List<Map<String, String>> rels, String id) {
+        if (id == null) {
+            return null;
+        }
+        for (Map<String, String> r : rels) {
+            if (id.equals(r.get("Id"))) {
+                return r;
+            }
+        }
+        return null;
+    }
+
+    private static String replaceFirstAttr(String s, String was, String now) {
+        int at = s.indexOf(was);
+        return at < 0 ? s : s.substring(0, at) + now + s.substring(at + was.length());
     }
 
     /// `el` with the id of its first `cNvPr` set to the one `model` has, so ids stay unique.

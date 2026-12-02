@@ -860,14 +860,61 @@ final class PptxReader {
             return PptxChartReader.chart(cp.root, id(cNvPr, c), name(cNvPr), at[0], at[1], at[2],
                     at[3], this);
         }
-        if (data.child("relIds") != null) {
+        PptxNode relIds = data.child("relIds");
+        if (relIds != null) {
+            SlideElement d = diagram(relIds, c, xf, at, cNvPr);
+            if (d != null) {
+                return d;
+            }
             warn("A SmartArt diagram was left out");
         } else if (data.child("oleObj") != null || data.find("oleObj") != null) {
+            // the preview may stand in the fallback of a choice of markups
+            PptxNode preview = data.find("pic");
+            SlideElement p = preview == null ? null : pic(preview, c, xf);
+            if (p instanceof PictureElement) {
+                // the preview picture at the frame's place; a carrying save puts the object
+                // itself back while the element is unedited
+                return new PictureElement(id(cNvPr, c), name(cNvPr),
+                        ((PictureElement) p).picture, at[0], at[1], at[2], at[3], at[4], false, false,
+                        0, 0, 0, 0, null);
+            }
             warn("An embedded object was left out");
         } else {
             warn("A graphic frame of an unknown kind was left out");
         }
         return null;
+    }
+
+    /// A SmartArt frame read as the group of shapes its drawing part (the picture PowerPoint
+    /// saved of the diagram) holds, at the frame's place, or null when there is no drawing.
+    private SlideElement diagram(PptxNode relIds, Context c, double[] xf, float[] at,
+            PptxNode cNvPr) {
+        String dmTarget = c.part.target(relIds.attr("r:dm"));
+        Part dm = dmTarget == null ? null : part(dmTarget);
+        PptxNode extLst = dm == null ? null : dm.root.child("extLst");
+        // the drawing is named in an extension, which a plain find does not enter
+        PptxNode ext = extLst == null ? null : extLst.find("dataModelExt");
+        String drawingTarget = ext == null ? null : c.part.target(ext.attr("relId"));
+        Part dp = drawingTarget == null ? null : part(drawingTarget);
+        PptxNode tree = dp == null ? null : dp.root.find("spTree");
+        if (tree == null) {
+            return null;
+        }
+        // drawing coordinates start at the frame's own place
+        double[] inner = {xf[0], at[0], xf[2], at[1]};
+        Part was = c.part;
+        List<SlideElement> kids;
+        c.part = dp;
+        try {
+            kids = shapes(tree, c, inner, 1);
+        } finally {
+            c.part = was;
+        }
+        if (kids.isEmpty()) {
+            return null;
+        }
+        return new GroupElement(id(cNvPr, c), name(cNvPr), kids, at[0], at[1], at[2], at[3],
+                at[4], false, false);
     }
 
     private SlideElement group(PptxNode s, Context c, double[] xf, int depth) {

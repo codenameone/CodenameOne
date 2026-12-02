@@ -47,7 +47,7 @@ final class PptxNode {
         "hMerge", "vMerge", "showMasterSp", "show", "spd", "dur", "advTm", "advClick", "dir",
         "presetClass", "presetID", "presetSubtype", "nodeType", "spid", "Id", "Type", "Target",
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
-        "delay", "uri", "Requires", "len"};
+        "delay", "uri", "Requires", "len", "r:dm", "relId"};
 
     final String name;
     private final String[] values = new String[ATTRS.length];
