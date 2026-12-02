@@ -19367,6 +19367,10 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             } else {
 
                 // No explanation needed, we can request the permission.
+                // Recorded here, at the system request, so every path that asks
+                // (not only askForPermission) lets checkPermission tell "denied
+                // for good" from "never asked".
+                com.codename1.io.Preferences.set(PERMISSION_ASKED_PREFIX + permission, true);
                 ((CodenameOneActivity)getActivity()).setRequestForPermission(true);
                 ((CodenameOneActivity)getActivity()).setWaitingForPermissionResult(true);
                 android.support.v4.app.ActivityCompat.requestPermissions(getActivity(),

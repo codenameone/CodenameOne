@@ -155,11 +155,14 @@ public final class InputMask {
     ///
     /// the caret in `formatted`
     int caretFor(String raw, int rawCaret, String formatted) {
+        // Format the text before the caret with apply()'s own slot logic and count
+        // what landed in input slots: a literal the user typed (or a pasted one
+        // matching the mask) and a rejected character do not move the caret.
+        int end = Math.max(0, Math.min(rawCaret, raw.length()));
+        String before = apply(raw.substring(0, end));
         int typed = 0;
-        int end = Math.min(rawCaret, raw.length());
-        for (int i = 0; i < end; i++) {
-            char c = raw.charAt(i);
-            if (Character.isDigit(c) || Character.isLetter(c)) {
+        for (int i = 0; i < before.length(); i++) {
+            if (!literal[i]) {
                 typed++;
             }
         }

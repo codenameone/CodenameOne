@@ -104,4 +104,32 @@ class ToolbarLargeTitleTest extends UITestBase {
         assertTrue(e.getMessage().contains("BoxLayout"));
         assertEquals(1, f.getContentPane().getComponentCount(), "nothing was injected");
     }
+
+    @FormTest
+    void largeTitleThenBorderLayoutIsLoggedAndSkipped() {
+        // The large title is set before the toolbar reaches a form whose content pane
+        // is a BorderLayout. The problem is found in the deferred install, which must
+        // log and skip rather than throw on a later EDT cycle.
+        Toolbar tb = new Toolbar();
+        tb.setLargeTitle(true);
+        Form f = new Form("Map", new com.codename1.ui.layouts.BorderLayout());
+        f.setToolbar(tb);
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, new Label("map"));
+        f.show();
+        flushSerialCalls();
+        assertEquals(1, f.getContentPane().getComponentCount(), "nothing was injected");
+    }
+
+    @FormTest
+    void borderLayoutBeforeLargeTitleThrowsEagerly() {
+        final Form f = new Form("Map", new com.codename1.ui.layouts.BorderLayout());
+        f.setToolbar(new Toolbar());
+        assertThrows(IllegalStateException.class,
+                new org.junit.jupiter.api.function.Executable() {
+                    public void execute() {
+                        f.getToolbar().setLargeTitle(true);
+                    }
+                });
+        assertFalse(f.getToolbar().isLargeTitle());
+    }
 }

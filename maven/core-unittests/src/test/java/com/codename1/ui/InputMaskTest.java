@@ -100,4 +100,31 @@ class InputMaskTest extends UITestBase {
         assertEquals(2, m.caretFor("(5x", 2, "(5"));
         assertEquals(0, m.caretFor("", 0, ""));
     }
+
+    @Test
+    void caretSkipsMaskLiteralDigitsWhenTypingOneByOne() {
+        // "+1 (" holds a literal digit; it must not count as a typed character.
+        InputMask m = new InputMask("+1 (999) 999-9999");
+        String text = "";
+        String typed = "5551234567";
+        for (int i = 0; i < typed.length(); i++) {
+            String raw = text + typed.charAt(i);
+            String formatted = m.apply(raw);
+            assertEquals(formatted.length(), m.caretFor(raw, raw.length(), formatted),
+                    "after typing " + raw);
+            text = formatted;
+        }
+        assertEquals("+1 (555) 123-4567", text);
+    }
+
+    @Test
+    void caretIgnoresRejectedPastedCharacters() {
+        InputMask m = new InputMask("+1 (999) 999-9999");
+        String raw = "55x51";
+        String formatted = m.apply(raw);
+        assertEquals("+1 (555) 1", formatted);
+        assertEquals(formatted.length(), m.caretFor(raw, raw.length(), formatted));
+        // caret after the rejected x: two characters accepted before it
+        assertEquals(6, m.caretFor(raw, 3, formatted));
+    }
 }

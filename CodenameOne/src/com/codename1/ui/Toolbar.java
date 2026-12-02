@@ -3192,7 +3192,12 @@ public class Toolbar extends Container {
     /// only a component inside the scrolling container scrolls with it. The content pane
     /// must therefore scroll vertically and use a layout that takes components without a
     /// constraint, such as `BoxLayout.y()` (the default) or `FlowLayout`; with any other
-    /// layout, such as `BorderLayout`, this throws `IllegalStateException`. A
+    /// layout, such as `BorderLayout`, the large title is not installed. When the
+    /// toolbar is already on a form whose content pane breaks these rules, this
+    /// method throws `IllegalStateException`. When the content pane changes later
+    /// (for example `setLayout(new BorderLayout())` before the form is shown), the
+    /// install is skipped when the form is shown and the reason is logged with
+    /// `Log.e`. A
     /// `removeAll()` on the content pane removes the large title too; call
     /// `setLargeTitle(false)` and `setLargeTitle(true)` to put it back.
     ///
@@ -3202,6 +3207,9 @@ public class Toolbar extends Container {
     public void setLargeTitle(boolean largeTitle) {
         if (this.largeTitle == largeTitle) {
             return;
+        }
+        if (largeTitle) {
+            validateTopOfContentEagerly();
         }
         this.largeTitle = largeTitle;
         reinstallTopOfContent();
@@ -3224,7 +3232,10 @@ public class Toolbar extends Container {
     ///
     /// The header is inserted at the top of the content pane, under the same rules as
     /// `#setLargeTitle(boolean)`: a vertically scrolling content pane with a layout that
-    /// takes components without a constraint, or `IllegalStateException`.
+    /// takes components without a constraint. A content pane that breaks them throws
+    /// `IllegalStateException` here when the toolbar is already on a form, and is
+    /// logged with `Log.e` (and the header skipped) when it is found as the form is
+    /// shown.
     ///
     /// #### Parameters
     ///
@@ -3233,10 +3244,13 @@ public class Toolbar extends Container {
         if (collapsingHeader == header) { //NOPMD CompareObjectsWithEquals
             return;
         }
+        if (header != null && collapsingHeader == null && !largeTitle) {
+            validateTopOfContentEagerly();
+        }
         uninstallTopOfContent();
         collapsingHeader = header;
         if (initialized) {
-            installTopOfContent();
+            installTopOfContent(true);
         }
     }
 
@@ -3252,7 +3266,7 @@ public class Toolbar extends Container {
     private void reinstallTopOfContent() {
         uninstallTopOfContent();
         if (initialized) {
-            installTopOfContent();
+            installTopOfContent(true);
         }
     }
 
@@ -3286,7 +3300,39 @@ public class Toolbar extends Container {
         content.revalidateLater();
     }
 
-    private void installTopOfContent() {
+    /// Why the content pane cannot hold the large title or collapsing header, or null
+    /// when it can.
+    private static String topOfContentProblem(Container content) {
+        Layout contentLayout = content.getLayout();
+        if (contentLayout != null && contentLayout.isConstraintTracking()) {
+            return "Toolbar large title and collapsing header need a content pane "
+                    + "whose layout takes components without a constraint, such as BoxLayout.y(); found "
+                    + contentLayout;
+        }
+        // The scrollable flag, not isScrollableY(): that one also asks whether the
+        // content overflows today, which an empty pane about to be filled does not.
+        if (!content.scrollableY) {
+            return "Toolbar large title and collapsing header need a vertically scrollable content pane";
+        }
+        return null;
+    }
+
+    /// Throws when the form is already known and its content pane cannot take the
+    /// large title or collapsing header, so the error reaches the caller.
+    private void validateTopOfContentEagerly() {
+        Form f = getComponentForm();
+        if (f == null) {
+            return;
+        }
+        // Only the layout is checked here: whether the pane scrolls depends on content
+        // that is usually added after this call.
+        Layout contentLayout = f.getContentPane().getLayout();
+        if (contentLayout != null && contentLayout.isConstraintTracking()) {
+            throw new IllegalStateException(topOfContentProblem(f.getContentPane()));
+        }
+    }
+
+    private void installTopOfContent(boolean strict) {
         if (topScrollForm != null || (!largeTitle && collapsingHeader == null)) {
             return;
         }
@@ -3295,15 +3341,16 @@ public class Toolbar extends Container {
             return;
         }
         final Container content = f.getContentPane();
-        Layout contentLayout = content.getLayout();
-        if (contentLayout != null && contentLayout.isConstraintTracking()) {
-            throw new IllegalStateException("Toolbar large title and collapsing header need a content pane "
-                    + "whose layout takes components without a constraint, such as BoxLayout.y(); found "
-                    + contentLayout);
-        }
-        if (!content.isScrollableY()) {
-            throw new IllegalStateException("Toolbar large title and collapsing header need a vertically "
-                    + "scrollable content pane");
+        String problem = topOfContentProblem(content);
+        if (problem != null) {
+            if (strict) {
+                throw new IllegalStateException(problem);
+            }
+            // Deferred from initComponent: throwing here would surface in a later EDT
+            // cycle with no link to the call that caused it, so report and skip.
+            com.codename1.io.Log.e(new IllegalStateException(problem + "; the large title / collapsing "
+                    + "header was not installed"));
+            return;
         }
         topScrollForm = f;
         int index = 0;
@@ -3857,7 +3904,7 @@ public class Toolbar extends Container {
                         bindScrollListener(true);
                     }
                     if (largeTitle || collapsingHeader != null) {
-                        installTopOfContent();
+                        installTopOfContent(false);
                     }
                 }
             });
