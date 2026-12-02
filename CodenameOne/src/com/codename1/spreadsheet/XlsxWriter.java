@@ -65,6 +65,7 @@ final class XlsxWriter {
     private boolean formulas;
     // the looks of the conditional formats of every sheet, the dxf records of the styles
     private ArrayList<Object> dxfs;
+    private List<Object[]> keptChartSheets;
 
     XlsxWriter(Workbook book) {
         this.book = book;
@@ -195,8 +196,17 @@ final class XlsxWriter {
             x.raw("<Override PartName=\"/xl/connections.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.connections+xml\"/>");
         }
         x.raw("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
-                .raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>")
-                .raw("</Types>");
+                .raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
+        for (Object[] kept : keptChartSheets()) {
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, String> types = (java.util.Map<String, String>) ((Object[]) kept[0])[4];
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, String> renamed = (java.util.Map<String, String>) kept[1];
+            for (java.util.Map.Entry<String, String> e : renamed.entrySet()) {
+                x.raw("<Override").attr("PartName", "/" + e.getValue()).attr("ContentType", types.get(e.getKey())).raw("/>");
+            }
+        }
+        x.raw("</Types>");
         end(zip, x);
 
         x = part(zip, "_rels/.rels");
@@ -225,6 +235,18 @@ final class XlsxWriter {
         if (book.xlsxConnections != null) {
             x.raw("<Relationship Id=\"rId").raw(sheets + 4).raw("\" Type=\"").raw(REL)
                     .raw("/connections\" Target=\"connections.xml\"/>");
+        }
+        for (Object[] kept : keptChartSheets()) {
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, String> renamed = (java.util.Map<String, String>) kept[1];
+            String main = null;
+            for (String to : renamed.values()) {
+                if (to.startsWith("xl/chartsheets/")) {
+                    main = to;
+                }
+            }
+            x.raw("<Relationship Id=\"").raw((String) kept[2]).raw("\" Type=\"").raw(REL)
+                    .raw("/chartsheet\" Target=\"").raw(main.substring(3)).raw("\"/>");
         }
         x.raw("</Relationships>");
         end(zip, x);
@@ -320,7 +342,161 @@ final class XlsxWriter {
         }
         x.raw("</sst>");
         end(zip, x);
+        for (Object[] kept : keptChartSheets()) {
+            writeChartSheetParts(zip, kept);
+        }
         zip.finish();
+    }
+
+    // each chart sheet of the source that still has its place, as {record, new part names
+    // by source path, relation id}; a chart sheet whose worksheet was deleted, whose name a
+    // worksheet now has, or whose chart names a sheet that is gone is dropped
+    private List<Object[]> keptChartSheets() {
+        if (keptChartSheets != null) {
+            return keptChartSheets;
+        }
+        keptChartSheets = new ArrayList<Object[]>();
+        if (book.xlsxChartSheets == null) {
+            return keptChartSheets;
+        }
+        ArrayList<String> names = new ArrayList<String>();
+        for (Object[] r : book.xlsxChartSheets) {
+            names.add((String) r[0]);
+        }
+        HashMap<String, Integer> numbers = new HashMap<String, Integer>();
+        int k = 0;
+        for (Object[] r : book.xlsxChartSheets) {
+            String name = (String) r[0];
+            boolean ok = r[2] == null || indexOfSheet((Sheet) r[2]) >= 0;
+            for (int i = 0; ok && i < book.getSheetCount(); i++) {
+                if (book.getSheet(i).getName().equalsIgnoreCase(name)) {
+                    ok = false;
+                }
+            }
+            for (Object o : (java.util.Set<?>) r[5]) {
+                String s = (String) o;
+                if (ok && book.getSheet(s) == null && !names.contains(s)) {
+                    ok = false;
+                }
+            }
+            if (!ok) {
+                continue;
+            }
+            k++;
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, byte[]> parts = (java.util.Map<String, byte[]>) r[3];
+            HashMap<String, String> renamed = new HashMap<String, String>();
+            boolean first = true;
+            for (String p : parts.keySet()) {
+                if (p.endsWith(".rels")) {
+                    continue;
+                }
+                if (first) {
+                    renamed.put(p, "xl/chartsheets/sheet" + k + ".xml");
+                    first = false;
+                    continue;
+                }
+                // a name the writer's own parts never take: the source's stem numbered from 9001
+                int slash = p.lastIndexOf('/');
+                int dot = p.lastIndexOf('.');
+                if (dot <= slash) {
+                    dot = p.length();
+                }
+                int digits = dot;
+                while (digits > slash + 1 && p.charAt(digits - 1) >= '0' && p.charAt(digits - 1) <= '9') {
+                    digits--;
+                }
+                String stem = p.substring(0, digits);
+                Integer n = numbers.get(stem);
+                n = Integer.valueOf(n == null ? 9001 : n.intValue() + 1);
+                numbers.put(stem, n);
+                renamed.put(p, stem + n + p.substring(dot));
+            }
+            keptChartSheets.add(new Object[] {r, renamed, "rIdCs" + k});
+        }
+        return keptChartSheets;
+    }
+
+    private int indexOfSheet(Sheet s) {
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (book.getSheet(i) == s) { //NOPMD CompareObjectsWithEquals - the same sheet, not an equal one
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    // the written order of sheets: an Integer worksheet index, or a kept chart sheet
+    private List<Object> sheetOrder(int sheets) {
+        ArrayList<Object> order = new ArrayList<Object>();
+        List<Object[]> kept = keptChartSheets();
+        for (int i = 0; i < sheets; i++) {
+            for (Object[] c : kept) {
+                if (i < book.getSheetCount() && ((Object[]) c[0])[2] == book.getSheet(i)) { //NOPMD CompareObjectsWithEquals - the same sheet, not an equal one
+                    order.add(c);
+                }
+            }
+            order.add(Integer.valueOf(i));
+        }
+        for (Object[] c : kept) {
+            if (((Object[]) c[0])[2] == null) {
+                order.add(c);
+            }
+        }
+        return order;
+    }
+
+    // a kept chart sheet's parts as the source wrote them, under their new names, with each
+    // relation pointing at its target's new name
+    private static void writeChartSheetParts(ZipArchiveOutputStream zip, Object[] kept) throws IOException {
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, byte[]> parts = (java.util.Map<String, byte[]>) ((Object[]) kept[0])[3];
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, String> renamed = (java.util.Map<String, String>) kept[1];
+        for (java.util.Map.Entry<String, String> e : renamed.entrySet()) {
+            String from = e.getKey();
+            String to = e.getValue();
+            byte[] b = parts.get(from);
+            zip.putNextEntry(new ZipEntry(to));
+            zip.write(b, 0, b.length);
+            zip.closeEntry();
+            int slash = from.lastIndexOf('/');
+            byte[] rels = parts.get(from.substring(0, slash + 1) + "_rels/" + from.substring(slash + 1) + ".rels");
+            if (rels != null) {
+                int toSlash = to.lastIndexOf('/');
+                byte[] out = retargeted(new String(rels, "UTF-8"), from.substring(0, slash + 1), renamed)
+                        .getBytes("UTF-8");
+                zip.putNextEntry(new ZipEntry(to.substring(0, toSlash + 1) + "_rels/" + to.substring(toSlash + 1) + ".rels"));
+                zip.write(out, 0, out.length);
+                zip.closeEntry();
+            }
+        }
+    }
+
+    // relations markup with each internal Target renamed to its part's new file name; the
+    // carried parts keep their folders, so only the last segment changes
+    static String retargeted(String rels, String dir, java.util.Map<String, String> renamed) {
+        StringBuilder b = new StringBuilder(rels.length());
+        int from = 0;
+        for (int at = rels.indexOf(" Target=\""); at >= 0; at = rels.indexOf(" Target=\"", at + 1)) {
+            int start = at + 9;
+            int end = rels.indexOf('"', start);
+            if (end < 0) {
+                break;
+            }
+            String target = rels.substring(start, end);
+            String abs = target.startsWith("/") ? target.substring(1) : XlsxReader.normalize(dir + target);
+            String to = renamed.get(abs);
+            b.append(rels, from, start);
+            if (to == null) {
+                b.append(target);
+            } else {
+                int cut = target.lastIndexOf('/');
+                b.append(target, 0, cut + 1).append(to.substring(to.lastIndexOf('/') + 1));
+            }
+            from = end;
+        }
+        return b.append(rels.substring(from)).toString();
     }
 
     /// A digest of what this writer saves for `sheet`: its worksheet part, the styles it uses
@@ -453,12 +629,21 @@ final class XlsxWriter {
     // whether the source's built-in names still mean what they did: they count sheets by
     // position and name them in their text, so the sheets must be the ones read, in order
     private boolean builtinNamesHold() {
+        // their localSheetId counts every sheet, chart sheets too, so the written order must
+        // be the read one
         String[] read = book.xlsxBuiltinSheets;
-        if (book.xlsxBuiltinNames == null || read == null || read.length != book.getSheetCount()) {
+        if (book.xlsxBuiltinNames == null || read == null) {
+            return false;
+        }
+        List<Object> order = sheetOrder(book.getSheetCount());
+        if (read.length != order.size()) {
             return false;
         }
         for (int i = 0; i < read.length; i++) {
-            if (!read[i].equals(book.getSheet(i).getName())) {
+            Object o = order.get(i);
+            String name = o instanceof Integer ? book.getSheet(((Integer) o).intValue()).getName()
+                    : (String) ((Object[]) ((Object[]) o)[0])[0];
+            if (!read[i].equals(name)) {
                 return false;
             }
         }
@@ -482,9 +667,22 @@ final class XlsxWriter {
         x.raw(HEAD).raw("<workbook xmlns=\"").raw(MAIN).raw("\" xmlns:r=\"").raw(REL).raw("\">");
         x.raw(book.isDate1904() ? "<workbookPr date1904=\"1\"/>" : "<workbookPr/>");
         x.raw("<bookViews><workbookView/></bookViews><sheets>");
-        for (int i = 0; i < sheets; i++) {
-            String name = i < book.getSheetCount() ? book.getSheet(i).getName() : "Sheet1";
-            x.raw("<sheet").attr("name", name).attr("sheetId", i + 1).raw(" r:id=\"rId").raw(i + 1).raw("\"/>");
+        int sheetId = 0;
+        for (Object o : sheetOrder(sheets)) {
+            sheetId++;
+            if (o instanceof Integer) {
+                int i = ((Integer) o).intValue();
+                String name = i < book.getSheetCount() ? book.getSheet(i).getName() : "Sheet1";
+                x.raw("<sheet").attr("name", name).attr("sheetId", sheetId).raw(" r:id=\"rId").raw(i + 1).raw("\"/>");
+            } else {
+                Object[] kept = (Object[]) o;
+                Object[] r = (Object[]) kept[0];
+                x.raw("<sheet").attr("name", (String) r[0]).attr("sheetId", sheetId);
+                if (r[1] != null) {
+                    x.attr("state", (String) r[1]);
+                }
+                x.raw(" r:id=\"").raw((String) kept[2]).raw("\"/>");
+            }
         }
         x.raw("</sheets>");
         boolean namesOpen = false;
@@ -624,6 +822,15 @@ final class XlsxWriter {
                     }
                 }
             }
+            // only beside differential formats of this writer's own: without them the
+            // source's dxfs and table styles are carried back whole (PackagePassthrough)
+            if (book.xlsxTableStyles != null && !dxfs.isEmpty()) {
+                for (Object look : (Object[]) book.xlsxTableStyles[1]) {
+                    if (!dxfs.contains(look)) {
+                        dxfs.add(look);
+                    }
+                }
+            }
         }
         return dxfs;
     }
@@ -741,17 +948,20 @@ final class XlsxWriter {
         }
         for (Object[] r : raws) {
             // the source's element as written, its dxfId attributes renumbered into this file's
-            String raw = (String) r[0];
-            Object[] looks = (Object[]) r[1];
-            int from = 0;
-            int k = 0;
-            for (int at = raw.indexOf(" dxfId=\""); at >= 0 && k < looks.length; at = raw.indexOf(" dxfId=\"", at + 1)) {
-                int end = raw.indexOf('"', at + 8);
-                x.raw(raw.substring(from, at + 8)).raw(dxfs().indexOf(looks[k++]));
-                from = end;
-            }
-            x.raw(raw.substring(from));
+            renumberedDxfs(x, (String) r[0], (Object[]) r[1]);
         }
+    }
+
+    // `raw` with each dxfId attribute in turn pointing at the next of `looks` in this file
+    private void renumberedDxfs(XmlOut x, String raw, Object[] looks) throws IOException {
+        int from = 0;
+        int k = 0;
+        for (int at = raw.indexOf(" dxfId=\""); at >= 0 && k < looks.length; at = raw.indexOf(" dxfId=\"", at + 1)) {
+            int end = raw.indexOf('"', at + 8);
+            x.raw(raw.substring(from, at + 8)).raw(dxfs().indexOf(looks[k++]));
+            from = end;
+        }
+        x.raw(raw.substring(from));
     }
 
     private static String quoteFormula(String s) {
@@ -1093,6 +1303,10 @@ final class XlsxWriter {
                 }
             }
             x.raw("</dxfs>");
+        }
+        if (book.xlsxTableStyles != null && !looks.isEmpty()) {
+            // the source's custom table styles, their dxfIds renumbered into this file's
+            renumberedDxfs(x, (String) book.xlsxTableStyles[0], (Object[]) book.xlsxTableStyles[1]);
         }
         x.raw("</styleSheet>");
     }

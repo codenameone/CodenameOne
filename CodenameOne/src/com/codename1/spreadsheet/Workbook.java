@@ -185,6 +185,17 @@ public final class Workbook {
     java.util.List<String[]> xlsxNamedStyles;
     String xlsxCellStyles;
 
+    /// The XLSX source's custom table styles as `{tableStyles element, looks}`, the looks
+    /// in the order of its dxfId attributes (a dxf String as written, or a CellStyle), so a
+    /// save renumbers them into its own differential formats; null when it had none.
+    Object[] xlsxTableStyles;
+
+    /// The XLSX source's chart sheets, which the model does not hold, as `{name, state,
+    /// the worksheet it stood before (null at the end), parts by source path, content types
+    /// by source path, the sheet names its chart's formulas name}` in source order. A save
+    /// writes each back while its worksheet and those sheets remain; null when it had none.
+    java.util.List<Object[]> xlsxChartSheets;
+
     /// The XLSX source's differential formats as written, by the look each reads as, so a
     /// conditional format whose look is unchanged writes back the source's record (theme
     /// colours, patterns, borders) rather than what this model holds of it; null for a book

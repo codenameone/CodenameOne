@@ -58,6 +58,8 @@ final class XlsxReader {
     private final ArrayList<CellStyle> dxfs = new ArrayList<CellStyle>();
     // each dxf element as written, parallel to dxfs; null where it cannot stand alone
     private final ArrayList<String> dxfRaws = new ArrayList<String>();
+    /// The style sheet's tableStyles element as written, until the dxfs are known.
+    private String tableStylesRaw;
     // each sheet's rules with the dxf each names, resolved once the styles part is read,
     // which may come after the sheets in the archive
     private final ArrayList<Object[]> pendingConditionals = new ArrayList<Object[]>();
@@ -74,6 +76,7 @@ final class XlsxReader {
     private final HashMap<String, HashMap<String, String>> relations = new HashMap<String, HashMap<String, String>>();
     private final ArrayList<String> sheetNames = new ArrayList<String>();
     private final ArrayList<String> sheetRelations = new ArrayList<String>();
+    private final ArrayList<String> sheetStates = new ArrayList<String>();
     private final ArrayList<String[]> definedNames = new ArrayList<String[]>();
     private final ArrayList<String[]> localNames = new ArrayList<String[]>();
     private String workbookPath;
@@ -138,6 +141,9 @@ final class XlsxReader {
             throw new IOException("Not an Excel workbook: the archive has no workbook part");
         }
         finish();
+        if (book.getSheetCount() > 0) {
+            keepChartSheets(entries);
+        }
         if (book.getSheetCount() == 0 && chartSheetsOnly()) {
             // a workbook of chart sheets alone opens in Excel; its charts are not held here,
             // so it opens as the first sheet's name over an empty grid
@@ -147,6 +153,205 @@ final class XlsxReader {
             // every sheet the workbook lists is missing or is not a worksheet
             throw new IOException("Not an Excel workbook: none of its sheets could be found");
         }
+    }
+
+    /// Keeps each chart sheet as its parts: the chart sheet, and everything its relations
+    /// reach (drawing, chart, chart style and colours, pictures), with their content types,
+    /// the worksheet it stood before and the sheets its chart's formulas name. The model has
+    /// no chart sheets; a save writes these back as they were while that holds.
+    private void keepChartSheets(Map<String, byte[]> entries) throws IOException {
+        int slash = workbookPath.lastIndexOf('/');
+        String dir = slash < 0 ? "" : workbookPath.substring(0, slash + 1);
+        HashMap<String, String> rels = relations.get(dir + "_rels/" + workbookPath.substring(slash + 1) + ".rels");
+        if (rels == null) {
+            return;
+        }
+        byte[] typesBytes = entries.get("[Content_Types].xml");
+        String types = typesBytes == null ? "" : new String(typesBytes, "UTF-8");
+        for (int i = 0; i < sheetNames.size(); i++) {
+            String target = rels.get(sheetRelations.get(i));
+            if (target == null || target.indexOf("chartsheets/") < 0) {
+                continue;
+            }
+            String path = target.startsWith("/") ? target.substring(1) : normalize(dir + target);
+            if (entries.get(path) == null) {
+                continue;
+            }
+            java.util.LinkedHashMap<String, byte[]> parts = new java.util.LinkedHashMap<String, byte[]>();
+            HashMap<String, String> partTypes = new HashMap<String, String>();
+            if (!reachable(entries, path, parts, partTypes, types)) {
+                // a part without a content type cannot be written back as it was
+                continue;
+            }
+            java.util.HashSet<String> named = new java.util.HashSet<String>();
+            for (Map.Entry<String, byte[]> p : parts.entrySet()) {
+                if (p.getKey().indexOf("/charts/chart") >= 0 && !p.getKey().endsWith(".rels")) {
+                    formulaSheets(new String(p.getValue(), "UTF-8"), named);
+                }
+            }
+            Sheet next = null;
+            for (int j = i + 1; j < sheetNames.size() && next == null; j++) {
+                next = book.getSheet(sheetNames.get(j));
+            }
+            if (book.xlsxChartSheets == null) {
+                book.xlsxChartSheets = new ArrayList<Object[]>();
+            }
+            book.xlsxChartSheets.add(new Object[] {sheetNames.get(i), sheetStates.get(i), next, parts, partTypes,
+                    named});
+        }
+    }
+
+    // `path` and the parts its relations reach, recursively, into `parts` with their content
+    // types; false when one has none in the package
+    private static boolean reachable(Map<String, byte[]> entries, String path, Map<String, byte[]> parts,
+            Map<String, String> partTypes, String types) throws IOException {
+        if (parts.containsKey(path)) {
+            return true;
+        }
+        String type = contentType(types, path);
+        if (type == null) {
+            return false;
+        }
+        parts.put(path, entries.get(path));
+        partTypes.put(path, type);
+        int slash = path.lastIndexOf('/');
+        String relsPath = path.substring(0, slash + 1) + "_rels/" + path.substring(slash + 1) + ".rels";
+        byte[] rels = entries.get(relsPath);
+        if (rels == null) {
+            return true;
+        }
+        parts.put(relsPath, rels);
+        XmlScanner x = new XmlScanner(new java.io.ByteArrayInputStream(rels));
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START || !"Relationship".equals(x.name) || "External".equals(x.attr("TargetMode"))) {
+                continue;
+            }
+            String target = x.attr("Target");
+            if (target == null) {
+                continue;
+            }
+            String to = target.startsWith("/") ? target.substring(1) : normalize(path.substring(0, slash + 1) + target);
+            if (entries.get(to) == null || !reachable(entries, to, parts, partTypes, types)) {
+                // a relation to a part the package lacks, or one with no content type
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // the content type the package gives `path`: its Override, else its extension's Default
+    static String contentType(String types, String path) {
+        String type = attrAfter(types, "PartName=\"/" + path + "\"", "ContentType=\"");
+        if (type == null) {
+            int dot = path.lastIndexOf('.');
+            if (dot >= 0) {
+                String ext = path.substring(dot + 1);
+                type = attrAfter(types, "Extension=\"" + ext + "\"", "ContentType=\"");
+                if (type == null) {
+                    // extensions match whatever their case
+                    for (int at = types.indexOf("Extension=\""); at >= 0 && type == null;
+                            at = types.indexOf("Extension=\"", at + 1)) {
+                        int end = types.indexOf('"', at + 11);
+                        if (end > 0 && types.substring(at + 11, end).equalsIgnoreCase(ext)) {
+                            type = attrAfter(types.substring(at), "Extension=\"", "ContentType=\"");
+                        }
+                    }
+                }
+            }
+        }
+        return type;
+    }
+
+    // the value of `attr` in the element where `key` first appears in `xml`, or null
+    private static String attrAfter(String xml, String key, String attr) {
+        int at = xml.indexOf(key);
+        if (at < 0) {
+            return null;
+        }
+        int start = xml.lastIndexOf('<', at);
+        int end = xml.indexOf('>', at);
+        if (start < 0 || end < 0) {
+            return null;
+        }
+        String el = xml.substring(start, end);
+        int v = el.indexOf(" " + attr);
+        if (v < 0) {
+            return null;
+        }
+        int from = v + 1 + attr.length();
+        int close = el.indexOf('"', from);
+        return close < 0 ? null : el.substring(from, close);
+    }
+
+    // the sheet names the c:f formulas of a chart refer to, into `out`
+    static void formulaSheets(String chart, java.util.Set<String> out) {
+        for (int at = chart.indexOf("<c:f>"); at >= 0; at = chart.indexOf("<c:f>", at + 1)) {
+            int end = chart.indexOf("</c:f>", at);
+            if (end < 0) {
+                return;
+            }
+            String f = unescapeXml(chart.substring(at + 5, end));
+            for (int bang = f.indexOf('!'); bang > 0; bang = f.indexOf('!', bang + 1)) {
+                int s = bang - 1;
+                String name;
+                if (f.charAt(s) == '\'') {
+                    StringBuilder b = new StringBuilder();
+                    int k = s - 1;
+                    while (k >= 0) {
+                        char c = f.charAt(k);
+                        if (c == '\'') {
+                            if (k > 0 && f.charAt(k - 1) == '\'') {
+                                b.append('\'');
+                                k -= 2;
+                                continue;
+                            }
+                            break;
+                        }
+                        b.append(c);
+                        k--;
+                    }
+                    name = b.reverse().toString();
+                } else {
+                    int k = s;
+                    while (k >= 0 && "(,= +-*/&:".indexOf(f.charAt(k)) < 0) {
+                        k--;
+                    }
+                    name = f.substring(k + 1, bang);
+                }
+                if (name.length() > 0 && name.charAt(0) != '[') {
+                    out.add(name);
+                }
+            }
+        }
+    }
+
+    private static String unescapeXml(String s) {
+        if (s.indexOf('&') < 0) {
+            return s;
+        }
+        StringBuilder b = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '&' && s.startsWith("&apos;", i)) {
+                b.append('\'');
+                i += 5;
+            } else if (c == '&' && s.startsWith("&amp;", i)) {
+                b.append('&');
+                i += 4;
+            } else if (c == '&' && s.startsWith("&quot;", i)) {
+                b.append('"');
+                i += 5;
+            } else if (c == '&' && s.startsWith("&lt;", i)) {
+                b.append('<');
+                i += 3;
+            } else if (c == '&' && s.startsWith("&gt;", i)) {
+                b.append('>');
+                i += 3;
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
     }
 
     /// Whether the workbook lists sheets and every one of them is a chart sheet.
@@ -438,6 +643,7 @@ final class XlsxReader {
                 }
                 sheetNames.add(name == null ? "Sheet" + (sheetNames.size() + 1) : name);
                 sheetRelations.add(id);
+                sheetStates.add(x.attr("state"));
             } else if ("definedName".equals(x.name)) {
                 String name = x.attr("name");
                 // there is one table of names here: a name only one sheet defines becomes a
@@ -549,6 +755,14 @@ final class XlsxReader {
     }
 
     private void readStyles(XmlScanner x) throws IOException {
+        // the scanner stands on the styleSheet element
+        StringBuilder styleNs = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String an = x.attrName(i);
+            if (an.startsWith("xmlns:")) {
+                styleNs.append(' ').append(an).append("=\"").append(quoteSafe(x.attrValue(i))).append('"');
+            }
+        }
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -564,6 +778,9 @@ final class XlsxReader {
                 }
             } else if ("dxfs".equals(x.name)) {
                 readDxfs(x);
+            } else if ("tableStyles".equals(x.name)) {
+                // custom table styles (an xr9:uid among them) carry the root's namespaces
+                tableStylesRaw = withNamespaces(x.rawElement(), styleNs);
             } else if ("cellStyleXfs".equals(x.name) || "cellStyles".equals(x.name)
                     || "extLst".equals(x.name)) {
                 // these have xf and numFmt elements of their own that are not cell styles
@@ -616,6 +833,30 @@ final class XlsxReader {
                 dxfRaws.add(raw.indexOf(':') < 0 ? raw : null);
             }
         }
+    }
+
+    // the custom table styles, kept with the looks their dxfId attributes name so the writer
+    // renumbers them into its own differential formats; dropped whole when one names no dxf
+    private void resolveTableStyles() {
+        String raw = tableStylesRaw;
+        tableStylesRaw = null;
+        if (raw == null || raw.indexOf("<tableStyle ") < 0) {
+            return;
+        }
+        ArrayList<Object> ids = new ArrayList<Object>();
+        for (int at = raw.indexOf(" dxfId=\""); at >= 0; at = raw.indexOf(" dxfId=\"", at + 1)) {
+            int d = 0;
+            int i = at + 8;
+            while (i < raw.length() && raw.charAt(i) >= '0' && raw.charAt(i) <= '9' && d < 100000) {
+                d = d * 10 + raw.charAt(i) - '0';
+                i++;
+            }
+            if (i == at + 8 || i >= raw.length() || raw.charAt(i) != '"' || d >= dxfs.size()) {
+                return;
+            }
+            ids.add(dxfRaws.get(d) != null ? (Object) dxfRaws.get(d) : dxfs.get(d));
+        }
+        book.xlsxTableStyles = new Object[] {raw, ids.toArray()};
     }
 
     // one dxf element, read alone
@@ -801,6 +1042,7 @@ final class XlsxReader {
             ((Sheet) p[0]).loadConditionalFormats(out);
         }
         pendingConditionals.clear();
+        resolveTableStyles();
         java.util.HashSet<Sheet> broken = new java.util.HashSet<Sheet>();
         for (Object[] p : pendingRawConditionals) {
             if (!(p[0] instanceof Sheet) || !(p[1] instanceof String)) {
@@ -1157,6 +1399,15 @@ final class XlsxReader {
         ArrayList<Integer> conditionalLooks = new ArrayList<Integer>();
         int row = -1;
         int col = -1;
+        // the root's prefixed namespaces, which kept markup naming a prefix carries with it
+        // (the scanner stands on the worksheet element when called)
+        StringBuilder rootNs = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String an = x.attrName(i);
+            if (an.startsWith("xmlns:")) {
+                rootNs.append(' ').append(an).append("=\"").append(quoteSafe(x.attrValue(i))).append('"');
+            }
+        }
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -1364,12 +1615,12 @@ final class XlsxReader {
                 XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
                 readValidations(y, sheet);
                 sheet.xlsxDvShifted = sheet.getDataValidations();
-                if (!prefixedTag(raw)) {
-                    // kept as written: prompts, titles, blank and drop-down flags, formula
-                    // sources and kinds the model has no field for go back while unedited
-                    sheet.xlsxDvSource = raw;
-                    sheet.xlsxDvModel = sheet.getDataValidations();
-                }
+                // kept as written: prompts, titles, blank and drop-down flags, formula
+                // sources and kinds the model has no field for go back while unedited; a
+                // prefixed element (an x12ac:list in mc:AlternateContent, an xr:uid) carries
+                // the root's namespace declarations with it
+                sheet.xlsxDvSource = prefixedTag(raw) ? withNamespaces(raw, rootNs) : raw;
+                sheet.xlsxDvModel = sheet.getDataValidations();
             } else if ("extLst".equals(tag)) {
                 x.skipElement();
             }
@@ -1854,7 +2105,7 @@ final class XlsxReader {
         }
     }
 
-    private static String normalize(String path) {
+    static String normalize(String path) {
         int at = path.indexOf("/../");
         while (at > 0) {
             int before = path.lastIndexOf('/', at - 1);
