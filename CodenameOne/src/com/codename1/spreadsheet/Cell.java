@@ -63,6 +63,11 @@ final class Cell {
     // a note on the cell and where the cell links to; both move with the cell
     String comment;
     String link;
+    // the comment as the XLSX source wrote it: its text element with the formatting runs, the
+    // plain text that was read from it and its author; used while comment still equals it
+    String commentRich;
+    String commentRichText;
+    String commentAuthor;
     int arrayRows = 1;
     int arrayCols = 1;
     /// On the other cells an array formula fills: the cell that holds it. Their values are

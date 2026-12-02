@@ -417,7 +417,15 @@ final class XlsxReader {
         StringBuilder sb = new StringBuilder();
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "si".equals(x.name)) {
-                String text = readRichText(x, sb, "si");
+                String raw = x.rawElement();
+                String text = richText(raw, sb, "si");
+                if (keepsRuns(raw, "<si")) {
+                    if (book.xlsxRichStrings == null) {
+                        book.xlsxRichStrings = new HashMap<String, String>();
+                    }
+                    String was = book.xlsxRichStrings.get(text);
+                    book.xlsxRichStrings.put(text, was == null || was.equals(raw) ? raw : "");
+                }
                 // a table of strings takes memory as cells do: a few bytes of a compressed
                 // file can list millions of them
                 book.allocated(1 + text.length() / 16);
@@ -428,6 +436,34 @@ final class XlsxReader {
 
     /// The text of a string item: its `t` elements joined, without the phonetic guides East
     /// Asian text carries beside it.
+    /// The text of an element held as markup, as [#readRichText] reads it.
+    private static String richText(String raw, StringBuilder sb, String end) throws IOException {
+        XmlScanner s = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")));
+        if (s.next() != XmlScanner.START) {
+            return "";
+        }
+        return readRichText(s, sb, end);
+    }
+
+    /// Whether markup read back holds formatting runs or phonetic guides worth keeping, and
+    /// names no prefix, so it can be written again under the main namespace alone.
+    private static boolean keepsRuns(String raw, String open) {
+        if (!raw.startsWith(open + ">") && !raw.startsWith(open + " ")) {
+            return false;
+        }
+        int n = raw.length();
+        for (int i = raw.indexOf('<', 1); i >= 0 && i + 1 < n; i = raw.indexOf('<', i + 1)) {
+            int k = raw.charAt(i + 1) == '/' ? i + 2 : i + 1;
+            while (k < n && raw.charAt(k) != '>' && raw.charAt(k) != ' ' && raw.charAt(k) != '/') {
+                if (raw.charAt(k) == ':') {
+                    return false;
+                }
+                k++;
+            }
+        }
+        return raw.indexOf("<r>") >= 0 || raw.indexOf("<rPh") >= 0 || raw.indexOf("<phoneticPr") >= 0;
+    }
+
     private static String readRichText(XmlScanner x, StringBuilder sb, String end) throws IOException {
         sb.setLength(0);
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
@@ -1553,13 +1589,30 @@ final class XlsxReader {
     /// left out; the rest of the workbook does not depend on it.
     private static ArrayList<Object[]> readComments(XmlScanner x) throws IOException {
         ArrayList<Object[]> out = new ArrayList<Object[]>();
+        ArrayList<String> authors = new ArrayList<String>();
         StringBuilder sb = new StringBuilder();
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
-            if (e == XmlScanner.START && "comment".equals(x.name)) {
+            if (e == XmlScanner.START && "author".equals(x.name)) {
+                authors.add(x.elementText());
+            } else if (e == XmlScanner.START && "comment".equals(x.name)) {
                 int[] at = range(x.attr("ref"));
-                String text = readRichText(x, sb, "comment");
+                int author = x.intAttr("authorId", -1);
+                String text = "";
+                String raw = null;
+                for (int c = x.next(); c != XmlScanner.EOF; c = x.next()) {
+                    if (c == XmlScanner.END && "comment".equals(x.name)) {
+                        break;
+                    }
+                    if (c == XmlScanner.START && "text".equals(x.name) && raw == null) {
+                        raw = x.rawElement();
+                        text = richText(raw, sb, "text");
+                    } else if (c == XmlScanner.START) {
+                        x.skipElement();
+                    }
+                }
                 if (at != null && text.length() > 0) {
-                    out.add(new Object[]{at, text});
+                    out.add(new Object[]{at, text, raw != null && keepsRuns(raw, "<text") ? raw : null,
+                            author >= 0 && author < authors.size() ? authors.get(author) : null});
                 }
             }
         }
@@ -1594,6 +1647,7 @@ final class XlsxReader {
                 for (Object[] n : notes) {
                     int[] at = (int[]) n[0];
                     sheet.setCellComment(at[0], at[1], (String) n[1]);
+                    sheet.keepCommentSource(at[0], at[1], (String) n[2], (String) n[1], (String) n[3]);
                 }
             }
         }

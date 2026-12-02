@@ -200,6 +200,61 @@ class SpreadsheetHostileFileTest extends UITestBase {
         }
     }
 
+    /// Formatting runs and phonetic guides of shared strings, a comment's runs and author,
+    /// and the source's external links and XML maps survive a save; an edited comment is
+    /// written plain.
+    @Test
+    void richTextExternalLinksAndXmlMapsSurviveASave() throws IOException {
+        String rich = "<si><r><rPr><b/><sz val=\"11\"/></rPr><t>Bold</t></r><r><t xml:space=\"preserve\"> tail</t></r>"
+                + "<phoneticPr fontId=\"1\"/></si>";
+        String note = "<text><r><rPr><b/><color indexed=\"81\"/><rFont val=\"Tahoma\"/></rPr><t>Ann:</t></r>"
+                + "<r><t xml:space=\"preserve\"> check</t></r></text>";
+        byte[] src = zip("[Content_Types].xml", "<Types/>",
+                "_rels/.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+                "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                        + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                        + "<externalReferences><externalReference r:id=\"rId3\"/></externalReferences></workbook>",
+                "xl/_rels/workbook.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"" + REL + "/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+                        + "<Relationship Id=\"rId3\" Type=\"" + REL + "/externalLink\" Target=\"externalLinks/externalLink1.xml\"/>"
+                        + "<Relationship Id=\"rId4\" Type=\"" + REL + "/xmlMaps\" Target=\"xmlMaps.xml\"/></Relationships>",
+                "xl/externalLinks/externalLink1.xml", "<externalLink xmlns=\"" + MAIN + "\"><externalBook/></externalLink>",
+                "xl/xmlMaps.xml", "<MapInfo xmlns=\"" + MAIN + "\" SelectionNamespaces=\"\"/>",
+                "xl/sharedStrings.xml", "<sst xmlns=\"" + MAIN + "\">" + rich + "</sst>",
+                "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + MAIN + "\"><sheetData>"
+                        + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c><c r=\"B1\"><v>2</v></c></row></sheetData></worksheet>",
+                "xl/worksheets/_rels/sheet1.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/comments\" Target=\"../comments1.xml\"/></Relationships>",
+                "xl/comments1.xml", "<comments xmlns=\"" + MAIN + "\"><authors><author>Ann</author></authors><commentList>"
+                        + "<comment ref=\"A1\" authorId=\"0\">" + note + "</comment>"
+                        + "<comment ref=\"B1\" authorId=\"0\"><text><r><rPr><i/></rPr><t>old</t></r></text></comment>"
+                        + "</commentList></comments>");
+        Workbook book = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        assertEquals("Bold tail", book.getSheet(0).getCellText(0, 0));
+        assertEquals("Ann: check", book.getSheet(0).getCellComment(0, 0));
+        book.getSheet(0).setCellComment(0, 1, "new");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(rich), strings);
+        String comments = new String(unzip(out.toByteArray(), "xl/comments1.xml"), "UTF-8");
+        assertTrue(comments.contains("<author>Ann</author>"), comments);
+        assertTrue(comments.contains(note), comments);
+        assertTrue(comments.contains("<t xml:space=\"preserve\">new</t>"), comments);
+        assertTrue(!comments.contains("<i/>"), comments);
+
+        byte[] carried = com.codename1.impl.office.PackagePassthrough.carry(src, out.toByteArray());
+        String wb = new String(unzip(carried, "xl/workbook.xml"), "UTF-8");
+        assertTrue(wb.contains("<externalReference r:id=\"rIdCn1X1\"/>"), wb);
+        String rels = new String(unzip(carried, "xl/_rels/workbook.xml.rels"), "UTF-8");
+        assertTrue(rels.contains("/externalLink\" Target=\"/xl/externalLinks/externalLink1.xml\""), rels);
+        assertTrue(rels.contains("/xmlMaps\" Target=\"/xl/xmlMaps.xml\""), rels);
+        assertTrue(new String(unzip(carried, "xl/externalLinks/externalLink1.xml"), "UTF-8").contains("externalBook"));
+        assertTrue(new String(unzip(carried, "xl/xmlMaps.xml"), "UTF-8").contains("MapInfo"));
+    }
+
     /// A custom id declared with a built-in code, an empty number format list, a font no cell
     /// uses and named styles carrying revision ids all survive a save as declared.
     @Test

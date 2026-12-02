@@ -405,6 +405,10 @@ public final class PackagePassthrough {
             keptRelationships(src, out, srcMain, outMain, result, carried, moved);
             keptPartRelationships(src, out, srcMain, outMain, result, carried, moved);
         }
+        if (srcMain != null && outMain != null) {
+            externalLinks(src, srcMain, outMain, out, result, carried, moved);
+            workbookParts(src, srcMain, outMain, out, result, carried, moved);
+        }
         String types = str(out.get(CT));
         StringBuilder overrides = new StringBuilder();
         Map<String, String> srcOverrides = new HashMap<String, String>();
@@ -1808,6 +1812,108 @@ public final class PackagePassthrough {
             }
             extra.append("/>");
         }
+    }
+
+    /// Workbook parts reached only through the workbook's relationships that the spreadsheet
+    /// model does not hold: the XML maps tables bind their columns to.
+    private static final String[] WORKBOOK_CARRY = {"xmlMaps"};
+
+    /// Copies each source workbook part of a kind in [#WORKBOOK_CARRY] the written workbook
+    /// does not have, with its relationships, and relates it to the written workbook.
+    private static void workbookParts(Map<String, byte[]> src, String srcMain, String outMain,
+            Map<String, byte[]> out, Map<String, byte[]> result, Map<String, byte[]> carried,
+            Map<String, String> moved) {
+        String relPart = relsOf(outMain);
+        Set<String> have = new HashSet<String>();
+        for (Map<String, String> r : tags(result.get(relPart), "Relationship")) {
+            have.add(r.get("Type"));
+        }
+        StringBuilder rels = new StringBuilder();
+        int n = 0;
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (type == null || target == null || "External".equals(r.get("TargetMode"))
+                    || !in(tail(type), WORKBOOK_CARRY) || have.contains(type)) {
+                continue;
+            }
+            String path = ZipParts.resolve(srcMain, target);
+            if (!src.containsKey(path) || moved.containsKey(path)) {
+                continue;
+            }
+            String placed = carryPart(src, out, path, carried, moved);
+            n++;
+            rels.append("<Relationship Id=\"rIdCn1W").append(n).append("\" Type=\"").append(attr(type))
+                    .append("\" Target=\"/").append(attr(placed)).append("\"/>");
+        }
+        if (n > 0) {
+            byte[] cur = result.get(relPart);
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relPart, insertBefore(cur, RELS_END, rels));
+        }
+    }
+
+    /// The elements a workbook may hold after `externalReferences`, in schema order.
+    private static final String[] AFTER_EXTERNAL = {"<definedNames", "<calcPr", "<oleSize",
+        "<customWorkbookViews", "<pivotCaches", "<smartTagPr", "<smartTagTypes", "<webPublishing",
+        "<fileRecoveryPr", "<webPublishObjects", "<extLst", "</workbook>"};
+
+    /// The source workbook's links to other workbooks, which the spreadsheet model does not
+    /// hold: each external link part is copied as written, with its relationships, and the
+    /// written workbook names them in the source's order, so a formula's `[n]` still means
+    /// the workbook it meant. Nothing happens when the written workbook has links of its own.
+    private static void externalLinks(Map<String, byte[]> src, String srcMain, String outMain,
+            Map<String, byte[]> out, Map<String, byte[]> result, Map<String, byte[]> carried,
+            Map<String, String> moved) {
+        List<Map<String, String>> refs = tags(src.get(srcMain), "externalReference");
+        String book = str(result.get(outMain));
+        if (refs.isEmpty() || book.indexOf("externalReference") >= 0) {
+            return;
+        }
+        Map<String, String> targets = new HashMap<String, String>();
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null && r.get("Type") != null
+                    && r.get("Type").endsWith("/externalLink") && !"External".equals(r.get("TargetMode"))) {
+                targets.put(r.get("Id"), ZipParts.resolve(srcMain, r.get("Target")));
+            }
+        }
+        StringBuilder rels = new StringBuilder();
+        StringBuilder el = new StringBuilder("<externalReferences xmlns:r=\"")
+                .append("http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+        int n = 0;
+        for (Map<String, String> r : refs) {
+            String path = targets.get(r.get("id"));
+            if (path == null || !src.containsKey(path)) {
+                // a link that cannot be carried would renumber every one after it
+                return;
+            }
+            String placed = moved.get(path);
+            if (placed == null) {
+                placed = carryPart(src, out, path, carried, moved);
+            }
+            n++;
+            rels.append("<Relationship Id=\"rIdCn1X").append(n).append("\" Type=\"")
+                    .append("http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink")
+                    .append("\" Target=\"/").append(attr(placed)).append("\"/>");
+            el.append("<externalReference r:id=\"rIdCn1X").append(n).append("\"/>");
+        }
+        el.append("</externalReferences>");
+        int at = -1;
+        for (int i = 0; i < AFTER_EXTERNAL.length && at < 0; i++) {
+            at = book.indexOf(AFTER_EXTERNAL[i]);
+        }
+        if (at < 0) {
+            return;
+        }
+        result.put(outMain, utf8(book.substring(0, at) + el + book.substring(at)));
+        String relPart = relsOf(outMain);
+        byte[] cur = result.get(relPart);
+        if (cur == null) {
+            cur = utf8(RELS_HEAD + RELS_END);
+        }
+        result.put(relPart, insertBefore(cur, RELS_END, rels));
     }
 
     /// Copies a part and, depth first, everything its relationships reach, renaming any that

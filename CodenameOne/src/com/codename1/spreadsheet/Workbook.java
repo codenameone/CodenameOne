@@ -182,6 +182,11 @@ public final class Workbook {
     /// `numFmts` element, null when it had no element at all.
     java.util.List<String[]> xlsxBuiltinCodedFormats;
 
+    /// The XLSX source's shared strings that carry formatting runs or phonetic guides, keyed
+    /// by their plain text and written as their whole `si` element, so a save keeps the runs
+    /// of a string that was not edited; an empty value where two items of one text differed.
+    java.util.Map<String, String> xlsxRichStrings;
+
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
     WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();

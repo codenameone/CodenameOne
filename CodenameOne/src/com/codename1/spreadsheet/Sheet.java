@@ -2749,6 +2749,14 @@ public final class Sheet extends AbstractTableModel {
         annotate(row, column, PROP_LINK, target == null || target.length() == 0 ? null : target);
     }
 
+    // the source markup of a comment just read, kept for a save while the text stays the same
+    void keepCommentSource(int row, int column, String rich, String text, String author) {
+        Cell c = ensure(row, column);
+        c.commentRich = rich;
+        c.commentRichText = text;
+        c.commentAuthor = author;
+    }
+
     private void annotate(int row, int column, int kind, String text) {
         String was = kind == PROP_COMMENT ? getCellComment(row, column) : getCellLink(row, column);
         if (was == null ? text == null : was.equals(text)) {

@@ -264,6 +264,11 @@ final class XlsxWriter {
         x.raw(HEAD).raw("<sst xmlns=\"").raw(MAIN).raw("\"").attr("count", stringUses).attr("uniqueCount", strings.size())
                 .raw(">");
         for (String s : strings) {
+            String rich = book.xlsxRichStrings == null ? null : book.xlsxRichStrings.get(s);
+            if (rich != null && rich.length() > 0) {
+                x.raw(rich);
+                continue;
+            }
             x.raw(needsPreserve(s) ? "<si><t xml:space=\"preserve\">" : "<si><t>").text(s, true).raw("</t></si>");
         }
         x.raw("</sst>");
@@ -933,11 +938,31 @@ final class XlsxWriter {
             return;
         }
         x = part(zip, "xl/comments" + n + ".xml");
-        x.raw(HEAD).raw("<comments xmlns=\"").raw(MAIN).raw("\"><authors><author></author></authors><commentList>");
+        // the source's author and formatted text of a comment whose text was not changed
+        ArrayList<String> authors = new ArrayList<String>();
+        authors.add("");
+        for (Cell c : notes) {
+            if (c.comment != null && c.comment.equals(c.commentRichText) && c.commentAuthor != null
+                    && !authors.contains(c.commentAuthor)) {
+                authors.add(c.commentAuthor);
+            }
+        }
+        x.raw(HEAD).raw("<comments xmlns=\"").raw(MAIN).raw("\"><authors>");
+        for (String a : authors) {
+            x.raw("<author>").text(a, false).raw("</author>");
+        }
+        x.raw("</authors><commentList>");
         for (Cell c : notes) {
             if (c.comment != null) {
-                x.raw("<comment").attr("ref", ref(c.row, c.col)).raw(" authorId=\"0\"><text><t xml:space=\"preserve\">")
-                        .text(c.comment, true).raw("</t></text></comment>");
+                boolean kept = c.comment.equals(c.commentRichText);
+                int author = kept && c.commentAuthor != null ? authors.indexOf(c.commentAuthor) : 0;
+                x.raw("<comment").attr("ref", ref(c.row, c.col)).raw(" authorId=\"").raw(author).raw("\">");
+                if (kept && c.commentRich != null) {
+                    x.raw(c.commentRich);
+                } else {
+                    x.raw("<text><t xml:space=\"preserve\">").text(c.comment, true).raw("</t></text>");
+                }
+                x.raw("</comment>");
             }
         }
         x.raw("</commentList></comments>");
