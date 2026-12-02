@@ -121,8 +121,8 @@ final class OdpWriter {
     private final Set<String> xmlIdsUsed = new HashSet<String>();
     private int objects;
     // directories of embedded objects carried with their pictures, which charts must not take
-    private final java.util.Set<String> keptObjects = new java.util.HashSet<String>();
-    private final java.util.Set<String> writtenObjects = new java.util.HashSet<String>();
+    private final Set<String> keptObjects = new HashSet<String>();
+    private final Set<String> writtenObjects = new HashSet<String>();
     // what fingerprint folds the bytes of every part put into, null while writing a file
     private CRC32 parts;
 
@@ -880,7 +880,7 @@ final class OdpWriter {
         x.raw("</draw:frame>");
     }
 
-    private void reserveObjects(java.util.List<SlideElement> elements) {
+    private void reserveObjects(List<SlideElement> elements) {
         for (SlideElement e : elements) {
             if (e instanceof GroupElement) {
                 reserveObjects(((GroupElement) e).children);
