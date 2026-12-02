@@ -33,9 +33,12 @@ import com.codename1.backend.security.crypto.PasswordEncoderFactories;
 import com.codename1.backend.security.crypto.SCryptPasswordEncoder;
 import org.junit.jupiter.api.Test;
 
-/// argon2 and scrypt are written by hand in this runtime, so they are held to
-/// the RFC vectors and to hashes CPython's OpenSSL scrypt wrote in Django's and
-/// Werkzeug's layouts.
+/// argon2 and scrypt are written by hand in this runtime. This class holds the
+/// encoders to the argon2 reference implementation's encoded hash, to scrypt
+/// rows CPython's OpenSSL scrypt wrote in Werkzeug's and Django's layouts, and
+/// to round trips in every layout, Spring's included; the RFC 9106 and RFC 7914
+/// known-answer vectors for the derivation cores are in
+/// `crypto.MemoryHardKnownAnswerTest`.
 class MemoryHardPasswordEncoderTest {
     @Test
     void argon2ReadsTheReferenceImplementationsVector() {
