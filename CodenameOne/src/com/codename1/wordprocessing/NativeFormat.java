@@ -72,7 +72,7 @@ final class NativeFormat {
         for (Source src : d.sources) {
             x.raw("<source").attr("tag", src.tag).attr("type", src.type).attr("author", src.author)
                     .attr("title", src.title).attr("year", src.year).attr("publisher", src.publisher)
-                    .attr("url", src.url).raw("/>");
+                    .attr("url", src.url).attr("markup", src.markup).raw("/>");
         }
         for (StyleDef st : d.styles) {
             x.raw("<styleDef").attr("name", st.name);
@@ -253,6 +253,8 @@ final class NativeFormat {
         if (p.listFormat.length() > 0) {
             x.attr("listFormat", p.listFormat);
         }
+        // markup a source file gave, kept while the model says it still describes the paragraph
+        x.attr("formatChange", nonEmpty(p.formatChange())).attr("odfMarkText", p.odfMarkText);
         x.raw(">");
         for (TabStop tab : p.tabs) {
             x.raw("<tab").attr("pos", Ids.fmt(tab.position)).attr("align", tab.alignment)
@@ -282,7 +284,10 @@ final class NativeFormat {
             } else if (o instanceof Field) {
                 Field f = (Field) o;
                 x.raw("<field").attr("instruction", f.instruction).attr("result", f.result)
-                        .attr("locked", String.valueOf(f.locked)).raw(" showCode=\"false\">");
+                        .attr("locked", String.valueOf(f.locked))
+                        .attr("odfElement", f.odfElement).attr("odfAttributes", f.odfAttributes)
+                        .attr("formData", f.docxFormData).attr("simple", f.docxSimple ? "true" : null)
+                        .raw(" showCode=\"false\">");
                 run(x, s, "");
                 x.raw("</field>");
             } else if (o instanceof Note) {
@@ -350,6 +355,9 @@ final class NativeFormat {
         if (s.enclose != TextStyle.ENCLOSE_NONE) {
             x.attr("enclose", s.enclose);
         }
+        x.attr("highlight", nonEmpty(s.highlight)).attr("wrap", nonEmpty(s.wrap))
+                .attr("markup", nonEmpty(s.markup)).attr("linkField", nonEmpty(s.linkField))
+                .attr("formatChange", nonEmpty(s.formatChange));
         Revision r = s.revision;
         if (r != null) {
             x.attr("revision-id", r.id.length() == 0 ? "r0" : r.id).attr("revision-kind", r.kind)
@@ -374,6 +382,7 @@ final class NativeFormat {
             if (c.date.length() > 0) {
                 x.attr("date", c.date);
             }
+            x.attr("durableId", c.durableId).attr("dateUtc", c.dateUtc);
             x.raw("><text>");
             x.text(c.text, false);
             x.raw("</text></comment>");
@@ -400,6 +409,9 @@ final class NativeFormat {
             if (t.rowHeight(r) > 0) {
                 x.attr("height", Ids.fmt(t.rowHeight(r)));
             }
+            if (t.gridBefore(r) > 0) {
+                x.attr("gridBefore", t.gridBefore(r)).attr("gridBeforeWidth", t.gridBeforeMarkup(r));
+            }
             x.raw(">");
             for (int c = 0; c < t.columns(); c++) {
                 Table.CellFormat f = t.cellFormat(r, c);
@@ -419,6 +431,8 @@ final class NativeFormat {
                 if (f.margin >= 0) {
                     x.attr("margin", Ids.fmt(f.margin));
                 }
+                x.attr("writingMode", f.getWritingMode()).attr("hideMark", f.docxHideMark ? "true" : null)
+                        .attr("noWrap", f.docxNoWrap ? "true" : null);
                 x.raw(">");
                 blocks(x, t.cell(r, c));
                 x.raw("</cell>");
@@ -513,7 +527,8 @@ final class NativeFormat {
                 String tag = x.attr("tag");
                 if (tag != null && tag.length() > 0) {
                     sources.add(new Source(tag, x.attr("type"), x.attr("author"), x.attr("title"),
-                            x.attr("year"), x.attr("publisher"), x.attr("url")));
+                            x.attr("year"), x.attr("publisher"), x.attr("url"))
+                            .withMarkup(x.attr("markup")));
                 }
                 x.skipElement();
             } else if ("styleDef".equals(x.name)) {
@@ -665,6 +680,8 @@ final class NativeFormat {
         int borderColor = x.intAttr("borderColor", 0);
         float borderWidth = (float) x.doubleAttr("borderWidth", 0.5);
         String listFormat = x.attr("listFormat");
+        String formatChange = x.attr("formatChange");
+        String odfMarkText = x.attr("odfMarkText");
         List<TabStop> tabs = new ArrayList<TabStop>();
         RichText.Builder text = new RichText.Builder();
         int depth = 0;
@@ -698,6 +715,10 @@ final class NativeFormat {
                 } else if ("field".equals(x.name)) {
                     Field f = new Field(x.attr("instruction"), x.attr("result"),
                             x.boolAttr("locked"));
+                    String odfElement = x.attr("odfElement");
+                    f = odfElement != null ? f.withOdfElement(odfElement, x.attr("odfAttributes"))
+                            : f.withOdfAttributes(x.attr("odfAttributes"));
+                    f = f.withDocxFormData(x.attr("formData")).withDocxSimple(x.boolAttr("simple"));
                     text.append(f, objectStyle(x));
                 } else if ("break".equals(x.name)) {
                     TextBreak br = TextBreak.of(x.attr("kind"));
@@ -735,7 +756,8 @@ final class NativeFormat {
                 .withTabs(tabs).withKeepLines(keepLines).withWidowControl(widow).withOutlineLevel(outline)
                 .withDirection(direction).withShading(shading).withBorders(borders, borderColor, borderWidth)
                 .withListFormat(listFormat).withColumnBreak(columnBreak)
-                .withBookmarks(bookmarks).withDropCap(dropCap, dropCapMargin);
+                .withBookmarks(bookmarks).withDropCap(dropCap, dropCapMargin)
+                .withOdfMarkText(odfMarkText).withFormatChange(formatChange);
     }
 
     /// Reads to the end of a field and answers the style of the run inside it.
@@ -814,6 +836,8 @@ final class NativeFormat {
         int end = x.intAttr("end", 0);
         boolean resolved = x.boolAttr("resolved");
         String parent = x.attr("parent");
+        String durableId = x.attr("durableId");
+        String dateUtc = x.attr("dateUtc");
         String text = "";
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -830,7 +854,8 @@ final class NativeFormat {
         if (id == null || id.length() == 0 || startId == null || endId == null) {
             return null;
         }
-        return new Comment(id, author, date, text, resolved, startId, start, endId, end, parent);
+        Comment c = new Comment(id, author, date, text, resolved, startId, start, endId, end, parent);
+        return durableId == null && dateUtc == null ? c : c.withDurableId(durableId, dateUtc);
     }
 
     private static TextStyle readStyle(XmlScanner x) {
@@ -839,7 +864,7 @@ final class NativeFormat {
             size = 12;
         }
         int background = hex(x.attr("background"), 0xffffff);
-        return new TextStyle(x.attr("font"), size, hex(x.attr("color"), 0x202833),
+        TextStyle s = new TextStyle(x.attr("font"), size, hex(x.attr("color"), 0x202833),
                 x.boolAttr("bold"), x.boolAttr("italic"), x.boolAttr("underline"),
                 x.boolAttr("strike"),
                 background == 0xffffff ? TextStyle.NO_BACKGROUND : background, x.attr("link"),
@@ -851,6 +876,13 @@ final class NativeFormat {
                 .withRuby(x.attr("ruby"))
                 .withEnclose(x.intAttr("enclose", TextStyle.ENCLOSE_NONE))
                 .withCharStyle(x.attr("charStyle"));
+        String highlight = x.attr("highlight");
+        if (highlight != null && highlight.length() > 0) {
+            s = s.withHighlight(highlight, s.background);
+        }
+        // the derived copies drop what follows them, so the record is applied last
+        return s.withWrap(x.attr("wrap")).withMarkup(x.attr("markup"))
+                .withLinkField(x.attr("linkField")).withFormatChange(x.attr("formatChange"));
     }
 
     private static Revision revision(XmlScanner x) {
@@ -891,6 +923,9 @@ final class NativeFormat {
         List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
         List<Table.Merge> merges = new ArrayList<Table.Merge>();
         List<Float> widths = new ArrayList<Float>();
+        List<Integer> gridBefore = new ArrayList<Integer>();
+        List<String> gridBeforeWidth = new ArrayList<String>();
+        boolean anyBefore = false;
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
                 throw new IOException("Truncated table " + id);
@@ -900,6 +935,11 @@ final class NativeFormat {
             }
             if ("row".equals(x.name)) {
                 heights.add(Float.valueOf((float) x.doubleAttr("height", 0)));
+                int skip = x.intAttr("gridBefore", 0);
+                gridBefore.add(Integer.valueOf(skip));
+                String bw = x.attr("gridBeforeWidth");
+                gridBeforeWidth.add(bw == null ? "" : bw);
+                anyBefore |= skip > 0;
                 List<Table.CellFormat> f = new ArrayList<Table.CellFormat>();
                 formats.add(f);
                 rows.add(readRow(x, ids, f));
@@ -924,7 +964,8 @@ final class NativeFormat {
         try {
             return DocxReader.withGrid(new Table(id, rows, merges, headerRows).withFormatting(formats, heights)
                     .withStyle(style).withLook(look).withAltText(caption, description)
-                    .withStored(styleColors, rtl), widths);
+                    .withStored(styleColors, rtl)
+                    .withRowsBefore(anyBefore ? gridBefore : null, gridBeforeWidth), widths);
         } catch (IllegalArgumentException e) {
             throw damaged("Table " + id, e);
         }
@@ -951,7 +992,14 @@ final class NativeFormat {
                         x.attr("border") == null ? -1 : (float) x.doubleAttr("border", -1),
                         hex(x.attr("borderColor"), 0), x.intAttr("valign", Table.CellFormat.TOP),
                         x.attr("margin") == null ? -1 : (float) x.doubleAttr("margin", -1))
-                        .withTextDirection(x.intAttr("textDirection", Table.CellFormat.HORIZONTAL)));
+                        .withTextDirection(x.intAttr("textDirection", Table.CellFormat.HORIZONTAL))
+                        .withWritingMode(x.attr("writingMode")));
+                if (x.boolAttr("hideMark")) {
+                    formats.set(formats.size() - 1, formats.get(formats.size() - 1).withDocxHideMark());
+                }
+                if (x.boolAttr("noWrap")) {
+                    formats.set(formats.size() - 1, formats.get(formats.size() - 1).withDocxNoWrap());
+                }
                 List<Block> cell = new ArrayList<Block>();
                 for (int e2 = x.next(); e2 != XmlScanner.END; e2 = x.next()) {
                     if (e2 == XmlScanner.EOF) {

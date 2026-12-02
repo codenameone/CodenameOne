@@ -216,6 +216,10 @@ public final class Paragraph implements Block {
     private final String formatChange;
     private final String formatChangeKey;
 
+    // The paragraph as it was before the tracked formatting change, which rejecting it
+    // restores, or null. Valid only while formatChange() answers the record.
+    private final Paragraph formatBefore;
+
     // The list a file numbered this paragraph by and what it decoded to, so a writer can keep
     // that file's list definition while the paragraph's list is unchanged. Not part of equals.
     final String sourceList;
@@ -377,6 +381,7 @@ public final class Paragraph implements Block {
         this.propMarkup = x.propMarkup == null ? "" : x.propMarkup;
         this.formatChange = x.formatChange == null ? "" : x.formatChange;
         this.formatChangeKey = x.formatChangeKey == null ? "" : x.formatChangeKey;
+        this.formatBefore = x.formatBefore;
         this.sourceList = x.sourceList == null ? "" : x.sourceList;
         this.statedIndent = x.statedIndent;
         this.listHeader = x.listHeader;
@@ -472,10 +477,26 @@ public final class Paragraph implements Block {
     /// A copy carrying a tracked formatting change read from a file, recorded against this
     /// paragraph's current format: a later change of that format drops it.
     Paragraph withFormatChange(String value) {
+        return withFormatChange(value, null);
+    }
+
+    /// A copy carrying a tracked formatting change and the paragraph as it was before it
+    /// (`before`, its format is what rejecting the change restores; null when unknown).
+    Paragraph withFormatChange(String value, Paragraph before) {
         Ext x = ext();
         x.formatChange = value == null ? "" : value;
         x.formatChangeKey = formatKey();
+        x.formatBefore = before == null ? null : before.withFormatChange("", null);
         return with(x);
+    }
+
+    /// The paragraph as it was before its tracked formatting change, with this paragraph's
+    /// text, or null when it has no change or the change is not known in full.
+    Paragraph formatBefore() {
+        if (formatBefore == null || formatChange().length() == 0) {
+            return null;
+        }
+        return formatBefore.withText(text);
     }
 
     /// The tracked formatting change this paragraph was read with, or empty when it had none
@@ -528,6 +549,7 @@ public final class Paragraph implements Block {
         String propMarkup = "";
         String formatChange = "";
         String formatChangeKey = "";
+        Paragraph formatBefore;
         String sourceList = "";
         int statedIndent;
         boolean listHeader;
@@ -558,6 +580,7 @@ public final class Paragraph implements Block {
         x.propMarkup = propMarkup;
         x.formatChange = formatChange;
         x.formatChangeKey = formatChangeKey;
+        x.formatBefore = formatBefore;
         x.sourceList = sourceList;
         x.statedIndent = statedIndent;
         x.listHeader = listHeader;

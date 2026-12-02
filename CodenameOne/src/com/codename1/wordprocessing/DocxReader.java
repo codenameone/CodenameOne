@@ -1625,6 +1625,21 @@ final class DocxReader {
         return out;
     }
 
+    /// Whether a comment read so far starts or ends in the paragraph `id`.
+    private boolean anchorsComment(String id) {
+        for (String[] at : commentStarts.values()) {
+            if (id.equals(at[0])) {
+                return true;
+            }
+        }
+        for (String[] at : commentEnds.values()) {
+            if (id.equals(at[0])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Word's durable comment ids from `commentsIds.xml`, by Word comment id.
     private Map<String, String> readCommentIds() throws IOException {
         Map<String, String> out = new HashMap<String, String>();
@@ -1683,8 +1698,10 @@ final class DocxReader {
                 if (sectionPending && body) {
                     sectionPending = false;
                     Block last = out.isEmpty() ? null : out.get(out.size() - 1);
-                    if (last instanceof Paragraph && ((Paragraph) last).text.length() == 0) {
-                        // the empty paragraph that only carried the section's properties
+                    if (last instanceof Paragraph && ((Paragraph) last).text.length() == 0
+                            && !anchorsComment(last.id())) {
+                        // the empty paragraph that only carried the section's properties;
+                        // one a comment is anchored in stays, or the comment loses its place
                         out.remove(out.size() - 1);
                     }
                     out.add(new SectionBreak(ids.next('p'), null, true));
@@ -2088,7 +2105,32 @@ final class DocxReader {
             dropMargin = pendingDropMargin;
             pendingDropCap = null;
         }
-        out.add(new Paragraph(st.id, style, p.align == null ? Paragraph.LEFT : p.align, list,
+        Paragraph made = makeParagraph(st, p, direct, style, list, level, start, listFormat, built,
+                dropLines, dropMargin);
+        Paragraph before = null;
+        if (direct.change != null) {
+            // what rejecting the change restores: the paragraph built again from the properties
+            // the record says it had. Its list stays the current one: numbering is counted as
+            // the document is read, and a second count would advance it
+            Para oldDirect = new Para();
+            String[] oldSid = new String[1];
+            if (changeProps(direct.change, "pPr", oldDirect, oldSid, null)) {
+                String oldId = oldSid[0] != null ? oldSid[0] : defaultParagraphStyle;
+                Para old = stylePara(oldId);
+                Integer oldOutline = old.outline;
+                old.overlay(oldDirect);
+                before = makeParagraph(st, old, oldDirect, styleName(oldId, oldOutline), list, level,
+                        start, listFormat, built, dropLines, dropMargin);
+            }
+        }
+        out.add(made.withFormatChange(direct.change, before));
+    }
+
+    /// The paragraph that `p` (the resolved properties) and `direct` (those stated on it) make.
+    private Paragraph makeParagraph(ParaState st, Para p, Para direct, String style, String list,
+            int level, int start, String listFormat, RichText built, int dropLines,
+            boolean dropMargin) {
+        return new Paragraph(st.id, style, p.align == null ? Paragraph.LEFT : p.align, list,
                 level, start, p.before == null ? 0 : p.before.floatValue(),
                 p.after == null ? 0 : p.after.floatValue(),
                 p.indent == null ? 0 : Math.max(0, p.indent.floatValue()),
@@ -2118,8 +2160,30 @@ final class DocxReader {
                                 + listFormat + '|' + level + '|' + start)
                 .withStatedIndent((direct.indent != null ? Paragraph.STATED_LEFT : 0)
                         | (direct.rightIndent != null ? Paragraph.STATED_RIGHT : 0)
-                        | (direct.firstLine != null ? Paragraph.STATED_FIRST : 0))
-                .withFormatChange(direct.change));
+                        | (direct.firstLine != null ? Paragraph.STATED_FIRST : 0));
+    }
+
+    /// Reads the properties a tracked formatting change's markup says an element had before,
+    /// the `pPr` or `rPr` inside the record, into `para` or `props`. False when the record has
+    /// none.
+    private boolean changeProps(String change, String inner, Para para, String[] styleId,
+            Props props) {
+        try {
+            XmlScanner x = new XmlScanner(new ByteArrayInputStream(change.getBytes("UTF-8")));
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e == XmlScanner.START && inner.equals(x.name)) {
+                    if (para != null) {
+                        paraProps(x, para, styleId);
+                    } else {
+                        styleId[0] = runPropsWithStyle(x, props);
+                    }
+                    return true;
+                }
+            }
+        } catch (IOException err) {
+            return false;
+        }
+        return false;
     }
 
     /// Whether an element only wraps rows of a table, or cells of a row: a content control or
@@ -3188,6 +3252,7 @@ final class DocxReader {
         Props direct = null;
         String markup = null;
         String change = null;
+        TextStyle before = null;
         String charStyle = null;
         Note pendingNote = null;
         TextStyle pendingStyle = null;
@@ -3204,6 +3269,7 @@ final class DocxReader {
                 charStyle = runPropsWithStyle(x, direct);
                 markup = direct.markup;
                 change = direct.change;
+                before = change == null ? null : runBefore(st, change);
                 if (charStyle != null && customCharStyle(charStyle) == null) {
                     // a built-in character style (Hyperlink, a note reference) the model folds
                     // into the run's formatting: its reference was in the file, so a save keeps it
@@ -3225,7 +3291,7 @@ final class DocxReader {
                 style = style.withCharStyle(charName);
             }
             if (change != null) {
-                style = style.withFormatChange(change);
+                style = style.withFormatChange(change, before);
             }
             if (("t".equals(n) || "delText".equals(n)) && pendingNote != null) {
                 String mark = x.elementText();
@@ -3369,6 +3435,27 @@ final class DocxReader {
         if (pendingNote != null) {
             st.append(pendingNote, pendingStyle);
         }
+    }
+
+    /// The style a run had before its tracked formatting change `change`, resolved from the
+    /// paragraph's base as the run's own is; null when the record states no properties.
+    private TextStyle runBefore(ParaState st, String change) {
+        Props old = new Props();
+        String[] sid = new String[1];
+        if (!changeProps(change, "rPr", null, sid, old)) {
+            return null;
+        }
+        Props p = st.base == null ? defaults.copy() : st.base.copy();
+        if (sid[0] != null) {
+            p.overlay(styleRun(sid[0]));
+        }
+        p.overlay(old);
+        TextStyle s = style(p, st.link, st.revision);
+        if (old.markup != null) {
+            s = s.withMarkup(old.markup);
+        }
+        String charName = customCharStyle(sid[0]);
+        return charName == null ? s : s.withCharStyle(charName);
     }
 
     private String runPropsWithStyle(XmlScanner x, Props p) throws IOException {

@@ -885,7 +885,24 @@ public class DocumentModel {
         try {
             for (String id : ids) {
                 Paragraph p = findParagraph(id);
+                Paragraph resolved = resolveFormat(p, revisionId, accept);
+                if (resolved != p) { //NOPMD CompareObjectsWithEquals - identity says resolveFormat changed nothing
+                    changed += Math.max(1, p.text.length());
+                    replace(resolved, null);
+                    if (findParagraph(id).formatChange().length() > 0) {
+                        // only the record went, which paragraph equality does not see, so no
+                        // undo step was taken for it: drop it in place, as nothing shows
+                        replace(withList(id, new SetAt(resolved)));
+                    }
+                    p = findParagraph(id);
+                }
                 RichText t = p.text;
+                for (int r = 0; r < t.runCount(); r++) {
+                    if (formatMatches(t.runStyle(r).formatChange, revisionId)) {
+                        changed += Math.max(1, t.runText(r).length());
+                    }
+                }
+                t = t.restyle(0, t.length(), new ResolveFormat(revisionId, accept));
                 boolean[] removed = new boolean[t.length()];
                 for (int i = t.length() - 1; i >= 0; i--) {
                     Revision r = t.styleAt(i).revision;
@@ -913,6 +930,53 @@ public class DocumentModel {
         }
         typing = null;
         return changed;
+    }
+
+    /// Whether a tracked formatting change's markup is the one `revisionId` names (any, when
+    /// null): its `w:id`.
+    static boolean formatMatches(String change, String revisionId) {
+        if (change.length() == 0) {
+            return false;
+        }
+        if (revisionId == null) {
+            return true;
+        }
+        int i = change.indexOf(" w:id=\"");
+        if (i < 0) {
+            return false;
+        }
+        int end = change.indexOf('"', i + 7);
+        return end > 0 && revisionId.equals(change.substring(i + 7, end));
+    }
+
+    /// `p` with its tracked paragraph formatting change resolved: accepted, the record goes;
+    /// rejected, the format it records comes back. `p` itself when it has no such change.
+    private static Paragraph resolveFormat(Paragraph p, String revisionId, boolean accept) {
+        if (!formatMatches(p.formatChange(), revisionId)) {
+            return p;
+        }
+        Paragraph before = accept ? null : p.formatBefore();
+        return before != null ? before : p.withFormatChange("");
+    }
+
+    /// Resolves the tracked formatting changes of runs, as resolveFormat does a paragraph's.
+    private static final class ResolveFormat implements RichText.StyleMapper {
+        private final String revisionId;
+        private final boolean accept;
+
+        ResolveFormat(String revisionId, boolean accept) {
+            this.revisionId = revisionId;
+            this.accept = accept;
+        }
+
+        @Override
+        public TextStyle map(TextStyle s) {
+            if (!formatMatches(s.formatChange, revisionId)) {
+                return s;
+            }
+            TextStyle before = accept ? null : s.formatBefore();
+            return before != null ? before : s.withFormatChange("");
+        }
     }
 
     /// The distinct tracked changes in the document, in document order.

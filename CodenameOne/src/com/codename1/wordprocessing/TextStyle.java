@@ -288,6 +288,30 @@ public final class TextStyle {
                 themeColor, themeFill, highlight, markup, wrap, v, linkField);
     }
 
+    /// A copy carrying a tracked formatting change and the style the run had before it,
+    /// which rejecting the change restores (null when unknown).
+    TextStyle withFormatChange(String value, TextStyle before) {
+        TextStyle s = new TextStyle(font, size, color, bold, italic, underline, strike, background,
+                link, script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
+                themeColor, themeFill, highlight, markup, wrap, value == null ? "" : value,
+                linkField);
+        if (s.formatChange.length() > 0 && before != null) {
+            // the run's link and revision are not formatting: rejecting keeps them
+            s.formatBefore = before.withFormatChange("").withLink(link).withRevision(revision);
+        }
+        return s;
+    }
+
+    // The style before the tracked formatting change, or null. Set once, on a copy no one else
+    // holds yet; every derived copy starts without it, as it starts without the record. Not
+    // part of equality.
+    private TextStyle formatBefore;
+
+    /// The style this run had before its tracked formatting change, or null.
+    TextStyle formatBefore() {
+        return formatBefore;
+    }
+
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
             boolean underline, boolean strike, int background, String link, String script,
             Revision revision, int effects, float spacing, float position, int scale, String ruby,
