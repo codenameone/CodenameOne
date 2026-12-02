@@ -60,7 +60,7 @@ final class XlsxWriter {
     private final HashMap<String, Integer> xfIndex = new HashMap<String, Integer>();
     private boolean formulas;
     // the looks of the conditional formats of every sheet, the dxf records of the styles
-    private ArrayList<CellStyle> dxfs;
+    private ArrayList<Object> dxfs;
 
     XlsxWriter(Workbook book) {
         this.book = book;
@@ -254,6 +254,16 @@ final class XlsxWriter {
                 x.raw("<Relationship Id=\"rId").raw(charts.size() + k + 1).raw("\" Type=\"").raw(REL)
                         .raw("/image\" Target=\"../media/image").raw(image + k + 1).raw(".")
                         .raw(IMAGE_EXTENSIONS[imageType(pictures.get(k).getMime())]).raw("\"/>");
+            }
+            int links = 0;
+            for (SheetPicture pic : pictures) {
+                String link = pic.xlsxLink;
+                if (link != null) {
+                    links++;
+                    x.raw("<Relationship Id=\"rId").raw(charts.size() + pictures.size() + links).raw("\" Type=\"")
+                            .raw(REL).raw("/hyperlink\"").attr("Target", link)
+                            .raw(link.startsWith("#") ? "/>" : " TargetMode=\"External\"/>");
+                }
             }
             x.raw("</Relationships>");
             end(zip, x);
@@ -555,19 +565,34 @@ final class XlsxWriter {
                 : "<" + name + " style=\"thin\"><color indexed=\"64\"/></" + name + ">";
     }
 
-    private ArrayList<CellStyle> dxfs() {
+    // the source's conditionalFormatting elements when the sheet's rules are still the ones
+    // read from them, otherwise only those none of whose rules the model holds
+    private static List<Object[]> sourceConditionals(Sheet sheet) {
+        return fromSource(sheet) ? sheet.xlsxCfSource : sheet.xlsxRawConditionals;
+    }
+
+    private static boolean fromSource(Sheet sheet) {
+        return sheet.xlsxCfSource != null && sheet.xlsxCfModel != null
+                && sheet.xlsxCfModel.equals(sheet.getConditionalFormats());
+    }
+
+    // each entry a CellStyle, or a String the dxf element as the source wrote it
+    private ArrayList<Object> dxfs() {
         if (dxfs == null) {
-            dxfs = new ArrayList<CellStyle>();
+            dxfs = new ArrayList<Object>();
             for (int i = 0; i < book.getSheetCount(); i++) {
-                for (ConditionalFormat f : book.getSheet(i).getConditionalFormats()) {
-                    if (f.getType() != ConditionalFormat.COLOR_SCALE && !dxfs.contains(f.getFormat())) {
-                        dxfs.add(f.getFormat());
+                Sheet sheet = book.getSheet(i);
+                if (!fromSource(sheet)) {
+                    for (ConditionalFormat f : sheet.getConditionalFormats()) {
+                        if (f.getType() != ConditionalFormat.COLOR_SCALE && !dxfs.contains(f.getFormat())) {
+                            dxfs.add(f.getFormat());
+                        }
                     }
                 }
-                List<Object[]> raws = book.getSheet(i).xlsxRawConditionals;
+                List<Object[]> raws = sourceConditionals(sheet);
                 if (raws != null) {
                     for (Object[] r : raws) {
-                        for (CellStyle look : (CellStyle[]) r[1]) {
+                        for (Object look : (Object[]) r[1]) {
                             if (!dxfs.contains(look)) {
                                 dxfs.add(look);
                             }
@@ -613,6 +638,10 @@ final class XlsxWriter {
 
     private static void writeValidations(XmlOut x, Sheet sheet) throws IOException {
         List<DataValidation> list = sheet.getDataValidations();
+        if (sheet.xlsxDvSource != null && sheet.xlsxDvModel != null && sheet.xlsxDvModel.equals(list)) {
+            x.raw(sheet.xlsxDvSource);
+            return;
+        }
         if (list.isEmpty()) {
             return;
         }
@@ -642,7 +671,8 @@ final class XlsxWriter {
     }
 
     private void writeConditionalFormats(XmlOut x, Sheet sheet) throws IOException {
-        List<ConditionalFormat> list = sheet.getConditionalFormats();
+        List<ConditionalFormat> list = fromSource(sheet) ? new ArrayList<ConditionalFormat>()
+                : sheet.getConditionalFormats();
         int priority = 1;
         for (ConditionalFormat f : list) {
             String range = ref(f.getFirstRow(), f.getFirstColumn()) + ":" + ref(f.getLastRow(), f.getLastColumn());
@@ -681,13 +711,14 @@ final class XlsxWriter {
             }
             x.raw("</conditionalFormatting>");
         }
-        if (sheet.xlsxRawConditionals == null) {
+        List<Object[]> raws = sourceConditionals(sheet);
+        if (raws == null) {
             return;
         }
-        for (Object[] r : sheet.xlsxRawConditionals) {
+        for (Object[] r : raws) {
             // the source's element as written, its dxfId attributes renumbered into this file's
             String raw = (String) r[0];
-            CellStyle[] looks = (CellStyle[]) r[1];
+            Object[] looks = (Object[]) r[1];
             int from = 0;
             int k = 0;
             for (int at = raw.indexOf(" dxfId=\""); at >= 0 && k < looks.length; at = raw.indexOf(" dxfId=\"", at + 1)) {
@@ -1020,15 +1051,16 @@ final class XlsxWriter {
         x.raw("</cellXfs>").raw(namedIds == null
                 ? "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
                 : book.xlsxCellStyles);
-        ArrayList<CellStyle> looks = dxfs();
+        ArrayList<Object> looks = dxfs();
         if (!looks.isEmpty()) {
             x.raw("<dxfs").attr("count", looks.size()).raw(">");
-            for (CellStyle d : looks) {
-                String kept = book.xlsxDxfs == null ? null : book.xlsxDxfs.get(d);
+            for (Object d : looks) {
+                String kept = d instanceof String ? (String) d
+                        : book.xlsxDxfs == null ? null : book.xlsxDxfs.get(d);
                 if (kept != null) {
                     x.raw(kept);
-                } else {
-                    writeDxf(x, d);
+                } else if (d instanceof CellStyle) {
+                    writeDxf(x, (CellStyle) d);
                 }
             }
             x.raw("</dxfs>");
@@ -1507,6 +1539,7 @@ final class XlsxWriter {
                     .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")
                     .raw("</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>");
         }
+        int links = 0;
         for (int k = 0; k < pictures.size(); k++) {
             SheetPicture p = pictures.get(k);
             int rel = charts.size() + k + 1;
@@ -1514,8 +1547,16 @@ final class XlsxWriter {
             x.raw("<xdr:twoCellAnchor editAs=\"oneCell\">");
             anchor(x, "from", p.getColumn(), p.getRow());
             anchor(x, "to", p.getColumn() + p.getColumns(), p.getRow() + p.getRows());
-            x.raw("<xdr:pic><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name)
-                    .raw("/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
+            x.raw("<xdr:pic><xdr:nvPicPr><xdr:cNvPr").attr("id", charts.size() + k + 2).attr("name", name);
+            if (p.xlsxLink != null) {
+                // the address the source picture opened when clicked, after the images' relations
+                links++;
+                x.raw("><a:hlinkClick xmlns:r=\"").raw(REL).raw("\" r:id=\"rId")
+                        .raw(charts.size() + pictures.size() + links).raw("\"/></xdr:cNvPr");
+            } else {
+                x.raw("/");
+            }
+            x.raw("><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
                     .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
                     .raw("\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")

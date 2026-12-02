@@ -1625,9 +1625,15 @@ public final class Sheet extends AbstractTableModel {
     }
 
     // conditionalFormatting elements of an XLSX source none of whose rules this model holds
-    // (expressions, data bars, icon sets...), each as {raw element, CellStyle[] the looks of
-    // its dxfId attributes in order}; written back as read, dropped once rows or columns move
+    // (expressions, data bars, icon sets...), each as {raw element, Object[] for each of its
+    // dxfId attributes in order the dxf markup String, or the CellStyle when it has none};
+    // written back as read, dropped once rows or columns move
     List<Object[]> xlsxRawConditionals;
+    // every conditionalFormatting element of the source in the same form, and the rules the
+    // model read from them: while the rules are still those, the source elements are written
+    // instead, keeping priorities, stopIfTrue and rules the model cannot hold
+    List<Object[]> xlsxCfSource;
+    List<ConditionalFormat> xlsxCfModel;
 
     // rows or columns moved under the rules; the history recorded the list before
     /// The sheet's data validation rules. Where two cover a cell, the later one applies.
@@ -1789,7 +1795,15 @@ public final class Sheet extends AbstractTableModel {
         validations = new ArrayList<DataValidation>(list);
     }
 
+    // the dataValidations element of an XLSX source as written, and the rules the model read
+    // from it: while the rules are still those, the element is written back as read
+    String xlsxDvSource;
+    List<DataValidation> xlsxDvModel;
+
     void shiftDataValidations(boolean byRows, int at, int delta) {
+        if (delta != 0) {
+            xlsxDvSource = null;
+        }
         if (validations.isEmpty() || delta == 0) {
             return;
         }
@@ -1806,6 +1820,7 @@ public final class Sheet extends AbstractTableModel {
     void shiftConditionalFormats(boolean byRows, int at, int delta) {
         if (delta != 0) {
             xlsxRawConditionals = null;
+            xlsxCfSource = null;
         }
         if (conditionals.isEmpty() || delta == 0) {
             return;

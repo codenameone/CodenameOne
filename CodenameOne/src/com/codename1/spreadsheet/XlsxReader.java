@@ -56,10 +56,13 @@ final class XlsxReader {
     private final HashMap<Sheet, ArrayList<int[]>> pendingColumnStyles = new HashMap<Sheet, ArrayList<int[]>>();
     // the differential formats conditional formats lay over a cell
     private final ArrayList<CellStyle> dxfs = new ArrayList<CellStyle>();
+    // each dxf element as written, parallel to dxfs; null where it cannot stand alone
+    private final ArrayList<String> dxfRaws = new ArrayList<String>();
     // each sheet's rules with the dxf each names, resolved once the styles part is read,
     // which may come after the sheets in the archive
     private final ArrayList<Object[]> pendingConditionals = new ArrayList<Object[]>();
-    // {sheet, raw conditionalFormatting} kept whole until the dxf records are known
+    // {sheet, raw conditionalFormatting, Boolean any rule modelled} kept whole until the dxf
+    // records are known
     private final ArrayList<Object[]> pendingRawConditionals = new ArrayList<Object[]>();
     // each an Integer rgb colour, or a String[] {theme index, tint} theme colour
     private final ArrayList<Object> fills = new ArrayList<Object>();
@@ -606,13 +609,8 @@ final class XlsxReader {
                 String raw = x.rawElement();
                 CellStyle s = dxf(new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8"))));
                 dxfs.add(s);
-                if (book.xlsxDxfs == null) {
-                    book.xlsxDxfs = new HashMap<CellStyle, String>();
-                }
                 // a prefixed child would need a namespace this element does not declare
-                if (raw.indexOf(':') < 0 && !book.xlsxDxfs.containsKey(s)) {
-                    book.xlsxDxfs.put(s, raw);
-                }
+                dxfRaws.add(raw.indexOf(':') < 0 ? raw : null);
             }
         }
     }
@@ -649,10 +647,15 @@ final class XlsxReader {
             } else if ("strike".equals(n)) {
                 s = s.withStrikethrough(on(x));
             } else if ("color".equals(n) && !inFill) {
-                s = s.withTextColor(rgb(x));
-            } else if (inFill && ("bgColor".equals(n) || "fgColor".equals(n) && s.getFillColor() == CellStyle.NO_COLOR)) {
+                int theme = x.intAttr("theme", -1);
+                s = theme >= 0 ? s.withTextTheme(theme, x.attr("tint"), CellStyle.NO_COLOR) : s.withTextColor(rgb(x));
+            } else if (inFill && ("bgColor".equals(n)
+                    || "fgColor".equals(n) && s.getFillColor() == CellStyle.NO_COLOR && s.getFillThemeColor() < 0)) {
+                int theme = x.intAttr("theme", -1);
                 int c = rgb(x);
-                if (c != CellStyle.NO_COLOR) {
+                if (theme >= 0) {
+                    s = s.withFillTheme(theme, x.attr("tint"), CellStyle.NO_COLOR);
+                } else if (c != CellStyle.NO_COLOR) {
                     s = s.withFillColor(c);
                 }
             }
@@ -747,13 +750,31 @@ final class XlsxReader {
                 break;
             }
         }
-        if (out.size() == before && raw.indexOf("<cfRule") >= 0) {
-            pendingRawConditionals.add(new Object[] {sheet, raw});
+        if (raw.indexOf("<cfRule") >= 0) {
+            // every block is kept as written: an unedited sheet writes its rules back with
+            // their priorities, stop flags and the rules the model cannot hold
+            pendingRawConditionals.add(new Object[] {sheet, raw, Boolean.valueOf(out.size() != before)});
         }
     }
 
     // gives each sheet its rules, now that the dxf records they name are known
     private void resolveConditionals() {
+        for (int i = 0; i < dxfs.size(); i++) {
+            CellStyle s = dxfs.get(i);
+            if (s.getTextThemeColor() >= 0 || s.getFillThemeColor() >= 0) {
+                s = s.resolvedTheme(themeColor(s.getTextThemeColor(), s.getTextThemeTint()),
+                        themeColor(s.getFillThemeColor(), s.getFillThemeTint()));
+                dxfs.set(i, s);
+            }
+            if (dxfRaws.get(i) != null) {
+                if (book.xlsxDxfs == null) {
+                    book.xlsxDxfs = new HashMap<CellStyle, String>();
+                }
+                if (!book.xlsxDxfs.containsKey(s)) {
+                    book.xlsxDxfs.put(s, dxfRaws.get(i));
+                }
+            }
+        }
         for (Object[] p : pendingConditionals) {
             if (!(p[0] instanceof Sheet) || !(p[1] instanceof List) || !(p[2] instanceof List)) {
                 continue;
@@ -777,12 +798,15 @@ final class XlsxReader {
             ((Sheet) p[0]).loadConditionalFormats(out);
         }
         pendingConditionals.clear();
+        java.util.HashSet<Sheet> broken = new java.util.HashSet<Sheet>();
         for (Object[] p : pendingRawConditionals) {
             if (!(p[0] instanceof Sheet) || !(p[1] instanceof String)) {
                 continue;
             }
             String raw = (String) p[1];
-            ArrayList<CellStyle> ids = new ArrayList<CellStyle>();
+            Sheet sheet = (Sheet) p[0];
+            // each dxfId as its source markup, so two records the model reads alike stay two
+            ArrayList<Object> ids = new ArrayList<Object>();
             boolean ok = true;
             for (int at = raw.indexOf(" dxfId=\""); at >= 0; at = raw.indexOf(" dxfId=\"", at + 1)) {
                 int d = 0;
@@ -795,14 +819,34 @@ final class XlsxReader {
                     ok = false;
                     break;
                 }
-                ids.add(dxfs.get(d));
+                ids.add(dxfRaws.get(d) != null ? (Object) dxfRaws.get(d) : dxfs.get(d));
             }
-            if (ok) {
-                Sheet sheet = (Sheet) p[0];
+            if (!ok) {
+                broken.add(sheet);
+                continue;
+            }
+            Object[] block = new Object[] {raw, ids.toArray()};
+            if (sheet.xlsxCfSource == null) {
+                sheet.xlsxCfSource = new ArrayList<Object[]>();
+            }
+            sheet.xlsxCfSource.add(block);
+            if (!Boolean.TRUE.equals(p[2])) {
                 if (sheet.xlsxRawConditionals == null) {
                     sheet.xlsxRawConditionals = new ArrayList<Object[]>();
                 }
-                sheet.xlsxRawConditionals.add(new Object[] {raw, ids.toArray(new CellStyle[ids.size()])});
+                sheet.xlsxRawConditionals.add(block);
+            }
+        }
+        for (Object[] p : pendingRawConditionals) {
+            if (!(p[0] instanceof Sheet)) {
+                continue;
+            }
+            Sheet sheet = (Sheet) p[0];
+            if (broken.contains(sheet)) {
+                sheet.xlsxCfSource = null;
+            } else if (sheet.xlsxCfSource != null) {
+                // what the rules were read as: while they still are, the source is written
+                sheet.xlsxCfModel = sheet.getConditionalFormats();
             }
         }
         pendingRawConditionals.clear();
@@ -1287,7 +1331,15 @@ final class XlsxReader {
             } else if ("conditionalFormatting".equals(tag)) {
                 readConditionalBlock(sheet, x, conditionals, conditionalLooks);
             } else if ("dataValidations".equals(tag)) {
-                readValidations(x, sheet);
+                String raw = x.rawElement();
+                XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
+                readValidations(y, sheet);
+                if (!prefixedTag(raw)) {
+                    // kept as written: prompts, titles, blank and drop-down flags, formula
+                    // sources and kinds the model has no field for go back while unedited
+                    sheet.xlsxDvSource = raw;
+                    sheet.xlsxDvModel = sheet.getDataValidations();
+                }
             } else if ("extLst".equals(tag)) {
                 x.skipElement();
             }
@@ -1299,6 +1351,23 @@ final class XlsxReader {
 
     // list, whole, decimal and textLength rules between two bounds (or a list); one rule per
     // rectangle of the sqref, other kinds dropped
+    // true when an element of `raw` has a namespace prefix, which needs a declaration the
+    // element alone does not carry
+    private static boolean prefixedTag(String raw) {
+        for (int at = raw.indexOf('<'); at >= 0; at = raw.indexOf('<', at + 1)) {
+            for (int i = at + 1; i < raw.length(); i++) {
+                char c = raw.charAt(i);
+                if (c == ':') {
+                    return true;
+                }
+                if (c == ' ' || c == '>' || c == '/' || c == '\t' || c == '\n' || c == '\r') {
+                    break;
+                }
+            }
+        }
+        return false;
+    }
+
     private static void readValidations(XmlScanner x, Sheet sheet) throws IOException {
         ArrayList<DataValidation> out = new ArrayList<DataValidation>();
         String type = null;
@@ -1988,6 +2057,16 @@ final class XlsxReader {
             SheetPicture p = new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
                     Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]);
             p.xlsxShapeStyle = pics.get(i)[2];
+            String link = pics.get(i)[3];
+            HashMap<String, String> outside = link == null ? null
+                    : externals.get(dirOf(drawingPath) + "_rels/"
+                    + drawingPath.substring(drawingPath.lastIndexOf('/') + 1) + ".rels");
+            p.xlsxLink = outside == null ? null : outside.get(link);
+            String inside = link == null ? null : drawingRels.get(link);
+            if (p.xlsxLink == null && inside != null && inside.startsWith("#")) {
+                // a place in this workbook, written without a target mode
+                p.xlsxLink = inside;
+            }
             list.add(p);
         }
         if (!list.isEmpty()) {
@@ -2027,6 +2106,7 @@ final class XlsxReader {
         String picId = null;
         String picName = null;
         String picStyle = null;
+        String picLink = null;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
         ArrayList<String[]> pics = new ArrayList<String[]>();
@@ -2041,7 +2121,7 @@ final class XlsxReader {
                         ids.add(chartId);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName, picStyle});
+                        pics.add(new String[] {picId, picName, picStyle, picLink});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -2061,6 +2141,7 @@ final class XlsxReader {
                 picId = null;
                 picName = null;
                 picStyle = null;
+                picLink = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
                     x.skipElement();
@@ -2083,6 +2164,8 @@ final class XlsxReader {
                 picStyle = shapeStyle(x.rawElement());
             } else if (inPicture && "cNvPr".equals(tag)) {
                 picName = x.attr("name");
+            } else if (inPicture && "hlinkClick".equals(tag) && picId == null) {
+                picLink = x.attr("r:id");
             } else if (inPicture && "blip".equals(tag)) {
                 picId = x.attr("r:embed");
                 if (picId == null) {

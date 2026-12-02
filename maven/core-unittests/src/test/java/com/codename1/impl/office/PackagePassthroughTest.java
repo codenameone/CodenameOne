@@ -229,6 +229,63 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void xlsxKeepsEveryRuleOfOneRangeWithItsOwnDxf() throws IOException {
+        Map<String, byte[]> p = unzip(fixture("/spreadsheet-fixtures/calc.xlsx"));
+        String cf = "<conditionalFormatting sqref=\"A1:A5\">"
+                + "<cfRule type=\"cellIs\" dxfId=\"1\" priority=\"2\" operator=\"lessThanOrEqual\"><formula>1</formula></cfRule>"
+                + "<cfRule type=\"cellIs\" dxfId=\"0\" priority=\"3\" operator=\"greaterThanOrEqual\"><formula>1000</formula></cfRule>"
+                + "<cfRule type=\"cellIs\" dxfId=\"2\" priority=\"1\" stopIfTrue=\"1\" operator=\"lessThan\"><formula>0</formula></cfRule>"
+                + "</conditionalFormatting>";
+        replace(p, "xl/worksheets/sheet1.xml", "</sheetData>", "</sheetData>" + cf);
+        String[] fills = {"theme=\"5\" tint=\"0.79998168889431442\"", "theme=\"8\" tint=\"0.79998168889431442\"",
+            "theme=\"9\" tint=\"0.79998168889431442\""};
+        StringBuilder dxfs = new StringBuilder("<dxfs count=\"3\">");
+        for (String f : fills) {
+            // the same number format on each: the records differ only where the model does not look
+            dxfs.append("<dxf><numFmt numFmtId=\"2\" formatCode=\"0.00\"/><fill><patternFill><bgColor ")
+                    .append(f).append("/></patternFill></fill></dxf>");
+        }
+        replace(p, "xl/styles.xml", "</styleSheet>", dxfs + "</dxfs></styleSheet>");
+        Workbook book = Workbook.read(new ByteArrayInputStream(zip(p)), Workbook.Format.XLSX);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        Map<String, byte[]> saved = unzip(out.toByteArray());
+        String sheet = str(saved.get("xl/worksheets/sheet1.xml"));
+        String styles = str(saved.get("xl/styles.xml"));
+        assertTrue(sheet.contains("operator=\"lessThanOrEqual\"") && sheet.contains("operator=\"greaterThanOrEqual\"")
+                && sheet.contains("stopIfTrue=\"1\""), sheet);
+        for (String f : fills) {
+            assertTrue(styles.contains("<bgColor " + f + "/>"), f);
+        }
+        // the rule the model holds keeps its look, the theme colour resolved
+        assertEquals(1, book.getSheet(0).getConditionalFormats().size());
+        assertTrue(book.getSheet(0).getConditionalFormats().get(0).getFormat().getFillThemeColor() == 9);
+        // edited, the rules are the model's
+        book.getSheet(0).setConditionalFormats(new java.util.ArrayList<com.codename1.spreadsheet.ConditionalFormat>());
+        out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        assertFalse(str(unzip(out.toByteArray()).get("xl/worksheets/sheet1.xml")).contains("lessThanOrEqual"));
+    }
+
+    @Test
+    void xlsxKeepsValidationAttributesWhileUnedited() throws IOException {
+        Map<String, byte[]> p = unzip(fixture("/spreadsheet-fixtures/calc.xlsx"));
+        String dv = "<dataValidations count=\"2\"><dataValidation type=\"list\" allowBlank=\"1\" showDropDown=\"1\" "
+                + "showInputMessage=\"1\" promptTitle=\"Pick\" prompt=\"One of them\" sqref=\"B2 D4:D9\">"
+                + "<formula1>$H$1:$H$4</formula1></dataValidation><dataValidation type=\"date\" operator=\"greaterThan\" "
+                + "errorTitle=\"Late\" sqref=\"C3\"><formula1>40000</formula1></dataValidation></dataValidations>";
+        replace(p, "xl/worksheets/sheet1.xml", "</sheetData>", "</sheetData>" + dv);
+        Workbook book = Workbook.read(new ByteArrayInputStream(zip(p)), Workbook.Format.XLSX);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        assertTrue(str(unzip(out.toByteArray()).get("xl/worksheets/sheet1.xml")).contains(dv));
+        book.getSheet(0).setDataValidations(new ArrayList<com.codename1.spreadsheet.DataValidation>());
+        out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        assertFalse(str(unzip(out.toByteArray()).get("xl/worksheets/sheet1.xml")).contains("promptTitle"));
+    }
+
+    @Test
     void xlsmKeepsMacrosAndNamesPivotTables() throws IOException {
         byte[] plain = xlsx(fixture("/spreadsheet-fixtures/calc.xlsx"));
         assertEquals(new ArrayList<String>(), PackagePassthrough.losses(plain,

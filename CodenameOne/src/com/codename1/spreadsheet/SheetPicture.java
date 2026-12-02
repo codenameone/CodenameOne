@@ -66,10 +66,14 @@ public final class SheetPicture {
     /// written after its geometry; null when it had none or was not read from one. Kept by
     /// every copy, since it belongs to the picture wherever it sits.
     String xlsxShapeStyle;
+    /// The address the XLSX source's `a:hlinkClick` opened, `#Sheet!A1` for a place in the
+    /// workbook, null for none.
+    String xlsxLink;
 
     // a copy of this picture's source markup onto p
     private SheetPicture kept(SheetPicture p) {
         p.xlsxShapeStyle = xlsxShapeStyle;
+        p.xlsxLink = xlsxLink;
         return p;
     }
 
