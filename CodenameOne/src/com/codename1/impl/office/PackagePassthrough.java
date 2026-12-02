@@ -3178,6 +3178,10 @@ public final class PackagePassthrough {
     /// styles the table names (and those they name in turn: data styles, parents, maps) come
     /// along under a `cn1s` prefix, so none meets a style of the writer's own numbering.
     static String odsSheets(String src, String out, Set<String> unedited) {
+        String whole = odsBody(src, out, unedited);
+        if (whole != null) {
+            return whole;
+        }
         StringBuilder r = new StringBuilder(out.length() + 4096);
         StringBuilder styles = new StringBuilder();
         Set<String> copied = new HashSet<String>();
@@ -3210,7 +3214,9 @@ public final class PackagePassthrough {
                 k = ke - 1;
             }
             int se = s < 0 ? -1 : tableEnd(src, s);
-            if (se < 0) {
+            // a validation is named by the spreadsheet, beside the tables, and the writer
+            // numbers its own: such a table keeps the model's copy unless every sheet goes back
+            if (se < 0 || src.substring(s, se).indexOf("table:content-validation-name=") >= 0) {
                 i = end - 1;
                 continue;
             }
@@ -3228,6 +3234,108 @@ public final class PackagePassthrough {
             return out;
         }
         return result.substring(0, close) + styles + result.substring(close);
+    }
+
+    /// `out` with its whole `office:spreadsheet` replaced by the source one, styles renamed as
+    /// [#odsSheets(String, String, Set)] does, when every sheet of both is unedited and they
+    /// have the same names in the same order: the named ranges, database ranges, pivot tables,
+    /// validations and calculation settings beside the tables then still describe them. Null
+    /// otherwise.
+    private static String odsBody(String src, String out, Set<String> unedited) {
+        List<String> a = tableNames(src, false);
+        List<String> w = tableNames(out, false);
+        if (!a.equals(w)) {
+            a = tableNames(src, true);
+        }
+        if (a.isEmpty() || !a.equals(w) || !unedited.containsAll(a)) {
+            return null;
+        }
+        String open = "<office:spreadsheet";
+        String close = "</office:spreadsheet>";
+        int s = src.indexOf(open);
+        int se = src.indexOf(close);
+        int o = out.indexOf(open);
+        int oe = out.indexOf(close);
+        int ac = out.indexOf("</office:automatic-styles>");
+        if (s < 0 || se < 0 || o < 0 || oe < 0 || ac < 0 || ac > o) {
+            return null;
+        }
+        String source = src.substring(s, se + close.length());
+        // the names are the workbook's, editable with every sheet untouched: the source's
+        // stay only while the writer wrote the same set of them
+        String nOpen = "<table:named-expressions";
+        String nClose = "</table:named-expressions>";
+        int ns = source.indexOf(nOpen);
+        int nse = source.indexOf(nClose);
+        int ws = out.indexOf(nOpen, o);
+        int wse = out.indexOf(nClose, o);
+        String srcNames = ns < 0 || nse < 0 ? "" : source.substring(ns, nse + nClose.length());
+        String outNames = ws < 0 || wse < 0 || wse > oe ? "" : out.substring(ws, wse + nClose.length());
+        if (!nameSet(srcNames).equals(nameSet(outNames))) {
+            if (ns >= 0 && nse >= 0) {
+                source = source.substring(0, ns) + outNames + source.substring(nse + nClose.length());
+            } else {
+                int last = source.lastIndexOf("</table:table>");
+                if (last < 0) {
+                    return null;
+                }
+                last += "</table:table>".length();
+                source = source.substring(0, last) + outNames + source.substring(last);
+            }
+        }
+        StringBuilder styles = new StringBuilder();
+        Set<String> copied = new HashSet<String>();
+        String body = renameStyles(src, source, styles, copied);
+        // and the automatic styles nothing names: the body is the source's, so its catalogue is
+        int as = src.indexOf("<office:automatic-styles");
+        int ae = src.indexOf("</office:automatic-styles>");
+        String mark = " style:name=\"";
+        for (int i = as < 0 ? -1 : src.indexOf(mark, as); i >= 0 && i < ae; i = src.indexOf(mark, i + 1)) {
+            int q = src.indexOf('"', i + mark.length());
+            if (q < 0) {
+                break;
+            }
+            String name = src.substring(i + mark.length(), q);
+            if (!copied.contains(name)) {
+                renameStyles(src, "<x style-name=\"" + name + "\"/>", styles, copied);
+            }
+        }
+        return out.substring(0, ac) + styles + out.substring(ac, o) + body
+                + out.substring(oe + close.length());
+    }
+
+    /// The `table:name` values in `xml`.
+    private static Set<String> nameSet(String xml) {
+        Set<String> names = new HashSet<String>();
+        String mark = " table:name=\"";
+        for (int i = xml.indexOf(mark); i >= 0; i = xml.indexOf(mark, i + 1)) {
+            int q = xml.indexOf('"', i + mark.length());
+            if (q < 0) {
+                break;
+            }
+            names.add(xml.substring(i + mark.length(), q));
+        }
+        return names;
+    }
+
+    /// The names of the top-level tables of `xml`, in order, without the cached copies of
+    /// external links' sheets when `skipLinked` is set.
+    private static List<String> tableNames(String xml, boolean skipLinked) {
+        List<String> names = new ArrayList<String>();
+        for (int i = nextTable(xml, 0); i >= 0; i = nextTable(xml, i + 1)) {
+            int gt = tagEnd(xml, i);
+            int end = tableEnd(xml, i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            // the cached copy of an external link's sheet is no sheet of the model's
+            int link = xml.indexOf("<table:table-source", gt);
+            if (!skipLinked || link < 0 || link > end) {
+                names.add(attrValue(xml.substring(i, gt + 1), "table:name"));
+            }
+            i = end - 1;
+        }
+        return names;
     }
 
     /// The start of the next `table:table` element of `xml` at or after `from`, or -1.
