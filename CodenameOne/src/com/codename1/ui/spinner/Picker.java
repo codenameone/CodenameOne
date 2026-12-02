@@ -2248,8 +2248,8 @@ public class Picker extends Button {
             start = end;
             end = t;
         }
-        rangeStart = start;
-        rangeEnd = start == null ? null : end;
+        rangeStart = start == null ? null : new Date(start.getTime());
+        rangeEnd = start == null || end == null ? null : new Date(end.getTime());
         updateValue();
     }
 
@@ -2259,7 +2259,7 @@ public class Picker extends Button {
     ///
     /// the start, or null when nothing is picked
     public Date getRangeStart() {
-        return rangeStart;
+        return rangeStart == null ? null : new Date(rangeStart.getTime());
     }
 
     /// The last day of the range.
@@ -2268,7 +2268,7 @@ public class Picker extends Button {
     ///
     /// the end, or null when nothing is picked
     public Date getRangeEnd() {
-        return rangeEnd;
+        return rangeEnd == null ? null : new Date(rangeEnd.getTime());
     }
 
     private void showRangeSheet() {

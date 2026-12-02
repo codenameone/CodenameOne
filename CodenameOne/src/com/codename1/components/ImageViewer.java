@@ -445,6 +445,8 @@ public class ImageViewer extends Component {
     @Override
     public void pointerPressed(int x, int y) {
         if (crop != null) {
+            // Component's own handling first, so press listeners still fire in crop mode.
+            super.pointerPressed(x, y);
             crop.pointerPressed(x, y);
             return;
         }
@@ -502,6 +504,7 @@ public class ImageViewer extends Component {
     @Override
     public void pointerReleased(int x, int y) {
         if (crop != null) {
+            super.pointerReleased(x, y);
             crop.pointerReleased(x, y);
             return;
         }
@@ -851,7 +854,7 @@ public class ImageViewer extends Component {
     /// attachment cropping step.
     ///
     /// ```java
-    /// ImageViewer cropper = new ImageViewer(photo);
+    /// ImageViewer cropper = new ImageViewer(Image.createImage(600, 400, 0xff336699));
     /// cropper.setCropMode(true);
     /// cropper.setCropAspectRatio(1f);
     /// cropper.setCropCircle(true);

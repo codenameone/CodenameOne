@@ -29,6 +29,7 @@ import com.codename1.messaging.Message;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
@@ -61,23 +62,25 @@ final class RatingDialog {
 
         // The one star control of the framework: RatingBar paints, hit-tests
         // and keys the stars. Whole stars only, and the rating is committed
-        // when the finger lifts (or a key changes it), so dragging across the
-        // row previews a value before it is sent.
-        final RatingBar stars = new RatingBar(MAX_STARS);
+        // when the finger lifts, so dragging across the
+        // row previews a value before it is sent. From the keyboard the arrows
+        // move the value and Fire sends it.
+        final RatingBar stars = new RatingBar(MAX_STARS) {
+            @Override
+            public void keyReleased(int keyCode) {
+                if (Display.getInstance().getGameAction(keyCode) == Display.GAME_FIRE) {
+                    commit(sheet, config, this);
+                    return;
+                }
+                super.keyReleased(keyCode);
+            }
+        };
         stars.setStep(1f);
         stars.setValue(0f);
         stars.addPointerReleasedListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
                 commit(sheet, config, stars);
-            }
-        });
-        stars.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                if (evt.getKeyEvent() >= 0) {
-                    commit(sheet, config, stars);
-                }
             }
         });
         content.add(stars);

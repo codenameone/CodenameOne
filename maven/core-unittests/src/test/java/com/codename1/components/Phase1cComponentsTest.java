@@ -161,6 +161,13 @@ class Phase1cComponentsTest extends UITestBase {
         assertEquals("ActionSheetDestructive", themed.getComponentAt(1).getUIID());
         assertEquals("Button", themed.getComponentAt(0).getUIID());
         assertEquals("Cancel", s.getCancelText());
+        s.show();
+        assertEquals(2, s.getContentPane().getComponentCount());
+        Sheet noCancel = new Sheet(null, "Photo");
+        noCancel.addAction("Share", c);
+        noCancel.setCancelText(null);
+        noCancel.show();
+        assertEquals(1, noCancel.getContentPane().getComponentCount());
     }
 
     @FormTest
