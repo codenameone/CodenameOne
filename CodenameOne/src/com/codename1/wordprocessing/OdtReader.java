@@ -1581,10 +1581,21 @@ final class OdtReader {
                 }
                 boolean fixed = "true".equals(x.attr("fixed"));
                 String dataStyle = x.attr("data-style-name");
+                String odfAttributes = null;
+                if (n.startsWith("variable-")) {
+                    String name = x.attr("name");
+                    if (instruction == null) {
+                        instruction = fieldInstruction(n) + " " + (name == null ? "" : name);
+                    }
+                    odfAttributes = fieldAttributes(x);
+                }
                 String shown = x.elementText();
                 Field field = new Field(instruction != null ? instruction : fieldInstruction(n), shown, fixed);
                 if (dataStyle != null) {
                     field = field.withOdfDataStyle(dataStyle, dataStyles.get(dataStyle));
+                }
+                if (odfAttributes != null) {
+                    field = field.withOdfAttributes(odfAttributes);
                 }
                 p.text.append(field, style(props, p.link, p.revision));
                 p.space = false;
@@ -1668,7 +1679,26 @@ final class OdtReader {
         "date", "DATE", "time", "TIME", "title", "TITLE", "author-name", "AUTHOR",
         "initial-creator", "AUTHOR", "file-name", "FILENAME", "word-count", "NUMWORDS",
         "subject", "SUBJECT", "chapter", "STYLEREF 1", "sequence-ref", "REF",
-        "database-display", "MERGEFIELD", "bookmark-ref", "REF"};
+        "database-display", "MERGEFIELD", "bookmark-ref", "REF",
+        "modification-date", "SAVEDATE", "creation-date", "CREATEDATE",
+        "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE"};
+
+    /// The attributes of a variable field as the file wrote them -- its name, value type,
+    /// value, display and formula -- each with a leading space; the data style, the lock and
+    /// our own instruction are carried by the field itself.
+    private static String fieldAttributes(XmlScanner x) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            if ((a.startsWith("text:") || a.startsWith("office:"))
+                    && !"text:fixed".equals(a)) {
+                b.append(' ').append(a).append("=\"");
+                DocxWriter.esc(b, x.attrValue(i));
+                b.append('"');
+            }
+        }
+        return b.toString();
+    }
 
     private static boolean isField(String n) {
         for (int i = 0; i < FIELDS.length; i += 2) {

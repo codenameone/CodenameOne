@@ -62,7 +62,9 @@ final class OdtWriter {
         "DATE", "date", "TIME", "time", "TITLE", "title", "AUTHOR", "author-name",
         "FILENAME", "file-name", "NUMWORDS", "word-count", "SUBJECT", "subject",
         "MERGEFIELD", "database-display", "ADDRESSBLOCK", "database-display", "GREETINGLINE", "database-display",
-        "SKIPIF", "database-display", "REF", "bookmark-ref", "PAGEREF", "bookmark-ref"};
+        "SKIPIF", "database-display", "REF", "bookmark-ref", "PAGEREF", "bookmark-ref",
+        "SAVEDATE", "modification-date", "CREATEDATE", "creation-date",
+        "SET", "variable-set", "ASK", "variable-input", "DOCVARIABLE", "variable-get"};
 
     private final Document doc;
     private final Map<TextStyle, String> textStyles = new LinkedHashMap<TextStyle, String>();
@@ -802,6 +804,13 @@ final class OdtWriter {
             }
             key.append("</style:tab-stops></style:paragraph-properties></style:style>");
         }
+        if (p.shading >= 0) {
+            // LibreOffice reads a paragraph's area from its fill; fo:background-color alone is
+            // the legacy spelling it keeps for older consumers
+            key.insert(key.length() - "</style:style>".length(),
+                    "<loext:graphic-properties draw:fill=\"solid\" draw:fill-color=\"#"
+                    + hex6(p.shading) + "\"/>");
+        }
         if (master != null) {
             key.insert(0, " style:master-page-name=\"" + master + "\"");
         }
@@ -1313,6 +1322,17 @@ final class OdtWriter {
                 b.append(" text:table-name=\"\" text:table-type=\"table\" text:column-name=\"");
                 DocxWriter.esc(b, fieldArgument(f.instruction));
                 b.append('"');
+            }
+            if (element.startsWith("variable-")) {
+                if (f.odfAttributes != null) {
+                    b.append(f.odfAttributes);
+                } else {
+                    // a variable named by the instruction alone; a value set is a string
+                    attribute(b, "text:name", fieldArgument(f.instruction));
+                    if (!"variable-get".equals(element)) {
+                        b.append(" office:value-type=\"string\"");
+                    }
+                }
             }
             if ("bookmark-ref".equals(element)) {
                 b.append(" text:reference-format=\"").append("PAGEREF".equals(type) ? "page"

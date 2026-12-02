@@ -46,6 +46,10 @@ public final class Field implements Inline {
     // the form field data (w:ffData) of a Word field as the file wrote it, null when none;
     // dropped with a new instruction, since it describes the form field the old one made
     final String docxFormData;
+    // the attributes of an OpenDocument variable or document field (a variable's name, value
+    // type, value, display and formula) as the file wrote them, each with its leading space,
+    // null when none; dropped with a new instruction, which names the variable afresh
+    final String odfAttributes;
 
     /// Creates a field.
     ///
@@ -72,12 +76,13 @@ public final class Field implements Inline {
     ///
     /// - `showCode`: whether it displays its instruction instead of its result
     public Field(String instruction, String result, boolean locked, boolean showCode) {
-        this(instruction, result, locked, showCode, null, null, null);
+        this(instruction, result, locked, showCode, null, null, null, null);
     }
 
     private Field(String instruction, String result, boolean locked, boolean showCode, String dataStyleName,
-            String dataStyle, String formData) {
+            String dataStyle, String formData, String odfAttributes) {
         this.docxFormData = formData;
+        this.odfAttributes = odfAttributes;
         this.odfDataStyleName = dataStyleName == null || dataStyle == null ? null : dataStyleName;
         this.odfDataStyle = this.odfDataStyleName == null ? null : dataStyle;
         this.instruction = instruction == null ? "" : instruction.trim();
@@ -96,7 +101,8 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withLocked(boolean value) {
-        return new Field(instruction, result, value, showCode, odfDataStyleName, odfDataStyle, docxFormData);
+        return new Field(instruction, result, value, showCode,
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
     }
 
     /// A copy that shows its code, or its result.
@@ -109,7 +115,8 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withShowCode(boolean value) {
-        return new Field(instruction, result, locked, value, odfDataStyleName, odfDataStyle, docxFormData);
+        return new Field(instruction, result, locked, value,
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
     }
 
     /// A copy with a new instruction, keeping the result until the next update.
@@ -128,11 +135,18 @@ public final class Field implements Inline {
     /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
     /// A copy carrying a Word form field's data; see `docxFormData`.
     Field withDocxFormData(String markup) {
-        return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, markup);
+        return new Field(instruction, result, locked, showCode,
+                odfDataStyleName, odfDataStyle, markup, odfAttributes);
     }
 
     Field withOdfDataStyle(String name, String markup) {
-        return new Field(instruction, result, locked, showCode, name, markup, docxFormData);
+        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes);
+    }
+
+    /// A copy carrying the OpenDocument attributes of its field element; see `odfAttributes`.
+    Field withOdfAttributes(String markup) {
+        return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
+                markup);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -168,7 +182,8 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withResult(String value) {
-        return new Field(instruction, value, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData);
+        return new Field(instruction, value, locked, showCode,
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes);
     }
 
     @Override
