@@ -379,6 +379,9 @@ public final class PackagePassthrough {
             Set<String> unedited) throws IOException {
         String srcMain = mainPart(src);
         String outMain = mainPart(out);
+        List<String[]> keptFrameIds = new ArrayList<String[]>();
+        List<String[]> dataParts = new ArrayList<String[]>();
+        out = keptFrames(src, out, srcMain, outMain, keptFrameIds, dataParts);
         Map<String, String> moved = new LinkedHashMap<String, String>();
         Map<String, byte[]> carried = new LinkedHashMap<String, byte[]>();
         StringBuilder rootExtra = new StringBuilder();
@@ -404,6 +407,8 @@ public final class PackagePassthrough {
         if (srcMain != null && outMain != null) {
             keptRelationships(src, out, srcMain, outMain, result, carried, moved);
             keptPartRelationships(src, out, srcMain, outMain, result, carried, moved);
+            keptFrameRelationships(src, out, keptFrameIds, result, carried, moved);
+            keptDiagramDrawings(dataParts, carried, moved);
         }
         if (srcMain != null && outMain != null) {
             externalLinks(src, srcMain, outMain, out, result, carried, moved);
@@ -2010,6 +2015,314 @@ public final class PackagePassthrough {
             }
             extra.append("/>");
         }
+    }
+
+    /// The graphic data kinds the presentation model reads; every other graphic frame on a
+    /// slide -- SmartArt, an embedded object, an ActiveX control -- is left out of the model.
+    private static final String[] READ_FRAMES = {"/drawingml/2006/table\"", "/drawingml/2006/chart\""};
+
+    /// `out` with each source slide's graphic frames the presentation model left out
+    /// written back into the slide at the same place in the deck, verbatim. Such a frame was
+    /// never in the model, so no edit can have touched it. Its relationship ids get the
+    /// [#KEPT_ID] prefix and are recorded in `kept` as {written slide, source slide, source id}
+    /// for [#keptFrameRelationships], which copies the parts they name (a diagram's data,
+    /// layout, colors and style, an object's payload and preview). A diagram's data names its
+    /// drawing by a relationship of the slide, not of its own; that one is recorded too, and in
+    /// `dataParts` as {data part, source id} for [#keptDiagramDrawings]. Slides are paired by
+    /// place, so a deck whose slide count changed is left as written.
+    private static Map<String, byte[]> keptFrames(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, List<String[]> kept, List<String[]> dataParts) {
+        if (srcMain == null || outMain == null) {
+            return out;
+        }
+        List<String> srcSlides = slideOrder(src, srcMain);
+        List<String> outSlides = slideOrder(out, outMain);
+        if (srcSlides.isEmpty() || srcSlides.size() != outSlides.size()) {
+            return out;
+        }
+        Map<String, byte[]> result = new LinkedHashMap<String, byte[]>(out);
+        for (int i = 0; i < srcSlides.size(); i++) {
+            String sp = srcSlides.get(i);
+            String op = outSlides.get(i);
+            String o = str(out.get(op));
+            if (o.indexOf(KEPT_ID) >= 0 || o.indexOf("</p:spTree>") < 0) {
+                continue;
+            }
+            String s = str(src.get(sp));
+            List<int[]> kids = treeChildren(s);
+            String slide = o;
+            int nextId = maxShapeId(o) + 1;
+            for (int k = 0; k < kids.size(); k++) {
+                String frame = s.substring(kids.get(k)[0], kids.get(k)[1]);
+                if (!keptFrame(frame)) {
+                    continue;
+                }
+                List<String> ids = new ArrayList<String>();
+                frame = keptIds(frame, sp, src, ids, dataParts);
+                String was = attrValue(firstTag(frame, "cNvPr"), "id");
+                if (was != null) {
+                    frame = replaceOnce(frame, "cNvPr id=\"" + was + "\"", "cNvPr id=\""
+                            + (nextId++) + "\"");
+                }
+                String anchor = k == 0 ? null : attrValue(firstTag(s.substring(kids.get(k - 1)[0],
+                        kids.get(k - 1)[1]), "cNvPr"), "name");
+                for (String id : ids) {
+                    kept.add(new String[] {op, sp, id});
+                }
+                slide = insertAfterNamed(slide, anchor, frame);
+            }
+            if (!slide.equals(o)) {
+                result.put(op, utf8(withNamespaces(slide, s)));
+            }
+        }
+        return result;
+    }
+
+    /// Whether a top-level slide element is a graphic frame the model does not read.
+    private static boolean keptFrame(String xml) {
+        if (!xml.startsWith("<p:graphicFrame") || xml.indexOf("cNvPr") < 0) {
+            return false;
+        }
+        int at = xml.indexOf("<a:graphicData");
+        int end = at < 0 ? -1 : tagEnd(xml, at);
+        if (end < 0) {
+            return false;
+        }
+        String tag = xml.substring(at, end);
+        for (String r : READ_FRAMES) {
+            if (tag.indexOf(r) >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// `frame` with each `r:` attribute's relationship id given the [#KEPT_ID] prefix; the
+    /// source ids are added to `ids`, with the drawing of a diagram, which is also added to
+    /// `dataParts`.
+    private static String keptIds(String frame, String slide, Map<String, byte[]> src,
+            List<String> ids, List<String[]> dataParts) {
+        Map<String, String> targets = new HashMap<String, String>();
+        for (Map<String, String> r : tags(src.get(relsOf(slide)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null
+                    && !"External".equals(r.get("TargetMode"))) {
+                targets.put(r.get("Id"), ZipParts.resolve(slide, r.get("Target")));
+            }
+        }
+        StringBuilder b = new StringBuilder();
+        int from = 0;
+        for (int i = frame.indexOf(" r:"); i >= 0; i = frame.indexOf(" r:", i + 1)) {
+            int eq = frame.indexOf("=\"", i);
+            int gap = frame.indexOf(' ', i + 1);
+            if (eq < 0 || gap >= 0 && gap < eq) {
+                continue;
+            }
+            int end = frame.indexOf('"', eq + 2);
+            if (end < 0) {
+                break;
+            }
+            String id = frame.substring(eq + 2, end);
+            b.append(frame, from, eq + 2).append(attr(KEPT_ID + id));
+            ids.add(id);
+            from = end;
+            String data = frame.startsWith(" r:dm=", i) ? targets.get(id) : null;
+            if (data != null) {
+                String drawing = attrValue(firstTag(str(src.get(data)), "dataModelExt"), "relId");
+                if (drawing != null && targets.get(drawing) != null) {
+                    ids.add(drawing);
+                    dataParts.add(new String[] {data, drawing});
+                }
+            }
+        }
+        return b.append(frame.substring(from)).toString();
+    }
+
+    /// Points each carried diagram data part recorded by [#keptFrames] at its drawing's kept
+    /// relationship id.
+    private static void keptDiagramDrawings(List<String[]> dataParts, Map<String, byte[]> carried,
+            Map<String, String> moved) {
+        for (String[] d : dataParts) {
+            String placed = moved.get(d[0]);
+            byte[] data = placed == null ? null : carried.get(placed);
+            if (data != null) {
+                carried.put(placed, utf8(replaceOnce(str(data), "relId=\"" + d[1] + "\"",
+                        "relId=\"" + attr(KEPT_ID + d[1]) + "\"")));
+            }
+        }
+    }
+
+    /// Adds to each written slide the source relationships [#keptFrames] recorded for it, under
+    /// their kept ids, copying the parts they target.
+    private static void keptFrameRelationships(Map<String, byte[]> src, Map<String, byte[]> out,
+            List<String[]> kept, Map<String, byte[]> result, Map<String, byte[]> carried,
+            Map<String, String> moved) {
+        Map<String, StringBuilder> extra = new LinkedHashMap<String, StringBuilder>();
+        Set<String> done = new HashSet<String>();
+        for (String[] k : kept) {
+            if (!done.add(k[0] + '\n' + k[2])) {
+                continue;
+            }
+            Map<String, String> r = null;
+            for (Map<String, String> t : tags(src.get(relsOf(k[1])), "Relationship")) {
+                if (r == null && k[2].equals(t.get("Id"))) {
+                    r = t;
+                }
+            }
+            String target = r == null || r.get("Type") == null ? null : r.get("Target");
+            if (target == null) {
+                continue;
+            }
+            boolean external = "External".equals(r.get("TargetMode"));
+            if (!external) {
+                String path = ZipParts.resolve(k[1], target);
+                if (!src.containsKey(path)) {
+                    continue;
+                }
+                String to = moved.get(path);
+                target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+            }
+            StringBuilder b = extra.get(k[0]);
+            if (b == null) {
+                b = new StringBuilder();
+                extra.put(k[0], b);
+            }
+            b.append("<Relationship Id=\"").append(attr(KEPT_ID + k[2])).append("\" Type=\"")
+                    .append(attr(r.get("Type"))).append("\" Target=\"").append(attr(target))
+                    .append('"');
+            if (external) {
+                b.append(" TargetMode=\"External\"");
+            }
+            b.append("/>");
+        }
+        for (Map.Entry<String, StringBuilder> e : extra.entrySet()) {
+            String relPart = relsOf(e.getKey());
+            byte[] cur = result.get(relPart);
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relPart, insertBefore(cur, RELS_END, e.getValue()));
+        }
+    }
+
+    /// The start and end of each element directly inside the first `p:spTree` of `xml`.
+    private static List<int[]> treeChildren(String xml) {
+        List<int[]> r = new ArrayList<int[]>();
+        int at = xml.indexOf("<p:spTree");
+        int i = at < 0 ? -1 : tagEnd(xml, at);
+        if (i < 0 || xml.charAt(i - 1) == '/') {
+            return r;
+        }
+        i++;
+        int depth = 0;
+        int start = -1;
+        while (i < xml.length()) {
+            int lt = xml.indexOf('<', i);
+            if (lt < 0 || lt + 1 >= xml.length()) {
+                break;
+            }
+            String skip = xml.startsWith("<!--", lt) ? "-->"
+                    : xml.startsWith("<![CDATA[", lt) ? "]]>" : null;
+            if (skip != null) {
+                int e = xml.indexOf(skip, lt);
+                if (e < 0) {
+                    break;
+                }
+                i = e + 3;
+                continue;
+            }
+            int gt = tagEnd(xml, lt);
+            if (gt < 0) {
+                break;
+            }
+            char c = xml.charAt(lt + 1);
+            if (c == '/') {
+                if (depth == 0) {
+                    return r;
+                }
+                depth--;
+                if (depth == 0) {
+                    r.add(new int[] {start, gt + 1});
+                }
+            } else if (c != '?' && c != '!') {
+                if (xml.charAt(gt - 1) != '/') {
+                    if (depth == 0) {
+                        start = lt;
+                    }
+                    depth++;
+                } else if (depth == 0) {
+                    r.add(new int[] {lt, gt + 1});
+                }
+            }
+            i = gt + 1;
+        }
+        return r;
+    }
+
+    /// The first start tag of `xml` whose local name is `local`, or an empty string.
+    private static String firstTag(String xml, String local) {
+        for (int i = xml.indexOf(local); i > 0; i = xml.indexOf(local, i + 1)) {
+            char before = xml.charAt(i - 1);
+            int after = i + local.length();
+            if ((before == '<' || before == ':') && after < xml.length()
+                    && (space(xml.charAt(after)) || xml.charAt(after) == '/'
+                    || xml.charAt(after) == '>')) {
+                int lt = xml.lastIndexOf('<', i);
+                int gt = lt < 0 ? -1 : tagEnd(xml, lt);
+                if (gt > i) {
+                    return xml.substring(lt, gt + 1);
+                }
+            }
+        }
+        return "";
+    }
+
+    /// The largest `cNvPr` id in a written slide.
+    private static int maxShapeId(String xml) {
+        int max = 1;
+        for (int i = xml.indexOf("cNvPr id=\""); i >= 0; i = xml.indexOf("cNvPr id=\"", i + 1)) {
+            int end = xml.indexOf('"', i + 10);
+            long n = end < 0 ? 0 : number(xml.substring(i + 10, end));
+            if (n > max && n < 1000000) {
+                max = (int) n;
+            }
+        }
+        return max;
+    }
+
+    /// `slide` with `add` placed after the top-level element whose `cNvPr` is named `anchor`
+    /// when exactly one is, else at the end of the shape tree.
+    private static String insertAfterNamed(String slide, String anchor, String add) {
+        if (anchor != null && anchor.length() > 0) {
+            String key = "name=\"" + anchor + "\"";
+            int at = slide.indexOf(key);
+            if (at >= 0 && slide.indexOf(key, at + 1) < 0) {
+                for (int[] k : treeChildren(slide)) {
+                    if (k[0] < at && at < k[1]) {
+                        return slide.substring(0, k[1]) + add + slide.substring(k[1]);
+                    }
+                }
+            }
+        }
+        int close = slide.lastIndexOf("</p:spTree>");
+        return slide.substring(0, close) + add + slide.substring(close);
+    }
+
+    /// `slide` declaring on its root every namespace the source slide's root declares.
+    private static String withNamespaces(String slide, String source) {
+        Map<String, String> have = rootNamespaces(slide);
+        StringBuilder add = new StringBuilder();
+        for (Map.Entry<String, String> e : rootNamespaces(source).entrySet()) {
+            if (!have.containsKey(e.getKey())) {
+                add.append(' ').append(e.getKey()).append("=\"").append(attr(e.getValue()))
+                        .append('"');
+            }
+        }
+        int at = slide.indexOf("<p:sld");
+        int end = at < 0 ? -1 : tagEnd(slide, at);
+        if (add.length() == 0 || end < 0) {
+            return slide;
+        }
+        return slide.substring(0, end) + add + slide.substring(end);
     }
 
     /// Workbook parts reached only through the workbook's relationships that the spreadsheet

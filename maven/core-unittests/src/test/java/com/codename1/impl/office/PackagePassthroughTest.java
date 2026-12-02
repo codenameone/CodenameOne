@@ -293,6 +293,57 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void pptxKeepsSmartArtTheModelLeavesOut() throws IOException {
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
+                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
+        String slide = "ppt/slides/slide1.xml";
+        String rels = "ppt/slides/_rels/slide1.xml.rels";
+        assertTrue(p.containsKey(slide));
+        String dgm = "application/vnd.openxmlformats-officedocument.drawingml.diagram";
+        p.put(rels, utf(str(p.get(rels)).replace("</Relationships>",
+                "<Relationship Id=\"rIdD\" Type=\"" + R + "diagramData\" Target=\"../diagrams/data1.xml\"/>"
+                + "<Relationship Id=\"rIdL\" Type=\"" + R + "diagramLayout\" Target=\"../diagrams/layout1.xml\"/>"
+                + "<Relationship Id=\"rIdW\" Type=\"" + MS + "2007/relationships/diagramDrawing\" "
+                + "Target=\"../diagrams/drawing1.xml\"/></Relationships>")));
+        p.put("ppt/diagrams/data1.xml", utf("<dgm:dataModel xmlns:dgm=\"http://schemas.openxmlformats.org/"
+                + "drawingml/2006/diagram\"><dgm:extLst><a:ext xmlns:a=\"http://schemas.openxmlformats.org/"
+                + "drawingml/2006/main\" uri=\"x\"><dsp:dataModelExt xmlns:dsp=\"" + MS + "drawing/2008/diagram\""
+                + " relId=\"rIdW\"/></a:ext></dgm:extLst></dgm:dataModel>"));
+        p.put("ppt/diagrams/layout1.xml", utf("<dgm:layoutDef xmlns:dgm=\"http://schemas.openxmlformats.org/"
+                + "drawingml/2006/diagram\" uniqueId=\"urn:test\"/>"));
+        p.put("ppt/diagrams/drawing1.xml", utf("<dsp:drawing xmlns:dsp=\"" + MS + "drawing/2008/diagram\"/>"));
+        override(p, "/ppt/diagrams/data1.xml", dgm + "Data+xml");
+        override(p, "/ppt/diagrams/layout1.xml", dgm + "Layout+xml");
+        override(p, "/ppt/diagrams/drawing1.xml", "application/vnd.ms-office.drawingml.diagramDrawing+xml");
+        String frame = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"77\" name=\"Diagram 1\"/>"
+                + "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"1\" y=\"2\"/>"
+                + "<a:ext cx=\"300\" cy=\"400\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas."
+                + "openxmlformats.org/drawingml/2006/diagram\"><dgm:relIds xmlns:dgm=\"http://schemas."
+                + "openxmlformats.org/drawingml/2006/diagram\" r:dm=\"rIdD\" r:lo=\"rIdL\"/></a:graphicData>"
+                + "</a:graphic></p:graphicFrame>";
+        replace(p, slide, "</p:spTree>", frame + "</p:spTree>");
+        byte[] source = zip(p);
+        byte[] written = pptx(source);
+        assertFalse(str(unzip(written).get(slide)).contains("relIds"));
+        byte[] saved = PackagePassthrough.carry(source, written);
+        Map<String, byte[]> s = unzip(saved);
+        String out = str(s.get(slide));
+        // the frame comes back as it was read, its relationships renamed and copied with their parts
+        assertTrue(out.contains("r:dm=\"rIdCn1KrIdD\" r:lo=\"rIdCn1KrIdL\""), out);
+        assertTrue(out.contains("<a:off x=\"1\" y=\"2\"/><a:ext cx=\"300\" cy=\"400\"/>"), out);
+        String outRels = str(s.get(rels));
+        assertTrue(outRels.contains("Id=\"rIdCn1KrIdD\""), outRels);
+        assertTrue(outRels.contains("Id=\"rIdCn1KrIdW\""), outRels);
+        assertTrue(str(s.get("ppt/diagrams/data1.xml")).contains("relId=\"rIdCn1KrIdW\""));
+        assertTrue(s.containsKey("ppt/diagrams/drawing1.xml"));
+        assertTrue(str(s.get("[Content_Types].xml")).contains("diagramLayout+xml"));
+        Presentation.read(new ByteArrayInputStream(saved), Presentation.Format.PPTX);
+        for (String loss : PackagePassthrough.losses(source, saved)) {
+            assertFalse(loss.indexOf("diagram") >= 0 || loss.indexOf("relIds") >= 0, loss);
+        }
+    }
+
+    @Test
     void odfKeepsMacroLibrariesAndSettings() throws IOException {
         byte[] odt = odf(Document.read(new ByteArrayInputStream(docx(fixture("/wordprocessing/pages.docx"))),
                 Document.Format.DOCX), null, null);
