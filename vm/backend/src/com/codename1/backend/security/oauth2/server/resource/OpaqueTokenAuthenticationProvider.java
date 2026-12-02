@@ -26,6 +26,7 @@ import com.codename1.backend.security.Authentication;
 import com.codename1.backend.security.AuthenticationProvider;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.SimpleGrantedAuthority;
+import com.codename1.backend.security.oauth2.core.OAuth2Parameters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +53,9 @@ public final class OpaqueTokenAuthenticationProvider implements AuthenticationPr
         List<GrantedAuthority> authorities = new ArrayList<GrantedAuthority>();
         Object scope = claims.get("scope");
         if (scope instanceof String) {
-            for (String one : ((String) scope).split(" ")) {
-                if (one.length() > 0) {
-                    authorities.add(new SimpleGrantedAuthority("SCOPE_" + one));
-                }
+            // Not String.split: the compiled runtime has no regex there.
+            for (String one : OAuth2Parameters.scopes((String) scope)) {
+                authorities.add(new SimpleGrantedAuthority("SCOPE_" + one));
             }
         }
         BearerTokenAuthentication result = new BearerTokenAuthentication(bearer.getToken(), claims,

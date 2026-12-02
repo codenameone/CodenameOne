@@ -70,7 +70,9 @@ class PushedAuthorizationTest {
                 web("1", "web").build(),
                 web("2", "strict").clientSettings(ClientSettings.builder()
                         .requirePushedAuthorizationRequests(true).build()).build(),
-                web("3", "other").build());
+                web("3", "other").build(),
+                web("4", "asks").clientSettings(ClientSettings.builder()
+                        .requireAuthorizationConsent(true).build()).build());
         Object[] users = {new InMemoryUserDetailsManager(
                 User.withUsername("ada").password("{noop}ada-pw").roles("USER").build())};
         return SecuredServer.start(settings, "test", users, APP,
@@ -130,6 +132,31 @@ class PushedAuthorizationTest {
             // Used up.
             Reply again = server.get(byUri("web", uri), "Accept", "text/html");
             assertEquals(400, again.status, again.toString());
+        }
+    }
+
+    @Test
+    void aPushedRequestSurvivesTheConsentPage() throws Exception {
+        try (SecuredServer server = start()) {
+            String verifier = OAuth2Parameters.random(32);
+            String url = byUri("asks", pushed(server, "asks", verifier));
+            Reply page = authorize(server, url);
+            assertEquals(200, page.status, page.toString());
+            String marker = "action=\"";
+            int at = page.body.indexOf(marker) + marker.length();
+            String action = page.body.substring(at, page.body.indexOf('"', at)).replace("&amp;", "&");
+            assertTrue(action.contains("request_uri="), action);
+            Reply back = server.call("POST", action, form("_csrf", OAuth2Testing.field(page.body, "_csrf"),
+                    "ticket", OAuth2Testing.field(page.body, "ticket"), "decision", "approve",
+                    "scope", "orders:read"), FORM);
+            assertEquals(302, back.status, back.toString());
+            Map<String, String> answer = query(back.header("Location"));
+            assertEquals("s1", answer.get("state"));
+            Reply token = server.call("POST", "/oauth2/token", form("grant_type", "authorization_code",
+                    "code", answer.get("code"), "redirect_uri", CB, "code_verifier", verifier), FORM,
+                    "Authorization", OAuth2Testing.basic("asks", "secret"));
+            assertEquals(200, token.status, token.toString());
+            assertEquals("openid orders:read", json(token).get("scope"));
         }
     }
 

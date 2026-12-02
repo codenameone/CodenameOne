@@ -278,6 +278,17 @@ class OAuth2StoresTest {
         assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, OAuth2Parameters.sha256("other"), 1000L));
         assertTrue(store.consumeToken(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L));
         assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN, hash, 1000L), "revoked");
+        // A pushed request of the same hash is a different row.
+        store.addTokenData(OAuth2AuthorizationService.PUSHED_REQUEST, "", OAuth2Parameters.sha256("urn"),
+                2000L, "client_id=web&scope=openid");
+        assertEquals("client_id=web&scope=openid", store.findTokenData(
+                OAuth2AuthorizationService.PUSHED_REQUEST, OAuth2Parameters.sha256("urn"), 1000L)[0]);
+        assertNull(store.findTokenData(OAuth2AuthorizationService.ACCESS_TOKEN,
+                OAuth2Parameters.sha256("urn"), 1000L));
+        assertTrue(store.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256("urn"), 1000L));
+        assertFalse(store.consumeToken(OAuth2AuthorizationService.PUSHED_REQUEST,
+                OAuth2Parameters.sha256("urn"), 1000L), "a request_uri is used once");
     }
 
     @ParameterizedTest
