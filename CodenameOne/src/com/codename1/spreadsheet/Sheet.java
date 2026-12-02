@@ -115,9 +115,9 @@ public final class Sheet extends AbstractTableModel {
     boolean fingerprinted;
 
     /// Whether the sheet is known to be written exactly as it was when its file was read.
-    /// Only an Excel workbook with pivot tables keeps what this compares against, since what
-    /// a save carries over from such a file depends on which sheets were edited; for any
-    /// other sheet the answer is `false`.
+    /// Only an Excel workbook with pivot tables and an OpenDocument spreadsheet keep what this
+    /// compares against, since what a save carries over from such a file depends on which
+    /// sheets were edited; for any other sheet the answer is `false`.
     ///
     /// #### Returns
     ///

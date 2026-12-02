@@ -254,7 +254,7 @@ public final class PackagePassthrough {
             return ooxml(src, out, uneditedSheets, slideSources);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
-            return odf(src, out);
+            return odf(src, out, uneditedSheets);
         }
         return written;
     }
@@ -766,14 +766,23 @@ public final class PackagePassthrough {
                     "office:styles/*style:style/style:paragraph-properties"}},
         // ODP styles.xml: as above, and the master pages and the handout master, which the
         // presentation model never holds, come back with whatever else the master styles keep
-        {{"presentation-styles.xml"}, {"style", "list-style", "page-layout",
-                "page-layout-properties", "text-properties", "paragraph-properties",
+        // The model holds no named style of a deck: the writer emits a fixed catalogue, so a
+        // source style it did not write (and a list style nested in graphic properties, the
+        // children of a style it did) was never edited and comes back
+        {{"presentation-styles.xml"}, {"page-layout",
+                "page-layout-properties", "text-properties",
                 "table-properties",
                 "font-face", "number-style", "date-style", "time-style", "currency-style",
                 "percentage-style", "boolean-style", "text-style", "header", "footer",
                 "header-first", "footer-first", "header-left", "footer-left"},
                 {"office:styles", "office:automatic-styles", "office:master-styles",
-                    "office:styles/*style:default-style"}},
+                    "office:styles/*style:default-style", "office:styles/*style:style",
+                    "office:styles/*style:default-style/style:paragraph-properties",
+                    "office:styles/*style:style/style:graphic-properties",
+                    "office:styles/*style:style/style:paragraph-properties"}},
+        // ODP content.xml: the deck's slide-show settings, which the model does not hold
+        {{"presentation-content.xml"}, {"page", "font-face", "style", "list-style",
+                "automatic-styles", "body"}, {"office:body/office:presentation"}},
         {{"meta.xml"}, {"title", "editing-cycles", "editing-duration", "document-statistic",
                 "generator", "date", "user-defined"}, {"office:meta"}},
         {{"content.xml"}, {"p", "h", "list", "table", "section", "table-of-content", "frame",
@@ -3012,7 +3021,8 @@ public final class PackagePassthrough {
                 && !name.startsWith("META-INF/") && !"mimetype".equals(name);
     }
 
-    private static byte[] odf(Map<String, byte[]> src, Map<String, byte[]> out) throws IOException {
+    private static byte[] odf(Map<String, byte[]> src, Map<String, byte[]> out,
+            Set<String> uneditedSheets) throws IOException {
         Set<String> outDirs = new HashSet<String>();
         for (String name : out.keySet()) {
             int slash = name.indexOf('/');
@@ -3050,10 +3060,27 @@ public final class PackagePassthrough {
                 String type = "styles.xml".equals(name) && isPresentation(src) ? "presentation-styles.xml"
                         : name;
                 type = "styles.xml".equals(type) && isText(src) ? "text-styles.xml" : type;
+                type = "content.xml".equals(name) && isPresentation(src) ? "presentation-content.xml"
+                        : type;
                 byte[] m = mergePart(type, src.get(name), out.get(name));
                 if (m != null) {
                     result.put(name, m);
                 }
+            }
+        }
+        if (uneditedSheets != null && !uneditedSheets.isEmpty() && src.containsKey("content.xml")
+                && result.containsKey("content.xml")) {
+            String was = str(result.get("content.xml"));
+            String tables = odsSheets(str(src.get("content.xml")), was, uneditedSheets);
+            if (!tables.equals(was)) {
+                result.put("content.xml", utf8(tables));
+            }
+        }
+        if (isPresentation(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
+            String was = str(result.get("content.xml"));
+            String notes = odpNotes(str(src.get("content.xml")), was);
+            if (!notes.equals(was)) {
+                result.put("content.xml", utf8(notes));
             }
         }
         if (src.containsKey("styles.xml") && result.containsKey("styles.xml")) {
@@ -3066,6 +3093,296 @@ public final class PackagePassthrough {
         result.putAll(carried);
         odfPictures(src, result);
         return zip(result);
+    }
+
+    /// Style reference attributes a notes page carries, renamed together with the automatic
+    /// styles they name when [#odpNotes(String, String)] puts the page back.
+    private static final String[] NOTES_STYLE_ATTRS = {"draw:style-name", "presentation:style-name",
+        "draw:text-style-name", "text:style-name"};
+
+    /// `out` with the notes page of each source slide put back on the written slide of the same
+    /// `draw:name`, when the writer wrote that slide none and the source notes hold no text: an
+    /// empty notes page (its thumbnail and placeholder geometry) is one the model never held,
+    /// while notes with text the writer dropped were deleted. The content automatic styles the
+    /// page names come along under a `cn1n` prefix, so they meet none of the writer's.
+    static String odpNotes(String src, String out) {
+        Map<String, String> notes = new HashMap<String, String>();
+        String open = "<draw:page ";
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int gt = tagEnd(src, i);
+            int end = src.indexOf("</draw:page>", i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            String name = attrValue(src.substring(i, gt + 1), "draw:name");
+            int n = src.indexOf("<presentation:notes", gt);
+            if (name != null && n >= 0 && n < end) {
+                int ne = src.indexOf("</presentation:notes>", n);
+                if (ne >= 0 && ne < end && plainText(src, n, ne).length() == 0) {
+                    notes.put(name, src.substring(n, ne + "</presentation:notes>".length()));
+                }
+            }
+        }
+        if (notes.isEmpty()) {
+            return out;
+        }
+        StringBuilder r = new StringBuilder(out.length() + 1024);
+        StringBuilder styles = new StringBuilder();
+        Set<String> copied = new HashSet<String>();
+        int from = 0;
+        for (int i = out.indexOf(open); i >= 0; i = out.indexOf(open, i + 1)) {
+            int gt = tagEnd(out, i);
+            int end = out.indexOf("</draw:page>", i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            String block = notes.get(attrValue(out.substring(i, gt + 1), "draw:name"));
+            int has = out.indexOf("<presentation:notes", gt);
+            if (block == null || (has >= 0 && has < end)) {
+                continue;
+            }
+            for (String a : NOTES_STYLE_ATTRS) {
+                String mark = a + "=\"";
+                for (int k = block.indexOf(mark); k >= 0; k = block.indexOf(mark, k + 1)) {
+                    int q = block.indexOf('"', k + mark.length());
+                    if (q < 0) {
+                        break;
+                    }
+                    String style = block.substring(k + mark.length(), q);
+                    String def = automaticStyle(src, style);
+                    if (def == null) {
+                        continue;
+                    }
+                    if (copied.add(style)) {
+                        styles.append(replaceAll(def, "style:name=\"" + style + "\"",
+                                "style:name=\"cn1n" + style + "\""));
+                    }
+                    block = block.substring(0, k + mark.length()) + "cn1n" + block.substring(k + mark.length());
+                }
+            }
+            r.append(out, from, end).append(block);
+            from = end;
+        }
+        r.append(out, from, out.length());
+        String result = r.toString();
+        int close = result.indexOf("</office:automatic-styles>");
+        if (styles.length() > 0 && close >= 0) {
+            result = result.substring(0, close) + styles + result.substring(close);
+        }
+        return result;
+    }
+
+    /// `out` with each `table:table` named in `unedited` replaced by the source table of that
+    /// name, verbatim: a sheet the user never touched keeps its charts, shapes, covered cells,
+    /// rich text and every style property the model does not hold. The content automatic
+    /// styles the table names (and those they name in turn: data styles, parents, maps) come
+    /// along under a `cn1s` prefix, so none meets a style of the writer's own numbering.
+    static String odsSheets(String src, String out, Set<String> unedited) {
+        StringBuilder r = new StringBuilder(out.length() + 4096);
+        StringBuilder styles = new StringBuilder();
+        Set<String> copied = new HashSet<String>();
+        int from = 0;
+        for (int i = nextTable(out, 0); i >= 0; i = nextTable(out, i + 1)) {
+            int gt = tagEnd(out, i);
+            int end = tableEnd(out, i);
+            if (gt < 0 || end < 0) {
+                break;
+            }
+            String name = attrValue(out.substring(i, gt + 1), "table:name");
+            if (name == null || !unedited.contains(name)) {
+                i = end - 1;
+                continue;
+            }
+            int s = -1;
+            for (int k = nextTable(src, 0); k >= 0; k = nextTable(src, k + 1)) {
+                int kg = tagEnd(src, k);
+                if (kg < 0) {
+                    break;
+                }
+                if (name.equals(attrValue(src.substring(k, kg + 1), "table:name"))) {
+                    s = k;
+                    break;
+                }
+                int ke = tableEnd(src, k);
+                if (ke < 0) {
+                    break;
+                }
+                k = ke - 1;
+            }
+            int se = s < 0 ? -1 : tableEnd(src, s);
+            if (se < 0) {
+                i = end - 1;
+                continue;
+            }
+            r.append(out, from, i).append(renameStyles(src, src.substring(s, se), styles, copied));
+            from = end;
+            i = end - 1;
+        }
+        if (from == 0) {
+            return out;
+        }
+        r.append(out, from, out.length());
+        String result = r.toString();
+        int close = result.indexOf("</office:automatic-styles>");
+        if (close < 0) {
+            return out;
+        }
+        return result.substring(0, close) + styles + result.substring(close);
+    }
+
+    /// The start of the next `table:table` element of `xml` at or after `from`, or -1.
+    private static int nextTable(String xml, int from) {
+        String open = "<table:table";
+        for (int i = xml.indexOf(open, from); i >= 0; i = xml.indexOf(open, i + 1)) {
+            int c = i + open.length();
+            if (c < xml.length() && (xml.charAt(c) == ' ' || xml.charAt(c) == '>')) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /// The index just past the close of the `table:table` opening at `at`, or -1.
+    private static int tableEnd(String xml, int at) {
+        int gt = tagEnd(xml, at);
+        if (gt < 0) {
+            return -1;
+        }
+        if (xml.charAt(gt - 1) == '/') {
+            return gt + 1;
+        }
+        String close = "</table:table>";
+        int depth = 1;
+        int i = gt + 1;
+        while (depth > 0) {
+            int c = xml.indexOf(close, i);
+            if (c < 0) {
+                return -1;
+            }
+            int o = nextTable(xml, i);
+            if (o >= 0 && o < c) {
+                int og = tagEnd(xml, o);
+                if (og < 0) {
+                    return -1;
+                }
+                if (xml.charAt(og - 1) != '/') {
+                    depth++;
+                }
+                i = og + 1;
+            } else {
+                depth--;
+                i = c + close.length();
+            }
+        }
+        return i;
+    }
+
+    /// `fragment` with every `...style-name` attribute that names an automatic style of `src`
+    /// prefixed `cn1s`, each such style (renamed the same way, recursively) appended to
+    /// `styles` once.
+    private static String renameStyles(String src, String fragment, StringBuilder styles,
+            Set<String> copied) {
+        String mark = "style-name=\"";
+        StringBuilder b = new StringBuilder(fragment.length() + 256);
+        int from = 0;
+        for (int k = fragment.indexOf(mark); k >= 0; k = fragment.indexOf(mark, k + 1)) {
+            int v = k + mark.length();
+            int q = fragment.indexOf('"', v);
+            int lt = fragment.lastIndexOf('<', k);
+            if (q < 0) {
+                break;
+            }
+            if (lt < 0 || fragment.lastIndexOf('>', k) > lt) {
+                continue;
+            }
+            String style = fragment.substring(v, q);
+            String def = automaticElement(src, style);
+            if (def == null) {
+                continue;
+            }
+            if (copied.add(style)) {
+                String own = "style:name=\"" + style + "\"";
+                int at = def.indexOf(own);
+                String renamed = def.substring(0, at) + "style:name=\"cn1s" + style + "\""
+                        + def.substring(at + own.length());
+                styles.append(renameStyles(src, renamed, styles, copied));
+            }
+            b.append(fragment, from, v).append("cn1s");
+            from = v;
+        }
+        return b.append(fragment, from, fragment.length()).toString();
+    }
+
+    /// The element of the automatic styles of `xml` whose `style:name` is `name`, whole, or
+    /// null: a style, a list style or a data style.
+    private static String automaticElement(String xml, String name) {
+        int a = xml.indexOf("<office:automatic-styles");
+        int e = xml.indexOf("</office:automatic-styles>");
+        if (a < 0 || e < 0) {
+            return null;
+        }
+        String mark = " style:name=\"" + name + "\"";
+        for (int at = xml.indexOf(mark, a); at >= 0 && at < e; at = xml.indexOf(mark, at + 1)) {
+            int lt = xml.lastIndexOf('<', at);
+            if (lt < a || xml.lastIndexOf('>', at) > lt) {
+                continue;
+            }
+            int sp = lt + 1;
+            while (sp < at && xml.charAt(sp) > ' ') {
+                sp++;
+            }
+            String qname = xml.substring(lt + 1, sp);
+            int gt = tagEnd(xml, lt);
+            if (gt < 0 || gt > e) {
+                return null;
+            }
+            if (xml.charAt(gt - 1) == '/') {
+                return xml.substring(lt, gt + 1);
+            }
+            int end = xml.indexOf("</" + qname + ">", gt);
+            return end < 0 || end > e ? null : xml.substring(lt, end + qname.length() + 3);
+        }
+        return null;
+    }
+
+    /// The text of `xml` between `from` and `to` with every tag left out, trimmed.
+    private static String plainText(String xml, int from, int to) {
+        StringBuilder b = new StringBuilder();
+        boolean inTag = false;
+        for (int i = from; i < to; i++) {
+            char c = xml.charAt(i);
+            if (c == '<') {
+                inTag = true;
+            } else if (c == '>') {
+                inTag = false;
+            } else if (!inTag && c > ' ') {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    /// The `style:style` named `name` in the automatic styles of `xml`, whole, or null.
+    private static String automaticStyle(String xml, String name) {
+        int a = xml.indexOf("<office:automatic-styles");
+        int e = xml.indexOf("</office:automatic-styles>");
+        if (a < 0 || e < 0) {
+            return null;
+        }
+        String mark = "<style:style style:name=\"" + name + "\"";
+        int at = xml.indexOf(mark, a);
+        if (at < 0 || at > e) {
+            return null;
+        }
+        int gt = tagEnd(xml, at);
+        if (gt < 0) {
+            return null;
+        }
+        if (xml.charAt(gt - 1) == '/') {
+            return xml.substring(at, gt + 1);
+        }
+        int end = xml.indexOf("</style:style>", gt);
+        return end < 0 || end > e ? null : xml.substring(at, end + "</style:style>".length());
     }
 
     private static boolean directoryOf(String path, Map<String, byte[]> carried) {
