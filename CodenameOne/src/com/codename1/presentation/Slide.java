@@ -58,13 +58,13 @@ public final class Slide {
     /// The package part the slide was read from, or null; see [#getSource()].
     private final String source;
 
-    /// The color map override, in the order of [#COLOR_MAP_KEYS], or null to use the master's.
+    /// The color map override, in the order `bg1`, `tx1`, `bg2`, `tx2`, `accent1`-`accent6`, `hlink`, `folHlink`, or null to use the master's.
     private final String[] colorMap;
 
     /// The scheme color names a color map override assigns, in the order
     /// [#getColorMapOverride()] lists their targets: `bg1`, `tx1`, `bg2`, `tx2`, the six
     /// accents, `hlink` and `folHlink`.
-    public static final String[] COLOR_MAP_KEYS = {"bg1", "tx1", "bg2", "tx2", "accent1",
+    static final String[] COLOR_MAP_KEYS = {"bg1", "tx1", "bg2", "tx2", "accent1",
         "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"};
 
     /// The builds as they were read from [#source], or null.
@@ -425,7 +425,7 @@ public final class Slide {
     }
 
     /// The theme color each scheme name maps to on this slide, overriding the master's map,
-    /// in the order of [#COLOR_MAP_KEYS] (`lt1`, `dk1`, `accent1`...), or null when the slide
+    /// in the order `bg1`, `tx1`, `bg2`, `tx2`, `accent1`-`accent6`, `hlink`, `folHlink` (`lt1`, `dk1`, `accent1`...), or null when the slide
     /// uses the master's map.
     ///
     /// #### Returns
@@ -439,7 +439,7 @@ public final class Slide {
     ///
     /// #### Parameters
     ///
-    /// - `value`: twelve theme color names in the order of [#COLOR_MAP_KEYS], or null for the
+    /// - `value`: twelve theme color names in the order `bg1`, `tx1`, `bg2`, `tx2`, `accent1`-`accent6`, `hlink`, `folHlink`, or null for the
     ///   master's map
     ///
     /// #### Returns
