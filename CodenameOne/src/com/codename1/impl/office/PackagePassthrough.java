@@ -509,7 +509,7 @@ public final class PackagePassthrough {
             }
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
-                srcDefaults, outOv, outDef);
+                srcDefaults, outOv, outDef, slideSources);
         pivots(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
@@ -723,8 +723,8 @@ public final class PackagePassthrough {
             String srcMain, String outMain, Map<String, byte[]> result,
             Map<String, byte[]> carried, Map<String, String> moved,
             Map<String, String> srcOverrides, Map<String, String> srcDefaults,
-            Map<String, String> outOv, Map<String, String> outDef) {
-        Map<String, String> pairs = pairs(src, out, srcMain, outMain);
+            Map<String, String> outOv, Map<String, String> outDef, List<String> slideSources) {
+        Map<String, String> pairs = pairs(src, out, srcMain, outMain, slideSources);
         Set<String> before = new HashSet<String>(moved.keySet());
         for (Map.Entry<String, byte[]> e : out.entrySet()) {
             String type = typeOf(e.getKey(), outOv, outDef);
@@ -1171,6 +1171,9 @@ public final class PackagePassthrough {
                 }
             }
         }
+        if (type.endsWith(".slide+xml")) {
+            danglingRefs(src, out, srcPath, outPath, o, rels, result, carried, moved);
+        }
         String merged = RawXml.mergeOrdered(refs(s, rels.keySet()), o, known, m[2]);
         if (merged.equals(o)) {
             return o.equals(str(out.get(outPath))) ? null : utf8(o);
@@ -1213,6 +1216,61 @@ public final class PackagePassthrough {
                     extra));
         }
         return utf8(merged);
+    }
+
+    /// Relationships a written slide names but does not declare, taken from the source slide
+    /// it was read from under the same ids. Markup the writer keeps as read (a transition with
+    /// its sound, inside an mc:AlternateContent) names the source's relationships, and saving
+    /// it without them leaves a reference to nothing, which PowerPoint refuses to open.
+    private static void danglingRefs(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcPath, String outPath, String o, Map<String, Map<String, String>> rels,
+            Map<String, byte[]> result, Map<String, byte[]> carried, Map<String, String> moved) {
+        String rp = relsOf(outPath);
+        Set<String> have = new HashSet<String>();
+        for (Map<String, String> r : tags(result.get(rp), "Relationship")) {
+            if (r.get("Id") != null) {
+                have.add(r.get("Id"));
+            }
+        }
+        StringBuilder extra = new StringBuilder();
+        int i = o.indexOf(" r:");
+        while (i >= 0) {
+            int eq = o.indexOf('=', i);
+            if (eq < 0 || eq + 1 >= o.length()) {
+                break;
+            }
+            char q = o.charAt(eq + 1);
+            int end = q == '"' || q == '\'' ? o.indexOf(q, eq + 2) : -1;
+            if (end < 0) {
+                break;
+            }
+            int sp = o.indexOf(' ', i + 1);
+            Map<String, String> r = sp >= 0 && sp < eq ? null : rels.get(o.substring(eq + 2, end));
+            if (r != null && have.add(r.get("Id"))) {
+                String target = r.get("Target");
+                boolean external = "External".equals(r.get("TargetMode"));
+                if (!external && target != null) {
+                    String path = ZipParts.resolve(srcPath, target);
+                    if (src.containsKey(path)) {
+                        String to = moved.get(path);
+                        target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+                    }
+                }
+                extra.append("<Relationship Id=\"").append(attr(r.get("Id"))).append("\" Type=\"")
+                        .append(attr(r.get("Type"))).append("\" Target=\"")
+                        .append(attr(target == null ? "" : target)).append('"');
+                if (external) {
+                    extra.append(" TargetMode=\"External\"");
+                }
+                extra.append("/>");
+            }
+            i = o.indexOf(" r:", end);
+        }
+        if (extra.length() > 0) {
+            byte[] cur = result.get(rp);
+            result.put(rp, insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur, RELS_END,
+                    extra));
+        }
     }
 
     /// The zoom and the selected cell of the source's first sheet view, given to the written
@@ -1404,7 +1462,7 @@ public final class PackagePassthrough {
     /// Written parts paired with the source parts they were made from where the two may be
     /// named differently: worksheets, by sheet name.
     private static Map<String, String> pairs(Map<String, byte[]> src, Map<String, byte[]> out,
-            String srcMain, String outMain) {
+            String srcMain, String outMain, List<String> slideSources) {
         Map<String, String> r = new HashMap<String, String>();
         if (srcMain == null || outMain == null) {
             return r;
@@ -1416,10 +1474,20 @@ public final class PackagePassthrough {
                 r.put(e.getValue(), from);
             }
         }
-        // slides, by place, while the deck has as many as it had
+        // slides by the part each was read from, as keptFrames pairs them, so a reorder never
+        // grafts one slide's markup onto another; by place only when the caller cannot say,
+        // and then while the deck has as many as it had
         List<String> ss = slideOrder(src, srcMain);
         List<String> os = slideOrder(out, outMain);
-        if (!ss.isEmpty() && ss.size() == os.size()) {
+        if (slideSources != null) {
+            Set<String> used = new HashSet<String>();
+            for (int i = 0; i < os.size() && i < slideSources.size(); i++) {
+                String sp = slideSources.get(i);
+                if (sp != null && ss.contains(sp) && used.add(sp)) {
+                    r.put(os.get(i), sp);
+                }
+            }
+        } else if (!ss.isEmpty() && ss.size() == os.size()) {
             for (int i = 0; i < os.size(); i++) {
                 r.put(os.get(i), ss.get(i));
             }
@@ -2559,6 +2627,7 @@ public final class PackagePassthrough {
         byte[] rels = src.get(relsOf(path));
         if (rels != null) {
             StringBuilder b = new StringBuilder(RELS_HEAD);
+            String part = null;
             for (Map<String, String> r : tags(rels, "Relationship")) {
                 String target = r.get("Target");
                 if (target == null) {
@@ -2567,10 +2636,19 @@ public final class PackagePassthrough {
                 boolean external = "External".equals(r.get("TargetMode"));
                 if (!external) {
                     String child = ZipParts.resolve(path, target);
-                    if (src.containsKey(child)) {
-                        String to = moved.get(child);
-                        target = "/" + (to != null ? to : carryPart(src, out, child, carried, moved));
+                    if (!src.containsKey(child)) {
+                        // a target the source itself lacks (a master naming layouts that were
+                        // stripped): the copy would point at nothing, or, renamed, at a part
+                        // of the writer's that happens to have that name; the elements naming
+                        // it go with it
+                        if (part == null) {
+                            part = str(src.get(path));
+                        }
+                        part = withoutRef(part, r.get("Id"));
+                        continue;
                     }
+                    String to = moved.get(child);
+                    target = "/" + (to != null ? to : carryPart(src, out, child, carried, moved));
                 }
                 b.append("<Relationship Id=\"").append(attr(r.get("Id"))).append("\" Type=\"")
                         .append(attr(r.get("Type"))).append("\" Target=\"").append(attr(target))
@@ -2581,8 +2659,33 @@ public final class PackagePassthrough {
                 b.append("/>");
             }
             carried.put(relsOf(placed), utf8(b.append(RELS_END).toString()));
+            if (part != null) {
+                carried.put(placed, utf8(part));
+            }
         }
         return placed;
+    }
+
+    /// `xml` without the empty elements (a `p:sldLayoutId`) whose `r:` attribute names `id`.
+    private static String withoutRef(String xml, String id) {
+        if (id == null) {
+            return xml;
+        }
+        String want = "=\"" + id + "\"";
+        int at = xml.indexOf(want);
+        while (at >= 0) {
+            int open = xml.lastIndexOf('<', at);
+            int close = xml.indexOf('>', at);
+            int name = xml.lastIndexOf(" r:", at);
+            if (open >= 0 && close > 0 && name > open && xml.charAt(close - 1) == '/'
+                    && (xml.indexOf(" ", name + 1) < 0 || xml.indexOf(" ", name + 1) >= at)) {
+                xml = xml.substring(0, open) + xml.substring(close + 1);
+                at = xml.indexOf(want, open);
+            } else {
+                at = xml.indexOf(want, at + 1);
+            }
+        }
+        return xml;
     }
 
     private static void ooxmlLosses(Map<String, byte[]> src, Map<String, byte[]> out,

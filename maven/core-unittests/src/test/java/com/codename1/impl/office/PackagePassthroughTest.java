@@ -619,4 +619,102 @@ class PackagePassthroughTest {
         assertEquals(out, PackagePassthrough.noteMarks(src, out, "<w:footnoteReference w:id=\"7\"/>",
                 "<w:footnoteReference w:id=\"1\"/><w:footnoteReference w:id=\"2\"/>", "footnote"));
     }
+
+    @Test
+    void pptxTransitionSoundKeptAsReadBringsItsRelationship() throws IOException {
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
+                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
+        String slide = "ppt/slides/slide1.xml";
+        String rels = "ppt/slides/_rels/slide1.xml.rels";
+        p.put("ppt/media/applause.wav", new byte[] {1, 2, 3});
+        replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"wav\" ContentType=\"audio/wav\"/></Types>");
+        replace(p, rels, "</Relationships>", "<Relationship Id=\"rIdS1\" Type=\"" + R + "audio\" "
+                + "Target=\"../media/applause.wav\"/><Relationship Id=\"rIdS2\" Type=\"" + R + "audio\" "
+                + "Target=\"../media/applause.wav\"/></Relationships>");
+        String snd = "<p:sndAc><p:stSnd><p:snd r:embed=\"%s\" name=\"applause.wav\"/></p:stSnd></p:sndAc>";
+        replace(p, slide, "</p:sld>", "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/"
+                + "markup-compatibility/2006\"><mc:Choice xmlns:p14=\"" + MS + "powerpoint/2010/main\" "
+                + "Requires=\"p14\"><p:transition spd=\"slow\" p14:dur=\"1500\"><p:split orient=\"vert\"/>"
+                + String.format(snd, "rIdS1") + "</p:transition></mc:Choice><mc:Fallback><p:transition "
+                + "spd=\"slow\"><p:split orient=\"vert\"/>" + String.format(snd, "rIdS2")
+                + "</p:transition></mc:Fallback></mc:AlternateContent></p:sld>");
+        byte[] source = zip(p);
+        Map<String, byte[]> s = unzip(PackagePassthrough.carry(source, pptx(source)));
+        String out = str(s.get(slide));
+        String outRels = str(s.get(rels));
+        assertTrue(out.contains("applause.wav"), out);
+        for (String id : new String[] {"rIdS1", "rIdS2"}) {
+            if (out.contains("r:embed=\"" + id + "\"")) {
+                assertTrue(outRels.contains("Id=\"" + id + "\""), outRels);
+            }
+        }
+        assertIntact(s);
+    }
+
+    @Test
+    void pptxSlideMarkupFollowsItsSlideWhenReordered() throws IOException {
+        java.util.List<com.codename1.presentation.Slide> two = new ArrayList<com.codename1.presentation.Slide>();
+        two.add(new com.codename1.presentation.Slide("s1"));
+        two.add(new com.codename1.presentation.Slide("s2"));
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(two).toBytes(Presentation.Format.PPTX)));
+        for (int n = 1; n <= 2; n++) {
+            replace(p, "ppt/slides/slide" + n + ".xml", "</p:sld>", "<p:extLst><p:ext uri=\"{CN1-TEST-" + n
+                    + "}\"/></p:extLst></p:sld>");
+        }
+        byte[] source = zip(p);
+        Presentation read = Presentation.read(new ByteArrayInputStream(source), Presentation.Format.PPTX);
+        java.util.List<com.codename1.presentation.Slide> swapped = new ArrayList<com.codename1.presentation.Slide>();
+        swapped.add(read.slides.get(1));
+        swapped.add(read.slides.get(0));
+        java.util.List<String> sources = new ArrayList<String>();
+        for (com.codename1.presentation.Slide sl : swapped) {
+            sources.add(sl.getSource());
+        }
+        byte[] written = read.withSlides(swapped).toBytes(Presentation.Format.PPTX);
+        Map<String, byte[]> s = unzip(PackagePassthrough.carry(source, written, new HashSet<String>(), sources));
+        String first = str(s.get("ppt/slides/slide1.xml"));
+        String second = str(s.get("ppt/slides/slide2.xml"));
+        assertTrue(first.contains("CN1-TEST-2") && !first.contains("CN1-TEST-1"), first);
+        assertTrue(second.contains("CN1-TEST-1") && !second.contains("CN1-TEST-2"), second);
+    }
+
+    @Test
+    void pptxCarriedMasterDropsLayoutsTheSourceLacks() throws IOException {
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
+                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
+        String master = "ppt/slideMasters/slideMaster1.xml";
+        replace(p, "ppt/slideMasters/_rels/slideMaster1.xml.rels", "</Relationships>", "<Relationship "
+                + "Id=\"rIdGone\" Type=\"" + R + "slideLayout\" Target=\"../slideLayouts/slideLayout99.xml\"/>"
+                + "</Relationships>");
+        replace(p, master, "</p:sldLayoutIdLst>", "<p:sldLayoutId id=\"2147483700\" r:id=\"rIdGone\"/>"
+                + "</p:sldLayoutIdLst>");
+        byte[] source = zip(p);
+        Map<String, byte[]> s = unzip(PackagePassthrough.carry(source, pptx(source)));
+        for (Map.Entry<String, byte[]> e : s.entrySet()) {
+            if (e.getKey().startsWith("ppt/slideMasters/") && e.getKey().endsWith(".xml")) {
+                assertFalse(str(e.getValue()).contains("rIdGone"), e.getKey());
+            }
+        }
+        assertIntact(s);
+    }
+
+    /// Every internal relationship target of the package exists.
+    private static void assertIntact(Map<String, byte[]> s) {
+        for (Map.Entry<String, byte[]> e : s.entrySet()) {
+            if (!e.getKey().endsWith(".rels")) {
+                continue;
+            }
+            String dir = e.getKey().substring(0, e.getKey().lastIndexOf("_rels/"));
+            for (String rel : str(e.getValue()).split("<Relationship ")) {
+                int t = rel.indexOf("Target=\"");
+                if (t < 0 || rel.contains("External")) {
+                    continue;
+                }
+                String target = rel.substring(t + 8, rel.indexOf('"', t + 8));
+                String path = target.startsWith("/") ? target.substring(1)
+                        : java.net.URI.create("x:/" + dir + target).normalize().getPath().substring(1);
+                assertTrue(s.containsKey(path), e.getKey() + " -> " + path);
+            }
+        }
+    }
 }

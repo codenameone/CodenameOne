@@ -129,6 +129,9 @@ class SlideShowTest extends UITestBase {
         f.show();
         show.goTo(1);
         f.revalidate();
+        // lay out again at the size the show has now: a form transition left by an earlier test
+        // can resize the show after revalidate, so the ratio fitted then is for another size
+        show.layoutContainer();
         com.codename1.ui.Component chart = show.getComponentAt(0);
         Object ratio = chart.getClientProperty("cn1$textRatio");
         assertTrue(ratio instanceof Float, "the layout fitted the chart");
