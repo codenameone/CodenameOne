@@ -472,6 +472,7 @@ public final class PackagePassthrough {
             keptPartRelationships(src, out, srcMain, outMain, result, carried, moved);
             keptFrameRelationships(src, out, keptFrameIds, result, carried, moved);
             keptDiagramDrawings(dataParts, carried, moved);
+            orphanHeaderFooters(src, out, srcMain, outMain, result, carried, moved);
         }
         if (srcMain != null && outMain != null) {
             externalLinks(src, srcMain, outMain, out, result, carried, moved);
@@ -2532,6 +2533,111 @@ public final class PackagePassthrough {
             extra.append("<Relationship Id=\"rIdCn1P").append(ids[0]++).append("\" Type=\"")
                     .append(attr(type)).append("\" Target=\"/").append(attr(placed)).append("\"/>");
         }
+    }
+
+    /// Carries, verbatim, every header and footer part the source document relates to but
+    /// no section names (an unused even or first-page variant): the model never reads such a
+    /// part, so without this it would vanish on save. The part goes in with its own
+    /// relationships under a fresh id that nothing references, exactly as unused as it was.
+    private static void orphanHeaderFooters(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved) {
+        byte[] rels = src.get(relsOf(srcMain));
+        if (rels == null || !srcMain.endsWith("document.xml")) {
+            return;
+        }
+        String body = str(src.get(srcMain));
+        StringBuilder extra = new StringBuilder();
+        int n = 1;
+        for (Map<String, String> r : tags(rels, "Relationship")) {
+            String id = r.get("Id");
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (id == null || type == null || target == null
+                    || "External".equals(r.get("TargetMode"))) {
+                continue;
+            }
+            String kind = tail(type);
+            if (!"header".equals(kind) && !"footer".equals(kind)) {
+                continue;
+            }
+            if (body.indexOf("\"" + id + "\"") >= 0) {
+                continue;
+            }
+            String path = ZipParts.resolve(srcMain, target);
+            if (!src.containsKey(path) || moved.containsKey(path)) {
+                continue;
+            }
+            String placed = carryPart(src, out, path, carried, moved);
+            extra.append("<Relationship Id=\"rIdCn1Hf").append(n++).append("\" Type=\"")
+                    .append(attr(type)).append("\" Target=\"/").append(attr(placed))
+                    .append("\"/>");
+        }
+        // a header or footer part no relationship reaches at all still goes back, related
+        // from the main part and as unused as before
+        String dir = srcMain.substring(0, srcMain.lastIndexOf('/') + 1);
+        Map<String, String> ov = new HashMap<String, String>();
+        Map<String, String> def = new HashMap<String, String>();
+        contentTypes(src.get(CT), ov, def);
+        for (String path : new ArrayList<String>(src.keySet())) {
+            String type = typeOf(path, ov, def);
+            if (moved.containsKey(path) || type == null || !path.startsWith(dir)
+                    || path.indexOf('/', dir.length()) >= 0) {
+                continue;
+            }
+            String kind = type.endsWith("wordprocessingml.header+xml") ? "header"
+                    : type.endsWith("wordprocessingml.footer+xml") ? "footer" : null;
+            boolean typed = kind != null;
+            if (kind == null && type.endsWith("/xml")) {
+                // a part whose content type was never declared: it goes back as it came,
+                // reached by nothing, since a relationship would demand the header type
+                String head = str(src.get(path));
+                head = head.substring(0, Math.min(head.length(), 400));
+                kind = head.indexOf("<w:hdr ") >= 0 ? "header"
+                        : head.indexOf("<w:ftr ") >= 0 ? "footer" : null;
+            }
+            if (kind == null || reached(src, path)) {
+                continue;
+            }
+            String placed = carryPart(src, out, path, carried, moved);
+            if (!typed) {
+                continue;
+            }
+            extra.append("<Relationship Id=\"rIdCn1Hf").append(n++).append("\" Type=\"")
+                    .append("http://schemas.openxmlformats.org/officeDocument/2006/relationships/")
+                    .append(kind).append("\" Target=\"/").append(attr(placed)).append("\"/>");
+        }
+        if (extra.length() > 0) {
+            String relPart = relsOf(outMain);
+            byte[] cur = result.get(relPart);
+            if (cur == null) {
+                cur = utf8(RELS_HEAD + RELS_END);
+            }
+            result.put(relPart, insertBefore(cur, RELS_END, extra));
+        }
+    }
+
+    /// Whether any relationship part of the source targets the given part.
+    private static boolean reached(Map<String, byte[]> src, String path) {
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String k = e.getKey();
+            if (!k.endsWith(".rels")) {
+                continue;
+            }
+            int slash = k.lastIndexOf("_rels/");
+            if (slash < 0) {
+                continue;
+            }
+            String owner = k.substring(0, slash) + k.substring(slash + 6, k.length() - 5);
+            for (Map<String, String> r : tags(e.getValue(), "Relationship")) {
+                String t = r.get("Target");
+                if (t != null && !"External".equals(r.get("TargetMode"))
+                        && path.equals(ZipParts.resolve(owner, t))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// The prefix a Word writer gives a relationship id it kept from the source in markup it
