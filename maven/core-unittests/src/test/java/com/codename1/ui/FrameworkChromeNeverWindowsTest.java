@@ -202,7 +202,10 @@ public class FrameworkChromeNeverWindowsTest extends UITestBase {
                 "com/codename1/system/DefaultCrashReporter.java",
                 "com/codename1/components/SignatureComponent.java",
                 "com/codename1/components/ShareButton.java",
-                "com/codename1/components/PhoneNumberField.java"));
+                "com/codename1/components/PhoneNumberField.java",
+                // The slide show's video player: a centred, modal player with a Close
+                // button the user dismisses, not chrome placed against a control.
+                "com/codename1/presentation/SlideShow.java"));
 
         // Exempt by MECHANISM rather than by a call at the construction site. Dialog's own
         // usesNativeWindow() already refuses a window for a menu, so MenuBar's popup is
