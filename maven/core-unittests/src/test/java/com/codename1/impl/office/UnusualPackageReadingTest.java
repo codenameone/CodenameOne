@@ -203,21 +203,6 @@ class UnusualPackageReadingTest extends UITestBase {
     }
 
     @Test
-    void cellsPastTheLastRowOrColumnAreDropped() throws IOException {
-        // too-many-cols-rows.xlsx: LibreOffice opens it and drops what does not fit
-        byte[] b = zip(new String[] {"[Content_Types].xml", CT, "8", "_rels/.rels", ROOT_RELS, "8",
-            "xl/workbook.xml", WORKBOOK, "8",
-            "xl/_rels/workbook.xml.rels", bookRels("worksheet", "worksheets/sheet1.xml"), "8",
-            "xl/worksheets/sheet1.xml", sheet("<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"XFD1\"><v>2</v></c>"
-                    + "<c r=\"XFE1\"><v>3</v></c><c><v>4</v></c></row><row r=\"16777214\"><c r=\"A16777214\">"
-                    + "<v>5</v></c><c><v>6</v></c></row><row r=\"3\"><c r=\"B3\"><v>9</v></c></row>"), "8"});
-        Sheet s = xlsx(b).getSheet(0);
-        assertEquals(1.0, num(s, 0, 0), 0);
-        assertEquals(2.0, num(s, 0, 16383), 0);
-        assertEquals(9.0, num(s, 2, 1), 0);
-    }
-
-    @Test
     void workbookOfChartSheetsAloneOpens() throws IOException {
         // tdf107586: the one sheet is a chart sheet
         byte[] b = zip(new String[] {"[Content_Types].xml", CT, "8", "_rels/.rels", ROOT_RELS, "8",

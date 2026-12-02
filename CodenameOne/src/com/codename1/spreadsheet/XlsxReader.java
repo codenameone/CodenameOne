@@ -1120,19 +1120,14 @@ final class XlsxReader {
                 if (r == null) {
                     row++;
                 } else {
-                    // a row number that is no number is a damaged file: never a row guessed
-                    // from the one before it
-                    if (!isDigits(r) || r.length() <= 8 && Integer.parseInt(r) < 1) {
+                    // a row number that is no number, or past the last row, is a damaged file:
+                    // never a row guessed from the one before it
+                    if (!isDigits(r) || r.length() > 8 || Integer.parseInt(r) < 1 || Integer.parseInt(r) > Node.MAX_ROW + 1) {
                         throw new IllegalArgumentException("No such row: " + r);
                     }
-                    // one past the last row is dropped with its cells, as Excel and
-                    // LibreOffice drop it
-                    row = r.length() > 8 ? Node.MAX_ROW + 1 : Math.min(Integer.parseInt(r) - 1, Node.MAX_ROW + 1);
+                    row = Integer.parseInt(r) - 1;
                 }
                 col = -1;
-                if (row > Node.MAX_ROW) {
-                    continue;
-                }
                 int level = x.count("outlineLevel", 0, 0, 7);
                 if (level > 0) {
                     sheet.setRowOutlineLevel(row, level);
@@ -1197,34 +1192,38 @@ final class XlsxReader {
                 sheet.protectionAttributes = kept;
             } else if ("c".equals(tag)) {
                 String ref = x.attr("r");
-                int letters = 0;
-                while (ref != null && letters < ref.length() && FormulaParser.isLetter(ref.charAt(letters))) {
-                    letters++;
-                }
-                long r = ref == null || letters == ref.length() ? row + 1 : 0;
-                for (int i = letters; ref != null && i < ref.length() && r >= 0; i++) {
-                    char d = ref.charAt(i);
-                    r = d < '0' || d > '9' || r > Node.MAX_ROW + 1 ? -1 : r * 10 + (d - '0');
-                }
-                if (ref == null || letters == 0 || letters > 3 || r < 1) {
-                    // no reference, or one that is not A1 ("1_1"): Excel and LibreOffice put
-                    // the cell after the one before it, as they do when "r" is left out
+                if (ref == null || ref.length() == 0 || !FormulaParser.isLetter(ref.charAt(0))) {
+                    // no reference, or one that does not even start as A1 does ("1_1"): Excel
+                    // and LibreOffice put the cell after the one before it
                     col++;
                 } else {
-                    // the cell's own row wins over the row element's, as it does in Excel
+                    int letters = 0;
+                    while (letters < ref.length() && FormulaParser.isLetter(ref.charAt(letters))) {
+                        letters++;
+                    }
+                    if (letters > 3) {
+                        throw new IllegalArgumentException("No such cell: " + ref);
+                    }
                     col = FormulaParser.column(ref, 0, letters);
-                    if (r <= Node.MAX_ROW + 1) {
+                    if (letters < ref.length()) {
+                        // the cell's own row wins over the row element's, as it does in Excel;
+                        // a row past the last one is a damaged file, not row 1
+                        long r = 0;
+                        for (int i = letters; i < ref.length(); i++) {
+                            char d = ref.charAt(i);
+                            if (d < '0' || d > '9' || r > Node.MAX_ROW + 1) {
+                                throw new IllegalArgumentException("No such cell: " + ref);
+                            }
+                            r = r * 10 + (d - '0');
+                        }
+                        if (r < 1 || r > Node.MAX_ROW + 1) {
+                            throw new IllegalArgumentException("No such cell: " + ref);
+                        }
                         row = (int) r - 1;
                     }
-                }
-                if (col > Node.MAX_COL || r > Node.MAX_ROW + 1 || row < 0 || row > Node.MAX_ROW) {
-                    // past the last row or column of a sheet: dropped, as Excel and LibreOffice
-                    // drop it, so the rest of the file still opens
-                    x.skipElement();
                     if (row < 0) {
                         row = 0;
                     }
-                    continue;
                 }
                 readCell(sheet, x, row, col, sharedFormulas, sharedOrigins, sb);
             } else if ("col".equals(tag)) {
