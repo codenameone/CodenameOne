@@ -312,6 +312,12 @@ public final class Document {
     // that text. Carried by every copy.
     java.util.Map<String, String[]> sourceCommentBodies;
 
+    // The blocks each comment of the source was read as, by comment id, for a comment whose
+    // markup could not be kept as it was (it held a table or a drawing): a writer writes them
+    // with their carried properties while the comment's text is the text they read as.
+    // Carried by every copy.
+    java.util.Map<String, List<Block>> sourceCommentBlocks;
+
     // The character style a Word source gives the runs of its comment references, so the
     // references a save writes keep it. Carried by every copy.
     String sourceCommentStyle;
@@ -374,6 +380,7 @@ public final class Document {
         d.sourceEvenAndOdd = sourceEvenAndOdd;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
+        d.sourceCommentBlocks = sourceCommentBlocks;
         d.sourceCommentStyle = sourceCommentStyle;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;

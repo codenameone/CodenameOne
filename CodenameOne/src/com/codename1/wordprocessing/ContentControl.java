@@ -86,6 +86,9 @@ public final class ContentControl implements Inline {
     private String sourceProps;
     private String sourceEndProps;
     private ContentControl readAs;
+    // the w:sdtContent this control was read with, written back while the control and its
+    // text are as read, so the runs inside keep their formatting
+    private String sourceContent;
 
     /// Creates a control with no list items, placeholder or locks.
     ///
@@ -153,6 +156,7 @@ public final class ContentControl implements Inline {
             c.sourceProps = sourceProps;
             c.sourceEndProps = sourceEndProps;
             c.readAs = readAs;
+            c.sourceContent = sourceContent;
         }
         return c;
     }
@@ -165,6 +169,25 @@ public final class ContentControl implements Inline {
         c.sourceEndProps = endProps;
         c.readAs = this;
         return c;
+    }
+
+    /// A copy that also remembers the `w:sdtContent` element it was read with; call after
+    /// #withSourceProps, whose control-as-read the content is compared against.
+    ContentControl withSourceContent(String content) {
+        ContentControl c = keep(new ContentControl(type, tag, title, text, placeholder, items,
+                dateFormat, gallery, checked, lockContent, lockControl, design));
+        c.sourceContent = content;
+        return c;
+    }
+
+    /// The `w:sdtContent` element this control was read with, while its properties and its
+    /// text are as read; null once either was edited.
+    String sourceContentMarkup() {
+        if (sourceContent == null || sourceMarkup() == null || type == REPEATING_SECTION) {
+            return null;
+        }
+        String was = readAs.text == null ? "" : readAs.text;
+        return was.equals(text == null ? "" : text) ? sourceContent : null;
     }
 
     /// The `w:sdtPr` this control was read from, followed by its `w:sdtEndPr`, while every

@@ -1096,6 +1096,9 @@ final class DocxWriter {
                         .append(body.substring(last + 4)).append("</w:comment>");
                 continue;
             }
+            if (sourceCommentBlocks(b, c, text)) {
+                continue;
+            }
             int from = 0;
             while (true) {
                 int nl = text.indexOf('\n', from);
@@ -1117,6 +1120,85 @@ final class DocxWriter {
             b.append("</w:comment>");
         }
         return b.append("</w:comments>").toString();
+    }
+
+    /// Writes an unedited comment whose source markup could not be repeated as it was (a
+    /// table or a drawing in it) from the blocks it was read as, so its paragraphs and runs
+    /// keep the properties they carried. A paragraph holding an object -- a drawing, a note,
+    /// a field -- is written as its plain text, since its relationships belong to the main
+    /// part. False, writing nothing, when the comment was edited or its last block is not a
+    /// paragraph to take the comment's id.
+    private boolean sourceCommentBlocks(StringBuilder b, Comment c, String text) {
+        List<Block> blocks = doc.sourceCommentBlocks == null ? null : doc.sourceCommentBlocks.get(c.id);
+        if (blocks == null || blocks.isEmpty() || !(blocks.get(blocks.size() - 1) instanceof Paragraph)) {
+            return false;
+        }
+        StringBuilder plain = new StringBuilder();
+        for (int i = 0; i < blocks.size(); i++) {
+            if (i > 0) {
+                plain.append('\n');
+            }
+            Document.appendPlainText(plain, blocks.get(i));
+        }
+        if (!plain.toString().equals(text)) {
+            return false;
+        }
+        StringBuilder body = new StringBuilder();
+        for (Block k : blocks) {
+            if (!hasObject(k)) {
+                if (k instanceof Paragraph) {
+                    paragraph(body, (Paragraph) k);
+                } else if (k instanceof Table) {
+                    table(body, (Table) k);
+                } else {
+                    return false;
+                }
+            } else if (k instanceof Paragraph) {
+                StringBuilder t = new StringBuilder();
+                Document.appendPlainText(t, k);
+                body.append("<w:p><w:r>");
+                textElement(body, "t", t.toString());
+                body.append("</w:r></w:p>");
+            } else {
+                return false;
+            }
+        }
+        String s = body.toString();
+        int last = Math.max(s.lastIndexOf("<w:p>"), s.lastIndexOf("<w:p "));
+        if (last < 0) {
+            return false;
+        }
+        b.append(s.substring(0, last + 4)).append(" w14:paraId=\"")
+                .append(paraId(commentIds.get(c.id).intValue())).append('"')
+                .append(s.substring(last + 4)).append("</w:comment>");
+        return true;
+    }
+
+    /// True when `k` holds an inline object anywhere, a table through its cells.
+    private static boolean hasObject(Block k) {
+        if (k instanceof Paragraph) {
+            RichText t = ((Paragraph) k).text;
+            for (int i = 0; i < t.runCount(); i++) {
+                if (t.runObject(i) != null) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (k instanceof Table) {
+            Table t = (Table) k;
+            for (int r = 0; r < t.rows(); r++) {
+                for (int c = 0; c < t.columns(); c++) {
+                    for (Block cb : t.cell(r, c)) {
+                        if (hasObject(cb)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        return true;
     }
 
     private static final String W14 = " xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/"
@@ -2019,6 +2101,13 @@ final class DocxWriter {
         TextStyle plain = style.withLink(null);
         open(b, plain);
         String kept = c.sourceMarkup();
+        String content = kept == null ? null : c.sourceContentMarkup();
+        if (content != null) {
+            // unedited: the content as read, its runs' formatting with it
+            b.append("<w:sdt>").append(kept).append(content).append("</w:sdt>");
+            close(b, plain);
+            return;
+        }
         if (kept != null) {
             b.append("<w:sdt>").append(kept).append("<w:sdtContent>");
             contentControlBody(b, c, style);

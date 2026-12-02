@@ -441,6 +441,9 @@ final class DocxReader {
         if (!commentBodies.isEmpty()) {
             d.sourceCommentBodies = commentBodies;
         }
+        if (!commentBlocks.isEmpty()) {
+            d.sourceCommentBlocks = commentBlocks;
+        }
         d.sourceCommentStyle = commentReferenceStyle(parts.get(main));
         if (!furnitureMarkup.isEmpty()) {
             d.sourceFurniture = furnitureMarkup;
@@ -1397,6 +1400,8 @@ final class DocxReader {
                     String body = commentBody(raw);
                     if (body != null) {
                         commentBodies.put("c" + id, new String[] {text.toString(), body});
+                    } else if (!blocks.isEmpty()) {
+                        commentBlocks.put("c" + id, blocks);
                     }
                 }
             }
@@ -1406,6 +1411,9 @@ final class DocxReader {
     // the paragraphs of each comment as the source wrote them, by model comment id, with the
     // plain text they were read as: {text, markup}
     private final Map<String, String[]> commentBodies = new HashMap<String, String[]>();
+
+    // the blocks of each comment whose markup commentBody could not keep, by model comment id
+    private final Map<String, List<Block>> commentBlocks = new HashMap<String, List<Block>>();
 
     /// The paragraphs of a `w:comment` element without their paragraph and text ids, or null
     /// when they hold anything a writer could not repeat as they are: another namespace, a
@@ -2658,6 +2666,7 @@ final class DocxReader {
         boolean keep = inMainBody || keptPart != null;
         String props = null;
         String endProps = null;
+        String content = null;
         String value = "";
         List<String> items = new ArrayList<String>();
         TextStyle style = style(st.base, st.link, st.revision);
@@ -2690,6 +2699,14 @@ final class DocxReader {
                             items.add(capture(x, st, true));
                         }
                     }
+                } else if (keep) {
+                    String raw = x.rawElement();
+                    // a reference to a note or a comment is renumbered on save, so content
+                    // naming one is never repeated as it was
+                    if (raw.indexOf("Reference ") < 0 && raw.indexOf("commentRange") < 0) {
+                        content = keptRun(raw);
+                    }
+                    value = capture(reread(raw), st, false);
                 } else {
                     value = capture(x, st, false);
                 }
@@ -2710,6 +2727,9 @@ final class DocxReader {
         }
         if (props != null) {
             c = c.withSourceProps(props, endProps);
+            if (content != null) {
+                c = c.withSourceContent(content);
+            }
         }
         st.append(c, style);
     }
