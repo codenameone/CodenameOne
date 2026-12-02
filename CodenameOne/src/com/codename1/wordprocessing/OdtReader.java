@@ -1375,8 +1375,10 @@ final class OdtReader {
         }
         closeIndexMarks(p, null);
         RichText text = trimEnd(p.text.build());
+        // a heading holding only a picture stays a heading: the outline and the table of
+        // contents count it, and a picture block would write it back as a plain paragraph
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
-                && Paragraph.NO_LIST.equals(kind)) {
+                && Paragraph.NO_LIST.equals(kind) && !heading) {
             out.add((Picture) text.objectAt(0));
             return;
         }

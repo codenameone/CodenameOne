@@ -1480,6 +1480,26 @@ final class OdtWriter {
         return id;
     }
 
+    /// Whether field `f` sits inside a link of its own: a field run carrying a link (an
+    /// e-mail field inside its `mailto:` link), except the empty link that is itself a field.
+    private static boolean linkedField(TextStyle style, Field f) {
+        return style.link != null && style.link.length() > 0 && !"a".equals(f.odfElement);
+    }
+
+    private static void linkOpen(StringBuilder b, TextStyle style, Field f) {
+        if (linkedField(style, f)) {
+            b.append("<text:a xlink:type=\"simple\" xlink:href=\"");
+            DocxWriter.esc(b, style.link);
+            b.append("\">");
+        }
+    }
+
+    private static void linkClose(StringBuilder b, TextStyle style, Field f) {
+        if (linkedField(style, f)) {
+            b.append("</text:a>");
+        }
+    }
+
     private void span(StringBuilder b, String s, TextStyle style) {
         if (style.revision != null && style.revision.isDeletion()) {
             b.append("<text:change text:change-id=\"").append(change(style.revision, s, style.link))
@@ -1598,6 +1618,7 @@ final class OdtWriter {
             if (!keepOdfMark(f)) {
                 return;
             }
+            linkOpen(b, style, f);
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
                     .append("\"><text:").append(f.odfElement);
             if (f.locked) {
@@ -1616,6 +1637,7 @@ final class OdtWriter {
             }
             DocxWriter.esc(b, f.result);
             b.append("</text:").append(f.odfElement).append("></text:span>");
+            linkClose(b, style, f);
             lastSpace = false;
         } else if (o instanceof Field && isFormField(((Field) o).type())) {
             // a Word form field held whole: a field mark around its result
@@ -1647,6 +1669,7 @@ final class OdtWriter {
                     || doc.odtReferenceTargets != null && doc.odtReferenceTargets.contains(target))) {
                 element = "reference-ref";
             }
+            linkOpen(b, style, f);
             b.append("<text:span text:style-name=\"").append(textStyleName(style))
                     .append("\"><text:").append(element);
             if (f.locked) {
@@ -1692,6 +1715,7 @@ final class OdtWriter {
             b.append('>');
             DocxWriter.esc(b, f.result);
             b.append("</text:").append(element).append("></text:span>");
+            linkClose(b, style, f);
             lastSpace = false;
         } else if (o instanceof Note) {
             Note n = (Note) o;
