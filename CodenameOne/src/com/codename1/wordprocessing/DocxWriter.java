@@ -923,6 +923,17 @@ final class DocxWriter {
             }
             b.append('>');
             String text = c.text == null ? "" : c.text;
+            String[] kept = doc.sourceCommentBodies == null ? null : doc.sourceCommentBodies.get(c.id);
+            if (kept != null && kept[0].equals(text)) {
+                // unedited: the source's own paragraphs, the last one under the id
+                // commentsExtended names the comment by
+                String body = kept[1];
+                int last = Math.max(body.lastIndexOf("<w:p>"), body.lastIndexOf("<w:p "));
+                b.append(body.substring(0, last + 4)).append(" w14:paraId=\"")
+                        .append(paraId(commentIds.get(c.id).intValue())).append('"')
+                        .append(body.substring(last + 4)).append("</w:comment>");
+                continue;
+            }
             int from = 0;
             while (true) {
                 int nl = text.indexOf('\n', from);

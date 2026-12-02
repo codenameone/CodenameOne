@@ -427,6 +427,9 @@ final class DocxReader {
         d.sourceStyleDefs = asRead;
         d.sourceBookmarkIds = bookmarkIds;
         d.sourceDocDefaults = docDefaults;
+        if (!commentBodies.isEmpty()) {
+            d.sourceCommentBodies = commentBodies;
+        }
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -1173,7 +1176,10 @@ final class DocxReader {
                 String author = x.attr("author");
                 String date = x.attr("date");
                 List<Block> blocks = new ArrayList<Block>();
-                content(x, blocks, false);
+                String raw = x.rawElement();
+                XmlScanner cx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                cx.next();
+                content(cx, blocks, false);
                 StringBuilder text = new StringBuilder();
                 for (int i = 0; i < blocks.size(); i++) {
                     if (i > 0) {
@@ -1183,9 +1189,48 @@ final class DocxReader {
                 }
                 if (id != null) {
                     commentData.put(id, new String[] {author, date, text.toString()});
+                    String body = commentBody(raw);
+                    if (body != null) {
+                        commentBodies.put("c" + id, new String[] {text.toString(), body});
+                    }
                 }
             }
         }
+    }
+
+    // the paragraphs of each comment as the source wrote them, by model comment id, with the
+    // plain text they were read as: {text, markup}
+    private final Map<String, String[]> commentBodies = new HashMap<String, String[]>();
+
+    /// The paragraphs of a `w:comment` element without their paragraph and text ids, or null
+    /// when they hold anything a writer could not repeat as they are: another namespace, a
+    /// table (whose paragraphs would take the comment's id), or nothing.
+    static String commentBody(String raw) {
+        int open = raw.indexOf('>');
+        int close = raw.lastIndexOf("</w:comment>");
+        if (open < 0 || close <= open || raw.charAt(open - 1) == '/') {
+            return null;
+        }
+        String inner = raw.substring(open + 1, close);
+        StringBuilder b = new StringBuilder(inner.length());
+        int i = 0;
+        while (true) {
+            int a = inner.indexOf(" w14:", i);
+            if (a < 0) {
+                b.append(inner.substring(i));
+                break;
+            }
+            int q1 = inner.indexOf('"', a);
+            int q2 = q1 < 0 ? -1 : inner.indexOf('"', q1 + 1);
+            String attr = inner.substring(a + 5, q1 < 0 ? a + 5 : q1);
+            if (q2 < 0 || !("paraId=".equals(attr) || "textId=".equals(attr))) {
+                return null;
+            }
+            b.append(inner.substring(i, a));
+            i = q2 + 1;
+        }
+        String body = b.toString();
+        return body.startsWith("<w:p") && body.indexOf("<w:tbl") < 0 && wordOnly(body) ? body : null;
     }
 
     /// Comment ids by the paragraph id of their last paragraph, which commentsExtended names.

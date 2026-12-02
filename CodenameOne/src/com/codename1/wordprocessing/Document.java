@@ -304,8 +304,14 @@ public final class Document {
     // place of the writer's own. Carried by every copy.
     String sourceDocDefaults;
 
+    // The paragraphs of each comment of the source as written, by comment id, with the text
+    // the model read them as: {text, markup}. A writer repeats them while the comment's text is
+    // that text. Carried by every copy.
+    java.util.Map<String, String[]> sourceCommentBodies;
+
     private Document keep(Document d) {
         d.sourceDocDefaults = sourceDocDefaults;
+        d.sourceCommentBodies = sourceCommentBodies;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;
         d.sourceStyleDefs = sourceStyleDefs;
