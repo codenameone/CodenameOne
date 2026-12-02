@@ -23,6 +23,7 @@
 package com.codenameone.office.edit;
 
 import com.codename1.impl.office.PackagePassthrough;
+import com.codename1.presentation.Slide;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
@@ -289,7 +290,15 @@ public final class SaveTarget {
                 }
             }
         }
-        return PackagePassthrough.carry(source, written, unedited);
+        // the source part each slide was read from, so kept frames follow a reordered slide
+        List<String> slideSources = null;
+        if (editor instanceof PartEditors.DeckEditor) {
+            slideSources = new ArrayList<String>();
+            for (Slide s : ((PartEditors.DeckEditor) editor).getModel().getPresentation().slides) {
+                slideSources.add(s.getSource());
+            }
+        }
+        return PackagePassthrough.carry(source, written, unedited, slideSources);
     }
 
     /// What a save over the opened file would lose that the model never held: parts and

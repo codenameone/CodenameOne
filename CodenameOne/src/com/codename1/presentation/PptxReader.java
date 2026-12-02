@@ -399,7 +399,7 @@ final class PptxReader {
         String layoutName = c.layout == null || c.layout.root.child("cSld") == null ? null
                 : c.layout.root.child("cSld").attr("name");
         return new Slide("s" + n, layoutName, bg, elements, notes(sp), transition(sp.root),
-                builds(sp.root, c), "0".equals(sp.root.attr("show")));
+                builds(sp.root, c), "0".equals(sp.root.attr("show"))).withSource(path);
     }
 
     private static double[] identity() {

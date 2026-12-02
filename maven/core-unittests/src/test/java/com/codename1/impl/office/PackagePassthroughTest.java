@@ -33,6 +33,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -341,6 +342,68 @@ class PackagePassthroughTest {
         for (String loss : PackagePassthrough.losses(source, saved)) {
             assertFalse(loss.indexOf("diagram") >= 0 || loss.indexOf("relIds") >= 0, loss);
         }
+    }
+
+    @Test
+    void pptxKeptFramesFollowTheirSlideWhenReordered() throws IOException {
+        java.util.List<com.codename1.presentation.Slide> two = new ArrayList<com.codename1.presentation.Slide>();
+        two.add(new com.codename1.presentation.Slide("s1"));
+        two.add(new com.codename1.presentation.Slide("s2"));
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(two).toBytes(Presentation.Format.PPTX)));
+        for (int n = 1; n <= 2; n++) {
+            replace(p, "ppt/slides/slide" + n + ".xml", "</p:spTree>", "<p:graphicFrame><p:nvGraphicFramePr>"
+                    + "<p:cNvPr id=\"9" + n + "\" name=\"Object " + n + "\"/><p:cNvGraphicFramePr/><p:nvPr/>"
+                    + "</p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"10\" cy=\"10\"/>"
+                    + "</p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/"
+                    + "presentationml/2006/ole\"><p:oleObj progId=\"Prog" + n + "\"/></a:graphicData>"
+                    + "</a:graphic></p:graphicFrame></p:spTree>");
+        }
+        byte[] source = zip(p);
+        Presentation read = Presentation.read(new ByteArrayInputStream(source), Presentation.Format.PPTX);
+        java.util.List<com.codename1.presentation.Slide> swapped = new ArrayList<com.codename1.presentation.Slide>();
+        swapped.add(read.slides.get(1));
+        swapped.add(read.slides.get(0));
+        swapped.add(new com.codename1.presentation.Slide("s9"));
+        java.util.List<String> sources = new ArrayList<String>();
+        for (com.codename1.presentation.Slide sl : swapped) {
+            sources.add(sl.getSource());
+        }
+        assertEquals("ppt/slides/slide2.xml", sources.get(0));
+        byte[] written = read.withSlides(swapped).toBytes(Presentation.Format.PPTX);
+        Map<String, byte[]> s = unzip(PackagePassthrough.carry(source, written, new HashSet<String>(), sources));
+        String first = str(s.get("ppt/slides/slide1.xml"));
+        String second = str(s.get("ppt/slides/slide2.xml"));
+        assertTrue(first.contains("Prog2") && !first.contains("Prog1"), first);
+        assertTrue(second.contains("Prog1") && !second.contains("Prog2"), second);
+        assertFalse(str(s.get("ppt/slides/slide3.xml")).contains("oleObj"));
+    }
+
+    @Test
+    void pptxKeepsUneditedTimingWithSourceShapeIds() throws IOException {
+        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
+                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
+        String slide = "ppt/slides/slide1.xml";
+        String timing = "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" nodeType=\"tmRoot\">"
+                + "<p:childTnLst><p:par><p:cTn id=\"2\" presetClass=\"emph\" presetSubtype=\"cn1test\">"
+                + "<p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr>"
+                + "<p:cTn id=\"3\" dur=\"1\"/><p:tgtEl><p:spTgt spid=\"57\"/></p:tgtEl></p:cBhvr>"
+                + "<p:to><p:strVal val=\"visible\"/></p:to></p:set></p:childTnLst></p:cTn></p:par>"
+                + "</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>";
+        replace(p, slide, "</p:spTree>", "<p:sp><p:nvSpPr><p:cNvPr id=\"57\" name=\"Box\"/><p:cNvSpPr/>"
+                + "<p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/>"
+                + "</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:sp></p:spTree>");
+        replace(p, slide, "</p:sld>", timing + "</p:sld>");
+        byte[] source = zip(p);
+        Presentation read = Presentation.read(new ByteArrayInputStream(source), Presentation.Format.PPTX);
+        String kept = str(unzip(PackagePassthrough.carry(source, read.toBytes(Presentation.Format.PPTX))).get(slide));
+        assertTrue(kept.contains("cNvPr id=\"57\""), kept);
+        assertTrue(kept.contains(timing), kept);
+        assertFalse(kept.contains("cn1-timing"), kept);
+        // with its target gone the source timing would point at nothing, so it is not kept
+        com.codename1.presentation.Slide edited = read.slides.get(0).remove(read.slides.get(0).indexOf("e57"));
+        String fresh = str(unzip(PackagePassthrough.carry(source, read.withSlides(
+                java.util.Collections.singletonList(edited)).toBytes(Presentation.Format.PPTX))).get(slide));
+        assertFalse(fresh.contains("cn1test"), fresh);
     }
 
     @Test

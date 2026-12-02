@@ -212,13 +212,42 @@ public final class PackagePassthrough {
     ///
     /// - `IOException`: when either package cannot be read
     public static byte[] carry(byte[] source, byte[] written, Set<String> uneditedSheets) throws IOException {
+        return carry(source, written, uneditedSheets, null);
+    }
+
+    /// Returns `written` with the parts of `source` it does not know about carried into it,
+    /// pairing each written slide with the source slide it was read from, so the graphic
+    /// frames the presentation model does not read (SmartArt, embedded objects) stay with
+    /// their slide when slides are reordered, added or deleted.
+    ///
+    /// #### Parameters
+    ///
+    /// - `source`: the package as it was opened
+    ///
+    /// - `written`: the same document as a writer serialized it
+    ///
+    /// - `uneditedSheets`: the names of the sheets the writer saved exactly as they were read
+    ///
+    /// - `slideSources`: for each written slide in deck order, the source part it was read
+    ///   from (`Slide.getSource()`), null for a slide made since; or null when the caller
+    ///   cannot say, which pairs slides by place and only while the count is unchanged
+    ///
+    /// #### Returns
+    ///
+    /// the package to save; `written` itself when the two are not the same kind of package
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when either package cannot be read
+    public static byte[] carry(byte[] source, byte[] written, Set<String> uneditedSheets,
+            List<String> slideSources) throws IOException {
         if (!zipped(source) || !zipped(written)) {
             return written;
         }
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return ooxml(src, out, uneditedSheets);
+            return ooxml(src, out, uneditedSheets, slideSources);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out);
@@ -376,12 +405,12 @@ public final class PackagePassthrough {
     }
 
     private static byte[] ooxml(Map<String, byte[]> src, Map<String, byte[]> out,
-            Set<String> unedited) throws IOException {
+            Set<String> unedited, List<String> slideSources) throws IOException {
         String srcMain = mainPart(src);
         String outMain = mainPart(out);
         List<String[]> keptFrameIds = new ArrayList<String[]>();
         List<String[]> dataParts = new ArrayList<String[]>();
-        out = keptFrames(src, out, srcMain, outMain, keptFrameIds, dataParts);
+        out = keptFrames(src, out, srcMain, outMain, slideSources, keptFrameIds, dataParts);
         Map<String, String> moved = new LinkedHashMap<String, String>();
         Map<String, byte[]> carried = new LinkedHashMap<String, byte[]>();
         StringBuilder rootExtra = new StringBuilder();
@@ -2029,29 +2058,39 @@ public final class PackagePassthrough {
     /// layout, colors and style, an object's payload and preview). A diagram's data names its
     /// drawing by a relationship of the slide, not of its own; that one is recorded too, and in
     /// `dataParts` as {data part, source id} for [#keptDiagramDrawings]. Slides are paired by
-    /// place, so a deck whose slide count changed is left as written.
+    /// the source part each was read from (`sources`, one per written slide), so a reordered
+    /// slide keeps its frames and a new one gets none; with no `sources`, by place, and only
+    /// while the slide count is unchanged.
     private static Map<String, byte[]> keptFrames(Map<String, byte[]> src, Map<String, byte[]> out,
-            String srcMain, String outMain, List<String[]> kept, List<String[]> dataParts) {
+            String srcMain, String outMain, List<String> sources, List<String[]> kept,
+            List<String[]> dataParts) {
         if (srcMain == null || outMain == null) {
             return out;
         }
         List<String> srcSlides = slideOrder(src, srcMain);
         List<String> outSlides = slideOrder(out, outMain);
-        if (srcSlides.isEmpty() || srcSlides.size() != outSlides.size()) {
-            return out;
+        List<String> pairs = sources;
+        if (pairs == null) {
+            pairs = srcSlides.size() == outSlides.size() ? srcSlides : new ArrayList<String>();
         }
+        Set<String> used = new HashSet<String>();
         Map<String, byte[]> result = new LinkedHashMap<String, byte[]>(out);
-        for (int i = 0; i < srcSlides.size(); i++) {
-            String sp = srcSlides.get(i);
+        for (int i = 0; i < outSlides.size() && i < pairs.size(); i++) {
+            String sp = pairs.get(i);
             String op = outSlides.get(i);
+            // a source slide pairs with one written slide at most: a duplicate is a new slide
+            if (sp == null || !srcSlides.contains(sp) || !used.add(sp)) {
+                continue;
+            }
             String o = str(out.get(op));
+            String s = str(src.get(sp));
             if (o.indexOf(KEPT_ID) >= 0 || o.indexOf("</p:spTree>") < 0) {
                 continue;
             }
-            String s = str(src.get(sp));
             List<int[]> kids = treeChildren(s);
             String slide = o;
             int nextId = maxShapeId(o) + 1;
+            Set<String> taken = shapeIds(o);
             for (int k = 0; k < kids.size(); k++) {
                 String frame = s.substring(kids.get(k)[0], kids.get(k)[1]);
                 if (!keptFrame(frame)) {
@@ -2060,7 +2099,11 @@ public final class PackagePassthrough {
                 List<String> ids = new ArrayList<String>();
                 frame = keptIds(frame, sp, src, ids, dataParts);
                 String was = attrValue(firstTag(frame, "cNvPr"), "id");
-                if (was != null) {
+                // the source id stays while it is free, so timing that targets the frame holds
+                if (was != null && !taken.add(was)) {
+                    while (!taken.add(String.valueOf(nextId))) {
+                        nextId++;
+                    }
                     frame = replaceOnce(frame, "cNvPr id=\"" + was + "\"", "cNvPr id=\""
                             + (nextId++) + "\"");
                 }
@@ -2071,11 +2114,79 @@ public final class PackagePassthrough {
                 }
                 slide = insertAfterNamed(slide, anchor, frame);
             }
+            slide = sourceTiming(slide, s, sp, src, op, kept, dataParts);
             if (!slide.equals(o)) {
                 result.put(op, utf8(withNamespaces(slide, s)));
             }
         }
+        for (String op : outSlides) {
+            String o = str(result.get(op));
+            if (o.indexOf(TIMING_MARK) >= 0) {
+                result.put(op, utf8(replaceOnce(o, TIMING_MARK, "")));
+            }
+        }
         return result;
+    }
+
+    /// The `p:cNvPr` ids on a slide.
+    private static Set<String> shapeIds(String slide) {
+        Set<String> ids = new HashSet<String>();
+        for (Map<String, String> t : rawTags(slide, "<p:cNvPr ")) {
+            if (t.get("id") != null) {
+                ids.add(t.get("id"));
+            }
+        }
+        return ids;
+    }
+
+    /// The comment the presentation writer puts where a slide's timing goes when its builds
+    /// are unedited since the read.
+    private static final String TIMING_MARK = "<!--cn1-timing-read-->";
+
+    /// `written` with the source slide's `p:timing` (part `sp` of `src`) in place of its own,
+    /// its relationships recorded in `kept` for the written slide `op`, when the writer
+    /// marked the builds unedited and every shape the source timing targets is still on the
+    /// written slide under the same id; otherwise `written` as it is, minus the mark. The
+    /// source timing holds what the builds do not (sounds, motion paths, triggers, the
+    /// effects the model reads as a fade).
+    private static String sourceTiming(String written, String source, String sp,
+            Map<String, byte[]> src, String op, List<String[]> kept, List<String[]> dataParts) {
+        int mark = written.indexOf(TIMING_MARK);
+        if (mark < 0) {
+            return written;
+        }
+        String rest = written.substring(mark + TIMING_MARK.length());
+        String head = written.substring(0, mark);
+        int ts = source.indexOf("<p:timing");
+        int te = source.indexOf("</p:timing>");
+        if (ts < 0 || te < ts || source.indexOf("<p:timing", ts + 1) >= 0) {
+            return head + rest;
+        }
+        String timing = source.substring(ts, te + 11);
+        Set<String> ids = shapeIds(written);
+        String[] targets = {"<p:spTgt ", "<p:bldP ", "<p:bldDgm ", "<p:bldOleChart ",
+            "<p:bldGraphic "};
+        for (String tag : targets) {
+            for (Map<String, String> t : rawTags(timing, tag)) {
+                if (!ids.contains(t.get("spid"))) {
+                    return head + rest;
+                }
+            }
+        }
+        if (rest.startsWith("<p:timing")) {
+            int end = rest.indexOf("</p:timing>");
+            if (end < 0) {
+                return head + rest;
+            }
+            rest = rest.substring(end + 11);
+        }
+        // a sound the timing plays is a relationship of the slide: copied like a kept frame's
+        List<String> rels = new ArrayList<String>();
+        timing = keptIds(timing, sp, src, rels, dataParts);
+        for (String id : rels) {
+            kept.add(new String[] {op, sp, id});
+        }
+        return head + timing + rest;
     }
 
     /// Whether a top-level slide element is a graphic frame the model does not read.

@@ -33,8 +33,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 
 /// PowerPoint 2007+ (`.pptx`, OOXML PresentationML). One slide master with one blank layout
@@ -97,6 +99,12 @@ final class PptxWriter {
     private Rels rels;
     private int nextShape;
     private final Map<String, Integer> shapeIds = new HashMap<String, Integer>();
+
+    /// The shape ids the slide being written keeps from its source, by element id: an element
+    /// read as `e<n>` is written with id n again while n is unique on the slide, so animation
+    /// targets and anything else naming the shape by id stay valid across a save.
+    private final Map<String, Integer> sourceIds = new HashMap<String, Integer>();
+    private final Set<Integer> keptIds = new HashSet<Integer>();
     private final Map<String, Boolean> textShapes = new HashMap<String, Boolean>();
 
     private PptxWriter(Presentation p, OutputStream out) {
@@ -477,6 +485,11 @@ final class PptxWriter {
         nextShape = 2;
         shapeIds.clear();
         textShapes.clear();
+        sourceIds.clear();
+        keptIds.clear();
+        // the slide's own shapes first: a copy taken from the layout must not take their ids
+        keepSourceIds(s.elements, false);
+        keepSourceIds(s.elements, true);
         rels.add(rel("slideLayout"), "../slideLayouts/slideLayout1.xml", false);
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         XmlOut x = new XmlOut(b);
@@ -520,6 +533,11 @@ final class PptxWriter {
         }
         x.raw("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
         transition(x, s.transition);
+        // builds unedited since the read: a save over the source package (PackagePassthrough)
+        // puts the source's own timing here, which holds what the builds do not
+        if (s.isTimingUneditedSinceRead()) {
+            x.raw("<!--cn1-timing-read-->");
+        }
         PptxTiming.write(x, s.builds, shapeIds, textShapes);
         x.raw("</p:sld>");
         String name = "ppt/slides/slide" + n + ".xml";
@@ -600,8 +618,41 @@ final class PptxWriter {
         return Transition.FROM_BOTTOM.equals(from) ? "u" : "l";
     }
 
+    /// Records in [#sourceIds] the source shape id of each element read with one (`e<n>`),
+    /// the first claimant of an id keeping it; 1 is the shape tree's own.
+    private void keepSourceIds(List<SlideElement> elements, boolean inherited) {
+        for (SlideElement e : elements) {
+            String id = e.id;
+            if (e.inherited == inherited && id != null && id.length() > 1 && id.length() < 10 && id.charAt(0) == 'e') {
+                boolean digits = true;
+                for (int i = 1; i < id.length(); i++) {
+                    char c = id.charAt(i);
+                    digits &= c >= '0' && c <= '9';
+                }
+                if (digits) {
+                    Integer n = Integer.valueOf(Integer.parseInt(id.substring(1)));
+                    if (n.intValue() > 1 && keptIds.add(n)) {
+                        sourceIds.put(id, n);
+                    }
+                }
+            }
+            if (e instanceof GroupElement) {
+                keepSourceIds(((GroupElement) e).children, inherited);
+            }
+        }
+    }
+
     private int register(SlideElement e, boolean text) {
-        int id = nextShape++;
+        Integer kept = e.id == null ? null : sourceIds.get(e.id);
+        int id;
+        if (kept != null) {
+            id = kept.intValue();
+        } else {
+            while (keptIds.contains(Integer.valueOf(nextShape))) {
+                nextShape++;
+            }
+            id = nextShape++;
+        }
         if (e.id != null) {
             shapeIds.put(e.id, Integer.valueOf(id));
             if (text) {

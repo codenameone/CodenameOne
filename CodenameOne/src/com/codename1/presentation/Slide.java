@@ -55,6 +55,12 @@ public final class Slide {
     /// True when a slide show skips the slide.
     public final boolean hidden;
 
+    /// The package part the slide was read from, or null; see [#getSource()].
+    private final String source;
+
+    /// The builds as they were read from [#source], or null.
+    private final List<Build> readBuilds;
+
     /// An empty white slide.
     ///
     /// #### Parameters
@@ -85,6 +91,14 @@ public final class Slide {
     /// - `hidden`: whether a slide show skips it
     public Slide(String id, String layout, Fill background, List<SlideElement> elements,
             List<Block> notes, Transition transition, List<Build> builds, boolean hidden) {
+        this(id, layout, background, elements, notes, transition, builds, hidden, null, null);
+    }
+
+    private Slide(String id, String layout, Fill background, List<SlideElement> elements,
+            List<Block> notes, Transition transition, List<Build> builds, boolean hidden,
+            String source, List<Build> readBuilds) {
+        this.source = source;
+        this.readBuilds = readBuilds;
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("A slide needs an id");
         }
@@ -206,7 +220,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withElements(List<SlideElement> value) {
-        return new Slide(id, layout, background, value, notes, transition, builds, hidden);
+        return new Slide(id, layout, background, value, notes, transition, builds, hidden,
+                source, readBuilds);
     }
 
     /// This slide with one element replaced, inserted or removed.
@@ -261,7 +276,8 @@ public final class Slide {
                 b.add(x);
             }
         }
-        return new Slide(id, layout, background, l, notes, transition, b, hidden);
+        return new Slide(id, layout, background, l, notes, transition, b, hidden,
+                source, readBuilds);
     }
 
     /// This slide with another background.
@@ -274,7 +290,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withBackground(Fill value) {
-        return new Slide(id, layout, value, elements, notes, transition, builds, hidden);
+        return new Slide(id, layout, value, elements, notes, transition, builds, hidden,
+                source, readBuilds);
     }
 
     /// This slide with other notes.
@@ -287,7 +304,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withNotes(List<Block> value) {
-        return new Slide(id, layout, background, elements, value, transition, builds, hidden);
+        return new Slide(id, layout, background, elements, value, transition, builds, hidden,
+                source, readBuilds);
     }
 
     /// This slide with another transition.
@@ -300,7 +318,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withTransition(Transition value) {
-        return new Slide(id, layout, background, elements, notes, value, builds, hidden);
+        return new Slide(id, layout, background, elements, notes, value, builds, hidden,
+                source, readBuilds);
     }
 
     /// This slide with other builds.
@@ -313,7 +332,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withBuilds(List<Build> value) {
-        return new Slide(id, layout, background, elements, notes, transition, value, hidden);
+        return new Slide(id, layout, background, elements, notes, transition, value, hidden,
+                source, readBuilds);
     }
 
     /// This slide hidden or shown.
@@ -326,7 +346,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withHidden(boolean value) {
-        return new Slide(id, layout, background, elements, notes, transition, builds, value);
+        return new Slide(id, layout, background, elements, notes, transition, builds, value,
+                source, readBuilds);
     }
 
     /// This slide with another id, for copies.
@@ -339,7 +360,7 @@ public final class Slide {
     ///
     /// the slide
     public Slide withId(String value) {
-        return new Slide(value, layout, background, elements, notes, transition, builds, hidden);
+        return new Slide(value, layout, background, elements, notes, transition, builds, hidden, null, null);
     }
 
     /// This slide with another layout name.
@@ -352,7 +373,8 @@ public final class Slide {
     ///
     /// the slide
     public Slide withLayout(String value) {
-        return new Slide(id, value, background, elements, notes, transition, builds, hidden);
+        return new Slide(id, value, background, elements, notes, transition, builds, hidden, source,
+                readBuilds);
     }
 
     @Override
@@ -375,5 +397,42 @@ public final class Slide {
     @Override
     public String toString() {
         return "Slide[" + id + " " + elements.size() + " elements]";
+    }
+
+    /// The part of the opened package this slide was read from (`ppt/slides/slide3.xml`),
+    /// or null for a slide made since. Every edit keeps it, so a save can pair the slide with
+    /// its source part whatever its place in the deck now; [#withId(String)] -- a duplicate --
+    /// drops it, since the copy is a new slide.
+    ///
+    /// #### Returns
+    ///
+    /// the source part name, or null
+    public String getSource() {
+        return source;
+    }
+
+    /// A copy that remembers the package part it was read from; see [#getSource()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: the part name, or null
+    ///
+    /// #### Returns
+    ///
+    /// the copy
+    public Slide withSource(String value) {
+        return new Slide(id, layout, background, elements, notes, transition, builds, hidden, value,
+                value == null ? null : builds);
+    }
+
+    /// Whether the slide still has the source part's animation exactly as it was read: true
+    /// while its builds are the ones read, so a save can keep the source's timing markup,
+    /// which says more than the builds do.
+    ///
+    /// #### Returns
+    ///
+    /// true when the builds are unedited since the slide was read
+    public boolean isTimingUneditedSinceRead() {
+        return readBuilds != null && readBuilds.equals(builds);
     }
 }
