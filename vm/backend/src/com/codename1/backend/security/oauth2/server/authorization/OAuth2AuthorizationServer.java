@@ -1660,6 +1660,7 @@ public final class OAuth2AuthorizationServer {
         // other is refused and takes nothing away from the one that won --
         // revoking here would race the winner's own writes, and a code
         // presented after this moment is caught above, by its mark.
+        spendProof(request);
         if (!authorizations.consumeToken(OAuth2AuthorizationService.CODE, hash, now)) {
             throw invalidGrant();
         }
@@ -1716,6 +1717,7 @@ public final class OAuth2AuthorizationServer {
             }
             scopes = narrowed;
         }
+        spendProof(request);
         if (!reuse && !authorizations.consumeToken(OAuth2AuthorizationService.REFRESH_TOKEN,
                 hash, now)) {
             // Another request used it between the read and here: of two that
@@ -1907,11 +1909,7 @@ public final class OAuth2AuthorizationServer {
             access.claim("scope", OAuth2Parameters.scopes(scopes));
         }
         Object jkt = request.getAttribute(DPOP_JKT);
-        Object proof = request.getAttribute(DPOP_PROOF);
-        if (proof instanceof com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof
-                && !dpop.firstUse((com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) proof)) {
-            throw new Refusal(400, "invalid_dpop_proof", "The DPoP proof was used before");
-        }
+        spendProof(request);
         Map<String, Object> cnf = new LinkedHashMap<String, Object>();
         if (jkt != null) {
             cnf.put("jkt", jkt);
@@ -2255,6 +2253,19 @@ public final class OAuth2AuthorizationServer {
         return json(200, answer);
     }
 
+    /// Records the request's DPoP proof as used, once: after the grant was
+    /// checked (a junk request records nothing) and before the code or
+    /// refresh token is spent (a reused proof leaves the grant as it was).
+    private void spendProof(HttpServer.Request request) {
+        Object proof = request.getAttribute(DPOP_PROOF);
+        if (proof instanceof com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) {
+            request.setAttribute(DPOP_PROOF, null);
+            if (!dpop.firstUse((com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) proof)) {
+                throw new Refusal(400, "invalid_dpop_proof", "The DPoP proof was used before");
+            }
+        }
+    }
+
     /// The key a refresh token is bound to, `{jkt}`, or null for none or a
     /// store that keeps no bindings (it never bound one either).
     private String[] binding(String refreshHash, long now) {
@@ -2543,6 +2554,7 @@ public final class OAuth2AuthorizationServer {
             authorizations.remove(authorization.getId());
             throw new Refusal(400, OAuth2ErrorCodes.ACCESS_DENIED, "The user refused");
         }
+        spendProof(request);
         if (!authorizations.consumeToken(OAuth2AuthorizationService.DEVICE_CODE, hash, now)) {
             throw invalidGrant();
         }

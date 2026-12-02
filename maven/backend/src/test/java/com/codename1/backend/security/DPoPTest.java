@@ -231,6 +231,20 @@ class DPoPTest {
     }
 
     @Test
+    void aReusedProofLeavesTheRefreshTokenUnspent() throws Exception {
+        try (SecuredServer server = start()) {
+            Jwk key = key();
+            String spent = proof(key, "POST", issuer + "/oauth2/token", null);
+            assertEquals(200, token(server, spent).status);
+            // A retry that resends a used proof is refused before anything is
+            // consumed: the client's grant is untouched by it.
+            Reply again = token(server, spent);
+            assertEquals(400, again.status, again.toString());
+            assertEquals(200, token(server, proof(key, "POST", issuer + "/oauth2/token", null)).status);
+        }
+    }
+
+    @Test
     void aBadProofAtTheTokenEndpointIsRefused() throws Exception {
         try (SecuredServer server = start()) {
             Reply refused = token(server, proof(key(), "POST", issuer + "/oauth2/elsewhere", null));
