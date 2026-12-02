@@ -180,6 +180,25 @@ class PptxCarriedPartsTest extends UITestBase {
     }
 
     @Test
+    void anEditedSlideKeepsItsThemeOverride() throws Exception {
+        Map<String, byte[]> more = new LinkedHashMap<String, byte[]>();
+        more.put("ppt/theme/themeOverride1.xml", utf("<a:themeOverride xmlns:a=\"http://schemas."
+                + "openxmlformats.org/drawingml/2006/main\"><a:clrScheme name=\"over\"/></a:themeOverride>"));
+        byte[] src = source(1, "", "", "<Relationship Id=\"rId31\" Type=\"" + R + "themeOverride\""
+                + " Target=\"../theme/themeOverride1.xml\"/>", more, "<Override PartName=\"/ppt/theme/"
+                + "themeOverride1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument."
+                + "themeOverride+xml\"/>");
+        Presentation p = read(src);
+        Map<String, byte[]> saved = save(src, p.withSlide(0, withAddedTitle(p, 0)));
+        String rels = str(saved.get("ppt/slides/_rels/slide1.xml.rels"));
+        int at = rels.indexOf("/themeOverride\"");
+        assertTrue(at > 0, rels);
+        String id = attr(rels.substring(rels.lastIndexOf("<Relationship ", at)), "Id=\"");
+        assertTrue(str(saved.get(target(rels, id))).indexOf("over") > 0, rels);
+        assertTrue(str(saved.get("[Content_Types].xml")).indexOf("themeOverride+xml") > 0);
+    }
+
+    @Test
     void lineJoinsAndEndSizesRoundTripAndAnInvisibleOutlineKeepsThem() throws Exception {
         LineStyle line = new LineStyle(0x112233, 2).withArrows(LineStyle.ARROW_NONE,
                 LineStyle.ARROW_TRIANGLE).withJoin(LineStyle.JOIN_MITER, 8)

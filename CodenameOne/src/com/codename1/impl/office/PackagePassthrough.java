@@ -7115,6 +7115,8 @@ public final class PackagePassthrough {
         }
         result = slideCustomData(src, out, from, srcXml, result, srcRels, bySize, copied, types,
                 rels, srcOv, srcDef, outOv, outDef);
+        slideThemeOverride(src, out, from, to, srcRels, bySize, copied, types, rels, srcOv,
+                srcDef, outOv, outDef);
         if (result.indexOf("spid=\"") < 0) {
             return result;
         }
@@ -7132,6 +7134,30 @@ public final class PackagePassthrough {
             }
         }
         return result;
+    }
+
+    /// Puts back the source slide's theme override (an implicit relationship no markup
+    /// names), with its part, when the written slide has none. The model resolves colors
+    /// against the deck theme, so an edited slide's scheme colors still follow the override
+    /// the way they did in the source.
+    private static void slideThemeOverride(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String to, List<Map<String, String>> srcRels,
+            Map<Integer, List<String>> bySize, Map<String, String> copied, StringBuilder types,
+            StringBuilder rels, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        String have = str(out.get(relsOf(to))) + rels;
+        if (have.indexOf("/themeOverride\"") >= 0) {
+            return;
+        }
+        for (Map<String, String> r : srcRels) {
+            String type = r.get("Type");
+            if (type != null && type.endsWith("/themeOverride") && r.get("Id") != null
+                    && r.get("Target") != null && !"External".equals(r.get("TargetMode"))) {
+                legacyRefs(src, out, from, "=\"" + r.get("Id") + "\"", srcRels, bySize, copied,
+                        types, rels, srcOv, srcDef, outOv, outDef, "/themeOverride", null);
+                return;
+            }
+        }
     }
 
     // where the slide-level p:custDataLst of `xml` starts (after its shape tree), or -1
@@ -7238,7 +7264,8 @@ public final class PackagePassthrough {
             return true;
         }
         byte[] rels = src.get(relsOf(from));
-        return rels != null && str(rels).indexOf("/vmlDrawing\"") >= 0;
+        return rels != null && (str(rels).indexOf("/vmlDrawing\"") >= 0
+                || str(rels).indexOf("/themeOverride\"") >= 0);
     }
 
 
