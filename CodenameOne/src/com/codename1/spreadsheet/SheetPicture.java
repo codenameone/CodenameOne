@@ -72,12 +72,17 @@ public final class SheetPicture {
     /// The XLSX source's `a:srcRect`, the part of the image shown, as written; null for none.
     /// Kept by every copy but one with another image, whose crop it would not be.
     String xlsxCrop;
+    /// The XLSX source's image effects, the `a:` children of its `a:blip` (`a:alphaModFix`,
+    /// `a:biLevel`, `a:clrChange`, `a:grayscl`, ...) as written; null for none. Kept by every
+    /// copy but one with another image, whose colours a colour change would not name.
+    String xlsxBlipEffects;
 
     // a copy of this picture's source markup onto p
     private SheetPicture kept(SheetPicture p) {
         p.xlsxShapeStyle = xlsxShapeStyle;
         p.xlsxLink = xlsxLink;
         p.xlsxCrop = xlsxCrop;
+        p.xlsxBlipEffects = xlsxBlipEffects;
         return p;
     }
 
@@ -201,6 +206,7 @@ public final class SheetPicture {
     public SheetPicture withImage(byte[] data, String mime) {
         SheetPicture p = kept(new SheetPicture(copy(data), mime, name, row, column, rows, columns));
         p.xlsxCrop = null;
+        p.xlsxBlipEffects = null;
         return p;
     }
 

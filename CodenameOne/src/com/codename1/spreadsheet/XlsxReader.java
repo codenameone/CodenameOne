@@ -130,6 +130,9 @@ final class XlsxReader {
             } else if ("xl/styles.xml".equals(path)) {
                 byte[] data = readStyleBytes(zip);
                 if (data != null) {
+                    // a palette of its own renumbers the indexed colours, and it is read only
+                    // after the fills that name them
+                    customPalette = new String(data, "UTF-8").indexOf("<indexedColors") >= 0;
                     readPart(path, new XmlScanner(new java.io.ByteArrayInputStream(data), budget));
                     sourceStyles(new String(data, "UTF-8"));
                 }
@@ -1310,7 +1313,39 @@ final class XlsxReader {
 
     /// A `fill` element: the colour of a solid pattern, none for anything else, as an
     /// Integer rgb value or a `{theme index, tint}` pair.
-    private static Object readFill(XmlScanner x) throws IOException {
+    // the legacy palette an indexed colour names, 8 to 63; 0 to 7 repeat its first eight
+    private static final int[] INDEXED = {
+        0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF,
+        0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xC0C0C0, 0x808080,
+        0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF,
+        0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF, 0x800080, 0x800000, 0x008080, 0x0000FF,
+        0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99,
+        0x3366FF, 0x33CCCC, 0x99CC00, 0xFFCC00, 0xFF9900, 0xFF6600, 0x666699, 0x969696,
+        0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333
+    };
+
+    /// Whether the style sheet declares a palette of its own, under which an indexed colour
+    /// is not the legacy one and so is read as none.
+    private boolean customPalette;
+
+    /// An `indexed` colour attribute in the legacy palette; the system colours (64 and up),
+    /// one under a palette of the file's own, or none at all, are no colour.
+    static int indexedColor(String v, boolean customPalette) {
+        if (v == null || customPalette || v.length() == 0 || v.length() > 2) {
+            return CellStyle.NO_COLOR;
+        }
+        int i = 0;
+        for (int k = 0; k < v.length(); k++) {
+            char c = v.charAt(k);
+            if (c < '0' || c > '9') {
+                return CellStyle.NO_COLOR;
+            }
+            i = i * 10 + c - '0';
+        }
+        return i < 8 ? INDEXED[i] : i < 64 ? INDEXED[i - 8] : CellStyle.NO_COLOR;
+    }
+
+    private Object readFill(XmlScanner x) throws IOException {
         boolean solid = false;
         Object color = Integer.valueOf(CellStyle.NO_COLOR);
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
@@ -1324,8 +1359,9 @@ final class XlsxReader {
                 solid = "solid".equals(x.attr("patternType"));
             } else if ("fgColor".equals(x.name)) {
                 int theme = x.intAttr("theme", -1);
+                int c = x.attr("rgb") == null ? indexedColor(x.attr("indexed"), customPalette) : rgb(x);
                 color = theme >= 0 ? (Object) new String[] {String.valueOf(theme), x.attr("tint")}
-                        : (Object) Integer.valueOf(rgb(x));
+                        : (Object) Integer.valueOf(c);
             }
         }
         return solid ? color : Integer.valueOf(CellStyle.NO_COLOR);
@@ -2408,6 +2444,7 @@ final class XlsxReader {
                     Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]);
             p.xlsxShapeStyle = pics.get(i)[2];
             p.xlsxCrop = pics.get(i)[4];
+            p.xlsxBlipEffects = pics.get(i)[5];
             String link = pics.get(i)[3];
             HashMap<String, String> outside = link == null ? null
                     : externals.get(dirOf(drawingPath) + "_rels/"
@@ -2458,6 +2495,7 @@ final class XlsxReader {
         String picName = null;
         String picStyle = null;
         String picCrop = null;
+        String picEffects = null;
         String picLink = null;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
@@ -2473,7 +2511,7 @@ final class XlsxReader {
                         ids.add(chartId);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop});
+                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop, picEffects});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -2494,6 +2532,7 @@ final class XlsxReader {
                 picName = null;
                 picStyle = null;
                 picCrop = null;
+                picEffects = null;
                 picLink = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
@@ -2526,12 +2565,42 @@ final class XlsxReader {
                 if (picId == null) {
                     picId = x.attr("embed");
                 }
+                picEffects = blipEffects(x.rawElement());
             }
         }
         drawingAnchors.put(path, anchors);
         drawingCharts.put(path, ids);
         pictureAnchors.put(path, picAnchors);
         drawingPictures.put(path, pics);
+    }
+
+    // the a: children of a blip, its image effects, as written; its extension list (which
+    // names namespaces of its own) left out, and null when there are none or a child has
+    // another prefix this part could not declare
+    static String blipEffects(String raw) {
+        int open = raw.indexOf('>');
+        int close = raw.lastIndexOf("</");
+        if (open < 0 || raw.charAt(open - 1) == '/' || close <= open) {
+            return null;
+        }
+        String in = raw.substring(open + 1, close);
+        int ext = in.indexOf("<a:extLst");
+        if (ext >= 0) {
+            int end = in.indexOf("</a:extLst>", ext);
+            int self = in.indexOf("/>", ext);
+            if (end < 0 && (self < 0 || in.indexOf('>', ext) != self + 1)) {
+                return null;
+            }
+            in = in.substring(0, ext) + (end >= 0 ? in.substring(end + 11) : in.substring(self + 2));
+        }
+        for (int i = in.indexOf('<'); i >= 0; i = in.indexOf('<', i + 1)) {
+            int n = i + 1 < in.length() && in.charAt(i + 1) == '/' ? i + 2 : i + 1;
+            if (!in.startsWith("a:", n)) {
+                return null;
+            }
+        }
+        in = in.trim();
+        return in.length() == 0 ? null : in;
     }
 
     private static int cellIndex(String text, int max) {

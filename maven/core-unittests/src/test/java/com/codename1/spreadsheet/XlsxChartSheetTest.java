@@ -98,6 +98,16 @@ class XlsxChartSheetTest {
         return null;
     }
 
+    private static String drawing(byte[] file) throws IOException {
+        for (int i = 1; i < 5; i++) {
+            String d = part(file, "xl/drawings/drawing" + i + ".xml");
+            if (d != null) {
+                return d;
+            }
+        }
+        return null;
+    }
+
     private static Workbook read(byte[] file) throws IOException {
         return Workbook.read(new ByteArrayInputStream(file), Workbook.Format.XLSX);
     }
@@ -267,5 +277,47 @@ class XlsxChartSheetTest {
         // the header still names the italic record, not the bold or struck look
         assertTrue(dxfs.startsWith("<dxf><font><i/></font></dxf>", at), dxfs);
         assertTrue(dxfs.indexOf("<strike/>") > 0, dxfs);
+    }
+    @Test
+    void blipEffectsKeepTheDrawingMlChildrenOnly() {
+        assertNull(XlsxReader.blipEffects("<a:blip r:embed=\"rId1\"/>"));
+        assertEquals("<a:alphaModFix amt=\"50000\"/><a:grayscl/>", XlsxReader.blipEffects(
+                "<a:blip r:embed=\"rId1\"><a:alphaModFix amt=\"50000\"/><a:grayscl/><a:extLst><a:ext uri=\"u\">"
+                + "<a14:useLocalDpi val=\"0\"/></a:ext></a:extLst></a:blip>"));
+        assertNull(XlsxReader.blipEffects("<a:blip><a:extLst><a:ext uri=\"u\"/></a:extLst></a:blip>"));
+        assertNull(XlsxReader.blipEffects("<a:blip><x:odd/></a:blip>"));
+    }
+
+    @Test
+    void pictureKeepsItsImageEffectsUntilItsImageChanges() throws IOException {
+        Workbook book = new Workbook();
+        Sheet sheet = book.addSheet("P");
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0};
+        SheetPicture p = new SheetPicture(png, "image/png", 1, 1, 2, 2);
+        p.xlsxBlipEffects = "<a:biLevel thresh=\"25000\"/>";
+        sheet.addPicture(p);
+        String d = drawing(write(book));
+        assertNotNull(d);
+        assertTrue(d.indexOf("\"><a:biLevel thresh=\"25000\"/></a:blip>") > 0, d);
+        Workbook back = read(write(book));
+        SheetPicture q = back.getSheet("P").getPictures().get(0);
+        assertEquals("<a:biLevel thresh=\"25000\"/>", q.xlsxBlipEffects);
+        assertNull(q.withImage(png, "image/png").xlsxBlipEffects);
+    }
+    @Test
+    void indexedFillReadsAsTheLegacyPaletteColour() throws IOException {
+        assertEquals(0x99CCFF, XlsxReader.indexedColor("44", false));
+        assertEquals(0xFF0000, XlsxReader.indexedColor("2", false));
+        assertEquals(CellStyle.NO_COLOR, XlsxReader.indexedColor("64", false));
+        assertEquals(CellStyle.NO_COLOR, XlsxReader.indexedColor("44", true));
+        String styles = "<styleSheet " + NS + "><fonts count=\"1\"><font><sz val=\"11\"/></font></fonts>"
+                + "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill "
+                + "patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor indexed=\"41\"/>"
+                + "<bgColor indexed=\"64\"/></patternFill></fill></fills>"
+                + "<cellXfs count=\"2\"><xf fontId=\"0\" fillId=\"0\"/><xf fontId=\"0\" fillId=\"2\"/></cellXfs></styleSheet>";
+        String sheet = "<worksheet " + NS + "><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>1</v></c></row>"
+                + "</sheetData></worksheet>";
+        Workbook book = read(oneSheet(sheet, styles));
+        assertEquals(0xCCFFFF, book.getSheet(0).getCellStyle(0, 0).getFillColor());
     }
 }

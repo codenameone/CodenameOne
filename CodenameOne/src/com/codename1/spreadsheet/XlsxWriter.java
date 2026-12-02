@@ -1864,7 +1864,8 @@ final class XlsxWriter {
             }
             x.raw("><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
                     .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
-                    .raw("\"/>").raw(p.xlsxCrop == null ? "" : p.xlsxCrop)
+                    .raw(p.xlsxBlipEffects == null ? "\"/>" : "\">" + p.xlsxBlipEffects + "</a:blip>")
+                    .raw(p.xlsxCrop == null ? "" : p.xlsxCrop)
                     .raw("<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
                     .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
