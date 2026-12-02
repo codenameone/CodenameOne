@@ -21,6 +21,14 @@ if [ -z "$jcef_ver" ] || [ -z "$jcefmaven_ver" ]; then
     exit 1
 fi
 
+install_downloaded() {
+    # dest may be a symlink into a shared tree (e.g. /opt/cn1-binaries); remove
+    # it first so we replace it instead of writing through the symlink.
+    rm -f "$2"
+    mv "$1" "$2"
+    echo "[install-upstream-jcef] installed $3 $4 -> $2"
+}
+
 install_artifact() {
     local group_path="$1"
     local artifact="$2"
@@ -37,8 +45,18 @@ install_artifact() {
         cp "$m2_jar" "$tmp"
     else
         enc="$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "$version")"
-        url="https://repo1.maven.org/maven2/$group_path/$artifact/$enc/$artifact-$enc.jar"
+        # Google's copy of Maven Central first, as every Maven and Gradle build
+        # in CI does (.github/actions/maven-central-mirror): repo1 throttles CI
+        # runners with 429s, and this curl was the one download left going
+        # straight there. Central is the fallback for a jar the mirror lacks.
+        url="https://maven-central.storage-download.googleapis.com/maven2/$group_path/$artifact/$enc/$artifact-$enc.jar"
         echo "[install-upstream-jcef] downloading $url"
+        if curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o "$tmp" "$url"; then
+            install_downloaded "$tmp" "$dest" "$artifact" "$version"
+            return
+        fi
+        url="https://repo1.maven.org/maven2/$group_path/$artifact/$enc/$artifact-$enc.jar"
+        echo "[install-upstream-jcef] mirror failed; downloading $url"
         # Retried by curl itself, not only by the caller. repo1.maven.org answers
         # 429 under load with a Retry-After header, and --retry honours it --
         # which a wrapper loop guessing its own backoff cannot. The workflow
@@ -49,11 +67,7 @@ install_artifact() {
             -o "$tmp" "$url"
     fi
 
-    # dest may be a symlink into a shared tree (e.g. /opt/cn1-binaries); remove
-    # it first so we replace it instead of writing through the symlink.
-    rm -f "$dest"
-    mv "$tmp" "$dest"
-    echo "[install-upstream-jcef] installed $artifact $version -> $dest"
+    install_downloaded "$tmp" "$dest" "$artifact" "$version"
 }
 
 install_artifact me/friwi jcef-api "$jcef_ver" jcef.jar
