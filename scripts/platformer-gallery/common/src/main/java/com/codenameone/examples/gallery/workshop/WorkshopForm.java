@@ -52,12 +52,11 @@ import java.util.Map;
 /// The engine's tools at work, one page each, every page live: a sprite
 /// sheet from Aseprite becoming an animated character, a map drawn in Tiled
 /// becoming a level the solver then plays, a glTF model standing in for a
-/// sprite, a level with no art at all drawn by `ProceduralArt`, one recorded
-/// run drawn in 2D and in 2.5D side by side, and a race against a ghost.
+/// sprite, one recorded run drawn in 2D and in 2.5D side by side, and a race against a ghost.
 public final class WorkshopForm {
     /// Page names, in order; tests select pages by these.
-    public static final String[] PAGES = {"sheet", "tiled", "gltf", "code", "compare", "ghost"};
-    private static final String[] TITLES = {"Sheet", "Tiled", "glTF", "Code", "2.5D", "Ghost"};
+    public static final String[] PAGES = {"sheet", "tiled", "gltf", "compare", "ghost"};
+    private static final String[] TITLES = {"Sheet", "Tiled", "glTF", "2.5D", "Ghost"};
 
     /// A small room with a ledge, to watch a character move about in.
     private static final String ROOM = "{\"name\":\"Room\",\"tileSize\":16,\"tiles\":["
@@ -71,45 +70,6 @@ public final class WorkshopForm {
             + "\"#....................#\","
             + "\"######################\"],"
             + "\"spawn\":[4,7],\"goal\":[19,1,1,1],\"abilities\":[\"move\",\"jump\",\"crouch\"]}";
-
-    /// The art-in-code room: every kind of tile ProceduralArt draws --
-    /// ground, slopes, a one-way ledge, a ladder, spikes -- and coins.
-    private static final String SHOWCASE = "{\"name\":\"Showcase\",\"tileSize\":16,\"tiles\":["
-            + "\"##############################\","
-            + "\"#............................#\","
-            + "\"#............................#\","
-            + "\"#.....====.........H.........#\","
-            + "\"#..................H.........#\","
-            + "\"#..................H.........#\","
-            + "\"#........../##\\....H.........#\","
-            + "\"#........./####\\...H...^^^...#\","
-            + "\"##############################\"],"
-            + "\"spawn\":[3,7],\"goal\":[27,1,1,1],\"abilities\":[\"move\",\"jump\",\"crouch\"],"
-            + "\"entities\":[{\"type\":\"coin\",\"at\":[12,4]},{\"type\":\"coin\",\"at\":[23,5]},"
-            + "{\"type\":\"coin\",\"at\":[24,4]},{\"type\":\"coin\",\"at\":[25,5]},"
-            + "{\"type\":\"coin\",\"at\":[7,2]}]}";
-
-    /// Paces the showcase room end to end, jumping the spikes both ways.
-    static int pace(GameView v, int[] state) {
-        com.codename1.gaming.platformer.Actor p = v.getWorld().getPlayer();
-        if (p == null) {
-            return 0;
-        }
-        com.codename1.gaming.platformer.Body b = p.getBody();
-        int col = ((b.x + b.w / 2) >> 16) / 16;
-        if (state[0] == 0 && col >= 27) {
-            state[0] = 1;
-        } else if (state[0] == 1 && col <= 2) {
-            state[0] = 0;
-        }
-        boolean right = state[0] == 0;
-        if (state[1] > 0) {
-            state[1]--;
-        } else if (right ? col == 21 : col == 27) {
-            state[1] = 20;
-        }
-        return (right ? Input.RIGHT : Input.LEFT) | (state[1] > 0 ? Input.JUMP : 0);
-    }
 
     private WorkshopForm() {
     }
@@ -225,9 +185,6 @@ public final class WorkshopForm {
                     gltf(page);
                     break;
                 case 3:
-                    code(page);
-                    break;
-                case 4:
                     compare(page);
                     break;
                 default:
@@ -336,32 +293,28 @@ public final class WorkshopForm {
             for (Map.Entry<String, ?> e : imp.getClips().entrySet()) {
                 tags.append(tags.length() == 0 ? "" : ", ").append(e.getKey());
             }
-            Container src = BoxLayout.encloseY(new Label("hd_hero.png + hd_hero.json", "Mono"),
-                    new Label(img.scaledHeight(CN.convertToPixels(18))),
-                    new SpanLabel("Aseprite tags: " + tags, "CardText"));
             Stage s = new Stage("ws-sheet", "hd", LevelData.parse(ROOM), null, 7)
                     .script((v, t) -> tour(t))
-                    .hud(v -> "state " + state(v));
+                    .hud(v -> "state " + SourceViews.lower(state(v)));
+            Container live = stage(s, "SheetImport");
+            GameView v = running.get(running.size() - 1);
+            Container src = BoxLayout.encloseY(new Label("hd_hero.png + hd_hero.json", "Mono"),
+                    new SpanLabel("Aseprite tags: " + tags, "CardText"),
+                    new SourceViews.Sheet(v, imp));
             page(page, "Import a sprite sheet",
-                    "SheetImport reads Aseprite's export. Each tag names the state it animates, "
-                    + "so the character moves with no code per animation.",
-                    src, stage(s, "SheetImport"));
+                    "The sheet and tags Aseprite exported, read by SheetImport. The outlined frame is the one "
+                    + "the hero is showing now: each tag animates the state it names, with no code per animation.",
+                    src, live);
         }
 
         void tiled(final Container page) {
             String tmj = Res.text("/ws_map.tmj");
             final LevelData level = LevelData.parse(TiledImport.toLevelJson(tmj));
-            StringBuilder rows = new StringBuilder();
-            String[] tiles = level.getTiles();
-            for (int r = 0; r < tiles.length; r++) {
-                rows.append(tiles[r]).append('\n');
-            }
             Object ents = level.getJson().get("entities");
             int count = ents instanceof List ? ((List<?>) ents).size() : 0;
-            Component src = BoxLayout.encloseY(new Label("ws_map.tmj  (Tiled 1.10)", "Mono"),
+            final Container src = BoxLayout.encloseY(new Label("ws_map.tmj  (Tiled 1.10)", "Mono"),
                     new SpanLabel("collision, decor and things layers; " + count
-                            + " objects read as entities", "CardText"),
-                    new SpanLabel(rows.toString(), "MonoSmall"));
+                            + " objects read as entities", "CardText"));
             final Container result = new Container(new BorderLayout());
             final Label wait = new Label("The solver is finding a way through the imported map...", "CardText");
             result.add(BorderLayout.CENTER, wait);
@@ -387,7 +340,8 @@ public final class WorkshopForm {
                             .hud(v -> "solver's route, " + in.length / 60 + "." + (in.length % 60) * 10 / 60 + "s");
                     result.removeAll();
                     result.add(BorderLayout.CENTER, stage(s, "TiledImport + Solver"));
-                    result.revalidate();
+                    src.add(new SourceViews.Map(running.get(running.size() - 1)));
+                    form.revalidate();
                     running.get(running.size() - 1).start();
                 });
             }, "workshop-solver").start();
@@ -422,38 +376,6 @@ public final class WorkshopForm {
                     "PlatformModels draws an actor as a skinned glTF model, turned to face where it moves "
                     + "and cross-fading to the clip its state asks for.",
                     src, stage(s, "glTF actor"));
-        }
-
-        void code(Container page) {
-            final CodeArt art = new CodeArt();
-            Container swatches = new Container(new GridLayout(1, CodeArt.PALETTES.length));
-            for (int i = 0; i < CodeArt.PALETTES.length; i++) {
-                Label sw = new Label(" ", "Swatch");
-                sw.getAllStyles().setBgColor(CodeArt.PALETTES[i][0]);
-                sw.getAllStyles().setBgTransparency(255);
-                swatches.add(sw);
-            }
-            Component src = BoxLayout.encloseY(new Label("ProceduralArt", "Mono"),
-                    new SpanLabel("No image files: tiles, the hero, coins and the goal are drawn by code, "
-                            + "and setPalette re-colours them while the level runs.", "CardText"), swatches);
-            final int[] pacing = new int[2];
-            // Every six seconds the palette eases into the next over half a
-            // second, re-colouring the running level as it goes.
-            Stage s = new Stage("ws-code", "none", LevelData.parse(SHOWCASE), art, 7)
-                    .script((v, t) -> {
-                        int k = t % 360;
-                        if (t == 0 || k < 30 && k % 3 == 0) {
-                            int from = t / 360 + CodeArt.PALETTES.length - 1;
-                            float mix = t < 360 ? 1f : (k + 3) / 30f;
-                            v.setClearColor(0xff000000 | art.blend(from, from + 1, mix));
-                            v.refreshTiles();
-                        }
-                        return pace(v, pacing);
-                    })
-                    .hud(v -> "palette " + (v.getWorld().getTick() / 360 % CodeArt.PALETTES.length + 1)
-                            + " of " + CodeArt.PALETTES.length);
-            page(page, "Art in code",
-                    "A level is playable before anyone draws anything.", src, stage(s, "ProceduralArt"));
         }
 
         void compare(Container page) {

@@ -19,6 +19,7 @@
 package com.codenameone.examples.gallery;
 
 import com.codename1.gaming.platformer.InputLog;
+import com.codename1.gaming.platformer.Input;
 import com.codename1.gaming.platformer.PlatformWorld;
 import com.codename1.gaming.platformer.WorldEvent;
 import com.codename1.gaming.platformer.view.Feedback;
@@ -111,6 +112,7 @@ public class GameView extends PlatformView {
                 } else {
                     in = GameView.this.game.input(GameView.this, local);
                 }
+                lastInput = in[0];
                 log.add(in[0]);
                 return in;
             }
@@ -156,7 +158,9 @@ public class GameView extends PlatformView {
                 demo[i] = runs[i].toArray();
             }
         }
-        getControls().setVisible(demo == null);
+        if (demo == null) {
+            getControls().stopReplay();
+        }
     }
 
     /// True while a recorded run plays.
@@ -213,13 +217,52 @@ public class GameView extends PlatformView {
         super.update(deltaSeconds);
     }
 
+    private int lastInput;
+    private boolean touchHidden;
+
+    /// Keeps the on-screen controls hidden, as when another display stands
+    /// for the input device.
+    public void setTouchHidden(boolean hidden) {
+        touchHidden = hidden;
+        getControls().setVisible(!hidden);
+    }
+
+    /// Player one's input on the last tick: what a live player pressed or
+    /// what the recording played.
+    public int getLastInput() {
+        return lastInput;
+    }
+
+    private final int[] held = new int[3];
+
+    private void showReplayed(int bits) {
+        float ax = (bits & Input.RIGHT) != 0 ? 1 : (bits & Input.LEFT) != 0 ? -1 : 0;
+        float ay = (bits & Input.DOWN) != 0 ? 1 : (bits & Input.UP) != 0 ? -1 : 0;
+        if (ax != 0 && ay != 0) {
+            ax *= 0.7f;
+            ay *= 0.7f;
+        }
+        held[0] = (bits & Input.JUMP) != 0 ? ' ' : 0;
+        held[1] = (bits & Input.DASH) != 0 ? 'z' : 0;
+        held[2] = (bits & Input.FIRE) != 0 ? 'x' : 0;
+        getControls().showReplayed(ax * 0.8f, ay * 0.8f, held);
+    }
+
     @Override
     protected void onTick(int localInput) {
         game.onTick(this);
         // A controller takes over from the on-screen controls, as on a console.
-        boolean showTouch = demo == null && !com.codename1.gaming.Gamepads.isAnyConnected();
+        // A controller takes over from the on-screen controls; a replay
+        // keeps them, pressed as the recording presses them, so a viewer
+        // sees how the run is played.
+        boolean showTouch = !touchHidden && (demo != null || !com.codename1.gaming.Gamepads.isAnyConnected());
         if (getControls().isVisible() != showTouch) {
             getControls().setVisible(showTouch);
+        }
+        if (demo != null && demo.length > 0) {
+            int t = getWorld().getTick();
+            int bits = t < demo[0].length ? demo[0][t] : 0;
+            showReplayed(bits);
         }
         if (host != null) {
             host.ticked(this);

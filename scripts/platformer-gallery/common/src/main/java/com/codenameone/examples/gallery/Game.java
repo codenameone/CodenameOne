@@ -99,6 +99,16 @@ public abstract class Game {
         }
     }
 
+    /// Whether a player can dash in this game, now or once an ability is found.
+    public boolean usesDash() {
+        return false;
+    }
+
+    /// Whether a player can fire in this game, now or once an ability is found.
+    public boolean usesFire() {
+        return false;
+    }
+
     /// This tick's input for every player, from what the devices read.
     /// `local` is player one's; a shared-screen game reads the others from
     /// `GameView.getPlayerInputs`.

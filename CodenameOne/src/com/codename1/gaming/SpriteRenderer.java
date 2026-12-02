@@ -418,19 +418,33 @@ public class SpriteRenderer implements Renderer {
             screenQuad(device, discImage, j.getKnobX(), j.getKnobY(),
                     j.getKnobRadius() * 2, j.getKnobRadius() * 2,
                     j.isActive() ? 0xd0ffffff : 0x90ffffff);
+            if (j.isActive() && controls.isReplaying()) {
+                touchMark(device, j.getKnobX(), j.getKnobY(), j.getKnobRadius());
+            }
         }
         int bn = controls.getButtonCount();
         for (int i = 0; i < bn; i++) {
             VirtualButton b = controls.getButton(i);
             int col = b.isPressed() ? brighten(b.getColor()) : b.getColor();
-            screenQuad(device, discImage, b.getCenterX(), b.getCenterY(),
-                    b.getRadius() * 2, b.getRadius() * 2, col);
+            // a held button sinks a little, so a press reads at a glance
+            float d = b.getRadius() * (b.isPressed() ? 1.84f : 2f);
+            screenQuad(device, discImage, b.getCenterX(), b.getCenterY(), d, d, col);
             if (b.getLabel() != null) {
                 // the label is a texture of its own, tinted by its own colour
                 screenQuad(device, labelImage(b.getLabel()), b.getCenterX(), b.getCenterY(),
                         b.getRadius() * 2, b.getRadius() * 2, b.getLabelColor());
             }
+            if (b.isPressed() && controls.isReplaying()) {
+                touchMark(device, b.getCenterX(), b.getCenterY(), b.getRadius());
+            }
         }
+    }
+
+    /// A fingertip over a control a replay is holding, since no finger is
+    /// there to show it: a soft dark disc with a light rim.
+    private void touchMark(GraphicsDevice device, float cx, float cy, float r) {
+        screenQuad(device, discImage, cx, cy, r * 1.5f, r * 1.5f, 0x55ffffff);
+        screenQuad(device, discImage, cx, cy, r * 1.2f, r * 1.2f, 0x66202838);
     }
 
     /// Draws a textured quad centered at the given screen pixel position.

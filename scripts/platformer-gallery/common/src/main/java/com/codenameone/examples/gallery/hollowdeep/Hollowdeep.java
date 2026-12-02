@@ -75,6 +75,16 @@ public class Hollowdeep extends Game {
     }
 
     @Override
+    public boolean usesDash() {
+        return true;
+    }
+
+    @Override
+    public boolean usesFire() {
+        return true;
+    }
+
+    @Override
     public String prefix() {
         return "hd";
     }

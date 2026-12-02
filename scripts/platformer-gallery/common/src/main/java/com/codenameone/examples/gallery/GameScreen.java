@@ -42,11 +42,15 @@ public final class GameScreen extends Form implements GameView.Host {
     private Container overlay;
     private final Label pad;
     private String padText = "";
-    private static boolean showKeys;
+    private static int inputs = -1;
+    private InputDisplay display;
 
-    /// Shows the keys held on the keyboard in the corner, for recordings.
-    public static void setShowKeys(boolean show) {
-        showKeys = show;
+    /// Draws the keyboard or controller in the corner with what the run is
+    /// pressing lit up, so a recording shows what the hands are doing.
+    ///
+    /// - `mode`: `InputDisplay.KEYBOARD`, `InputDisplay.GAMEPAD`, or -1 for none
+    public static void setInputDisplay(int mode) {
+        inputs = mode;
     }
 
     /// Starts a run of `game`; with `demo` it plays its recorded run.
@@ -88,6 +92,15 @@ public final class GameScreen extends Form implements GameView.Host {
         pad.setVisible(false);
         layers.add(pad);
         ((LayeredLayout) layers.getLayout()).setInsets(pad, "auto auto 2mm 2mm");
+        if (inputs >= 0) {
+            // Every key the game reads, even one an ability unlocks later.
+            display = new InputDisplay(inputs, game.usesDash(), game.usesFire());
+            display.setName("inputs");
+            layers.add(display);
+            ((LayeredLayout) layers.getLayout()).setInsets(display, "auto auto 3mm 3mm");
+            // The on-screen controls would draw over it.
+            view.setTouchHidden(true);
+        }
         add(BorderLayout.CENTER, layers);
         addShowListener(e -> view.start());
         setBackCommand(new com.codename1.ui.Command("Back") {
@@ -117,15 +130,25 @@ public final class GameScreen extends Form implements GameView.Host {
     @Override
     public void hudChanged(GameView v) {
         hud.setText(v.getHud());
-        hud.getParent().revalidateLater();
+        // The bar caches its own preferred size from the shorter text.
+        hud.getParent().setShouldCalcPreferredSize(true);
+        // The bar is sized by the layered layout around it: lay that out
+        // again now (this runs on the EDT), or "Chips 10" shows as "Chips 1"
+        // until some later layout.
+        layers.revalidate();
     }
 
     /// Names the controller that is playing and the buttons it holds, so a
     /// recording shows what the hands are doing.
     @Override
     public void ticked(GameView v) {
+        if (display != null) {
+            final int bits = v.getLastInput();
+            CN.callSerially(() -> display.setBits(bits));
+            return;
+        }
         Gamepad p = Gamepads.isAnyConnected() ? Gamepads.getGamepads()[0] : null;
-        final String text = p != null ? padLine(p) : showKeys ? keyLine(v) : "";
+        final String text = p != null ? padLine(p) : "";
         final boolean keys = p == null;
         if (!text.equals(padText)) {
             padText = text;
@@ -154,21 +177,6 @@ public final class GameScreen extends Form implements GameView.Host {
         for (int i = 0; i < PAD_BUTTONS.length; i++) {
             if (p.isButtonDown(PAD_BUTTONS[i])) {
                 sb.append(any ? " " : "   ").append(PAD_NAMES[i]);
-                any = true;
-            }
-        }
-        return sb.toString();
-    }
-
-    private static final int[] KEY_CODES = {'a', 'd', 'w', 's', ' ', 'r', 'z', 'x', 'e'};
-    private static final String[] KEY_NAMES = {"A", "D", "W", "S", "Space", "R", "Z", "X", "E"};
-
-    static String keyLine(GameView v) {
-        StringBuilder sb = new StringBuilder("Keyboard");
-        boolean any = false;
-        for (int i = 0; i < KEY_CODES.length; i++) {
-            if (v.isKeyHeld(KEY_CODES[i])) {
-                sb.append(any ? " " : "   ").append(KEY_NAMES[i]);
                 any = true;
             }
         }

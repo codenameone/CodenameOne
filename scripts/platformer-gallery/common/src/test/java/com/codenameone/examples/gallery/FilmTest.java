@@ -37,6 +37,13 @@ import java.util.List;
 /// times, into `gallery.film.dir` as numbered PNGs. A slow machine makes the
 /// pass slower, never the film choppier.
 public class FilmTest extends TourTest {
+
+    /// A film renders every frame in software under xvfb, seconds each in
+    /// depth at tablet size: allow far longer than the tour.
+    @Override
+    public int getTimeoutMillis() {
+        return 4 * 3600 * 1000;
+    }
     @Override
     public boolean runTest() throws Exception {
         String page = System.getProperty("gallery.film");
@@ -50,22 +57,43 @@ public class FilmTest extends TourTest {
             window(1440, 900);
         }
         waitForForm("gallery");
-        CN.callSeriallyAndWait(WorkshopForm::show);
-        waitForForm("workshop");
-        int index = -1;
-        for (int i = 0; i < WorkshopForm.PAGES.length; i++) {
-            if (WorkshopForm.PAGES[i].equals(page)) {
-                index = i;
-            }
-        }
-        if (index < 0) {
-            throw new RuntimeException("No Workshop page " + page);
-        }
-        final int sel = index;
-        // Frozen from the start: the page builds and loads at full speed,
-        // and its run begins on the first filmed frame.
         GameView.setFilm(true);
-        CN.callSeriallyAndWait(() -> ((Tabs) findByName("workshopTabs")).setSelectedIndex(sel));
+        if (page.startsWith("game:")) {
+            // A game playing its recorded run, its controls shown pressing
+            // as the run presses them: the touch controls on a phone, or the
+            // keyboard or controller named by gallery.film.inputs.
+            final Game g = Games.byId(page.substring(5));
+            if (g == null) {
+                throw new RuntimeException("No game " + page);
+            }
+            String inputs = System.getProperty("gallery.film.inputs", "");
+            final int mode = "keyboard".equals(inputs) ? InputDisplay.KEYBOARD
+                    : "gamepad".equals(inputs) ? InputDisplay.GAMEPAD : -1;
+            if ("true".equals(System.getProperty("gallery.film.landscape"))) {
+                // a tablet held in both hands with a controller is held wide
+                rotate(false);
+                waitFor(2000);
+            }
+            CN.callSeriallyAndWait(() -> {
+                GameScreen.setInputDisplay(mode);
+                new GameScreen(g, 1, true).show();
+            });
+            waitForForm("game-" + g.id());
+        } else {
+            CN.callSeriallyAndWait(WorkshopForm::show);
+            waitForForm("workshop");
+            int index = -1;
+            for (int i = 0; i < WorkshopForm.PAGES.length; i++) {
+                if (WorkshopForm.PAGES[i].equals(page)) {
+                    index = i;
+                }
+            }
+            if (index < 0) {
+                throw new RuntimeException("No Workshop page " + page);
+            }
+            final int sel = index;
+            CN.callSeriallyAndWait(() -> ((Tabs) findByName("workshopTabs")).setSelectedIndex(sel));
+        }
         waitFor(4000);
         FileSystemStorage fs = FileSystemStorage.getInstance();
         String out = dir.startsWith("file:") ? dir : "file://" + dir;

@@ -113,10 +113,13 @@ public class TourTest extends AbstractTest {
         final int[] run = g.demo()[0].toArray();
         final GameView.Driver driver;
         if ("gamepad".equals(kind)) {
-            CN.callSeriallyAndWait(() -> Gamepads.reportConnected(0, "Xbox Wireless Controller"));
+            CN.callSeriallyAndWait(() -> {
+                Gamepads.reportConnected(0, "Xbox Wireless Controller");
+                GameScreen.setInputDisplay(InputDisplay.GAMEPAD);
+            });
             driver = new PadDriver(run);
         } else if ("keyboard".equals(kind)) {
-            CN.callSeriallyAndWait(() -> GameScreen.setShowKeys(true));
+            CN.callSeriallyAndWait(() -> GameScreen.setInputDisplay(InputDisplay.KEYBOARD));
             driver = new KeyDriver(run);
         } else {
             driver = new TouchDriver(run);
@@ -133,7 +136,7 @@ public class TourTest extends AbstractTest {
         shot(g.id() + "-" + kind + "-finish");
         CN.callSeriallyAndWait(() -> {
             Gamepads.reportDisconnected(0);
-            GameScreen.setShowKeys(false);
+            GameScreen.setInputDisplay(-1);
         });
     }
 

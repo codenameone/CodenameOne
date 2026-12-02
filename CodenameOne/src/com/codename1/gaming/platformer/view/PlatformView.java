@@ -1172,7 +1172,10 @@ public class PlatformView extends GameView {
         s.model.setVisible(s.sprite.getAlpha() > 0);
         s.model.setTint(s.sprite.getAlpha() < 255 ? (s.sprite.getAlpha() << 24) | 0xffffff : 0xffffffff);
         s.model.setRotation(0, a.getFacing() < 0 ? -90 : 90, 0);
-        s.model.setPosition((float) x, (float) y - s.modelFloor * s.modelScale, 0.5f);
+        // Stand on the middle of the blocks' top face. A block spans z from
+        // 0.5 - blockDepth to 0.5; at 0.5 the model straddled the front edge,
+        // and seen from the raised camera its feet sank into the front face.
+        s.model.setPosition((float) x, (float) y - s.modelFloor * s.modelScale, 0.5f - blockDepth / 2);
         s.model.pose();
         return true;
     }
@@ -1205,10 +1208,17 @@ public class PlatformView extends GameView {
             float k = (float) (scale / artScale);
             s.sprite.setScale(flip ? -k : k, k);
         }
+        // A layer is placed where it sits with the camera at the level's
+        // floor. It moves `factor` as fast as the world, so laid out by the
+        // level alone a slow layer in a level taller than the view started
+        // that far below the floor and was never on screen: lift it by what
+        // it lags behind over the camera's full climb.
+        TileGrid grid = world.getGrid();
+        double climb = Math.max(0, grid.getRows() * (grid.getTileSize() >> 16) - camera.getViewHeight());
         for (int i = 0; i < backgrounds.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per tick, list may grow
             Sprite s = backgrounds.get(i);
             double[] at = (double[]) s.getUserData();
-            s.setPosition(at[0] * scale, at[1] * scale, 0);
+            s.setPosition(at[0] * scale, (at[1] - (1 - s.getParallaxY()) * climb) * scale, 0);
             s.setScale((float) (scale / artScale));
         }
     }
@@ -1248,7 +1258,16 @@ public class PlatformView extends GameView {
             float factor = s.getParallaxX();
             // Depth gives parallax for free: a layer that scrolls at `factor`
             // sits where perspective makes it move that fast.
-            double z = -dist * (1 / Math.max(0.05, factor) - 1);
+            // Never in front of the back of the ground blocks, or a layer
+            // that scrolls almost with the world hides actors standing on them.
+            double z = Math.min(0.5 - blockDepth - 0.05, -dist * (1 / Math.max(0.05, factor) - 1));
+            // A sprite in depth is a billboard turned to the raised camera,
+            // hinged at its top edge here, so its bottom swings toward the
+            // viewer by its height times the sine of the tilt. A layer screens
+            // tall swung through the ground and the actors on it: push it back
+            // by that swing.
+            double tiltSin = depthTilt / Math.sqrt(1 + depthTilt * depthTilt);
+            z -= s.getImage().getHeight() * unit * ((dist - z) / dist) * tiltSin;
             double grow = (dist - z) / dist;
             // About the camera's centre on both axes, so the layer stays in
             // view and slides at `factor` of the world's speed.

@@ -136,6 +136,15 @@ public class VirtualJoystick {
         axisY = 0;
     }
 
+    /// Shows a knob position without a finger: for a replay. Feeds no input.
+    void showAxis(float ax, float ay) {
+        active = ax != 0 || ay != 0;
+        knobX = centerX + ax * radius;
+        knobY = centerY + ay * radius;
+        axisX = 0;
+        axisY = 0;
+    }
+
     private void moveTo(float px, float py) {
         float dx = px - centerX;
         float dy = py - centerY;
