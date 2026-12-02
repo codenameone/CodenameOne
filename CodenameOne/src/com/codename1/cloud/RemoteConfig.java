@@ -198,7 +198,7 @@ public class RemoteConfig {
         if (a != null) {
             return a;
         }
-        String d = defaults.get(key);
+        String d = defaults.getOrDefault(key, "");
         return d == null ? "" : d;
     }
 

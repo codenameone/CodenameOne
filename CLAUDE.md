@@ -99,7 +99,7 @@ To use locally-built version, edit the generated `pom.xml`:
 
 ### Java Version Constraints
 
-- **Core framework**: Must use Java 5 source/target for backward compatibility
+- **Core framework**: Java 8 source/target (`maven/core`); only JDK APIs present in BOTH `vm/JavaAPI` and `Ports/CLDC11`
 - **Tooling/Plugins**: Can use Java 8+
 - **Tests**: Can use Java 11+
 - **Android build**: Requires JDK 17 in JAVA17_HOME
