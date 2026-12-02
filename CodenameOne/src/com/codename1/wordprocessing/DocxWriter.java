@@ -379,7 +379,7 @@ final class DocxWriter {
                 .append(" xmlns:v=\"urn:schemas-microsoft-com:vml\"")
                 .append(" xmlns:o=\"urn:schemas-microsoft-com:office:office\">");
         boolean mark = "header".equals(kind) && doc.watermark.length() > 0;
-        String kept = mark ? null : keptFurniture(blocks);
+        String kept = keptFurniture(blocks, mark ? doc.watermark : null);
         if (kept != null) {
             // unedited since it was read: the source part as written, styles and run
             // properties the model does not hold included
@@ -411,13 +411,15 @@ final class DocxWriter {
     /// The source markup of the header or footer part `blocks` was read from, when it holds
     /// exactly the blocks read from it (blocks are immutable, so any edit replaces one); null
     /// otherwise.
-    private String keptFurniture(List<Block> blocks) {
-        if (doc.sourceFurniture == null || blocks.isEmpty()) {
+    private String keptFurniture(List<Block> blocks, String mark) {
+        if (doc.sourceFurniture == null || (blocks.isEmpty() && mark == null)) {
             return null;
         }
         for (Object[] f : doc.sourceFurniture) {
             Block[] read = (Block[]) f[0];
-            if (read.length != blocks.size()) {
+            Object readMark = f.length > 2 ? f[2] : null;
+            if (read.length != blocks.size()
+                    || (mark == null ? readMark != null : !mark.equals(readMark))) {
                 continue;
             }
             boolean same = true;

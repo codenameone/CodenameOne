@@ -507,14 +507,10 @@ final class DocxReader {
             XmlScanner x = scanner(part);
             skipPict = mark != null;
             if (root(x)) {
-                if (mark == null) {
-                    keptPart = keptPartName(part);
-                    bodyNamespaces = rootNamespaces(x);
-                }
+                keptPart = keptPartName(part);
+                bodyNamespaces = rootNamespaces(x);
                 content(x, out, false);
-                if (mark == null) {
-                    keptFurniture = keptRun(rootElement(parts.get(part)));
-                }
+                keptFurniture = keptRun(rootElement(parts.get(part)));
             }
         } finally {
             skipPict = false;
@@ -534,13 +530,14 @@ final class DocxReader {
             }
         }
         if (keptFurniture != null) {
-            furnitureMarkup.add(new Object[] {out.toArray(new Block[out.size()]), keptFurniture});
+            // a header with a watermark is kept for that watermark only
+            furnitureMarkup.add(new Object[] {out.toArray(new Block[out.size()]), keptFurniture, mark});
             keptFurniture = null;
         }
         return out;
     }
 
-    // per header or footer part read without a watermark: {its blocks, its markup}
+    // per header or footer part read: {its blocks, its markup, its watermark or null}
     private final List<Object[]> furnitureMarkup = new ArrayList<Object[]>();
     private String keptFurniture;
 

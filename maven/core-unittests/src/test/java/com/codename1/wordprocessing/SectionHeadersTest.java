@@ -189,4 +189,69 @@ class SectionHeadersTest {
         sample().write(out, Document.Format.PDF);
         assertTrue(out.size() > 0);
     }
+
+    /// A header holding a watermark is written back as the file had it while the watermark
+    /// is unchanged, its shape's real size included; a new watermark is the writer's own.
+    @Test
+    void watermarkHeaderIsKeptAsReadUntilTheWatermarkChanges() throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        new Document().withWatermark("CONFIDENTIAL").write(first, Document.Format.DOCX);
+        java.util.Map<String, byte[]> parts = unzip(first.toByteArray());
+        String header = null;
+        for (java.util.Map.Entry<String, byte[]> e : parts.entrySet()) {
+            String v = new String(e.getValue(), "UTF-8");
+            if (e.getKey().startsWith("word/header") && v.indexOf("width:468pt") > 0) {
+                header = e.getKey();
+                parts.put(header, v.substring(0, v.indexOf("width:468pt")).concat("width:515.75pt")
+                        .concat(v.substring(v.indexOf("width:468pt") + 11)).getBytes("UTF-8"));
+            }
+        }
+        assertNotNull(header);
+        Document d = Document.read(new ByteArrayInputStream(zip(parts)), Document.Format.DOCX);
+        assertEquals("CONFIDENTIAL", d.watermark);
+        assertTrue(headers(d).indexOf("width:515.75pt") > 0);
+        String changed = headers(d.withWatermark("OTHER"));
+        assertTrue(changed.indexOf("width:468pt") > 0, changed);
+        assertTrue(changed.indexOf("OTHER") > 0, changed);
+    }
+
+    private static String headers(Document d) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        StringBuilder b = new StringBuilder();
+        for (java.util.Map.Entry<String, byte[]> e : unzip(out.toByteArray()).entrySet()) {
+            if (e.getKey().startsWith("word/header")) {
+                b.append(new String(e.getValue(), "UTF-8"));
+            }
+        }
+        return b.toString();
+    }
+
+    private static java.util.Map<String, byte[]> unzip(byte[] zip) throws IOException {
+        java.util.Map<String, byte[]> m = new java.util.LinkedHashMap<String, byte[]>();
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
+        java.util.zip.ZipEntry e;
+        while ((e = z.getNextEntry()) != null) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = z.read(buf)) > 0) {
+                b.write(buf, 0, n);
+            }
+            m.put(e.getName(), b.toByteArray());
+        }
+        return m;
+    }
+
+    private static byte[] zip(java.util.Map<String, byte[]> m) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(out);
+        for (java.util.Map.Entry<String, byte[]> e : m.entrySet()) {
+            zo.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+            zo.write(e.getValue());
+            zo.closeEntry();
+        }
+        zo.close();
+        return out.toByteArray();
+    }
 }
