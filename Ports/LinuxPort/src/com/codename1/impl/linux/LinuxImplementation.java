@@ -4712,38 +4712,47 @@ public class LinuxImplementation extends CodenameOneImplementation {
         return resolveDatabasePath(databaseName);
     }
 
-    /// GtkStatusIcon, which needs an XEmbed tray: present on KDE (through its
-    /// proxy), Xfce, MATE and Cinnamon, not on stock GNOME or a pure Wayland
-    /// session, where the icon silently does not appear. A Wayland session
-    /// (XDG_SESSION_TYPE or WAYLAND_DISPLAY) therefore answers false; stock
-    /// GNOME on X11 without an AppIndicator extension still shows nothing,
-    /// which no API can detect. Hotkeys stay
-    /// unsupported: a global grab needs libX11 linked directly and has no
-    /// Wayland equivalent.
+
     @Override
-    public boolean isSystemTraySupported() {
-        return LinuxNative.trayAvailable();
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, new LinuxDesktopIntegrationPlatform(), null, null);
     }
 
-    /// @inheritDoc
-    @Override
-    public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
-        if (icon == null) {
-            LinuxNative.traySet(null, 0, 0, null, null);
-            return;
+    private final class LinuxDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        /// GtkStatusIcon, which needs an XEmbed tray: present on KDE (through its
+        /// proxy), Xfce, MATE and Cinnamon, not on stock GNOME or a pure Wayland
+        /// session, where the icon silently does not appear. A Wayland session
+        /// (XDG_SESSION_TYPE or WAYLAND_DISPLAY) therefore answers false; stock
+        /// GNOME on X11 without an AppIndicator extension still shows nothing,
+        /// which no API can detect. Hotkeys stay
+        /// unsupported: a global grab needs libX11 linked directly and has no
+        /// Wayland equivalent.
+        @Override
+        public boolean isSystemTraySupported() {
+            return LinuxNative.trayAvailable();
         }
-        String labels = null;
-        if (menuLabels != null && menuLabels.length > 0) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < menuLabels.length; i++) {
-                if (i > 0) {
-                    sb.append('\n');
-                }
-                String l = menuLabels[i];
-                sb.append(l == null ? "" : l.replace('\n', ' '));
+
+        /// @inheritDoc
+        @Override
+        public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
+            if (icon == null) {
+                LinuxNative.traySet(null, 0, 0, null, null);
+                return;
             }
-            labels = sb.toString();
+            String labels = null;
+            if (menuLabels != null && menuLabels.length > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < menuLabels.length; i++) {
+                    if (i > 0) {
+                        sb.append('\n');
+                    }
+                    String l = menuLabels[i];
+                    sb.append(l == null ? "" : l.replace('\n', ' '));
+                }
+                labels = sb.toString();
+            }
+            LinuxNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
         }
-        LinuxNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
     }
 }

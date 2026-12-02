@@ -69,7 +69,7 @@ public final class Haptics {
     ///
     /// true when typed haptics are available
     public static boolean isSupported() {
-        return Display.impl != null && Display.impl.isHapticsSupported();
+        return Display.impl != null && Display.impl.getFeaturePlatforms().getDeviceServices().isHapticsSupported();
     }
 
     /// Plays an impact.
@@ -119,7 +119,7 @@ public final class Haptics {
             }
         }
         if (Display.impl != null) {
-            Display.impl.hapticPattern(timings);
+            Display.impl.getFeaturePlatforms().getDeviceServices().hapticPattern(timings);
         }
     }
 
@@ -156,8 +156,8 @@ public final class Haptics {
         if (Display.impl == null) {
             return;
         }
-        if (Display.impl.isHapticsSupported()) {
-            Display.impl.hapticFeedback(type);
+        if (Display.impl.getFeaturePlatforms().getDeviceServices().isHapticsSupported()) {
+            Display.impl.getFeaturePlatforms().getDeviceServices().hapticFeedback(type);
         } else {
             Display.impl.vibrate(fallbackDuration(type));
         }

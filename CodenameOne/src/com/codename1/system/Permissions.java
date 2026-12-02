@@ -120,7 +120,7 @@ public final class Permissions {
         if (BLUETOOTH.equals(permission) && bluetoothGranted()) {
             return GRANTED;
         }
-        return impl.checkPermission(permission);
+        return impl.getFeaturePlatforms().getDeviceServices().checkPermission(permission);
     }
 
     private static boolean bluetoothGranted() {
@@ -165,10 +165,10 @@ public final class Permissions {
             Bluetooth bt = Display.getInstance().getBluetooth();
             if (bt != null && bt.isSupported()) {
                 Boolean ok = bt.requestPermissions(BluetoothPermission.SCAN, BluetoothPermission.CONNECT).get();
-                return Boolean.TRUE.equals(ok) ? GRANTED : impl.checkPermission(permission);
+                return Boolean.TRUE.equals(ok) ? GRANTED : impl.getFeaturePlatforms().getDeviceServices().checkPermission(permission);
             }
         }
-        return impl.requestPermission(permission, reason);
+        return impl.getFeaturePlatforms().getDeviceServices().requestPermission(permission, reason);
     }
 
     private static int requestNotifications() {

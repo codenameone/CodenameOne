@@ -90,7 +90,7 @@ public final class DynamicColors {
         if (impl == null) {
             return null;
         }
-        int[] p = impl.getDynamicColors();
+        int[] p = impl.getFeaturePlatforms().getDeviceServices().getDynamicColors();
         if (p == null || p.length == 0) {
             return null;
         }

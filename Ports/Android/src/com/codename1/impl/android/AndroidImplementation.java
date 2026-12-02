@@ -3794,76 +3794,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     private static final int HFC_CONFIRM = 16;
     private static final int HFC_REJECT = 17;
 
-    // Vibrator.vibrate(long[], int) takes the same off/on waveform as
-    // VibrationEffect.createWaveform and exists on every API level, so the
-    // port needs no newer platform jar for it. VIBRATE comes from the
-    // Haptics catalog entry.
-    @Override
-    public void hapticPattern(long[] timings) {
-        vibrate(0);
-        if (v != null) {
-            try {
-                v.vibrate(timings, -1);
-            } catch (Throwable e) {
-                Log.e("Codename One", "problem with vibrator pattern", e);
-            }
-        }
-    }
-
-    @Override
-    public boolean isHapticsSupported() {
-        return getActivity() != null;
-    }
-
-    @Override
-    public void hapticFeedback(int type) {
-        final Activity act = getActivity();
-        if (act == null) {
-            return;
-        }
-        final int constant;
-        switch (type) {
-            case com.codename1.ui.Haptics.LIGHT:
-            case com.codename1.ui.Haptics.SOFT:
-            case com.codename1.ui.Haptics.SELECTION:
-                constant = HFC_CLOCK_TICK;
-                break;
-            case com.codename1.ui.Haptics.MEDIUM:
-                constant = HFC_KEYBOARD_TAP;
-                break;
-            case com.codename1.ui.Haptics.RIGID:
-                constant = HFC_VIRTUAL_KEY;
-                break;
-            case com.codename1.ui.Haptics.SUCCESS:
-                constant = Build.VERSION.SDK_INT >= 30 ? HFC_CONFIRM : HFC_VIRTUAL_KEY;
-                break;
-            case com.codename1.ui.Haptics.WARNING:
-            case com.codename1.ui.Haptics.ERROR:
-                constant = Build.VERSION.SDK_INT >= 30 ? HFC_REJECT : HFC_LONG_PRESS;
-                break;
-            default:
-                constant = HFC_LONG_PRESS;
-                break;
-        }
-        act.runOnUiThread(new Runnable() {
-            public void run() {
-                try {
-                    View v = act.getWindow().getDecorView();
-                    // FLAG_IGNORE_VIEW_SETTING: an explicit API call should not
-                    // depend on the view's hapticFeedbackEnabled attribute.
-                    v.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
-                } catch (Throwable t) {
-                    com.codename1.io.Log.e(t);
-                }
-            }
-        });
-    }
-
-    @Override
-    public boolean isSystemBarsSupported() {
-        return Build.VERSION.SDK_INT >= 21 && getActivity() != null;
-    }
-
     private static void updateSystemUiFlags(final int set, final int clear) {
         final Activity act = getActivity();
         if (act == null) {
@@ -3877,125 +3807,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         });
     }
 
-    @Override
-    public void setStatusBarStyle(int style) {
-        if (Build.VERSION.SDK_INT < 23) {
-            return;
-        }
-        // View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR: dark icons on a light bar.
-        int lightStatusBar = 0x2000;
-        if (style == com.codename1.ui.SystemBars.STYLE_DARK_CONTENT) {
-            updateSystemUiFlags(lightStatusBar, 0);
-        } else if (style == com.codename1.ui.SystemBars.STYLE_LIGHT_CONTENT) {
-            updateSystemUiFlags(0, lightStatusBar);
-        }
-    }
-
-    @Override
-    public void setStatusBarColor(final int argb) {
-        final Activity act = getActivity();
-        if (act == null || Build.VERSION.SDK_INT < 21) {
-            return;
-        }
-        act.runOnUiThread(new Runnable() {
-            public void run() {
-                Window w = act.getWindow();
-                w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
-                w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                w.setStatusBarColor(argb);
-            }
-        });
-    }
-
-    @Override
-    public void setNavigationBarColor(final int argb, boolean lightIcons) {
-        final Activity act = getActivity();
-        if (act == null || Build.VERSION.SDK_INT < 21) {
-            return;
-        }
-        act.runOnUiThread(new Runnable() {
-            public void run() {
-                Window w = act.getWindow();
-                w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
-                w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
-                w.setNavigationBarColor(argb);
-            }
-        });
-        if (Build.VERSION.SDK_INT >= 26) {
-            // View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR: dark icons on a light bar.
-            int lightNav = 0x10;
-            if (lightIcons) {
-                updateSystemUiFlags(0, lightNav);
-            } else {
-                updateSystemUiFlags(lightNav, 0);
-            }
-        }
-    }
-
-    @Override
-    public void setStatusBarHidden(final boolean hidden) {
-        final Activity act = getActivity();
-        if (act == null) {
-            return;
-        }
-        act.runOnUiThread(new Runnable() {
-            public void run() {
-                if (hidden) {
-                    act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                } else {
-                    act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-                }
-            }
-        });
-    }
-
-    @Override
-    public void setEdgeToEdge(boolean edgeToEdge) {
-        if (Build.VERSION.SDK_INT < 21) {
-            return;
-        }
-        // LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN
-        int flags = 0x100 | 0x200 | 0x400;
-        if (edgeToEdge) {
-            updateSystemUiFlags(flags, 0);
-            setStatusBarColor(0);
-            setNavigationBarColor(0, true);
-        } else {
-            updateSystemUiFlags(0, flags);
-        }
-    }
-
-    @Override
-    public boolean isScreenBrightnessSupported() {
-        return getActivity() != null;
-    }
-
-    @Override
-    public float getScreenBrightness() {
-        Activity act = getActivity();
-        if (act == null) {
-            return -1f;
-        }
-        return act.getWindow().getAttributes().screenBrightness;
-    }
-
-    @Override
-    public boolean setScreenBrightness(final float level) {
-        final Activity act = getActivity();
-        if (act == null) {
-            return false;
-        }
-        act.runOnUiThread(new Runnable() {
-            public void run() {
-                WindowManager.LayoutParams lp = act.getWindow().getAttributes();
-                lp.screenBrightness = level < 0f
-                        ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : level;
-                act.getWindow().setAttributes(lp);
-            }
-        });
-        return true;
-    }
-
     private Intent batteryIntent() {
         try {
             // Sticky broadcast: a null receiver reads the last value without registering.
@@ -4003,62 +3814,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         } catch (Throwable t) {
             return null;
         }
-    }
-
-    @Override
-    public int getBatteryLevel() {
-        Intent i = batteryIntent();
-        if (i == null) {
-            return -1;
-        }
-        int level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
-        int scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
-        if (level < 0 || scale <= 0) {
-            return -1;
-        }
-        return level * 100 / scale;
-    }
-
-    @Override
-    public int getBatteryState() {
-        Intent i = batteryIntent();
-        if (i == null) {
-            return com.codename1.system.Battery.STATE_UNKNOWN;
-        }
-        int status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
-        if (status == android.os.BatteryManager.BATTERY_STATUS_FULL) {
-            return com.codename1.system.Battery.STATE_FULL;
-        }
-        if (status == android.os.BatteryManager.BATTERY_STATUS_CHARGING) {
-            return com.codename1.system.Battery.STATE_CHARGING;
-        }
-        if (status == android.os.BatteryManager.BATTERY_STATUS_DISCHARGING
-                || status == android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING) {
-            return com.codename1.system.Battery.STATE_UNPLUGGED;
-        }
-        return com.codename1.system.Battery.STATE_UNKNOWN;
-    }
-
-    @Override
-    public boolean isMediaLibrarySupported() {
-        return true;
-    }
-
-    @Override
-    public void saveToMediaLibrary(final String path, final String album, final boolean video,
-            final com.codename1.util.SuccessCallback<Boolean> callback) {
-        new Thread(new Runnable() {
-            public void run() {
-                boolean ok;
-                try {
-                    ok = writeToMediaStore(path, album, video);
-                } catch (Throwable t) {
-                    com.codename1.io.Log.e(t);
-                    ok = false;
-                }
-                callback.onSucess(Boolean.valueOf(ok));
-            }
-        }, "MediaLibrarySave").start();
     }
 
     private static String mediaMimeType(String name, boolean video) {
@@ -4160,85 +3915,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         }
     }
 
-    @Override
-    public boolean isPictureInPictureSupported() {
-        if (Build.VERSION.SDK_INT < 26) {
-            return false;
-        }
-        android.app.Activity a = getActivity();
-        return a != null && a.getPackageManager().hasSystemFeature("android.software.picture_in_picture");
-    }
-
-    @Override
-    public boolean enterPictureInPicture(int aspectWidth, int aspectHeight) {
-        final android.app.Activity a = getActivity();
-        if (a == null || Build.VERSION.SDK_INT < 26) {
-            return false;
-        }
-        // Android accepts ratios from 1:2.39 to 2.39:1 and throws on anything
-        // else; refuse those here rather than report an entry that never happens
-        if (aspectWidth <= 0 || aspectHeight <= 0
-                || aspectWidth * 100L > aspectHeight * 239L || aspectHeight * 100L > aspectWidth * 239L) {
-            return false;
-        }
-        final android.app.PictureInPictureParams params = new android.app.PictureInPictureParams.Builder()
-                .setAspectRatio(new android.util.Rational(aspectWidth, aspectHeight)).build();
-        // Throws IllegalStateException when the manifest lacks
-        // supportsPictureInPicture, which the builder adds only when the app
-        // references com.codename1.media.PictureInPicture. Run it on the UI
-        // thread and wait, so the answer is the real outcome.
-        final boolean[] entered = new boolean[1];
-        runOnUiThreadAndBlock(new Runnable() {
-            public void run() {
-                try {
-                    entered[0] = a.enterPictureInPictureMode(params);
-                } catch (Throwable t) {
-                    com.codename1.io.Log.e(t);
-                }
-            }
-        });
-        return entered[0];
-    }
-
-    @Override
-    public boolean isInPictureInPicture() {
-        android.app.Activity a = getActivity();
-        return a != null && Build.VERSION.SDK_INT >= 24 && a.isInPictureInPictureMode();
-    }
-
-    @Override
-    public boolean isLowPowerMode() {
-        if (Build.VERSION.SDK_INT < 21) {
-            return false;
-        }
-        try {
-            Object service = getContext().getSystemService(Context.POWER_SERVICE);
-            return service instanceof PowerManager && ((PowerManager) service).isPowerSaveMode();
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    @Override
-    public int[] getDynamicColors() {
-        if (Build.VERSION.SDK_INT < 31) {
-            return null;
-        }
-        // Order matches com.codename1.ui.plaf.DynamicColors.
-        String[] names = {"system_accent1_600", "system_accent1_100", "system_accent1_900",
-            "system_accent2_600", "system_accent3_600", "system_neutral1_10", "system_neutral1_900"};
-        int[] out = new int[names.length];
-        android.content.res.Resources res = getContext().getResources();
-        for (int i = 0; i < names.length; i++) {
-            int id = res.getIdentifier(names[i], "color", "android");
-            if (id == 0) {
-                return null;
-            }
-            out[i] = res.getColor(id) & 0xffffff;
-        }
-        return out;
-    }
-
     // The manifest permission behind a com.codename1.system.Permissions name;
     // null when the platform needs no runtime permission, "" when unknown.
     private static String manifestPermission(String permission) {
@@ -4291,45 +3967,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return false;
     }
 
-    @Override
-    public int checkPermission(String permission) {
-        String m = manifestPermission(permission);
-        if (m == null) {
-            return com.codename1.system.Permissions.GRANTED;
-        }
-        if (m.length() == 0) {
-            return com.codename1.system.Permissions.UNKNOWN;
-        }
-        if (!isPermissionDeclared(m)) {
-            return com.codename1.system.Permissions.DENIED;
-        }
-        if (Build.VERSION.SDK_INT < 23 || android.support.v4.content.ContextCompat.checkSelfPermission(
-                getContext(), m) == PackageManager.PERMISSION_GRANTED) {
-            return com.codename1.system.Permissions.GRANTED;
-        }
-        if ("android.permission.ACCESS_FINE_LOCATION".equals(m)
-                && android.support.v4.content.ContextCompat.checkSelfPermission(getContext(),
-                "android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED) {
-            return com.codename1.system.Permissions.LIMITED;
-        }
-        // Android 14 "select photos": the user granted some, not all
-        if ("android.permission.READ_MEDIA_IMAGES".equals(m) && Build.VERSION.SDK_INT >= 34
-                && android.support.v4.content.ContextCompat.checkSelfPermission(getContext(),
-                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED) {
-            return com.codename1.system.Permissions.LIMITED;
-        }
-        Activity act = getActivity();
-        if (act != null && android.support.v4.app.ActivityCompat.shouldShowRequestPermissionRationale(act, m)) {
-            return com.codename1.system.Permissions.DENIED;
-        }
-        // No rationale either before the first request or after "don't ask
-        // again" (or a second denial); only having asked tells them apart.
-        if (com.codename1.io.Preferences.get(PERMISSION_ASKED_PREFIX + m, false)) {
-            return com.codename1.system.Permissions.DENIED;
-        }
-        return com.codename1.system.Permissions.NOT_DETERMINED;
-    }
-
     private static final String PERMISSION_ASKED_PREFIX = "cn1.permissionAsked.";
 
     private static boolean isGranted(String manifestName) {
@@ -4340,35 +3977,6 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     private static void askForPermission(String manifestName, String reason) {
         com.codename1.io.Preferences.set(PERMISSION_ASKED_PREFIX + manifestName, true);
         checkForPermission(manifestName, reason == null ? "" : reason);
-    }
-
-    @Override
-    public int requestPermission(String permission, String reason) {
-        String m = manifestPermission(permission);
-        if (m != null && m.length() > 0 && !isPermissionDeclared(m)) {
-            com.codename1.io.Log.p("Permissions.request(" + permission + "): " + m
-                    + " is not in the manifest. Use the feature class that needs it so the build declares it.");
-            return com.codename1.system.Permissions.DENIED;
-        }
-        if (m != null && m.length() > 0) {
-            if ("android.permission.ACCESS_BACKGROUND_LOCATION".equals(m)) {
-                // API 29+: background location is granted only on top of
-                // foreground location, and from API 30 the two cannot share a
-                // dialog -- asking for both at once is silently ignored
-                String fine = "android.permission.ACCESS_FINE_LOCATION";
-                if (!isGranted(fine)) {
-                    if (!isPermissionDeclared(fine)) {
-                        return com.codename1.system.Permissions.DENIED;
-                    }
-                    askForPermission(fine, reason);
-                    if (!isGranted(fine)) {
-                        return checkPermission("location");
-                    }
-                }
-            }
-            askForPermission(m, reason);
-        }
-        return checkPermission(permission);
     }
 
     @Override
@@ -20339,6 +19947,406 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             return ka.generateSecret();
         } catch (java.security.GeneralSecurityException e) {
             throw new RuntimeException("ECDH failed: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(new AndroidDeviceServicesPlatform(), null, null, null);
+    }
+
+    private final class AndroidDeviceServicesPlatform extends com.codename1.impl.DeviceServicesPlatform {
+
+        // Vibrator.vibrate(long[], int) takes the same off/on waveform as
+        // VibrationEffect.createWaveform and exists on every API level, so the
+        // port needs no newer platform jar for it. VIBRATE comes from the
+        // Haptics catalog entry.
+        @Override
+        public void hapticPattern(long[] timings) {
+            vibrate(0);
+            if (v != null) {
+                try {
+                    v.vibrate(timings, -1);
+                } catch (Throwable e) {
+                    Log.e("Codename One", "problem with vibrator pattern", e);
+                }
+            }
+        }
+
+        @Override
+        public boolean isHapticsSupported() {
+            return getActivity() != null;
+        }
+
+        @Override
+        public void hapticFeedback(int type) {
+            final Activity act = getActivity();
+            if (act == null) {
+                return;
+            }
+            final int constant;
+            switch (type) {
+                case com.codename1.ui.Haptics.LIGHT:
+                case com.codename1.ui.Haptics.SOFT:
+                case com.codename1.ui.Haptics.SELECTION:
+                    constant = HFC_CLOCK_TICK;
+                    break;
+                case com.codename1.ui.Haptics.MEDIUM:
+                    constant = HFC_KEYBOARD_TAP;
+                    break;
+                case com.codename1.ui.Haptics.RIGID:
+                    constant = HFC_VIRTUAL_KEY;
+                    break;
+                case com.codename1.ui.Haptics.SUCCESS:
+                    constant = Build.VERSION.SDK_INT >= 30 ? HFC_CONFIRM : HFC_VIRTUAL_KEY;
+                    break;
+                case com.codename1.ui.Haptics.WARNING:
+                case com.codename1.ui.Haptics.ERROR:
+                    constant = Build.VERSION.SDK_INT >= 30 ? HFC_REJECT : HFC_LONG_PRESS;
+                    break;
+                default:
+                    constant = HFC_LONG_PRESS;
+                    break;
+            }
+            act.runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        View v = act.getWindow().getDecorView();
+                        // FLAG_IGNORE_VIEW_SETTING: an explicit API call should not
+                        // depend on the view's hapticFeedbackEnabled attribute.
+                        v.performHapticFeedback(constant, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+                    } catch (Throwable t) {
+                        com.codename1.io.Log.e(t);
+                    }
+                }
+            });
+        }
+
+        @Override
+        public boolean isSystemBarsSupported() {
+            return Build.VERSION.SDK_INT >= 21 && getActivity() != null;
+        }
+
+        @Override
+        public void setStatusBarStyle(int style) {
+            if (Build.VERSION.SDK_INT < 23) {
+                return;
+            }
+            // View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR: dark icons on a light bar.
+            int lightStatusBar = 0x2000;
+            if (style == com.codename1.ui.SystemBars.STYLE_DARK_CONTENT) {
+                updateSystemUiFlags(lightStatusBar, 0);
+            } else if (style == com.codename1.ui.SystemBars.STYLE_LIGHT_CONTENT) {
+                updateSystemUiFlags(0, lightStatusBar);
+            }
+        }
+
+        @Override
+        public void setStatusBarColor(final int argb) {
+            final Activity act = getActivity();
+            if (act == null || Build.VERSION.SDK_INT < 21) {
+                return;
+            }
+            act.runOnUiThread(new Runnable() {
+                public void run() {
+                    Window w = act.getWindow();
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_STATUS);
+                    w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                    w.setStatusBarColor(argb);
+                }
+            });
+        }
+
+        @Override
+        public void setNavigationBarColor(final int argb, boolean lightIcons) {
+            final Activity act = getActivity();
+            if (act == null || Build.VERSION.SDK_INT < 21) {
+                return;
+            }
+            act.runOnUiThread(new Runnable() {
+                public void run() {
+                    Window w = act.getWindow();
+                    w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+                    w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+                    w.setNavigationBarColor(argb);
+                }
+            });
+            if (Build.VERSION.SDK_INT >= 26) {
+                // View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR: dark icons on a light bar.
+                int lightNav = 0x10;
+                if (lightIcons) {
+                    updateSystemUiFlags(0, lightNav);
+                } else {
+                    updateSystemUiFlags(lightNav, 0);
+                }
+            }
+        }
+
+        @Override
+        public void setStatusBarHidden(final boolean hidden) {
+            final Activity act = getActivity();
+            if (act == null) {
+                return;
+            }
+            act.runOnUiThread(new Runnable() {
+                public void run() {
+                    if (hidden) {
+                        act.getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                    } else {
+                        act.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+                    }
+                }
+            });
+        }
+
+        @Override
+        public void setEdgeToEdge(boolean edgeToEdge) {
+            if (Build.VERSION.SDK_INT < 21) {
+                return;
+            }
+            // LAYOUT_STABLE | LAYOUT_HIDE_NAVIGATION | LAYOUT_FULLSCREEN
+            int flags = 0x100 | 0x200 | 0x400;
+            if (edgeToEdge) {
+                updateSystemUiFlags(flags, 0);
+                setStatusBarColor(0);
+                setNavigationBarColor(0, true);
+            } else {
+                updateSystemUiFlags(0, flags);
+            }
+        }
+
+        @Override
+        public boolean isScreenBrightnessSupported() {
+            return getActivity() != null;
+        }
+
+        @Override
+        public float getScreenBrightness() {
+            Activity act = getActivity();
+            if (act == null) {
+                return -1f;
+            }
+            return act.getWindow().getAttributes().screenBrightness;
+        }
+
+        @Override
+        public boolean setScreenBrightness(final float level) {
+            final Activity act = getActivity();
+            if (act == null) {
+                return false;
+            }
+            act.runOnUiThread(new Runnable() {
+                public void run() {
+                    WindowManager.LayoutParams lp = act.getWindow().getAttributes();
+                    lp.screenBrightness = level < 0f
+                            ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : level;
+                    act.getWindow().setAttributes(lp);
+                }
+            });
+            return true;
+        }
+
+        @Override
+        public int getBatteryLevel() {
+            Intent i = batteryIntent();
+            if (i == null) {
+                return -1;
+            }
+            int level = i.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = i.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+            if (level < 0 || scale <= 0) {
+                return -1;
+            }
+            return level * 100 / scale;
+        }
+
+        @Override
+        public int getBatteryState() {
+            Intent i = batteryIntent();
+            if (i == null) {
+                return com.codename1.system.Battery.STATE_UNKNOWN;
+            }
+            int status = i.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+            if (status == android.os.BatteryManager.BATTERY_STATUS_FULL) {
+                return com.codename1.system.Battery.STATE_FULL;
+            }
+            if (status == android.os.BatteryManager.BATTERY_STATUS_CHARGING) {
+                return com.codename1.system.Battery.STATE_CHARGING;
+            }
+            if (status == android.os.BatteryManager.BATTERY_STATUS_DISCHARGING
+                    || status == android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING) {
+                return com.codename1.system.Battery.STATE_UNPLUGGED;
+            }
+            return com.codename1.system.Battery.STATE_UNKNOWN;
+        }
+
+        @Override
+        public boolean isMediaLibrarySupported() {
+            return true;
+        }
+
+        @Override
+        public void saveToMediaLibrary(final String path, final String album, final boolean video,
+                final com.codename1.util.SuccessCallback<Boolean> callback) {
+            new Thread(new Runnable() {
+                public void run() {
+                    boolean ok;
+                    try {
+                        ok = writeToMediaStore(path, album, video);
+                    } catch (Throwable t) {
+                        com.codename1.io.Log.e(t);
+                        ok = false;
+                    }
+                    callback.onSucess(Boolean.valueOf(ok));
+                }
+            }, "MediaLibrarySave").start();
+        }
+
+        @Override
+        public boolean isPictureInPictureSupported() {
+            if (Build.VERSION.SDK_INT < 26) {
+                return false;
+            }
+            android.app.Activity a = getActivity();
+            return a != null && a.getPackageManager().hasSystemFeature("android.software.picture_in_picture");
+        }
+
+        @Override
+        public boolean enterPictureInPicture(int aspectWidth, int aspectHeight) {
+            final android.app.Activity a = getActivity();
+            if (a == null || Build.VERSION.SDK_INT < 26) {
+                return false;
+            }
+            // Android accepts ratios from 1:2.39 to 2.39:1 and throws on anything
+            // else; refuse those here rather than report an entry that never happens
+            if (aspectWidth <= 0 || aspectHeight <= 0
+                    || aspectWidth * 100L > aspectHeight * 239L || aspectHeight * 100L > aspectWidth * 239L) {
+                return false;
+            }
+            final android.app.PictureInPictureParams params = new android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(new android.util.Rational(aspectWidth, aspectHeight)).build();
+            // Throws IllegalStateException when the manifest lacks
+            // supportsPictureInPicture, which the builder adds only when the app
+            // references com.codename1.media.PictureInPicture. Run it on the UI
+            // thread and wait, so the answer is the real outcome.
+            final boolean[] entered = new boolean[1];
+            runOnUiThreadAndBlock(new Runnable() {
+                public void run() {
+                    try {
+                        entered[0] = a.enterPictureInPictureMode(params);
+                    } catch (Throwable t) {
+                        com.codename1.io.Log.e(t);
+                    }
+                }
+            });
+            return entered[0];
+        }
+
+        @Override
+        public boolean isInPictureInPicture() {
+            android.app.Activity a = getActivity();
+            return a != null && Build.VERSION.SDK_INT >= 24 && a.isInPictureInPictureMode();
+        }
+
+        @Override
+        public boolean isLowPowerMode() {
+            if (Build.VERSION.SDK_INT < 21) {
+                return false;
+            }
+            try {
+                Object service = getContext().getSystemService(Context.POWER_SERVICE);
+                return service instanceof PowerManager && ((PowerManager) service).isPowerSaveMode();
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        @Override
+        public int[] getDynamicColors() {
+            if (Build.VERSION.SDK_INT < 31) {
+                return null;
+            }
+            // Order matches com.codename1.ui.plaf.DynamicColors.
+            String[] names = {"system_accent1_600", "system_accent1_100", "system_accent1_900",
+                "system_accent2_600", "system_accent3_600", "system_neutral1_10", "system_neutral1_900"};
+            int[] out = new int[names.length];
+            android.content.res.Resources res = getContext().getResources();
+            for (int i = 0; i < names.length; i++) {
+                int id = res.getIdentifier(names[i], "color", "android");
+                if (id == 0) {
+                    return null;
+                }
+                out[i] = res.getColor(id) & 0xffffff;
+            }
+            return out;
+        }
+
+        @Override
+        public int checkPermission(String permission) {
+            String m = manifestPermission(permission);
+            if (m == null) {
+                return com.codename1.system.Permissions.GRANTED;
+            }
+            if (m.length() == 0) {
+                return com.codename1.system.Permissions.UNKNOWN;
+            }
+            if (!isPermissionDeclared(m)) {
+                return com.codename1.system.Permissions.DENIED;
+            }
+            if (Build.VERSION.SDK_INT < 23 || android.support.v4.content.ContextCompat.checkSelfPermission(
+                    getContext(), m) == PackageManager.PERMISSION_GRANTED) {
+                return com.codename1.system.Permissions.GRANTED;
+            }
+            if ("android.permission.ACCESS_FINE_LOCATION".equals(m)
+                    && android.support.v4.content.ContextCompat.checkSelfPermission(getContext(),
+                    "android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED) {
+                return com.codename1.system.Permissions.LIMITED;
+            }
+            // Android 14 "select photos": the user granted some, not all
+            if ("android.permission.READ_MEDIA_IMAGES".equals(m) && Build.VERSION.SDK_INT >= 34
+                    && android.support.v4.content.ContextCompat.checkSelfPermission(getContext(),
+                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED) {
+                return com.codename1.system.Permissions.LIMITED;
+            }
+            Activity act = getActivity();
+            if (act != null && android.support.v4.app.ActivityCompat.shouldShowRequestPermissionRationale(act, m)) {
+                return com.codename1.system.Permissions.DENIED;
+            }
+            // No rationale either before the first request or after "don't ask
+            // again" (or a second denial); only having asked tells them apart.
+            if (com.codename1.io.Preferences.get(PERMISSION_ASKED_PREFIX + m, false)) {
+                return com.codename1.system.Permissions.DENIED;
+            }
+            return com.codename1.system.Permissions.NOT_DETERMINED;
+        }
+
+        @Override
+        public int requestPermission(String permission, String reason) {
+            String m = manifestPermission(permission);
+            if (m != null && m.length() > 0 && !isPermissionDeclared(m)) {
+                com.codename1.io.Log.p("Permissions.request(" + permission + "): " + m
+                        + " is not in the manifest. Use the feature class that needs it so the build declares it.");
+                return com.codename1.system.Permissions.DENIED;
+            }
+            if (m != null && m.length() > 0) {
+                if ("android.permission.ACCESS_BACKGROUND_LOCATION".equals(m)) {
+                    // API 29+: background location is granted only on top of
+                    // foreground location, and from API 30 the two cannot share a
+                    // dialog -- asking for both at once is silently ignored
+                    String fine = "android.permission.ACCESS_FINE_LOCATION";
+                    if (!isGranted(fine)) {
+                        if (!isPermissionDeclared(fine)) {
+                            return com.codename1.system.Permissions.DENIED;
+                        }
+                        askForPermission(fine, reason);
+                        if (!isGranted(fine)) {
+                            return checkPermission("location");
+                        }
+                    }
+                }
+                askForPermission(m, reason);
+            }
+            return checkPermission(permission);
         }
     }
 }

@@ -81,7 +81,7 @@ public final class SystemTray {
     /// true on a desktop platform with a system tray
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isSystemTraySupported();
+        return impl != null && impl.getFeaturePlatforms().getDesktopIntegration().isSystemTraySupported();
     }
 
     /// Shows the tray icon, or updates it when it is already shown.
@@ -209,10 +209,10 @@ public final class SystemTray {
 
     private static void update() {
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isSystemTraySupported()) {
+        if (impl == null || !impl.getFeaturePlatforms().getDesktopIntegration().isSystemTraySupported()) {
             return;
         }
-        impl.setSystemTray(STATE.icon, STATE.tooltip, LABELS.toArray(new String[LABELS.size()]));
+        impl.getFeaturePlatforms().getDesktopIntegration().setSystemTray(STATE.icon, STATE.tooltip, LABELS.toArray(new String[LABELS.size()]));
     }
 
     private static final class State {

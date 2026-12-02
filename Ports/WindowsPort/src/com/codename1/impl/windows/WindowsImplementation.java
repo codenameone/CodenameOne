@@ -4317,62 +4317,71 @@ public class WindowsImplementation extends CodenameOneImplementation {
         return hardware;
     }
 
-    /// @inheritDoc
+
     @Override
-    public boolean isSystemTraySupported() {
-        return true;
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, new WindowsDesktopIntegrationPlatform(), null, null);
     }
 
-    /// @inheritDoc
-    @Override
-    public void setSystemTray(Image icon, String tooltip, String[] menuLabels) {
-        if (icon == null) {
-            WindowsNative.traySet(null, 0, 0, null, null);
-            return;
+    private final class WindowsDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        /// @inheritDoc
+        @Override
+        public boolean isSystemTraySupported() {
+            return true;
         }
-        String labels = null;
-        if (menuLabels != null && menuLabels.length > 0) {
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < menuLabels.length; i++) {
-                if (i > 0) {
-                    sb.append('\n');
-                }
-                String l = menuLabels[i];
-                sb.append(l == null ? "" : l.replace('\n', ' '));
+
+        /// @inheritDoc
+        @Override
+        public void setSystemTray(Image icon, String tooltip, String[] menuLabels) {
+            if (icon == null) {
+                WindowsNative.traySet(null, 0, 0, null, null);
+                return;
             }
-            labels = sb.toString();
+            String labels = null;
+            if (menuLabels != null && menuLabels.length > 0) {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < menuLabels.length; i++) {
+                    if (i > 0) {
+                        sb.append('\n');
+                    }
+                    String l = menuLabels[i];
+                    sb.append(l == null ? "" : l.replace('\n', ' '));
+                }
+                labels = sb.toString();
+            }
+            WindowsNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
         }
-        WindowsNative.traySet(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip, labels);
-    }
 
-    /// @inheritDoc
-    @Override
-    public boolean isHotkeySupported() {
-        return true;
-    }
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeySupported() {
+            return true;
+        }
 
-    /// @inheritDoc
-    @Override
-    public boolean isHotkeyGlobal() {
-        return true;
-    }
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeyGlobal() {
+            return true;
+        }
 
-    /// @inheritDoc
-    @Override
-    public boolean registerHotkey(int id, int key, int modifiers) {
-        return WindowsNative.hotkeyRegister(id, key, modifiers);
-    }
+        /// @inheritDoc
+        @Override
+        public boolean registerHotkey(int id, int key, int modifiers) {
+            return WindowsNative.hotkeyRegister(id, key, modifiers);
+        }
 
-    /// @inheritDoc
-    @Override
-    public void unregisterHotkey(int id) {
-        WindowsNative.hotkeyUnregister(id);
-    }
+        /// @inheritDoc
+        @Override
+        public void unregisterHotkey(int id) {
+            WindowsNative.hotkeyUnregister(id);
+        }
 
-    /// @inheritDoc
-    @Override
-    public boolean isDesktopNotificationSupported() {
-        // Local notifications are shown as Shell_NotifyIcon balloons (cn1_windows_notify.c).
-        return true;
+        /// @inheritDoc
+        @Override
+        public boolean isDesktopNotificationSupported() {
+            // Local notifications are shown as Shell_NotifyIcon balloons (cn1_windows_notify.c).
+            return true;
+        }
     }
 }

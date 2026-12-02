@@ -73,7 +73,7 @@ public final class PictureInPicture {
     /// true when supported
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isPictureInPictureSupported();
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isPictureInPictureSupported();
     }
 
     /// Asks the system to enter picture in picture with the given aspect
@@ -93,8 +93,8 @@ public final class PictureInPicture {
             throw new IllegalArgumentException("Aspect ratio must be positive");
         }
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isPictureInPictureSupported()
-                && impl.enterPictureInPicture(aspectWidth, aspectHeight);
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isPictureInPictureSupported()
+                && impl.getFeaturePlatforms().getDeviceServices().enterPictureInPicture(aspectWidth, aspectHeight);
     }
 
     /// True while the app is shown as a picture in picture window.
@@ -104,7 +104,7 @@ public final class PictureInPicture {
     /// true while active
     public static boolean isActive() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isInPictureInPicture();
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isInPictureInPicture();
     }
 
     /// Adds a listener told, on the EDT, when the app enters or leaves
@@ -121,7 +121,7 @@ public final class PictureInPicture {
         if (LISTENERS.size() == 1) {
             CodenameOneImplementation impl = implInstance;
             if (impl != null) {
-                impl.setPictureInPictureListener(RELAY);
+                impl.getFeaturePlatforms().getDeviceServices().setPictureInPictureListener(RELAY);
             }
         }
     }
@@ -135,7 +135,7 @@ public final class PictureInPicture {
         if (LISTENERS.remove(listener) && LISTENERS.isEmpty()) {
             CodenameOneImplementation impl = implInstance;
             if (impl != null) {
-                impl.setPictureInPictureListener(null);
+                impl.getFeaturePlatforms().getDeviceServices().setPictureInPictureListener(null);
             }
         }
     }

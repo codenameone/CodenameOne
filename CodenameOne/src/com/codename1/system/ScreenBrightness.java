@@ -58,7 +58,7 @@ public final class ScreenBrightness {
     /// true when `#set(float)` has an effect
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isScreenBrightnessSupported();
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isScreenBrightnessSupported();
     }
 
     /// The window brightness from 0 to 1, or a negative value when the window
@@ -69,7 +69,7 @@ public final class ScreenBrightness {
     /// the brightness or a negative value
     public static float get() {
         CodenameOneImplementation impl = implInstance;
-        return impl == null ? -1f : impl.getScreenBrightness();
+        return impl == null ? -1f : impl.getFeaturePlatforms().getDeviceServices().getScreenBrightness();
     }
 
     /// Sets the window brightness.
@@ -87,14 +87,14 @@ public final class ScreenBrightness {
             return false;
         }
         float l = level < 0f ? 0f : (level > 1f ? 1f : level);
-        return impl.setScreenBrightness(l);
+        return impl.getFeaturePlatforms().getDeviceServices().setScreenBrightness(l);
     }
 
     /// Returns the window to the system brightness.
     public static void reset() {
         CodenameOneImplementation impl = implInstance;
         if (impl != null) {
-            impl.setScreenBrightness(-1f);
+            impl.getFeaturePlatforms().getDeviceServices().setScreenBrightness(-1f);
         }
     }
 

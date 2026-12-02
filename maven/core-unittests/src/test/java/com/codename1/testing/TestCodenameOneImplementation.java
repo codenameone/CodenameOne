@@ -6564,23 +6564,32 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return platformPayCompletions;
     }
 
-    @Override
-    public boolean isPlatformPaySupported() {
-        return platformPaySupported;
-    }
 
     @Override
-    public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
-            String label, String amount, String networks, com.codename1.util.SuccessCallback<String> callback) {
-        if (!platformPaySupported) {
-            super.requestPlatformPayment(merchantId, countryCode, currencyCode, label, amount, networks, callback);
-            return;
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, null, new TestPayPlatform(), null);
+    }
+
+    private final class TestPayPlatform extends com.codename1.impl.PayPlatform {
+
+        @Override
+        public boolean isPlatformPaySupported() {
+            return platformPaySupported;
         }
-        callback.onSucess(platformPayAnswer);
-    }
 
-    @Override
-    public void completePlatformPayment(boolean success) {
-        platformPayCompletions.add(Boolean.valueOf(success));
+        @Override
+        public void requestPlatformPayment(String merchantId, String countryCode, String currencyCode,
+                String label, String amount, String networks, com.codename1.util.SuccessCallback<String> callback) {
+            if (!platformPaySupported) {
+                super.requestPlatformPayment(merchantId, countryCode, currencyCode, label, amount, networks, callback);
+                return;
+            }
+            callback.onSucess(platformPayAnswer);
+        }
+
+        @Override
+        public void completePlatformPayment(boolean success) {
+            platformPayCompletions.add(Boolean.valueOf(success));
+        }
     }
 }

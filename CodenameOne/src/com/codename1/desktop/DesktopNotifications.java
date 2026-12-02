@@ -59,7 +59,7 @@ public final class DesktopNotifications {
     /// true on a desktop platform with notifications
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isDesktopNotificationSupported();
+        return impl != null && impl.getFeaturePlatforms().getDesktopIntegration().isDesktopNotificationSupported();
     }
 
     /// Shows a notification now.

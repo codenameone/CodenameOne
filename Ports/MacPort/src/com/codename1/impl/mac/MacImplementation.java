@@ -856,47 +856,6 @@ public class MacImplementation extends IOSImplementation {
         return windowManager;
     }
 
-    /// @inheritDoc
-    @Override
-    public boolean isSystemTraySupported() {
-        return true;
-    }
-
-    /// @inheritDoc
-    @Override
-    public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
-        if (icon == null) {
-            macNative.macSetTray(null, 0, 0, null, null);
-            return;
-        }
-        macNative.macSetTray(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip,
-                menuLabels == null ? new String[0] : menuLabels);
-    }
-
-    /// @inheritDoc
-    @Override
-    public boolean isHotkeySupported() {
-        return true;
-    }
-
-    /// @inheritDoc
-    @Override
-    public boolean isHotkeyGlobal() {
-        return true;
-    }
-
-    /// @inheritDoc
-    @Override
-    public boolean registerHotkey(int id, int key, int modifiers) {
-        return macNative.macRegisterHotkey(id, key, modifiers);
-    }
-
-    /// @inheritDoc
-    @Override
-    public void unregisterHotkey(int id) {
-        macNative.macUnregisterHotkey(id);
-    }
-
     /// Called by CN1MacTray.m on the AppKit main thread when the status item is
     /// clicked while it has no menu.
     public static void macTrayClicked() {
@@ -940,6 +899,55 @@ public class MacImplementation extends IOSImplementation {
             } else {
                 com.codename1.desktop.GlobalHotkeys.fireHotkey(value);
             }
+        }
+    }
+
+    @Override
+    protected com.codename1.impl.FeaturePlatforms createFeaturePlatforms() {
+        return new com.codename1.impl.FeaturePlatforms(null, new MacDesktopIntegrationPlatform(), null, null);
+    }
+
+    private final class MacDesktopIntegrationPlatform extends com.codename1.impl.DesktopIntegrationPlatform {
+
+        /// @inheritDoc
+        @Override
+        public boolean isSystemTraySupported() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public void setSystemTray(com.codename1.ui.Image icon, String tooltip, String[] menuLabels) {
+            if (icon == null) {
+                macNative.macSetTray(null, 0, 0, null, null);
+                return;
+            }
+            macNative.macSetTray(icon.getRGB(), icon.getWidth(), icon.getHeight(), tooltip,
+                    menuLabels == null ? new String[0] : menuLabels);
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeySupported() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean isHotkeyGlobal() {
+            return true;
+        }
+
+        /// @inheritDoc
+        @Override
+        public boolean registerHotkey(int id, int key, int modifiers) {
+            return macNative.macRegisterHotkey(id, key, modifiers);
+        }
+
+        /// @inheritDoc
+        @Override
+        public void unregisterHotkey(int id) {
+            macNative.macUnregisterHotkey(id);
         }
     }
 }

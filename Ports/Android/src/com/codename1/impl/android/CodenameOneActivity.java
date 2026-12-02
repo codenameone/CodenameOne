@@ -138,7 +138,7 @@ public class CodenameOneActivity extends Activity {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode);
         com.codename1.impl.CodenameOneImplementation impl = AndroidImplementation.getInstance();
         if (impl != null) {
-            impl.firePictureInPictureChanged(isInPictureInPictureMode);
+            impl.getFeaturePlatforms().getDeviceServices().firePictureInPictureChanged(isInPictureInPictureMode);
         }
     }
 

@@ -108,7 +108,7 @@ public final class Battery {
     /// the charge percentage or -1
     public static int getLevel() {
         CodenameOneImplementation impl = implInstance;
-        return impl == null ? -1 : impl.getBatteryLevel();
+        return impl == null ? -1 : impl.getFeaturePlatforms().getDeviceServices().getBatteryLevel();
     }
 
     /// The battery state.
@@ -118,7 +118,7 @@ public final class Battery {
     /// one of the `STATE_` constants
     public static int getState() {
         CodenameOneImplementation impl = implInstance;
-        return impl == null ? STATE_UNKNOWN : impl.getBatteryState();
+        return impl == null ? STATE_UNKNOWN : impl.getFeaturePlatforms().getDeviceServices().getBatteryState();
     }
 
     /// True when the device runs in low power mode (iOS) or battery saver
@@ -129,7 +129,7 @@ public final class Battery {
     /// true in low power mode
     public static boolean isLowPowerMode() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isLowPowerMode();
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isLowPowerMode();
     }
 
     /// Adds a listener and starts checking for changes.

@@ -82,7 +82,7 @@ public final class GlobalHotkeys {
     /// true on a desktop platform
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isHotkeySupported();
+        return impl != null && impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported();
     }
 
     /// True when shortcuts fire while another application has the focus.
@@ -92,7 +92,7 @@ public final class GlobalHotkeys {
     /// true for system wide shortcuts
     public static boolean isGlobal() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isHotkeySupported() && impl.isHotkeyGlobal();
+        return impl != null && impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported() && impl.getFeaturePlatforms().getDesktopIntegration().isHotkeyGlobal();
     }
 
     /// Registers a shortcut.
@@ -116,11 +116,11 @@ public final class GlobalHotkeys {
             throw new IllegalArgumentException("need a letter or digit and a modifier");
         }
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isHotkeySupported()) {
+        if (impl == null || !impl.getFeaturePlatforms().getDesktopIntegration().isHotkeySupported()) {
             return -1;
         }
         int id = NEXT_ID[0]++;
-        if (!impl.registerHotkey(id, k, modifiers)) {
+        if (!impl.getFeaturePlatforms().getDesktopIntegration().registerHotkey(id, k, modifiers)) {
             return -1;
         }
         LISTENERS.put(Integer.valueOf(id), listener);
@@ -138,7 +138,7 @@ public final class GlobalHotkeys {
         }
         CodenameOneImplementation impl = implInstance;
         if (impl != null) {
-            impl.unregisterHotkey(id);
+            impl.getFeaturePlatforms().getDesktopIntegration().unregisterHotkey(id);
         }
     }
 

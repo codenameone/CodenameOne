@@ -53,7 +53,7 @@ public final class SystemBars {
     ///
     /// true when the calls in this class have an effect
     public static boolean isSupported() {
-        return Display.impl != null && Display.impl.isSystemBarsSupported();
+        return Display.impl != null && Display.impl.getFeaturePlatforms().getDeviceServices().isSystemBarsSupported();
     }
 
     /// Sets the status bar icon style.
@@ -66,7 +66,7 @@ public final class SystemBars {
             throw new IllegalArgumentException("Not a status bar style: " + style);
         }
         if (Display.impl != null) {
-            Display.impl.setStatusBarStyle(style);
+            Display.impl.getFeaturePlatforms().getDeviceServices().setStatusBarStyle(style);
         }
     }
 
@@ -77,7 +77,7 @@ public final class SystemBars {
     /// - `argb`: the color, with alpha in the high byte
     public static void setStatusBarColor(int argb) {
         if (Display.impl != null) {
-            Display.impl.setStatusBarColor(argb);
+            Display.impl.getFeaturePlatforms().getDeviceServices().setStatusBarColor(argb);
         }
     }
 
@@ -89,7 +89,7 @@ public final class SystemBars {
     /// - `lightIcons`: true for light icons on a dark bar
     public static void setNavigationBarColor(int argb, boolean lightIcons) {
         if (Display.impl != null) {
-            Display.impl.setNavigationBarColor(argb, lightIcons);
+            Display.impl.getFeaturePlatforms().getDeviceServices().setNavigationBarColor(argb, lightIcons);
         }
     }
 
@@ -100,7 +100,7 @@ public final class SystemBars {
     /// - `hidden`: true to hide it
     public static void setStatusBarHidden(boolean hidden) {
         if (Display.impl != null) {
-            Display.impl.setStatusBarHidden(hidden);
+            Display.impl.getFeaturePlatforms().getDeviceServices().setStatusBarHidden(hidden);
         }
     }
 
@@ -112,7 +112,7 @@ public final class SystemBars {
     /// - `edgeToEdge`: true to draw behind the bars
     public static void setEdgeToEdge(boolean edgeToEdge) {
         if (Display.impl != null) {
-            Display.impl.setEdgeToEdge(edgeToEdge);
+            Display.impl.getFeaturePlatforms().getDeviceServices().setEdgeToEdge(edgeToEdge);
         }
     }
 }

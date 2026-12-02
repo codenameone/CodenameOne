@@ -133,7 +133,7 @@ public final class PlatformPay {
             return true;
         }
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isPlatformPaySupported();
+        return impl != null && impl.getFeaturePlatforms().getPay().isPlatformPaySupported();
     }
 
     /// Answers whether the user can pay for this request, for example to
@@ -155,11 +155,11 @@ public final class PlatformPay {
             return;
         }
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isPlatformPaySupported()) {
+        if (impl == null || !impl.getFeaturePlatforms().getPay().isPlatformPaySupported()) {
             edt.onSucess(Boolean.FALSE);
             return;
         }
-        impl.isPlatformPayReady(request.merchantId, request.joinNetworks(), edt);
+        impl.getFeaturePlatforms().getPay().isPlatformPayReady(request.merchantId, request.joinNetworks(), edt);
     }
 
     /// Shows the platform payment sheet.
@@ -181,11 +181,11 @@ public final class PlatformPay {
         }
         SuccessCallback<String> decode = new DecodeCallback(new EdtCallback<Result>(callback), true);
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isPlatformPaySupported()) {
+        if (impl == null || !impl.getFeaturePlatforms().getPay().isPlatformPaySupported()) {
             decode.onSucess("error:Platform payments are not supported here");
             return;
         }
-        impl.requestPlatformPayment(request.merchantId, request.countryCode, request.currencyCode,
+        impl.getFeaturePlatforms().getPay().requestPlatformPayment(request.merchantId, request.countryCode, request.currencyCode,
                 request.label, request.amount, request.joinNetworks(), decode);
     }
 
@@ -392,7 +392,7 @@ public final class PlatformPay {
             if (throughPort) {
                 CodenameOneImplementation impl = implInstance;
                 if (impl != null) {
-                    impl.completePlatformPayment(success);
+                    impl.getFeaturePlatforms().getPay().completePlatformPayment(success);
                 }
             }
         }

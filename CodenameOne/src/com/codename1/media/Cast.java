@@ -123,7 +123,7 @@ public class Cast {
     /// true when the route picker can be shown
     public boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isCastSupported(kind);
+        return impl != null && impl.getFeaturePlatforms().getCast().isCastSupported(kind);
     }
 
     /// Shows the system route picker, where the user discovers and picks a
@@ -136,11 +136,11 @@ public class Cast {
     /// false when the picker cannot be shown here
     public boolean showRoutePicker() {
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isCastSupported(kind)) {
+        if (impl == null || !impl.getFeaturePlatforms().getCast().isCastSupported(kind)) {
             return false;
         }
-        impl.setCastStateListener(kind, new StateRelay(this));
-        return impl.showCastRoutePicker(kind);
+        impl.getFeaturePlatforms().getCast().setCastStateListener(kind, new StateRelay(this));
+        return impl.getFeaturePlatforms().getCast().showCastRoutePicker(kind);
     }
 
     /// Answers whether a session to a device is up.
@@ -150,7 +150,7 @@ public class Cast {
     /// true while connected
     public boolean isSessionActive() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isCastSessionActive(kind);
+        return impl != null && impl.getFeaturePlatforms().getCast().isCastSessionActive(kind);
     }
 
     /// Asks the receiver to load and play a URL.
@@ -178,7 +178,7 @@ public class Cast {
             throw new IllegalArgumentException("url is required");
         }
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.castLoad(kind, url, contentType, title, subtitle, imageUrl, startMillis);
+        return impl != null && impl.getFeaturePlatforms().getCast().castLoad(kind, url, contentType, title, subtitle, imageUrl, startMillis);
     }
 
     /// Resumes playback on the receiver.
@@ -223,7 +223,7 @@ public class Cast {
 
     private boolean control(int op, long arg) {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.castControl(kind, op, arg);
+        return impl != null && impl.getFeaturePlatforms().getCast().castControl(kind, op, arg);
     }
 
     /// The last session state a port reported.
@@ -245,7 +245,7 @@ public class Cast {
         listeners.add(listener);
         CodenameOneImplementation impl = implInstance;
         if (impl != null) {
-            impl.setCastStateListener(kind, new StateRelay(this));
+            impl.getFeaturePlatforms().getCast().setCastStateListener(kind, new StateRelay(this));
         }
     }
 

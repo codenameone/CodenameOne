@@ -70,7 +70,7 @@ public final class MediaLibrary {
     /// true when saving is supported
     public static boolean isSupported() {
         CodenameOneImplementation impl = implInstance;
-        return impl != null && impl.isMediaLibrarySupported();
+        return impl != null && impl.getFeaturePlatforms().getDeviceServices().isMediaLibrarySupported();
     }
 
     /// Saves an image file to the gallery.
@@ -107,11 +107,11 @@ public final class MediaLibrary {
         }
         SuccessCallback<Boolean> cb = callback == null ? new Ignore() : callback;
         CodenameOneImplementation impl = implInstance;
-        if (impl == null || !impl.isMediaLibrarySupported()) {
+        if (impl == null || !impl.getFeaturePlatforms().getDeviceServices().isMediaLibrarySupported()) {
             CN.callSerially(new Deliver(cb, false));
             return;
         }
-        impl.saveToMediaLibrary(path, album, video, new EdtCallback(cb));
+        impl.getFeaturePlatforms().getDeviceServices().saveToMediaLibrary(path, album, video, new EdtCallback(cb));
     }
 
     private static final class Ignore implements SuccessCallback<Boolean> {
