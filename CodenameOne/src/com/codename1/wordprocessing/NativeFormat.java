@@ -296,6 +296,15 @@ final class NativeFormat {
                         .attr("formData", f.docxFormData).attr("simple", f.docxSimple ? "true" : null)
                         .raw(" showCode=\"false\">");
                 run(x, s, "");
+                RichText styled = f.styledResult();
+                if (styled != null) {
+                    // a result in several formats, run by run, while its text is the result
+                    x.raw("<result>");
+                    for (int k = 0; k < styled.runCount(); k++) {
+                        run(x, styled.runStyle(k), styled.runText(k));
+                    }
+                    x.raw("</result>");
+                }
                 x.raw("</field>");
             } else if (o instanceof Note) {
                 Note n = (Note) o;
@@ -741,7 +750,10 @@ final class NativeFormat {
                     f = odfElement != null ? f.withOdfElement(odfElement, x.attr("odfAttributes"))
                             : f.withOdfAttributes(x.attr("odfAttributes"));
                     f = f.withDocxFormData(x.attr("formData")).withDocxSimple(x.boolAttr("simple"));
-                    text.append(f, objectStyle(x));
+                    RichText.Builder runs = new RichText.Builder();
+                    TextStyle fs = objectStyle(x, runs);
+                    RichText built = runs.build();
+                    text.append(built.runCount() > 1 ? f.withResultRuns(built) : f, fs);
                 } else if ("break".equals(x.name)) {
                     TextBreak br = TextBreak.of(x.attr("kind"));
                     text.append(br, objectStyle(x));
@@ -824,6 +836,12 @@ final class NativeFormat {
 
     /// Reads to the end of a field and answers the style of the run inside it.
     private static TextStyle objectStyle(XmlScanner x) throws IOException {
+        return objectStyle(x, null);
+    }
+
+    /// The style of an object element, and when `result` is given, the runs of its `result`
+    /// child appended to it.
+    private static TextStyle objectStyle(XmlScanner x, RichText.Builder result) throws IOException {
         TextStyle style = null;
         for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
             if (ev == XmlScanner.EOF) {
@@ -832,11 +850,42 @@ final class NativeFormat {
             if (ev == XmlScanner.START) {
                 if ("r".equals(x.name) && style == null) {
                     style = readStyle(x);
+                } else if (result != null && "result".equals(x.name)) {
+                    resultRuns(x, result);
+                    continue;
                 }
                 x.skipElement();
             }
         }
         return style;
+    }
+
+    /// Appends the runs of a field's `result` element to `out`, consuming the element.
+    private static void resultRuns(XmlScanner x, RichText.Builder out) throws IOException {
+        for (int ev = x.next(); ev != XmlScanner.END; ev = x.next()) {
+            if (ev == XmlScanner.EOF) {
+                throw new IOException("Truncated field result");
+            }
+            if (ev == XmlScanner.START) {
+                if (!"r".equals(x.name)) {
+                    x.skipElement();
+                    continue;
+                }
+                TextStyle s = readStyle(x);
+                StringBuilder t = new StringBuilder();
+                for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+                    if (e == XmlScanner.EOF) {
+                        throw new IOException("Truncated field result");
+                    }
+                    if (e == XmlScanner.TEXT) {
+                        t.append(x.text);
+                    } else if (e == XmlScanner.START) {
+                        x.skipElement();
+                    }
+                }
+                out.append(t.toString(), s);
+            }
+        }
     }
 
     private static EmbeddedComponent readComponent(XmlScanner x) throws IOException {

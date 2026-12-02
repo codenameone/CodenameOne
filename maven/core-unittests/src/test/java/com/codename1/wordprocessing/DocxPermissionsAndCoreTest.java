@@ -99,6 +99,55 @@ class DocxPermissionsAndCoreTest extends UITestBase {
     }
 
     @Test
+    void aRangeWhoseEndParagraphWasDeletedIsNotWrittenOpen() throws IOException {
+        Document d = DocxFormatTest.read(source("<w:p><w:permStart w:id=\"4\" w:edGrp=\"everyone\"/>"
+                + "<w:r><w:t>Kept</w:t></w:r></w:p>"
+                + "<w:p><w:r><w:t>Gone</w:t></w:r><w:permEnd w:id=\"4\"/></w:p>", CORE));
+        List<Block> blocks = new ArrayList<Block>(d.blocks);
+        blocks.remove(1);
+        String doc = DocxWidowControlTest.part(DocxWidowControlTest.save(d.withBlocks(blocks),
+                Document.Format.DOCX), "word/document.xml");
+        assertEquals(count(doc, "<w:permEnd"), count(doc, "<w:permStart"), doc);
+        assertTrue(doc.indexOf("Kept") > 0, doc);
+    }
+
+    private static final String STYLED_FIELD = "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>"
+            + "<w:r><w:instrText> REF x </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
+            + "<w:r><w:rPr><w:b/></w:rPr><w:t>Bold</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>Ital</w:t></w:r>"
+            + "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>";
+
+    private static Field field(Document d) {
+        RichText t = ((Paragraph) d.blocks.get(0)).text;
+        for (int i = 0; i < t.runCount(); i++) {
+            if (t.runObject(i) instanceof Field) {
+                return (Field) t.runObject(i);
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void aFieldResultInTwoFormatsKeepsEachRun() throws IOException {
+        Document d = DocxFormatTest.read(source(STYLED_FIELD, CORE));
+        assertEquals("BoldItal", field(d).result);
+        String doc = DocxWidowControlTest.part(DocxWidowControlTest.save(d, Document.Format.DOCX),
+                "word/document.xml");
+        int b = doc.indexOf(">Bold<");
+        int i = doc.indexOf(">Ital<");
+        assertTrue(b > 0 && i > b, doc);
+        assertTrue(doc.lastIndexOf("<w:b/>", b) > doc.indexOf("separate"), doc);
+        assertTrue(doc.lastIndexOf("<w:i/>", i) > b, doc);
+        // the native format keeps the runs too
+        Document back = Document.read(new java.io.ByteArrayInputStream(
+                DocxWidowControlTest.save(d, Document.Format.NATIVE)), Document.Format.NATIVE);
+        assertTrue(field(back).styledResult() != null);
+        assertEquals("BoldItal", field(back).styledResult().displayText());
+        // a new result is written from the model as one run
+        Field changed = field(d).withResult("Other");
+        assertTrue(changed.styledResult() == null);
+    }
+
+    @Test
     void aDefaultNamespaceCorePartKeepsItsCreationDate() throws IOException {
         String core = "<coreProperties xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms="
                 + "\"http://purl.org/dc/terms/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" "

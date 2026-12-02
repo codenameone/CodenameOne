@@ -3358,6 +3358,11 @@ final class DocxReader {
         if (st.fieldSimple && st.formData == null) {
             f = f.withDocxSimple(true);
         }
+        if (result.runCount() > 1) {
+            // a result in several formats keeps each run's; the writer uses them while the
+            // result text is unchanged
+            f = f.withResultRuns(result);
+        }
         if (!st.fieldSimple && st.fieldCodeStyle != null && !st.fieldCodeStyle.equals(s)) {
             f = f.withDocxCodeStyle(st.fieldCodeStyle);
         }

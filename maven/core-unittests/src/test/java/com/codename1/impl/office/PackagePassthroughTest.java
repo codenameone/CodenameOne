@@ -988,6 +988,24 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void noteMarkRunsPairByIdWhenTheCountsDiffer() {
+        String mark = "<w:r><w:rPr><w:rStyle w:val=\"FR\"/></w:rPr><w:footnoteRef/></w:r>";
+        String src = "<w:footnotes><w:footnote w:id=\"2\"><w:p>" + mark + "<w:r><w:t>a</w:t></w:r></w:p>"
+                + "</w:footnote><w:footnote w:id=\"3\"><w:p>" + mark + "<w:r><w:t>b</w:t></w:r></w:p>"
+                + "</w:footnote></w:footnotes>";
+        String out = "<w:footnotes><w:footnote w:id=\"2\"><w:p><w:r><w:t>changed</w:t></w:r></w:p>"
+                + "</w:footnote><w:footnote w:id=\"3\"><w:p><w:r><w:t>b</w:t></w:r></w:p></w:footnote>"
+                + "<w:footnote w:id=\"4\"><w:p><w:r><w:t>new</w:t></w:r></w:p></w:footnote></w:footnotes>";
+        String r = PackagePassthrough.noteMarks(src, out,
+                "<w:footnoteReference w:id=\"2\"/><w:footnoteReference w:id=\"3\"/>",
+                "<w:footnoteReference w:id=\"2\"/><w:footnoteReference w:id=\"3\"/>"
+                + "<w:footnoteReference w:id=\"4\"/>", "footnote");
+        assertTrue(r.indexOf("<w:p>" + mark + "<w:r><w:t>b<") > 0, r);
+        // a note whose text changed, and one with no source, get no mark
+        assertTrue(r.indexOf("<w:p><w:r><w:t>changed<") > 0 && r.indexOf("<w:p><w:r><w:t>new<") > 0, r);
+    }
+
+    @Test
     void pptxTransitionSoundKeptAsReadBringsItsRelationship() throws IOException {
         Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
                 new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));

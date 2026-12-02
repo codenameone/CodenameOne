@@ -137,6 +137,7 @@ final class DocxWriter {
         blocks(body, section);
         sectPr(body, page, continuous, sectionIndex);
         body.append("</w:body></w:document>");
+        dropUnclosedPermissions(body);
 
         ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out);
         entry(zip, "[Content_Types].xml", contentTypes());
@@ -1717,6 +1718,26 @@ final class DocxWriter {
     private final Set<String> permStarted = new HashSet<String>();
     private final Set<String> permEnded = new HashSet<String>();
 
+    /// The start mark written for each permission id, so one whose end never came can be
+    /// taken out again.
+    private final Map<String, String> permStartMarks = new HashMap<String, String>();
+
+    /// Removes every permission start written to the body whose end was not: the paragraph
+    /// holding the end was deleted, and an unmatched `w:permStart` is a range Word cannot
+    /// close. Dropping the start keeps the rest of the document out of the range.
+    private void dropUnclosedPermissions(StringBuilder body) {
+        for (Map.Entry<String, String> e : permStartMarks.entrySet()) {
+            if (permEnded.contains(e.getKey())) {
+                continue;
+            }
+            String m = e.getValue();
+            int at = body.indexOf(m);
+            if (at >= 0) {
+                body.delete(at, at + m.length());
+            }
+        }
+    }
+
     /// Writes editing permission marks: a start once per id, and an end only after its start,
     /// so a split or copied paragraph cannot repeat a range or close one never opened.
     private void permissions(StringBuilder b, List<String> marks) {
@@ -1725,6 +1746,7 @@ final class DocxWriter {
             String id = at < 0 ? "" : m.substring(at + 7, Math.max(at + 7, m.indexOf('"', at + 7)));
             if (m.startsWith("<w:permStart")) {
                 if (permStarted.add(id)) {
+                    permStartMarks.put(id, m);
                     b.append(m);
                 }
             } else if (permStarted.contains(id) && permEnded.add(id)) {
@@ -2557,7 +2579,14 @@ final class DocxWriter {
             runProps(b, code, null);
             b.append("<w:fldChar w:fldCharType=\"separate\"/></w:r>");
             close(b, style.withLink(null));
-            run(b, f.result == null ? "" : f.result, style);
+            RichText styled = f.styledResult();
+            if (styled == null) {
+                run(b, f.result == null ? "" : f.result, style);
+            } else {
+                for (int i = 0; i < styled.runCount(); i++) {
+                    run(b, styled.runText(i), styled.runStyle(i));
+                }
+            }
             open(b, style.withLink(null));
             b.append("<w:r>");
             runProps(b, style, null);

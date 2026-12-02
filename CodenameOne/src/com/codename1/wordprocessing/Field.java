@@ -62,6 +62,11 @@ public final class Field implements Inline {
     // with a new instruction, which writes its runs in the result's formatting
     final TextStyle docxCodeStyle;
 
+    // the result as the file gave it, run by run with each run's formatting, when it has more
+    // than one style; null when none. Written in place of `result` only while its text is
+    // still `result`, so a field updated or edited is written from the model
+    final RichText resultRuns;
+
     /// Creates a field.
     ///
     /// #### Parameters
@@ -87,13 +92,14 @@ public final class Field implements Inline {
     ///
     /// - `showCode`: whether it displays its instruction instead of its result
     public Field(String instruction, String result, boolean locked, boolean showCode) {
-        this(instruction, result, locked, showCode, null, null, null, null, null, false, null);
+        this(instruction, result, locked, showCode, null, null, null, null, null, false, null, null);
     }
 
     private Field(String instruction, String result, boolean locked, boolean showCode, String dataStyleName,
             String dataStyle, String formData, String odfAttributes, String odfElement,
-            boolean docxSimple, TextStyle docxCodeStyle) {
+            boolean docxSimple, TextStyle docxCodeStyle, RichText resultRuns) {
         this.docxCodeStyle = docxCodeStyle;
+        this.resultRuns = resultRuns;
         this.docxSimple = docxSimple;
         this.odfElement = odfElement;
         this.docxFormData = formData;
@@ -117,7 +123,7 @@ public final class Field implements Inline {
     /// the field
     public Field withLocked(boolean value) {
         return new Field(instruction, result, value, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// A copy that shows its code, or its result.
@@ -131,7 +137,7 @@ public final class Field implements Inline {
     /// the field
     public Field withShowCode(boolean value) {
         return new Field(instruction, result, locked, value,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// A copy with a new instruction, keeping the result until the next update.
@@ -151,36 +157,57 @@ public final class Field implements Inline {
     /// A copy carrying a Word form field's data; see `docxFormData`.
     Field withDocxFormData(String markup) {
         return new Field(instruction, result, locked, showCode,
-                odfDataStyleName, odfDataStyle, markup, odfAttributes, odfElement, docxSimple, docxCodeStyle);
+                odfDataStyleName, odfDataStyle, markup, odfAttributes, odfElement, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// A copy written back as a Word simple field (w:fldSimple); see `docxSimple`.
     Field withDocxSimple(boolean value) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle,
-                docxFormData, odfAttributes, odfElement, value, docxCodeStyle);
+                docxFormData, odfAttributes, odfElement, value, docxCodeStyle, resultRuns);
+    }
+
+    /// A copy whose result keeps the formatting of each of `runs`; see `resultRuns`.
+    Field withResultRuns(RichText runs) {
+        return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle,
+                docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle, runs);
+    }
+
+    /// The result run by run, or null when it is written as one run: only while the runs
+    /// read still spell the result, hold no object and differ in formatting.
+    RichText styledResult() {
+        RichText r = resultRuns;
+        if (r == null || r.runCount() < 2 || !result.equals(r.displayText())) {
+            return null;
+        }
+        for (int i = 0; i < r.runCount(); i++) {
+            if (r.runObject(i) != null) {
+                return null;
+            }
+        }
+        return r;
     }
 
     /// A copy whose code runs are written in `style`; see `docxCodeStyle`.
     Field withDocxCodeStyle(TextStyle style) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle,
-                docxFormData, odfAttributes, odfElement, docxSimple, style);
+                docxFormData, odfAttributes, odfElement, docxSimple, style, resultRuns);
     }
 
     Field withOdfDataStyle(String name, String markup) {
-        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle);
+        return new Field(instruction, result, locked, showCode, name, markup, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// A copy carrying the OpenDocument attributes of its field element; see `odfAttributes`.
     Field withOdfAttributes(String markup) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
-                markup, odfElement, docxSimple, docxCodeStyle);
+                markup, odfElement, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// A copy written back as OpenDocument element `element` with attributes `markup`; see
     /// `odfElement`.
     Field withOdfElement(String element, String markup) {
         return new Field(instruction, result, locked, showCode, odfDataStyleName, odfDataStyle, docxFormData,
-                markup, element, docxSimple, docxCodeStyle);
+                markup, element, docxSimple, docxCodeStyle, resultRuns);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -217,7 +244,8 @@ public final class Field implements Inline {
     /// the field
     public Field withResult(String value) {
         return new Field(instruction, value, locked, showCode,
-                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle);
+                odfDataStyleName, odfDataStyle, docxFormData, odfAttributes, odfElement, docxSimple, docxCodeStyle,
+                value != null && value.equals(result) ? resultRuns : null);
     }
 
     @Override

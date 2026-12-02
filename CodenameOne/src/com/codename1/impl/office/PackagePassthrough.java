@@ -4123,12 +4123,30 @@ public final class PackagePassthrough {
             String kind) {
         List<String> si = refIds(srcDoc, kind);
         List<String> oi = refIds(outDoc, kind);
-        if (si.isEmpty() || si.size() != oi.size()) {
+        if (si.isEmpty() || oi.isEmpty()) {
             return outNotes;
         }
         String ref = "<w:" + kind + "Ref/>";
         Map<String, int[]> sb = noteBounds(srcNotes, kind);
         Map<String, int[]> ob = noteBounds(outNotes, kind);
+        if (si.size() != oi.size()) {
+            // an edit added or removed a note: order no longer pairs them, so pair a written
+            // note only with the source note of its own id, and only while both say the same
+            List<String> ps = new ArrayList<String>();
+            List<String> po = new ArrayList<String>();
+            for (String id : oi) {
+                int[] s = sb.get(id);
+                int[] o = ob.get(id);
+                if (s != null && o != null && si.contains(id) && !po.contains(id)
+                        && noteText(srcNotes.substring(s[0], s[1]))
+                        .equals(noteText(outNotes.substring(o[0], o[1])))) {
+                    ps.add(id);
+                    po.add(id);
+                }
+            }
+            si = ps;
+            oi = po;
+        }
         // insertion points in the written part, by position, so the copy is one pass
         Map<Integer, String> adds = new HashMap<Integer, String>();
         for (int k = 0; k < si.size(); k++) {
@@ -4181,6 +4199,28 @@ public final class PackagePassthrough {
             last = i.intValue();
         }
         b.append(outNotes.substring(last));
+        return b.toString();
+    }
+
+    /// The text of the `w:t` elements of a note, which tells whether two notes say the same.
+    private static String noteText(String note) {
+        StringBuilder b = new StringBuilder();
+        for (int i = note.indexOf("<w:t"); i >= 0; i = note.indexOf("<w:t", i + 1)) {
+            int gt = note.indexOf('>', i);
+            if (gt < 0) {
+                break;
+            }
+            char c = note.charAt(i + 4);
+            if ((c != '>' && c != ' ') || note.charAt(gt - 1) == '/') {
+                continue;
+            }
+            int end = note.indexOf("</w:t>", gt);
+            if (end < 0) {
+                break;
+            }
+            b.append(note.substring(gt + 1, end));
+            i = end;
+        }
         return b.toString();
     }
 
