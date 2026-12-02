@@ -1491,10 +1491,16 @@ public final class PackagePassthrough {
     /// were: a format no field uses yet is still one the next field can pick. One whose name the
     /// written part already has is left as written. `out` unchanged when it binds no `number`
     /// prefix or has no common styles to add them to.
-    private static String textDataStyles(String src, String out) {
-        int from = src.indexOf("<office:styles");
-        int to = from < 0 ? -1 : src.indexOf("</office:styles>", from);
-        int close = out.indexOf("</office:styles>");
+    static String textDataStyles(String src, String out) {
+        return textDataStyles(src, out, "office:styles");
+    }
+
+    /// [#textDataStyles(String, String)] for the data styles of the parent element `container`
+    /// (`office:styles` of the styles part, `office:automatic-styles` of the content part).
+    static String textDataStyles(String src, String out, String container) {
+        int from = src.indexOf("<" + container);
+        int to = from < 0 ? -1 : src.indexOf("</" + container + ">", from);
+        int close = out.indexOf("</" + container + ">");
         if (to < 0 || close < 0 || out.indexOf("xmlns:number=") < 0) {
             return out;
         }
@@ -4273,6 +4279,14 @@ public final class PackagePassthrough {
             String notes = odpNotes(str(src.get("content.xml")), was);
             if (!notes.equals(was)) {
                 result.put("content.xml", utf8(notes));
+            }
+        }
+        if (isText(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
+            // the content part's own unused formats, as the common ones below
+            String was = str(result.get("content.xml"));
+            String ds = textDataStyles(str(src.get("content.xml")), was, "office:automatic-styles");
+            if (!ds.equals(was)) {
+                result.put("content.xml", utf8(ds));
             }
         }
         if (src.containsKey("styles.xml") && result.containsKey("styles.xml")) {

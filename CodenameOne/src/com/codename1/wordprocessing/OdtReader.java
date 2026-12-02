@@ -1170,6 +1170,13 @@ final class OdtReader {
                 }
             } else if (isIndex(n) && inBody && list == null && sectionDepth == 0) {
                 keptIndex(x, out);
+            } else if ("index-title".equals(n) && titleTag == null && out.isEmpty()
+                    && titlePending) {
+                // the title an index opens with, read as blocks between its own tags
+                titlePending = false;
+                titleTag = startTag(x).toString();
+                content(x, out, list);
+                titleEnd = out.size();
             } else if ("section".equals(n) || "index-body".equals(n) || "deletion".equals(n)
                     || "index-title".equals(n)
                     || "table-of-content".equals(n) || "alphabetical-index".equals(n)) {
@@ -1356,7 +1363,10 @@ final class OdtReader {
             } else if (!body && "index-body".equals(c) && x.attrCount() == 0) {
                 head.append('<').append(x.qname).append('>');
                 sectionDepth++;
+                titlePending = true;
+                titleTag = null;
                 content(x, inner, null);
+                titlePending = false;
                 sectionDepth--;
                 body = true;
             } else if ("index-body".equals(c)) {
@@ -1375,11 +1385,35 @@ final class OdtReader {
             return;
         }
         PageSpec around = pageNow();
+        OdfFrames.Kept titled = titleTag == null ? null : frames.keep(head + titleTag);
+        if (titled != null) {
+            // the title between its own tags, then the rest of the body under the index
+            out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(titled));
+            out.addAll(inner.subList(0, titleEnd));
+            out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                    new OdfFrames.Kept(INDEX_REST + head, k.styles, k.parts, k.types)));
+            out.addAll(inner.subList(titleEnd, inner.size()));
+            titleTag = null;
+            out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                    new OdfFrames.Kept("", k.styles, k.parts, k.types)));
+            return;
+        }
+        titleTag = null;
         out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(k));
         out.addAll(inner);
         out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
                 new OdfFrames.Kept("", k.styles, k.parts, k.types)));
     }
+
+    /// Marks a kept index start that only continues an index whose title just closed: the
+    /// writer writes nothing for it and closes the index after the blocks that follow.
+    static final String INDEX_REST = "<!--cn1:index-rest-->";
+
+    // the start tag of the title of the index being read, the number of its blocks, and
+    // whether the next element of the index body may be that title
+    private String titleTag;
+    private int titleEnd;
+    private boolean titlePending;
 
     private static StringBuilder startTag(XmlScanner x) {
         StringBuilder b = new StringBuilder("<").append(x.qname);
@@ -1638,6 +1672,22 @@ final class OdtReader {
                     }
                 }
                 x.skipElement();
+            } else if ("fieldmark-start".equals(n) || "fieldmark".equals(n)) {
+                // a Word form field or field kept by LibreOffice: its own markup, with the
+                // field code and form data Word needs derived from it
+                boolean point = "fieldmark".equals(n);
+                String type = x.attr("type");
+                String raw = x.rawElement();
+                String instruction = fieldmarkInstruction(type, raw);
+                p.text.append(new FieldMark(instruction, false, fieldmarkFormData(instruction, raw),
+                        raw), style(props, p.link, p.revision));
+                if (point) {
+                    p.text.append(new FieldMark(null, false, null, ""), style(props, p.link, p.revision));
+                }
+                p.space = false;
+            } else if ("fieldmark-end".equals(n)) {
+                p.text.append(new FieldMark(null, false, null, x.rawElement()),
+                        style(props, p.link, p.revision));
             } else if ("text-input".equals(n) && x.attr("cn1:control") != null) {
                 ContentControl c = new ContentControl(ContentControl.typeOf(x.attr("cn1:control")),
                         x.attr("cn1:tag"), x.attr("description"), x.attr("cn1:text"),
@@ -1663,10 +1713,14 @@ final class OdtReader {
                         instruction = fieldInstruction(n) + " " + (name == null ? "" : name);
                     }
                     odfAttributes = fieldAttributes(x);
-                } else if ("bookmark-ref".equals(n) || "reference-ref".equals(n)) {
+                } else if ("bookmark-ref".equals(n) || "reference-ref".equals(n)
+                        || "sequence-ref".equals(n)) {
                     String fmt = x.attr("reference-format");
                     if ("reference-ref".equals(n) && x.attr("ref-name") != null) {
                         referenceTargets.add(x.attr("ref-name"));
+                    } else if ("sequence-ref".equals(n) && x.attr("ref-name") != null) {
+                        // a caption number's reference: the writer names the element again
+                        referenceTargets.add(SEQUENCE_TARGET + x.attr("ref-name"));
                     }
                     if (instruction == null) {
                         instruction = referenceInstruction(x.attr("ref-name"), fmt);
@@ -1729,10 +1783,15 @@ final class OdtReader {
                 instruction = "CITATION " + tag;
             }
         } else if ("sequence".equals(n)) {
+            String name = x.attr("name");
             if (instruction == null) {
-                String name = x.attr("name");
                 instruction = "SEQ " + (name == null ? "Figure" : name);
             }
+            // its name, format, formula and the name its references use, as written
+            String attrs = sequenceAttributes(x);
+            Field f = new Field(instruction, x.elementText(), false);
+            p.text.append(name == null ? f : f.withOdfAttributes(attrs), style(props, p.link, p.revision));
+            return true;
         } else if ("alphabetical-index-mark".equals(n)) {
             if (instruction == null) {
                 String term = x.attr("string-value");
@@ -1763,6 +1822,108 @@ final class OdtReader {
             }
         }
         p.add(b.toString(), props);
+    }
+
+    /// Prefix of a caption number's reference name in the reference targets, so the writer
+    /// writes its reference as a `text:sequence-ref`.
+    static final String SEQUENCE_TARGET = "sequence-ref:";
+
+    /// The attributes of a `text:sequence` other than our own, each with a leading space.
+    private static String sequenceAttributes(XmlScanner x) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String a = x.attrName(i);
+            if (!a.startsWith("cn1:") && !a.startsWith("xmlns")) {
+                b.append(' ').append(a).append("=\"");
+                DocxWriter.esc(b, x.attrValue(i));
+                b.append('"');
+            }
+        }
+        return b.toString();
+    }
+
+    /// The Word field code of a field mark of OpenDocument type `type`: the last part of a
+    /// `vnd.oasis.opendocument.field.FORMTEXT` style name, the code parameter of a field
+    /// LibreOffice did not handle, or the type itself when it is a code already.
+    static String fieldmarkInstruction(String type, String raw) {
+        if (type == null || type.length() == 0) {
+            return "FORMTEXT";
+        }
+        String prefix = "vnd.oasis.opendocument.field.";
+        if (type.startsWith(prefix)) {
+            String t = type.substring(prefix.length());
+            if ("UNHANDLED".equals(t)) {
+                List<String> code = fieldmarkParams(raw, "vnd.oasis.opendocument.field.code");
+                return code.isEmpty() || code.get(0).length() == 0 ? "UNHANDLED" : code.get(0);
+            }
+            return t;
+        }
+        return type;
+    }
+
+    /// The values of every parameter named `name` in a field mark's markup, as escaped there.
+    static List<String> fieldmarkParams(String raw, String name) {
+        List<String> out = new ArrayList<String>();
+        String key = "field:name=\"" + name + "\"";
+        int at = raw.indexOf(key);
+        while (at >= 0) {
+            int start = raw.lastIndexOf('<', at);
+            int end = raw.indexOf('>', at);
+            if (start >= 0 && end > start) {
+                String el = raw.substring(start, end);
+                int v = el.indexOf("field:value=\"");
+                if (v >= 0) {
+                    int q = el.indexOf('"', v + 13);
+                    if (q > v) {
+                        out.add(el.substring(v + 13, q));
+                    }
+                }
+            }
+            at = raw.indexOf(key, at + key.length());
+        }
+        return out;
+    }
+
+    /// The Word form field data (`w:ffData`) a field mark describes, or null for a field that
+    /// is not a form field. Values stay escaped: they go back into markup.
+    static String fieldmarkFormData(String instruction, String raw) {
+        boolean box = "FORMCHECKBOX".equals(instruction);
+        boolean list = "FORMDROPDOWN".equals(instruction);
+        if (!box && !list && !"FORMTEXT".equals(instruction)) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<w:ffData>");
+        List<String> name = fieldmarkParams(raw, box ? "Checkbox_Name" : "Name");
+        if (name.isEmpty()) {
+            name = fieldmarkParams(raw, "Name");
+        }
+        if (!name.isEmpty()) {
+            b.append("<w:name w:val=\"").append(name.get(0)).append("\"/>");
+        }
+        b.append("<w:enabled/><w:calcOnExit w:val=\"0\"/>");
+        List<String> help = fieldmarkParams(raw, box ? "Checkbox_HelpText" : "Description");
+        if (!help.isEmpty() && help.get(0).length() > 0) {
+            b.append("<w:helpText w:type=\"text\" w:val=\"").append(help.get(0)).append("\"/>");
+        }
+        if (box) {
+            List<String> checked = fieldmarkParams(raw, "Checkbox_Checked");
+            boolean on = !checked.isEmpty() && "true".equals(checked.get(0));
+            b.append("<w:checkBox><w:sizeAuto/><w:default w:val=\"").append(on ? '1' : '0')
+                    .append("\"/></w:checkBox>");
+        } else if (list) {
+            b.append("<w:ddList>");
+            List<String> selected = fieldmarkParams(raw, "Dropdown_Selected");
+            if (!selected.isEmpty()) {
+                b.append("<w:result w:val=\"").append(selected.get(0)).append("\"/>");
+            }
+            for (String e : fieldmarkParams(raw, "Dropdown_ListEntry")) {
+                b.append("<w:listEntry w:val=\"").append(e).append("\"/>");
+            }
+            b.append("</w:ddList>");
+        } else {
+            b.append("<w:textInput/>");
+        }
+        return b.append("</w:ffData>").toString();
     }
 
     private static final String[] FIELDS = {"page-number", "PAGE", "page-count", "NUMPAGES",

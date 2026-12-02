@@ -150,7 +150,11 @@ final class OdtWriter {
             SectionBreak br = (SectionBreak) block;
             if (br.odfSection != null && !br.newPage) {
                 // a section read from OpenDocument, unedited: its own start tag, or only the close
-                if (br.odfSection.xml.length() > 0) {
+                if (br.odfSection.xml.startsWith(OdtReader.INDEX_REST)) {
+                    // the rest of an index whose title just closed
+                    sectionEnd = indexEnd(br.odfSection.xml.substring(OdtReader.INDEX_REST.length()));
+                    inSection = true;
+                } else if (br.odfSection.xml.length() > 0) {
                     kept.write(body, br.odfSection);
                     sectionEnd = indexEnd(br.odfSection.xml);
                     inSection = true;
@@ -934,6 +938,11 @@ final class OdtWriter {
     /// The end tags that close a kept start: a table of contents or other index is kept as its
     /// start tag, its source and the start of its body, so its end closes both.
     private static String indexEnd(String head) {
+        if (head.endsWith(">") && head.lastIndexOf("<text:index-title") > head.lastIndexOf("<text:index-body")
+                && head.lastIndexOf("<text:index-body") >= 0) {
+            // a kept index start that ends opening its title: the title closes alone
+            return "</text:index-title>";
+        }
         if (head.startsWith("<text:section")) {
             return "</text:section>";
         }
@@ -1055,9 +1064,14 @@ final class OdtWriter {
             DocxWriter.esc(b, f.result);
             b.append("</text:bibliography-mark>");
         } else if ("SEQ".equals(type)) {
-            b.append("<text:sequence text:name=\"");
-            DocxWriter.esc(b, arg);
-            b.append("\" style:num-format=\"1\"");
+            if (f.odfAttributes != null && arg.equals(odfAttribute(f.odfAttributes, "text:name"))) {
+                // the sequence as read, with its format and the name its references use
+                b.append("<text:sequence").append(f.odfAttributes);
+            } else {
+                b.append("<text:sequence text:name=\"");
+                DocxWriter.esc(b, arg);
+                b.append("\" style:num-format=\"1\"");
+            }
             cn1Instruction(b, f);
             b.append('>');
             DocxWriter.esc(b, f.result);
@@ -1079,10 +1093,110 @@ final class OdtWriter {
         return true;
     }
 
+    // point field marks (check boxes) written for a Word begin mark, whose end writes nothing
+    private int pointMarks;
+
+    private static boolean isFormField(String type) {
+        return "FORMTEXT".equals(type) || "FORMCHECKBOX".equals(type) || "FORMDROPDOWN".equals(type);
+    }
+
+    /// Writes one end of a field mark: the markup it was read with, or one built from the Word
+    /// field it stands for -- a form field by its type and form data, any other field as
+    /// LibreOffice keeps a field it does not handle, by its code.
+    private void fieldMark(StringBuilder b, FieldMark m) {
+        if (m.odfXml != null) {
+            b.append(m.odfXml);
+            return;
+        }
+        if (!m.isBegin()) {
+            if (pointMarks > 0) {
+                pointMarks--;
+            } else {
+                b.append("<field:fieldmark-end/>");
+            }
+            return;
+        }
+        String type = new Field(m.instruction, "", false).type();
+        String data = m.formData == null ? "" : m.formData;
+        boolean box = "FORMCHECKBOX".equals(type);
+        String name = ffValue(data, "w:name");
+        b.append(box ? "<field:fieldmark" : "<field:fieldmark-start");
+        attribute(b, "text:name", name.length() > 0 ? name : "__Fieldmark__" + (++fieldMarkCount));
+        b.append(" field:type=\"vnd.oasis.opendocument.field.")
+                .append(isFormField(type) ? type : "UNHANDLED").append("\">");
+        if (box) {
+            pointMarks++;
+            fieldParam(b, "Checkbox_Name", name);
+            fieldParam(b, "Checkbox_HelpText", ffValue(data, "w:helpText"));
+            boolean on = data.indexOf("<w:checked/>") >= 0 || data.indexOf("<w:checked w:val=\"1\"") >= 0
+                    || data.indexOf("<w:checked w:val=\"true\"") >= 0
+                    || data.indexOf("<w:checked") < 0 && data.indexOf("<w:default w:val=\"1\"") >= 0;
+            fieldParam(b, "Checkbox_Checked", on ? "true" : "false");
+            b.append("</field:fieldmark>");
+            return;
+        }
+        if (isFormField(type)) {
+            fieldParam(b, "Name", name);
+            fieldParam(b, "Description", ffValue(data, "w:helpText"));
+            if ("FORMDROPDOWN".equals(type)) {
+                int at = data.indexOf("<w:listEntry ");
+                while (at >= 0) {
+                    b.append("<field:param field:name=\"Dropdown_ListEntry\" field:value=\"")
+                            .append(ffValue(data.substring(at), "w:listEntry")).append("\"/>");
+                    at = data.indexOf("<w:listEntry ", at + 1);
+                }
+                String sel = ffValue(data, "w:result");
+                if (sel.length() > 0) {
+                    fieldParam(b, "Dropdown_Selected", sel);
+                }
+            }
+        } else {
+            b.append("<field:param field:name=\"vnd.oasis.opendocument.field.code\" field:value=\"");
+            DocxWriter.esc(b, m.instruction);
+            b.append("\"/>");
+        }
+        b.append("</field:fieldmark-start>");
+    }
+
+    private int fieldMarkCount;
+
+    // a parameter whose value is already escaped markup
+    private static void fieldParam(StringBuilder b, String name, String escaped) {
+        b.append("<field:param field:name=\"").append(name).append("\" field:value=\"").append(escaped)
+                .append("\"/>");
+    }
+
+    /// The w:val of the first `element` in Word form field data, still escaped; empty when none.
+    private static String ffValue(String data, String element) {
+        int at = data.indexOf("<" + element + " ");
+        if (at < 0) {
+            return "";
+        }
+        int end = data.indexOf('>', at);
+        int v = data.indexOf("w:val=\"", at);
+        if (v < 0 || end < 0 || v > end) {
+            return "";
+        }
+        int q = data.indexOf('"', v + 7);
+        return q < 0 ? "" : data.substring(v + 7, q);
+    }
+
     private static void cn1Instruction(StringBuilder b, Field f) {
         b.append(" cn1:instruction=\"");
         DocxWriter.esc(b, f.instruction);
         b.append('"');
+    }
+
+    /// The value of attribute `name` in attribute markup as written, still escaped; null when
+    /// absent.
+    static String odfAttribute(String attrs, String name) {
+        String key = " " + name + "=\"";
+        int at = attrs.indexOf(key);
+        if (at < 0) {
+            return null;
+        }
+        int q = attrs.indexOf('"', at + key.length());
+        return q < 0 ? null : attrs.substring(at + key.length(), q);
     }
 
     private static void attribute(StringBuilder b, String name, String value) {
@@ -1343,6 +1457,16 @@ final class OdtWriter {
             // a break-before style, keep at least the line break the text had
             b.append("<text:line-break/>");
             lastSpace = false;
+        } else if (o instanceof FieldMark) {
+            fieldMark(b, (FieldMark) o);
+            lastSpace = false;
+        } else if (o instanceof Field && isFormField(((Field) o).type())) {
+            // a Word form field held whole: a field mark around its result
+            Field f = (Field) o;
+            fieldMark(b, new FieldMark(f.instruction, f.locked, f.docxFormData));
+            span(b, f.result, style);
+            fieldMark(b, new FieldMark(null, false, null));
+            lastSpace = false;
         } else if (o instanceof Field && referenceField(b, (Field) o, style)) {
             lastSpace = false;
         } else if (o instanceof Field) {
@@ -1359,7 +1483,10 @@ final class OdtWriter {
                 return;
             }
             String target = fieldArgument(f.instruction);
-            if ("bookmark-ref".equals(element) && (referenceMark(target)
+            if ("bookmark-ref".equals(element) && doc.odtReferenceTargets != null
+                    && doc.odtReferenceTargets.contains(OdtReader.SEQUENCE_TARGET + target)) {
+                element = "sequence-ref";
+            } else if ("bookmark-ref".equals(element) && (referenceMark(target)
                     || doc.odtReferenceTargets != null && doc.odtReferenceTargets.contains(target))) {
                 element = "reference-ref";
             }
@@ -1389,7 +1516,8 @@ final class OdtWriter {
                     }
                 }
             }
-            if ("bookmark-ref".equals(element) || "reference-ref".equals(element)) {
+            if ("bookmark-ref".equals(element) || "reference-ref".equals(element)
+                    || "sequence-ref".equals(element)) {
                 if (f.odfAttributes != null) {
                     b.append(f.odfAttributes);
                 } else {

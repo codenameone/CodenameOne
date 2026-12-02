@@ -36,10 +36,20 @@ final class FieldMark implements Inline {
     // the begin mark's form field data (w:ffData) as written, or null
     final String formData;
 
+    // the OpenDocument field mark element this end was read from (a field:fieldmark-start
+    // with its parameters, a field:fieldmark-end, or the empty string for the end of a point
+    // field:fieldmark, which writes nothing), null when not read from OpenDocument
+    final String odfXml;
+
     FieldMark(String instruction, boolean locked, String formData) {
+        this(instruction, locked, formData, null);
+    }
+
+    FieldMark(String instruction, boolean locked, String formData, String odfXml) {
         this.instruction = instruction;
         this.locked = locked;
         this.formData = formData;
+        this.odfXml = odfXml;
     }
 
     /// Whether this is the begin mark.
