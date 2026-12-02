@@ -56,7 +56,7 @@ final class OdtWriter {
             + " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\""
             + " xmlns:cn1=\"https://www.codenameone.com/ns/wordprocessing\""
             + " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\""
-            + " office:version=\"1.3\"";
+            + OdfFrames.EXTRA_NS + " office:version=\"1.3\"";
 
     private static final String[] FIELDS = {"PAGE", "page-number", "NUMPAGES", "page-count",
         "DATE", "date", "TIME", "time", "TITLE", "title", "AUTHOR", "author-name",
@@ -71,6 +71,9 @@ final class OdtWriter {
     private final List<String> pictureNames = new ArrayList<String>();
     private final List<byte[]> pictureData = new ArrayList<byte[]>();
     private final List<String> pictureTypes = new ArrayList<String>();
+    private final java.util.Set<String> usedParts = new java.util.HashSet<String>();
+    // unedited frames read from an OpenDocument file, with their styles and parts
+    private final OdfFrames.Sink kept = new OdfFrames.Sink(usedParts);
     private final StringBuilder changes = new StringBuilder(); //NOPMD AvoidStringBufferField - a single-use writer owns its output
     private int changeCount;
     private int noteCount;
@@ -180,6 +183,7 @@ final class OdtWriter {
         for (String g : sectionStyles) {
             content.append(g);
         }
+        kept.styles(content);
         content.append("</office:automatic-styles><office:body><office:text>");
         if (changes.length() > 0) {
             content.append("<text:tracked-changes text:track-changes=\"")
@@ -211,6 +215,12 @@ final class OdtWriter {
         for (int i = 0; i < pictureNames.size(); i++) {
             byte[] data = pictureData.get(i);
             zip.putNextEntry(new ZipEntry(pictureNames.get(i)));
+            zip.write(data, 0, data.length);
+            zip.closeEntry();
+        }
+        for (Map.Entry<String, byte[]> e : kept.parts().entrySet()) {
+            byte[] data = e.getValue();
+            zip.putNextEntry(new ZipEntry(e.getKey()));
             zip.write(data, 0, data.length);
             zip.closeEntry();
         }
@@ -247,6 +257,13 @@ final class OdtWriter {
             b.append("<manifest:file-entry manifest:full-path=\"").append(pictureNames.get(i))
                     .append("\" manifest:media-type=\"").append(pictureTypes.get(i))
                     .append("\"/>");
+        }
+        for (Map.Entry<String, String> e : kept.types().entrySet()) {
+            b.append("<manifest:file-entry manifest:full-path=\"");
+            DocxWriter.esc(b, e.getKey());
+            b.append("\" manifest:media-type=\"");
+            DocxWriter.esc(b, e.getValue());
+            b.append("\"/>");
         }
         return b.append("</manifest:manifest>").toString();
     }
@@ -791,6 +808,9 @@ final class OdtWriter {
                 paragraph(b, p);
             } else if (block instanceof Table) {
                 table(b, (Table) block);
+            } else if (block instanceof Picture && ((Picture) block).odfKept != null
+                    && ((Picture) block).odfKept.xml.indexOf("text:anchor-type=\"page\"") >= 0) {
+                kept.write(b, ((Picture) block).odfKept);
             } else if (block instanceof Picture) {
                 paragraph(b, new Paragraph(block.id() + "-p", RichText.of((Picture) block,
                         TextStyle.DEFAULT)));
@@ -1460,6 +1480,10 @@ final class OdtWriter {
     }
 
     private void frame(StringBuilder b, Picture p) {
+        if (p.odfKept != null) {
+            kept.write(b, p.odfKept);
+            return;
+        }
         if (p.shape != null) {
             shapeFrame(b, p);
             return;
@@ -1472,6 +1496,10 @@ final class OdtWriter {
         String ext = "image/png".equals(p.mimeType) ? "png" : "image/jpeg".equals(p.mimeType)
                 ? "jpg" : "image/gif".equals(p.mimeType) ? "gif" : "bin";
         String name = "Pictures/image" + pictureNames.size() + "." + ext;
+        for (int k = 1; usedParts.contains(name); k++) {
+            name = "Pictures/image" + pictureNames.size() + "-" + k + "." + ext;
+        }
+        usedParts.add(name);
         pictureNames.add(name);
         pictureData.add(p.data());
         pictureTypes.add(p.mimeType);

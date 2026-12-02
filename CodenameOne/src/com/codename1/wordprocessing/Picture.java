@@ -108,6 +108,8 @@ public final class Picture implements Block, Inline {
     // the run content (mc:AlternateContent, w:pict, w:object) of the main part as read, with
     // its relationship ids prefixed (see DocxReader.keptRun); written back while unedited
     String runXml;
+    // the OpenDocument frame as read (see OdfFrames); written back while unedited
+    OdfFrames.Kept odfKept;
 
     /// Creates a picture.
     ///

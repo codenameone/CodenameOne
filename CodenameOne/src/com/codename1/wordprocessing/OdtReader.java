@@ -47,6 +47,8 @@ final class OdtReader {
 
     private final Map<String, byte[]> parts;
     private final long[] budget = {XmlScanner.MAX_DOCUMENT};
+    // the frames kept for the writer, made on the first frame
+    private OdfFrames frames;
     private final Ids ids = new Ids();
     /// Cells in all tables of the file together, repeats expanded. A repeat count turns a few
     /// bytes into a row or column of copies, so the totals are what bound memory.
@@ -1050,6 +1052,14 @@ final class OdtReader {
                 }
             } else if ("tracked-changes".equals(n)) {
                 readChanges(x);
+            } else if (("frame".equals(n) || "custom-shape".equals(n)) && inBody && list == null) {
+                // anchored to the page, outside any paragraph: kept only while it is verbatim
+                frameEquation = null;
+                Picture pic = keptFrame(x, n);
+                frameEquation = null;
+                if (pic != null && pic.odfKept != null) {
+                    out.add(pic);
+                }
             } else {
                 x.skipElement();
             }
@@ -1314,13 +1324,25 @@ final class OdtReader {
                 }
             } else if ("frame".equals(n) || "custom-shape".equals(n)) {
                 frameEquation = null;
-                Picture pic = frame(x, "custom-shape".equals(n));
+                // the frame is read once as markup and the model parsed from that markup, so
+                // an unedited frame goes back verbatim; nested frames are never captured again
+                Picture pic = keptFrame(x, n);
                 if (frameEquation != null) {
                     p.text.append(new Equation(frameEquation, frameDisplay, true),
                             style(props, p.link, p.revision));
                     p.space = false;
                     frameEquation = null;
                 } else if (pic != null) {
+                    p.text.append(pic, style(props, p.link, p.revision));
+                    p.space = false;
+                }
+            } else if (otherShape(n)) {
+                if (frames == null) {
+                    frames = new OdfFrames(parts);
+                }
+                String raw = x.rawElement();
+                Picture pic = placeholder(raw, frames.keep(raw));
+                if (pic != null) {
                     p.text.append(pic, style(props, p.link, p.revision));
                     p.space = false;
                 }
@@ -1601,6 +1623,56 @@ final class OdtReader {
         return pic;
     }
 
+    /// A frame read once as markup and its model parsed from that markup, so an unedited frame
+    /// goes back verbatim; frames nested in it are never captured again.
+    private Picture keptFrame(XmlScanner x, String n) throws IOException {
+        String raw = x.rawElement();
+        XmlScanner fx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+        fx.next();
+        Picture pic = frame(fx, "custom-shape".equals(n));
+        if (frameEquation != null) {
+            return pic;
+        }
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        OdfFrames.Kept k = frames.keep(raw);
+        if (pic == null) {
+            return placeholder(raw, k);
+        }
+        pic.odfKept = k;
+        return pic;
+    }
+
+    /// A drawing the model has no form for (a shape, a frame whose picture is missing from
+    /// the package), held only as its kept markup: a linked picture naming what it points at,
+    /// which shows its alternative text and is written back as it was read. Null when the
+    /// markup cannot be kept.
+    private Picture placeholder(String raw, OdfFrames.Kept k) {
+        if (k == null) {
+            return null;
+        }
+        int gt = raw.indexOf('>');
+        String head = gt < 0 ? raw : raw.substring(0, gt);
+        float w = length(OdfFrames.attr(head, "svg:width"), 0);
+        float h = length(OdfFrames.attr(head, "svg:height"), 0);
+        String href = OdfFrames.attr(raw, "xlink:href");
+        String name = OdfFrames.attr(head, "draw:name");
+        Picture pic = Picture.linked(ids.next('i'), href != null && href.length() > 0 ? href
+                : "drawing", w > 0 && w < 20000 ? w : 72, h > 0 && h < 20000 ? h : 72,
+                name == null ? "" : name);
+        pic.odfKept = k;
+        return pic;
+    }
+
+    /// Whether `n` names a draw shape the model has no form for.
+    private static boolean otherShape(String n) {
+        return "rect".equals(n) || "ellipse".equals(n) || "line".equals(n) || "polygon".equals(n)
+                || "polyline".equals(n) || "path".equals(n) || "connector".equals(n)
+                || "measure".equals(n) || "caption".equals(n) || "regular-polygon".equals(n)
+                || "circle".equals(n) || "g".equals(n);
+    }
+
     /// The linear text of the equation the last frame held, or null.
     private String frameEquation;
 
@@ -1638,6 +1710,13 @@ final class OdtReader {
                 depth++;
             } else if ("text-box".equals(x.name)) {
                 text = new StringBuilder();
+                // a frame that grows with its text gives its height only as a minimum
+                if (h <= 0) {
+                    h = length(x.attr("min-height"), 0);
+                }
+                if (w <= 0) {
+                    w = length(x.attr("min-width"), 0);
+                }
                 depth++;
             } else if ("p".equals(x.name) && (custom || text != null)) {
                 if (text == null) {
