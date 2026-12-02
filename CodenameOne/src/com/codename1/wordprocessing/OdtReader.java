@@ -302,7 +302,9 @@ final class OdtReader {
                     if (f == XmlScanner.START) {
                         if ("master-page".equals(x.name)) {
                             String layout = x.attr("page-layout-name");
-                            boolean standard = masterLayout == null
+                            // the first master page, unless one is named Standard; a master with
+                            // no page layout of its own is still the first
+                            boolean standard = masterPages.isEmpty()
                                     || "Standard".equals(x.attr("name"));
                             masterPages.put(x.attr("name"), layout);
                             if (standard) {

@@ -122,4 +122,24 @@ class OdtParagraphFillTest extends UITestBase {
                 green.withShading(0xff0000)), d.page, "", 10));
         assertTrue(c.indexOf("draw:fill=\"solid\" draw:fill-color=\"#ff0000\"") >= 0, c);
     }
+
+    @Test
+    void standardMasterWithoutLayoutKeepsItsHeader() throws IOException {
+        String styles = "<office:document-styles" + NS + "><office:master-styles>"
+                + "<style:master-page style:name=\"Standard\"><style:header><text:p>Head text</text:p>"
+                + "</style:header></style:master-page>"
+                + "<style:master-page style:name=\"First_20_Page\"><style:header><text:p/></style:header>"
+                + "</style:master-page></office:master-styles></office:document-styles>";
+        String content = "<office:document-content" + NS + "><office:body><office:text>"
+                + "<text:p>body</text:p></office:text></office:body></office:document-content>";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        put(zip, "styles.xml", styles.getBytes("UTF-8"));
+        put(zip, "content.xml", content.getBytes("UTF-8"));
+        zip.finish();
+        Document d = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.ODT);
+        assertTrue(!d.header.isEmpty() && "Head text".equals(((Paragraph) d.header.get(0)).text.toString()),
+                String.valueOf(d.header));
+    }
 }
