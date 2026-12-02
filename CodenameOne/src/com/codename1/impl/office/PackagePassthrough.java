@@ -281,9 +281,10 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return withoutSourceMarks(pptxSourceElements(src, pptxSourceNotes(src,
-                    pptxUneditedSlides(src, ooxml(src, out, uneditedSheets, slideSources),
-                    slideSources, uneditedSlides), slideSources), slideSources));
+            return withoutSourceMarks(pptxSourceElements(src, pptxEmptyNotes(src,
+                    pptxSourceNotes(src, pptxUneditedSlides(src, ooxml(src, out, uneditedSheets,
+                    slideSources), slideSources, uneditedSlides), slideSources), slideSources),
+                    slideSources));
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -5864,6 +5865,110 @@ public final class PackagePassthrough {
         }
         byte[] rels = src.get(relsOf(from));
         return rels != null && str(rels).indexOf("/vmlDrawing\"") >= 0;
+    }
+
+
+    /// Puts back the source notes page of each written slide the writer gave none, when that
+    /// page holds no notes text: the model read its notes as empty and they still are, so the
+    /// page carries only what the model never holds (the slide image, a slide number field,
+    /// its layout). A page with notes text never comes back this way, since the notes being
+    /// empty now means they were deleted. The written deck must have the source's notes
+    /// master, so the page stands on the master it was made on.
+    static byte[] pptxEmptyNotes(Map<String, byte[]> src, byte[] carried, List<String> sources)
+            throws IOException {
+        if (sources == null || !zipped(carried)) {
+            return carried;
+        }
+        Map<String, byte[]> out = parts(carried);
+        String main = mainPart(out);
+        if (main == null || !out.containsKey(CT) || !src.containsKey(CT)) {
+            return carried;
+        }
+        List<String> outSlides = slideOrder(out, main);
+        String master = related(out, main, "/notesMaster");
+        if (outSlides.size() != sources.size() || master == null) {
+            return carried;
+        }
+        List<Map<String, String>> written = new ArrayList<Map<String, String>>();
+        Map<String, String> m = new HashMap<String, String>();
+        m.put("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster");
+        m.put("Target", "/" + master);
+        written.add(m);
+        Map<String, String> srcOv = new HashMap<String, String>();
+        Map<String, String> srcDef = new HashMap<String, String>();
+        Map<String, String> outOv = new HashMap<String, String>();
+        Map<String, String> outDef = new HashMap<String, String>();
+        contentTypes(src.get(CT), srcOv, srcDef);
+        contentTypes(out.get(CT), outOv, outDef);
+        Map<Integer, List<String>> bySize = null;
+        Map<String, String> copied = new HashMap<String, String>();
+        StringBuilder types = new StringBuilder();
+        boolean changed = false;
+        for (int i = 0; i < sources.size(); i++) {
+            String from = sources.get(i);
+            String to = outSlides.get(i);
+            if (from == null || !src.containsKey(from) || related(out, to, "/notesSlide") != null) {
+                continue;
+            }
+            String notesFrom = related(src, from, "/notesSlide");
+            if (notesFrom == null || src.get(notesFrom) == null
+                    || notesBodyHasText(str(src.get(notesFrom)))) {
+                continue;
+            }
+            if (bySize == null) {
+                bySize = partsBySize(out);
+            }
+            String notesTo = "ppt/notesSlides/notesSlide" + (i + 1) + ".xml";
+            for (int n = 1; out.containsKey(notesTo); n++) {
+                notesTo = "ppt/notesSlides/notesSlide" + (i + 1) + "Cn1" + n + ".xml";
+            }
+            Map<String, byte[]> add = new HashMap<String, byte[]>();
+            Map<String, String> addCopied = new HashMap<String, String>(copied);
+            StringBuilder addTypes = new StringBuilder();
+            String notesRels = sourceNotesRels(src, out, notesFrom, notesTo, to, written,
+                    bySize, add, addCopied, addTypes, srcOv, srcDef, outOv, outDef);
+            if (notesRels == null) {
+                continue;
+            }
+            out.putAll(add);
+            copied = addCopied;
+            types.append(addTypes).append("<Override PartName=\"/").append(attr(notesTo))
+                    .append("\" ContentType=\"application/vnd.openxmlformats-officedocument")
+                    .append(".presentationml.notesSlide+xml\"/>");
+            out.put(notesTo, src.get(notesFrom));
+            out.put(relsOf(notesTo), utf8(notesRels));
+            out.put(relsOf(to), insertBefore(out.get(relsOf(to)), RELS_END,
+                    "<Relationship Id=\"rIdCn1Notes\" Type=\"http://schemas.openxmlformats.org"
+                    + "/officeDocument/2006/relationships/notesSlide\" Target=\"/"
+                    + attr(notesTo) + "\"/>"));
+            changed = true;
+        }
+        if (!changed) {
+            return carried;
+        }
+        out.put(CT, insertBefore(out.get(CT), "</Types>", types));
+        return zip(out);
+    }
+
+    /// Whether the body placeholder of a notes page holds any text, or the page is not
+    /// spelled in a way this can tell (then it is taken to hold some).
+    private static boolean notesBodyHasText(String notes) {
+        if (notes.indexOf("<p:sp>") < 0 && notes.indexOf("<p:sp ") < 0) {
+            return notes.indexOf("type=\"body\"") >= 0;
+        }
+        int at = notes.indexOf("type=\"body\"");
+        while (at >= 0) {
+            int end = notes.indexOf("</p:sp>", at);
+            if (end < 0) {
+                return true;
+            }
+            String body = notes.substring(at, end);
+            if (body.indexOf("<a:t>") >= 0 || body.indexOf("<a:t ") >= 0) {
+                return true;
+            }
+            at = notes.indexOf("type=\"body\"", end);
+        }
+        return false;
     }
 
 }
