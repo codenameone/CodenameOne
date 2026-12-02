@@ -1212,6 +1212,9 @@ final class XlsxWriter {
                 } else {
                     x.raw("<text><t xml:space=\"preserve\">").text(c.comment, true).raw("</t></text>");
                 }
+                if (kept && c.commentTail != null) {
+                    x.raw(c.commentTail);
+                }
                 x.raw("</comment>");
             }
         }
@@ -1276,10 +1279,16 @@ final class XlsxWriter {
         String[] tabSource = tab >= 0 ? null : sheet.tabColorAttributes;
         String[] outlineSource = sheet.outlinePrAttributes;
         String[] fitSource = sheet.pageSetUpPrAttributes;
-        if (outline || tab >= 0 || tabSource != null || outlineSource != null || fitSource != null) {
+        String[] prSource = sheet.sheetPrAttributes;
+        if (outline || tab >= 0 || tabSource != null || outlineSource != null || fitSource != null
+                || prSource != null) {
             // the schema puts the tab color before the outline settings, and those before
             // the page setup ones
-            x.raw("<sheetPr>");
+            x.raw("<sheetPr");
+            if (prSource != null) {
+                sourceAttributes(x, prSource);
+            }
+            x.raw(">");
             if (tab >= 0) {
                 x.raw("<tabColor").attr("rgb", argb(tab)).raw("/>");
             } else if (tabSource != null) {
@@ -1326,6 +1335,11 @@ final class XlsxWriter {
             x.attr("topLeftCell", ref(fr, fc))
                     .attr("activePane", fr > 0 && fc > 0 ? "bottomRight" : fr > 0 ? "bottomLeft" : "topRight")
                     .raw(" state=\"frozen\"/>");
+        } else if (sheet.splitPaneAttributes != null) {
+            // a split (not frozen) window the model has no field for, while nothing is frozen
+            x.raw("<pane");
+            sourceAttributes(x, sheet.splitPaneAttributes);
+            x.raw("/>");
         }
         x.raw("</sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/>");
         boolean cols = false;
@@ -1593,7 +1607,7 @@ final class XlsxWriter {
             anchor(x, "from", c.getColumn(), c.getRow());
             anchor(x, "to", c.getColumn() + c.getColumns(), c.getRow() + c.getRows());
             x.raw("<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr").attr("id", k + 2)
-                    .attr("name", "Chart " + (k + 1)).raw("/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>")
+                    .attr("name", "Chart " + (k + 1)).raw("/><xdr:cNvGraphicFramePr><a:graphicFrameLocks/></xdr:cNvGraphicFramePr></xdr:nvGraphicFramePr>")
                     .raw("<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>")
                     .raw("<a:graphic><a:graphicData uri=\"").raw(C_NS).raw("\"><c:chart xmlns:c=\"").raw(C_NS)
                     .raw("\" xmlns:r=\"").raw(REL).raw("\" r:id=\"rId").raw(k + 1).raw("\"/></a:graphicData></a:graphic>")

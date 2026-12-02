@@ -68,6 +68,8 @@ final class Cell {
     String commentRich;
     String commentRichText;
     String commentAuthor;
+    // the source comment's markup after its text (its box), kept with the unchanged text
+    String commentTail;
     // the whole `si` element of the rich shared string (runs, phonetic guides) this cell was
     // read with; it belongs to this cell alone, is dropped when a value is stored into it and
     // is used only while value still equals richText

@@ -476,6 +476,48 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void carriedDrawingKeepsALinkToAPlaceInTheWorkbook() throws IOException {
+        Workbook made = new Workbook();
+        made.addSheet("Data").setCellValue(0, 0, "x");
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        made.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> p = unzip(o.toByteArray());
+        String sheet = "xl/worksheets/sheet1.xml";
+        // a shape whose click goes to a cell: its relationship names "#Data!A1", not a part
+        String drawing = "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/"
+                + "spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" "
+                + "xmlns:r=\"" + R.substring(0, R.length() - 1) + "\"><xdr:absoluteAnchor><xdr:pos x=\"0\" "
+                + "y=\"0\"/><xdr:ext cx=\"10\" cy=\"10\"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Go\">"
+                + "<a:hlinkClick r:id=\"rIdL\"/></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>"
+                + "<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>";
+        p.put("xl/drawings/drawing1.xml", utf(drawing));
+        p.put("xl/drawings/_rels/drawing1.xml.rels", rels("<Relationship Id=\"rIdL\" Type=\"" + R
+                + "hyperlink\" Target=\"#Data!A1\"/>"));
+        override(p, "/xl/drawings/drawing1.xml", "application/vnd.openxmlformats-officedocument.drawing+xml");
+        p.put("xl/worksheets/_rels/sheet1.xml.rels", rels("<Relationship Id=\"rIdD\" Type=\"" + R
+                + "drawing\" Target=\"../drawings/drawing1.xml\"/>"));
+        replace(p, sheet, "</worksheet>", "<drawing r:id=\"rIdD\"/></worksheet>");
+        byte[] source = zip(p);
+
+        Workbook same = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        o.reset();
+        same.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> kept = unzip(PackagePassthrough.carry(source, o.toByteArray(), unedited(same)));
+        String carried = null;
+        for (Map.Entry<String, byte[]> e : kept.entrySet()) {
+            if (e.getKey().startsWith("xl/drawings/") && e.getKey().endsWith(".xml")
+                    && str(e.getValue()).indexOf("name=\"Go\"") >= 0) {
+                carried = e.getKey();
+            }
+        }
+        assertTrue(carried != null, kept.keySet().toString());
+        String relPath = "xl/drawings/_rels/" + carried.substring("xl/drawings/".length()) + ".rels";
+        String linkRels = str(kept.get(relPath));
+        assertTrue(linkRels.indexOf("Target=\"#Data!A1\"") >= 0, linkRels);
+        assertFalse(kept.containsKey("xl/drawings/#Data!A1"));
+    }
+
+    @Test
     void uneditedSheetKeepsItsControlsVmlAndShapeDrawing() throws IOException {
         Workbook made = new Workbook();
         made.addSheet("Data").setCellValue(0, 0, "x");

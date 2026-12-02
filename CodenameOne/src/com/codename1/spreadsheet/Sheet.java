@@ -119,6 +119,12 @@ public final class Sheet extends AbstractTableModel {
     /// written back as they were. Null when the sheet was not read with one.
     String[] outlinePrAttributes;
     String[] pageSetUpPrAttributes;
+    /// The `sheetPr` attributes the sheet was read with that stay true whatever it holds (its
+    /// VBA code name, whether it is published), as name/value pairs. Null when there were none.
+    String[] sheetPrAttributes;
+    /// The attributes of a split (not frozen) `pane` the sheet was read with, as name/value
+    /// pairs, written back while no panes are frozen. Null when there was none.
+    String[] splitPaneAttributes;
     private final HashMap<Integer, Double> rowHeights = new HashMap<Integer, Double>();
     // a row's own style, as Excel keeps it on the row element: {number format id, style id}
     private final HashMap<Integer, int[]> rowStyles = new HashMap<Integer, int[]>();
@@ -3050,8 +3056,9 @@ public final class Sheet extends AbstractTableModel {
     }
 
     // the source markup of a comment just read, kept for a save while the text stays the same
-    void keepCommentSource(int row, int column, String rich, String text, String author) {
+    void keepCommentSource(int row, int column, String rich, String text, String author, String tail) {
         Cell c = ensure(row, column);
+        c.commentTail = tail;
         c.commentRich = rich;
         c.commentRichText = text;
         c.commentAuthor = author;

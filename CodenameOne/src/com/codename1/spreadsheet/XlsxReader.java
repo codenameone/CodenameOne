@@ -1205,6 +1205,23 @@ final class XlsxReader {
                 if (at != null && (id != null || place != null)) {
                     links.add(new Object[]{at, id != null ? id : "#" + place});
                 }
+            } else if ("sheetPr".equals(tag)) {
+                // the VBA code name and the flags that do not follow the sheet's content; the
+                // filter and scroll-sync ones describe state the model rewrites, so they go
+                String[] kept = new String[0];
+                for (int i = 0; i < x.attrCount(); i++) {
+                    String an = x.attrName(i);
+                    if ("codeName".equals(an) || "published".equals(an)
+                            || "enableFormatConditionsCalculation".equals(an)
+                            || "transitionEvaluation".equals(an) || "transitionEntry".equals(an)) {
+                        String[] grown = new String[kept.length + 2];
+                        System.arraycopy(kept, 0, grown, 0, kept.length);
+                        grown[kept.length] = an;
+                        grown[kept.length + 1] = x.attrValue(i);
+                        kept = grown;
+                    }
+                }
+                sheet.sheetPrAttributes = kept.length == 0 ? null : kept;
             } else if ("outlinePr".equals(tag) || "pageSetUpPr".equals(tag)) {
                 String[] kept = new String[x.attrCount() * 2];
                 for (int i = 0; i < x.attrCount(); i++) {
@@ -1330,6 +1347,15 @@ final class XlsxReader {
                 String state = x.attr("state");
                 if ("frozen".equals(state) || "frozenSplit".equals(state)) {
                     sheet.setFrozenPanes(split(x, "ySplit", Node.MAX_ROW), split(x, "xSplit", Node.MAX_COL));
+                } else if (state == null || "split".equals(state)) {
+                    // a split window: its positions are in twips, not cells, so they hold
+                    // whatever the sheet holds; kept as written
+                    String[] kept = new String[x.attrCount() * 2];
+                    for (int i = 0; i < x.attrCount(); i++) {
+                        kept[i * 2] = x.attrName(i);
+                        kept[i * 2 + 1] = x.attrValue(i);
+                    }
+                    sheet.splitPaneAttributes = kept.length == 0 ? null : kept;
                 }
             } else if ("conditionalFormatting".equals(tag)) {
                 readConditionalBlock(sheet, x, conditionals, conditionalLooks);
@@ -1931,12 +1957,66 @@ final class XlsxReader {
         return target.startsWith("/") ? target.substring(1) : normalize(dirOf(from) + target);
     }
 
+    // a namespace name as an attribute value: the few characters that cannot stand in one
+    private static String quoteSafe(String v) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '"') {
+                b.append("&quot;");
+            } else if (c == '<') {
+                b.append("&lt;");
+            } else {
+                b.append(c);
+            }
+        }
+        return b.toString();
+    }
+
+    // an element's markup with the given namespace declarations added to its start tag,
+    // leaving out any it declares itself
+    static String withNamespaces(String raw, CharSequence ns) {
+        int end = raw.indexOf('>');
+        if (end < 0 || ns.length() == 0) {
+            return raw;
+        }
+        int at = end;
+        if (raw.charAt(at - 1) == '/') {
+            at--;
+        }
+        String head = raw.substring(0, at);
+        StringBuilder add = new StringBuilder();
+        String all = ns.toString();
+        int i = 0;
+        while (i < all.length()) {
+            int next = all.indexOf(' ', i + 1);
+            String decl = next < 0 ? all.substring(i) : all.substring(i, next);
+            int eq = decl.indexOf('=');
+            if (eq > 0 && head.indexOf(decl.substring(0, eq + 1)) < 0) {
+                add.append(decl);
+            }
+            i = next < 0 ? all.length() : next;
+        }
+        return head + add + raw.substring(at);
+    }
+
     /// The charts of a sheet, through its drawing. A chart that cannot be found or read is
     /// left out; the rest of the workbook does not depend on it.
     private static ArrayList<Object[]> readComments(XmlScanner x) throws IOException {
         ArrayList<Object[]> out = new ArrayList<Object[]>();
         ArrayList<String> authors = new ArrayList<String>();
         StringBuilder sb = new StringBuilder();
+        // the root's prefixed namespaces, which a kept comment's extra markup may name
+        // (the scanner stands on the root element when called)
+        StringBuilder ns = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            String an = x.attrName(i);
+            if (an.startsWith("xmlns:")) {
+                ns.append(' ').append(an).append("=\"").append(quoteSafe(x.attrValue(i))).append('"');
+            }
+        }
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "author".equals(x.name)) {
                 authors.add(x.elementText());
@@ -1945,6 +2025,7 @@ final class XlsxReader {
                 int author = x.intAttr("authorId", -1);
                 String text = "";
                 String raw = null;
+                StringBuilder tail = null;
                 for (int c = x.next(); c != XmlScanner.EOF; c = x.next()) {
                     if (c == XmlScanner.END && "comment".equals(x.name)) {
                         break;
@@ -1953,12 +2034,18 @@ final class XlsxReader {
                         raw = x.rawElement();
                         text = richText(raw, sb, "text");
                     } else if (c == XmlScanner.START) {
-                        x.skipElement();
+                        // the comment's box (commentPr, often in an mc:AlternateContent): kept
+                        // whole while the text stays, carrying the root's namespaces with it
+                        if (tail == null) {
+                            tail = new StringBuilder();
+                        }
+                        tail.append(withNamespaces(x.rawElement(), ns));
                     }
                 }
                 if (at != null && text.length() > 0) {
                     out.add(new Object[]{at, text, raw != null && keepsRuns(raw, "<text") ? raw : null,
-                            author >= 0 && author < authors.size() ? authors.get(author) : null});
+                            author >= 0 && author < authors.size() ? authors.get(author) : null,
+                            tail == null ? null : tail.toString()});
                 }
             }
         }
@@ -1993,7 +2080,8 @@ final class XlsxReader {
                 for (Object[] n : notes) {
                     int[] at = (int[]) n[0];
                     sheet.setCellComment(at[0], at[1], (String) n[1]);
-                    sheet.keepCommentSource(at[0], at[1], (String) n[2], (String) n[1], (String) n[3]);
+                    sheet.keepCommentSource(at[0], at[1], (String) n[2], (String) n[1], (String) n[3],
+                            (String) n[4]);
                 }
             }
         }

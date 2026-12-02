@@ -205,6 +205,56 @@ class XlsxCarriedPartsTest {
     }
 
     @Test
+    void codeNameSplitPaneAndCommentBoxAreKept() throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(bytes);
+        put(zip, "[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>");
+        put(zip, "xl/workbook.xml", "<workbook " + NS + " xmlns:r=\"" + REL + "\"><sheets><sheet name=\"S\" "
+                + "sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>");
+        put(zip, "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/"
+                + "2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/"
+                + "sheet1.xml\"/></Relationships>");
+        put(zip, "xl/worksheets/sheet1.xml", "<worksheet " + NS + "><sheetPr codeName=\"Sheet9\" filterMode=\"1\"/>"
+                + "<sheetViews><sheetView workbookViewId=\"0\"><pane xSplit=\"12540\" topLeftCell=\"K1\"/>"
+                + "</sheetView></sheetViews><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row></sheetData>"
+                + "</worksheet>");
+        put(zip, "xl/worksheets/_rels/sheet1.xml.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/"
+                + "package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + REL + "/comments\" "
+                + "Target=\"../comments1.xml\"/></Relationships>");
+        put(zip, "xl/comments1.xml", "<comments " + NS + " xmlns:mc=\"http://schemas.openxmlformats.org/"
+                + "markup-compatibility/2006\" xmlns:v2=\"urn:v2\"><authors><author>a</author></authors>"
+                + "<commentList><comment ref=\"A1\" authorId=\"0\"><text><t>Hi</t></text><mc:AlternateContent>"
+                + "<mc:Choice Requires=\"v2\"><commentPr locked=\"0\"/></mc:Choice><mc:Fallback/>"
+                + "</mc:AlternateContent></comment></commentList></comments>");
+        zip.close();
+        Workbook book = read(bytes.toByteArray());
+        byte[] out = write(book);
+        String sheet = part(out, "xl/worksheets/sheet1.xml");
+        assertTrue(sheet.indexOf("<sheetPr codeName=\"Sheet9\">") >= 0, sheet);
+        assertFalse(sheet.indexOf("filterMode") >= 0, sheet);
+        assertTrue(sheet.indexOf("<pane xSplit=\"12540\" topLeftCell=\"K1\"/>") >= 0, sheet);
+        String comments = null;
+        for (int i = 1; i < 4 && comments == null; i++) {
+            comments = part(out, "xl/comments" + i + ".xml");
+        }
+        assertNotNull(comments);
+        assertTrue(comments.indexOf("<mc:AlternateContent xmlns:mc=") >= 0, comments);
+        assertTrue(comments.indexOf("xmlns:v2=\"urn:v2\"") >= 0, comments);
+        // an edited comment is the model's: no box from the source
+        book.getSheet(0).setCellComment(0, 0, "Changed");
+        out = write(book);
+        comments = null;
+        for (int i = 1; i < 4 && comments == null; i++) {
+            comments = part(out, "xl/comments" + i + ".xml");
+        }
+        assertFalse(comments.indexOf("commentPr") >= 0, comments);
+        // a frozen pane replaces the split one
+        book.getSheet(0).setFrozenPanes(1, 0);
+        sheet = part(write(book), "xl/worksheets/sheet1.xml");
+        assertFalse(sheet.indexOf("12540") >= 0, sheet);
+    }
+
+    @Test
     void escapedSheetNameCountsEachEscapeAsOneCharacter() throws IOException {
         // 27 characters and one escaped line break: within Excel's 31, though 34 as written
         String name = "abcdefghijklmnopqrstuvwxyz0_x000a_";
