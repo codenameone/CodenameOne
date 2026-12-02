@@ -96,7 +96,9 @@ public final class Migrations {
     /// @param set the migrations to run
     /// @return a migrator to configure and run
     public static Migrator of(DataSource pool, MigrationSet set) {
-        return new Migrator(new BackendMigrationTarget(pool), set);
+        // Placeholders are replaced on a server, as Spring Boot's Flyway replaces
+        // them; configure() turns it off for cn1.flyway.placeholderReplacement=false.
+        return new Migrator(new BackendMigrationTarget(pool), set).placeholderReplacement(true);
     }
 
     /// A migrator for the application's own set over one connection the caller owns.

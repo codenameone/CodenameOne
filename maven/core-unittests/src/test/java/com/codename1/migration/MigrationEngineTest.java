@@ -748,12 +748,13 @@ class MigrationEngineTest {
         FakeMigrationTarget target = new FakeMigrationTarget();
         MigrationSet set = MigrationSet.builder("default")
                 .sql("1", "grant", "GRANT SELECT ON ${flyway:table} TO ${role}").build();
-        assertThrows(MigrationException.class, () -> migrator(target, set).migrate());
+        assertThrows(MigrationException.class, () -> migrator(target, set).placeholderReplacement(true).migrate());
         assertEquals(0, target.statements.size());
-        migrator(target, set).placeholder("role", "reader").migrate();
+        migrator(target, set).placeholderReplacement(true).placeholder("role", "reader").migrate();
         assertEquals("[GRANT SELECT ON flyway_schema_history TO reader]", target.statements.toString());
         FakeMigrationTarget off = new FakeMigrationTarget();
-        migrator(off, set).placeholderReplacement(false).migrate();
+        // Off unless asked for: a client application's scripts run as written.
+        migrator(off, set).migrate();
         assertEquals("[GRANT SELECT ON ${flyway:table} TO ${role}]", off.statements.toString());
     }
 
@@ -761,9 +762,9 @@ class MigrationEngineTest {
     void aRepeatableRunsAgainWhenAPlaceholderValueChanges() throws IOException {
         FakeMigrationTarget target = new FakeMigrationTarget();
         MigrationSet set = MigrationSet.builder("default").repeatable("view", "CREATE VIEW v AS ${body}").build();
-        assertEquals(1, migrator(target, set).placeholder("body", "a").migrate().getMigrationsExecuted());
-        assertEquals(0, migrator(target, set).placeholder("body", "a").migrate().getMigrationsExecuted());
-        assertEquals(1, migrator(target, set).placeholder("body", "b").migrate().getMigrationsExecuted());
+        assertEquals(1, migrator(target, set).placeholderReplacement(true).placeholder("body", "a").migrate().getMigrationsExecuted());
+        assertEquals(0, migrator(target, set).placeholderReplacement(true).placeholder("body", "a").migrate().getMigrationsExecuted());
+        assertEquals(1, migrator(target, set).placeholderReplacement(true).placeholder("body", "b").migrate().getMigrationsExecuted());
     }
 
     @Test

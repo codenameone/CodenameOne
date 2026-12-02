@@ -36,6 +36,7 @@ import java.util.Map;
 /// balancer each instance counts the sessions it served. A session is
 /// forgotten when it signs out, or once it has been idle for its timeout.
 public final class SessionRegistry {
+    private static final long EXPIRED_KEPT_MILLIS = 24L * 60 * 60 * 1000;
     private final Map<String, SessionInformation> byId = new HashMap<String, SessionInformation>();
     private final Map<String, List<SessionInformation>> byPrincipal =
             new HashMap<String, List<SessionInformation>>();
@@ -114,7 +115,10 @@ public final class SessionRegistry {
         long now = System.currentTimeMillis();
         List<String> gone = null;
         for (SessionInformation s : byId.values()) {
-            if (s.timedOut(now)) {
+            // An expired entry is kept so its holder is told on return; one
+            // nobody has used for a day is let go, or sessions that never time
+            // out would pile up forever.
+            if (s.timedOut(now) || s.isExpired() && now - s.getLastRequest() > EXPIRED_KEPT_MILLIS) {
                 if (gone == null) {
                     gone = new ArrayList<String>();
                 }

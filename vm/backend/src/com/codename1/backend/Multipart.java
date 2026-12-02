@@ -99,6 +99,11 @@ final class Multipart {
     /// This goes beyond Spring, whose servlet container parses only urlencoded
     /// and multipart bodies; a ported form that posts text/plain otherwise binds
     /// nothing. The body still reaches a String `@RequestBody` unchanged.
+    ///
+    /// The body is read as UTF-8 whatever its charset parameter says: a text body
+    /// that is not UTF-8 is answered 400 when it arrives, before any parameter is
+    /// read, as every other text body is. A page serving its forms in UTF-8 --
+    /// which every compiled view does -- is what a browser encodes them in.
     static List<String> textPlainValues(String body, String name) {
         List<String> out = new ArrayList<String>();
         if (body == null || name == null) {

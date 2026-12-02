@@ -1207,10 +1207,13 @@ final class BackendTestGenerator {
             if (outers == null || cls.getClassAnnotation(JUNIT_NESTED) == null) {
                 skip = "an inner test class runs only as a @Nested class of a test class "
                         + "whose enclosing classes have one constructor, without arguments";
-            } else if (spec != null && spec.test != cls && hasInjectedFields(cls)) {
+            } else if (spec != null && spec.test != cls && nestedWithInjectedFields(cls, outers) != null) {
                 // Neither run injects them -- the JVM extension leaves a nested
                 // instance alone -- so this is an error, not a run that differs.
-                ctx.error(cls, cls.getSourceName() + " is @Nested and declares @Autowired "
+                // That holds for a @Nested class between the outermost and this
+                // one as much as for this one.
+                AnnotatedClass injected = nestedWithInjectedFields(cls, outers);
+                ctx.error(cls, injected.getSourceName() + " is @Nested and declares @Autowired "
                         + "fields; a nested test uses its enclosing test's application, so "
                         + "declare them on " + outers.get(0).getSourceName());
                 return false;
@@ -1869,6 +1872,20 @@ final class BackendTestGenerator {
     private static String innerName(AnnotatedClass cls) {
         String b = cls.getBinaryName();
         return b.substring(b.lastIndexOf('$') + 1);
+    }
+
+    /// The first class, from this one outwards and short of the outermost, that
+    /// declares injected fields; null when none does.
+    private static AnnotatedClass nestedWithInjectedFields(AnnotatedClass cls, List<AnnotatedClass> outers) {
+        if (hasInjectedFields(cls)) {
+            return cls;
+        }
+        for (int i = 1; i < outers.size(); i++) {
+            if (hasInjectedFields(outers.get(i))) {
+                return outers.get(i);
+            }
+        }
+        return null;
     }
 
     private static boolean hasInjectedFields(AnnotatedClass cls) {

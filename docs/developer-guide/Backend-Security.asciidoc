@@ -379,7 +379,8 @@ the `changeSessionId()` call that the sessions chapter asks you to make by
 hand. `sessionFixation` chooses otherwise: `newSession()` starts an empty
 session, and `none()` leaves the session as it is.
 
-`maximumSessions(n)` limits how many sessions one user can have. A sign-in past
+`maximumSessions(n)` limits how many sessions one user can have, counted by the
+authentication's name, so names must be unique across every sign-in method. A sign-in past
 the limit expires the user's least recently used session. That session's next
 request is signed out and redirected to `expiredUrl`, or answered 401 when no
 URL is set. With `maxSessionsPreventsLogin(true)` the new sign-in is refused

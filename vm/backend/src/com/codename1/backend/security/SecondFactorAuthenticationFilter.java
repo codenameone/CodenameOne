@@ -156,6 +156,9 @@ public final class SecondFactorAuthenticationFilter implements SecurityFilter, S
         // Whatever the session held of an earlier user is not this one's, and
         // an id handed out before a password was accepted is not kept either.
         session.removeAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        if (signIn != null) {
+            signIn.forgetSession(session.getId());
+        }
         session.changeSessionId();
         session.setAttribute(PENDING, pending);
         if (mailed && !app) {

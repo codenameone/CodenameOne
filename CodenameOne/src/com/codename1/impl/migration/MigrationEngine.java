@@ -66,8 +66,11 @@ public final class MigrationEngine {
         public String installedBy;
         /// How long to wait for another process's migration, in roughly one-second slices.
         public int lockRetryCount = 50;
-        /// Replace `${name}` in SQL scripts, as Flyway does by default.
-        public boolean placeholderReplacement = true;
+        /// Replace `${name}` in SQL scripts. Off here, so a client application's
+        /// existing scripts keep running as written; the backend turns it on, as
+        /// Spring Boot's Flyway does, unless `cn1.flyway.placeholderReplacement`
+        /// says otherwise.
+        public boolean placeholderReplacement;
         /// What opens a placeholder.
         public String placeholderPrefix = "${";
         /// What closes a placeholder.
@@ -610,7 +613,10 @@ public final class MigrationEngine {
 
     /// The checksum recorded for an entry. A repeatable script is checksummed
     /// after its placeholders are replaced, as Flyway does, so changing a value
-    /// runs it again; a versioned one keeps the checksum of its text.
+    /// runs it again; a versioned one keeps the checksum of its text. That
+    /// includes the built-ins: a repeatable naming `${flyway:timestamp}` runs on
+    /// every migrate, which Flyway documents as the way to make one always run,
+    /// so it is not filtered out of the checksum here.
     private Integer checksumOf(MigrationEntry entry) throws MigrationException {
         if (entry.version() == null && entry.java() == null && entry.isMigration()
                 && options.placeholderReplacement) {

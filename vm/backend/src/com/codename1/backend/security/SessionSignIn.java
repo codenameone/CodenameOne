@@ -151,4 +151,10 @@ public final class SessionSignIn {
             listener.failure(request);
         }
     }
+
+    /// Forgets `sessionId` in the session registry, for a filter that rotates
+    /// the id outside a sign-in.
+    void forgetSession(String sessionId) {
+        sessionAuthentication.forget(sessionId);
+    }
 }

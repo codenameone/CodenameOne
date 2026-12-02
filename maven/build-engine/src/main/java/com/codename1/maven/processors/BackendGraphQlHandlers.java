@@ -93,7 +93,15 @@ final class BackendGraphQlHandlers {
         for (Handler h : handlers) {
             sb.append("                if (failure instanceof ")
               .append(h.exception.replace('$', '.')).append(") {\n");
+            // A handler may declare checked exceptions, which the resolver's
+            // interface does not: rethrown unchecked, as a failure in a handler.
+            sb.append("                try {\n");
             sb.append(h.call);
+            sb.append("                } catch (RuntimeException cn1Unchecked) {\n"
+                    + "                    throw cn1Unchecked;\n"
+                    + "                } catch (Exception cn1Checked) {\n"
+                    + "                    throw new RuntimeException(cn1Checked);\n"
+                    + "                }\n");
             sb.append("                }\n");
         }
         sb.append("                return null;\n            }\n        }");

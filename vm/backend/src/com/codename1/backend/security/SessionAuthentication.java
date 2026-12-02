@@ -58,6 +58,10 @@ final class SessionAuthentication {
                 && authentication.getName() != null) {
             HttpSession current = request.getSession(false);
             String currentId = current == null ? null : current.getId();
+            // Counted, then registered after the context is saved: two sign-ins of
+            // one user in the same instant can both pass. Spring's
+            // ConcurrentSessionControlAuthenticationStrategy has the same window; the
+            // limit is a policy on users, not a lock against a racing client.
             java.util.List<SessionInformation> live =
                     registry.getAllSessions(authentication.getName(), false);
             int others = 0;
@@ -96,6 +100,15 @@ final class SessionAuthentication {
         if (session != null && session.isValid()) {
             registry.registerNewSession(session.getId(), authentication.getName(),
                     session.getMaxInactiveInterval());
+        }
+    }
+
+    /// A session id that is about to change without a sign-in -- the second
+    /// factor's pending step -- is forgotten, so the user who held it is not
+    /// counted, or blocked, by an entry nobody can reach any more.
+    void forget(String sessionId) {
+        if (registry != null && sessionId != null) {
+            registry.removeSessionInformation(sessionId);
         }
     }
 

@@ -582,7 +582,9 @@ The settings mirror Spring Boot's `spring.flyway` properties.
 A script can name a value that differs between deployments, such as a role to
 grant to, as `${name}`, and `cn1.flyway.placeholders.name` supplies it. A
 placeholder with no value fails the migration before its script runs, rather
-than sending the literal text to the database. Four are built in:
+than sending the literal text to the database. A script that contains `${`
+as data, such as a template stored in a column, needs
+`cn1.flyway.placeholderReplacement=false` or its own delimiters. Four are built in:
 `${flyway:user}`, `${flyway:table}` (the history table), `${flyway:filename}`
 (the script being run) and `${flyway:timestamp}`.
 
