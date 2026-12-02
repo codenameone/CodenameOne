@@ -42,6 +42,9 @@ public class SupabaseAuth {
     private SupabaseSession session;
     private boolean loaded;
     private List<AsyncResource<SupabaseSession>> refreshing;
+    // bumped by every setSession; a refresh applies its answer only when no
+    // sign in, sign out or other session change happened while it was in flight
+    private int generation;
 
     SupabaseAuth(Supabase supabase) {
         this.supabase = supabase;
@@ -75,6 +78,10 @@ public class SupabaseAuth {
     public void setSession(SupabaseSession s) {
         loaded = true;
         session = s;
+        generation++;
+        // a refresh still in flight belongs to the old session; the next refresh()
+        // starts its own request instead of joining that one
+        refreshing = null;
         if (s == null) {
             Preferences.delete(prefKey());
         } else {
@@ -108,7 +115,7 @@ public class SupabaseAuth {
     ///
     /// the new session, or null pending confirmation
     public AsyncResource<SupabaseSession> signUp(String email, String password) {
-        return tokenRequest(supabase.getUrl() + "/auth/v1/signup", credentials(email, password), true);
+        return tokenRequest(supabase.getUrl() + "/auth/v1/signup", credentials(email, password), true, -1);
     }
 
     /// Signs in with email and password.
@@ -124,7 +131,7 @@ public class SupabaseAuth {
     /// the session
     public AsyncResource<SupabaseSession> signIn(String email, String password) {
         return tokenRequest(supabase.getUrl() + "/auth/v1/token?grant_type=password",
-                credentials(email, password), false);
+                credentials(email, password), false, -1);
     }
 
     /// Exchanges the refresh token for a new session. Concurrent calls share one request.
@@ -143,27 +150,34 @@ public class SupabaseAuth {
             refreshing.add(out);
             return out;
         }
-        refreshing = new ArrayList<AsyncResource<SupabaseSession>>();
-        refreshing.add(out);
+        final List<AsyncResource<SupabaseSession>> l = new ArrayList<AsyncResource<SupabaseSession>>();
+        refreshing = l;
+        l.add(out);
+        final int startedAt = generation;
         Map<String, Object> body = new HashMap<String, Object>();
         body.put("refresh_token", s.getRefreshToken());
         AsyncResource<SupabaseSession> r = tokenRequest(
-                supabase.getUrl() + "/auth/v1/token?grant_type=refresh_token", body, false);
+                supabase.getUrl() + "/auth/v1/token?grant_type=refresh_token", body, false, startedAt);
         r.ready(new com.codename1.util.SuccessCallback<SupabaseSession>() {
             @Override
             public void onSucess(SupabaseSession value) {
-                List<AsyncResource<SupabaseSession>> l = refreshing;
-                refreshing = null;
+                if (refreshing == l) { //NOPMD CompareObjectsWithEquals
+                    refreshing = null;
+                }
+                // the stored session: the refreshed one, or -- when a sign in or
+                // sign out replaced it meanwhile -- that newer one
+                SupabaseSession answer = getSession();
                 for (int i = 0; i < l.size(); i++) {
-                    l.get(i).complete(value);
+                    l.get(i).complete(answer);
                 }
             }
         }).except(new com.codename1.util.SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable t) {
-                List<AsyncResource<SupabaseSession>> l = refreshing;
-                refreshing = null;
-                if (t instanceof CloudHttpException) {
+                if (refreshing == l) { //NOPMD CompareObjectsWithEquals
+                    refreshing = null;
+                }
+                if (generation == startedAt && t instanceof CloudHttpException) {
                     int st = ((CloudHttpException) t).getStatus();
                     if (st == 400 || st == 401) {
                         setSession(null);
@@ -219,7 +233,8 @@ public class SupabaseAuth {
     }
 
     private AsyncResource<SupabaseSession> tokenRequest(String url, Map<String, Object> body,
-                                                        final boolean allowNoSession) {
+                                                        final boolean allowNoSession,
+                                                        final int onlyAtGeneration) {
         final AsyncResource<SupabaseSession> out = new AsyncResource<SupabaseSession>();
         Map<String, String> h = new HashMap<String, String>();
         h.put("apikey", supabase.getKey());
@@ -236,7 +251,9 @@ public class SupabaseAuth {
                     out.error(new CloudHttpException(status, CloudHttp.string(resp)));
                     return;
                 }
-                if (s != null) {
+                // onlyAtGeneration >= 0: a refresh, stored only if nothing replaced
+                // the session while the request was in flight
+                if (s != null && (onlyAtGeneration < 0 || generation == onlyAtGeneration)) {
                     setSession(s);
                 }
                 out.complete(s);

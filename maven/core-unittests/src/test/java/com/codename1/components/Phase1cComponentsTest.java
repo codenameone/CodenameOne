@@ -113,6 +113,16 @@ class Phase1cComponentsTest extends UITestBase {
         assertEquals(1, Linkify.find(t, Linkify.EMAIL).size());
     }
 
+    @Test
+    void linkifySkipsDatesTimesAndAddresses() {
+        assertEquals(0, Linkify.find("Meet 2026-12-02 10:30 sharp", Linkify.PHONE).size());
+        assertEquals(0, Linkify.find("Due 2026/12/02.", Linkify.PHONE).size());
+        assertEquals(0, Linkify.find("Ping 192.168.100.200 now", Linkify.PHONE).size());
+        assertEquals(1, Linkify.find("Call 555.123.4567 today", Linkify.PHONE).size());
+        assertEquals(1, Linkify.find("Call 555-123-4567 today", Linkify.PHONE).size());
+        assertEquals(1, Linkify.find("Call +44 20 7946 0958", Linkify.PHONE).size());
+    }
+
     @FormTest
     void spanLabelAutoLinkUsesListener() {
         SpanLabel l = new SpanLabel("Mail me at a@example.com");

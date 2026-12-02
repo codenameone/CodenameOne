@@ -4104,12 +4104,28 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                 if (out == null) {
                     return false;
                 }
-                com.codename1.io.Util.copyNoClose(in, out, 8192);
-                out.close();
-                out = null;
-                values.clear();
-                values.put("is_pending", Integer.valueOf(0));
-                resolver.update(item, values, null, null);
+                boolean written = false;
+                try {
+                    com.codename1.io.Util.copyNoClose(in, out, 8192);
+                    out.close();
+                    out = null;
+                    values.clear();
+                    values.put("is_pending", Integer.valueOf(0));
+                    resolver.update(item, values, null, null);
+                    written = true;
+                } finally {
+                    if (!written) {
+                        // a pending row nobody finishes stays hidden in the
+                        // gallery until the system expires it; remove it now
+                        com.codename1.io.Util.cleanup(out);
+                        out = null;
+                        try {
+                            resolver.delete(item, null, null);
+                        } catch (Throwable t) {
+                            com.codename1.io.Log.e(t);
+                        }
+                    }
+                }
                 return true;
             }
             java.io.File dir = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(dirName),
@@ -4146,21 +4162,29 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         if (a == null || Build.VERSION.SDK_INT < 26) {
             return false;
         }
+        // Android accepts ratios from 1:2.39 to 2.39:1 and throws on anything
+        // else; refuse those here rather than report an entry that never happens
+        if (aspectWidth <= 0 || aspectHeight <= 0
+                || aspectWidth * 100L > aspectHeight * 239L || aspectHeight * 100L > aspectWidth * 239L) {
+            return false;
+        }
         final android.app.PictureInPictureParams params = new android.app.PictureInPictureParams.Builder()
                 .setAspectRatio(new android.util.Rational(aspectWidth, aspectHeight)).build();
         // Throws IllegalStateException when the manifest lacks
         // supportsPictureInPicture, which the builder adds only when the app
-        // references com.codename1.media.PictureInPicture.
-        a.runOnUiThread(new Runnable() {
+        // references com.codename1.media.PictureInPicture. Run it on the UI
+        // thread and wait, so the answer is the real outcome.
+        final boolean[] entered = new boolean[1];
+        runOnUiThreadAndBlock(new Runnable() {
             public void run() {
                 try {
-                    a.enterPictureInPictureMode(params);
+                    entered[0] = a.enterPictureInPictureMode(params);
                 } catch (Throwable t) {
                     com.codename1.io.Log.e(t);
                 }
             }
         });
-        return true;
+        return entered[0];
     }
 
     @Override
@@ -4275,11 +4299,34 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                 "android.permission.ACCESS_COARSE_LOCATION") == PackageManager.PERMISSION_GRANTED) {
             return com.codename1.system.Permissions.LIMITED;
         }
+        // Android 14 "select photos": the user granted some, not all
+        if ("android.permission.READ_MEDIA_IMAGES".equals(m) && Build.VERSION.SDK_INT >= 34
+                && android.support.v4.content.ContextCompat.checkSelfPermission(getContext(),
+                "android.permission.READ_MEDIA_VISUAL_USER_SELECTED") == PackageManager.PERMISSION_GRANTED) {
+            return com.codename1.system.Permissions.LIMITED;
+        }
         Activity act = getActivity();
         if (act != null && android.support.v4.app.ActivityCompat.shouldShowRequestPermissionRationale(act, m)) {
             return com.codename1.system.Permissions.DENIED;
         }
+        // No rationale either before the first request or after "don't ask
+        // again" (or a second denial); only having asked tells them apart.
+        if (com.codename1.io.Preferences.get(PERMISSION_ASKED_PREFIX + m, false)) {
+            return com.codename1.system.Permissions.DENIED;
+        }
         return com.codename1.system.Permissions.NOT_DETERMINED;
+    }
+
+    private static final String PERMISSION_ASKED_PREFIX = "cn1.permissionAsked.";
+
+    private static boolean isGranted(String manifestName) {
+        return Build.VERSION.SDK_INT < 23 || android.support.v4.content.ContextCompat.checkSelfPermission(
+                getContext(), manifestName) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static void askForPermission(String manifestName, String reason) {
+        com.codename1.io.Preferences.set(PERMISSION_ASKED_PREFIX + manifestName, true);
+        checkForPermission(manifestName, reason == null ? "" : reason);
     }
 
     @Override
@@ -4291,7 +4338,22 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             return com.codename1.system.Permissions.DENIED;
         }
         if (m != null && m.length() > 0) {
-            checkForPermission(m, reason == null ? "" : reason);
+            if ("android.permission.ACCESS_BACKGROUND_LOCATION".equals(m)) {
+                // API 29+: background location is granted only on top of
+                // foreground location, and from API 30 the two cannot share a
+                // dialog -- asking for both at once is silently ignored
+                String fine = "android.permission.ACCESS_FINE_LOCATION";
+                if (!isGranted(fine)) {
+                    if (!isPermissionDeclared(fine)) {
+                        return com.codename1.system.Permissions.DENIED;
+                    }
+                    askForPermission(fine, reason);
+                    if (!isGranted(fine)) {
+                        return checkPermission("location");
+                    }
+                }
+            }
+            askForPermission(m, reason);
         }
         return checkPermission(permission);
     }

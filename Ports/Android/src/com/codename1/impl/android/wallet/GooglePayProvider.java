@@ -135,6 +135,11 @@ public class GooglePayProvider implements PlatformPay.Provider {
             e.startResolutionForResult(activity, REQUEST_CODE);
         } catch (Throwable t) {
             Log.e(t);
+            // no result will ever arrive for REQUEST_CODE, so hand the activity
+            // its previous listener back instead of leaving ours installed
+            if (activity instanceof CodenameOneActivity) {
+                ((CodenameOneActivity) activity).restoreIntentResultListener();
+            }
             callback.onSucess("error:" + t.getMessage());
         }
     }

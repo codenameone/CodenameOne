@@ -63,4 +63,41 @@ class InputMaskTest extends UITestBase {
         tf.setText("1226");
         assertEquals("1226", tf.getText());
     }
+
+    @FormTest
+    void typingDigitByDigitKeepsOrderAcrossLiterals() {
+        TextField tf = new TextField();
+        tf.setInputMask(new InputMask("(999) 999-9999"));
+        tf.setCursorPosition(0);
+        String digits = "5551234567";
+        for (int i = 0; i < digits.length(); i++) {
+            tf.insertChars(String.valueOf(digits.charAt(i)));
+            assertEquals(tf.getText().length(), tf.getCursorPosition(),
+                    "caret after " + tf.getText());
+        }
+        assertEquals("(555) 123-4567", tf.getText());
+    }
+
+    @FormTest
+    void typingAfterProgrammaticSetTextAppends() {
+        TextField tf = new TextField();
+        tf.setInputMask(new InputMask("(999) 999-9999"));
+        tf.setText("555");
+        assertEquals("(555", tf.getText());
+        tf.setCursorPosition(tf.getText().length());
+        tf.insertChars("1");
+        assertEquals("(555) 1", tf.getText());
+        assertEquals(7, tf.getCursorPosition());
+        tf.insertChars("2");
+        assertEquals("(555) 12", tf.getText());
+        assertEquals(8, tf.getCursorPosition());
+    }
+
+    @Test
+    void caretMapsPastInsertedLiterals() {
+        InputMask m = new InputMask("(999) 999-9999");
+        assertEquals(7, m.caretFor("(5551", 5, "(555) 1"));
+        assertEquals(2, m.caretFor("(5x", 2, "(5"));
+        assertEquals(0, m.caretFor("", 0, ""));
+    }
 }

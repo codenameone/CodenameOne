@@ -194,8 +194,11 @@ public class RemoteConfig {
     ///
     /// the active value, else the default, else an empty string
     public String getString(String key) {
-        if (active.containsKey(key)) {
-            return active.get(key);
+        // a null value (JSON null from the server, or a null default) falls
+        // through, so no getter ever answers null or throws on one
+        String a = active.get(key);
+        if (a != null) {
+            return a;
         }
         String d = defaults.get(key);
         return d == null ? "" : d;

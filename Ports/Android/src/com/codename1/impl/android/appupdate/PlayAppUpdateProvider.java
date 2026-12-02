@@ -33,6 +33,9 @@ import com.google.android.play.core.appupdate.AppUpdateInfo;
 import com.google.android.play.core.appupdate.AppUpdateManager;
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory;
 import com.google.android.play.core.appupdate.AppUpdateOptions;
+import com.google.android.play.core.install.InstallState;
+import com.google.android.play.core.install.InstallStateUpdatedListener;
+import com.google.android.play.core.install.model.InstallStatus;
 import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.UpdateAvailability;
 
@@ -46,9 +49,48 @@ import com.google.android.play.core.install.model.UpdateAvailability;
 public class PlayAppUpdateProvider implements AppUpdates.Provider {
     private static final int REQUEST_CODE = 0x7a11;
     private AppUpdateInfo lastInfo;
+    private AppUpdateManager manager;
+    private InstallStateUpdatedListener installListener;
 
+    // one manager: the install listener has to be registered on the same
+    // instance that completes the update
     private AppUpdateManager manager() {
-        return AppUpdateManagerFactory.create(AndroidNativeUtil.getContext());
+        if (manager == null) {
+            manager = AppUpdateManagerFactory.create(AndroidNativeUtil.getContext());
+        }
+        return manager;
+    }
+
+    // A flexible update downloads in the background and installs only when
+    // completeUpdate() is called; without this it would download and sit there.
+    // Installing restarts the app, which is what the user agreed to in Play's
+    // dialog. The listener is removed once the update is installed or fails.
+    private void listenForFlexibleDownload() {
+        final AppUpdateManager m = manager();
+        if (installListener != null) {
+            return;
+        }
+        installListener = new InstallStateUpdatedListener() {
+            @Override
+            public void onStateUpdate(InstallState state) {
+                int status = state.installStatus();
+                if (status == InstallStatus.DOWNLOADED) {
+                    stopListening(m);
+                    m.completeUpdate();
+                } else if (status == InstallStatus.FAILED || status == InstallStatus.CANCELED
+                        || status == InstallStatus.INSTALLED) {
+                    stopListening(m);
+                }
+            }
+        };
+        m.registerListener(installListener);
+    }
+
+    private void stopListening(AppUpdateManager m) {
+        if (installListener != null) {
+            m.unregisterListener(installListener);
+            installListener = null;
+        }
     }
 
     @Override
@@ -89,10 +131,18 @@ public class PlayAppUpdateProvider implements AppUpdates.Provider {
             return false;
         }
         try {
-            return manager().startUpdateFlowForResult(info, activity,
+            if (!immediate) {
+                listenForFlexibleDownload();
+            }
+            boolean started = manager().startUpdateFlowForResult(info, activity,
                     AppUpdateOptions.newBuilder(type).build(), REQUEST_CODE);
+            if (!started) {
+                stopListening(manager());
+            }
+            return started;
         } catch (Throwable t) {
             Log.e(t);
+            stopListening(manager());
             return false;
         }
     }

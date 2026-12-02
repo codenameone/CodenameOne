@@ -13276,10 +13276,25 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
     }
 
+    // set when a hotkey consumed a KEY_PRESSED: the KEY_TYPED that follows it
+    // (Shift+A types "A") must not reach the focused text field either
+    private boolean swallowHotkeyTyped;
+
     private boolean dispatchHotkey(java.awt.event.KeyEvent e) {
-        if (e.getID() != java.awt.event.KeyEvent.KEY_PRESSED) {
+        if (e.getID() == java.awt.event.KeyEvent.KEY_TYPED) {
+            if (swallowHotkeyTyped) {
+                swallowHotkeyTyped = false;
+                return true;
+            }
             return false;
         }
+        if (e.getID() != java.awt.event.KeyEvent.KEY_PRESSED) {
+            if (e.getID() == java.awt.event.KeyEvent.KEY_RELEASED) {
+                swallowHotkeyTyped = false;
+            }
+            return false;
+        }
+        swallowHotkeyTyped = false;
         int mods = 0;
         if (e.isControlDown()) {
             mods |= com.codename1.desktop.GlobalHotkeys.MOD_CTRL;
@@ -13305,6 +13320,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                             com.codename1.desktop.GlobalHotkeys.fireHotkey(id);
                         }
                     });
+                    swallowHotkeyTyped = true;
                     return true;
                 }
             }

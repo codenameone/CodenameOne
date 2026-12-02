@@ -147,6 +147,9 @@ public final class NewComponentFigures {
                     phone.setText("5551234567");
                     CreditCardField card = new CreditCardField();
                     card.setText("4242424242424242");
+                    // the form would focus the first field and paint its caret
+                    phone.setFocusable(false);
+                    card.setFocusable(false);
                     f.add(new Label("Phone")).add(phone).add(new Label("Card")).add(card);
                 }
             },

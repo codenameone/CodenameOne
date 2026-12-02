@@ -90,7 +90,7 @@ public class InputComponentsScreenshotTest extends DualAppearanceBaseTest {
         CountryPicker country = new CountryPicker("Country");
 
         DateRangePicker trip = new DateRangePicker();
-        trip.setRange(utc(2026, Calendar.JUNE, 8), utc(2026, Calendar.JUNE, 14));
+        trip.setRange(localDay(2026, Calendar.JUNE, 8), localDay(2026, Calendar.JUNE, 14));
 
         SlideToConfirm slide = new SlideToConfirm("Slide to pay");
 
@@ -100,10 +100,21 @@ public class InputComponentsScreenshotTest extends DualAppearanceBaseTest {
         form.add(BorderLayout.CENTER, body);
     }
 
-    /// Noon UTC on the given day, so the date reads the same in every device
-    /// time zone.
+    /// Noon on the given day in the device's own time zone. Pickers display
+    /// dates in that zone, so this is the same day everywhere -- a fixed UTC
+    /// instant is not (noon UTC is the next day at UTC+12 and later).
+    static Date localDay(int year, int month, int day) {
+        return noon(Calendar.getInstance(), year, month, day);
+    }
+
+    /// Noon UTC on the given day, for a component pinned to GMT (the calendar in
+    /// BarcodesAndCalendarRangeScreenshotTest), where it is that day in every
+    /// device time zone.
     static Date utc(int year, int month, int day) {
-        Calendar c = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
+        return noon(Calendar.getInstance(TimeZone.getTimeZone("GMT")), year, month, day);
+    }
+
+    private static Date noon(Calendar c, int year, int month, int day) {
         c.setTime(new Date(0L));
         c.set(Calendar.YEAR, year);
         c.set(Calendar.MONTH, month);

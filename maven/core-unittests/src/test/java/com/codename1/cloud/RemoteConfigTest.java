@@ -87,6 +87,31 @@ class RemoteConfigTest extends UITestBase {
     }
 
     @Test
+    void nullValuesFallBackInsteadOfThrowing() {
+        Fake t = new Fake();
+        JsonUrlRemoteConfigProvider p = new JsonUrlRemoteConfigProvider("https://example.com/null.json");
+        p.setTransport(t);
+        RemoteConfig c = new RemoteConfig(p);
+        c.reset();
+        Map<String, Object> d = new HashMap<String, Object>();
+        d.put("n", null);
+        d.put("withDefault", "7");
+        c.setDefaults(d);
+        assertEquals("", c.getString("n"));
+        assertFalse(c.getBoolean("n"));
+        assertEquals(0, c.getLong("n"));
+        assertEquals(0.0, c.getDouble("n"), 0.0);
+        t.answers.add(new Object[]{Integer.valueOf(200), "{\"n\":null,\"withDefault\":null}"});
+        assertTrue(c.fetch().get().booleanValue());
+        // the JSON parser may drop null members, so "changed" is not asserted
+        c.activate();
+        assertEquals("", c.getString("n"));
+        assertEquals(0, c.getLong("n"));
+        assertEquals(7, c.getLong("withDefault"));
+        c.reset();
+    }
+
+    @Test
     void firebaseRegistersInstallationThenFetches() {
         Preferences.delete("cn1.firebase.installation.fid");
         Preferences.delete("cn1.firebase.installation.token");

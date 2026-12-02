@@ -151,4 +151,17 @@ class AndroidOptionalPlayProvidersTest {
                 "com.codename1.impl.android.cast.CastOptionsProvider"));
         assertFalse(PlatformFeatureCatalog.matchesFor("com/codename1/media/Cast").contains(cast));
     }
+
+    @Test
+    void pictureInPictureNeverDuplicatesAnActivityAttribute() {
+        String added = AndroidGradleBuilder.addPictureInPictureAttributes("");
+        assertTrue(added.contains("android:supportsPictureInPicture=\"true\""));
+        assertTrue(added.contains("android:resizeableActivity=\"true\""));
+        String user = " android:resizeableActivity=\"false\"";
+        String merged = AndroidGradleBuilder.addPictureInPictureAttributes(user);
+        assertEquals(merged.indexOf("android:resizeableActivity"), merged.lastIndexOf("android:resizeableActivity"));
+        assertTrue(merged.contains("android:supportsPictureInPicture=\"true\""));
+        String both = " android:supportsPictureInPicture=\"true\" android:resizeableActivity=\"true\"";
+        assertEquals(both, AndroidGradleBuilder.addPictureInPictureAttributes(both));
+    }
 }

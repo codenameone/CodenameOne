@@ -1935,6 +1935,22 @@ public class AndroidGradleBuilder extends Executor {
         return false;
     }
 
+    /// Adds the main activity attributes PictureInPicture.enter needs, each only
+    /// when `android.xactivity` does not set it already: a second
+    /// `android:resizeableActivity` on the element fails the manifest parse.
+    /// The activity's configChanges already include screenSize,
+    /// smallestScreenSize and screenLayout, so entering does not restart it.
+    static String addPictureInPictureAttributes(String xActivity) {
+        String out = xActivity;
+        if (!out.contains("android:supportsPictureInPicture")) {
+            out += " android:supportsPictureInPicture=\"true\"";
+        }
+        if (!out.contains("android:resizeableActivity")) {
+            out += " android:resizeableActivity=\"true\"";
+        }
+        return out;
+    }
+
     @Override
     public boolean build(File sourceZip, final BuildRequest request) throws BuildException {
         boolean facebookSupported = request.getArg("facebook.appId", null) != null;
@@ -6848,12 +6864,8 @@ public class AndroidGradleBuilder extends Executor {
 
         String launchMode = request.getArg("android.activity.launchMode", "singleTop");
         String xActivity = request.getArg("android.xactivity", "");
-        if (usesPictureInPicture && !xActivity.contains("supportsPictureInPicture")) {
-            // PictureInPicture.enter throws on an activity without this; the
-            // activity's configChanges already include screenSize,
-            // smallestScreenSize and screenLayout, so entering does not
-            // restart it.
-            xActivity += " android:supportsPictureInPicture=\"true\" android:resizeableActivity=\"true\"";
+        if (usesPictureInPicture) {
+            xActivity = addPictureInPictureAttributes(xActivity);
         }
         if (!xActivity.contains("android:exported")) {
             xActivity += " android:exported=\"true\"";

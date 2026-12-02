@@ -134,6 +134,41 @@ class SupabaseTest extends UITestBase {
         s.auth().setSession(null);
     }
 
+    static final class DeferredTransport implements CloudHttpTransport {
+        final List<Handler> pending = new ArrayList<Handler>();
+
+        @Override
+        public void send(String method, String url, Map<String, String> headers, byte[] body, Handler handler) {
+            pending.add(handler);
+        }
+
+        void answer(int i, int status, String body) {
+            pending.get(i).onResponse(status, CloudHttp.utf8(body), new HashMap<String, String>());
+        }
+    }
+
+    @Test
+    void refreshInFlightDoesNotUndoSignOutOrSignIn() {
+        DeferredTransport t = new DeferredTransport();
+        Supabase s = new Supabase("https://abc.supabase.co/", "anon");
+        s.setTransport(t);
+        s.auth().setSession(new SupabaseSession("OLD", "R1", 10, "u1", null));
+        s.auth().refresh();
+        s.auth().signOut();
+        t.answer(0, 200, "{\"access_token\":\"A2\",\"refresh_token\":\"R2\",\"expires_in\":3600}");
+        assertNull(s.auth().getSession(), "a late refresh must not sign the user back in");
+
+        s.auth().setSession(new SupabaseSession("OLD", "R1", 10, "u1", null));
+        s.auth().refresh();
+        s.auth().signIn("b@b.c", "pw");
+        int signInIndex = t.pending.size() - 1;
+        t.answer(signInIndex, 200, "{\"access_token\":\"B1\",\"refresh_token\":\"RB\",\"expires_in\":3600}");
+        // the stale refresh fails with 401: it must not wipe the fresh sign in
+        t.answer(signInIndex - 1, 401, "{\"error\":\"invalid_grant\"}");
+        assertEquals("B1", s.auth().getSession().getAccessToken());
+        s.auth().setSession(null);
+    }
+
     @Test
     void expiredSessionRefreshesFirst() {
         FakeTransport t = new FakeTransport()

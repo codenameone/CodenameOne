@@ -254,7 +254,13 @@ public final class Linkify {
                 }
             }
             boolean decimal = innerDots == 1 && others == 0;
-            if (digits >= 7 && digits <= 15 && !letterAfter && !decimal && !overlaps(out, s, e)) {
+            // Three dots or more is an IP address or a version; two stay legal for
+            // the 555.123.4567 style. A colon right after the run means a time
+            // ("2026-12-02 10:30" runs to "10"), and an ISO date is never a number.
+            boolean notPhone = innerDots >= 3 || (e < n && t.charAt(e) == ':')
+                    || hasIsoDate(t, s, e);
+            if (digits >= 7 && digits <= 15 && !letterAfter && !decimal && !notPhone
+                    && !overlaps(out, s, e)) {
                 if (t.charAt(s) == '(' && t.indexOf(')', s) < 0) {
                     s++;
                 }
@@ -262,6 +268,21 @@ public final class Linkify {
             }
             i = Math.max(j, i + 1);
         }
+    }
+
+    // dddd-dd-dd (or with slashes) anywhere in [s, e)
+    private static boolean hasIsoDate(String t, int s, int e) {
+        for (int k = s; k + 10 <= e; k++) {
+            char sep = t.charAt(k + 4);
+            if ((sep == '-' || sep == '/') && t.charAt(k + 7) == sep
+                    && isDigit(t.charAt(k)) && isDigit(t.charAt(k + 1))
+                    && isDigit(t.charAt(k + 2)) && isDigit(t.charAt(k + 3))
+                    && isDigit(t.charAt(k + 5)) && isDigit(t.charAt(k + 6))
+                    && isDigit(t.charAt(k + 8)) && isDigit(t.charAt(k + 9))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean overlaps(List<Link> links, int s, int e) {

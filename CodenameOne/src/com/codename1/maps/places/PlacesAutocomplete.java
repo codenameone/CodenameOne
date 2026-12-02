@@ -23,6 +23,7 @@
 package com.codename1.maps.places;
 
 import com.codename1.cloud.CloudHttp;
+import com.codename1.io.Log;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -68,6 +69,7 @@ public class PlacesAutocomplete extends Container {
     private final TextField field = new TextField();
     private final Container results = new Container(BoxLayout.y());
     private final List<SuccessCallback<PlaceDetails>> listeners = new ArrayList<SuccessCallback<PlaceDetails>>();
+    private final List<SuccessCallback<Throwable>> errorListeners = new ArrayList<SuccessCallback<Throwable>>();
     private String sessionToken;
     private LatLng bias;
     private int debounceMs = 300;
@@ -150,6 +152,25 @@ public class PlacesAutocomplete extends Container {
         listeners.remove(l);
     }
 
+    /// Adds a listener told when a search or a details lookup fails. The list
+    /// of suggestions is cleared either way, so stale ones are never offered.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: receives the failure
+    public void addErrorListener(SuccessCallback<Throwable> l) {
+        errorListeners.add(l);
+    }
+
+    /// Removes a listener added with `#addErrorListener(SuccessCallback)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeErrorListener(SuccessCallback<Throwable> l) {
+        errorListeners.remove(l);
+    }
+
     /// The session token of the current search, created on first use.
     ///
     /// #### Returns
@@ -187,7 +208,8 @@ public class PlacesAutocomplete extends Container {
             return;
         }
         provider.autocomplete(field.getText().trim(), getSessionToken(), bias)
-                .ready(new Results(this, seq));
+                .ready(new Results(this, seq))
+                .except(new Failed(this, seq));
     }
 
     void showPredictions(List<PlacePrediction> predictions, int seq) {
@@ -219,7 +241,40 @@ public class PlacesAutocomplete extends Container {
         if (getComponentForm() != null) {
             getComponentForm().revalidate();
         }
-        provider.getDetails(p.getPlaceId(), token).ready(new Picked(this));
+        provider.getDetails(p.getPlaceId(), token).ready(new Picked(this))
+                .except(new Failed(this, -1));
+    }
+
+    void failed(Throwable t, int seq) {
+        // seq -1: a details lookup, which has already cleared the list
+        if (seq >= 0) {
+            if (seq != sequence) {
+                return;
+            }
+            showPredictions(new ArrayList<PlacePrediction>(), seq);
+        }
+        if (errorListeners.isEmpty()) {
+            Log.e(t);
+            return;
+        }
+        for (int i = 0; i < errorListeners.size(); i++) {
+            errorListeners.get(i).onSucess(t);
+        }
+    }
+
+    private static final class Failed implements SuccessCallback<Throwable> {
+        private final PlacesAutocomplete pa;
+        private final int seq;
+
+        Failed(PlacesAutocomplete pa, int seq) {
+            this.pa = pa;
+            this.seq = seq;
+        }
+
+        @Override
+        public void onSucess(Throwable t) {
+            pa.failed(t, seq);
+        }
     }
 
     void fireSelected(PlaceDetails d) {

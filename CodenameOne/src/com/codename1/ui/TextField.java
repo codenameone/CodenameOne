@@ -899,6 +899,10 @@ public class TextField extends TextArea {
     private InputMask inputMask;
     private DataChangedListener inputMaskListener;
     private boolean applyingMask;
+    // caret insertChars is about to set, -1 outside insertChars
+    private int insertCaret = -1;
+    // caret a mask chose during insertChars, -1 when none reformatted the text
+    private int maskedInsertCaret = -1;
 
     /// Formats the text against a mask as it is typed -- a phone number, an expiry
     /// date, a postal code. `getText()` answers the formatted text;
@@ -946,10 +950,20 @@ public class TextField extends TextArea {
             return;
         }
         InputMask applied = inputMask;
+        // while insertChars runs the caret has not moved past the typed text yet,
+        // so map the caret it is about to take; otherwise map the current one
+        int rawCaret = insertCaret >= 0 ? insertCaret : getCursorPosition();
+        if (rawCaret < 0 || (insertCaret < 0 && !hasFocus())) {
+            rawCaret = t.length();
+        }
+        int caret = inputMask.caretFor(t, rawCaret, f);
         applyingMask = true;
         try {
             setText(f);
-            setCursorPosition(f.length());
+            setCursorPosition(caret);
+            if (insertCaret >= 0) {
+                maskedInsertCaret = caret;
+            }
         } finally {
             applyingMask = false;
         }
@@ -1306,15 +1320,28 @@ public class TextField extends TextArea {
             return;
         }
         int pos = getCursorPosition() + 1;
-        if (overwriteMode && pos <= currentText.length()) {
-            setText(currentText.substring(0, pos - 1) + c +
-                    currentText.substring(pos));
-        } else {
-            if (currentText.length() + c.length() > getMaxSize()) {
-                return;
+        insertCaret = pos - 1 + c.length();
+        maskedInsertCaret = -1;
+        try {
+            if (overwriteMode && pos <= currentText.length()) {
+                setText(currentText.substring(0, pos - 1) + c +
+                        currentText.substring(pos));
+            } else {
+                if (currentText.length() + c.length() > getMaxSize()) {
+                    return;
+                }
+                setText(currentText.substring(0, pos - 1) + c +
+                        currentText.substring(pos - 1));
             }
-            setText(currentText.substring(0, pos - 1) + c +
-                    currentText.substring(pos - 1));
+        } finally {
+            insertCaret = -1;
+        }
+        if (maskedInsertCaret >= 0) {
+            // the mask reformatted the text and already placed the caret after
+            // what was typed; moving it again would skip past a literal
+            setCursorPosition(maskedInsertCaret);
+            maskedInsertCaret = -1;
+            return;
         }
         if (c.length() > 1) {
             pos += c.length() - 1;

@@ -1881,7 +1881,7 @@
       "test": "ProgressAndMediaScreenshotTest"
     },
     {
-      "pattern": "StepFlow*",
+      "pattern": "StepFlow_*",
       "test": "StepFlowScreenshotTest"
     },
     {
@@ -2185,19 +2185,19 @@
       "test": "KmpCompatStateScreenshotTest"
     },
     {
-      "pattern": "InputComponents",
+      "pattern": "InputComponents_*",
       "test": "InputComponentsScreenshotTest"
     },
     {
-      "pattern": "DisplayComponents",
+      "pattern": "DisplayComponents_*",
       "test": "DisplayComponentsScreenshotTest"
     },
     {
-      "pattern": "BarcodesAndCalendarRange",
+      "pattern": "BarcodesAndCalendarRange_*",
       "test": "BarcodesAndCalendarRangeScreenshotTest"
     },
     {
-      "pattern": "GestureComponents",
+      "pattern": "GestureComponents_*",
       "test": "GestureComponentsScreenshotTest"
     },
     {

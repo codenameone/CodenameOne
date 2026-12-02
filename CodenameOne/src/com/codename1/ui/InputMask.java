@@ -139,6 +139,46 @@ public final class InputMask {
         return out.toString();
     }
 
+    /// Maps a caret in raw text to the same place in its formatted text: after as
+    /// many typed characters as preceded it, so a literal the mask inserted does
+    /// not leave the caret behind the character just typed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `raw`: the text before formatting
+    ///
+    /// - `rawCaret`: the caret in `raw`
+    ///
+    /// - `formatted`: `apply(raw)`
+    ///
+    /// #### Returns
+    ///
+    /// the caret in `formatted`
+    int caretFor(String raw, int rawCaret, String formatted) {
+        int typed = 0;
+        int end = Math.min(rawCaret, raw.length());
+        for (int i = 0; i < end; i++) {
+            char c = raw.charAt(i);
+            if (Character.isDigit(c) || Character.isLetter(c)) {
+                typed++;
+            }
+        }
+        if (typed == 0) {
+            return 0;
+        }
+        int seen = 0;
+        int n = Math.min(formatted.length(), length);
+        for (int i = 0; i < n; i++) {
+            if (!literal[i]) {
+                seen++;
+                if (seen == typed) {
+                    return i + 1;
+                }
+            }
+        }
+        return formatted.length();
+    }
+
     /// Removes the literals of the mask, leaving what the user typed.
     ///
     /// #### Parameters
