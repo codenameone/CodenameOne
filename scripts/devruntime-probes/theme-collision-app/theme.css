@@ -1,0 +1,16 @@
+/*
+ * A pushed theme that collides with Codename One Instant's on purpose: the
+ * same UIIDs Instant's screens use, and a theme constant of the same name as
+ * one only Instant's theme defines. Compiled to theme.res with
+ *   java -Djava.awt.headless=true -cp <css-cli jar-with-dependencies> \
+ *     com.codename1.designer.css.CN1CSSCLI -input theme.css -output theme.res
+ */
+#Constants {
+    accent-container-color: "probe";
+    checkBoxUncheckedColorUIID: "ProbeUIID";
+}
+
+Title, Button, Label, ContentPane, Toolbar, ChatBubbleUser {
+    background-color: #ff00ff;
+    color: #00ff00;
+}

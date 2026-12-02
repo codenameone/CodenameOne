@@ -155,6 +155,9 @@ public final class Pack {
             // Everything that is not source: theme.res, CSS, images. Keyed by
             // path relative to the tree, which is how an application loads them.
             InterpBundleFiles.addResourceTree(w, sourceRoot);
+            // The project's native-theme build hints, so the program gets the
+            // native theme its build would give it.
+            InterpBundleFiles.addThemeHints(w, sourceRoot);
             // Maven layout puts non-source assets under a sibling `resources/`
             // directory and Kotlin sources under `kotlin/`. The documented
             // invocation names the `java/` root, so both siblings would

@@ -299,9 +299,19 @@ public final class DevicePush {
                 InterpBundleFiles.addSourceTree(w, sourceRoot);
                 InterpBundleFiles.addResourceTree(w, sourceRoot);
             }
+            InterpBundleFiles.addThemeHints(w, sourceRoot);
             File res = new File(sourceRoot.getParentFile(), "resources");
             if (res.isDirectory()) {
                 InterpBundleFiles.addResourceTree(w, res);
+            }
+        }
+        // A CSS project's theme is compiled into the classes directory, never
+        // into src/main/resources, so the roots above miss it and the program
+        // would run theme-less. Added last: the compiled theme is the current one.
+        for (File dir : classDirs) {
+            File theme = new File(dir, "theme.res");
+            if (theme.isFile()) {
+                w.addResource("/theme.res", Files.readAllBytes(theme.toPath()));
             }
         }
         if (mainClass.length() == 0) {

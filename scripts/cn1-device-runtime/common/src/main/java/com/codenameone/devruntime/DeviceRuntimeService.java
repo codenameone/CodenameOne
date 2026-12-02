@@ -1342,7 +1342,7 @@ public class DeviceRuntimeService {
     }
 
     /**
-     * Applies the pushed program's own theme, or restores the runtime's.
+     * Gives a pushed program its own look and nothing of the runtime's.
      *
      * <p>Done here rather than left to {@code Lifecycle.init}: the pushed
      * program may not reach that at all -- a program entered through
@@ -1350,8 +1350,13 @@ public class DeviceRuntimeService {
      * indistinguishable from the host, which is precisely the doubt a runtime
      * has to avoid. Its own design travelling with it is the visible proof that
      * what is on screen is the pushed code.</p>
+     *
+     * <p>A program that ships no theme gets the platform's native theme alone,
+     * which is what the same project gets as a built app; it used to wear
+     * Instant's. The native theme is the one the project's own build hints ask
+     * for, carried by the push as {@link #THEME_HINTS}.</p>
      */
-    private void applyPushedTheme(final byte[] themeBytes) {
+    private void installProgramTheme(final java.util.Hashtable res) {
         // On the event thread. UIManager.refreshTheme() walks the current
         // form and updates its cached styles, and Form components published
         // through setGlobalResources are read by paint(); doing this from
@@ -1360,53 +1365,235 @@ public class DeviceRuntimeService {
         // reaches here off-EDT, so a callSeriallyAndWait hop is required;
         // teardown paths that already run from the UI reuse the inline
         // branch to avoid re-entering the pump.
-        if (Display.getInstance().isEdt()) {
-            applyPushedThemeOnEdt(themeBytes);
-            return;
-        }
-        Display.getInstance().callSeriallyAndWait(new Runnable() {
+        onEdt(new Runnable() {
             public void run() {
-                applyPushedThemeOnEdt(themeBytes);
+                installProgramThemeOnEdt(res);
             }
         });
     }
 
-    private void applyPushedThemeOnEdt(byte[] themeBytes) {
+    /// Puts back every piece of look the runtime's own screens depend on.
+    private void restoreHostLook() {
+        onEdt(new Runnable() {
+            public void run() {
+                restoreHostLookOnEdt();
+            }
+        });
+    }
+
+    private static void onEdt(Runnable r) {
+        if (Display.getInstance().isEdt()) {
+            r.run();
+        } else {
+            Display.getInstance().callSeriallyAndWait(r);
+        }
+    }
+
+    /// The resource the push tools write with the project's theme build hints:
+    /// whitelisted keys only, never the settings file itself, which carries
+    /// signing passwords. See InterpBundleFiles.addThemeHints.
+    static final String THEME_HINTS = "/cn1-theme-hints.properties";
+
+    /// The platform-hint keys that choose the iOS native theme. The iOS port
+    /// fixes both at build time from the stub; setPlatformHint is how a running
+    /// app changes them, and other ports ignore them.
+    private static final String MODE_HINT = "ios.themeMode";
+    private static final String GENERATION_HINT = "ios.themeGeneration";
+
+    /**
+     * Everything a running program can change that outlives it and that the
+     * runtime's screens read. Captured once, before any program has run.
+     * {@code setThemeProps} already resets theme constants, the theme image
+     * cache and every style, so those need no copy here; what it does not
+     * touch is the look and feel, the localization bundle, the global
+     * resources, the default font (set as a side effect of parsing a theme
+     * with {@code @defaultFontSizeInt}) and the native theme mode.
+     */
+    private Resources hostTheme;
+    private com.codename1.ui.plaf.LookAndFeel hostLookAndFeel;
+    private java.util.Map<String, String> hostBundle;
+    private com.codename1.ui.Font hostDefaultFont;
+    private String hostThemeMode;
+    private String hostThemeGeneration;
+    private String hostFingerprint;
+    private boolean hostRtl;
+    private boolean hostCaptured;
+
+    /// Called from the app's init, after its theme is installed.
+    public void captureHostLook() {
+        if (hostCaptured) {
+            return;
+        }
+        hostCaptured = true;
+        UIManager m = UIManager.getInstance();
+        hostTheme = Resources.getGlobalResources();
+        hostLookAndFeel = m.getLookAndFeel();
+        hostRtl = hostLookAndFeel.isRTL();
+        hostBundle = m.getBundle();
+        hostDefaultFont = com.codename1.ui.Font.getDefaultFont();
+        hostThemeMode = Display.getInstance().getProperty(MODE_HINT, "auto");
+        hostThemeGeneration = Display.getInstance().getProperty(GENERATION_HINT, "27");
+        hostFingerprint = lookFingerprint();
+    }
+
+    private void installProgramThemeOnEdt(java.util.Hashtable res) {
+        captureHostLook();
         try {
-            if (themeBytes == null) {
-                if (hostTheme != null) {
-                    Resources.setGlobalResources(hostTheme);
-                    UIManager.getInstance().setThemeProps(
-                            hostTheme.getTheme(hostTheme.getThemeResourceNames()[0]));
-                    UIManager.getInstance().refreshTheme();
-                }
-                return;
+            UIManager m = UIManager.getInstance();
+            // The hints first: a theme with @includeNativeBool installs the
+            // native theme while it is being applied.
+            applyThemeHints((byte[])res.get(THEME_HINTS));
+            // Instant's localization and look and feel are not the program's.
+            m.setBundle(null);
+            if (hostLookAndFeel != null && m.getLookAndFeel() != hostLookAndFeel) {  //NOPMD CompareObjectsWithEquals - identity is the point
+                m.setLookAndFeel(hostLookAndFeel);
             }
-            if (hostTheme == null) {
-                // Remembered once, so stopping a program can put the runtime's
-                // own look back.
-                hostTheme = Resources.getGlobalResources();
-            }
-            Resources pushed = Resources.open(new java.io.ByteArrayInputStream(themeBytes));
-            String[] names = pushed.getThemeResourceNames();
-            System.out.println("CN1SS:DEVRUNTIME pushed theme has "
-                    + (names == null ? 0 : names.length) + " theme(s)");
+            m.getLookAndFeel().setRTL(hostRtl);
+            com.codename1.ui.Font.setDefaultFont(hostDefaultFont);
+            byte[] themeBytes = (byte[])res.get("/theme.res");
+            Resources pushed = themeBytes == null ? null
+                    : Resources.open(new ByteArrayInputStream(themeBytes));
+            String[] names = pushed == null ? null : pushed.getThemeResourceNames();
             if (names != null && names.length > 0) {
+                System.out.println("CN1SS:DEVRUNTIME pushed theme has " + names.length + " theme(s)");
                 Resources.setGlobalResources(pushed);
-                UIManager.getInstance().setThemeProps(pushed.getTheme(names[0]));
-                // Styles are cached per UIID, and components already built hold
-                // theirs. Without this the new theme only reaches whatever is
-                // created next, which on a device that is already showing a
-                // form means it appears not to have worked at all.
-                UIManager.getInstance().refreshTheme();
+                m.setThemeProps(pushed.getTheme(names[0]));
                 System.out.println("CN1SS:DEVRUNTIME applied theme " + names[0]);
+            } else {
+                // No theme: the native one alone, as a built app without a
+                // theme gets. Global resources become an empty file (a zero
+                // resource count) so image and UI lookups by name cannot reach
+                // Instant's.
+                Resources.setGlobalResources(Resources.open(
+                        new ByteArrayInputStream(new byte[] {0, 0})));
+                java.util.Hashtable nativeOnly = new java.util.Hashtable();
+                nativeOnly.put("@includeNativeBool", "true");
+                m.setThemeProps(nativeOnly);
+                System.out.println("CN1SS:DEVRUNTIME no pushed theme, native theme "
+                        + Display.getInstance().getProperty(MODE_HINT, "?") + "/"
+                        + Display.getInstance().getProperty(GENERATION_HINT, "?"));
             }
+            // Styles are cached per UIID, and components already built hold
+            // theirs. Without this the new theme only reaches whatever is
+            // created next, which on a device that is already showing a
+            // form means it appears not to have worked at all.
+            m.refreshTheme();
         } catch (Throwable t) {
             System.out.println("CN1SS:DEVRUNTIME could not apply the pushed theme: " + t);
         }
     }
 
-    private Resources hostTheme;
+    /**
+     * Sets the native theme the program's build hints select, resolved the way
+     * IPhoneBuilder resolves them: {@code ios.themeMode}, else the shared
+     * {@code nativeTheme} / {@code cn1.nativeTheme}, else {@code auto}; the
+     * generation defaults to 27. Absent hints mean those defaults, not
+     * Instant's own values, because that is what the project builds with.
+     */
+    private void applyThemeHints(byte[] data) {
+        java.util.Hashtable<String, String> h = new java.util.Hashtable<String, String>();
+        if (data != null) {
+            try {
+                String text = new String(data, "UTF-8");
+                int start = 0;
+                while (start < text.length()) {
+                    int end = text.indexOf('\n', start);
+                    if (end < 0) {
+                        end = text.length();
+                    }
+                    String line = text.substring(start, end).trim();
+                    start = end + 1;
+                    int eq = line.indexOf('=');
+                    if (eq > 0 && !line.startsWith("#")) {
+                        h.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
+                    }
+                }
+            } catch (IOException e) {
+                System.out.println("CN1SS:DEVRUNTIME unreadable theme hints: " + e);
+            }
+        }
+        String mode = h.get(MODE_HINT);
+        if (mode == null || mode.length() == 0) {
+            String shared = h.get("nativeTheme");
+            if (shared == null) {
+                shared = h.get("cn1.nativeTheme");
+            }
+            if ("legacy".equalsIgnoreCase(shared)) {
+                mode = "ios7";
+            } else if ("modern".equalsIgnoreCase(shared) || "native".equalsIgnoreCase(shared)) {
+                mode = "modern";
+            } else if ("custom".equalsIgnoreCase(shared)) {
+                mode = "custom";
+            } else {
+                mode = "auto";
+            }
+        }
+        String generation = h.get(GENERATION_HINT);
+        if (generation == null || generation.length() == 0) {
+            generation = "27";
+        }
+        setNativeThemeHints(mode, generation);
+    }
+
+    private static void setNativeThemeHints(String mode, String generation) {
+        Display.getInstance().setProperty("platformHint." + MODE_HINT, mode);
+        Display.getInstance().setProperty("platformHint." + GENERATION_HINT, generation);
+    }
+
+    private void restoreHostLookOnEdt() {
+        if (!hostCaptured) {
+            return;
+        }
+        try {
+            UIManager m = UIManager.getInstance();
+            // Mode before theme, or an @includeNativeBool in Instant's theme
+            // would install the program's native theme. Look and feel before
+            // theme too: resetThemeProps reads it.
+            setNativeThemeHints(hostThemeMode, hostThemeGeneration);
+            if (m.getLookAndFeel() != hostLookAndFeel) {  //NOPMD CompareObjectsWithEquals - identity is the point
+                m.setLookAndFeel(hostLookAndFeel);
+            }
+            m.setBundle(hostBundle);
+            // A program bundle's @rtl flips the look and feel itself.
+            m.getLookAndFeel().setRTL(hostRtl);
+            com.codename1.ui.Font.setDefaultFont(hostDefaultFont);
+            if (hostTheme != null) {
+                Resources.setGlobalResources(hostTheme);
+                m.setThemeProps(hostTheme.getTheme(hostTheme.getThemeResourceNames()[0]));
+                m.refreshTheme();
+            }
+            // refreshTheme walks the current form only, which is still the
+            // program's. The IDE screen is cached and shown back, so it would
+            // keep the styles the program's theme gave it.
+            IdeForm.refreshCachedTheme();
+            String now = lookFingerprint();
+            System.out.println("CN1SS:DEVRUNTIME host look restored "
+                    + (now.equals(hostFingerprint) ? "ok" : "MISMATCH " + now + " vs " + hostFingerprint));
+        } catch (Throwable t) {
+            System.out.println("CN1SS:DEVRUNTIME could not restore the runtime's theme: " + t);
+        }
+    }
+
+    /// What the runtime's screens read, condensed, to check a restore by.
+    private static String lookFingerprint() {
+        UIManager m = UIManager.getInstance();
+        StringBuilder sb = new StringBuilder();
+        String[] uiids = {"Title", "Button", "Label", "ContentPane", "Toolbar", "ChatBubbleUser"};
+        for (int i = 0; i < uiids.length; i++) {
+            com.codename1.ui.plaf.Style s = m.getComponentStyle(uiids[i]);
+            sb.append(uiids[i]).append(':').append(Integer.toHexString(s.getBgColor()))
+                    .append('/').append(Integer.toHexString(s.getFgColor()))
+                    .append('/').append(s.getBgTransparency() & 0xff).append(' ');
+        }
+        sb.append("accent=").append(m.getThemeConstant("accent-container-color", null));
+        sb.append(" laf=").append(m.getLookAndFeel() == null ? "null" : m.getLookAndFeel().getClass().getName());
+        sb.append(" bundle=").append(m.getBundle() == null ? 0 : m.getBundle().size());
+        sb.append(" rtl=").append(m.getLookAndFeel().isRTL());
+        sb.append(" font=").append(com.codename1.ui.Font.getDefaultFont().getHeight());
+        sb.append(" mode=").append(Display.getInstance().getProperty(MODE_HINT, "?"))
+                .append('/').append(Display.getInstance().getProperty(GENERATION_HINT, "?"));
+        return sb.toString();
+    }
 
     /**
      * Serializes installing a bundle.
@@ -1475,7 +1662,7 @@ public class DeviceRuntimeService {
             String path = (String)paths.nextElement();
             CodenameOneImplementation.setLocalResource(path, (byte[])res.get(path));
         }
-        applyPushedTheme((byte[])res.get("/theme.res"));
+        installProgramTheme(res);
 
         StringBuilder src = new StringBuilder();
         java.util.Hashtable<String, String> byPath = new java.util.Hashtable<String, String>();
@@ -1561,7 +1748,7 @@ public class DeviceRuntimeService {
                 loadedSource = "";
                 loadedSources = new java.util.Hashtable<String, String>();
                 CodenameOneImplementation.clearLocalResources();
-                applyPushedTheme(null);
+                restoreHostLook();
             }
             status = "failed to start";
             // And put the runtime's own screen back. The entry point may have
@@ -1647,7 +1834,7 @@ public class DeviceRuntimeService {
         loadedSource = "";
         loadedSources = new java.util.Hashtable<String, String>();
         CodenameOneImplementation.clearLocalResources();
-        applyPushedTheme(null);
+        restoreHostLook();
         DeviceRuntimeForm.showIt();
     }
 
@@ -1767,7 +1954,7 @@ public class DeviceRuntimeService {
         // And the theme with them: a pushed program that shipped its own
         // theme.res left the runtime's screen wearing it, until some later
         // theme-less push happened to put it back.
-        applyPushedTheme(null);
+        restoreHostLook();
         status = "stopped";
         if (next != null) {
             next.run();

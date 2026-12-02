@@ -85,6 +85,47 @@ public final class InterpBundleFiles {
         }
     }
 
+    /// Where the device runtime reads the project's theme build hints. Must
+    /// match DeviceRuntimeService.THEME_HINTS.
+    public static final String THEME_HINTS = "/cn1-theme-hints.properties";
+
+    /// The build hints that choose the native theme a project is built with.
+    private static final String[] THEME_HINT_KEYS = {
+        "ios.themeMode", "ios.themeGeneration", "nativeTheme", "cn1.nativeTheme"
+    };
+
+    /**
+     * Adds the project's native-theme build hints, found in the nearest
+     * {@code codenameone_settings.properties} at or above {@code dir}. A
+     * built app gets its native theme from these, so a pushed program has to
+     * carry them or it runs in whatever theme the runtime app happens to use.
+     * Only these keys are copied: the settings file also holds signing
+     * passwords, which have no business on a phone. Nothing is added when no
+     * settings file is found.
+     */
+    public static void addThemeHints(InterpBundleWriter w, File dir) throws IOException {
+        File d = dir.getAbsoluteFile();
+        for (int depth = 0; d != null && depth < 5; depth++, d = d.getParentFile()) {
+            File f = new File(d, "codenameone_settings.properties");
+            if (!f.isFile()) {
+                continue;
+            }
+            java.util.Properties p = new java.util.Properties();
+            try (java.io.InputStream in = Files.newInputStream(f.toPath())) {
+                p.load(in);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (String k : THEME_HINT_KEYS) {
+                String v = p.getProperty("codename1.arg." + k);
+                if (v != null && v.trim().length() > 0) {
+                    sb.append(k).append('=').append(v.trim()).append('\n');
+                }
+            }
+            w.addResource(THEME_HINTS, sb.toString().getBytes("UTF-8"));
+            return;
+        }
+    }
+
     /**
      * Adds every source file under a directory, recursively.
      *

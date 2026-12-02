@@ -53,4 +53,6 @@ never the thing being tested at the time.
 | `SyncProbe` | `monitorenter`/`monitorexit` were accepted and ignored, so `synchronized` guaranteed nothing |
 | `WaitNotifyProbe` | why the monitors are the objects' own: a `ReentrantLock` per object gives mutual exclusion and nothing else, and `wait()` would throw `IllegalMonitorStateException` |
 | `resource-app` | a pushed program had no way to bring its own `theme.res`, so it wore the host's design |
+| `themeless-app` | a program with no theme wore Instant's (a `Lifecycle`'s own `initFirstTheme("/theme")` found Instant's file), and every program got the iOS 7 native theme whatever its `ios.themeMode` / `ios.themeGeneration` said |
+| `theme-collision-app` | a pushed theme, and what a program changes at run time (look and feel, bundle, RTL, default font, added theme properties), outlived the program on Instant's own screens; Instant prints `host look restored ok` after the stop |
 | `notes-app` | `ireturn` was boxed as `Integer`, so every `boolean` method crashed; peers were never mapped back to their interpreted objects, so `Collections.sort` failed; shims did not override `Object`'s methods, so model objects printed as `Interp_I_java_lang_Comparable@df828bb` |

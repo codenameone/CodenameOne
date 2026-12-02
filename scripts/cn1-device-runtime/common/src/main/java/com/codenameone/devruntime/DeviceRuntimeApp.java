@@ -46,6 +46,9 @@ public class DeviceRuntimeApp extends Lifecycle {
     @Override
     public void init(Object context) {
         super.init(context);
+        // Before anything is pushed, so the snapshot is of the runtime's own
+        // look and stopping a program can put every piece of it back.
+        DeviceRuntimeService.getInstance().captureHostLook();
         // Before anything is pushed: a provider's implementation is chosen the
         // first time getInstance() is called, and a pushed program calling it
         // must find the mock rather than the real provider's "unsupported".
@@ -58,6 +61,18 @@ public class DeviceRuntimeApp extends Lifecycle {
             System.out.println("CN1SS:DEVRUNTIME:EXCEPTION "
                     + t.getClass().getName() + ": " + t.getMessage());
         }
+    }
+
+    /**
+     * Instant's theme is not called {@code /theme}. A pushed {@code Lifecycle}
+     * runs {@code initFirstTheme("/theme")} itself, and when the program
+     * shipped no theme that lookup falls through to this app's bundle -- the
+     * program would then wear Instant's design. Under another name the lookup
+     * finds nothing and the program keeps the native theme the runtime gave it.
+     */
+    @Override
+    protected String getThemeName() {
+        return "/instantTheme";
     }
 
     @Override

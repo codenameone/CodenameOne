@@ -751,6 +751,15 @@ public class IdeForm extends Form {
 
     /// Shows the editor -- the one already open, if there is one -- from any
     /// thread.
+    /// Re-reads the theme into the cached IDE screen. It is shown back rather
+    /// than rebuilt, so a theme change made while a program ran (and walked
+    /// this form while it was current) would otherwise stay on it.
+    static void refreshCachedTheme() {
+        if (current != null) {
+            current.refreshTheme(false);
+        }
+    }
+
     public static void showIt() {
         Display.getInstance().callSerially(() -> {
             Toolbar.setGlobalToolbar(true);

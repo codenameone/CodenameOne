@@ -835,6 +835,14 @@ public class IOSImplementation extends CodenameOneImplementation {
     public void setPlatformHint(String key, String value) {
         if ("platformHint.ios.useContentBasedRTLStringDetection".equals(key)) {
             useContentBasedRTLStringDetection = Boolean.parseBoolean(value);
+        } else if ("platformHint.ios.themeMode".equals(key)) {
+            // The native theme is fixed by the generated stub from the build
+            // hints. A host that runs other programs (the device runtime) has
+            // to switch it to what each program's own hints say; the next
+            // installNativeTheme() reads the new value.
+            setIosMode(value);
+        } else if ("platformHint.ios.themeGeneration".equals(key)) {
+            setIosThemeGeneration(value);
         }
     }
     
@@ -11577,6 +11585,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         // the iOS 26 theme, including against the iOS 27 goldens.
         if(key.equalsIgnoreCase("ios.themeGeneration")) {
             return iosThemeGeneration;
+        }
+        // The ios.themeMode build hint, read back for the same reason, and so a
+        // caller that changes it through setPlatformHint can put it back.
+        if(key.equalsIgnoreCase("ios.themeMode")) {
+            return nativeThemeMode();
         }
         // The theme resource that generation selects, so a caller that wants the
         // file rather than the number does not have to re-derive the mapping and
