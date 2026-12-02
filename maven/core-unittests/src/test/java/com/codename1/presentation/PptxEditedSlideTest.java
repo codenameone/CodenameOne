@@ -182,4 +182,50 @@ class PptxEditedSlideTest extends UITestBase {
             assertFalse(str(e.getValue()).indexOf("cn1-src") >= 0, e.getKey());
         }
     }
+
+    /// A deck with notes whose source notes page holds a slide number field the model drops.
+    private static byte[] notesSource() throws Exception {
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, new ArrayList<SlideElement>(),
+                Decks.text("n", "speak"), Transition.DEFAULT, null, false));
+        Presentation p = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(p.toBytes(Presentation.Format.PPTX));
+        String n = str(parts.get("ppt/notesSlides/notesSlide1.xml"));
+        int at = n.indexOf("</p:spTree>");
+        parts.put("ppt/notesSlides/notesSlide1.xml", (n.substring(0, at) + "<p:sp><p:nvSpPr>"
+                + "<p:cNvPr id=\"9\" name=\"Num\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\"/>"
+                + "</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:fld id=\"{X}\""
+                + " type=\"slidenum\"><a:t>1</a:t></a:fld></a:p></p:txBody></p:sp>"
+                + n.substring(at)).getBytes("UTF-8"));
+        return zip(parts);
+    }
+
+    private static String savedNotes(byte[] src, Presentation p) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        p.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        sources.add(p.getSlides().get(0).getSource());
+        Map<String, byte[]> parts = unzip(PackagePassthrough.carry(src, bo.toByteArray(), null,
+                sources, new HashSet<Integer>()));
+        return str(parts.get("ppt/notesSlides/notesSlide1.xml"));
+    }
+
+    @Test
+    void anEditedSlideWithUneditedNotesKeepsItsSourceNotesPage() throws Exception {
+        byte[] src = notesSource();
+        Presentation p = read(src);
+        Slide s = p.getSlides().get(0);
+        List<SlideElement> more = new ArrayList<SlideElement>(s.elements);
+        more.add(Decks.title("x", "added"));
+        Presentation edited = p.withSlide(0, s.withElements(more));
+        String notes = savedNotes(src, edited);
+        assertTrue(notes.indexOf("type=\"slidenum\"") > 0, notes);
+        assertFalse(notes.indexOf("cn1-src") >= 0, notes);
+        // notes edited: the page is the model's, never the stale source one
+        Presentation renoted = p.withSlide(0, s.withNotes(Decks.text("m", "other")));
+        notes = savedNotes(src, renoted);
+        assertFalse(notes.indexOf("slidenum") >= 0, notes);
+        assertTrue(notes.indexOf("other") > 0, notes);
+    }
 }

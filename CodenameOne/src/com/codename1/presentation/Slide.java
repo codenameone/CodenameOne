@@ -61,6 +61,9 @@ public final class Slide {
     /// The builds as they were read from [#source], or null.
     private final List<Build> readBuilds;
 
+    /// The notes as they were read from [#source], or null.
+    private final List<Block> readNotes;
+
     /// An empty white slide.
     ///
     /// #### Parameters
@@ -91,14 +94,15 @@ public final class Slide {
     /// - `hidden`: whether a slide show skips it
     public Slide(String id, String layout, Fill background, List<SlideElement> elements,
             List<Block> notes, Transition transition, List<Build> builds, boolean hidden) {
-        this(id, layout, background, elements, notes, transition, builds, hidden, null, null);
+        this(id, layout, background, elements, notes, transition, builds, hidden, null, null, null);
     }
 
     private Slide(String id, String layout, Fill background, List<SlideElement> elements,
             List<Block> notes, Transition transition, List<Build> builds, boolean hidden,
-            String source, List<Build> readBuilds) {
+            String source, List<Build> readBuilds, List<Block> readNotes) {
         this.source = source;
         this.readBuilds = readBuilds;
+        this.readNotes = readNotes;
         if (id == null || id.length() == 0) {
             throw new IllegalArgumentException("A slide needs an id");
         }
@@ -221,7 +225,7 @@ public final class Slide {
     /// the slide
     public Slide withElements(List<SlideElement> value) {
         return new Slide(id, layout, background, value, notes, transition, builds, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with one element replaced, inserted or removed.
@@ -277,7 +281,7 @@ public final class Slide {
             }
         }
         return new Slide(id, layout, background, l, notes, transition, b, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with another background.
@@ -291,7 +295,7 @@ public final class Slide {
     /// the slide
     public Slide withBackground(Fill value) {
         return new Slide(id, layout, value, elements, notes, transition, builds, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with other notes.
@@ -305,7 +309,7 @@ public final class Slide {
     /// the slide
     public Slide withNotes(List<Block> value) {
         return new Slide(id, layout, background, elements, value, transition, builds, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with another transition.
@@ -319,7 +323,7 @@ public final class Slide {
     /// the slide
     public Slide withTransition(Transition value) {
         return new Slide(id, layout, background, elements, notes, value, builds, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with other builds.
@@ -333,7 +337,7 @@ public final class Slide {
     /// the slide
     public Slide withBuilds(List<Build> value) {
         return new Slide(id, layout, background, elements, notes, transition, value, hidden,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide hidden or shown.
@@ -347,7 +351,7 @@ public final class Slide {
     /// the slide
     public Slide withHidden(boolean value) {
         return new Slide(id, layout, background, elements, notes, transition, builds, value,
-                source, readBuilds);
+                source, readBuilds, readNotes);
     }
 
     /// This slide with another id, for copies.
@@ -360,7 +364,7 @@ public final class Slide {
     ///
     /// the slide
     public Slide withId(String value) {
-        return new Slide(value, layout, background, elements, notes, transition, builds, hidden, null, null);
+        return new Slide(value, layout, background, elements, notes, transition, builds, hidden, null, null, null);
     }
 
     /// This slide with another layout name.
@@ -374,7 +378,7 @@ public final class Slide {
     /// the slide
     public Slide withLayout(String value) {
         return new Slide(id, value, background, elements, notes, transition, builds, hidden, source,
-                readBuilds);
+                readBuilds, readNotes);
     }
 
     @Override
@@ -422,7 +426,7 @@ public final class Slide {
     /// the copy
     public Slide withSource(String value) {
         return new Slide(id, layout, background, elements, notes, transition, builds, hidden, value,
-                value == null ? null : builds);
+                value == null ? null : builds, value == null ? null : notes);
     }
 
     /// Whether the slide still has the source part's animation exactly as it was read: true
@@ -434,6 +438,12 @@ public final class Slide {
     /// true when the builds are unedited since the slide was read
     public boolean isTimingUneditedSinceRead() {
         return readBuilds != null && readBuilds.equals(builds);
+    }
+
+    // whether the notes are the ones read from the source part, so a save over that package
+    // can put its notes page back as it was (PptxWriter marks it, PackagePassthrough swaps it)
+    boolean isNotesUneditedSinceRead() {
+        return readNotes != null && !readNotes.isEmpty() && readNotes.equals(notes);
     }
 
     // how an OpenDocument writer wrote the slide when its file was read, when the reader took

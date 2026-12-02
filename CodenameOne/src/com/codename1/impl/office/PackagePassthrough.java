@@ -281,9 +281,9 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return withoutSourceMarks(pptxSourceElements(src, pptxUneditedSlides(src,
-                    ooxml(src, out, uneditedSheets, slideSources), slideSources, uneditedSlides),
-                    slideSources));
+            return withoutSourceMarks(pptxSourceElements(src, pptxSourceNotes(src,
+                    pptxUneditedSlides(src, ooxml(src, out, uneditedSheets, slideSources),
+                    slideSources, uneditedSlides), slideSources), slideSources));
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -3783,6 +3783,89 @@ public final class PackagePassthrough {
         dropOrphans(out, orphans);
         return zip(out);
     }
+
+    /// Puts back the source notes page of each slide whose written notes page carries the
+    /// writer's notes-read mark (notes unedited since the read, on a slide that may itself be
+    /// edited), with the relationships it names placed as [#pptxUneditedSlides] places them.
+    /// The notes page keeps everything the model drops: the slide number field, the slide
+    /// image placeholder, its own text properties. A page whose relationships cannot be placed
+    /// stays as written; the mark goes either way.
+    static byte[] pptxSourceNotes(Map<String, byte[]> src, byte[] carried, List<String> sources)
+            throws IOException {
+        if (sources == null || !zipped(carried)) {
+            return carried;
+        }
+        Map<String, byte[]> out = parts(carried);
+        String main = mainPart(out);
+        if (main == null || !out.containsKey(CT) || !src.containsKey(CT)) {
+            return carried;
+        }
+        List<String> outSlides = slideOrder(out, main);
+        if (outSlides.size() != sources.size()) {
+            return carried;
+        }
+        Map<String, String> srcOv = new HashMap<String, String>();
+        Map<String, String> srcDef = new HashMap<String, String>();
+        Map<String, String> outOv = new HashMap<String, String>();
+        Map<String, String> outDef = new HashMap<String, String>();
+        Map<Integer, List<String>> bySize = null;
+        Map<String, String> copied = new HashMap<String, String>();
+        StringBuilder types = new StringBuilder();
+        List<String> orphans = new ArrayList<String>();
+        boolean changed = false;
+        for (int i = 0; i < sources.size(); i++) {
+            String from = sources.get(i);
+            String to = outSlides.get(i);
+            String notesTo = related(out, to, "/notesSlide");
+            if (from == null || notesTo == null || !src.containsKey(from)
+                    || str(out.get(notesTo)).indexOf(NOTES_MARK) < 0) {
+                continue;
+            }
+            String notesFrom = related(src, from, "/notesSlide");
+            if (notesFrom == null) {
+                continue;
+            }
+            if (bySize == null) {
+                contentTypes(src.get(CT), srcOv, srcDef);
+                contentTypes(out.get(CT), outOv, outDef);
+                bySize = partsBySize(out);
+            }
+            Map<String, byte[]> add = new HashMap<String, byte[]>();
+            Map<String, String> addCopied = new HashMap<String, String>(copied);
+            StringBuilder addTypes = new StringBuilder();
+            List<Map<String, String>> writtenNotes = tags(out.get(relsOf(notesTo)),
+                    "Relationship");
+            String notesRels = sourceNotesRels(src, out, notesFrom, notesTo, to, writtenNotes,
+                    bySize, add, addCopied, addTypes, srcOv, srcDef, outOv, outDef);
+            if (notesRels == null) {
+                continue;
+            }
+            for (Map<String, String> w : writtenNotes) {
+                String t = w.get("Type");
+                if (w.get("Target") != null && !"External".equals(w.get("TargetMode"))
+                        && t != null && !t.endsWith("/notesMaster") && !t.endsWith("/slide")) {
+                    orphans.add(ZipParts.resolve(notesTo, w.get("Target")));
+                }
+            }
+            out.putAll(add);
+            copied = addCopied;
+            types.append(addTypes);
+            out.put(notesTo, src.get(notesFrom));
+            out.put(relsOf(notesTo), utf8(notesRels));
+            changed = true;
+        }
+        if (!changed) {
+            return carried;
+        }
+        if (types.length() > 0) {
+            out.put(CT, insertBefore(out.get(CT), "</Types>", types));
+        }
+        dropOrphans(out, orphans);
+        return zip(out);
+    }
+
+    // what the writer puts in a notes page whose notes are unedited since the read
+    private static final String NOTES_MARK = "<!--cn1-src notes-read-->";
 
     /// Puts back, in each written slide of the PowerPoint package `carried`, the source markup
     /// of the elements the writer marked as unedited (`cn1-src` comments around the model

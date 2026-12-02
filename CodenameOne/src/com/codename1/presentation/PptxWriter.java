@@ -578,11 +578,11 @@ final class PptxWriter {
         part(name, CT_PML + "slide+xml", b, x);
         put(relsName(name), rels.toBytes());
         if (s.notes != null && !s.notes.isEmpty()) {
-            notes(s.notes, n);
+            notes(s.notes, n, marks && s.isNotesUneditedSinceRead());
         }
     }
 
-    private void notes(List<Block> notes, int n) throws IOException {
+    private void notes(List<Block> notes, int n, boolean read) throws IOException {
         rels = new Rels();
         rels.add(rel("notesMaster"), "../notesMasters/notesMaster1.xml", false);
         rels.add(rel("slide"), "../slides/slide" + n + ".xml", false);
@@ -602,7 +602,13 @@ final class PptxWriter {
                 + "<a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>");
         PptxText.paragraphs(x, notes, rels);
         x.raw("</p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/>"
-                + "</p:clrMapOvr></p:notes>");
+                + "</p:clrMapOvr>");
+        if (read) {
+            // notes unedited since the read: a carrying save (PackagePassthrough) puts the
+            // source notes page back, with its slide number field and everything the model drops
+            x.raw("<!--cn1-src notes-read-->");
+        }
+        x.raw("</p:notes>");
         String name = "ppt/notesSlides/notesSlide" + n + ".xml";
         part(name, CT_PML + "notesSlide+xml", b, x);
         put(relsName(name), rels.toBytes());
