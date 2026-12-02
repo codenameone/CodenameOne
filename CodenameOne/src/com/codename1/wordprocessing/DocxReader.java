@@ -383,6 +383,9 @@ final class DocxReader {
             d = d.withThemeKept(docTheme);
         }
         d = d.withNextId(Math.max(d.nextId, ids.peek()));
+        if (!sdtWraps.isEmpty()) {
+            d.sourceSdt = sdtWraps;
+        }
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -1192,7 +1195,7 @@ final class DocxReader {
                     out.add(t);
                 }
             } else if ("sdt".equals(n)) {
-                blockSdt(x, out, body);
+                blockSdt(x, out, body, inMainBody || keptPart != null);
             } else if ("sdtContent".equals(n) || "customXml".equals(n)
                     || "ins".equals(n) || "moveTo".equals(n)) {
                 content(x, out, body);
@@ -1513,10 +1516,12 @@ final class DocxReader {
         RichText built = st.text.build();
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
-                && built.runStyle(0).revision == null) {
+                && built.runStyle(0).revision == null && st.bookmarks.isEmpty()
+                && direct.markup == null) {
+            // a picture block holds no bookmark or paragraph markup the model does not hold, so
+            // such a picture stays a paragraph that holds it (bookmarks moved to a paragraph
+            // that follows had nowhere to go after the last one of a part)
             out.add((Picture) built.objectAt(0));
-            // a picture block holds no bookmark: its names go on the paragraph that follows
-            blockBookmarks.addAll(0, st.bookmarks);
             return;
         }
         if (p.dropCap != null && direct.dropCap != null && built.length() > 0 && built.length() <= 2) {
@@ -1626,9 +1631,11 @@ final class DocxReader {
                 styleId[0] = x.attr("val");
                 // A paragraph that names the default style outright says so again on save: the
                 // writer leaves the default unnamed, and the reference was in the file.
-                if (styleId[0] != null && styleId[0].equals(defaultParagraphStyle)) {
-                    p.markup = p.markup == null ? DocxWriter.DEFAULT_PSTYLE
-                            : p.markup + DocxWriter.DEFAULT_PSTYLE;
+                // Its id is kept as the file spelled it ("style0" names Normal in some writers).
+                if (styleId[0] != null && (styleId[0].equals(defaultParagraphStyle)
+                        || "Normal".equals(styleName(styleId[0], null)))) {
+                    String ref = DocxWriter.PSTYLE_OPEN + attrEsc(styleId[0]) + "\"/>";
+                    p.markup = p.markup == null ? ref : p.markup + ref;
                 }
             } else if ("framePr".equals(n)) {
                 String dc = x.attr("dropCap");
@@ -1647,6 +1654,12 @@ final class DocxReader {
                 p.align = "center".equals(v) ? Paragraph.CENTER : "right".equals(v)
                         || "end".equals(v) ? Paragraph.RIGHT : "both".equals(v)
                         ? Paragraph.JUSTIFY : "distribute".equals(v) ? Paragraph.DISTRIBUTE : Paragraph.LEFT;
+                if (styleId != null && v != null && Paragraph.LEFT.equals(p.align)) {
+                    // the writer leaves left alignment unsaid; the file said it (perhaps over a
+                    // style that centers), so a save says it again as the file did
+                    String ref = DocxWriter.JC_OPEN + attrEsc(v) + "\"/>";
+                    p.markup = p.markup == null ? ref : p.markup + ref;
+                }
             } else if ("spacing".equals(n)) {
                 if (x.attr("before") != null) {
                     p.before = Float.valueOf(twips(x.attr("before"), 0));
@@ -2238,9 +2251,16 @@ final class DocxReader {
 
     /// A body-level w:sdt. A repeating section becomes a paragraph holding the control, one item
     /// per nested w15:repeatingSectionItem; any other keeps only its content, as before.
-    private void blockSdt(XmlScanner x, List<Block> out, boolean body) throws IOException {
+    ///
+    /// With `keep`, the properties are kept as read and put back around the blocks of the content
+    /// on save (see Document#sourceSdt). Only the properties are copied, never the content, so a
+    /// deep nesting costs no more than reading it.
+    private void blockSdt(XmlScanner x, List<Block> out, boolean body, boolean keep)
+            throws IOException {
         SdtSpec spec = null;
         List<String> items = null;
+        StringBuilder props = keep ? new StringBuilder() : null;
+        int before = out.size();
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -2249,7 +2269,15 @@ final class DocxReader {
                 continue;
             }
             if ("sdtPr".equals(x.name)) {
-                spec = sdtPr(x);
+                if (props == null) {
+                    spec = sdtPr(x);
+                } else {
+                    String raw = x.rawElement();
+                    props.append(raw);
+                    spec = sdtPr(reread(raw));
+                }
+            } else if ("sdtEndPr".equals(x.name) && props != null) {
+                props.append(x.rawElement());
             } else if ("sdtContent".equals(x.name) && spec != null && spec.control != null
                     && spec.control.type == ContentControl.REPEATING_SECTION) {
                 items = new ArrayList<String>();
@@ -2284,6 +2312,20 @@ final class DocxReader {
             RichText.Builder t = new RichText.Builder();
             t.append(c, TextStyle.DEFAULT);
             out.add(new Paragraph(ids.next('p'), t.build()));
+        } else if (props != null && out.size() > before) {
+            keepSdt(props.toString(), out.get(before).id(), out.get(out.size() - 1).id());
+        }
+    }
+
+    // the block-level content controls kept as read, see Document#sourceSdt
+    private final List<String[]> sdtWraps = new ArrayList<String[]>();
+
+    /// Records the wrapper of a block-level w:sdt, whose w:sdtPr and w:sdtEndPr were `props`
+    /// as the file had them, around the blocks `first` to `last`.
+    private void keepSdt(String props, String first, String last) {
+        String open = keptRun("<w:sdt>" + props + "<w:sdtContent>");
+        if (open != null) {
+            sdtWraps.add(new String[] {first, last, open, "</w:sdtContent></w:sdt>"});
         }
     }
 

@@ -277,8 +277,16 @@ public final class Document {
     // their definitions (levels, fonts, tabs, ids) through a save. Carried by every copy.
     String sourceNumbering;
 
+    // Block-level content controls of the source file that the model unwraps (a table of
+    // contents, a cover page, a page-number gallery entry), each as {first block id, last block
+    // id, the markup up to and including the content's start tag, the markup that closes it}, the
+    // innermost first. A writer puts the wrapper back around those blocks while both ends are
+    // still there, in order. Carried by every copy.
+    List<String[]> sourceSdt;
+
     private Document keep(Document d) {
         d.sourceNumbering = sourceNumbering;
+        d.sourceSdt = sourceSdt;
         return d;
     }
 

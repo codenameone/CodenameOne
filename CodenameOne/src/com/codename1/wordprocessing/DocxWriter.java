@@ -956,7 +956,21 @@ final class DocxWriter {
     // ------------------------------------------------------------------ blocks
 
     private void blocks(StringBuilder b, List<Block> list) {
-        for (Block block : list) {
+        Map<String, List<String[]>> wraps = sdtByFirst();
+        Map<String, Integer> at = null;
+        List<String> closing = null;
+        for (int i = 0; i < list.size(); i++) {
+            Block block = list.get(i);
+            List<String[]> starts = wraps == null ? null : wraps.get(block.id());
+            if (starts != null) {
+                if (at == null) {
+                    at = new HashMap<String, Integer>();
+                    for (int j = 0; j < list.size(); j++) {
+                        at.put(list.get(j).id(), Integer.valueOf(j));
+                    }
+                }
+                closing = openSdt(b, i, starts, at, closing);
+            }
             if (block instanceof Paragraph) {
                 paragraph(b, (Paragraph) block);
             } else if (block instanceof Table) {
@@ -967,12 +981,67 @@ final class DocxWriter {
                 drawing(b, (Picture) block);
                 b.append("</w:r></w:p>");
             }
+            while (closing != null && !closing.isEmpty()
+                    && closing.get(closing.size() - 1).equals(block.id())) {
+                closing.remove(closing.size() - 1);
+                b.append(closing.remove(closing.size() - 1));
+            }
         }
+    }
+
+    // the source content controls by the id of their first block, built on first use
+    private Map<String, List<String[]>> sdtStarts;
+
+    private Map<String, List<String[]>> sdtByFirst() {
+        if (sdtStarts == null && doc.sourceSdt != null) {
+            sdtStarts = new HashMap<String, List<String[]>>();
+            for (String[] s : doc.sourceSdt) {
+                List<String[]> l = sdtStarts.get(s[0]);
+                if (l == null) {
+                    l = new ArrayList<String[]>();
+                    sdtStarts.put(s[0], l);
+                }
+                l.add(s);
+            }
+        }
+        return sdtStarts;
+    }
+
+    /// Opens, before the block at `i`, each source content control in `starts` (innermost first)
+    /// whose last block still follows in the list (`at` maps its ids to indexes), outermost
+    /// first, and pushes its closing markup and last block id onto `closing` (id over markup).
+    /// Returns the stack.
+    private static List<String> openSdt(StringBuilder b, int i, List<String[]> starts,
+            Map<String, Integer> at, List<String> closing) {
+        for (int w = starts.size() - 1; w >= 0; w--) {
+            String[] s = starts.get(w);
+            Integer end = at.get(s[1]);
+            if (end == null || end.intValue() < i) {
+                continue;
+            }
+            if (closing != null && !closing.isEmpty()) {
+                // nested inside a control still open, it has to close first
+                Integer outer = at.get(closing.get(closing.size() - 1));
+                if (outer == null || outer.intValue() < end.intValue()) {
+                    continue;
+                }
+            }
+            if (closing == null) {
+                closing = new ArrayList<String>();
+            }
+            b.append(s[2]);
+            closing.add(s[3]);
+            closing.add(s[1]);
+        }
+        return closing;
     }
 
     /// The reference to the default paragraph style a source spelled out, carried in a
     /// paragraph's source markup so a save names it as the file did.
-    static final String DEFAULT_PSTYLE = "<w:pStyle w:val=\"Normal\"/>";
+    static final String PSTYLE_OPEN = "<w:pStyle w:val=\"";
+
+    /// The start of an explicit left alignment a source spelled out, carried the same way.
+    static final String JC_OPEN = "<w:jc w:val=\"";
 
     private void paragraph(StringBuilder b, Paragraph p) {
         dropCapFrame(b, p);
@@ -1099,10 +1168,13 @@ final class DocxWriter {
         }
         if (p.propMarkup.length() > 0) {
             String carried = p.propMarkup;
-            int ds = carried.indexOf(DEFAULT_PSTYLE);
-            if (ds >= 0 && !"Normal".equals(p.style)) {
+            if (!"Normal".equals(p.style)) {
                 // restyled after it was read: its own pStyle is already written above
-                carried = carried.substring(0, ds) + carried.substring(ds + DEFAULT_PSTYLE.length());
+                carried = dropCarried(carried, PSTYLE_OPEN);
+            }
+            if (!Paragraph.LEFT.equals(p.align)) {
+                // realigned after it was read: its own jc is already written above
+                carried = dropCarried(carried, JC_OPEN);
             }
             String sorted = schemaOrder(b.substring(inner) + carried, PPR_ORDER);
             b.setLength(inner);
@@ -1126,6 +1198,13 @@ final class DocxWriter {
     }
 
     private int bookmarkId = 1000;
+
+    /// `carried` without the empty element that starts with `open`.
+    private static String dropCarried(String carried, String open) {
+        int at = carried.indexOf(open);
+        int end = at < 0 ? -1 : carried.indexOf("/>", at);
+        return end < 0 ? carried : carried.substring(0, at) + carried.substring(end + 2);
+    }
 
     // Word keeps a drop cap in a framed paragraph of its own before the one it starts: the
     // frame carries the first letter, and the body the rest.

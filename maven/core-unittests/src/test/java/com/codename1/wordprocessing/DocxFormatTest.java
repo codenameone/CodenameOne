@@ -380,4 +380,31 @@ class DocxFormatTest extends UITestBase {
         assertTrue(num.indexOf("1234ABCD") > 0, num);
         assertTrue(num.lastIndexOf("<w:abstractNum ") < num.indexOf("<w:num "), num);
     }
+
+    @Test
+    void blockContentControlsAndExplicitParagraphPropertiesSurviveASave() throws IOException {
+        String body = "<w:document xmlns:w=\"x\"><w:body><w:sdt><w:sdtPr><w:id w:val=\"-42\"/>"
+                + "<w:docPartObj><w:docPartGallery w:val=\"Table of Contents\"/><w:docPartUnique/>"
+                + "</w:docPartObj></w:sdtPr><w:sdtEndPr/><w:sdtContent><w:p><w:r><w:t>Contents"
+                + "</w:t></w:r></w:p><w:p><w:r><w:t>Intro</w:t></w:r></w:p></w:sdtContent></w:sdt>"
+                + "<w:p><w:pPr><w:pStyle w:val=\"Normal\"/><w:jc w:val=\"left\"/></w:pPr><w:r>"
+                + "<w:t>Body</w:t></w:r></w:p></w:body></w:document>";
+        Document d = read(zip(new String[] {"word/document.xml"}, new String[] {body}));
+        assertEquals("Contents", ((Paragraph) d.get(0)).text.plainText());
+        String xml = DocxSmartArtTest.part(docx(d), "word/document.xml");
+        int open = xml.indexOf("<w:sdt");
+        assertTrue(open >= 0 && xml.indexOf("<w:id w:val=\"-42\"/>") > open, xml);
+        assertTrue(xml.indexOf("<w:docPartUnique/>") > 0 && xml.indexOf("<w:sdtEndPr/>") > 0, xml);
+        // the wrapper closes after the last block it held, before the body paragraph
+        int close = xml.indexOf("</w:sdtContent></w:sdt>");
+        assertTrue(close > xml.indexOf("Intro") && close < xml.indexOf("Body"), xml);
+        assertTrue(xml.indexOf("<w:pStyle w:val=\"Normal\"/>") > close, xml);
+        assertTrue(xml.indexOf("<w:jc w:val=\"left\"/>") > close, xml);
+        // realigned after reading, the carried left alignment gives way to the new one
+        Paragraph p = (Paragraph) d.get(2);
+        Document e = d.withBlock(2, p.withAlign(Paragraph.CENTER));
+        String edited = DocxSmartArtTest.part(docx(e), "word/document.xml");
+        assertTrue(edited.indexOf("<w:jc w:val=\"left\"/>") < 0, edited);
+        assertTrue(edited.indexOf("<w:jc w:val=\"center\"/>") > 0, edited);
+    }
 }
