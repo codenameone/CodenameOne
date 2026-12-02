@@ -55,7 +55,7 @@ class DocxStatedPropsTest extends UITestBase {
                 + "<w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>");
         String xml = TextBreakTest.documentXml(d);
         assertTrue(xml.indexOf("<w:numId w:val=\"0\"/>") > 0, xml);
-        assertTrue(xml.indexOf("<w:ind w:left=\"0\" w:right=\"0\" w:firstLine=\"0\"/>") > 0, xml);
+        assertTrue(xml.indexOf("<w:ind w:left=\"0\" w:firstLine=\"0\"/>") > 0, xml);
         // the plain paragraph gains neither
         assertTrue(TextBreakTest.count(xml, "<w:ind ") == 1, xml);
         assertTrue(TextBreakTest.count(xml, "<w:numPr>") == 1, xml);

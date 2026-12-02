@@ -1305,6 +1305,9 @@ final class AsciiDocFormat {
             } else if (object instanceof Picture) {
                 Picture p = (Picture) object;
                 ps.add(new Piece("image:" + target(p) + "[" + imageAttrs(p) + "]", s, true));
+            } else if (object instanceof TextBreak) {
+                // no inline page break in AsciiDoc: a line break, as it was read before
+                ps.add(new Piece("\n", s, false));
             } else if (object == null) {
                 ps.add(new Piece(text.runText(i), s, false));
             }

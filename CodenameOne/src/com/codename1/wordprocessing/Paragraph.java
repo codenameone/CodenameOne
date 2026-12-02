@@ -208,10 +208,14 @@ public final class Paragraph implements Block {
     // that file's list definition while the paragraph's list is unchanged. Not part of equals.
     final String sourceList;
 
-    /// Whether the file stated this paragraph's indents itself rather than leaving them to its
-    /// style or list, so a writer states them again even where they are zero: a zero there
-    /// overrides the indent the style or the list level would give.
-    final boolean statedIndent;
+    /// Which of this paragraph's indents the file stated itself rather than leaving them to its
+    /// style or list, `STATED_` bits, so a writer states them again even where they are zero:
+    /// a zero there overrides the indent the style or the list level would give.
+    final int statedIndent;
+
+    static final int STATED_LEFT = 1;
+    static final int STATED_RIGHT = 2;
+    static final int STATED_FIRST = 4;
 
     /// A `Normal` paragraph with default layout.
     ///
@@ -331,7 +335,7 @@ public final class Paragraph implements Block {
     }
 
     /// A copy whose indents the file stated directly; see `statedIndent`.
-    Paragraph withStatedIndent(boolean value) {
+    Paragraph withStatedIndent(int value) {
         Ext x = ext();
         x.statedIndent = value;
         return with(x);
@@ -365,7 +369,7 @@ public final class Paragraph implements Block {
         boolean dropCapMargin;
         String propMarkup = "";
         String sourceList = "";
-        boolean statedIndent;
+        int statedIndent;
     }
 
     private Ext ext() {

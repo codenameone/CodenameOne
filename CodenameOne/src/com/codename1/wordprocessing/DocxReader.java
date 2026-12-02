@@ -1747,8 +1747,9 @@ final class DocxReader {
                         Paragraph.NO_LIST.equals(list) && direct.numId == null ? ""
                                 : p.numId + '|' + list + '|'
                                 + listFormat + '|' + level + '|' + start)
-                .withStatedIndent(direct.indent != null || direct.rightIndent != null
-                        || direct.firstLine != null));
+                .withStatedIndent((direct.indent != null ? Paragraph.STATED_LEFT : 0)
+                        | (direct.rightIndent != null ? Paragraph.STATED_RIGHT : 0)
+                        | (direct.firstLine != null ? Paragraph.STATED_FIRST : 0)));
     }
 
     /// Whether an element only wraps rows of a table, or cells of a row: a content control or

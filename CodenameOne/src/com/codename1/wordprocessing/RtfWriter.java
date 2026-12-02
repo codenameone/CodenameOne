@@ -490,6 +490,8 @@ final class RtfWriter {
             b.append('}');
         } else if (obj instanceof Picture) {
             picture(b, (Picture) obj);
+        } else if (obj instanceof TextBreak) {
+            b.append(((TextBreak) obj).isPage() ? "\\page " : "\\column ");
         } else if (obj instanceof EmbeddedComponent) {
             Picture p = ((EmbeddedComponent) obj).toPicture("e");
             if (p != null) {

@@ -1275,14 +1275,20 @@ final class DocxWriter {
             }
             b.append("</w:tabs>");
         }
-        if (p.indent != 0 || p.firstLine != 0 || p.rightIndent != 0 || p.statedIndent) {
+        if (p.indent != 0 || p.firstLine != 0 || p.rightIndent != 0 || p.statedIndent != 0) {
             // indents the file stated are stated again, zeros too: a zero overrides the
-            // indent of the paragraph's style or list level, and leaving it out restores that
-            b.append("<w:ind w:left=\"").append(tw(p.indent)).append('"');
-            if (p.rightIndent != 0 || p.statedIndent) {
+            // indent of the paragraph's style or list level, and leaving it out restores that.
+            // A side the file left to the style or list stays unstated: the model holds no list
+            // level's indent, so a zero written there would be invented
+            b.append("<w:ind");
+            if (p.indent != 0 || p.statedIndent == 0
+                    || (p.statedIndent & Paragraph.STATED_LEFT) != 0) {
+                b.append(" w:left=\"").append(tw(p.indent)).append('"');
+            }
+            if (p.rightIndent != 0 || (p.statedIndent & Paragraph.STATED_RIGHT) != 0) {
                 b.append(" w:right=\"").append(tw(p.rightIndent)).append('"');
             }
-            if (p.statedIndent && p.firstLine == 0) {
+            if ((p.statedIndent & Paragraph.STATED_FIRST) != 0 && p.firstLine == 0) {
                 b.append(" w:firstLine=\"0\"");
             } else if (p.firstLine > 0) {
                 b.append(" w:firstLine=\"").append(tw(p.firstLine)).append('"');

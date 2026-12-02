@@ -681,7 +681,8 @@ final class MarkdownFormat {
                 b.append("[^").append(notes.size()).append(']');
                 continue;
             }
-            String t = object instanceof Field ? ((Field) object).result : text.runText(i);
+            String t = object instanceof Field ? ((Field) object).result
+                    : object instanceof TextBreak ? "\n" : text.runText(i);
             if ("Monospace".equals(s.font) && !"Monospace".equals(base.font)
                     && t.indexOf('`') < 0) {
                 b.append('`').append(t).append('`');
