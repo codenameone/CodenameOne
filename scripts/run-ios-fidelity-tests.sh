@@ -105,8 +105,16 @@ xcrun simctl install "$SIM_UDID" "$APP_BUNDLE"
 rf_log "Launching $BUNDLE_ID (Metal pipeline)"
 xcrun simctl terminate "$SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 # Metal layer validation forwarded into the app process (mirrors the CN1SS iOS job).
-SIMCTL_CHILD_MTL_DEBUG_LAYER=1 xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || \
-  xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+# The launch output used to go to /dev/null, so an app that never started left
+# nothing but a timeout behind. Keep it in the artifacts.
+LAUNCH_LOG="$ARTIFACTS_DIR/simctl-launch.txt"
+if ! SIMCTL_CHILD_MTL_DEBUG_LAYER=1 xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" >"$LAUNCH_LOG" 2>&1; then
+  rf_log "First launch failed: $(tr '\n' ' ' < "$LAUNCH_LOG")"
+  if ! xcrun simctl launch "$SIM_UDID" "$BUNDLE_ID" >>"$LAUNCH_LOG" 2>&1; then
+    rf_log "Second launch failed: $(tail -n 3 "$LAUNCH_LOG" | tr '\n' ' ')"
+  fi
+fi
+rf_log "Launch: $(tr '\n' ' ' < "$LAUNCH_LOG")"
 
 END_MARKER="CN1SS:SUITE:FINISHED"
 TIMEOUT_SECONDS="${CN1SS_FIDELITY_TIMEOUT:-600}"
@@ -115,7 +123,13 @@ rf_log "Waiting up to ${TIMEOUT_SECONDS}s for $END_MARKER"
 while true; do
   if grep -q "$END_MARKER" "$TEST_LOG" 2>/dev/null; then rf_log "Suite finished"; break; fi
   NOW="$(date +%s)"
-  if [ $(( NOW - START_TIME )) -ge "$TIMEOUT_SECONDS" ]; then rf_log "TIMEOUT"; break; fi
+  if [ $(( NOW - START_TIME )) -ge "$TIMEOUT_SECONDS" ]; then
+    rf_log "TIMEOUT"
+    # A crash at startup looks exactly like a hang from here; keep any report.
+    find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -newer "$LAUNCH_LOG" \
+      \( -name 'FidelityApp*' -o -name '*fidelity*' \) -exec cp {} "$ARTIFACTS_DIR/" \; 2>/dev/null || true
+    break
+  fi
   sleep 3
 done
 sleep 2

@@ -149,6 +149,13 @@ export CN1_MAVEN_REPO_LOCAL="$REPO"
 on17() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
          if [ -z "$JDK17" ]; then echo "no JDK 17: set JAVA17_HOME" >&2; return 1; fi
          JAVA_HOME="$JDK17" PATH="$JDK17/bin:$PATH" "$@"; }
+# website-docs.yml runs scripts/website/build.sh on JDK 25: the skin designer
+# it builds targets release 17, so tools/env.sh's JDK 8 cannot compile it.
+JDK25="${JAVA25_HOME:-}"
+if [ -z "$JDK25" ] && [ -x /usr/libexec/java_home ]; then JDK25="$(/usr/libexec/java_home -v 25 2>/dev/null || true)"; fi
+on25() { if [ "$VALIDATE" = 1 ]; then "$@"; return; fi
+         if [ -z "$JDK25" ]; then echo "no JDK 25: set JAVA25_HOME" >&2; return 1; fi
+         JAVA_HOME="$JDK25" PATH="$JDK25/bin:$PATH" "$@"; }
 
 # Snapshots in this checkout's repository, for the gates that compile against
 # Codename One. Installed once, and reinstalled when
@@ -157,8 +164,14 @@ SNAPSHOTS_READY=0
 need_snapshots() {
   [ "$SNAPSHOTS_READY" = 1 ] && return 0
   [ "$VALIDATE" = 1 ] && return 0
+  # Keyed on the sources themselves, not on this branch's diff: merging master
+  # brings new core without the branch touching it, and the old key then kept
+  # snapshots that lacked master's new API (the site build failed compiling
+  # the JavaScript port against them).
+  local tree
+  tree="$( (git ls-tree -r HEAD -- CodenameOne Ports/JavaSE Ports/Android Ports/CLDC11 Ports/JavaScriptPort maven vm/JavaAPI vm/backend; git diff HEAD -- CodenameOne Ports maven vm) | git hash-object --stdin)"
   if [ -f "$REPO/com/codenameone/codenameone-maven-plugin/8.0-SNAPSHOT/codenameone-maven-plugin-8.0-SNAPSHOT.jar" ] && [ -f "$REPO/com/codenameone/codenameone-javac/8.0-SNAPSHOT/codenameone-javac-8.0-SNAPSHOT.jar" ] &&
-     ! changed '^(CodenameOne|Ports/(JavaSE|Android|CLDC11)|maven/(core|javase|android|css-compiler|codenameone-maven-plugin|build-engine|annotation-processor|backend|python-runtime|flutter-runtime|dart-runtime|rive-runtime))/'; then
+     [ "$(cat "$REPO/.cn1-snapshot-tree" 2>/dev/null)" = "$tree" ]; then
     SNAPSHOTS_READY=1; return 0
   fi
   note "installing Codename One snapshots into maven/.m2-repo"
@@ -168,6 +181,7 @@ need_snapshots() {
   # JDK 17, as CI: it is what activates the flutter-modules profile.
   if (cd maven && on17 mvn -B -q -ntp install -Plocal-dev-javase -DskipTests -Dmaven.javadoc.skip=true \
         -Dmaven.source.skip=true -Dspotbugs.skip=true -Dpmd.skip=true -Dcheckstyle.skip=true); then
+    echo "$tree" > "$REPO/.cn1-snapshot-tree"
     SNAPSHOTS_READY=1
   else
     FAILED+=("installing snapshots (mvn install -Plocal-dev-javase)"); return 1

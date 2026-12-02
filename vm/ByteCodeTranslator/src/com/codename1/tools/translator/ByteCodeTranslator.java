@@ -1668,7 +1668,8 @@ public class ByteCodeTranslator {
                 // write bitcode and ALL code generation happens in the one link step;
                 // under zig cc (no link-side inline threshold, see below) with full
                 // DWARF, the screenshot suite's link took 76 minutes of an arm64 run
-                // and x64 runners were lost inside it.
+                // and x64 runners were lost inside it. The Python conformance binary,
+                // which carries a whole test suite, needed more than a 16 GB runner.
                 writer.append("option(CN1_THIN_LTO \"ThinLTO for the Release executable\" ON)\n");
                 writer.append("if(CN1_THIN_LTO AND CMAKE_C_COMPILER_ID MATCHES \"Clang\")\n");
                 writer.append("    target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-flto=thin>)\n");
