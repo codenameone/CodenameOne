@@ -107,15 +107,30 @@ xcrun simctl boot "$WATCH_UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$WATCH_UDID" -b 2>/dev/null || true
 
 # --- Build the watch target -------------------------------------------------
-BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cn1-watch-build-XXXXXX")"
-rw_log "Building $WATCH_TARGET for watchsimulator -> $BUILD_ROOT"
-xcodebuild -project "$PROJECT_PATH" -target "$WATCH_TARGET" \
-  -sdk watchsimulator -configuration Debug -arch arm64 \
-  ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO SYMROOT="$BUILD_ROOT" build \
-  > "$ARTIFACTS_DIR/watch-build.log" 2>&1 || {
-    rw_log "Watch build FAILED (see $ARTIFACTS_DIR/watch-build.log)"; tail -40 "$ARTIFACTS_DIR/watch-build.log" >&2; exit 5; }
-
-APP_PATH="$(/usr/bin/find "$BUILD_ROOT" -name "${WATCH_TARGET}.app" -maxdepth 3 | head -1)"
+# CN1_WATCH_PREBUILT_PRODUCTS: the Build/Products directory of an iOS build of
+# this same project. Its scheme embeds the watch app, so that build already
+# compiled this target (8k+ translation units on a 3-core runner); the suite
+# runs that app instead of compiling it again. Without it, build it here.
+APP_PATH=""
+if [ -n "${CN1_WATCH_PREBUILT_PRODUCTS:-}" ]; then
+  APP_PATH="$(/usr/bin/find "$CN1_WATCH_PREBUILT_PRODUCTS" -path '*-watchsimulator/*' \
+    -name "${WATCH_TARGET}.app" -maxdepth 2 -type d 2>/dev/null | head -1)"
+  if [ -n "$APP_PATH" ]; then
+    rw_log "Using the watch app the iOS build compiled: $APP_PATH"
+  else
+    rw_log "No ${WATCH_TARGET}.app under $CN1_WATCH_PREBUILT_PRODUCTS; building it"
+  fi
+fi
+if [ -z "$APP_PATH" ]; then
+  BUILD_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cn1-watch-build-XXXXXX")"
+  rw_log "Building $WATCH_TARGET for watchsimulator -> $BUILD_ROOT"
+  xcodebuild -project "$PROJECT_PATH" -target "$WATCH_TARGET" \
+    -sdk watchsimulator -configuration Debug -arch arm64 \
+    ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO SYMROOT="$BUILD_ROOT" build \
+    > "$ARTIFACTS_DIR/watch-build.log" 2>&1 || {
+      rw_log "Watch build FAILED (see $ARTIFACTS_DIR/watch-build.log)"; tail -40 "$ARTIFACTS_DIR/watch-build.log" >&2; exit 5; }
+  APP_PATH="$(/usr/bin/find "$BUILD_ROOT" -name "${WATCH_TARGET}.app" -maxdepth 3 | head -1)"
+fi
 [ -z "$APP_PATH" ] && { rw_log "Built watch .app not found under $BUILD_ROOT"; exit 5; }
 BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist" 2>/dev/null)"
 [ -z "$BUNDLE_ID" ] && { rw_log "Could not read CFBundleIdentifier from $APP_PATH"; exit 5; }

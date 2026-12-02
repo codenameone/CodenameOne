@@ -1486,9 +1486,12 @@ workflows of the samples, cn1libs and feature trees; nothing else.
   schedules, so golden capture and the nightlies dispatch them as before.
 - **One build per platform family, then the tests.** `scripts-ios.yml` builds
   the iOS and Mac ports once (`_build-ios-port.yml`, `mac_port: true`) and runs
-  Metal, watchOS, tvOS, macOS and iOS fidelity as steps of ONE `xcode-27` job:
-  every suite runs even after an earlier one fails, and the job fails at the
-  end. `linux-build-run.yml` holds every native ParparVM suite (Linux, Windows
+  Metal, watchOS, tvOS, macOS and iOS fidelity as steps of ONE `xcode-27` job
+  that **stops at the first failure** -- do not put `!cancelled()` back on a
+  suite step; only a failed suite's own upload steps run after it. xcodebuild
+  goes through `cn1_xcodebuild_quiet` (`scripts/lib/xcode.sh`): the full log is
+  a file in the suite's artifacts, the job log gets errors and verdicts only. A
+  teed build once made one job log 157 MB, which GitHub cannot display. `linux-build-run.yml` holds every native ParparVM suite (Linux, Windows
   cross and native, the ParparVM JVM tests) behind one `prepare-suite`
   producer, and Android fidelity runs inside `scripts-android.yml`. Do not split
   a suite back out into its own workflow or runner; the `xcode-27` image is

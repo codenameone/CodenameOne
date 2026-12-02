@@ -13094,7 +13094,13 @@ static BOOL cn1WaitForRecordPermission(void) {
     AVAudioSession *audioSession = [AVAudioSession sharedInstance];
     if ([NSThread isMainThread]) {
         // Waiting here could deadlock; answer from the recorded decision.
+#if TARGET_OS_WATCH
+        // The watch slice's floor is watchOS 10, where AVAudioSession's getter is
+        // deprecated; calling it there is a new warning kind and fails the census.
+        return [[AVAudioApplication sharedInstance] recordPermission] == AVAudioApplicationRecordPermissionGranted;
+#else
         return [audioSession recordPermission] == AVAudioSessionRecordPermissionGranted;
+#endif
     }
     __block BOOL granted = NO;
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);

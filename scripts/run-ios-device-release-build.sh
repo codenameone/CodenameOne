@@ -137,7 +137,7 @@ XCODE_BUILD_CMD=(
   build
 )
 
-if ! "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
+if ! cn1_xcodebuild_quiet "$BUILD_LOG" "${XCODE_BUILD_CMD[@]}"; then
   # tvOS-heavy runners hit the same destination-enumeration bug documented in
   # run-ios-ui-tests.sh: the multi-platform scheme lists ONLY Apple TV
   # destinations, so { generic:1, platform:iOS } cannot match even though the
@@ -163,7 +163,7 @@ if ! "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
     # retry: failing loudly beats the silent mis-build, and the primary path above (destination,
     # no -sdk) is the one that builds a companion project correctly.
     RETRY_CMD+=(-sdk iphoneos)
-    if "${RETRY_CMD[@]}" | tee "$BUILD_LOG"; then
+    if cn1_xcodebuild_quiet "$BUILD_LOG" "${RETRY_CMD[@]}"; then
       rd_log "Retry without destination succeeded"
     else
       rd_log "STAGE:IOS_DEVICE_RELEASE_BUILD_FAILED -> See $BUILD_LOG (after destination retry)"
