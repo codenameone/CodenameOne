@@ -211,10 +211,14 @@ public class StoreAudit {
         {"photo library", "\\bopenGallery\\(|\\bopenImageGallery\\(", "ios.NSPhotoLibraryUsageDescription"},
     };
 
-    /// Multi-select gallery types. On iOS they go through PhotoKit or the
-    /// QBImagePicker pod, which read the library itself and so prompt for
-    /// library access; the single-item types use the system picker, which
-    /// hands back only what the user picked and asks for nothing.
+    /// Multi-select gallery types. On iOS both multi-select paths read the
+    /// photo library: the QBImagePicker pod enumerates it, and the
+    /// ios.usePhotoKitForMultigallery path re-fetches every pick through
+    /// PHAsset (CodenameOne_GLViewController picker:didFinishPicking:), which
+    /// needs library authorization. The single-item types use the system
+    /// picker, which hands back only what the user picked and asks for nothing.
+    /// Only the constant names are matched; a type passed as a variable or a
+    /// literal is invisible here, which is why the "unused" finding is a NOTE.
     static final String GALLERY_MULTI = "\\bGALLERY_(IMAGE|VIDEO|ALL)_MULTI\\b";
 
     /// Data minimization for photos: an app that only lets the user pick an
@@ -222,28 +226,37 @@ public class StoreAudit {
     static void checkPhotoScope() {
         List<Hit> gallery = grepCode("\\bopenGallery\\(|\\bopenImageGallery\\(");
         List<Hit> multi = grepCode(GALLERY_MULTI);
-        if ("true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect")) && multi.isEmpty()) {
-            add(Sev.HIGH, "PHOTOS-MULTISELECT-UNUSED", "codenameone_settings.properties",
-                    "ios.enableGalleryMultiselect=true but no GALLERY_*_MULTI pick was found. It links a full photo library picker the app never shows.",
-                    "Remove the hint; openGallery(..., GALLERY_IMAGE) needs no library access.");
+        boolean multiOn = "true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect"));
+        if (multiOn && multi.isEmpty()) {
+            add(Sev.NOTE, "PHOTOS-MULTISELECT-UNUSED", "codenameone_settings.properties",
+                    "ios.enableGalleryMultiselect=true but no GALLERY_*_MULTI constant was found, so it may link a multi-select picker the app never shows.",
+                    "Remove the hint if the app only picks one item; openGallery(..., GALLERY_IMAGE) needs no library access.");
         }
-        if (!multi.isEmpty() && !"true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect"))) {
+        if (!multi.isEmpty() && !multiOn) {
             add(Sev.BLOCKER, "PHOTOS-MULTISELECT-OFF", at(multi.get(0)),
-                    "A GALLERY_*_MULTI pick without ios.enableGalleryMultiselect=true throws a RuntimeException on iOS.",
-                    "Use GALLERY_IMAGE for a single pick, or set the hint if several images are really needed.");
+                    "A GALLERY_*_MULTI pick without ios.enableGalleryMultiselect=true is unsupported on iOS and throws.",
+                    "Use GALLERY_IMAGE for a single pick, or set ios.enableGalleryMultiselect=true if several items are really needed.");
         }
         if (!multi.isEmpty()) {
             add(Sev.NOTE, "PHOTOS-FULL-ACCESS", at(multi.get(0)),
-                    "A multi-select gallery pick reads the photo library itself on iOS, so the user is asked for library access.",
-                    "If the feature needs one image, use GALLERY_IMAGE (system picker, no prompt); otherwise make sure ios.NSPhotoLibraryUsageDescription says why several are needed.");
+                    "A multi-select pick reads the photo library on iOS, so the user is asked for library access; a single pick is the system picker and asks for nothing.",
+                    "Use GALLERY_IMAGE if one item is enough; otherwise make ios.NSPhotoLibraryUsageDescription say why several are needed.");
         }
         if (gallery.isEmpty()) {
             return;
         }
         if ("true".equals(hints.getProperty("codename1.arg.android.requestReadMediaPermissions"))) {
             add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
-                    "android.requestReadMediaPermissions=true adds READ_MEDIA_IMAGES, but openGallery uses the system picker and needs no permission. Play refuses broad photo access unless it is the app's core purpose.",
+                    "android.requestReadMediaPermissions=true adds READ_MEDIA_IMAGES, but openGallery uses the system picker and does not need it. Play refuses broad photo access unless it is the app's core purpose.",
                     "Remove the hint unless the app reads the media library itself, then fill Play's Photo and Video Permissions declaration.");
+        }
+        if ("true".equals(hints.getProperty("codename1.arg.android.blockExternalStoragePermission"))) {
+            // Below API 33 the port asks for WRITE_EXTERNAL_STORAGE before it
+            // opens the picker (PermissionsHelper); the builder declares it
+            // with maxSdkVersion=32, so it never reaches Android 13+.
+            add(Sev.HIGH, "PHOTOS-STORAGE-BLOCKED", "codenameone_settings.properties",
+                    "android.blockExternalStoragePermission=true removes WRITE_EXTERNAL_STORAGE, which openGallery asks for on Android 12 and older; the gallery cannot open there.",
+                    "Remove the hint; the builder already limits that permission to API 32 and below.");
         }
         StringBuilder xperm = new StringBuilder();
         for (String k : hints.stringPropertyNames()) {
@@ -251,10 +264,9 @@ public class StoreAudit {
                 xperm.append(hints.getProperty(k)).append('\n');
             }
         }
-        Matcher m = Pattern.compile("android\\.permission\\.(READ_EXTERNAL_STORAGE|READ_MEDIA_VISUAL_USER_SELECTED)\\b").matcher(xperm);
-        if (m.find()) {
+        if (Pattern.compile("android\\.permission\\.READ_EXTERNAL_STORAGE\\b").matcher(xperm).find()) {
             add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
-                    m.group(1) + " is declared, but openGallery uses the system picker and needs no storage or media permission.",
+                    "READ_EXTERNAL_STORAGE is declared, but openGallery does not need it (the port asks for the WRITE_EXTERNAL_STORAGE the builder already declares, up to API 32).",
                     "Remove it unless the app reads shared storage itself.");
         }
     }
