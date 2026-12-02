@@ -4452,28 +4452,31 @@ public final class PackagePassthrough {
         if (drawingId == null || drawingId.length() == 0) {
             return;
         }
-        for (Map<String, String> r : tags(rels, "Relationship")) {
-            String t = r.get("Target");
-            if (!drawingId.equals(r.get("Id")) || t == null || r.get("Type") == null
-                    || "External".equals(r.get("TargetMode"))) {
-                continue;
+        Map<String, String> r = null;
+        for (Map<String, String> c : tags(rels, "Relationship")) {
+            if (drawingId.equals(c.get("Id")) && c.get("Target") != null && c.get("Type") != null
+                    && !"External".equals(c.get("TargetMode"))) {
+                r = c;
+                break;
             }
-            String path = ZipParts.resolve(srcMain, t);
-            if (!src.containsKey(path)) {
-                return;
-            }
-            carried.put(placed, utf8(dm.substring(0, ext) + replaceFirstAttr(dm.substring(ext),
-                    "relId=\"" + drawingId + "\"", "relId=\"" + KEPT_ID + "Dsp" + drawingId + "\"")));
-            if (!drawings.add(drawingId)) {
-                return;
-            }
-            String to = moved.get(path);
-            String dest = to != null ? to : carryPart(src, out, path, carried, moved);
-            extra.append("<Relationship Id=\"").append(attr(KEPT_ID + "Dsp" + drawingId))
-                    .append("\" Type=\"").append(attr(r.get("Type"))).append("\" Target=\"/")
-                    .append(attr(dest)).append("\"/>");
+        }
+        if (r == null) {
             return;
         }
+        String path = ZipParts.resolve(srcMain, r.get("Target"));
+        if (!src.containsKey(path)) {
+            return;
+        }
+        carried.put(placed, utf8(dm.substring(0, ext) + replaceFirstAttr(dm.substring(ext),
+                "relId=\"" + drawingId + "\"", "relId=\"" + KEPT_ID + "Dsp" + drawingId + "\"")));
+        if (!drawings.add(drawingId)) {
+            return;
+        }
+        String to = moved.get(path);
+        String dest = to != null ? to : carryPart(src, out, path, carried, moved);
+        extra.append("<Relationship Id=\"").append(attr(KEPT_ID + "Dsp" + drawingId))
+                .append("\" Type=\"").append(attr(r.get("Type"))).append("\" Target=\"/")
+                .append(attr(dest)).append("\"/>");
     }
 
     /// [#keptRelationships] for the other parts the writer wrote (headers and footers): there a
