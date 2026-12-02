@@ -325,7 +325,7 @@ IMAP fetches with `BODY.PEEK[]`, so reading a message doesn't mark it.
 
 POP3 has one folder, `INBOX`, and no read mark. There `unseenOnly` is ignored
 and `markSeen` does nothing, so delete what you've handled or remember its
-uid. A POP3 delete takes effect when `close` ends the session cleanly. An IMAP
+UID. A POP3 delete takes effect when `close` ends the session cleanly. An IMAP
 delete flags the message and expunges the folder at once.
 
 As with SMTP, credentials never cross a connection that isn't encrypted unless
