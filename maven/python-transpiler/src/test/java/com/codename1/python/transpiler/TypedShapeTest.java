@@ -241,4 +241,22 @@ class TypedShapeTest {
         assertTrue(Pattern.compile("b_cur == null \\? pt_TM_\\w*_ok\\(").matcher(body).find(),
                 "the typed version calls the method directly");
     }
+    @Test
+    void neverReboundGlobalIsALiteral() throws Exception {
+        String j = main("TRACING = False\nLIMIT = 7\n\nclass S:\n    def run(self, n):\n        c = 0\n"
+                + "        while c < n:\n            if TRACING:\n                print(c)\n            c += LIMIT\n"
+                + "        return c\n\nprint(S().run(50))\n");
+        String body = typedBody(j, "_run(");
+        assertTrue(!Pattern.compile("\\bg\\(").matcher(body).find(), "no read goes through the globals array");
+    }
+
+    @Test
+    void closureStoreUsesTheTypedCopy() throws Exception {
+        String j = main("class R:\n    def __init__(self):\n        self.count = 3\n\n"
+                + "class Q:\n    def __init__(self):\n        self.count = 'x'\n\n"
+                + "def make():\n    def fn(rec):\n        rec.count = rec.count - 1\n        return rec.count\n    return fn\n\n"
+                + "f = make()\nr = R()\nprint(f(r), f(r))\n");
+        assertTrue(Pattern.compile("\\w+ == \\w+ && !\\w+\\.extra\\) \\{\\s*if \\(\\w+ instanceof Long\\)").matcher(j).find(),
+                "the store writes the typed slot through the copy the reads use");
+    }
 }

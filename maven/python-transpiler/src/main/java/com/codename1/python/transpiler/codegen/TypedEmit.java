@@ -6309,6 +6309,10 @@ final class TypedEmit {
                     // it escape, so nothing assumes its every caller.
                     return new E("g(" + em.slot(n) + ")", Ty.OBJECT);
                 }
+                Constant cv = in.constantValue(n);
+                if (cv != null) {
+                    return expr1(cv);
+                }
                 Ty t = in.globals.get(n);
                 if (t == null || t.k == Ty.K.BOT) {
                     // No type known (bound only through globals(), a star
@@ -9926,17 +9930,23 @@ final class TypedEmit {
     }
 
     String fieldSetCase(Layouts.Cls k, String f, String v) {
+        return fieldSetCase(k, f, v, "");
+    }
+
+    /// The same store on another object: `r` prefixes each field name
+    /// (`"h."`), empty inside the class.
+    String fieldSetCase(Layouts.Cls k, String f, String v, String r) {
         Ty t = typedField(k, f);
         if (guardedField(k, f) && t.k != Ty.K.INT) {
             StringBuilder b = new StringBuilder();
-            fitInto(v, t, "t_" + Emitter.mangle(f), "b_" + Emitter.mangle(f), b, 5);
+            fitInto(v, t, r + "t_" + Emitter.mangle(f), r + "b_" + Emitter.mangle(f), b, 5);
             return b.toString().trim();
         }
         if (t.k == Ty.K.INT) {
             String m = Emitter.mangle(f);
-            return "if (" + v + " instanceof Long) {\n                        t_" + m + " = ((Long) " + v
-                    + ").longValue();\n                        b_" + m + " = null;\n                    } else {\n"
-                    + "                        b_" + m + " = " + v + ";\n                    }";
+            return "if (" + v + " instanceof Long) {\n                        " + r + "t_" + m + " = ((Long) " + v
+                    + ").longValue();\n                        " + r + "b_" + m + " = null;\n                    } else {\n"
+                    + "                        " + r + "b_" + m + " = " + v + ";\n                    }";
         }
         return "t_" + Emitter.mangle(f) + " = " + unbox(v, t) + ";";
     }

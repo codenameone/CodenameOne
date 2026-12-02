@@ -2543,6 +2543,23 @@ final class Infer {
         return facts.globalStored(n) && p.dynStored.contains(n);
     }
 
+    /// The literal global `n` holds for the whole run -- a [#constantGlobal]
+    /// whose one binding here is `n = <constant>` -- or null. A read of it
+    /// is the literal: AWFY Richards tested `_TRACING` through the globals
+    /// array on every turn of its scheduler loop.
+    Constant constantValue(String n) {
+        if (!constantGlobal(n)) {
+            return null;
+        }
+        for (Stmt s : body) {
+            if (s instanceof Assign && ((Assign) s).targets.size() == 1 && isName(((Assign) s).targets.get(0), n)) {
+                Expr v = ((Assign) s).value;
+                return v instanceof Constant && ((Constant) v).kind != Constant.Kind.ELLIPSIS && ((Constant) v).kind != Constant.Kind.BYTES ? (Constant) v : null;
+            }
+        }
+        return null;
+    }
+
     boolean constantGlobal(String n) {
         return moduleScope.resolve(n) == Scope.Binding.GLOBAL && constantGlobal(n, 0);
     }

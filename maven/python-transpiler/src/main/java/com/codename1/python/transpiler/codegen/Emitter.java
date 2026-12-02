@@ -923,8 +923,10 @@ public final class Emitter {
                 // free variable, NameError when unbound.
                 return (inlinedIn(sc, o) ? "l(" : "lf(") + cellVar(o, n) + "[0], " + javaString(n) + ")";
             }
-            case GLOBAL:
-                return "g(" + slot(n) + ")";
+            case GLOBAL: {
+                Constant cv = infer == null ? null : infer.constantValue(n);
+                return cv != null ? constant(cv) : "g(" + slot(n) + ")";
+            }
             case CLASS: {
                 Integer s = slotIndex.get(n);
                 if (s == null && moduleScope.assigned.contains(n)) {
@@ -1646,7 +1648,17 @@ public final class Emitter {
                 fieldSet(a.attr, o, value, storeSite(a.attr), out, ind);
                 return;
             }
-            out.append(storeSite(a.attr)).append(".set(").append(expr(a.value)).append(", ").append(value)
+            String recv = expr(a.value);
+            String rl = rawLocal(recv);
+            if (rl != null && isJavaIdent(value) && pairShadowStore(a.attr, rl, value, out, ind)) {
+                out.append("{\n");
+                indent(out, ind + 1);
+                out.append(storeSite(a.attr)).append(".set(").append(rl).append(", ").append(value).append(");\n");
+                indent(out, ind);
+                out.append("}\n");
+                return;
+            }
+            out.append(storeSite(a.attr)).append(".set(").append(recv).append(", ").append(value)
                     .append(");\n");
         } else if (t instanceof Subscript) {
             Subscript sub = (Subscript) t;
@@ -5411,6 +5423,39 @@ public final class Emitter {
         return null;
     }
 
+    /// `o.name = v` into a typed field held beside the object that replaces
+    /// it (a guessed int, say), through the copy the reads use: the store
+    /// the class's own setField makes, then `else `, for the caller's
+    /// generic store. False, writing nothing, where it does not apply.
+    /// Without it every such store in generic code -- a closure over the
+    /// object -- went through the site (AWFY Richards' task records). The
+    /// field never misses, so only an attribute held outside the compiled
+    /// fields (extra) needs the site's marker. Only this module's own
+    /// classes: the conversion names helpers (u_<class>) its module declares.
+    private boolean pairShadowStore(String name, String o, String v, StringBuilder out, int ind) {
+        String h = shadowVar.get(o);
+        Layouts.Cls k = h != null ? shadowCls.get(o) : null;
+        Layouts.Cls hs = null;
+        for (Layouts.Cls c = k; c != null && hs == null; c = c.parent) {
+            hs = c.fields.contains(name) ? c : null;
+        }
+        if (hs == null || hs.typed == null || hs.typed != typedEmit || k.frozenStores()) { //NOPMD CompareObjectsWithEquals - identity is meant
+            return false;
+        }
+        Ty pt = hs.typed.typedField(hs, name);
+        if (pt == null || pt.k != Ty.K.INT && !hs.typed.guardedField(hs, name)) {
+            return false;
+        }
+        out.append("if (").append(h).append(" == ").append(o).append(" && !").append(h).append(".extra) {\n");
+        for (String line : hs.typed.fieldSetCase(hs, name, v, h + ".").split("\n")) {
+            indent(out, ind + 1);
+            out.append(line.trim()).append('\n');
+        }
+        indent(out, ind);
+        out.append("} else ");
+        return true;
+    }
+
     /// `o.name = v` for a compiled field; `o` and `v` are already evaluated.
     private void fieldSet(String name, String o, String v, String site, StringBuilder out, int ind) {
         indent(out, ind);
@@ -5430,7 +5475,9 @@ public final class Emitter {
         }
         String h = shadowVar.get(o);
         Layouts.Cls hs = h != null ? ownerFor(name, shadowCls.get(o)) : null;
-        if (hs != null && !shadowCls.get(o).frozenStores() && (hs.typed == null || hs.typed.typedField(hs, name) == null)) {
+        Ty pt = hs == null || hs.typed == null ? null : hs.typed.typedField(hs, name);
+        boolean paired = pairShadowStore(name, o, v, out, ind);
+        if (!paired && hs != null && !shadowCls.get(o).frozenStores() && pt == null) {
             String f = h + ".f_" + mangle(name);
             out.append("if (").append(h).append(" == ").append(o).append(" && (").append(f).append(" != null || !")
                     .append(h).append(".extra)) {\n");
