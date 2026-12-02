@@ -1623,6 +1623,7 @@ final class DocxReader {
         st.bookmarks.addAll(blockBookmarks);
         blockBookmarks.clear();
         boolean propsDone = false;
+        boolean ownProps = false;
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
@@ -1631,6 +1632,7 @@ final class DocxReader {
                 continue;
             }
             if ("pPr".equals(x.name)) {
+                ownProps = true;
                 String[] sid = new String[1];
                 paraProps(x, direct, sid);
                 styleId = sid[0];
@@ -1690,7 +1692,9 @@ final class DocxReader {
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
                 && built.runStyle(0).revision == null && st.bookmarks.isEmpty()
-                && direct.markup == null) {
+                && direct.markup == null && !ownProps && built.runStyle(0).markup.length() == 0) {
+            // a paragraph with properties of its own (a style, alignment, indents, the run's
+            // language) stays a paragraph: a picture block writes none of them back
             // a picture block holds no bookmark or paragraph markup the model does not hold, so
             // such a picture stays a paragraph that holds it (bookmarks moved to a paragraph
             // that follows had nowhere to go after the last one of a part)

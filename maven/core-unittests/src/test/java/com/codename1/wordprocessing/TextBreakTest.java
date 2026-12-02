@@ -103,6 +103,18 @@ class TextBreakTest extends UITestBase {
     }
 
     @Test
+    void aCenteredPictureParagraphStaysCentered() throws IOException {
+        Picture pic = new Picture("i1", DocumentInlineTest.PNG, "image/png", 30, 20, "alt");
+        Paragraph p = new Paragraph("p", null, Paragraph.CENTER, Paragraph.NO_LIST, 0, 0, 0, 0,
+                0, 1, false, false, RichText.of(pic, TextStyle.DEFAULT));
+        Document back = DocxFormatTest.roundTrip(new Document(DocxFormatTest.list(p),
+                DocumentLayoutTest.SMALL, null, 1000));
+        // a picture block would drop the alignment
+        assertTrue(back.get(0) instanceof Paragraph);
+        assertEquals(Paragraph.CENTER, ((Paragraph) back.get(0)).align);
+    }
+
+    @Test
     void theNativeFormatKeepsTheBreak() throws IOException {
         RichText t = new RichText.Builder().append("a", TextStyle.DEFAULT)
                 .append(TextBreak.COLUMN_BREAK, TextStyle.DEFAULT.withBold(true))
