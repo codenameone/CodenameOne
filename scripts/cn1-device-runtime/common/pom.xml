@@ -565,6 +565,32 @@
                         </configuration>
                     </execution>
                     <!--
+                      The bundle "Try a sample push" sends, built from
+                      ../sample-push by the desktop push's own writer. Its
+                      classes stay out of target/classes: the iOS translation
+                      takes exactly one main.
+                    -->
+                    <execution>
+                        <id>build-sample-push</id>
+                        <phase>process-classes</phase>
+                        <goals><goal>exec</goal></goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <classpathScope>compile</classpathScope>
+                            <arguments>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>com.codenameone.devruntime.tools.BuildSampleBundle</argument>
+                                <argument>${project.basedir}/../sample-push</argument>
+                                <argument>${com.codenameone:codenameone-core:jar}</argument>
+                                <argument>${project.build.directory}/sample-push-classes</argument>
+                                <argument>${project.build.outputDirectory}/cn1-sample-push.cn1ip</argument>
+                                <argument>com.example.sample.SampleApp</argument>
+                                <argument>${cn1.version}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <!--
                       The API the IDE compiles against: the device's java.* and
                       Codename One core, code stripped. Not the runtime's own
                       classes: a program has no business naming them.

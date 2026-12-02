@@ -768,6 +768,7 @@ public class IdeForm extends Form {
             } else {
                 showProject(IdeProject.open(IdeProject.DEFAULT_NAME));
                 autorunIfAsked();
+                SamplePush.autorunIfAsked();
             }
         });
     }

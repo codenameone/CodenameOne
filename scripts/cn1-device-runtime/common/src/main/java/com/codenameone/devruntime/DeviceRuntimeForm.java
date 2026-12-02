@@ -119,12 +119,17 @@ public class DeviceRuntimeForm extends Form {
         body.getAllStyles().setMarginUnit(Style.UNIT_TYPE_DIPS);
         body.getAllStyles().setMargin(6, 2, 4, 4);
 
+        // For someone with no computer to pair -- an App Store reviewer: this
+        // app plays the computer and sends a sample through the same pairing,
+        // approval and run a real push gets.
+        Button sample = new Button("Try a sample push");
+        sample.addActionListener(e -> SamplePush.start());
         Button editor = new Button("No computer? Open the editor");
         editor.addActionListener(e -> IdeForm.showIt());
         sourceButton = source;
         stopButton = stop;
         Container buttons = new Container(BoxLayout.y());
-        buttons.add(source).add(stop).add(find).add(forget).add(editor);
+        buttons.add(source).add(stop).add(find).add(sample).add(forget).add(editor);
         buttons.getAllStyles().setMarginUnit(Style.UNIT_TYPE_DIPS);
         buttons.getAllStyles().setMargin(2, 3, 4, 4);
         // Otherwise the last button sits under the gesture bar / soft keys and

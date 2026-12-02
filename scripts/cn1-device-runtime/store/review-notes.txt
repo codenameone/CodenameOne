@@ -10,11 +10,18 @@ No computer is needed to review it:
 4. Tap the title (iPhone) or the sidebar (iPad) for projects, new files,
    and About and help, which shows the version and build.
 
-Optional: the computer icon (top left) is for developers who send their own
-project from their own computer on the same Wi-Fi with the Codename One Maven
-plugin. A one-time code shown on the computer must be typed on the device
-first. A received program's source is shown under "View and edit source", and
-"Edit" saves it as a project in the editor.
+Running a program sent from a computer, without a computer:
+1. Tap the computer icon (top left), then "Try a sample push".
+2. The app now plays the computer. It shows a six-digit pairing code, as a
+   computer would. Note it and tap Continue.
+3. The usual pairing prompt appears. Type the code and tap Pair.
+4. Choose Once or Always to approve the program.
+5. The sample runs with the "Slow interpreted mode" label. Long-press the
+   label to stop it. Its source is under "View and edit source", and "Edit"
+   saves it as a project in the editor.
+The attached video shows the same steps with a real computer: the Codename
+One Maven plugin sends a project over the network, the code is typed on the
+device, and the program runs.
 
 Permissions: the app declares camera, photo library, microphone, location
 (when in use) and contacts usage descriptions because programs the user writes

@@ -178,6 +178,11 @@ if [ -n "${CN1_DEVRUNTIME_IDE_AUTORUN:-}" ]; then
     mkdir -p "$DATA/Documents" && touch "$DATA/Documents/cn1ide-autorun"
 fi
 
+# Starts "Try a sample push" at launch; it still stops at the pairing prompt.
+if [ -n "${CN1_DEVRUNTIME_SAMPLE_PUSH:-}" ]; then
+    DATA="$(xcrun simctl get_app_container "$SIM_UDID" com.codenameone.devruntime data)"
+    mkdir -p "$DATA/Documents" && touch "$DATA/Documents/cn1-sample-push-autorun"
+fi
 echo "=== launching ==="
 xcrun simctl launch --console-pty "$SIM_UDID" com.codenameone.devruntime \
     > "$WORK/console.log" 2>&1 &

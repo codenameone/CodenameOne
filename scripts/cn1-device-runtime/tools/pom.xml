@@ -35,6 +35,14 @@
             <version>${cn1.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- The bundle writer, for BuildSampleBundle: the sample push is
+             packaged by the same code a desktop push uses. -->
+        <dependency>
+            <groupId>com.codenameone</groupId>
+            <artifactId>codenameone-parparvm</artifactId>
+            <version>${cn1.version}</version>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
             <artifactId>asm</artifactId>
