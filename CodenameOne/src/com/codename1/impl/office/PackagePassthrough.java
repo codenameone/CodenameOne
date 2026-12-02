@@ -5536,6 +5536,10 @@ public final class PackagePassthrough {
                 result.put("content.xml", utf8(anim));
             }
         }
+        if (src.containsKey("content.xml") && result.containsKey("content.xml")
+                && str(src.get("content.xml")).indexOf("<office:spreadsheet") >= 0) {
+            odsSettings(src, result);
+        }
         if (isText(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
             // the content part's own unused formats, as the common ones below
             String was = str(result.get("content.xml"));
@@ -5552,6 +5556,14 @@ public final class PackagePassthrough {
             }
             if (!dp.equals(was)) {
                 result.put("styles.xml", utf8(dp));
+            }
+            if (isPresentation(src)) {
+                // the carried master pages' date and time fields name the formats of the
+                // styles part's automatic styles, which the model never holds
+                String ds = textDataStyles(str(src.get("styles.xml")), dp, "office:automatic-styles");
+                if (!ds.equals(dp)) {
+                    result.put("styles.xml", utf8(ds));
+                }
             }
             if (isText(src)) {
                 String mp = textHiddenFurniture(str(src.get("styles.xml")),
@@ -6778,6 +6790,52 @@ public final class PackagePassthrough {
     /// rich text and every style property the model does not hold. The content automatic
     /// styles the table names (and those they name in turn: data styles, parents, maps) come
     /// along under a `cn1s` prefix, so none meets a style of the writer's own numbering.
+    /// The parts of a spreadsheet the model does not hold, put back into `result`: the data
+    /// styles (number, currency, boolean and the other formats, conditional sections and all)
+    /// of the content's automatic styles and of the common styles that the written parts lack
+    /// by name, and the iterative calculation settings. A format the written cells do not name
+    /// is only a definition, so nothing an edit changed can come back through one.
+    private static void odsSettings(Map<String, byte[]> src, Map<String, byte[]> result) {
+        String was = str(result.get("content.xml"));
+        String c = odsIteration(str(src.get("content.xml")),
+                textDataStyles(str(src.get("content.xml")), was, "office:automatic-styles"));
+        if (!c.equals(was)) {
+            result.put("content.xml", utf8(c));
+        }
+        if (src.containsKey("styles.xml") && result.containsKey("styles.xml")) {
+            String sw = str(result.get("styles.xml"));
+            String st = textDataStyles(str(src.get("styles.xml")), sw);
+            if (!st.equals(sw)) {
+                result.put("styles.xml", utf8(st));
+            }
+        }
+    }
+
+    /// `out` with the source's `table:iteration` (iterative calculation: its status, steps and
+    /// largest change) in its calculation settings, which the model never holds; `out` as it
+    /// is when it already states one, or the source states none.
+    static String odsIteration(String src, String out) {
+        int cs = src.indexOf("<table:calculation-settings");
+        int end = cs < 0 ? -1 : src.indexOf("</table:calculation-settings>", cs);
+        int it = end < 0 ? -1 : src.indexOf("<table:iteration", cs);
+        int[] span = it < 0 || it > end ? null : elementSpan(src, it);
+        if (span == null || out.indexOf("<table:iteration") >= 0) {
+            return out;
+        }
+        String iteration = src.substring(span[0], span[1]);
+        int o = out.indexOf("<table:calculation-settings");
+        int gt = o < 0 ? -1 : tagEnd(out, o);
+        if (gt < 0) {
+            return out;
+        }
+        if (out.charAt(gt - 1) == '/') {
+            return out.substring(0, gt - 1) + ">" + iteration + "</table:calculation-settings>"
+                    + out.substring(gt + 1);
+        }
+        int close = out.indexOf("</table:calculation-settings>", gt);
+        return close < 0 ? out : out.substring(0, close) + iteration + out.substring(close);
+    }
+
     static String odsSheets(String src, String out, Set<String> unedited) {
         return odsSheets(src, out, unedited, null);
     }

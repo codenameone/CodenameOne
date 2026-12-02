@@ -30,6 +30,7 @@ import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TabStop;
 import com.codename1.wordprocessing.Table;
 import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayOutputStream;
@@ -1205,7 +1206,25 @@ final class OdpWriter {
         if (p.lineSpacing > 0) {
             props.append(attr("fo:line-height", Math.round(p.lineSpacing * 100) + "%"));
         }
-        props.append("/>");
+        if (p.tabs.isEmpty()) {
+            props.append("/>");
+        } else {
+            props.append("><style:tab-stops>");
+            for (TabStop t : p.tabs) {
+                props.append("<style:tab-stop").append(attr("style:position", pt(t.position)))
+                        .append(attr("style:type", TabStop.DECIMAL.equals(t.alignment) ? "char"
+                        : t.alignment));
+                if (TabStop.DECIMAL.equals(t.alignment)) {
+                    props.append(attr("style:char", "."));
+                }
+                if (t.leader != 0) {
+                    props.append(attr("style:leader-style", t.leader == '.' ? "dotted" : "solid"))
+                            .append(attr("style:leader-text", String.valueOf(t.leader)));
+                }
+                props.append("/>");
+            }
+            props.append("</style:tab-stops></style:paragraph-properties>");
+        }
         String paraStyle = style("paragraph", "P", props.toString());
         for (int i = 0; i < levels; i++) {
             x.raw("<text:list");

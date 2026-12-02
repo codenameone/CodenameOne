@@ -29,6 +29,7 @@ import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
+import com.codename1.wordprocessing.TabStop;
 import com.codename1.wordprocessing.Table;
 import com.codename1.wordprocessing.TextStyle;
 import java.io.ByteArrayInputStream;
@@ -74,6 +75,8 @@ final class OdpReader {
     private static final class Style {
         String parent;
         final Map<String, String> props = new HashMap<String, String>();
+        /// The tab stops the style's paragraph properties state, or null when it states none.
+        List<TabStop> tabs;
     }
 
     /// A master page: page layout, background and placeholder templates.
@@ -380,6 +383,9 @@ final class OdpReader {
                 depth++;
                 if (x.name.endsWith("-properties")) {
                     capture(x, s.props);
+                } else if ("tab-stops".equals(x.name)) {
+                    s.tabs = tabStops(x);
+                    depth--;
                 }
             } else if (e == XmlScanner.END) {
                 depth--;
@@ -398,6 +404,51 @@ final class OdpReader {
             styles.put(name, s);
             resolved.clear();
         }
+    }
+
+    /// The tab stops of a `style:tab-stops` element, read to its end.
+    private static List<TabStop> tabStops(XmlScanner x) throws IOException {
+        List<TabStop> out = new ArrayList<TabStop>();
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.END) {
+                depth--;
+            } else if (e == XmlScanner.START) {
+                if ("tab-stop".equals(x.name) && out.size() < 64) {
+                    String type = x.attr("style:type");
+                    String a = "char".equals(type) ? TabStop.DECIMAL : "right".equals(type)
+                            ? TabStop.RIGHT : "center".equals(type) ? TabStop.CENTER : TabStop.LEFT;
+                    String text = x.attr("style:leader-text");
+                    String ls = x.attr("style:leader-style");
+                    char leader = text != null && text.length() == 1 && text.charAt(0) != ' '
+                            ? text.charAt(0) : "dotted".equals(ls) ? '.' : "solid".equals(ls) ? '_' : 0;
+                    out.add(new TabStop(len(x.attr("style:position"), 0), a, leader));
+                }
+                x.skipElement();
+            }
+        }
+        return out;
+    }
+
+    /// The tab stops a paragraph style gives, nearest in its parent chain first; empty when
+    /// none states any.
+    private List<TabStop> tabsOf(String name) {
+        String n = name;
+        for (int i = 0; n != null && i < 16; i++) {
+            Style s = styles.get(n);
+            if (s == null) {
+                break;
+            }
+            if (s.tabs != null) {
+                return s.tabs;
+            }
+            n = s.parent;
+        }
+        return new ArrayList<TabStop>();
     }
 
     private void masterStyles(XmlScanner x) throws IOException {
@@ -1863,7 +1914,8 @@ final class OdpReader {
     private void paragraph(XmlScanner x, List<Block> out, Map<String, String> base,
             String list, int level, int start, int depth) throws IOException {
         Map<String, String> p = new HashMap<String, String>(base);
-        p.putAll(resolve(x.attr("text:style-name")));
+        String styleName = x.attr("text:style-name");
+        p.putAll(resolve(styleName));
         TextStyle style = OdfText.TextProps.of(p).apply(TextStyle.DEFAULT);
         RichText.Builder b = new RichText.Builder();
         boolean[] space = {true};
@@ -1884,6 +1936,10 @@ final class OdpReader {
                 indent, spacing > 0 && spacing < 10 ? spacing : 0, false, false, t)
                 .withIndents(indent, len(p.get("fo:text-indent"), 0),
                         len(p.get("fo:margin-right"), 0));
+        List<TabStop> tabs = tabsOf(styleName);
+        if (!tabs.isEmpty()) {
+            para = para.withTabs(tabs);
+        }
         out.add(para);
     }
 

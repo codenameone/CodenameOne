@@ -38,6 +38,21 @@ class PackagePassthroughDataStylesTest {
             + "<number:number number:decimal-places=\"2\"/></number:number-style>";
 
     @Test
+    void spreadsheetIterationSettingsComeBack() {
+        String it = "<table:iteration table:status=\"enable\" table:steps=\"50\"/>";
+        String src = "<table:calculation-settings table:automatic-find-labels=\"false\">" + it
+                + "</table:calculation-settings>";
+        String bare = "<x><table:calculation-settings table:case-sensitive=\"false\"/></x>";
+        assertEquals("<x><table:calculation-settings table:case-sensitive=\"false\">" + it
+                + "</table:calculation-settings></x>", PackagePassthrough.odsIteration(src, bare));
+        String dated = "<table:calculation-settings><table:null-date/></table:calculation-settings>";
+        assertEquals("<table:calculation-settings><table:null-date/>" + it
+                + "</table:calculation-settings>", PackagePassthrough.odsIteration(src, dated));
+        // nothing to add when the source states none
+        assertEquals(bare, PackagePassthrough.odsIteration("<table:calculation-settings/>", bare));
+    }
+
+    @Test
     void missingCommonDataStylesAreAdded() {
         String src = "<office:document-styles><office:styles>" + DATE + THEIRS
                 + "</office:styles></office:document-styles>";
