@@ -45,6 +45,8 @@ final class XlsxReader {
     private final Workbook book;
     private final long[] budget = {XmlScanner.MAX_DOCUMENT};
     private final ArrayList<String> strings = new ArrayList<String>();
+    // per shared string: its whole `si` element when it carries runs or phonetics, else null
+    private final ArrayList<String> richStrings = new ArrayList<String>();
     /// The number format id of every cell style, in the order cells refer to them.
     private final ArrayList<Integer> styleFormats = new ArrayList<Integer>();
     /// The style of every cell format, in the same order.
@@ -419,13 +421,7 @@ final class XlsxReader {
             if (e == XmlScanner.START && "si".equals(x.name)) {
                 String raw = x.rawElement();
                 String text = richText(raw, sb, "si");
-                if (keepsRuns(raw, "<si")) {
-                    if (book.xlsxRichStrings == null) {
-                        book.xlsxRichStrings = new HashMap<String, String>();
-                    }
-                    String was = book.xlsxRichStrings.get(text);
-                    book.xlsxRichStrings.put(text, was == null || was.equals(raw) ? raw : "");
-                }
+                richStrings.add(keepsRuns(raw, "<si") ? raw : null);
                 // a table of strings takes memory as cells do: a few bytes of a compressed
                 // file can list millions of them
                 book.allocated(1 + text.length() / 16);
@@ -1543,6 +1539,11 @@ final class XlsxReader {
                         throw new IllegalArgumentException("No such shared string: " + index);
                     }
                     cell.value = strings.get(index);
+                    String rich = richStrings.get(index);
+                    if (rich != null) {
+                        cell.rich = rich;
+                        cell.richText = strings.get(index);
+                    }
                 }
                 // until now the format is the index of the cell format, which also names its style
                 cell.style = cell.format > 0 && cell.format < styleLooks.size() ? book.styleId(styleLooks.get(cell.format)) : 0;

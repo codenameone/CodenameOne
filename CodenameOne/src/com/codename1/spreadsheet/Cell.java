@@ -68,6 +68,11 @@ final class Cell {
     String commentRich;
     String commentRichText;
     String commentAuthor;
+    // the whole `si` element of the rich shared string (runs, phonetic guides) this cell was
+    // read with; it belongs to this cell alone, is dropped when a value is stored into it and
+    // is used only while value still equals richText
+    String rich;
+    String richText;
     int arrayRows = 1;
     int arrayCols = 1;
     /// On the other cells an array formula fills: the cell that holds it. Their values are

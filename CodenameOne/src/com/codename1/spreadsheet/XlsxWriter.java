@@ -48,6 +48,10 @@ final class XlsxWriter {
     private final Workbook book;
     private final ArrayList<String> strings = new ArrayList<String>();
     private final HashMap<String, Integer> stringIndex = new HashMap<String, Integer>();
+    // per entry of strings: the rich `si` element it is written as, or null for plain text
+    private final ArrayList<String> stringRich = new ArrayList<String>();
+    // the index of each rich `si` element, kept apart from plain text of the same characters
+    private final HashMap<String, Integer> richIndex = new HashMap<String, Integer>();
     private int stringUses;
     // the cell formats the sheets use, each a number format and a style; the first is the
     // plain General one every cell without a style attribute has
@@ -263,8 +267,9 @@ final class XlsxWriter {
         x = part(zip, "xl/sharedStrings.xml");
         x.raw(HEAD).raw("<sst xmlns=\"").raw(MAIN).raw("\"").attr("count", stringUses).attr("uniqueCount", strings.size())
                 .raw(">");
-        for (String s : strings) {
-            String rich = book.xlsxRichStrings == null ? null : book.xlsxRichStrings.get(s);
+        for (int i = 0; i < strings.size(); i++) {
+            String s = strings.get(i);
+            String rich = stringRich.get(i);
             if (rich != null && rich.length() > 0) {
                 x.raw(rich);
                 continue;
@@ -287,8 +292,13 @@ final class XlsxWriter {
         XmlOut x = new XmlOut(o);
         w.writeSheet(x, sheet, !sheet.getCharts().isEmpty() || !sheet.getPictures().isEmpty());
         w.writeStyles(x);
-        for (String text : w.strings) {
+        for (int i = 0; i < w.strings.size(); i++) {
+            String text = w.strings.get(i);
+            String rich = w.stringRich.get(i);
             x.raw(text.length()).raw(":").raw(text);
+            if (rich != null) {
+                x.raw(rich.length()).raw("R").raw(rich);
+            }
         }
         x.flush();
         byte[] b = o.toByteArray();
@@ -342,14 +352,28 @@ final class XlsxWriter {
                     } else if (cell.value instanceof String) {
                         stringUses++;
                         String text = (String) cell.value;
-                        if (!stringIndex.containsKey(text)) {
+                        String rich = richOf(cell);
+                        if (rich != null) {
+                            if (!richIndex.containsKey(rich)) {
+                                richIndex.put(rich, Integer.valueOf(strings.size()));
+                                strings.add(text);
+                                stringRich.add(rich);
+                            }
+                        } else if (!stringIndex.containsKey(text)) {
                             stringIndex.put(text, Integer.valueOf(strings.size()));
                             strings.add(text);
+                            stringRich.add(null);
                         }
                     }
                 }
             }
         }
+    }
+
+    /// The rich shared string `cell` was read with, while its value is still that text.
+    private static String richOf(Cell cell) {
+        return cell.rich != null && cell.rich.length() > 0 && cell.value instanceof String
+                && cell.value.equals(cell.richText) ? cell.rich : null;
     }
 
     private void writeWorkbook(XmlOut x, int sheets) throws IOException {
@@ -1208,7 +1232,8 @@ final class XlsxWriter {
             if (formula != null) {
                 x.raw("<v>").text((String) v, true).raw("</v>");
             } else {
-                x.raw("<v>").raw(stringIndex.get(v).intValue()).raw("</v>");
+                String rich = richOf(cell);
+                x.raw("<v>").raw((rich != null ? richIndex.get(rich) : stringIndex.get(v)).intValue()).raw("</v>");
             }
         } else if (v instanceof Boolean) {
             x.raw(((Boolean) v).booleanValue() ? "<v>1</v>" : "<v>0</v>");

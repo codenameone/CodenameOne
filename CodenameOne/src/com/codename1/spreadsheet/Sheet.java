@@ -217,6 +217,7 @@ public final class Sheet extends AbstractTableModel {
         if (value == null) {
             Cell old = cell(row, col);
             if (old != null) {
+                old.rich = null;
                 dissolveArray(old);
                 old.value = null;
                 clearFormula(old);
@@ -224,6 +225,7 @@ public final class Sheet extends AbstractTableModel {
             return;
         }
         Cell c = ensure(row, col);
+        c.rich = null;
         dissolveArray(c);
         clearFormula(c);
         if (value instanceof Date) {
@@ -383,6 +385,7 @@ public final class Sheet extends AbstractTableModel {
     /// leaves a marker here that it replaces when it has read the rest of the file.
     void storeRaw(int row, int col, Object value) {
         Cell c = ensure(row, col);
+        c.rich = null;
         dissolveArray(c);
         clearFormula(c);
         c.value = value;

@@ -255,6 +255,41 @@ class SpreadsheetHostileFileTest extends UITestBase {
         assertTrue(new String(unzip(carried, "xl/xmlMaps.xml"), "UTF-8").contains("MapInfo"));
     }
 
+    /// Rich markup belongs to the cell that was read with it: another cell given the same
+    /// text is written plain, and so is the source cell once its value is stored again.
+    @Test
+    void richTextStaysWithTheCellItWasReadWith() throws IOException {
+        String rich = "<si><r><rPr><b/></rPr><t>Same</t></r></si>";
+        byte[] src = zip("[Content_Types].xml", "<Types/>",
+                "_rels/.rels", "<Relationships><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+                "xl/workbook.xml", "<workbook xmlns=\"" + MAIN + "\" xmlns:r=\"" + REL + "\">"
+                        + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>",
+                "xl/_rels/workbook.xml.rels", "<Relationships>"
+                        + "<Relationship Id=\"rId1\" Type=\"" + REL + "/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"" + REL + "/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+                        + "</Relationships>",
+                "xl/sharedStrings.xml", "<sst xmlns=\"" + MAIN + "\">" + rich + "</sst>",
+                "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + MAIN + "\"><sheetData>"
+                        + "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c></row></sheetData></worksheet>");
+        Workbook book = Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX);
+        book.getSheet(0).setCellValue(1, 0, "Same");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(strings.contains(rich), strings);
+        assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+        Workbook back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX);
+        assertEquals("Same", back.getSheet(0).getCellText(1, 0));
+
+        book.getSheet(0).setCellValue(0, 0, "Same");
+        out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
+        assertTrue(!strings.contains("<b/>"), strings);
+        assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+    }
+
     /// A custom id declared with a built-in code, an empty number format list, a font no cell
     /// uses and named styles carrying revision ids all survive a save as declared.
     @Test
