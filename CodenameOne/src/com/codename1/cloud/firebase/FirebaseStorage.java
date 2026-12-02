@@ -548,9 +548,13 @@ public class FirebaseStorage {
                 return;
             }
             long received;
-            Object rv = headers.get("x-goog-upload-size-received");
+            String rv = headers.get("x-goog-upload-size-received");
+            if (rv == null) {
+                out.error(new CloudHttpException(status, "Missing X-Goog-Upload-Size-Received"));
+                return;
+            }
             try {
-                received = Long.parseLong(rv instanceof String ? (String) rv : String.valueOf(rv));
+                received = Long.parseLong(rv.trim());
             } catch (NumberFormatException e) {
                 out.error(new CloudHttpException(status, "Missing X-Goog-Upload-Size-Received"));
                 return;

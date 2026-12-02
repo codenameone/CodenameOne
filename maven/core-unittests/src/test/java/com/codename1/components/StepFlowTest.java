@@ -111,4 +111,17 @@ class StepFlowTest extends UITestBase {
     void unthemedPaintsNoBackground() {
         assertEquals(0, new StepFlow().getStyle().getBgTransparency() & 0xff);
     }
+
+    @FormTest
+    void verticalFlowCanBeRefilledAfterClear() {
+        StepFlow f = flow(true);
+        Label kept = new Label("again");
+        f.clearSteps();
+        f.addStep("One", null, kept).addStep("Two", null, new Label("two"));
+        assertEquals(2, f.getStepCount());
+        assertNotNull(kept.getParent());
+        f.clearSteps();
+        f.addStep("One", null, kept);
+        assertEquals(1, f.getStepCount());
+    }
 }

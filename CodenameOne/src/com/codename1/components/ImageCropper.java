@@ -78,6 +78,9 @@ public class ImageCropper extends Component {
     ///
     /// - `image`: the image to crop
     public ImageCropper(Image image) {
+        if (image == null) {
+            throw new IllegalArgumentException("ImageCropper needs an image, got null");
+        }
         this.image = image;
         setUIID(Palette.uiid(this, "ImageCropper", "Container"));
         setFocusable(true);
@@ -98,6 +101,9 @@ public class ImageCropper extends Component {
     ///
     /// - `image`: the image to crop
     public void setImage(Image image) {
+        if (image == null) {
+            throw new IllegalArgumentException("ImageCropper needs an image, got null");
+        }
         this.image = image;
         imgScale = -1f;
         repaint();
@@ -221,7 +227,7 @@ public class ImageCropper extends Component {
     /// - `s`: screen pixels per image pixel, at least what keeps the rectangle covered
     public void setImageScale(float s) {
         ensureInit();
-        float minS = Math.max(cropW / image.getWidth(), cropH / image.getHeight());
+        float minS = Math.max(cropW / Math.max(1, image.getWidth()), cropH / Math.max(1, image.getHeight()));
         s = Math.max(minS, Math.min(minS * 20f, s));
         float fx = cropX + cropW / 2f;
         float fy = cropY + cropH / 2f;
@@ -244,7 +250,7 @@ public class ImageCropper extends Component {
             w = image.getWidth();
             h = image.getHeight();
         }
-        imgScale = Math.min(w / (float) image.getWidth(), h / (float) image.getHeight());
+        imgScale = Math.min(w / (float) Math.max(1, image.getWidth()), h / (float) Math.max(1, image.getHeight()));
         if (keptCrop != null) {
             float[] k = keptCrop;
             keptCrop = null;
@@ -446,7 +452,8 @@ public class ImageCropper extends Component {
     /// changes; the next paint refits the image and maps the crop back.
     private void keepCropForResize() {
         if (imgScale > 0f && image != null && getWidth() > 0 && getHeight() > 0) {
-            float fit = Math.min(getWidth() / (float) image.getWidth(), getHeight() / (float) image.getHeight());
+            float fit = Math.min(getWidth() / (float) Math.max(1, image.getWidth()),
+                getHeight() / (float) Math.max(1, image.getHeight()));
             keptCrop = new float[]{(cropX - imgX) / imgScale, (cropY - imgY) / imgScale,
                 cropW / imgScale, cropH / imgScale};
             keptZoom = imgScale / fit;

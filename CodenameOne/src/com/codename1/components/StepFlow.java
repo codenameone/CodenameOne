@@ -226,6 +226,15 @@ public class StepFlow extends Container {
 
     /// Removes every step.
     public void clearSteps() {
+        // a vertical flow parents the navigation and the step bodies' content
+        // inside the old step rows; detach them so they can be added again
+        navigation.remove();
+        for (int i = 0; i < steps.size(); i++) {
+            Component c = steps.get(i).content;
+            if (c != null) {
+                c.remove();
+            }
+        }
         steps.clear();
         header.removeAll();
         contentHolder.removeAll();

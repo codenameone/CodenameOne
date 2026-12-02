@@ -60,7 +60,12 @@ public class SearchablePicker extends Button {
     /// - `options`: the values to pick from
     public SearchablePicker(String hint, String... options) {
         this.hint = hint;
-        this.options = options == null ? new String[0] : options;
+        if (options == null) {
+            this.options = new String[0];
+        } else {
+            this.options = new String[options.length];
+            System.arraycopy(options, 0, this.options, 0, options.length);
+        }
         setUIID(getUIManager().isThemeStyleDefined("SearchablePicker") ? "SearchablePicker" : "TextField");
         setText(hint);
         super.addActionListener(new ActionListener() {

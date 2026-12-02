@@ -238,7 +238,7 @@ public class PostgrestQuery {
             }
             String v = String.valueOf(values[i]);
             if (v.indexOf(',') >= 0 || v.indexOf('(') >= 0 || v.indexOf(')') >= 0 || v.indexOf('"') >= 0
-                    || v.indexOf(' ') >= 0) {
+                    || v.indexOf(' ') >= 0 || v.indexOf('\\') >= 0) {
                 sb.append('"');
                 for (int j = 0; j < v.length(); j++) {
                     char c = v.charAt(j);

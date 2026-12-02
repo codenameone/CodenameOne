@@ -298,7 +298,19 @@ public class CountryPicker extends SearchablePicker {
             String rest = text == null ? "" : text.trim();
             if (rest.startsWith("+")) {
                 int sp = rest.indexOf(' ');
-                rest = sp < 0 ? "" : rest.substring(sp + 1);
+                if (sp >= 0) {
+                    rest = rest.substring(sp + 1);
+                } else {
+                    // no space: strip only the longest known dialing code
+                    int best = 0;
+                    for (int i = 0; i < DIALS.length; i++) {
+                        String d = DIALS[i];
+                        if (d.length() > best && rest.startsWith(d, 1)) {
+                            best = d.length();
+                        }
+                    }
+                    rest = rest.substring(1 + best);
+                }
             }
             phone.setText(dial + " " + rest);
         }

@@ -23,6 +23,7 @@
 package com.codename1.components;
 
 import com.codename1.junit.FormTest;
+import com.codename1.ui.TextField;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
 import com.codename1.ui.Form;
@@ -284,5 +285,82 @@ class Phase1cGestureComponentsTest extends UITestBase {
         p.setOptions(mine);
         mine[0] = "changed";
         assertEquals(fr, p.getOptions()[0], "the options are copied");
+    }
+
+    @FormTest
+    void phoneFieldKeepsTheNumberWithoutASpace() {
+        final List<com.codename1.ui.events.ActionListener> bound = new ArrayList<com.codename1.ui.events.ActionListener>();
+        CountryPicker p = new CountryPicker("Country") {
+            @Override
+            public void addActionListener(com.codename1.ui.events.ActionListener l) {
+                bound.add(l);
+            }
+        };
+        TextField phone = new TextField("+441234567890");
+        p.bindPhoneField(phone);
+        assertEquals(1, bound.size());
+        p.setSelectedCountryCode("FR");
+        bound.get(0).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
+        assertEquals("+33 1234567890", phone.getText());
+        phone.setText("+44 7700 900");
+        bound.get(0).actionPerformed(new com.codename1.ui.events.ActionEvent(p));
+        assertEquals("+33 7700 900", phone.getText());
+    }
+
+    @FormTest
+    void imageCropperRejectsNullAndSurvivesEmptyImage() {
+        assertThrows(IllegalArgumentException.class, () -> new ImageCropper(null));
+        ImageCropper c = new ImageCropper(Image.createImage(10, 10, 0));
+        assertThrows(IllegalArgumentException.class, () -> c.setImage(null));
+        ImageCropper empty = new ImageCropper(new Image(null) {
+            @Override
+            public int getWidth() {
+                return 0;
+            }
+
+            @Override
+            public int getHeight() {
+                return 0;
+            }
+        });
+        empty.setImageScale(1f);
+        assertFalse(Float.isInfinite(empty.getImageScale()));
+    }
+
+    @FormTest
+    void avatarRingStaysInsideTheBounds() {
+        Avatar a = new Avatar("Ada", null);
+        a.setRingColor(0xff0000);
+        a.getAllStyles().setPadding(0, 0, 0, 0);
+        a.setX(0);
+        a.setY(0);
+        a.setWidth(32);
+        a.setHeight(32);
+        implementation.setRecordDrawCalls(true);
+        List<Object[]> drawn;
+        try {
+            a.paint(Image.createImage(32, 32).getGraphics());
+            drawn = new ArrayList<Object[]>(implementation.getDrawCalls());
+        } finally {
+            implementation.setRecordDrawCalls(false);
+        }
+        int arcs = 0;
+        for (Object[] call : drawn) {
+            if ("fillArc".equals(call[0])) {
+                arcs++;
+                assertTrue((Integer) call[1] >= 0 && (Integer) call[2] >= 0, "arc starts inside");
+                assertTrue((Integer) call[1] + (Integer) call[3] <= 32, "arc ends inside");
+                assertTrue((Integer) call[2] + (Integer) call[4] <= 32, "arc ends inside");
+            }
+        }
+        assertTrue(arcs >= 2, "ring and face drawn");
+    }
+
+    @FormTest
+    void searchablePickerCopiesConstructorOptions() {
+        String[] mine = {"USD", "EUR"};
+        SearchablePicker p = new SearchablePicker("Currency", mine);
+        mine[0] = "changed";
+        assertEquals("USD", p.getOptions()[0]);
     }
 }

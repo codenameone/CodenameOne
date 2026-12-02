@@ -247,4 +247,11 @@ class SupabaseTest extends UITestBase {
         assertTrue(sent.get(sent.size() - 1).contains("heartbeat"));
         rt.disconnect();
     }
+
+    @Test
+    void inQuotesBackslashValues() {
+        Supabase s = client(new FakeTransport());
+        String url = s.from("t").in("name", "a\\b").buildUrl();
+        assertTrue(url.endsWith("name=in.%28%22a%5C%5Cb%22%29"), url);
+    }
 }

@@ -238,13 +238,23 @@ public class Avatar extends Component {
         }
         int x = getX() + s.getPaddingLeftNoRTL() + (w - d) / 2;
         int y = getY() + s.getPaddingTop() + (h - d) / 2;
+        int r = 0;
+        if (ringColor != -1) {
+            // the ring is drawn inside the bounds, so shrink the face to make room
+            r = Math.max(1, d / 16);
+            if (d - 2 * r <= 0) {
+                r = 0;
+            }
+            x += r;
+            y += r;
+            d -= 2 * r;
+        }
         boolean aa = g.isAntiAliased();
         g.setAntiAliased(true);
         int oldColor = g.getColor();
         int alpha = g.concatenateAlpha(s.getFgAlpha());
-        if (ringColor != -1) {
+        if (r > 0) {
             g.setColor(ringColor);
-            int r = Math.max(1, d / 16);
             g.fillArc(x - r, y - r, d + 2 * r, d + 2 * r, 0, 360);
         }
         if (image != null) {
