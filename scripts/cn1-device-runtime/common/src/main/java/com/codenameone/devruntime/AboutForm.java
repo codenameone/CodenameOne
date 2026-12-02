@@ -81,7 +81,36 @@ public final class AboutForm extends Form {
         add(policy);
         section("Licenses",
                 "Codename One is open source (GPL v2 with Classpath Exception). "
-                + "Material Design icons: Apache License 2.0.");
+                + "This app also contains third-party code under the BSD, MIT and Apache "
+                + "licenses; their notices are below.");
+        Button notices = new Button("Open source notices");
+        notices.addActionListener(e -> showText("Open source notices", "/cn1-notice.txt"));
+        add(notices);
+        Button license = new Button("License");
+        license.addActionListener(e -> showText("License", "/cn1-license.txt"));
+        add(license);
+        Button source = new Button("Source code");
+        source.addActionListener(e -> Display.getInstance().execute(SOURCE_URL));
+        add(source);
+    }
+
+    /// Where the source of this app and the framework is published.
+    static final String SOURCE_URL = "https://github.com/codenameone/CodenameOne";
+
+    /// Shows a bundled text resource (the notices the build copies in from the
+    /// repository root) on its own scrollable form, with Back to return here.
+    private void showText(String title, String resource) {
+        final Form back = this;
+        Form f = new Form(title, BoxLayout.y());
+        String text;
+        try (java.io.InputStream in = Display.getInstance().getResourceAsStream(getClass(), resource)) {
+            text = in == null ? "Not included in this build." : com.codename1.io.Util.readToString(in);
+        } catch (java.io.IOException err) {
+            text = "Could not read " + resource + ": " + err.getMessage();
+        }
+        f.add(new SpanLabel(text));
+        f.getToolbar().setBackCommand("Back", e -> back.showBack());
+        f.show();
     }
 
     /// The full policy; the store listings point at the same page.

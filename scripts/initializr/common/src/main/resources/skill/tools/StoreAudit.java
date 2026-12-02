@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -172,6 +173,8 @@ public class StoreAudit {
         checkMetadataWords();
         checkDynamicCode();
         checkInertHints();
+        checkBranding();
+        checkReviewVideo();
         checkCapabilities();
         if (network) {
             checkNetwork(urls);
@@ -592,6 +595,63 @@ public class StoreAudit {
                     break;
                 }
             }
+        }
+    }
+
+    /// MD5 of icons that ship in Codename One templates: the initializr and
+    /// archetype default, which most generated projects still carry. Apple
+    /// rejects a placeholder icon (2.3.7, 4.0), and a store listing whose icon
+    /// matches thousands of other apps reads as a template upload.
+    static final Set<String> STOCK_ICONS = Set.of("1873c801d63b3df99ca247cb2c8cb0e2");
+
+    static void checkBranding() throws Exception {
+        Path icon = firstExisting(root.resolve("common/icon.png"), root.resolve("icon.png"));
+        if (icon == null) {
+            add(Sev.BLOCKER, "ICON-MISSING", "icon.png", "The project has no icon.png.",
+                    "Make one: java tools/MakeIcon.java --glyph <name> --bg <RRGGBB> --out common/icon.png");
+            return;
+        }
+        byte[] png = Files.readAllBytes(icon);
+        StringBuilder md5 = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("MD5").digest(png)) {
+            md5.append(String.format("%02x", b));
+        }
+        if (STOCK_ICONS.contains(md5.toString())) {
+            add(Sev.BLOCKER, "DEFAULT-ICON", root.relativize(icon).toString(),
+                    "icon.png is the stock Codename One template icon. Apple rejects placeholder icons (2.3.7, 4.0) and Play flags them as template spam.",
+                    "Make a real icon: java tools/MakeIcon.java --glyph <name> --bg <RRGGBB> --out " + root.relativize(icon));
+        }
+    }
+
+    /// A reviewer who cannot reach a feature -- because it needs a second
+    /// device, a computer, hardware, or code the user writes -- rejects with
+    /// 2.1 ("unable to review") unless the notes show it working. Both stores
+    /// now ask for a screen recording in that case.
+    static void checkReviewVideo() throws IOException {
+        List<String> why = new ArrayList<>();
+        if ("true".equals(hints.getProperty("codename1.arg.ios.interpHost"))) {
+            why.add("runs code the user writes or sends from a computer");
+        }
+        for (String f : new String[] {"bluetooth", "nfc", "home", "wearable", "accounts"}) {
+            if (features.contains(f)) {
+                why.add("uses " + f);
+            }
+        }
+        if (why.isEmpty()) {
+            return;
+        }
+        Path store = root.resolve("store");
+        boolean video = false;
+        if (Files.isDirectory(store)) {
+            try (Stream<Path> w = Files.walk(store)) {
+                video = w.anyMatch(p -> p.toString().matches("(?i).*\\.(mp4|mov|m4v)$")
+                        || p.getFileName().toString().equalsIgnoreCase("review-video-url.txt"));
+            }
+        }
+        if (!video) {
+            add(Sev.HIGH, "REVIEW-VIDEO", "store/",
+                    "The app " + String.join(", ", why) + ", which a reviewer may not be able to exercise; App Review and Play ask for a screen recording of it (2.1).",
+                    "Record the flow end to end on a device and keep it under store/ (or its link in store/review-video-url.txt); attach it to the review notes.");
         }
     }
 

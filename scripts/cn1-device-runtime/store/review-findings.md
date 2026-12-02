@@ -45,3 +45,16 @@ Kept for the record, so the same mistake is recognised if it returns.
   `codenameone.com/discussion-forum/`, named a forum Codename One does not
   run. The policy, both listings and the store README now point at
   https://github.com/codenameone/CodenameOne/discussions/.
+- 2026-12-02, manual: the app shipped the stock Codename One template icon,
+  which the audit did not check. Replaced with an icon made by
+  `tools/MakeIcon.java`; StoreAudit now reports DEFAULT-ICON (BLOCKER).
+- 2026-12-02, manual: no screen recording for the reviewer, who cannot pair a
+  computer. StoreAudit now reports REVIEW-VIDEO (HIGH) for an app that runs
+  code its users write or needs hardware or a second device.
+- 2026-12-02, manual: the store README told reviewers the app refuses a
+  program whose source it lacks. Nothing enforced that; a push of compiled
+  classes alone would run. The claim is removed until it is enforced.
+- 2026-12-02, manual: purpose strings and capabilities were audited against
+  the app's own sources, which cannot show what users' programs call; the
+  location string used a key the builder ignores. See `store-capabilities.txt`
+  and HINT-INERT / CAPABILITY-* in StoreAudit.
