@@ -751,7 +751,7 @@ if [ "${CN1_WARNING_CENSUS:-0}" = "1" ]; then
   )
 fi
 XCODE_BUILD_CMD+=(build)
-if ! "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
+if ! cn1_xcodebuild_quiet "$BUILD_LOG" "${XCODE_BUILD_CMD[@]}"; then
   # CI runners occasionally lose the booted device between simctl boot and the
   # xcodebuild connection (CoreSimulator wedges; the boot itself took minutes).
   # When the failure is specifically "no device matching the destination", the
@@ -773,7 +773,7 @@ if ! "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
     fi
     xcrun simctl boot "$SIM_UDID" >/dev/null 2>&1 || true
     XCODE_BUILD_CMD=("${XCODE_BUILD_CMD[@]/id=*/id=$SIM_UDID}")
-    if ! "${XCODE_BUILD_CMD[@]}" | tee "$BUILD_LOG"; then
+    if ! cn1_xcodebuild_quiet "$BUILD_LOG" "${XCODE_BUILD_CMD[@]}"; then
       ri_log "STAGE:XCODE_BUILD_FAILED -> See $BUILD_LOG (after destination retry)"
       exit 10
     fi

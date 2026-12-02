@@ -225,14 +225,14 @@ printf 'EXCLUDED_ARCHS[sdk=watchsimulator*] = %s\n' "$WATCH_SIM_EXCLUDED_ARCHS" 
 DERIVED_ARGS+=(-xcconfig "$ARCH_XCCONFIG")
 ri_log "Running xcodebuild test (scheme=$TEST_SCHEME, destination=$DESTINATION)"
 set +e
-xcodebuild \
+cn1_xcodebuild_quiet "$TEST_LOG" xcodebuild \
   "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" \
   -scheme "$TEST_SCHEME" \
   -destination "$DESTINATION" \
   ${DERIVED_ARGS[@]+"${DERIVED_ARGS[@]}"} \
   ${SIMULATOR_ARCH_ARGS[@]+"${SIMULATOR_ARCH_ARGS[@]}"} \
-  test | tee "$TEST_LOG"
-RC=${PIPESTATUS[0]}
+  test
+RC=$?
 set -e
 
 ri_log "xcodebuild test exit code: $RC"
