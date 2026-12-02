@@ -133,6 +133,8 @@ final class OdtWriter {
         // continues on the page is a text:section with its own columns
         List<Block> section = new ArrayList<Block>();
         boolean inSection = false;
+        // kept sections open inside the kept section in force
+        int nestedOpen = 0;
         // the end of the kept element in force: a section, or an index (its body read as blocks)
         String sectionEnd = "</text:section>";
         for (Block block : doc.blocks) {
@@ -142,6 +144,25 @@ final class OdtWriter {
             }
             blocks(body, section);
             section.clear();
+            SectionBreak nb = (SectionBreak) block;
+            if (nb.odfSection != null && !nb.newPage
+                    && nb.odfSection.xml.startsWith(OdtReader.NESTED)) {
+                // a kept section inside the kept section in force: opens or closes only itself
+                if (nb.odfSection.xml.length() > OdtReader.NESTED.length()) {
+                    kept.write(body, new OdfFrames.Kept(nb.odfSection.xml.substring(
+                            OdtReader.NESTED.length()), nb.odfSection.styles,
+                            nb.odfSection.parts, nb.odfSection.types));
+                    nestedOpen++;
+                } else if (nestedOpen > 0) {
+                    body.append("</text:section>");
+                    nestedOpen--;
+                }
+                continue;
+            }
+            while (nestedOpen > 0) {
+                body.append("</text:section>");
+                nestedOpen--;
+            }
             if (inSection) {
                 body.append(sectionEnd);
                 sectionEnd = "</text:section>";
@@ -182,6 +203,10 @@ final class OdtWriter {
             }
         }
         blocks(body, section);
+        while (nestedOpen > 0) {
+            body.append("</text:section>");
+            nestedOpen--;
+        }
         if (pendingMaster != null) {
             // a break with nothing after it still starts its page
             Paragraph empty = new Paragraph("odt-end", RichText.EMPTY);

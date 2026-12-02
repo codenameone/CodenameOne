@@ -77,6 +77,13 @@ final class OdtReader {
     private int sectionDepth;
     // sections met inside a kept section, so the kept one can tell whether it holds any
     private int nestedSections;
+
+    // whether the content being read is inside a section of the body that is kept as read
+    private boolean inKeptSection;
+
+    /// Marks a kept section nested inside another kept one: followed by its start tag it
+    /// opens without closing the outer section; alone it closes only the nested section.
+    static final String NESTED = "<!--cn1:nested-->";
     private final Map<String, OdfFrames.KeptList> keptLists = new HashMap<String, OdfFrames.KeptList>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
@@ -1161,11 +1168,23 @@ final class OdtReader {
             } else if ("section".equals(n) && inBody && list == null) {
                 Style st = styles.get(x.attr("style-name"));
                 int cols = st == null ? 0 : st.columns;
-                OdfFrames.Kept head = sectionDepth == 0 ? keptSection(x) : null;
-                if (sectionDepth > 0) {
+                OdfFrames.Kept head = sectionDepth == 0 || inKeptSection ? keptSection(x) : null;
+                if (sectionDepth > 0 && head == null) {
                     nestedSections++;
                 }
-                if (head != null) {
+                if (head != null && sectionDepth > 0) {
+                    // a section inside a kept one: its start tag opens inside the outer
+                    // section and its close ends only itself, so the nesting goes back as read
+                    PageSpec around = pageNow();
+                    out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                            new OdfFrames.Kept(NESTED + head.xml, head.styles, head.parts,
+                                    head.types)));
+                    sectionDepth++;
+                    content(x, out, null);
+                    sectionDepth--;
+                    out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                            new OdfFrames.Kept(NESTED, head.styles, head.parts, head.types)));
+                } else if (head != null) {
                     // a section of the body goes back as it was read, its style too -- unless
                     // it holds sections of its own: the model's sections are flat, so then the
                     // nested ones are written from the model and the outer one is not kept
@@ -1175,7 +1194,10 @@ final class OdtReader {
                     List<Block> inner = new ArrayList<Block>();
                     int nestedBefore = nestedSections;
                     sectionDepth++;
+                    boolean wasKept = inKeptSection;
+                    inKeptSection = true;
                     content(x, inner, null);
+                    inKeptSection = wasKept;
                     sectionDepth--;
                     SectionBreak close = new SectionBreak(ids.next('p'), around, false);
                     if (nestedSections == nestedBefore) {
@@ -1248,6 +1270,17 @@ final class OdtReader {
                 Picture pic = keptFrame(x, n);
                 frameEquation = null;
                 if (pic != null && pic.odfKept != null) {
+                    out.add(pic);
+                }
+            } else if (otherShape(n) && inBody && list == null) {
+                // a page-anchored shape, group or 3D scene the model has no form for: kept
+                // verbatim with its graphic styles while unedited
+                if (frames == null) {
+                    frames = new OdfFrames(parts);
+                }
+                String raw = x.rawElement();
+                Picture pic = placeholder(raw, frames.keep(raw));
+                if (pic != null) {
                     out.add(pic);
                 }
             } else {
@@ -2419,7 +2452,8 @@ final class OdtReader {
         return "rect".equals(n) || "ellipse".equals(n) || "line".equals(n) || "polygon".equals(n)
                 || "polyline".equals(n) || "path".equals(n) || "connector".equals(n)
                 || "measure".equals(n) || "caption".equals(n) || "regular-polygon".equals(n)
-                || "circle".equals(n) || "g".equals(n) || "control".equals(n);
+                || "circle".equals(n) || "g".equals(n) || "control".equals(n)
+                || "scene".equals(n);
     }
 
     /// The linear text of the equation the last frame held, or null.
