@@ -26,12 +26,11 @@ import com.codename1.components.Avatar;
 import com.codename1.components.CountryPicker;
 import com.codename1.components.IconMorph;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.components.AvatarGroup;
 import com.codename1.components.CreditCardField;
 import com.codename1.components.RatingBar;
-import com.codename1.components.SearchablePicker;
 import com.codename1.ui.InputMask;
-import com.codename1.components.DateRangePicker;
 import com.codename1.ui.Sheet;
 import com.codename1.components.ToastBar;
 import com.codename1.components.SpanLabel;
@@ -240,16 +239,20 @@ public class InputAndProgressSnippets {
         team.addAvatar(new Avatar("Grace Hopper", null));
         team.addAvatar(new Avatar("Alan Turing", null));
 
-        SearchablePicker currency = new SearchablePicker("Currency", "USD", "EUR", "GBP", "JPY");
-        currency.addActionListener(e -> Log.p("Picked " + currency.getSelected()));
+        Picker currency = new Picker();
+        currency.setStrings("USD", "EUR", "GBP", "JPY");
+        currency.setSearchable(true);
+        currency.setHint("Currency");
+        currency.addActionListener(e -> Log.p("Picked " + currency.getSelectedString()));
         // end::rating-avatars[]
     }
 
     public void dateRange() {
         // tag::date-range[]
-        DateRangePicker stay = new DateRangePicker();
+        Picker stay = new Picker();
+        stay.setRangeSelection(true);
         stay.setHint("Check-in - Check-out");
-        stay.addActionListener(e -> Log.p("From " + stay.getStart() + " to " + stay.getEnd()));
+        stay.addActionListener(e -> Log.p("From " + stay.getRangeStart() + " to " + stay.getRangeEnd()));
         // end::date-range[]
     }
 

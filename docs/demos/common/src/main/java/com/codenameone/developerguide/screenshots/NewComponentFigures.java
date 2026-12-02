@@ -30,12 +30,10 @@ import com.codename1.components.Breadcrumbs;
 import com.codename1.components.CircularSlider;
 import com.codename1.components.CountryPicker;
 import com.codename1.components.CreditCardField;
-import com.codename1.components.DateRangePicker;
 import com.codename1.components.IconMorph;
 import com.codename1.components.ImageViewer;
 import com.codename1.components.Paginator;
 import com.codename1.components.RatingBar;
-import com.codename1.components.SearchablePicker;
 import com.codename1.components.SlideToConfirm;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.SplitButton;
@@ -45,6 +43,7 @@ import com.codename1.components.TypewriterLabel;
 import com.codename1.components.ZoomContainer;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.CN;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.Calendar;
 import com.codename1.ui.Component;
 import com.codename1.ui.FontImage;
@@ -165,15 +164,19 @@ public final class NewComponentFigures {
                     for (int i = 0; i < names.length; i++) {
                         team.addAvatar(new Avatar(names[i], null));
                     }
-                    SearchablePicker fruit = new SearchablePicker("Fruit", "Apple", "Banana", "Cherry");
-                    fruit.setText("Cherry");
+                    Picker fruit = new Picker();
+                    fruit.setStrings("Apple", "Banana", "Cherry");
+                    fruit.setSearchable(true);
+                    fruit.setHint("Fruit");
+                    fruit.setSelectedString("Cherry");
                     f.add(rating).add(FlowLayout.encloseIn(dana, team)).add(fruit);
                 }
             },
             new Fig("components-date-range", "Trip") {
                 @Override
                 void fill(Form f) {
-                    DateRangePicker trip = new DateRangePicker();
+                    Picker trip = new Picker();
+                    trip.setRangeSelection(true);
                     trip.setRange(june(8), june(14));
                     Calendar cal = new Calendar(june(1).getTime(), TimeZone.getTimeZone("GMT"));
                     cal.setRangeSelectionEnabled(true);

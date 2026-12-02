@@ -25,11 +25,10 @@ package com.codenameone.examples.hellocodenameone.tests;
 import com.codename1.components.CircularSlider;
 import com.codename1.components.CountryPicker;
 import com.codename1.components.CreditCardField;
-import com.codename1.components.DateRangePicker;
 import com.codename1.components.RatingBar;
-import com.codename1.components.SearchablePicker;
 import com.codename1.components.SlideToConfirm;
 import com.codename1.ui.CN;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.Container;
 import com.codename1.ui.Form;
 import com.codename1.ui.InputMask;
@@ -44,7 +43,7 @@ import java.util.TimeZone;
 
 /// The input components: a half-step `RatingBar`, a `CircularSlider`, a
 /// `CreditCardField` and a masked phone `TextField`, the two searchable
-/// pickers, a `DateRangePicker` with a pinned range and a `SlideToConfirm` at
+/// pickers, a range `Picker` with a pinned range and a `SlideToConfirm` at
 /// rest, in light and dark.
 public class InputComponentsScreenshotTest extends DualAppearanceBaseTest {
     // cn1ss-skip: watchos -- captures nothing on these ports (the guard below);
@@ -85,11 +84,15 @@ public class InputComponentsScreenshotTest extends DualAppearanceBaseTest {
         phone.setInputMask(new InputMask("(999) 999-9999"));
         phone.setText("5551234567");
 
-        SearchablePicker fruit = new SearchablePicker("Fruit", "Apple", "Banana", "Cherry", "Date");
-        fruit.setText("Cherry");
+        Picker fruit = new Picker();
+        fruit.setStrings("Apple", "Banana", "Cherry", "Date");
+        fruit.setSearchable(true);
+        fruit.setHint("Fruit");
+        fruit.setSelectedString("Cherry");
         CountryPicker country = new CountryPicker("Country");
 
-        DateRangePicker trip = new DateRangePicker();
+        Picker trip = new Picker();
+        trip.setRangeSelection(true);
         trip.setRange(localDay(2026, Calendar.JUNE, 8), localDay(2026, Calendar.JUNE, 14));
 
         SlideToConfirm slide = new SlideToConfirm("Slide to pay");

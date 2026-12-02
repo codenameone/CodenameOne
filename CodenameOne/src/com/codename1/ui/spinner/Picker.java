@@ -40,9 +40,12 @@ import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Label;
+import com.codename1.ui.Sheet;
+import com.codename1.ui.TextField;
 import com.codename1.ui.VirtualInputDevice;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
@@ -96,6 +99,12 @@ public class Picker extends Button {
     private static boolean defaultUseLightweightPopup;
     private static boolean defaultLightweightModeSet;
     private int type = Display.PICKER_TYPE_DATE;
+    private String hint;
+    private boolean searchable;
+    private int maxSearchResults = 200;
+    private boolean rangeSelection;
+    private Date rangeStart;
+    private Date rangeEnd;
     private Object value = new Date();
     private boolean showMeridiem;
     private Object metaData;
@@ -287,6 +296,16 @@ public class Picker extends Button {
                 }
                 if (isEditing()) {
                     evt.consume();
+                    return;
+                }
+                if (rangeSelection) {
+                    evt.consume();
+                    showRangeSheet();
+                    return;
+                }
+                if (searchable && type == Display.PICKER_TYPE_STRINGS) {
+                    evt.consume();
+                    showSearchSheet();
                     return;
                 }
                 // Snapshot the pre-tap state BEFORE applyDefaultDateIfNeeded()
@@ -2050,6 +2069,235 @@ public class Picker extends Button {
         return (String[]) metaData;
     }
 
+    /// Sets the text shown while nothing is picked, in place of "...".
+    ///
+    /// #### Parameters
+    ///
+    /// - `hint`: the hint, or null for the default
+    public void setHint(String hint) {
+        this.hint = hint;
+        updateValue();
+    }
+
+    /// The text shown while nothing is picked.
+    ///
+    /// #### Returns
+    ///
+    /// the hint, or null for the default
+    public String getHint() {
+        return hint;
+    }
+
+    /// Turns on a search field for a strings picker: a tap opens a sheet with
+    /// the strings under a text field, and typing filters them (see
+    /// `#matchesSearch(String, String)`). Suits long lists such as currencies or
+    /// countries, where a spinning wheel is slow to scroll.
+    ///
+    /// ```java
+    /// Picker currency = new Picker();
+    /// currency.setStrings("USD", "EUR", "GBP", "JPY");
+    /// currency.setSearchable(true);
+    /// currency.setHint("Currency");
+    /// ```
+    ///
+    /// The rows use the UIID `SearchablePickerItem`, falling back to
+    /// `ListRenderer`. Only applies to `Display#PICKER_TYPE_STRINGS`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `searchable`: true for a searchable list
+    public void setSearchable(boolean searchable) {
+        this.searchable = searchable;
+    }
+
+    /// Whether a strings picker opens a searchable list.
+    ///
+    /// #### Returns
+    ///
+    /// true when searchable
+    public boolean isSearchable() {
+        return searchable;
+    }
+
+    /// Caps the rows a searchable picker shows at once, so a long list stays
+    /// fast to rebuild as the user types.
+    ///
+    /// #### Parameters
+    ///
+    /// - `max`: the most rows shown, 200 by default
+    public void setMaxSearchResults(int max) {
+        maxSearchResults = Math.max(1, max);
+    }
+
+    /// Whether a string matches what the user typed in a searchable picker:
+    /// a case-insensitive substring match by default. Override for other
+    /// rules.
+    ///
+    /// #### Parameters
+    ///
+    /// - `option`: a string of the picker
+    /// - `query`: the text typed so far
+    ///
+    /// #### Returns
+    ///
+    /// true to show the option
+    protected boolean matchesSearch(String option, String query) {
+        int ql = query.length();
+        if (ql == 0) {
+            return true;
+        }
+        for (int i = 0; i + ql <= option.length(); i++) {
+            if (option.regionMatches(true, i, query, 0, ql)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void showSearchSheet() {
+        final Sheet sheet = new Sheet(null, hint == null ? "" : hint);
+        final TextField search = new TextField();
+        search.setHint("Search");
+        final Container list = new Container(BoxLayout.y());
+        list.setScrollableY(true);
+        sheet.getContentPane().setLayout(new BorderLayout());
+        sheet.getContentPane().add(BorderLayout.NORTH, search);
+        sheet.getContentPane().add(BorderLayout.CENTER, list);
+        final String itemUiid = getUIManager().isThemeStyleDefined("SearchablePickerItem")
+                ? "SearchablePickerItem" : "ListRenderer";
+        final String[] options = getStrings() == null ? new String[0] : getStrings();
+        final ActionListener pick = new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                setSelectedString(((Button) evt.getComponent()).getText());
+                sheet.back();
+                // -99 marks the result, not another request to open; see ignoreActionEvent.
+                fireActionEvent(-99, -99);
+            }
+        };
+        final Runnable fill = new Runnable() {
+            @Override
+            public void run() {
+                list.removeAll();
+                String q = search.getText();
+                int shown = 0;
+                for (int i = 0; i < options.length && shown < maxSearchResults; i++) {
+                    if (matchesSearch(options[i], q)) {
+                        Button b = new Button(options[i], itemUiid);
+                        b.addActionListener(pick);
+                        list.add(b);
+                        shown++;
+                    }
+                }
+                list.revalidate();
+            }
+        };
+        search.addDataChangedListener(new DataChangedListener() {
+            @Override
+            public void dataChanged(int t, int index) {
+                fill.run();
+            }
+        });
+        fill.run();
+        sheet.show();
+    }
+
+    /// Makes this a date range picker: a hotel stay, a trip, a report period. A
+    /// tap opens a `Calendar` in a sheet with
+    /// `Calendar#setRangeSelectionEnabled(boolean)` on; the first day tapped is
+    /// the start, the second the end, and Done closes it and fires the action
+    /// listeners. It is Material's date range picker.
+    ///
+    /// ```java
+    /// Picker stay = new Picker();
+    /// stay.setRangeSelection(true);
+    /// stay.setHint("Select dates");
+    /// stay.addActionListener(e -> Log.p(stay.getRangeStart() + " to " + stay.getRangeEnd()));
+    /// ```
+    ///
+    /// The picker reads "start - end" in the device's short date format once a
+    /// range is picked, and the hint until then. The days of the range use the
+    /// `CalendarRangeDay` UIID.
+    ///
+    /// #### Parameters
+    ///
+    /// - `rangeSelection`: true to pick a range of days
+    public void setRangeSelection(boolean rangeSelection) {
+        this.rangeSelection = rangeSelection;
+        updateValue();
+    }
+
+    /// Whether this picker picks a range of days.
+    ///
+    /// #### Returns
+    ///
+    /// true for a range picker
+    public boolean isRangeSelection() {
+        return rangeSelection;
+    }
+
+    /// Sets the range shown by a range picker, without notifying listeners.
+    ///
+    /// #### Parameters
+    ///
+    /// - `start`: the first day, or null to clear the range
+    /// - `end`: the last day; swapped with `start` when earlier
+    public void setRange(Date start, Date end) {
+        if (start != null && end != null && end.getTime() < start.getTime()) {
+            Date t = start;
+            start = end;
+            end = t;
+        }
+        rangeStart = start;
+        rangeEnd = start == null ? null : end;
+        updateValue();
+    }
+
+    /// The first day of the range.
+    ///
+    /// #### Returns
+    ///
+    /// the start, or null when nothing is picked
+    public Date getRangeStart() {
+        return rangeStart;
+    }
+
+    /// The last day of the range.
+    ///
+    /// #### Returns
+    ///
+    /// the end, or null when nothing is picked
+    public Date getRangeEnd() {
+        return rangeEnd;
+    }
+
+    private void showRangeSheet() {
+        final com.codename1.ui.Calendar cal = new com.codename1.ui.Calendar();
+        cal.setRangeSelectionEnabled(true);
+        if (rangeStart != null) {
+            cal.setRange(rangeStart, rangeEnd);
+            cal.setCurrentDate(rangeStart);
+        }
+        final Sheet sheet = new Sheet(null, hint == null ? "" : hint);
+        sheet.getContentPane().setLayout(new BorderLayout());
+        sheet.getContentPane().add(BorderLayout.CENTER, cal);
+        Button done = new Button(getUIManager().localize("done", "Done"),
+                getUIManager().isThemeStyleDefined("RaisedButton") ? "RaisedButton" : "Button");
+        done.addActionListener(new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                Date s = cal.getRangeStart();
+                Date e = cal.getRangeEnd();
+                setRange(s, e == null ? s : e);
+                sheet.back();
+                fireActionEvent(-99, -99);
+            }
+        });
+        sheet.getContentPane().add(BorderLayout.SOUTH, done);
+        sheet.show();
+    }
+
+
     /// Sets the string entries for the string picker.
     ///
     /// sample usage for this method below:
@@ -2216,8 +2464,17 @@ public class Picker extends Button {
     /// Updates the display value of the picker, subclasses can override this to invoke
     /// set text with the right value
     protected void updateValue() {
+        if (rangeSelection) {
+            if (rangeStart == null) {
+                setText(hint == null ? "..." : hint);
+            } else {
+                L10NManager l = L10NManager.getInstance();
+                setText(l.formatDateShortStyle(rangeStart) + " - " + l.formatDateShortStyle(rangeEnd));
+            }
+            return;
+        }
         if (value == null) {
-            setText("...");
+            setText(hint == null ? "..." : hint);
             return;
         }
 

@@ -25,6 +25,7 @@ package com.codename1.components;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.Image;
 import com.codename1.ui.layouts.BoxLayout;
 import org.junit.jupiter.api.Test;
@@ -123,12 +124,19 @@ class Phase1bComponentsTest extends UITestBase {
 
     @FormTest
     void searchablePickerMatches() {
-        SearchablePicker p = new SearchablePicker("Currency", "USD", "EUR", "GBP");
+        Picker p = new Picker() {
+            {
+                assertTrue(matchesSearch("Euro zone", "ZONE"));
+                assertFalse(matchesSearch("USD", "eur"));
+            }
+        };
+        p.setStrings("USD", "EUR", "GBP");
+        p.setSearchable(true);
+        p.setHint("Currency");
+        assertTrue(p.isSearchable());
         assertEquals("Currency", p.getText());
-        assertTrue(p.matches("Euro zone", "ZONE"));
-        assertFalse(p.matches("USD", "eur"));
-        p.setSelected("EUR");
+        p.setSelectedString("EUR");
         assertEquals("EUR", p.getText());
-        assertEquals(3, p.getOptions().length);
+        assertEquals(3, p.getStrings().length);
     }
 }

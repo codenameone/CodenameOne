@@ -3607,7 +3607,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 
 image::img/generated/components-rating-avatars.png[A half filled five star rating bar above initials avatars and a searchable fruit picker,scaledwidth=30%]
 
-`RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a color derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. `SearchablePicker` picks one value from a long list through a sheet with a search field:
+`RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a color derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. A `Picker` of strings with `setSearchable(true)` picks one value from a long list through a sheet with a search field:
 
 [source,java]
 ----
@@ -3615,11 +3615,11 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 ----
 
 [[date-range-section]]
-=== DateRangePicker
+=== Date ranges
 
 image::img/generated/components-date-range.png[A date range picker showing June 8 to June 14 above a calendar with that week highlighted,scaledwidth=30%]
 
-`DateRangePicker` picks a range of days, such as a hotel stay. A tap opens a calendar in a sheet: the first day tapped is the start, the second the end, and Done closes it:
+A `Picker` with `setRangeSelection(true)` picks a range of days, such as a hotel stay. A tap opens a calendar in a sheet: the first day tapped is the start, the second the end, and Done closes it:
 
 [source,java]
 ----
@@ -3656,7 +3656,7 @@ PDF417 stacks rows of codewords. Each row is three modules tall in the grid `enc
 
 image::img/generated/components-country-picker.png[A country picker above a phone number field it fills with the dialing code,scaledwidth=30%]
 
-`CountryPicker` is a `SearchablePicker` of countries. Each row shows the flag, the English name and the dialing code, and the search matches any of them. `bindPhoneField` keeps a phone field's dialing code in step with the country:
+`CountryPicker` is a searchable `Picker` of countries, sharing the country table of `PhoneNumberField`. Each row shows the flag, the English name and the dialing code, and the search matches any of them. `bindPhoneField` keeps a phone field's dialing code in step with the country:
 
 [source,java]
 ----

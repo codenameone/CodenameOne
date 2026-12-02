@@ -23,9 +23,10 @@
 package com.codename1.components;
 
 import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.events.ActionListener;
 
-/// A [SearchablePicker] of countries: each row shows the flag, the English
+/// A searchable `Picker` (`Picker#setSearchable(boolean)`) of countries: each row shows the flag, the English
 /// name and the international dialing code, and typing filters on any of them.
 ///
 /// ```java
@@ -36,11 +37,11 @@ import com.codename1.ui.events.ActionListener;
 ///
 /// Countries are identified by their ISO 3166-1 alpha-2 code. Flags are
 /// Unicode regional indicator pairs, so they show where the platform font has
-/// flag emoji and read as two letters elsewhere. The UIIDs are those of
-/// [SearchablePicker]. The table is the one `PhoneNumberField` uses
+/// flag emoji and read as two letters elsewhere. The UIIDs are those of a
+/// searchable `Picker`. The table is the one `PhoneNumberField` uses
 /// (`PhoneNumberField#getAllCountries()`), and `#getSelectedCountry()` answers
 /// its `PhoneNumberField.Country`.
-public class CountryPicker extends SearchablePicker {
+public class CountryPicker extends Picker {
     // The country table is PhoneNumberField's: one list of ISO codes, dialing
     // codes and names for the whole framework, never a second copy here.
     private static final PhoneNumberField.Country[] COUNTRIES = PhoneNumberField.allCountries();
@@ -57,7 +58,11 @@ public class CountryPicker extends SearchablePicker {
     ///
     /// - `hint`: the text shown while nothing is picked, and the sheet's title
     public CountryPicker(String hint) {
-        super(hint, LABELS);
+        String[] labels = new String[LABELS.length];
+        System.arraycopy(LABELS, 0, labels, 0, labels.length);
+        setStrings(labels);
+        setSearchable(true);
+        setHint(hint);
     }
 
     private static String[] labels() {
@@ -166,7 +171,7 @@ public class CountryPicker extends SearchablePicker {
     ///
     /// its ISO 3166-1 alpha-2 code, or null when nothing is picked
     public String getSelectedCountryCode() {
-        String sel = getSelected();
+        String sel = getSelectedString();
         if (sel == null) {
             return null;
         }
@@ -187,7 +192,7 @@ public class CountryPicker extends SearchablePicker {
         int i = indexOf(code);
         String label = null;
         if (i >= 0) {
-            String[] shown = getOptions();
+            String[] shown = getStrings();
             for (int k = 0; k < shown.length; k++) {
                 if (LABELS[i].equals(shown[k])) {
                     label = LABELS[i];
@@ -195,7 +200,7 @@ public class CountryPicker extends SearchablePicker {
                 }
             }
         }
-        setSelected(label);
+        setSelectedString(label);
     }
 
     /// The dialing code of the picked country, such as `+33`.
@@ -262,9 +267,12 @@ public class CountryPicker extends SearchablePicker {
     /// #### Parameters
     ///
     /// - `options`: the country labels to show
-    @Override
     public void setOptions(String... options) {
-        super.setOptions(options);
+        String[] copy = new String[options == null ? 0 : options.length];
+        if (options != null) {
+            System.arraycopy(options, 0, copy, 0, copy.length);
+        }
+        setStrings(copy);
     }
 
     /// The label the picker shows for a country: its flag, English name and

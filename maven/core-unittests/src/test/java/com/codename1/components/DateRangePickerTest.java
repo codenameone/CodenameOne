@@ -25,6 +25,7 @@ package com.codename1.components;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Calendar;
+import com.codename1.ui.spinner.Picker;
 
 import java.util.Date;
 
@@ -51,17 +52,18 @@ class DateRangePickerTest extends UITestBase {
 
     @FormTest
     void pickerShowsHintThenRange() {
-        DateRangePicker p = new DateRangePicker();
+        Picker p = new Picker();
+        p.setRangeSelection(true);
         p.setHint("When?");
         assertEquals("When?", p.getText());
         Date a = new Date();
         Date b = new Date(a.getTime() + 2 * DAY);
         p.setRange(b, a);
-        assertEquals(a, p.getStart());
-        assertEquals(b, p.getEnd());
+        assertEquals(a, p.getRangeStart());
+        assertEquals(b, p.getRangeEnd());
         assertTrue(p.getText().contains(" - "));
         p.setRange(null, b);
-        assertNull(p.getEnd());
+        assertNull(p.getRangeEnd());
         assertEquals("When?", p.getText());
     }
 }

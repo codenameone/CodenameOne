@@ -75,7 +75,7 @@ class CountryPickerIconMorphTest extends UITestBase {
         p.setSelectedCountryCode("DE");
         assertEquals("DE", p.getSelectedCountryCode());
         assertEquals("+49", p.getDialingCode());
-        assertTrue(p.getSelected().contains("Germany"));
+        assertTrue(p.getSelectedString().contains("Germany"));
         p.setSelectedCountryCode(null);
         assertNull(p.getDialingCode());
     }

@@ -356,14 +356,6 @@ class Phase1cGestureComponentsTest extends UITestBase {
         assertTrue(arcs >= 2, "ring and face drawn");
     }
 
-    @FormTest
-    void searchablePickerCopiesConstructorOptions() {
-        String[] mine = {"USD", "EUR"};
-        SearchablePicker p = new SearchablePicker("Currency", mine);
-        mine[0] = "changed";
-        assertEquals("USD", p.getOptions()[0]);
-    }
-
     private static ImageViewer cropper(Image img) {
         ImageViewer v = new ImageViewer(img);
         v.setCropMode(true);
