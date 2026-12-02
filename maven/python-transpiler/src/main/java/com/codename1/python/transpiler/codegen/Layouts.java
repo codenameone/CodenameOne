@@ -485,7 +485,8 @@ final class Layouts {
     static Set<String> selfStores(ClassDef m) {
         Set<String> r = new HashSet<String>();
         for (Stmt s : m.body) {
-            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                    && !decoratedAs((FunctionDef) s, "staticmethod")) {
                 selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), r);
             }
         }
@@ -620,7 +621,8 @@ final class Layouts {
         Set<String> body = bodyBindings(c);
         Set<String> stored = new HashSet<String>();
         for (Stmt s : c.body) {
-            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+            if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                    && !decoratedAs((FunctionDef) s, "staticmethod")) {
                 selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), stored);
             }
         }
@@ -633,7 +635,8 @@ final class Layouts {
         Set<String> baseStored = new HashSet<String>();
         for (Cls a = base; a != null; a = a.parent) {
             for (Stmt s : a.def.body) {
-                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                        && !decoratedAs((FunctionDef) s, "staticmethod")) {
                     selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), baseStored);
                 }
             }
@@ -2062,7 +2065,13 @@ final class Layouts {
             }
             Set<String> stored = new LinkedHashSet<String>();
             for (Stmt s : k.def.body) {
-                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()) {
+                // A staticmethod's first parameter is an argument, not the
+                // instance: Richards' `_RBObject.append(packet, queue_head)`
+                // storing `packet.link` made `link` a field of every
+                // `_RBObject`, one Java field for packets and tasks alike,
+                // and every task read through it came out as the base class.
+                if (s instanceof FunctionDef && !((FunctionDef) s).args.names().isEmpty()
+                        && !decoratedAs((FunctionDef) s, "staticmethod")) {
                     selfStores(((FunctionDef) s).body, ((FunctionDef) s).args.names().get(0), stored);
                 }
             }

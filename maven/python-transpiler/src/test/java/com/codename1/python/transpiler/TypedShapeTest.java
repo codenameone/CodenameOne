@@ -215,4 +215,30 @@ class TypedShapeTest {
         assertTrue(Pattern.compile("= v_flags\\.items\\[\\(int\\) \\w+\\];").matcher(body).find(),
                 "the read reads the array");
     }
+    @Test
+    void staticmethodArgumentStoreIsNotAField() throws Exception {
+        String j = main("class B:\n    @staticmethod\n    def chain(p, q):\n        p.link = q\n        return p\n\n"
+                + "class P(B):\n    def __init__(self):\n        self.link = None\n\n"
+                + "class T(B):\n    def __init__(self, nxt):\n        self.nxt = nxt\n\n"
+                + "class S:\n    def __init__(self, t):\n        self.cur = t\n\n"
+                + "print(B.chain(P(), P()).link is not None, S(T(None)).cur.nxt)\n");
+        assertTrue(!Pattern.compile("class L\\w*_B extends[^{]*\\{\\s*[\\w.]+ t_link;").matcher(j).find(),
+                "a staticmethod's parameter is not self: link is not a field of the base");
+        assertTrue(Pattern.compile("L\\w*_T t_cur;").matcher(j).find(), "cur keeps its exact class");
+    }
+    @Test
+    void methodCallOnGuessedFieldSplits() throws Exception {
+        String j = main("class Base:\n    def ok(self):\n        return self.n > 1\n\n"
+                + "class T(Base):\n    def __init__(self, n, link, fn):\n        self.n = n\n        self.link = link\n"
+                + "        self.function = fn\n\n    def step(self):\n        return self.function(self.link, self.n)\n\n"
+                + "def f1(link, n):\n    return link\n\n"
+                + "def f2(link, n):\n    return link if n > 0 else None\n\n"
+                + "class S:\n    def __init__(self, first):\n        self.cur = first\n\n"
+                + "    def run(self):\n        c = 0\n        while self.cur is not None:\n"
+                + "            if self.cur.ok():\n                c += 1\n            self.cur = self.cur.step()\n"
+                + "        return c\n\nprint(S(T(3, T(1, T(5, None, f2), f1), f2)).run())\n");
+        String body = typedBody(j, "_run(");
+        assertTrue(Pattern.compile("b_cur == null \\? pt_TM_\\w*_ok\\(").matcher(body).find(),
+                "the typed version calls the method directly");
+    }
 }

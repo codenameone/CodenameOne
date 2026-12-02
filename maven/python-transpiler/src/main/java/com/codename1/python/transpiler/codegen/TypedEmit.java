@@ -7720,7 +7720,15 @@ final class TypedEmit {
             eagerGens.add(extended);
         }
         E r = call0(c);
-        if (pre != null && stmtPure && condDepth == 0 && (r.t.k == Ty.K.FLOAT || r.t.k == Ty.K.BOOL)) {
+        boolean guessed = false;
+        for (int i = 0; kids != null && i < kids.size(); i++) {
+            guessed |= kids.get(i).v.gview != null;
+        }
+        // Not where an operand is guessed: #split lowers this call twice,
+        // typed and generic, and refuses a call that put its own result
+        // before the statement. `self.cur.ok()` over a guarded field went
+        // through dispatch for that (AWFY Richards' scheduler loop).
+        if (pre != null && stmtPure && condDepth == 0 && !guessed && (r.t.k == Ty.K.FLOAT || r.t.k == Ty.K.BOOL)) {
             // A pure call's result into a local, in evaluation order (see
             // the subscript read).
             String t = fresh();
