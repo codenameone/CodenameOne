@@ -804,7 +804,7 @@ public final class PackagePassthrough {
     }
 
     /// Takes the writer's `drawing` element and its relationship out of a sheet, so the
-    /// source's drawing can stand in its place; the writer's drawing part is left unreferenced.
+    /// source's drawing can stand in its place, and the writer's drawing part with it.
     /// Returns the sheet's markup without it, already stored in `result`.
     private static String withoutWriterDrawing(Map<String, byte[]> result, String sheetPart, String o) {
         int at = o.indexOf("<drawing ");
@@ -826,11 +826,66 @@ public final class PackagePassthrough {
                 int open = r.lastIndexOf("<Relationship", ra);
                 int close = r.indexOf("/>", ra);
                 if (open >= 0 && close > 0) {
+                    String target = null;
+                    for (Map<String, String> t : tags(rels, "Relationship")) {
+                        if (id.equals(t.get("Id")) && t.get("Target") != null
+                                && !"External".equals(t.get("TargetMode"))) {
+                            target = ZipParts.resolve(sheetPart, t.get("Target"));
+                        }
+                    }
                     result.put(relsPart, utf8(r.substring(0, open) + r.substring(close + 2)));
+                    dropOrphan(result, target);
                 }
             }
         }
         return rest;
+    }
+
+    /// Removes a part the writer made that nothing references any more, with its
+    /// relationships and content type override, and then each part it alone pointed at
+    /// (the charts and pictures of a drawing that gave way to the source's).
+    private static void dropOrphan(Map<String, byte[]> result, String part) {
+        if (part == null || result.get(part) == null || referenced(result, part)) {
+            return;
+        }
+        result.remove(part);
+        String relsPart = relsOf(part);
+        byte[] rels = result.remove(relsPart);
+        String ov = "<Override PartName=\"/" + attr(part) + "\"";
+        byte[] ct = result.get(CT);
+        if (ct != null) {
+            String c = str(ct);
+            int at = c.indexOf(ov);
+            int end = at < 0 ? -1 : c.indexOf("/>", at);
+            if (end > 0) {
+                result.put(CT, utf8(c.substring(0, at) + c.substring(end + 2)));
+            }
+        }
+        if (rels != null) {
+            for (Map<String, String> t : tags(rels, "Relationship")) {
+                if (t.get("Target") != null && !"External".equals(t.get("TargetMode"))) {
+                    dropOrphan(result, ZipParts.resolve(part, t.get("Target")));
+                }
+            }
+        }
+    }
+
+    // whether any relationships part in the package targets `part`
+    private static boolean referenced(Map<String, byte[]> result, String part) {
+        for (Map.Entry<String, byte[]> e : result.entrySet()) {
+            String k = e.getKey();
+            if (!k.endsWith(".rels") || e.getValue() == null) {
+                continue;
+            }
+            String owner = ownerOf(k);
+            for (Map<String, String> t : tags(e.getValue(), "Relationship")) {
+                if (t.get("Target") != null && !"External".equals(t.get("TargetMode"))
+                        && part.equals(ZipParts.resolve(owner, t.get("Target")))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// Whether a VML drawing holds a shape other than a comment box: a form control.

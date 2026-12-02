@@ -875,12 +875,8 @@ public final class Sheet extends AbstractTableModel {
     /// - `style`: the style; null removes the row's own style
     public void setRowStyle(int row, CellStyle style) {
         int[] r = rowStyle(row);
-        if (style == null) {
-            rowStyles.remove(Integer.valueOf(row));
-        } else {
-            storeRowStyle(row, r == null ? 0 : r[0], workbook.styleId(style));
-        }
-        fireAll();
+        restoreLineStyle(row, -1, style == null ? null
+                : new int[] {r == null ? 0 : r[0], workbook.styleId(style)});
     }
 
     /// The style of a column: what its empty cells show, unless their row has a style of
@@ -908,9 +904,38 @@ public final class Sheet extends AbstractTableModel {
     /// - `style`: the style; null removes the column's style
     public void setColumnStyle(int column, CellStyle style) {
         int[] c = columnStyle(column);
-        storeColumnStyle(column, column, style == null ? -1 : c == null ? 0 : c[0],
-                style == null ? 0 : workbook.styleId(style));
-        fireAll();
+        restoreLineStyle(-1, column, style == null ? null
+                : new int[] {c == null ? 0 : c[0], workbook.styleId(style)});
+    }
+
+    /// Gives a row (when `column` is negative) or a column a style as {number format id,
+    /// style id}, or takes it away when `next` is null, as a step of the workbook's history.
+    void restoreLineStyle(int row, int column, int[] next) {
+        int[] was = row >= 0 ? rowStyle(row) : columnStyle(column);
+        if (was == null ? next == null : next != null && was[0] == next[0] && was[1] == next[1]) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.lineStyle(this, row, column, was == null ? null : new int[] {was[0], was[1]});
+            }
+            if (row >= 0) {
+                if (next == null) {
+                    rowStyles.remove(Integer.valueOf(row));
+                } else {
+                    storeRowStyle(row, next[0], next[1]);
+                }
+            } else {
+                storeColumnStyle(column, column, next == null ? -1 : next[0], next == null ? 0 : next[1]);
+            }
+            fireAll();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
     }
 
     /// Reads a cell address such as `B7`, as a formula names a cell.

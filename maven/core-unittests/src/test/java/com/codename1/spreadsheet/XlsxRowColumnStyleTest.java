@@ -157,4 +157,30 @@ class XlsxRowColumnStyleTest {
         s.setRowStyle(1, null);
         assertNull(s.getRowStyle(1));
     }
+
+    @Test
+    void rowAndColumnStylesAreUndoneAndRedone() {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        WorkbookHistory h = book.getHistory();
+        CellStyle bold = CellStyle.DEFAULT.withBold(true);
+        CellStyle italic = CellStyle.DEFAULT.withItalic(true);
+        s.setRowStyle(2, bold);
+        s.setColumnStyle(1, italic);
+        s.setRowStyle(2, italic);
+        h.undo();
+        assertEquals(bold, s.getRowStyle(2));
+        h.undo();
+        assertNull(s.getColumnStyle(1));
+        h.undo();
+        assertNull(s.getRowStyle(2));
+        assertFalse(h.canUndo());
+        h.redo();
+        assertEquals(bold, s.getRowStyle(2));
+        h.redo();
+        assertEquals(italic, s.getColumnStyle(1));
+        s.setColumnStyle(1, null);
+        h.undo();
+        assertEquals(italic, s.getColumnStyle(1));
+    }
 }

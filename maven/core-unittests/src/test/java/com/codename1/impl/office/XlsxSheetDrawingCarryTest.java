@@ -1,0 +1,147 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.impl.office;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// A sheet drawing the model does not hold (a shape with a hyperlink) is carried from the
+/// source for an unedited sheet, in place of the writer's, whose part then leaves the package;
+/// an edited sheet keeps the writer's drawing.
+class XlsxSheetDrawingCarryTest {
+    private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static final String PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static final String SRC_DRAWING = "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\" xmlns:r=\"" + REL
+            + "\"><xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Box\">"
+            + "<a:hlinkClick r:id=\"rId1\"/></xdr:cNvPr></xdr:nvSpPr></xdr:sp></xdr:twoCellAnchor></xdr:wsDr>";
+    private static final String OUT_DRAWING = "<xdr:wsDr xmlns:xdr=\"x\"><xdr:twoCellAnchor><xdr:pic/>"
+            + "</xdr:twoCellAnchor></xdr:wsDr>";
+    private static final String OFFICE = "application/vnd.openxmlformats-officedocument.";
+
+    private static byte[] pack(String drawing, String drawingRels) throws IOException {
+        Map<String, String> p = new HashMap<String, String>();
+        p.put("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+                + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"" + OFFICE + "spreadsheetml.sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"" + OFFICE
+                + "spreadsheetml.worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/drawings/drawing1.xml\" ContentType=\"" + OFFICE + "drawing+xml\"/></Types>");
+        p.put("_rels/.rels", "<Relationships xmlns=\"" + PKG + "\"><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+        p.put("xl/workbook.xml", "<workbook xmlns:r=\"" + REL + "\"><sheets><sheet name=\"S\" sheetId=\"1\" "
+                + "r:id=\"rId1\"/></sheets></workbook>");
+        p.put("xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + PKG + "\"><Relationship Id=\"rId1\" Type=\""
+                + REL + "/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>");
+        p.put("xl/worksheets/sheet1.xml", "<worksheet xmlns:r=\"" + REL + "\"><sheetData/><drawing r:id=\"rId1\"/>"
+                + "</worksheet>");
+        p.put("xl/worksheets/_rels/sheet1.xml.rels", "<Relationships xmlns=\"" + PKG + "\"><Relationship Id=\"rId1\" "
+                + "Type=\"" + REL + "/drawing\" Target=\"../drawings/drawing1.xml\"/></Relationships>");
+        p.put("xl/drawings/drawing1.xml", drawing);
+        if (drawingRels != null) {
+            p.put("xl/drawings/_rels/drawing1.xml.rels", drawingRels);
+        }
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        ZipOutputStream zip = new ZipOutputStream(b);
+        for (Map.Entry<String, String> e : p.entrySet()) {
+            zip.putNextEntry(new ZipEntry(e.getKey()));
+            zip.write(e.getValue().getBytes("UTF-8"));
+            zip.closeEntry();
+        }
+        zip.close();
+        return b.toByteArray();
+    }
+
+    private static Map<String, String> parts(byte[] file) throws IOException {
+        Map<String, String> m = new HashMap<String, String>();
+        ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
+        ZipEntry e = in.getNextEntry();
+        while (e != null) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n = in.read(buf);
+            while (n > 0) {
+                b.write(buf, 0, n);
+                n = in.read(buf);
+            }
+            m.put(e.getName(), new String(b.toByteArray(), "UTF-8"));
+            e = in.getNextEntry();
+        }
+        return m;
+    }
+
+    private static byte[] source() throws IOException {
+        return pack(SRC_DRAWING, "<Relationships xmlns=\"" + PKG + "\"><Relationship Id=\"rId1\" Type=\"" + REL
+                + "/hyperlink\" Target=\"https://example.com/\" TargetMode=\"External\"/></Relationships>");
+    }
+
+    @Test
+    void uneditedSheetTakesTheSourceDrawingAndDropsTheWriters() throws IOException {
+        Set<String> unedited = new HashSet<String>();
+        unedited.add("S");
+        Map<String, String> m = parts(PackagePassthrough.carry(source(), pack(OUT_DRAWING, null), unedited));
+        String sheet = m.get("xl/worksheets/sheet1.xml");
+        assertTrue(sheet.indexOf("<drawing ") >= 0);
+        assertEquals(sheet.indexOf("<drawing "), sheet.lastIndexOf("<drawing "));
+        String rels = m.get("xl/worksheets/_rels/sheet1.xml.rels");
+        int t = rels.indexOf("Target=\"/") + 9;
+        String carried = rels.substring(t, rels.indexOf('"', t));
+        assertTrue(m.get(carried).indexOf("hlinkClick") >= 0, carried);
+        int slash = carried.lastIndexOf('/') + 1;
+        assertNotNull(m.get(carried.substring(0, slash) + "_rels/" + carried.substring(slash) + ".rels"));
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            assertFalse(e.getValue().indexOf("<xdr:pic/>") >= 0, e.getKey());
+        }
+        String types = m.get("[Content_Types].xml");
+        assertFalse("xl/drawings/drawing1.xml".equals(carried));
+        assertNull(m.get("xl/drawings/drawing1.xml"));
+        assertFalse(types.indexOf("/xl/drawings/drawing1.xml\"") >= 0, types);
+        assertTrue(types.indexOf("/" + carried + "\"") >= 0, types);
+    }
+
+    @Test
+    void editedSheetKeepsTheWritersDrawing() throws IOException {
+        Map<String, String> m = parts(PackagePassthrough.carry(source(), pack(OUT_DRAWING, null),
+                new HashSet<String>()));
+        assertEquals(OUT_DRAWING, m.get("xl/drawings/drawing1.xml"));
+        for (Map.Entry<String, String> e : m.entrySet()) {
+            assertFalse(e.getValue().indexOf("hlinkClick") >= 0, e.getKey());
+        }
+    }
+}

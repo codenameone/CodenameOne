@@ -57,6 +57,7 @@ public final class WorkbookHistory {
     private static final int SHEET_MOVE = 9;
     private static final int HIDDEN = 10;
     private static final int PROPERTY = 11;
+    private static final int LINE_STYLE = 12;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -340,6 +341,15 @@ public final class WorkbookHistory {
         step.add(new Change(PROPERTY, s, index, column, kind, was, null, null, null, null));
     }
 
+    // a row or column style (the other index is -1) as {number format id, style id} before a
+    // change; null when it had none
+    void lineStyle(Sheet s, int row, int column, int[] was) {
+        if (step == null) {
+            return;
+        }
+        step.add(new Change(LINE_STYLE, s, row, column, 0, was, null, null, null, null));
+    }
+
     void width(Sheet s, int column) {
         if (step == null) {
             return;
@@ -386,6 +396,9 @@ public final class WorkbookHistory {
                 break;
             case PROPERTY:
                 ch.sheet.restoreProperty(ch.count, ch.row, ch.col, ch.value);
+                break;
+            case LINE_STYLE:
+                ch.sheet.restoreLineStyle(ch.row, ch.col, ch.value instanceof int[] ? (int[]) ch.value : null);
                 break;
             case WIDTH:
                 if (ch.value instanceof Double) {
