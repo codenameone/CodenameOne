@@ -77,7 +77,11 @@ class LogoutTest {
                         .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                         .redirectUri(REDIRECT).scope("openid")
                         .clientSettings(ClientSettings.builder().postLogoutRedirectUri(AFTER)
-                                .backChannelLogoutUri(backChannel == null ? null : issuer + backChannel).build()).build());
+                                .backChannelLogoutUri(backChannel == null ? null : issuer + backChannel).build()).build(),
+                RegisteredClient.withId("2").clientId("rs").clientSecret(OAuth2Testing.PLAIN.encode("rs-secret"))
+                        .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+                        .authorizationGrantType(AuthorizationGrantType.CLIENT_CREDENTIALS).scope("api")
+                        .clientSettings(ClientSettings.builder().introspectAnyToken(true).build()).build());
         Object[] users = {new InMemoryUserDetailsManager(
                 User.withUsername("ada").password("{noop}ada-pw").roles("USER").build())};
         ClientRegistration acme = ClientRegistration.withRegistrationId("acme").clientId("app")
@@ -100,7 +104,8 @@ class LogoutTest {
                                 new InMemoryClientRegistrationRepository(acme)))
                         .oidcLogout(o -> o.backChannel(Customizer.withDefaults()).clientInitiated(null))
                         .authorizationServer(as -> as.registeredClientRepository(clients)
-                                .authorizationService(new InMemoryOAuth2AuthorizationService()))
+                                .authorizationService(new InMemoryOAuth2AuthorizationService())
+                                .clientSecretEncoder(OAuth2Testing.PLAIN))
                         .build());
     }
 
@@ -147,6 +152,12 @@ class LogoutTest {
             // anybody's own would otherwise sign a victim out.
             String access = (String) tokens(server).get("access_token");
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", access)).status);
+            // And the other way round: an ID token is no access token.
+            Map about = json(server.call("POST", "/oauth2/introspect", form("token", id), FORM,
+                    "Authorization", OAuth2Testing.basic("rs", "rs-secret")));
+            assertEquals(Boolean.FALSE, about.get("active"), about.toString());
+            assertEquals(Boolean.TRUE, json(server.call("POST", "/oauth2/introspect", form("token", access), FORM,
+                    "Authorization", OAuth2Testing.basic("rs", "rs-secret"))).get("active"));
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", id,
                     "post_logout_redirect_uri", "https://evil.example.com/")).status);
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", id,

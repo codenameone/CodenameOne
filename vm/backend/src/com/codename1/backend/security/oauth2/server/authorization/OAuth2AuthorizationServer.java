@@ -120,6 +120,7 @@ public final class OAuth2AuthorizationServer {
     private final Attempts attempts;
     private final ClientAssertionVerifier assertions;
     private static final String DPOP_JKT = "cn1.oauth2.dpop.jkt";
+    private static final String DPOP_PROOF = "cn1.oauth2.dpop.proof";
     // A row naming the key a refresh token is bound to, under a hash derived
     // from the refresh token's own. It lives until its grant is removed:
     // expiring before a kept refresh token would unbind it.
@@ -174,8 +175,13 @@ public final class OAuth2AuthorizationServer {
         // Tokens of this server's own, read back at the user info and
         // revocation endpoints: under the two algorithms it signs with, and
         // only with a key of the algorithm's kind.
-        this.decoder = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
+        DefaultJwtDecoder own = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
                 new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
+        // Access tokens only (this server types them at+jwt): its ID tokens
+        // are signed by the same keys, carry no grant to check and are never
+        // bound, and must not introspect as live bearer tokens.
+        own.setAcceptedTypes(false, "at+jwt");
+        this.decoder = own;
         DefaultJwtDecoder hints = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
                 new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
         hints.setJwtValidator(new AnyTime());
@@ -184,6 +190,8 @@ public final class OAuth2AuthorizationServer {
         // browser out.
         hints.setAcceptedTypes(false, "JWT");
         this.hintDecoder = hints;
+        // Off until clientRegistration(...) turns it on; every use checks it.
+        this.registration = null;
     }
 
     /// Turns on client registration (RFC 7591) at
@@ -1331,8 +1339,11 @@ public final class OAuth2AuthorizationServer {
         }
         if (proof != null) {
             try {
-                request.setAttribute(DPOP_JKT, dpop.verify(proof, "POST",
-                        issuer(request) + settings.getTokenEndpoint(), null));
+                // Recorded as used only in issue(), once the grant holds.
+                com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof checked = dpop.check(proof,
+                        "POST", issuer(request) + settings.getTokenEndpoint(), null);
+                request.setAttribute(DPOP_PROOF, checked);
+                request.setAttribute(DPOP_JKT, checked.getThumbprint());
             } catch (JwtException bad) {
                 throw new Refusal(400, "invalid_dpop_proof", bad.getMessage(), bad);
             }
@@ -1896,6 +1907,11 @@ public final class OAuth2AuthorizationServer {
             access.claim("scope", OAuth2Parameters.scopes(scopes));
         }
         Object jkt = request.getAttribute(DPOP_JKT);
+        Object proof = request.getAttribute(DPOP_PROOF);
+        if (proof instanceof com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof
+                && !dpop.firstUse((com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier.Proof) proof)) {
+            throw new Refusal(400, "invalid_dpop_proof", "The DPoP proof was used before");
+        }
         Map<String, Object> cnf = new LinkedHashMap<String, Object>();
         if (jkt != null) {
             cnf.put("jkt", jkt);

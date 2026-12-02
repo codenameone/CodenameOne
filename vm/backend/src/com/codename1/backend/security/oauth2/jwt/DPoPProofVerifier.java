@@ -84,6 +84,22 @@ public final class DPoPProofVerifier {
     /// hash; null at the token endpoint
     /// @throws BadJwtException when the proof is not acceptable
     public String verify(String proof, String method, String uri, String accessToken) {
+        Proof checked = check(proof, method, uri, accessToken);
+        if (!firstUse(checked)) {
+            throw new BadJwtException("The DPoP proof was used before");
+        }
+        return checked.getThumbprint();
+    }
+
+    /// Verifies `proof` as [#verify] does but records nothing: the caller
+    /// passes the answer to [#firstUse] once the request it came with has
+    /// otherwise succeeded. An endpoint that anyone can reach with a proof
+    /// of their own key (a token request from a public client) would
+    /// otherwise let a flood of junk requests fill the replay cache, which
+    /// refuses every proof once it is full of live ones.
+    ///
+    /// @throws BadJwtException when the proof is not acceptable
+    public Proof check(String proof, String method, String uri, String accessToken) {
         if (proof == null || proof.length() == 0 || proof.length() > 8192) {
             throw new BadJwtException("A DPoP proof is required");
         }
@@ -155,12 +171,33 @@ public final class DPoPProofVerifier {
         if (jti == null || jti.length() == 0 || jti.length() > MAX_JTI) {
             throw new BadJwtException("The DPoP proof has no usable jti");
         }
-        // Last, so that a proof refused for any other reason records nothing.
-        if (!replay.firstUse(OAuth2Parameters.sha256(thumbprint + ':' + jti),
-                (now + 2 * WINDOW_SECONDS) * 1000L)) {
-            throw new BadJwtException("The DPoP proof was used before");
+        return new Proof(thumbprint, OAuth2Parameters.sha256(thumbprint + ':' + jti),
+                (now + 2 * WINDOW_SECONDS) * 1000L);
+    }
+
+    /// Records a proof [#check] accepted.
+    ///
+    /// @return false when the proof was used before
+    public boolean firstUse(Proof proof) {
+        return replay.firstUse(proof.replayKey, proof.expiresAt);
+    }
+
+    /// A verified proof, not yet recorded as used.
+    public static final class Proof {
+        private final String thumbprint;
+        private final String replayKey;
+        private final long expiresAt;
+
+        Proof(String thumbprint, String replayKey, long expiresAt) {
+            this.thumbprint = thumbprint;
+            this.replayKey = replayKey;
+            this.expiresAt = expiresAt;
         }
-        return thumbprint;
+
+        /// The thumbprint of the key the proof was signed with (its `jkt`).
+        public String getThumbprint() {
+            return thumbprint;
+        }
     }
 
     /// Whether two `htu` values name the same resource: equal once the query

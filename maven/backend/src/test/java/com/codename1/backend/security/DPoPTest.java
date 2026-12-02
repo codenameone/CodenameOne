@@ -216,6 +216,21 @@ class DPoPTest {
     }
 
     @Test
+    void aProofIsSpentOnlyByARequestThatSucceeds() throws Exception {
+        try (SecuredServer server = start()) {
+            String proof = proof(key(), "POST", issuer + "/oauth2/token", null);
+            // A request refused for its grant records nothing, so junk
+            // requests cannot fill the replay cache.
+            Reply refused = server.call("POST", "/oauth2/token", form("grant_type", "client_credentials",
+                    "scope", "not-granted"), FORM, "Authorization", OAuth2Testing.basic("svc", "svc-secret"),
+                    "DPoP", proof);
+            assertEquals(400, refused.status, refused.toString());
+            assertEquals(200, token(server, proof).status);
+            assertEquals(400, token(server, proof).status, "now it is spent");
+        }
+    }
+
+    @Test
     void aBadProofAtTheTokenEndpointIsRefused() throws Exception {
         try (SecuredServer server = start()) {
             Reply refused = token(server, proof(key(), "POST", issuer + "/oauth2/elsewhere", null));
