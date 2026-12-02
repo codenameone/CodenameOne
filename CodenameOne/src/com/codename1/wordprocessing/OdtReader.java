@@ -236,7 +236,12 @@ final class OdtReader {
         if (odtTheme != null) {
             d = d.withThemeKept(odtTheme);
         }
-        return d.withNextId(Math.max(d.nextId, ids.peek()));
+        d = d.withNextId(Math.max(d.nextId, ids.peek()));
+        if (firstMaster != null && !"Standard".equals(firstMaster) && firstMaster.indexOf('"') < 0
+                && firstMaster.indexOf('&') < 0 && firstMaster.indexOf('<') < 0) {
+            d.odtFirstMaster = firstMaster;
+        }
+        return d;
     }
 
     private PageSpec masterPage(String master) {

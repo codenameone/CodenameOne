@@ -1072,6 +1072,116 @@ public final class PackagePassthrough {
         return r;
     }
 
+    /// `out` with every master page of a text document's source that the writer did not write
+    /// put back, whole: the model keeps the master pages its sections start, so a page style no
+    /// paragraph used yet (a "First Page" or a front-matter style with its own footer and page
+    /// number) would be dropped with its header and footer. The automatic styles such a page
+    /// names (its page layout, the paragraph and text styles of its header and footer) come with
+    /// it; one whose name the written part already gives a different style is renamed. Nothing in
+    /// the written body names a page that is put back, so it changes no page that is shown.
+    private static String textMasterPages(String src, String out) {
+        int srcAuto = src.indexOf("<office:automatic-styles");
+        int srcAutoEnd = src.indexOf("</office:automatic-styles>");
+        int close = out.indexOf("</office:master-styles>");
+        int autoClose = out.indexOf("</office:automatic-styles>");
+        if (close < 0 || autoClose < 0 || autoClose > close) {
+            return out;
+        }
+        StringBuilder pages = new StringBuilder();
+        StringBuilder styles = new StringBuilder();
+        Set<String> added = new HashSet<String>();
+        String open = "<style:master-page ";
+        for (int i = src.indexOf(open); i >= 0; i = src.indexOf(open, i + 1)) {
+            int[] span = elementSpan(src, i);
+            if (span == null) {
+                break;
+            }
+            String page = src.substring(span[0], span[1]);
+            String name = attrValue(page, "style:name");
+            if (name == null || out.indexOf(open + "style:name=\"" + name + "\"") >= 0) {
+                i = span[1] - 1;
+                continue;
+            }
+            String[] refs = {"style:page-layout-name", "text:style-name", "draw:style-name",
+                "style:data-style-name"};
+            for (String ref : refs) {
+                for (String v : attrValues(page, ref)) {
+                    String def = srcAuto < 0 || srcAutoEnd < 0 ? null
+                            : namedElement(src, srcAuto, srcAutoEnd, v);
+                    String have = namedElement(out, 0, autoClose, v);
+                    if (def == null || def.equals(have) || added.contains(v)) {
+                        continue;
+                    }
+                    if (have != null) {
+                        String fresh = v + "_m";
+                        for (int k = 2; out.indexOf("style:name=\"" + fresh + "\"") >= 0
+                                || added.contains(fresh); k++) {
+                            fresh = v + "_m" + k;
+                        }
+                        String mark = ref + "=\"" + v + "\"";
+                        page = rename(page, mark, ref + "=\"" + fresh + "\"");
+                        def = rename(def, "style:name=\"" + v + "\"", "style:name=\"" + fresh + "\"");
+                        added.add(fresh);
+                    } else {
+                        added.add(v);
+                    }
+                    styles.append(def);
+                }
+            }
+            pages.append(page);
+            i = span[1] - 1;
+        }
+        if (pages.length() == 0) {
+            return out;
+        }
+        return out.substring(0, autoClose) + styles + out.substring(autoClose, close) + pages
+                + out.substring(close);
+    }
+
+    /// `s` with every `from` replaced by `to`.
+    private static String rename(String s, String from, String to) {
+        StringBuilder b = new StringBuilder(s.length() + 16);
+        int last = 0;
+        for (int k = s.indexOf(from); k >= 0; k = s.indexOf(from, last)) {
+            b.append(s, last, k).append(to);
+            last = k + from.length();
+        }
+        return b.append(s, last, s.length()).toString();
+    }
+
+    /// The whole element in `[from, to)` of `xml` whose `style:name` is `name`, or null.
+    private static String namedElement(String xml, int from, int to, String name) {
+        String mark = " style:name=\"" + name + "\"";
+        for (int k = xml.indexOf(mark, from); k >= 0 && k < to; k = xml.indexOf(mark, k + 1)) {
+            int lt = xml.lastIndexOf('<', k);
+            if (lt < from || xml.indexOf('>', lt) < k) {
+                continue;
+            }
+            int[] span = elementSpan(xml, lt);
+            return span == null || span[1] > to ? null : xml.substring(span[0], span[1]);
+        }
+        return null;
+    }
+
+    /// The `[start, end)` of the element whose start tag opens at `lt`, or null. The element's
+    /// own name is not nested inside it (true of the style and master page elements).
+    private static int[] elementSpan(String xml, int lt) {
+        int gt = tagEnd(xml, lt);
+        if (gt < 0) {
+            return null;
+        }
+        if (xml.charAt(gt - 1) == '/') {
+            return new int[] {lt, gt + 1};
+        }
+        int sp = lt + 1;
+        while (sp < gt && xml.charAt(sp) != ' ' && xml.charAt(sp) != '>' && xml.charAt(sp) != '/') {
+            sp++;
+        }
+        String end = "</" + xml.substring(lt + 1, sp) + ">";
+        int e = xml.indexOf(end, gt);
+        return e < 0 ? null : new int[] {lt, e + end.length()};
+    }
+
     /// The `style:style` of `family` named `name` in `xml`, whole, or null.
     private static String familyStyle(String xml, String name, String family) {
         String mark = "<style:style style:name=\"" + name + "\" style:family=\"" + family + "\"";
@@ -3588,6 +3698,12 @@ public final class PackagePassthrough {
             String dp = drawingPages(str(src.get("styles.xml")), was);
             if (!dp.equals(was)) {
                 result.put("styles.xml", utf8(dp));
+            }
+            if (isText(src)) {
+                String mp = textMasterPages(str(src.get("styles.xml")), dp);
+                if (!mp.equals(dp)) {
+                    result.put("styles.xml", utf8(mp));
+                }
             }
         }
         result.putAll(carried);

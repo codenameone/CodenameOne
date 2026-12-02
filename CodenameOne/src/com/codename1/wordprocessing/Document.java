@@ -318,7 +318,13 @@ public final class Document {
     // HeaderFooters.hiddenDocx. Carried by every copy.
     String[] hiddenDocx;
 
+    // the name of the OpenDocument master page the first paragraph starts, when it is not the
+    // standard one: the document's own page and furniture are that page's, so the writer names
+    // it again and the standard page is carried as the source had it. Carried by every copy.
+    String odtFirstMaster;
+
     private Document keep(Document d) {
+        d.odtFirstMaster = odtFirstMaster;
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
         d.sourceDocDefaults = sourceDocDefaults;

@@ -114,8 +114,14 @@ final class OdtWriter {
     private void write(OutputStream out) throws IOException {
         HeaderFooters current = doc.headerFooters();
         headerXml = furniture(current);
-        masters.put("Standard", doc.page);
-        masterHeaders.put("Standard", headerXml);
+        // the first page keeps its source master page's name, so the standard page the source
+        // also had is carried back as it was rather than overwritten by the first page's
+        String firstMaster = doc.odtFirstMaster == null ? "Standard" : doc.odtFirstMaster;
+        masters.put(firstMaster, doc.page);
+        masterHeaders.put(firstMaster, headerXml);
+        if (!"Standard".equals(firstMaster)) {
+            pendingMaster = firstMaster;
+        }
         StringBuilder body = new StringBuilder();
         // a section on a new page is a master page its first paragraph names; one that
         // continues on the page is a text:section with its own columns
