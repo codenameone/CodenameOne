@@ -221,10 +221,15 @@ final class OdtWriter {
         kept.styles(content);
         content.append("</office:automatic-styles><office:body><office:text>");
         content.append(forms);
+        String decls = doc.odtUserFieldDecls;
         if (changes.length() > 0) {
             content.append("<text:tracked-changes text:track-changes=\"")
                     .append(doc.trackChanges).append("\">").append(changes)
                     .append("</text:tracked-changes>");
+        }
+        if (decls != null) {
+            // after the change log, before the first paragraph, as the schema orders them
+            content.append(decls);
         }
         content.append(body).append("</office:text></office:body></office:document-content>");
 
@@ -1108,6 +1113,40 @@ final class OdtWriter {
 
     /// Whether field `f`, kept as the OpenDocument element it was read from, is written; an
     /// index range's end is written only when its start was.
+    /// The `text:label` entries of a list field, from the list entries and the selection of
+    /// its Word form data (`formData`, escaped as written), so the list both formats show is
+    /// one list.
+    static void dropDownLabels(StringBuilder b, String formData) {
+        if (formData == null) {
+            return;
+        }
+        int selected = -1;
+        String key = "<w:result w:val=\"";
+        int r = formData.indexOf(key);
+        if (r >= 0) {
+            int end = formData.indexOf('"', r + key.length());
+            try {
+                selected = Integer.parseInt(formData.substring(r + key.length(), end));
+            } catch (NumberFormatException e) {
+                selected = -1;
+            }
+        }
+        key = "<w:listEntry w:val=\"";
+        int index = 0;
+        for (int at = formData.indexOf(key); at >= 0; at = formData.indexOf(key, at + 1)) {
+            int end = formData.indexOf('"', at + key.length());
+            if (end < 0) {
+                break;
+            }
+            b.append("<text:label text:value=\"").append(formData.substring(at + key.length(), end));
+            if (index == selected) {
+                b.append("\" text:current-selected=\"true");
+            }
+            b.append("\"/>");
+            index++;
+        }
+    }
+
     private boolean keepOdfMark(Field f) {
         boolean start = "alphabetical-index-mark-start".equals(f.odfElement);
         if (!start && !"alphabetical-index-mark-end".equals(f.odfElement)) {
@@ -1507,6 +1546,9 @@ final class OdtWriter {
                 b.append(f.odfAttributes);
             }
             b.append('>');
+            if ("drop-down".equals(f.odfElement)) {
+                dropDownLabels(b, f.docxFormData);
+            }
             DocxWriter.esc(b, f.result);
             b.append("</text:").append(f.odfElement).append("></text:span>");
             lastSpace = false;

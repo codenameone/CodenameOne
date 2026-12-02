@@ -53,6 +53,7 @@ final class OdtReader {
     private OdfFrames frames;
     // the document's office:forms, kept while it can be written back as read
     private OdfFrames.Kept forms;
+    private String userFieldDecls;
     // names of bookmarks the source wrote as a point (text:bookmark), not a start/end pair
     // comment id -> {the text read, the body kept as markup}
     private final Map<String, Object[]> commentBodies = new HashMap<String, Object[]>();
@@ -256,6 +257,7 @@ final class OdtReader {
             d.odtFirstMaster = firstMaster;
         }
         d.odtForms = forms;
+        d.odtUserFieldDecls = userFieldDecls;
         if (!commentBodies.isEmpty()) {
             d.odtCommentBodies = commentBodies;
         }
@@ -1211,6 +1213,10 @@ final class OdtReader {
                     frames = new OdfFrames(parts);
                 }
                 forms = frames.keep(x.rawElement());
+            } else if ("user-field-decls".equals(n) && inBody && list == null
+                    && userFieldDecls == null) {
+                // the values user fields show: plain text: elements, carried whole
+                userFieldDecls = x.rawElement();
             } else if (("frame".equals(n) || "custom-shape".equals(n) || "control".equals(n))
                     && inBody && list == null) {
                 // anchored to the page, outside any paragraph: kept only while it is verbatim
@@ -1570,6 +1576,12 @@ final class OdtReader {
                 DocxReader.Props inner = props.copy();
                 inner.overlay(runOf(x.attr("style-name")));
                 spans(x, p, inner);
+            } else if ("a".equals(n) && "draw:a".equals(x.qname)) {
+                Picture pic = linkedDrawing(x);
+                if (pic != null) {
+                    p.text.append(pic, style(props, p.link, p.revision));
+                    p.space = false;
+                }
             } else if ("a".equals(n)) {
                 String saved = p.link;
                 String href = x.attr("href");
@@ -1721,6 +1733,9 @@ final class OdtReader {
                 x.skipElement();
                 p.text.append(c, style(props, p.link, p.revision));
                 p.space = false;
+            } else if ("text-input".equals(n) || "drop-down".equals(n)) {
+                p.text.append(inputField(x, n), style(props, p.link, p.revision));
+                p.space = false;
             } else if (isField(n)) {
                 String instruction = x.attr("cn1:instruction");
                 if (instruction == null && "database-display".equals(n)) {
@@ -1762,6 +1777,8 @@ final class OdtReader {
                     odfAttributes = fieldAttributes(x);
                     if (instruction == null && "note-ref".equals(n) && x.attr("ref-name") != null) {
                         instruction = "NOTEREF " + x.attr("ref-name");
+                    } else if (instruction == null && "user-field-get".equals(n) && x.attr("name") != null) {
+                        instruction = "DOCVARIABLE " + x.attr("name");
                     }
                 }
                 String shown = x.elementText();
@@ -2005,6 +2022,71 @@ final class OdtReader {
         return b.append("</w:ffData>").toString();
     }
 
+    /// An OpenDocument input field (`text:text-input`) or list field (`text:drop-down`) as the
+    /// Word form field it is: FORMTEXT or FORMDROPDOWN with the form data Word needs (the
+    /// name, the description as help text, the list's entries and selection), written back
+    /// as the element it was read from with its attributes. The list's labels are not kept
+    /// apart: the writer rebuilds them from the form data, so both formats show one list.
+    static Field inputField(XmlScanner x, String n) throws IOException {
+        boolean list = "drop-down".equals(n);
+        String attrs = fieldAttributes(x);
+        String name = x.attr("name");
+        String help = x.attr("description");
+        List<String> entries = new ArrayList<String>();
+        int selected = -1;
+        StringBuilder shown = new StringBuilder();
+        int depth = 1;
+        while (depth > 0) {
+            int e = x.next();
+            if (e == XmlScanner.EOF) {
+                break;
+            }
+            if (e == XmlScanner.START) {
+                depth++;
+                if (list && depth == 2 && "label".equals(x.name)) {
+                    String v = x.attr("value");
+                    if ("true".equals(x.attr("current-selected"))) {
+                        selected = entries.size();
+                    }
+                    entries.add(v == null ? "" : v);
+                }
+            } else if (e == XmlScanner.END) {
+                depth--;
+            } else {
+                shown.append(x.text);
+            }
+        }
+        StringBuilder b = new StringBuilder("<w:ffData>");
+        if (name != null) {
+            b.append("<w:name w:val=\"");
+            DocxWriter.esc(b, name);
+            b.append("\"/>");
+        }
+        b.append("<w:enabled/><w:calcOnExit w:val=\"0\"/>");
+        if (help != null && help.length() > 0) {
+            b.append("<w:helpText w:type=\"text\" w:val=\"");
+            DocxWriter.esc(b, help);
+            b.append("\"/>");
+        }
+        if (list) {
+            b.append("<w:ddList>");
+            if (selected >= 0) {
+                b.append("<w:result w:val=\"").append(selected).append("\"/>");
+            }
+            for (String v : entries) {
+                b.append("<w:listEntry w:val=\"");
+                DocxWriter.esc(b, v);
+                b.append("\"/>");
+            }
+            b.append("</w:ddList>");
+        } else {
+            b.append("<w:textInput/>");
+        }
+        b.append("</w:ffData>");
+        return new Field(list ? "FORMDROPDOWN" : "FORMTEXT", shown.toString(), false)
+                .withDocxFormData(b.toString()).withOdfElement(n, attrs);
+    }
+
     private static final String[] FIELDS = {"page-number", "PAGE", "page-count", "NUMPAGES",
         "date", "DATE", "time", "TIME", "title", "TITLE", "author-name", "AUTHOR",
         "initial-creator", "AUTHOR", "file-name", "FILENAME", "word-count", "NUMWORDS",
@@ -2013,7 +2095,8 @@ final class OdtReader {
         "modification-date", "SAVEDATE", "creation-date", "CREATEDATE",
         "variable-set", "SET", "variable-input", "ASK", "variable-get", "DOCVARIABLE",
         "placeholder", "MACROBUTTON NoMacro", "conditional-text", "IF", "template-name", "TEMPLATE",
-        "note-ref", "NOTEREF"};
+        "note-ref", "NOTEREF", "user-field-get", "DOCVARIABLE", "database-name", "DATABASE",
+        "database-row-number", "MERGEREC", "database-next", "NEXT"};
 
     /// Whether field element `n` is one the writer cannot name from the Word instruction alone
     /// (an OpenDocument-only field, or one Word folds into a field of another name), so it is
@@ -2021,7 +2104,9 @@ final class OdtReader {
     static boolean keepsOdfElement(String n) {
         return n.startsWith("sender-") || "placeholder".equals(n) || "conditional-text".equals(n)
                 || "template-name".equals(n) || "note-ref".equals(n) || "chapter".equals(n)
-                || "initial-creator".equals(n);
+                || "initial-creator".equals(n) || "user-field-get".equals(n)
+                || "database-name".equals(n) || "database-row-number".equals(n)
+                || "database-next".equals(n);
     }
 
     /// The attributes of a variable field as the file wrote them -- its name, value type,
@@ -2227,6 +2312,43 @@ final class OdtReader {
 
     /// A frame read once as markup and its model parsed from that markup, so an unedited frame
     /// goes back verbatim; frames nested in it are never captured again.
+    /// A drawing inside a link (`draw:a` around a frame or a shape): the model reads the
+    /// drawing it holds, and the markup kept for an unedited save is the whole link, so the
+    /// drawing still leads where it did. An edited drawing is written from the model, without
+    /// the link. Null when nothing can be kept.
+    private Picture linkedDrawing(XmlScanner x) throws IOException {
+        String raw = x.rawElement();
+        int gt = raw.indexOf('>');
+        if (gt < 0 || raw.charAt(gt - 1) == '/') {
+            return null;
+        }
+        String inner = raw.substring(gt + 1);
+        XmlScanner fx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+        fx.next();
+        int e = fx.next();
+        while (e != XmlScanner.START && e != XmlScanner.EOF && e != XmlScanner.END) {
+            e = fx.next();
+        }
+        Picture pic = null;
+        if (e == XmlScanner.START && ("frame".equals(fx.name) || "custom-shape".equals(fx.name))) {
+            frameEquation = null;
+            pic = frame(fx, "custom-shape".equals(fx.name));
+            if (frameEquation != null) {
+                pic = null;
+                frameEquation = null;
+            }
+        }
+        if (frames == null) {
+            frames = new OdfFrames(parts);
+        }
+        OdfFrames.Kept k = frames.keep(raw);
+        if (pic == null) {
+            return placeholder(inner, k);
+        }
+        pic.odfKept = k;
+        return pic;
+    }
+
     private Picture keptFrame(XmlScanner x, String n) throws IOException {
         String raw = x.rawElement();
         XmlScanner fx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);

@@ -350,6 +350,11 @@ public final class Document {
     // name by id. Carried by every copy; an unused form shows nothing.
     OdfFrames.Kept odtForms;
 
+    // the OpenDocument text:user-field-decls of the source, as read: the declared names and
+    // values its user fields show. Document level, so carried by every copy; a declaration
+    // no field reads any more shows nothing.
+    String odtUserFieldDecls;
+
     // names of OpenDocument bookmarks the source wrote as a point (text:bookmark) rather than
     // a start/end pair; the writer writes them as points again. Carried by every copy.
     java.util.Set<String> odtPointBookmarks;
@@ -374,6 +379,7 @@ public final class Document {
     private Document keep(Document d) {
         d.odtFirstMaster = odtFirstMaster;
         d.odtForms = odtForms;
+        d.odtUserFieldDecls = odtUserFieldDecls;
         d.odtPointBookmarks = odtPointBookmarks;
         d.odtReferenceMarks = odtReferenceMarks;
         d.odtCommentBodies = odtCommentBodies;
