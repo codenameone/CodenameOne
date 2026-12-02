@@ -90,6 +90,7 @@ final class OdtWriter {
     // cell and row automatic styles: properties element -> style name
     private final Map<String, String> cellStyles = new LinkedHashMap<String, String>();
     private final Map<String, String> rowStyles = new LinkedHashMap<String, String>();
+    private final Map<String, String> keptRowStyles = new LinkedHashMap<String, String>();
     // the data styles fields name, by name, as the file gave them
     private final Map<String, String> dataStyles = new LinkedHashMap<String, String>();
     /// The page of every section that starts on a new page, by its master page's name.
@@ -241,7 +242,7 @@ final class OdtWriter {
         zip.closeEntry();
     }
 
-    private static String pt(float v) {
+    static String pt(float v) {
         return Ids.fmt(v) + "pt";
     }
 
@@ -673,6 +674,12 @@ final class OdtWriter {
     }
 
     private String paraStyleName(Paragraph p, String master) {
+        return paraStyleName(p, master, null);
+    }
+
+    /// The automatic style of `p`; `breakKind`, when set, replaces the paragraph's own break
+    /// with a break before of that kind, for the continuation after an inline [TextBreak].
+    private String paraStyleName(Paragraph p, String master, String breakKind) {
         StringBuilder key = new StringBuilder();
         key.append(" style:parent-style-name=\"");
         DocxWriter.esc(key, parentName(p.style));
@@ -711,7 +718,10 @@ final class OdtWriter {
                         .append(" solid #").append(hex6(p.borderColor)).append('"');
             }
         }
-        if (p.pageBreak) {
+        if (breakKind != null) {
+            key.append(" fo:break-before=\"").append(TextBreak.COLUMN.equals(breakKind)
+                    ? "column" : "page").append('"');
+        } else if (p.pageBreak) {
             key.append(" fo:break-before=\"page\"");
         } else if (p.columnBreak) {
             key.append(" fo:break-before=\"column\"");
@@ -779,21 +789,25 @@ final class OdtWriter {
     private void blocks(StringBuilder b, List<Block> list) {
         // open lists, one entry per level: the kind of the list at that level
         List<String> open = new ArrayList<String>();
+        // per open level, the item element: list-item or list-header
+        List<String> items = new ArrayList<String>();
         for (Block block : list) {
             Paragraph p = block instanceof Paragraph ? (Paragraph) block : null;
             boolean listed = p != null && !Paragraph.NO_LIST.equals(p.list);
             if (!listed) {
-                closeLists(b, open, 0);
+                closeLists(b, open, items, 0);
             } else {
                 int level = p.listLevel;
-                closeLists(b, open, level + 1);
+                closeLists(b, open, items, level + 1);
                 String key = p.list + ":" + p.listFormat;
                 if (open.size() == level + 1 && (!open.get(level).equals(key)
                         || p.listStart > 0)) {
-                    closeLists(b, open, level);
+                    closeLists(b, open, items, level);
                 }
+                String item = p.listHeader ? "text:list-header" : "text:list-item";
                 if (open.size() == level + 1) {
-                    b.append("</text:list-item><text:list-item>");
+                    b.append("</").append(items.get(level)).append("><").append(item).append('>');
+                    items.set(level, item);
                 } else {
                     while (open.size() <= level) {
                         boolean last = open.size() == level;
@@ -803,12 +817,14 @@ final class OdtWriter {
                         if (last && Paragraph.NUMBERED.equals(kind) && p.listStart == 0) {
                             b.append(" text:continue-numbering=\"true\"");
                         }
-                        b.append("><text:list-item");
-                        if (last && p.listStart > 0) {
+                        String opened = last ? item : "text:list-item";
+                        b.append("><").append(opened);
+                        if (last && p.listStart > 0 && !p.listHeader) {
                             b.append(" text:start-value=\"").append(p.listStart).append('"');
                         }
                         b.append('>');
                         open.add(kind + ":" + (last ? p.listFormat : ""));
+                        items.add(opened);
                     }
                 }
             }
@@ -824,12 +840,13 @@ final class OdtWriter {
                         TextStyle.DEFAULT)));
             }
         }
-        closeLists(b, open, 0);
+        closeLists(b, open, items, 0);
     }
 
-    private static void closeLists(StringBuilder b, List<String> open, int keep) {
+    private static void closeLists(StringBuilder b, List<String> open, List<String> items,
+            int keep) {
         while (open.size() > keep) {
-            b.append("</text:list-item></text:list>");
+            b.append("</").append(items.remove(items.size() - 1)).append("></text:list>");
             open.remove(open.size() - 1);
         }
     }
@@ -880,7 +897,18 @@ final class OdtWriter {
                         end = rel;
                     }
                 }
-                if (object != null) {
+                if (object instanceof TextBreak) {
+                    // ODF breaks only between paragraphs: close this one and continue the text
+                    // in a paragraph with the same properties that breaks before itself
+                    b.append("</").append(element).append('>');
+                    b.append('<').append(element).append(" text:style-name=\"")
+                            .append(paraStyleName(p, null, ((TextBreak) object).kind)).append('"');
+                    if (heading > 0) {
+                        b.append(" text:outline-level=\"").append(heading).append('"');
+                    }
+                    b.append('>');
+                    lastSpace = true;
+                } else if (object != null) {
                     inline(b, object, style);
                 } else {
                     span(b, s.substring(start, end), style);
@@ -1564,6 +1592,11 @@ final class OdtWriter {
                     .append("\" style:family=\"table-column\"><style:table-column-properties")
                     .append(" style:column-width=\"").append(c.getKey()).append("\"/></style:style>");
         }
+        for (Map.Entry<String, String> c : keptRowStyles.entrySet()) {
+            b.append("<style:style style:name=\"").append(c.getValue())
+                    .append("\" style:family=\"table-row\">").append(c.getKey())
+                    .append("</style:style>");
+        }
         for (Map.Entry<String, String> c : rowStyles.entrySet()) {
             b.append("<style:style style:name=\"").append(c.getValue())
                     .append("\" style:family=\"table-row\"><style:table-row-properties")
@@ -1701,7 +1734,14 @@ final class OdtWriter {
                 b.append("<table:table-header-rows>");
             }
             b.append("<table:table-row");
-            if (t.rowHeight(r) > 0) {
+            String keptRow = t.odtRowMarkup(r);
+            int lf = keptRow.indexOf('\n');
+            if (lf >= 0 && keptRow.substring(0, lf).equals(pt(t.rowHeight(r) > 0
+                    ? t.rowHeight(r) : 0))) {
+                // the row's own properties, while the height they hold is still the model's
+                b.append(" table:style-name=\"").append(styleName(keptRowStyles,
+                        keptRow.substring(lf + 1), "cnr")).append('"');
+            } else if (t.rowHeight(r) > 0) {
                 b.append(" table:style-name=\"").append(styleName(rowStyles, pt(t.rowHeight(r)), "ro")).append('"');
             }
             b.append('>');

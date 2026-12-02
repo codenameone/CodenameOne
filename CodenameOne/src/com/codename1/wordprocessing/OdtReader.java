@@ -57,6 +57,8 @@ final class OdtReader {
     private static final int MAX_CELLS = 200000;
     private int cells;
     private final Map<String, Style> styles = new java.util.LinkedHashMap<String, Style>();
+    // the row properties of the table being read, one entry per row (see Table.withOdtRowMarkup)
+    private List<String> tableRowRaw;
     private final Map<String, String[]> listStyles = new HashMap<String, String[]>();
     private final Map<String, String[]> listStyleFormats = new HashMap<String, String[]>();
     private final Map<String, Revision> changes = new HashMap<String, Revision>();
@@ -121,6 +123,8 @@ final class OdtReader {
         // a table style's children and a column style's properties, as markup kept for a writer
         String tableRaw;
         String columnRaw;
+        // a row style's properties element, as markup kept for a writer
+        String rowRaw;
         // a cell style's style:data-style-name
         String dataStyle;
         Table.CellFormat cell;
@@ -469,6 +473,8 @@ final class OdtReader {
                     } else if ("table-row-properties".equals(c)) {
                         String h = x.attr("min-row-height");
                         s.rowHeight = length(h != null ? h : x.attr("row-height"), 0);
+                        s.rowRaw = keptRaw(x.rawElement());
+                        continue;
                     } else if ("table-cell-properties".equals(c)) {
                         s.cell = cellProperties(x);
                         String kids = childrenOf(keptRaw(x.rawElement(), true));
@@ -1035,7 +1041,17 @@ final class OdtReader {
                         list.start = start;
                     }
                 }
+                int first = out.size();
                 content(x, out, list);
+                if (list != null && "list-header".equals(n)) {
+                    // the paragraphs of a header show no label
+                    for (int i = first; i < out.size(); i++) {
+                        Block b = out.get(i);
+                        if (b instanceof Paragraph && !Paragraph.NO_LIST.equals(((Paragraph) b).list)) {
+                            out.set(i, ((Paragraph) b).withListHeader(true));
+                        }
+                    }
+                }
             } else if ("table".equals(n)) {
                 Table t = table(x);
                 if (t != null) {
@@ -1954,6 +1970,9 @@ final class OdtReader {
         List<Float> heights = new ArrayList<Float>();
         List<List<List<Block>>> rows = new ArrayList<List<List<Block>>>();
         List<int[]> anchors = new ArrayList<int[]>();
+        List<String> outerRowRaw = tableRowRaw;
+        List<String> ownRowRaw = new ArrayList<String>();
+        tableRowRaw = ownRowRaw;
         int headerRows = 0;
         List<Float> grid = new ArrayList<Float>();
         for (int e = x.next(); e != XmlScanner.END || groupDepth > 0; e = x.next()) {
@@ -2046,6 +2065,10 @@ final class OdtReader {
         String props = tableStyle == null ? null : tableStyle.tableRaw;
         if (columnGroup) {
             t = t.withOdtColumnGroup(true);
+        }
+        tableRowRaw = outerRowRaw;
+        if (anyRowRaw(ownRowRaw) && ownRowRaw.size() == t.rows()) {
+            t = t.withOdtRowMarkup(ownRowRaw);
         }
         if (props != null || anyColumnRaw) {
             t = t.withOdtMarkup(props, anyColumnRaw && columnRaw.size() == columns
@@ -2213,6 +2236,20 @@ final class OdtReader {
             rows.add(copy);
             formats.add(rowFormats);
             heights.add(Float.valueOf(height));
+            if (tableRowRaw != null) {
+                tableRowRaw.add(rowStyle == null || rowStyle.rowRaw == null ? ""
+                        : OdtWriter.pt(height > 0 ? Math.min(height, 1584) : 0) + "\n"
+                        + rowStyle.rowRaw);
+            }
         }
+    }
+
+    private static boolean anyRowRaw(List<String> raw) {
+        for (String s : raw) {
+            if (s.length() > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 }

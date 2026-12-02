@@ -882,6 +882,8 @@ public final class Table implements Block {
         // per row, the row properties a file gave that the model does not hold, as markup of
         // that file's format; null when no row has any
         List<String> rowMarkup;
+        // per row, an OpenDocument row's properties element as read, after the height it held
+        List<String> odtRowMarkup;
         String style = "";
         int look = LOOK_DEFAULT;
         String caption = "";
@@ -905,6 +907,7 @@ public final class Table implements Block {
             }
             x.heights = new ArrayList<Float>(heights);
             x.rowMarkup = rowMarkup == null ? null : new ArrayList<String>(rowMarkup);
+            x.odtRowMarkup = odtRowMarkup == null ? null : new ArrayList<String>(odtRowMarkup);
             x.style = style;
             x.look = look;
             x.caption = caption;
@@ -964,6 +967,13 @@ public final class Table implements Block {
                 }
                 x.rowMarkup = m;
             }
+            if (in != null && in.odtRowMarkup != null) {
+                List<String> m = new ArrayList<String>(rows);
+                for (int r = 0; r < rows; r++) {
+                    m.add(r < in.odtRowMarkup.size() ? in.odtRowMarkup.get(r) : "");
+                }
+                x.odtRowMarkup = m;
+            }
             return x;
         }
 
@@ -980,6 +990,9 @@ public final class Table implements Block {
             if (x.rowMarkup != null) {
                 x.rowMarkup.add(Math.min(at, x.rowMarkup.size()), "");
             }
+            if (x.odtRowMarkup != null) {
+                x.odtRowMarkup.add(Math.min(at, x.odtRowMarkup.size()), "");
+            }
             return x;
         }
 
@@ -989,6 +1002,9 @@ public final class Table implements Block {
             x.heights.remove(at);
             if (x.rowMarkup != null && at < x.rowMarkup.size()) {
                 x.rowMarkup.remove(at);
+            }
+            if (x.odtRowMarkup != null && at < x.odtRowMarkup.size()) {
+                x.odtRowMarkup.remove(at);
             }
             return x;
         }
@@ -1359,6 +1375,21 @@ public final class Table implements Block {
         Extras x = ex.copy();
         x.rowMarkup = markup == null ? null : new ArrayList<String>(markup);
         return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// A copy carrying, per row, the OpenDocument row properties element a file gave, each
+    /// entry the height it was read with (`OdtWriter`'s length form, empty for none), a line
+    /// feed and the element; an empty entry has none. A row inserted later has none.
+    Table withOdtRowMarkup(List<String> markup) {
+        Extras x = ex.copy();
+        x.odtRowMarkup = markup == null ? null : new ArrayList<String>(markup);
+        return make(cells, merges, headerRows, widths, x);
+    }
+
+    /// The entry [#withOdtRowMarkup(List)] gave the row, or empty.
+    String odtRowMarkup(int row) {
+        List<String> m = ex.odtRowMarkup;
+        return m == null || row < 0 || row >= m.size() ? "" : m.get(row);
     }
 
     /// The row properties [#withRowMarkup(List)] gave the row, or empty.

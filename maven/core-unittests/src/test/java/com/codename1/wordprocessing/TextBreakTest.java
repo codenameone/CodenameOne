@@ -132,6 +132,33 @@ class TextBreakTest extends UITestBase {
     }
 
     @Test
+    void anOdtRoundTripSplitsTheParagraphAtTheBreak() throws IOException {
+        RichText t = new RichText.Builder().append("aa", TextStyle.DEFAULT)
+                .append(TextBreak.PAGE_BREAK, TextStyle.DEFAULT).append("bb", TextStyle.DEFAULT)
+                .append(TextBreak.COLUMN_BREAK, TextStyle.DEFAULT).append("cc", TextStyle.DEFAULT)
+                .build();
+        Paragraph p = new Paragraph("p", null, Paragraph.CENTER, Paragraph.NO_LIST, 0, 0, 0, 0,
+                0, 1, false, false, t);
+        Document d = new Document(DocxFormatTest.list(p), DocumentLayoutTest.SMALL, null, 1000);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.ODT);
+        Document back = Document.read(new ByteArrayInputStream(out.toByteArray()),
+                Document.Format.ODT);
+        assertEquals(3, back.size());
+        Paragraph a = (Paragraph) back.get(0);
+        Paragraph b = (Paragraph) back.get(1);
+        Paragraph c = (Paragraph) back.get(2);
+        assertEquals("aa", a.text.plainText());
+        assertFalse(a.pageBreak);
+        assertEquals("bb", b.text.plainText());
+        assertTrue(b.pageBreak);
+        assertEquals(Paragraph.CENTER, b.align);
+        assertEquals("cc", c.text.plainText());
+        assertTrue(c.columnBreak);
+        assertFalse(c.pageBreak);
+    }
+
+    @Test
     void theTextAfterAPageBreakStartsTheNextPage() {
         RichText t = new RichText.Builder().append("aa", TextStyle.DEFAULT)
                 .append(TextBreak.PAGE_BREAK, TextStyle.DEFAULT).append("bb", TextStyle.DEFAULT)

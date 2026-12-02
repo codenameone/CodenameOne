@@ -213,6 +213,9 @@ public final class Paragraph implements Block {
     /// a zero there overrides the indent the style or the list level would give.
     final int statedIndent;
 
+    /// True for a list paragraph that shows no label, an OpenDocument `text:list-header`.
+    final boolean listHeader;
+
     static final int STATED_LEFT = 1;
     static final int STATED_RIGHT = 2;
     static final int STATED_FIRST = 4;
@@ -332,6 +335,14 @@ public final class Paragraph implements Block {
         this.propMarkup = x.propMarkup == null ? "" : x.propMarkup;
         this.sourceList = x.sourceList == null ? "" : x.sourceList;
         this.statedIndent = x.statedIndent;
+        this.listHeader = x.listHeader;
+    }
+
+    /// A copy that is, or is not, an unlabelled list paragraph; see `listHeader`.
+    Paragraph withListHeader(boolean value) {
+        Ext x = ext();
+        x.listHeader = value;
+        return with(x);
     }
 
     /// A copy whose indents the file stated directly; see `statedIndent`.
@@ -370,6 +381,7 @@ public final class Paragraph implements Block {
         String propMarkup = "";
         String sourceList = "";
         int statedIndent;
+        boolean listHeader;
     }
 
     private Ext ext() {
@@ -391,6 +403,7 @@ public final class Paragraph implements Block {
         x.propMarkup = propMarkup;
         x.sourceList = sourceList;
         x.statedIndent = statedIndent;
+        x.listHeader = listHeader;
         return x;
     }
 
@@ -876,7 +889,7 @@ public final class Paragraph implements Block {
                 && Float.floatToIntBits(borderWidth) == Float.floatToIntBits(p.borderWidth)
                 && listFormat.equals(p.listFormat) && columnBreak == p.columnBreak
                 && bookmarks.equals(p.bookmarks) && dropCapLines == p.dropCapLines
-                && dropCapMargin == p.dropCapMargin;
+                && dropCapMargin == p.dropCapMargin && listHeader == p.listHeader;
     }
 
     /// A hash consistent with `equals`.
