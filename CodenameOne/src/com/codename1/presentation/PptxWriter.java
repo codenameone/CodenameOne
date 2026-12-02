@@ -1159,6 +1159,11 @@ final class PptxWriter {
                 color(x, f.color, f.alpha);
             }
             x.raw("</a:solidFill>");
+        } else if (f.kind == Fill.GRADIENT && f.getGradientSource() != null) {
+            // every stop and its theme color as read, which the theme resolves again
+            x.raw("<a:gradFill rotWithShape=\"1\">");
+            x.raw(f.getGradientSource());
+            x.raw("</a:gradFill>");
         } else if (f.kind == Fill.GRADIENT) {
             x.raw("<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">");
             color(x, f.color, f.alpha);

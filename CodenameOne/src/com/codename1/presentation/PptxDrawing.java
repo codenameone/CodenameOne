@@ -121,6 +121,80 @@ final class PptxDrawing {
         return b.append("</a:").append(c.name).append('>').toString();
     }
 
+    /// The content of a `a:gradFill` as DrawingML -- every stop's position and color as read,
+    /// then its `lin` or `path` (with `fillToRect`) and `tileRect` -- or null when a stop's
+    /// color cannot be spelled exactly (a placeholder color) or anything is unexpected.
+    static String gradientSource(PptxNode grad, List<PptxNode> stops) {
+        if (stops.size() > 64) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<a:gsLst>");
+        for (PptxNode gs : stops) {
+            String pos = gs.attr("pos");
+            String c = colorSource(gs);
+            if (c == null) {
+                PptxNode s = gs.child("srgbClr");
+                String v = s == null ? null : s.attr("val");
+                if (s == null || !s.children.isEmpty() || v == null || !plain(v)) {
+                    return null;
+                }
+                c = "<a:srgbClr val=\"" + v + "\"/>";
+            }
+            if (pos == null || !plain(pos)) {
+                return null;
+            }
+            b.append("<a:gs pos=\"").append(pos).append("\">").append(c).append("</a:gs>");
+        }
+        b.append("</a:gsLst>");
+        PptxNode lin = grad.child("lin");
+        PptxNode path = grad.child("path");
+        if (lin != null) {
+            if (!attrs(b.append("<a:lin"), lin, LIN_ATTRS)) {
+                return null;
+            }
+            b.append("/>");
+        } else if (path != null) {
+            if (!attrs(b.append("<a:path"), path, PATH_ATTRS)) {
+                return null;
+            }
+            PptxNode ftr = path.child("fillToRect");
+            if (ftr != null) {
+                if (!attrs(b.append("><a:fillToRect"), ftr, RECT_SIDES)) {
+                    return null;
+                }
+                b.append("/></a:path>");
+            } else {
+                b.append("/>");
+            }
+        }
+        PptxNode tr = grad.child("tileRect");
+        if (tr != null) {
+            if (!attrs(b.append("<a:tileRect"), tr, RECT_SIDES)) {
+                return null;
+            }
+            b.append("/>");
+        }
+        return b.toString();
+    }
+
+    private static final String[] RECT_SIDES = {"l", "t", "r", "b"};
+    private static final String[] LIN_ATTRS = {"ang", "scaled"};
+    private static final String[] PATH_ATTRS = {"path"};
+
+    // appends each named attribute the node has; false when a value is not plain
+    private static boolean attrs(StringBuilder b, PptxNode n, String[] names) {
+        for (int i = 0; i < names.length; i++) {
+            String v = n.attr(names[i]);
+            if (v != null) {
+                if (!plain(v)) {
+                    return false;
+                }
+                b.append(' ').append(names[i]).append("=\"").append(v).append('"');
+            }
+        }
+        return true;
+    }
+
     /// A shape's `p:style` (its line, fill, effect and font references into the theme) as
     /// DrawingML, or null when there is none or it holds anything unexpected. Each reference
     /// keeps its index and its color, spelled as read. When the shape's own properties list
@@ -364,7 +438,9 @@ final class PptxDrawing {
             if (grad.child("path") != null) {
                 r.warn("A radial gradient was read as a linear one");
             }
-            return Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
+            Fill g = Fill.gradient(rgb(from == NONE ? 0 : from), rgb(to == NONE ? 0 : to), angle);
+            String src = gradientSource(grad, stops);
+            return src == null ? g : g.withGradientSource(src);
         }
         PptxNode blip = props.child("blipFill");
         if (blip != null) {

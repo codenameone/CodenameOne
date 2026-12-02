@@ -48,7 +48,7 @@ final class PptxNode {
         "presetClass", "presetID", "presetSubtype", "nodeType", "spid", "Id", "Type", "Target",
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
         "delay", "uri", "Requires", "len", "r:dm", "relId", "amt", "bg1", "tx1", "bg2", "tx2",
-        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "sx", "sy", "tx", "ty", "flip"};
+        "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink", "sx", "sy", "tx", "ty", "flip", "path", "scaled"};
 
     final String name;
     private final String[] values = new String[ATTRS.length];

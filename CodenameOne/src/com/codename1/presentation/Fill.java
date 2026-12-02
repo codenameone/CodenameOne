@@ -85,7 +85,16 @@ public final class Fill {
 
     private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture,
             float[] tile, String tileAlign, String colorSource) {
+        this(kind, color, color2, angle, alpha, picture, tile, tileAlign, colorSource, null);
+    }
+
+    // the source's gradient (every stop with its color as spelled, and the direction), or null
+    private final String gradientSource;
+
+    private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture,
+            float[] tile, String tileAlign, String colorSource, String gradientSource) {
         this.colorSource = colorSource;
+        this.gradientSource = gradientSource;
         this.tile = tile == null ? null : copy(tile);
         this.tileAlign = tile == null ? null : tileAlign;
         this.kind = kind;
@@ -216,6 +225,35 @@ public final class Fill {
     /// the DrawingML color element, or null
     public String getColorSource() {
         return colorSource;
+    }
+
+    /// This gradient fill remembering how its file spelled the gradient: the content of the
+    /// DrawingML `a:gradFill` element, every stop with its position and its color as read
+    /// (theme colors with `tint`, `hueMod`... modifiers included) and the direction. The model
+    /// keeps only the first and last stop; a fill made from this one with other stops, angle
+    /// or opacity forgets the source, so it is never stale, and a save writes it in place of
+    /// the two resolved stops.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the gradient's content, such as `<a:gsLst>...</a:gsLst><a:lin ang="0"/>`
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public Fill withGradientSource(String xml) {
+        return new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign, colorSource,
+                kind == GRADIENT ? xml : null);
+    }
+
+    /// The content of the `a:gradFill` element this gradient was read from, or null; see
+    /// [#withGradientSource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the DrawingML gradient content, or null
+    public String getGradientSource() {
+        return gradientSource;
     }
 
     /// True when the fill paints something.
