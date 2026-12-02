@@ -1454,7 +1454,7 @@ final class OdpReader {
         }
         if (dir.length() == 0 || dir.indexOf('"') >= 0 || dir.indexOf('<') >= 0
                 || dir.indexOf('&') >= 0 || dir.startsWith("Pictures") || dir.startsWith("META-INF")
-                || !parts.containsKey(dir + "/content.xml")) {
+                || !hasObjectParts(dir, image)) {
             return null;
         }
         String img = image == null ? null : image.startsWith("./") ? image.substring(2) : image;
@@ -1493,6 +1493,27 @@ final class OdpReader {
         }
         return new PictureElement.OdfObject(dir, paths.toArray(new String[paths.size()]),
                 data.toArray(new byte[data.size()][]), kinds.toArray(new String[kinds.size()]));
+    }
+
+    /// Whether the package holds anything of the object at `dir`: its content, any other part
+    /// under it, or the replacement image the frame names. An object saved without its
+    /// `content.xml` (only a thumbnail and settings) is still what the frame's verbatim markup
+    /// points at, and its replacement image has to be written back with it.
+    private boolean hasObjectParts(String dir, String image) {
+        if (parts.containsKey(dir + "/content.xml")) {
+            return true;
+        }
+        String img = image == null ? null : image.startsWith("./") ? image.substring(2) : image;
+        if (img != null && img.startsWith("ObjectReplacements/") && parts.containsKey(img)) {
+            return true;
+        }
+        String prefix = dir + "/";
+        for (String k : parts.keySet()) {
+            if (k.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Top, right, bottom and left crop fractions from `fo:clip="rect(t, r, b, l)"`.

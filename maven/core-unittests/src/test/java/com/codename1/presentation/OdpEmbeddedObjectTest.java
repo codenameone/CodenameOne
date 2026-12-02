@@ -108,6 +108,33 @@ class OdpEmbeddedObjectTest extends UITestBase {
         return null;
     }
 
+    /// An object saved with only a thumbnail and settings, no content.xml (odfdom's
+    /// Presentation1_INVALID.odp): the replacement image the frame points at must still be
+    /// written, or the frame's verbatim markup names a part the package lacks.
+    @Test
+    void keepsTheReplacementOfAnObjectWithoutContent() throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(bo);
+        put(z, "mimetype", "application/vnd.oasis.opendocument.presentation".getBytes("UTF-8"));
+        put(z, "META-INF/manifest.xml", ("<manifest:manifest xmlns:manifest="
+                + "\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"/>").getBytes("UTF-8"));
+        put(z, "content.xml", ("<office:document-content" + NS + "><office:body><office:presentation>"
+                + "<draw:page draw:name=\"p1\"><draw:frame svg:x=\"1cm\" svg:y=\"1cm\" svg:width=\"4cm\""
+                + " svg:height=\"2cm\"><draw:object xlink:href=\"./Object 13\"/>"
+                + "<draw:image xlink:href=\"./ObjectReplacements/Object 13\"/></draw:frame></draw:page>"
+                + "</office:presentation></office:body></office:document-content>").getBytes("UTF-8"));
+        put(z, "Object 13/settings.xml", "<office:document-settings/>".getBytes("UTF-8"));
+        put(z, "ObjectReplacements/Object 13", PNG);
+        z.close();
+        Presentation p = Presentation.read(new ByteArrayInputStream(bo.toByteArray()), Presentation.Format.ODP);
+        PictureElement pe = picture(p);
+        assertNotNull(pe);
+        assertNotNull(pe.getOdfObject());
+        Map<String, byte[]> out = entries(p.toBytes(Presentation.Format.ODP));
+        assertArrayEquals(PNG, out.get("ObjectReplacements/Object 13"));
+        assertNotNull(out.get("Object 13/settings.xml"));
+    }
+
     @Test
     void keepsTheObjectWithItsPicture() throws Exception {
         Presentation p = Presentation.read(new ByteArrayInputStream(source()), Presentation.Format.ODP);
