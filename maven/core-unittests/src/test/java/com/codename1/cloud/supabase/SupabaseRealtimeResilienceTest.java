@@ -152,7 +152,7 @@ class SupabaseRealtimeResilienceTest extends UITestBase {
         Thread t = new Thread(new Runnable() {
             public void run() {
                 rt.post(c, SupabaseRealtime.EVENT_TEXT, "{\"topic\":\"realtime:room\",\"event\":\"postgres_changes\","
-                        + "\"payload\":{\"data\":{\"type\":\"INSERT\",\"table\":\"messages\",\"record\":{}}}}");
+                        + "\"payload\":{\"data\":{\"type\":\"INSERT\",\"schema\":\"public\",\"table\":\"messages\",\"record\":{}}}}");
             }
         });
         t.start();
@@ -174,6 +174,67 @@ class SupabaseRealtimeResilienceTest extends UITestBase {
         assertTrue(c.last().contains("fresh-token"), c.last());
         assertTrue(c.last().contains("realtime:room"), c.last());
         s.auth().setSession(null);
+        rt.disconnect();
+    }
+
+    static final class Recorder implements SupabaseRealtime.ChangeListener {
+        final List<Object> got = new ArrayList<Object>();
+
+        public void onChange(String type, Map<String, Object> record, Map<String, Object> old) {
+            got.add(record.get("user_id"));
+        }
+    }
+
+    private static String change(String schema, String ids, int userId) {
+        return "{\"topic\":\"realtime:room\",\"event\":\"postgres_changes\",\"payload\":{\"data\":"
+                + "{\"type\":\"INSERT\",\"schema\":\"" + schema + "\",\"table\":\"messages\","
+                + (ids == null ? "" : "\"ids\":" + ids + ",")
+                + "\"record\":{\"user_id\":" + userId + "}}}}";
+    }
+
+    @Test
+    void filteredBindingsOnOneChannelReceiveOnlyTheirOwnRows() {
+        SupabaseRealtime rt = client().realtime();
+        FakeConn c = new FakeConn();
+        rt.setConnection(c);
+        Recorder one = new Recorder();
+        Recorder two = new Recorder();
+        rt.channel("room")
+                .onPostgresChanges("INSERT", "public", "messages", "user_id=eq.1", one)
+                .onPostgresChanges("INSERT", "public", "messages", "user_id=eq.2", two)
+                .subscribe();
+        String joinRef = String.valueOf(com.codename1.cloud.CloudHttp.parseJson(
+                com.codename1.cloud.CloudHttp.utf8(c.last())).get("ref"));
+        // Before the reply assigns ids nothing filtered can be delivered.
+        rt.onMessage(change("public", "[11]", 1));
+        assertTrue(one.got.isEmpty());
+        rt.onMessage("{\"topic\":\"realtime:room\",\"event\":\"phx_reply\",\"ref\":\"" + joinRef + "\","
+                + "\"payload\":{\"status\":\"ok\",\"response\":{\"postgres_changes\":["
+                + "{\"id\":11,\"event\":\"INSERT\",\"schema\":\"public\",\"table\":\"messages\"},"
+                + "{\"id\":22,\"event\":\"INSERT\",\"schema\":\"public\",\"table\":\"messages\"}]}}}");
+        rt.onMessage(change("public", "[11]", 1));
+        rt.onMessage(change("public", "[22]", 2));
+        rt.onMessage(change("public", "[33]", 3));
+        // No ids: a filtered binding cannot be judged locally, so neither gets it.
+        rt.onMessage(change("public", null, 1));
+        assertEquals(1, one.got.size());
+        assertEquals(1, two.got.size());
+        assertEquals("1", String.valueOf(one.got.get(0)));
+        assertEquals("2", String.valueOf(two.got.get(0)));
+        rt.disconnect();
+    }
+
+    @Test
+    void anUnfilteredBindingWithoutIdsMatchesSchemaExactly() {
+        SupabaseRealtime rt = client().realtime();
+        FakeConn c = new FakeConn();
+        rt.setConnection(c);
+        Recorder r = new Recorder();
+        rt.channel("room").onPostgresChanges("INSERT", "public", "messages", null, r).subscribe();
+        rt.onMessage(change("private", null, 1));
+        assertTrue(r.got.isEmpty());
+        rt.onMessage(change("public", null, 2));
+        assertEquals(1, r.got.size());
         rt.disconnect();
     }
 }

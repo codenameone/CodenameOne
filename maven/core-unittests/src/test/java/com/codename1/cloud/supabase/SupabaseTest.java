@@ -238,9 +238,9 @@ class SupabaseTest extends UITestBase {
         assertTrue(sent.get(0).contains("postgres_changes"));
 
         rt.onMessage("{\"topic\":\"realtime:room\",\"event\":\"postgres_changes\",\"payload\":{\"data\":"
-                + "{\"type\":\"INSERT\",\"table\":\"messages\",\"record\":{\"text\":\"hi\"}}}}");
+                + "{\"type\":\"INSERT\",\"schema\":\"public\",\"table\":\"messages\",\"record\":{\"text\":\"hi\"}}}}");
         rt.onMessage("{\"topic\":\"realtime:room\",\"event\":\"postgres_changes\",\"payload\":{\"data\":"
-                + "{\"type\":\"DELETE\",\"table\":\"messages\",\"old_record\":{\"id\":1}}}}");
+                + "{\"type\":\"DELETE\",\"schema\":\"public\",\"table\":\"messages\",\"old_record\":{\"id\":1}}}}");
         assertEquals(1, got.size());
         assertEquals("INSERT:hi", got.get(0));
         rt.sendHeartbeat();

@@ -325,7 +325,77 @@ public class SupabaseRealtime {
         Map<String, Object> payload = new HashMap<String, Object>();
         payload.put("config", config);
         payload.put("access_token", supabase.bearer());
+        // The server answers the join with one id per binding, in this
+        // order; until then no binding has an id.
+        for (int i = 0; i < c.bindings.size(); i++) {
+            c.bindings.get(i).id = null;
+        }
         connection.send(message(c.topic(), "phx_join", payload));
+        c.joinRef = String.valueOf(ref);
+    }
+
+    /// Records the binding ids the server assigned in its reply to a join.
+    private void recordBindingIds(Map<String, Object> m) {
+        String topic = CloudHttp.str(m, "topic");
+        String r = CloudHttp.str(m, "ref");
+        Map<String, Object> response = CloudHttp.map(CloudHttp.map(m, "payload"), "response");
+        Object list = response == null ? null : response.get("postgres_changes");
+        if (topic == null || r == null || !(list instanceof List)) {
+            return;
+        }
+        List<?> ids = (List<?>) list;
+        for (int i = 0; i < channels.size(); i++) {
+            Channel c = channels.get(i);
+            if (!c.topic().equals(topic) || !r.equals(c.joinRef)) {
+                continue;
+            }
+            int n = Math.min(ids.size(), c.bindings.size());
+            for (int j = 0; j < n; j++) {
+                Object e = ids.get(j);
+                if (e instanceof Map) {
+                    c.bindings.get(j).id = idString(((Map<?, ?>) e).get("id"));
+                }
+            }
+        }
+    }
+
+    /// A binding id as text, so a number parsed as a long or a double compares
+    /// equal to the same number elsewhere.
+    static String idString(Object o) {
+        if (o instanceof Number) {
+            double d = ((Number) o).doubleValue();
+            long l = ((Number) o).longValue();
+            if (Double.doubleToLongBits(d) == Double.doubleToLongBits((double) l)) {
+                return String.valueOf(l);
+            }
+            return String.valueOf(d);
+        }
+        return o == null ? null : o.toString();
+    }
+
+    private static boolean matches(Binding b, String type, String schema, String table, List<?> ids) {
+        if (ids != null) {
+            // The server already applied schema, table and filter; it names
+            // the bindings the row satisfies.
+            if (b.id == null) {
+                return false;
+            }
+            for (int k = 0; k < ids.size(); k++) {
+                if (b.id.equals(idString(ids.get(k)))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        // No ids: only a binding with no filter can be judged here, since a
+        // filter is evaluated by the server alone.
+        if (b.filter != null) {
+            return false;
+        }
+        boolean typeOk = "*".equals(b.event) || b.event.equalsIgnoreCase(type);
+        boolean schemaOk = b.schema != null && b.schema.equals(schema);
+        boolean tableOk = b.table == null || b.table.equals(table);
+        return typeOk && schemaOk && tableOk;
     }
 
     /// Dispatches one incoming socket message to the channel listeners.
@@ -337,6 +407,7 @@ public class SupabaseRealtime {
             // failure starts the backoff from the beginning again.
             if ("ok".equals(CloudHttp.str(CloudHttp.map(m, "payload"), "status"))) {
                 attempts = 0;
+                recordBindingIds(m);
             }
             return;
         }
@@ -350,6 +421,9 @@ public class SupabaseRealtime {
         }
         String type = CloudHttp.str(data, "type");
         String table = CloudHttp.str(data, "table");
+        String schema = CloudHttp.str(data, "schema");
+        Object idsValue = data.get("ids");
+        List<?> ids = idsValue instanceof List ? (List<?>) idsValue : null;
         Map<String, Object> record = CloudHttp.map(data, "record");
         Map<String, Object> old = CloudHttp.map(data, "old_record");
         if (record == null) {
@@ -365,9 +439,7 @@ public class SupabaseRealtime {
             }
             for (int j = 0; j < c.bindings.size(); j++) {
                 Binding b = c.bindings.get(j);
-                boolean typeOk = "*".equals(b.event) || b.event.equalsIgnoreCase(type);
-                boolean tableOk = b.table == null || b.table.equals(table);
-                if (typeOk && tableOk) {
+                if (matches(b, type, schema, table, ids)) {
                     b.listener.onChange(type, record, old);
                 }
             }
@@ -380,6 +452,7 @@ public class SupabaseRealtime {
         final String table;
         final String filter;
         final ChangeListener listener;
+        String id;
 
         Binding(String event, String schema, String table, String filter, ChangeListener listener) {
             this.event = event;
@@ -395,6 +468,7 @@ public class SupabaseRealtime {
         private final SupabaseRealtime rt;
         private final String name;
         final List<Binding> bindings = new ArrayList<Binding>();
+        String joinRef;
 
         Channel(SupabaseRealtime rt, String name) {
             this.rt = rt;
