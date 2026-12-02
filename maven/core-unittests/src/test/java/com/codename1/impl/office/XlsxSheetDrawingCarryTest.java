@@ -164,6 +164,53 @@ class XlsxSheetDrawingCarryTest {
         assertFalse(m.get("xl/worksheets/sheet1.xml").indexOf("cn1-ext") >= 0);
     }
 
+    @Test
+    void carriedShapesTakeIdsNoWrittenPictureHas() throws IOException {
+        String out = "<xdr:wsDr xmlns:xdr=\"x\"><xdr:twoCellAnchor><xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"2\" "
+                + "name=\"Picture 1\"/></xdr:nvPicPr></xdr:pic></xdr:twoCellAnchor></xdr:wsDr>";
+        String src = "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\"><xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr>"
+                + "<xdr:cNvPr id=\"2\" name=\"Box\"/></xdr:nvSpPr></xdr:sp></xdr:twoCellAnchor>"
+                + "<xdr:twoCellAnchor><xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id=\"3\" name=\"Line\"/><xdr:cNvCxnSpPr>"
+                + "<a:stCxn id=\"2\" idx=\"1\"/><a:endCxn id=\"9\" idx=\"0\"/></xdr:cNvCxnSpPr></xdr:nvCxnSpPr>"
+                + "</xdr:cxnSp></xdr:twoCellAnchor></xdr:wsDr>";
+        Map<String, String> m = parts(PackagePassthrough.carry(pack(src, null), pack(out, null),
+                new HashSet<String>()));
+        String d = m.get("xl/drawings/drawing1.xml");
+        assertTrue(d.indexOf("<xdr:cNvPr id=\"3\" name=\"Box\"/>") > 0, d);
+        assertTrue(d.indexOf("<xdr:cNvPr id=\"4\" name=\"Line\"/>") > 0, d);
+        // the connector follows the box it joined, and the link to a shape not carried goes
+        assertTrue(d.indexOf("<a:stCxn id=\"3\" idx=\"1\"/>") > 0, d);
+        assertFalse(d.indexOf("endCxn") >= 0, d);
+    }
+
+    @Test
+    void shapeInAlternateContentIsCarriedWithItsWrapper() throws IOException {
+        String src = "<xdr:wsDr xmlns:xdr=\"x\" xmlns:a=\"a\" xmlns:mc=\"m\"><mc:AlternateContent>"
+                + "<mc:Choice xmlns:a14=\"q\" Requires=\"a14\"><xdr:twoCellAnchor><xdr:sp><xdr:nvSpPr>"
+                + "<xdr:cNvPr id=\"5\" name=\"Note\"><a14:x/></xdr:cNvPr></xdr:nvSpPr></xdr:sp></xdr:twoCellAnchor>"
+                + "</mc:Choice><mc:Fallback/></mc:AlternateContent></xdr:wsDr>";
+        Map<String, String> m = parts(PackagePassthrough.carry(pack(src, null), pack(OUT_DRAWING, null),
+                new HashSet<String>()));
+        String d = m.get("xl/drawings/drawing1.xml");
+        assertTrue(d.indexOf("<mc:AlternateContent><mc:Choice xmlns:a14=\"q\"") > 0, d);
+        assertTrue(d.indexOf("name=\"Note\"") > 0 && d.indexOf("xmlns:mc=\"m\"") > 0, d);
+        assertEquals(d.indexOf("<mc:AlternateContent>"), d.lastIndexOf("<mc:AlternateContent>"), d);
+    }
+
+    @Test
+    void sheetWhoseRowsMovedMovesTheSourceShapes() throws IOException {
+        String src = "<xdr:wsDr xmlns:xdr=\"x\"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:row>4"
+                + "</xdr:row></xdr:from><xdr:to><xdr:col>1</xdr:col><xdr:row>6</xdr:row></xdr:to><xdr:sp>"
+                + "<xdr:nvSpPr><xdr:cNvPr id=\"2\" name=\"Box\"/></xdr:nvSpPr></xdr:sp></xdr:twoCellAnchor></xdr:wsDr>";
+        Map<String, String> w = parts(pack(OUT_DRAWING, null));
+        w.put("xl/worksheets/sheet1.xml", w.get("xl/worksheets/sheet1.xml").replace("</worksheet>",
+                "<!--cn1-ext moved r2:3 n53--></worksheet>"));
+        Map<String, String> m = parts(PackagePassthrough.carry(pack(src, null), repack(w), new HashSet<String>()));
+        String d = m.get("xl/drawings/drawing1.xml");
+        assertTrue(d.indexOf("<xdr:row>7</xdr:row>") > 0 && d.indexOf("<xdr:row>9</xdr:row>") > 0, d);
+        assertFalse(m.get("xl/worksheets/sheet1.xml").indexOf("cn1-ext") >= 0);
+    }
+
     private static byte[] repack(Map<String, String> p) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         ZipOutputStream z = new ZipOutputStream(b);

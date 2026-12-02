@@ -816,10 +816,12 @@ public final class PackagePassthrough {
             String sp = e.getValue();
             String op = outSheets.get(e.getKey());
             if (op == null || unedited != null && unedited.contains(e.getKey())
-                    || out.get(op) == null
-                    || str(out.get(op)).indexOf("<!--cn1-ext moved-->") >= 0) {
+                    || out.get(op) == null) {
                 continue;
             }
+            String written = str(out.get(op));
+            int[][] moves = extMoves(written);
+            boolean elsewhere = written.indexOf("<!--cn1-ext elsewhere-->") >= 0;
             String sd = related(src, sp, "/drawing");
             String od = related(result, op, "/drawing");
             if (sd == null || od == null || src.get(sd) == null || out.get(od) == null
@@ -860,7 +862,25 @@ public final class PackagePassthrough {
                 }
                 end += name.length() + 3;
                 i = end;
+                // an anchor Excel wraps for a newer feature goes with its wrapper and fallback
+                int ac = s.lastIndexOf("<mc:AlternateContent", at);
+                int acEnd = ac < 0 ? -1 : s.indexOf("</mc:AlternateContent>", ac);
+                if (ac >= 0 && acEnd > at) {
+                    at = ac;
+                    end = acEnd + 22;
+                    i = end;
+                }
                 String a = s.substring(at, end);
+                // a shape naming a place in another sheet is stale once any sheet changed
+                if (elsewhere && a.indexOf('!') >= 0) {
+                    continue;
+                }
+                if (moves != null) {
+                    a = shiftedAnchors(a, moves);
+                    if (a == null) {
+                        continue;
+                    }
+                }
                 boolean shape = a.indexOf("<xdr:sp>") >= 0 || a.indexOf("<xdr:sp ") >= 0
                         || a.indexOf("<xdr:cxnSp") >= 0;
                 if (!shape || a.indexOf("<xdr:pic") >= 0 || a.indexOf("<xdr:graphicFrame") >= 0) {
@@ -881,6 +901,9 @@ public final class PackagePassthrough {
             if (add.length() == 0) {
                 continue;
             }
+            String renumbered = renumberedShapes(add.toString(), o);
+            add.setLength(0);
+            add.append(renumbered);
             int rootEnd = o.indexOf('>', o.indexOf("<xdr:wsDr"));
             if (o.charAt(rootEnd - 1) == '/') {
                 continue;
@@ -2091,7 +2114,7 @@ public final class PackagePassthrough {
             // the tab colour and outline settings are its own, so an edit may have cleared them
             o = viewState(s, o);
             s = sheetExtensions(s, o);
-            boolean cellsMoved = o.indexOf("<!--cn1-ext moved-->") >= 0;
+            boolean cellsMoved = extMoves(o) != null;
             o = withoutExtMark(o);
             String fit = RawXml.element(s, "pageSetUpPr");
             int close = o.indexOf("</sheetPr>");
@@ -2172,11 +2195,296 @@ public final class PackagePassthrough {
     /// `out` without the `cn1-ext` mark the spreadsheet writer leaves before `</worksheet>`.
     static String withoutExtMark(String out) {
         int at = out.indexOf("<!--cn1-ext ");
-        if (at < 0) {
-            return out;
+        while (at >= 0) {
+            int end = out.indexOf("-->", at + 4);
+            if (end < 0) {
+                return out;
+            }
+            out = out.substring(0, at) + out.substring(end + 3);
+            at = out.indexOf("<!--cn1-ext ", at);
         }
-        int end = out.indexOf("-->", at + 4);
-        return end < 0 ? out : out.substring(0, at) + out.substring(end + 3);
+        return out;
+    }
+
+    /// The moves the writer's `cn1-ext moved` mark in `out` lists, each {1 for rows or 0 for
+    /// columns, at, delta} in order; null when the sheet's cells did not move.
+    static int[][] extMoves(String out) {
+        int at = out.indexOf("<!--cn1-ext moved");
+        if (at < 0) {
+            return null;
+        }
+        int end = out.indexOf("-->", at);
+        if (end < 0) {
+            return null;
+        }
+        List<int[]> list = new ArrayList<int[]>();
+        int i = at + 17;
+        while (i < end) {
+            while (i < end && out.charAt(i) == ' ') {
+                i++;
+            }
+            int j = i;
+            while (j < end && out.charAt(j) != ' ') {
+                j++;
+            }
+            String t = out.substring(i, j);
+            int colon = t.indexOf(':');
+            if (t.length() > 0 && t.charAt(0) == 'n') {
+                i = j;
+                continue;
+            }
+            if (colon > 1 && (t.charAt(0) == 'r' || t.charAt(0) == 'c')) {
+                try {
+                    list.add(new int[] {t.charAt(0) == 'r' ? 1 : 0,
+                        Integer.parseInt(t.substring(1, colon)), Integer.parseInt(t.substring(colon + 1))});
+                } catch (NumberFormatException e) {
+                    // a mark this writer did not make: nothing to follow, so nothing is moved
+                    return new int[][] {{1, 0, Integer.MIN_VALUE}};
+                }
+            }
+            i = j;
+        }
+        // a mark naming no move cannot be followed: everything addressed goes
+        return list.isEmpty() ? new int[][] {{1, 0, Integer.MIN_VALUE}} : list.toArray(new int[list.size()][]);
+    }
+
+    // the sheet name the moved mark of out carries, null for none
+    private static String extName(String out) {
+        int at = out.indexOf("<!--cn1-ext moved");
+        int end = at < 0 ? -1 : out.indexOf("-->", at);
+        int n = end < 0 ? -1 : out.indexOf(" n", at);
+        if (n < 0 || n > end) {
+            return null;
+        }
+        int e = n + 2;
+        while (e < end && out.charAt(e) != ' ') {
+            e++;
+        }
+        if ((e - n) % 2 != 0) {
+            return null;
+        }
+        byte[] b = new byte[(e - n - 2) / 2];
+        for (int k = 0; k < b.length; k++) {
+            int hi = Character.digit(out.charAt(n + 2 + 2 * k), 16);
+            int lo = Character.digit(out.charAt(n + 3 + 2 * k), 16);
+            if (hi < 0 || lo < 0) {
+                return null;
+            }
+            b[k] = (byte) (hi * 16 + lo);
+        }
+        return str(b);
+    }
+
+    // whether the moved mark of out carries the token
+    private static boolean extToken(String out, String token) {
+        int at = out.indexOf("<!--cn1-ext moved");
+        int end = at < 0 ? -1 : out.indexOf("-->", at);
+        return end > 0 && out.substring(at, end).indexOf(" " + token) >= 0
+                && (out.charAt(out.indexOf(" " + token, at) + token.length() + 1) == ' '
+                || out.indexOf(" " + token, at) + token.length() + 1 == end);
+    }
+
+    private static boolean unknownMove(int[][] moves) {
+        for (int[] m : moves) {
+            if (m[2] == Integer.MIN_VALUE) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the index of a row or column after the moves; -1 when a move removed it
+    private static int shiftedIndex(int v, int[][] moves, boolean rows) {
+        for (int[] m : moves) {
+            if ((m[0] == 1) != rows) {
+                continue;
+            }
+            if (m[2] == Integer.MIN_VALUE) {
+                return -1;
+            }
+            if (m[2] > 0) {
+                if (v >= m[1]) {
+                    v += m[2];
+                }
+            } else if (v >= m[1] - m[2]) {
+                v += m[2];
+            } else if (v >= m[1]) {
+                return -1;
+            }
+        }
+        return v;
+    }
+
+    // whether some move inserted strictly inside first..last (exclusive of first), which
+    // stretches a range anchored at both ends
+    private static boolean insertedInside(int first, int last, int[][] moves, boolean rows) {
+        for (int[] m : moves) {
+            if ((m[0] == 1) == rows && m[2] > 0 && m[1] > first && m[1] <= last) {
+                return true;
+            }
+            if ((m[0] == 1) == rows) {
+                first = shiftedIndex(first, new int[][] {m}, rows);
+                last = shiftedIndex(last, new int[][] {m}, rows);
+                if (first < 0 || last < 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// `xml` with the cell of every `xdr:from` and `xdr:to` moved with the rows and columns,
+    /// or null when a move removed one of those cells, or stretched a shape that does not
+    /// resize with its cells: that is not a linear move, and the shape is dropped.
+    static String shiftedAnchors(String xml, int[][] moves) {
+        if (unknownMove(moves)) {
+            return null;
+        }
+        if (xml.indexOf("editAs=\"oneCell\"") >= 0 || xml.indexOf("editAs=\"absolute\"") >= 0) {
+            int[] f = anchorCell(xml, "<xdr:from>");
+            int[] t = anchorCell(xml, "<xdr:to>");
+            if (f != null && t != null && (insertedInside(f[0], t[0], moves, false)
+                    || insertedInside(f[1], t[1], moves, true))) {
+                return null;
+            }
+        }
+        StringBuilder b = new StringBuilder(xml.length());
+        int last = 0;
+        String[] tags = {"<xdr:col>", "<xdr:row>"};
+        while (true) {
+            int best = -1;
+            int which = 0;
+            for (int k = 0; k < 2; k++) {
+                int at = xml.indexOf(tags[k], last);
+                if (at >= 0 && (best < 0 || at < best)) {
+                    best = at;
+                    which = k;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            int vs = best + tags[which].length();
+            int ve = xml.indexOf('<', vs);
+            if (ve < 0) {
+                return null;
+            }
+            int v;
+            try {
+                v = Integer.parseInt(xml.substring(vs, ve).trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            int n = shiftedIndex(v, moves, which == 1);
+            if (n < 0) {
+                return null;
+            }
+            b.append(xml.substring(last, vs)).append(n);
+            last = ve;
+        }
+        b.append(xml.substring(last));
+        return b.toString();
+    }
+
+    // {col, row} of the first anchor cell after the tag, null for none
+    private static int[] anchorCell(String xml, String tag) {
+        int at = xml.indexOf(tag);
+        if (at < 0) {
+            return null;
+        }
+        int c = xml.indexOf("<xdr:col>", at);
+        int r = xml.indexOf("<xdr:row>", at);
+        if (c < 0 || r < 0) {
+            return null;
+        }
+        try {
+            return new int[] {Integer.parseInt(xml.substring(c + 9, xml.indexOf('<', c + 9)).trim()),
+                Integer.parseInt(xml.substring(r + 9, xml.indexOf('<', r + 9)).trim())};
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /// The shapes `add` carried into the written drawing `written`, with every `xdr:cNvPr` id
+    /// renumbered past the ids already in `written` so no two shapes of the drawing share
+    /// one, and each connector's `a:stCxn`/`a:endCxn` following the shape it named; a
+    /// connection to a shape that is not among them is removed rather than left pointing at
+    /// whatever now has that id.
+    static String renumberedShapes(String add, String written) {
+        int next = maxDrawingShapeId(written) + 1;
+        Map<String, String> ids = new HashMap<String, String>();
+        StringBuilder b = new StringBuilder(add.length());
+        int last = 0;
+        String key = "<xdr:cNvPr id=\"";
+        int at = add.indexOf(key);
+        while (at >= 0) {
+            int vs = at + key.length();
+            int ve = add.indexOf('"', vs);
+            if (ve < 0) {
+                break;
+            }
+            String old = add.substring(vs, ve);
+            String nid = ids.get(old);
+            // a shape and its fallback in an AlternateContent are one shape, with one id
+            boolean fallback = nid != null && add.lastIndexOf("<mc:Fallback", at) > add.lastIndexOf("<mc:Choice", at)
+                    && add.lastIndexOf("<mc:AlternateContent", at) < add.lastIndexOf("<mc:Choice", at);
+            if (nid == null || !fallback) {
+                nid = String.valueOf(next++);
+                if (!ids.containsKey(old)) {
+                    ids.put(old, nid);
+                }
+            }
+            b.append(add.substring(last, vs)).append(nid);
+            last = ve;
+            at = add.indexOf(key, ve);
+        }
+        b.append(add.substring(last));
+        String r = b.toString();
+        String[] links = {"<a:stCxn ", "<a:endCxn "};
+        for (String l : links) {
+            StringBuilder c = new StringBuilder(r.length());
+            last = 0;
+            at = r.indexOf(l);
+            while (at >= 0) {
+                int gt = r.indexOf("/>", at);
+                if (gt < 0) {
+                    break;
+                }
+                String id = attrValue(r.substring(at, gt + 2), "id");
+                String nid = id == null ? null : ids.get(id);
+                c.append(r.substring(last, at));
+                if (nid != null) {
+                    String el = r.substring(at, gt + 2);
+                    int q = el.indexOf(" id=\"") + 5;
+                    c.append(el.substring(0, q)).append(nid).append(el.substring(el.indexOf('"', q)));
+                }
+                last = gt + 2;
+                at = r.indexOf(l, last);
+            }
+            c.append(r.substring(last));
+            r = c.toString();
+        }
+        return r;
+    }
+
+    private static int maxDrawingShapeId(String xml) {
+        int max = 1;
+        String key = "<xdr:cNvPr id=\"";
+        int at = xml.indexOf(key);
+        while (at >= 0) {
+            int vs = at + key.length();
+            int ve = xml.indexOf('"', vs);
+            if (ve < 0) {
+                break;
+            }
+            try {
+                max = Math.max(max, Integer.parseInt(xml.substring(vs, ve)));
+            } catch (NumberFormatException e) {
+                // not a number: takes no id from the others
+            }
+            at = xml.indexOf(key, ve);
+        }
+        return max;
     }
 
     /// The source worksheet `src` with the parts of its extension list taken out that would
@@ -2186,7 +2494,9 @@ public final class PackagePassthrough {
     /// and sparklines once the sheet's rows or columns moved, or those naming another sheet
     /// once that one's did: they name cells by address.
     static String sheetExtensions(String src, String out) {
-        boolean moved = out.indexOf("<!--cn1-ext moved-->") >= 0;
+        int[][] moves = extMoves(out);
+        boolean moved = moves != null;
+        boolean dvMoved = moved && extToken(out, "dv");
         boolean elsewhere = out.indexOf("<!--cn1-ext elsewhere-->") >= 0;
         int listEnd = src.lastIndexOf("</extLst>");
         if (listEnd < 0) {
@@ -2216,8 +2526,16 @@ public final class PackagePassthrough {
             String uri = attrValue(ext.substring(0, ext.indexOf('>') + 1), "uri");
             boolean addressed = X14_SPARKLINES.equalsIgnoreCase(uri)
                     || X14_DV.equalsIgnoreCase(uri) || X14_CF.equalsIgnoreCase(uri);
-            if (addressed && (moved || elsewhere && ext.indexOf('!') >= 0)) {
+            if (addressed && elsewhere && ext.indexOf('!') >= 0) {
                 ext = null;
+            } else if (addressed && moved) {
+                // the rules and validations follow their cells; x14 validations only while
+                // the main ones changed by nothing but the moves
+                ext = X14_DV.equalsIgnoreCase(uri) && !dvMoved ? null
+                        : shiftedRefs(ext, moves, extName(out));
+                if (ext != null && X14_CF.equalsIgnoreCase(uri)) {
+                    ext = linkedRules(ext, before, out);
+                }
             } else if (X14_DV.equalsIgnoreCase(uri)) {
                 String sd = RawXml.element(before, "dataValidations");
                 String od = RawXml.element(out, "dataValidations");
@@ -2234,6 +2552,156 @@ public final class PackagePassthrough {
         }
         String body = kept.length() == 0 ? "" : "<extLst>" + kept + "</extLst>";
         return before + body + src.substring(listEnd + 9);
+    }
+
+    /// `ext` with every `xm:sqref` and every `xm:f` that is a plain list of cells on this
+    /// sheet moved with the rows and columns; null when an address cannot follow linearly (a
+    /// move removed an end of it, a formula is more than cells, or names a sheet).
+    static String shiftedRefs(String ext, int[][] moves, String self) {
+        if (unknownMove(moves)) {
+            return null;
+        }
+        String[][] tags = {{"<xm:sqref>", "</xm:sqref>"}, {"<xm:f>", "</xm:f>"}};
+        String r = ext;
+        for (String[] t : tags) {
+            StringBuilder b = new StringBuilder(r.length());
+            int last = 0;
+            int at = r.indexOf(t[0]);
+            while (at >= 0) {
+                int vs = at + t[0].length();
+                int ve = r.indexOf(t[1], vs);
+                if (ve < 0) {
+                    return null;
+                }
+                String list = shiftedRefList(r.substring(vs, ve), moves, self);
+                if (list == null) {
+                    return null;
+                }
+                b.append(r.substring(last, vs)).append(list);
+                last = ve;
+                at = r.indexOf(t[0], ve);
+            }
+            b.append(r.substring(last));
+            r = b.toString();
+        }
+        return r;
+    }
+
+    // a space separated list of A1 or A1:B2 references, moved; null when not one
+    private static String shiftedRefList(String list, int[][] moves, String self) {
+        StringBuilder b = new StringBuilder(list.length() + 4);
+        int i = 0;
+        int n = list.length();
+        while (i < n) {
+            int j = list.indexOf(' ', i);
+            if (j < 0) {
+                j = n;
+            }
+            if (j > i) {
+                String ref = list.substring(i, j);
+                // a reference into another sheet stays; one into this sheet by name moves
+                int bang = ref.lastIndexOf('!');
+                String prefix = "";
+                if (bang >= 0) {
+                    prefix = ref.substring(0, bang + 1);
+                    String sheet = ref.substring(0, bang);
+                    if (sheet.length() > 1 && sheet.charAt(0) == '\'' && sheet.charAt(sheet.length() - 1) == '\'') {
+                        sheet = unquoted(sheet.substring(1, sheet.length() - 1));
+                    }
+                    if (self == null || !self.equals(sheet)) {
+                        if (sheet.indexOf('(') >= 0 || sheet.indexOf(',') >= 0) {
+                            return null;
+                        }
+                        if (b.length() > 0) {
+                            b.append(' ');
+                        }
+                        b.append(ref);
+                        i = j + 1;
+                        continue;
+                    }
+                    ref = ref.substring(bang + 1);
+                }
+                int colon = ref.indexOf(':');
+                String a = shiftedCell(colon < 0 ? ref : ref.substring(0, colon), moves);
+                String c = colon < 0 ? "" : shiftedCell(ref.substring(colon + 1), moves);
+                if (a == null || c == null) {
+                    return null;
+                }
+                if (b.length() > 0) {
+                    b.append(' ');
+                }
+                b.append(prefix).append(a);
+                if (colon >= 0) {
+                    b.append(':').append(c);
+                }
+            }
+            i = j + 1;
+        }
+        return b.toString();
+    }
+
+    private static String unquoted(String s) {
+        StringBuilder b = new StringBuilder(s.length());
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            b.append(c);
+            if (c == '\'' && k + 1 < s.length() && s.charAt(k + 1) == '\'') {
+                k++;
+            }
+        }
+        return b.toString();
+    }
+
+    // one A1 cell ($ allowed), moved; null when not a cell or removed
+    private static String shiftedCell(String cell, int[][] moves) {
+        int n = cell.length();
+        int i = 0;
+        boolean colAbs = i < n && cell.charAt(i) == '$';
+        if (colAbs) {
+            i++;
+        }
+        int cs = i;
+        int col = 0;
+        while (i < n && cell.charAt(i) >= 'A' && cell.charAt(i) <= 'Z') {
+            col = col * 26 + cell.charAt(i) - 'A' + 1;
+            i++;
+        }
+        if (i == cs || i - cs > 3) {
+            return null;
+        }
+        boolean rowAbs = i < n && cell.charAt(i) == '$';
+        if (rowAbs) {
+            i++;
+        }
+        int rs = i;
+        int row = 0;
+        while (i < n && cell.charAt(i) >= '0' && cell.charAt(i) <= '9' && i - rs < 8) {
+            row = row * 10 + cell.charAt(i) - '0';
+            i++;
+        }
+        if (i == rs || i != n || row < 1) {
+            return null;
+        }
+        int c = shiftedIndex(col - 1, moves, false);
+        int r = shiftedIndex(row - 1, moves, true);
+        if (c < 0 || r < 0) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder(n + 2);
+        if (colAbs) {
+            b.append('$');
+        }
+        StringBuilder letters = new StringBuilder(3);
+        int v = c + 1;
+        while (v > 0) {
+            letters.insert(0, (char) ('A' + (v - 1) % 26));
+            v = (v - 1) / 26;
+        }
+        b.append(letters);
+        if (rowAbs) {
+            b.append('$');
+        }
+        return b.append(r + 1).toString();
     }
 
     private static int nextExt(String s, int from, int limit) {
@@ -4682,6 +5150,14 @@ public final class PackagePassthrough {
                 continue;
             }
             String s = str(e.getValue());
+            if (s.indexOf("<!--cn1-ext ") >= 0) {
+                s = withoutExtMark(s);
+                if (s.indexOf("<!--cn1-src ") < 0 && s.indexOf("<!--/cn1-src-->") < 0) {
+                    out.put(e.getKey(), utf8(s));
+                    changed = true;
+                    continue;
+                }
+            }
             if (s.indexOf("<!--cn1-src ") < 0 && s.indexOf("<!--/cn1-src-->") < 0) {
                 continue;
             }

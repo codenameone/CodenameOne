@@ -286,6 +286,13 @@ public final class SaveTarget {
             ((PartEditors.DeckEditor) editor).getModel().getPresentation().writeForCarry(out);
             return out.toByteArray();
         }
+        // a workbook saved over its own Excel source marks moved cells and sheets the same way
+        if (source != null && format.equalsIgnoreCase(ext) && "xlsx".equalsIgnoreCase(format)
+                && editor instanceof PartEditors.SheetEditor) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            ((PartEditors.SheetEditor) editor).getWorkbook().writeForCarry(out);
+            return out.toByteArray();
+        }
         return write(editor, format);
     }
 

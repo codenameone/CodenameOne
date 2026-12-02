@@ -1806,11 +1806,28 @@ public final class Sheet extends AbstractTableModel {
     // rows or columns of the sheet moved since it was read: the source's extension list
     // (x14 rules, sparklines) names ranges by address and is then stale
     boolean xlsxMoved;
+    // each move in order, {1 for rows or 0 for columns, at, delta}, so the carry can move the
+    // source's anchors and addresses with the cells
+    final ArrayList<int[]> xlsxMoves = new ArrayList<int[]>();
+    // the validations read from an Excel file, moved with every move since; equal to the
+    // model while nothing but moves changed them
+    List<DataValidation> xlsxDvShifted;
 
     void shiftDataValidations(boolean byRows, int at, int delta) {
         if (delta != 0) {
             xlsxDvSource = null;
             xlsxMoved = true;
+            xlsxMoves.add(new int[] {byRows ? 1 : 0, at, delta});
+            if (xlsxDvShifted != null) {
+                ArrayList<DataValidation> sh = new ArrayList<DataValidation>(xlsxDvShifted.size());
+                for (DataValidation d : xlsxDvShifted) {
+                    DataValidation m = d.shifted(byRows, at, delta);
+                    if (m != null) {
+                        sh.add(m);
+                    }
+                }
+                xlsxDvShifted = sh;
+            }
         }
         if (validations.isEmpty() || delta == 0) {
             return;

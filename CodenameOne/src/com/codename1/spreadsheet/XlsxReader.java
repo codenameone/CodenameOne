@@ -1334,6 +1334,7 @@ final class XlsxReader {
                 String raw = x.rawElement();
                 XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
                 readValidations(y, sheet);
+                sheet.xlsxDvShifted = sheet.getDataValidations();
                 if (!prefixedTag(raw)) {
                     // kept as written: prompts, titles, blank and drop-down flags, formula
                     // sources and kinds the model has no field for go back while unedited

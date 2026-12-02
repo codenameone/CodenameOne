@@ -48,6 +48,8 @@ final class XlsxWriter {
     private final Workbook book;
     // writing for Sheet.isUneditedSinceRead's fingerprint rather than a file
     private boolean fingerprinting;
+    // writing for PackagePassthrough.carry, which reads and removes the cn1-ext marks
+    boolean forCarry;
     private final ArrayList<String> strings = new ArrayList<String>();
     private final HashMap<String, Integer> stringIndex = new HashMap<String, Integer>();
     // per entry of strings: the rich `si` element it is written as, or null for plain text
@@ -323,6 +325,23 @@ final class XlsxWriter {
     /// A digest of what this writer saves for `sheet`: its worksheet part, the styles it uses
     /// and the workbook's shared strings. Two equal digests mean the sheet is written the same;
     /// a change elsewhere in the workbook can change it too, which only ever reads as an edit.
+    // whether any other sheet moved cells, or the sheets are not the ones the file held, by
+    // name and in order (this sheet's own moves are followed, not dropped)
+    private boolean elsewhere(Sheet sheet) {
+        int n = book.getSheetCount();
+        if (book.fileSheets == null || book.fileSheets.size() != n) {
+            return true;
+        }
+        for (int i = 0; i < n; i++) {
+            Sheet other = book.getSheet(i);
+            if (other.xlsxMoved && other != sheet || other.fileName == null || !other.fileName.equals(other.getName())
+                    || !other.fileName.equals(book.fileSheets.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static long fingerprint(Workbook book, Sheet sheet) throws IOException {
         XlsxWriter w = new XlsxWriter(book);
         w.fingerprinting = true;
@@ -1435,25 +1454,36 @@ final class XlsxWriter {
         if (comments) {
             x.raw("<legacyDrawing r:id=\"rIdv\"/>");
         }
-        // tells PackagePassthrough how much of the source's extension list still holds: its
-        // x14 rules and sparklines name cells by address, so none of it once this sheet's
-        // rows or columns moved, and none that names another sheet once any sheet's did
-        // (never in a fingerprint, or another sheet's move would make this one count as edited)
-        // (a sheet made since has no source list to judge)
-        if (fingerprinting || sheet.fileName == null) {
+        // tells PackagePassthrough how much of the source's extension list and drawing still
+        // holds: its x14 rules, sparklines and shape anchors name cells by address, so they
+        // follow each move of this sheet's rows or columns ("moved", then r|c at:delta per
+        // move, and "dv" when the validations changed by nothing but those moves), and those
+        // naming another sheet go once any sheet moved, or was renamed, removed, added or
+        // reordered ("elsewhere"). Only for a carrying save, which removes the marks; never
+        // in a fingerprint, or another sheet's move would make this one count as edited, and
+        // not for a sheet made since, which has no source to judge.
+        if (!forCarry || fingerprinting || sheet.fileName == null) {
             x.raw("</worksheet>");
             return;
         }
         if (sheet.xlsxMoved) {
-            x.raw("<!--cn1-ext moved-->");
-        } else {
-            for (int i = 0; i < book.getSheetCount(); i++) {
-                Sheet other = book.getSheet(i);
-                if (other.xlsxMoved || other.fileName != null && !other.fileName.equals(other.getName())) {
-                    x.raw("<!--cn1-ext elsewhere-->");
-                    break;
-                }
+            StringBuilder m = new StringBuilder("<!--cn1-ext moved");
+            for (int[] mv : sheet.xlsxMoves) {
+                m.append(mv[0] == 1 ? " r" : " c").append(mv[1]).append(':').append(mv[2]);
             }
+            // the sheet's own name, as hex of its UTF-8, which a comment can hold whatever it is
+            m.append(" n");
+            byte[] name = sheet.getName().getBytes("UTF-8");
+            for (byte nb : name) {
+                m.append(Character.forDigit((nb >> 4) & 15, 16)).append(Character.forDigit(nb & 15, 16));
+            }
+            if (sheet.xlsxDvShifted != null && sheet.xlsxDvShifted.equals(sheet.getDataValidations())) {
+                m.append(" dv");
+            }
+            x.raw(m.append("-->").toString());
+        }
+        if (elsewhere(sheet)) {
+            x.raw("<!--cn1-ext elsewhere-->");
         }
         x.raw("</worksheet>");
     }
