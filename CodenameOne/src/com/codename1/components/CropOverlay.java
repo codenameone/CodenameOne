@@ -41,6 +41,7 @@ final class CropOverlay {
     private static final int MOVE = 1;
     private static final int PAN = 2;
     private static final int RESIZE = 3;
+
     private final ImageViewer host;
     private Image image;
     private float aspectRatio;
@@ -330,7 +331,6 @@ final class CropOverlay {
     void sizeChanging() {
         keepCropForResize();
     }
-
 
     private void keepCropForResize() {
         if (imgScale > 0f && image != null && host.getWidth() > 0 && host.getHeight() > 0) {
