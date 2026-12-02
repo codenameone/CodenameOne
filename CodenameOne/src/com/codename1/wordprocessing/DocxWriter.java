@@ -411,7 +411,7 @@ final class DocxWriter {
             }
             boolean same = true;
             for (int i = 0; i < read.length && same; i++) {
-                same = read[i] == blocks.get(i);
+                same = read[i] == blocks.get(i); //NOPMD CompareObjectsWithEquals - identity: blocks are immutable
             }
             if (same) {
                 return (String) f[1];

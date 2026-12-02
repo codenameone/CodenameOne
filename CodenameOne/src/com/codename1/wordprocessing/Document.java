@@ -312,7 +312,7 @@ public final class Document {
     // Each header and footer part of the source as written (its relationship ids marked kept),
     // with the blocks the model read it as: {Block[], markup}. A writer repeats a part while
     // its blocks are those very blocks. Carried by every copy.
-    java.util.List<Object[]> sourceFurniture;
+    List<Object[]> sourceFurniture;
 
     private Document keep(Document d) {
         d.sourceFurniture = sourceFurniture;

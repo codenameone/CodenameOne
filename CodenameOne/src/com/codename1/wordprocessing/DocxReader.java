@@ -437,8 +437,21 @@ final class DocxReader {
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
                 + "_rels/" + numbering.substring(numbering.lastIndexOf('/') + 1) + ".rels")) {
-            // kept unless it names parts of its own (picture bullets), which a save would drop
             d.sourceNumbering = new String(raw, "UTF-8");
+        } else if (raw != null && keptPartName(numbering) != null) {
+            // it names parts of its own (picture bullets): its relationship ids are marked kept,
+            // so the save carries each one, and the part it targets, into the written numbering
+            String savedNs = bodyNamespaces;
+            keptPart = keptPartName(numbering);
+            bodyNamespaces = "";
+            try {
+                String root = rootElement(raw);
+                String run = root.length() == 0 ? null : keptRun(root);
+                d.sourceNumbering = run == null ? null : DocxWriter.XML + run;
+            } finally {
+                keptPart = null;
+                bodyNamespaces = savedNs;
+            }
         }
         return d;
     }
