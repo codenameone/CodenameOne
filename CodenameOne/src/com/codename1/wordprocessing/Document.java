@@ -284,8 +284,26 @@ public final class Document {
     // still there, in order. Carried by every copy.
     List<String[]> sourceSdt;
 
+    // The styles of the file this document was read from, by style name, each as {id, its
+    // customStyle attribute or null, its basedOn/next/link/qFormat markup, the whole
+    // element as written or null}, so a save writes
+    // each custom style under the id and links the source gave it. Carried by every copy.
+    java.util.Map<String, String[]> sourceStyleIds;
+
+    // The style definitions as the file this document was read from gave them, by name: a
+    // source style whose definition is unchanged is not written at all, so the save keeps the
+    // source's own definition whole. Carried by every copy.
+    java.util.Map<String, StyleDef> sourceStyleDefs;
+
+    // The id each bookmark had in the file this document was read from, by name, so a save
+    // keeps the ids fields and other parts may refer to. Carried by every copy.
+    java.util.Map<String, Integer> sourceBookmarkIds;
+
     private Document keep(Document d) {
         d.sourceNumbering = sourceNumbering;
+        d.sourceStyleIds = sourceStyleIds;
+        d.sourceStyleDefs = sourceStyleDefs;
+        d.sourceBookmarkIds = sourceBookmarkIds;
         d.sourceSdt = sourceSdt;
         return d;
     }

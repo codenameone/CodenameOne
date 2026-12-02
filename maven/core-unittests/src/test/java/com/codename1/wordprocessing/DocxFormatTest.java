@@ -315,6 +315,42 @@ class DocxFormatTest extends UITestBase {
     }
 
     @Test
+    void customStylesAndBookmarksKeepTheirSourceIdsOnSave() throws IOException {
+        String w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        String styles = "<w:styles " + w + "><w:style w:type=\"paragraph\" w:customStyle=\"1\" "
+                + "w:styleId=\"FootnoteText\"><w:name w:val=\"footnote text\"/></w:style>"
+                + "<w:style w:type=\"character\" w:customStyle=\"1\" w:styleId=\"KeyTerm\">"
+                + "<w:name w:val=\"Key Term\"/><w:rPr><w:b/></w:rPr></w:style></w:styles>";
+        String body = "<w:document " + w + "><w:body><w:p><w:pPr><w:pStyle w:val=\"FootnoteText\"/>"
+                + "</w:pPr><w:bookmarkStart w:id=\"7\" w:name=\"_Ref1\"/><w:r><w:rPr><w:rStyle "
+                + "w:val=\"KeyTerm\"/></w:rPr><w:t>Note</w:t></w:r><w:bookmarkEnd w:id=\"7\"/>"
+                + "</w:p></w:body></w:document>";
+        String rels = "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/"
+                + "relationships/styles\" Target=\"styles.xml\"/></Relationships>";
+        Document d = read(zip(new String[] {"word/document.xml", "word/styles.xml",
+            "word/_rels/document.xml.rels"}, new String[] {body, styles, rels}));
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new ByteArrayInputStream(docx(d)));
+        StringBuilder all = new StringBuilder();
+        byte[] buf = new byte[4096];
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("word/document.xml".equals(e.getName()) || "word/styles.xml".equals(e.getName())) {
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    all.append(new String(buf, 0, n, "UTF-8"));
+                }
+            }
+        }
+        String xml = all.toString();
+        assertTrue(xml.indexOf("<w:pStyle w:val=\"FootnoteText\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("<w:rStyle w:val=\"KeyTerm\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("w:styleId=\"FootnoteText\"") >= 0, xml);
+        assertTrue(xml.indexOf("w:styleId=\"S") < 0, xml);
+        assertTrue(xml.indexOf("<w:bookmarkStart w:id=\"7\" w:name=\"_Ref1\"/>") >= 0, xml);
+        assertTrue(xml.indexOf("<w:bookmarkEnd w:id=\"7\"/>") >= 0, xml);
+    }
+
+    @Test
     void runPropertiesTheModelDoesNotHoldAreWrittenBackInOrder() throws IOException {
         String body = "<w:document xmlns:w=\"x\"><w:body><w:p><w:bookmarkStart w:id=\"0\" "
                 + "w:name=\"_GoBack\"/><w:r><w:rPr><w:lang w:val=\"de-DE\"/><w:b/>"

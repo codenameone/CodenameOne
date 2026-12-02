@@ -575,6 +575,9 @@ final class DocxWriter {
         b.append("/>");
     }
 
+    private static final String WRITER_STYLE_IDS = ",Normal,Heading1,Heading2,Heading3,Heading4,Heading5,"
+            + "Heading6,Title,Quote,Code,ListParagraph,FootnoteReference,";
+
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<w:styles").append(NS).append("><w:docDefaults><w:rPrDefault><w:rPr>")
@@ -609,15 +612,42 @@ final class DocxWriter {
         for (StyleDef d : doc.styles) {
             names.add(d.name);
         }
+        Set<String> written = new HashSet<String>();
         for (String name : names) {
+            if (!written.add(styleId(name)) || WRITER_STYLE_IDS.indexOf("," + styleId(name) + ",") >= 0) {
+                // the writer's own definition of that id is above (a source "List Paragraph")
+                continue;
+            }
             StyleDef d = doc.styleDef(name);
             boolean character = d != null && d.character;
-            b.append(character ? "<w:style w:type=\"character\"" : "<w:style w:type=\"paragraph\"")
-                    .append(" w:customStyle=\"1\" w:styleId=\"");
+            String[] src = doc.sourceStyleIds == null ? null : doc.sourceStyleIds.get(name);
+            if (src != null && doc.sourceStyleDefs != null) {
+                StyleDef read = doc.sourceStyleDefs.get(name);
+                if (src[3] != null && (d == null ? read == null : d.equals(read))) {
+                    // never edited: the source's own definition, whole
+                    b.append(src[3]);
+                    continue;
+                }
+            }
+            b.append(character ? "<w:style w:type=\"character\"" : "<w:style w:type=\"paragraph\"");
+            if (src == null) {
+                b.append(" w:customStyle=\"1\"");
+            } else if (src[1] != null) {
+                b.append(" w:customStyle=\"");
+                esc(b, src[1]);
+                b.append('"');
+            }
+            b.append(" w:styleId=\"");
             esc(b, styleId(name));
             b.append("\"><w:name w:val=\"");
             esc(b, name);
-            b.append(character ? "\"/><w:qFormat/>" : "\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>");
+            b.append("\"/>");
+            if (src != null) {
+                // the source's own links, which the model does not edit
+                b.append(src[2]);
+            } else {
+                b.append(character ? "<w:qFormat/>" : "<w:basedOn w:val=\"Normal\"/><w:qFormat/>");
+            }
             if (d != null) {
                 b.append("<w:rPr>");
                 if (d.font != null) {
@@ -682,7 +712,14 @@ final class DocxWriter {
                 && style.charAt(7) >= '1' && style.charAt(7) <= '6';
     }
 
-    private static String styleId(String name) {
+    /// The style id a custom style is written under: the id the source file gave it, so
+    /// references from parts the save keeps (and the source definition the merge puts back)
+    /// still match it; a style the model made gets an id derived from its name.
+    private String styleId(String name) {
+        String[] kept = doc.sourceStyleIds == null ? null : doc.sourceStyleIds.get(name);
+        if (kept != null) {
+            return kept[0];
+        }
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
@@ -1184,20 +1221,49 @@ final class DocxWriter {
         if (p.columnBreak) {
             b.append("<w:r><w:br w:type=\"column\"/></w:r>");
         }
-        int firstMark = bookmarkId;
+        int[] marks = new int[p.bookmarks.size()];
+        int mi = 0;
         for (String n : p.bookmarks) {
-            b.append("<w:bookmarkStart w:id=\"").append(bookmarkId++).append("\" w:name=\"");
+            marks[mi] = bookmarkId(n);
+            b.append("<w:bookmarkStart w:id=\"").append(marks[mi++]).append("\" w:name=\"");
             esc(b, n);
             b.append("\"/>");
         }
         runs(b, p.id, dropCapBody(p));
-        for (int i = firstMark; i < bookmarkId; i++) {
-            b.append("<w:bookmarkEnd w:id=\"").append(i).append("\"/>");
+        for (int i = 0; i < mi; i++) {
+            b.append("<w:bookmarkEnd w:id=\"").append(marks[i]).append("\"/>");
         }
         b.append("</w:p>");
     }
 
     private int bookmarkId = 1000;
+    private final Set<Integer> usedBookmarkIds = new HashSet<Integer>();
+    private Set<Integer> sourceBookmarkValues;
+
+    private Set<Integer> sourceBookmarkValues() {
+        if (sourceBookmarkValues == null) {
+            sourceBookmarkValues = new HashSet<Integer>();
+            if (doc.sourceBookmarkIds != null) {
+                sourceBookmarkValues.addAll(doc.sourceBookmarkIds.values());
+            }
+        }
+        return sourceBookmarkValues;
+    }
+
+    /// The id a bookmark is written with: the one it had in the source file while no other
+    /// bookmark of this save took it, otherwise a fresh one no source bookmark uses.
+    private int bookmarkId(String name) {
+        Integer kept = doc.sourceBookmarkIds == null ? null : doc.sourceBookmarkIds.get(name);
+        if (kept != null && usedBookmarkIds.add(kept)) {
+            return kept.intValue();
+        }
+        while (true) {
+            Integer fresh = Integer.valueOf(bookmarkId++);
+            if (!sourceBookmarkValues().contains(fresh) && usedBookmarkIds.add(fresh)) {
+                return fresh.intValue();
+            }
+        }
+    }
 
     /// `carried` without the empty element that starts with `open`.
     private static String dropCarried(String carried, String open) {
@@ -1382,7 +1448,7 @@ final class DocxWriter {
 
     /// A run with a phonetic guide, as Word writes one: `w:ruby` with the guide in `w:rt` and
     /// the text in `w:rubyBase`.
-    private static void ruby(StringBuilder b, String s, TextStyle style) {
+    private void ruby(StringBuilder b, String s, TextStyle style) {
         TextStyle guide = DocumentLayout.rubyStyle(style);
         int half = Math.max(2, Math.round(style.size * 2));
         b.append("<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val=\"center\"/><w:hps w:val=\"")
@@ -1489,7 +1555,7 @@ final class DocxWriter {
     /// when the model folds that style into the run's formatting (see DocxReader.run).
     static final String RSTYLE_OPEN = "<w:rStyle w:val=\"";
 
-    private static void runProps(StringBuilder b, TextStyle s, String charStyle) {
+    private void runProps(StringBuilder b, TextStyle s, String charStyle) {
         b.append("<w:rPr>");
         int inner = b.length();
         if (charStyle != null) {

@@ -58,6 +58,23 @@ final class DocxReader {
     private String main = "word/document.xml";
     private final Map<String, String[]> rels = new HashMap<String, String[]>();
     private final Map<String, Style> styles = new java.util.LinkedHashMap<String, Style>();
+    // the id each bookmark had in the file, by name, the first one only
+    private final Map<String, Integer> bookmarkIds = new HashMap<String, Integer>();
+
+    private void bookmarkId(String name, String id) {
+        if (id == null || id.length() == 0 || id.length() > 9 || bookmarkIds.containsKey(name)) {
+            return;
+        }
+        int v = 0;
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (c < '0' || c > '9') {
+                return;
+            }
+            v = v * 10 + c - '0';
+        }
+        bookmarkIds.put(name, Integer.valueOf(v));
+    }
     private final Props defaults = new Props();
     private String defaultParagraphStyle;
     private final Map<String, String[]> abstractFormats = new HashMap<String, String[]>();
@@ -244,6 +261,12 @@ final class DocxReader {
         String basedOn;
         String type;
         boolean custom;
+        /// The customStyle attribute as written, or null.
+        String customAttr;
+        /// The whole element as the source wrote it.
+        String raw;
+        /// The source's basedOn, next, link and qFormat children, as markup, in that order.
+        final StringBuilder head = new StringBuilder(); // NOPMD AvoidStringBufferField - capped at 1 KB, lives as long as one read
         /// A table style's header, band and first column fills, -1 for none.
         final int[] tableFills = {-1, -1, -1};
         final Props run = new Props();
@@ -386,6 +409,20 @@ final class DocxReader {
         if (!sdtWraps.isEmpty()) {
             d.sourceSdt = sdtWraps;
         }
+        Map<String, String[]> styleIds = new HashMap<String, String[]>();
+        for (Style st : styles.values()) {
+            if (st.name != null && st.id != null && st.id.length() > 0 && !styleIds.containsKey(st.name)) {
+                styleIds.put(st.name, new String[] {st.id, st.customAttr, st.head.toString(),
+                        st.raw != null && st.raw.startsWith("<w:style") && st.raw.indexOf("xmlns") < 0 ? st.raw : null});
+            }
+        }
+        d.sourceStyleIds = styleIds;
+        Map<String, StyleDef> asRead = new HashMap<String, StyleDef>();
+        for (StyleDef def : d.styles) {
+            asRead.put(def.name, def);
+        }
+        d.sourceStyleDefs = asRead;
+        d.sourceBookmarkIds = bookmarkIds;
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -837,25 +874,36 @@ final class DocxReader {
                 s.id = x.attr("styleId");
                 s.type = x.attr("type");
                 s.custom = onOffAttr(x.attr("customStyle"));
+                s.customAttr = x.attr("customStyle");
                 boolean isDefault = onOffAttr(x.attr("default"));
-                for (int f = x.next(); f != XmlScanner.END && f != XmlScanner.EOF; f = x.next()) {
+                // the element as the source wrote it, for the writer to repeat while the
+                // style is unedited; its children are read from that copy
+                s.raw = x.rawElement();
+                XmlScanner sx = new XmlScanner(new ByteArrayInputStream(s.raw.getBytes("UTF-8")));
+                sx.next();
+                for (int f = sx.next(); f != XmlScanner.END && f != XmlScanner.EOF; f = sx.next()) {
                     if (f != XmlScanner.START) {
                         continue;
                     }
-                    if ("name".equals(x.name)) {
-                        s.name = x.attr("val");
-                        x.skipElement();
-                    } else if ("basedOn".equals(x.name)) {
-                        s.basedOn = x.attr("val");
-                        x.skipElement();
-                    } else if ("rPr".equals(x.name)) {
-                        runProps(x, s.run);
-                    } else if ("pPr".equals(x.name)) {
-                        paraProps(x, s.para, null);
-                    } else if ("tblStylePr".equals(x.name)) {
-                        tableStyleFill(x, s.tableFills);
+                    if ("name".equals(sx.name)) {
+                        s.name = sx.attr("val");
+                        sx.skipElement();
+                    } else if ("basedOn".equals(sx.name)) {
+                        s.basedOn = sx.attr("val");
+                        headChild(s.head, "basedOn", s.basedOn);
+                        sx.skipElement();
+                    } else if ("next".equals(sx.name) || "link".equals(sx.name)
+                            || "qFormat".equals(sx.name)) {
+                        headChild(s.head, sx.name, sx.attr("val"));
+                        sx.skipElement();
+                    } else if ("rPr".equals(sx.name)) {
+                        runProps(sx, s.run);
+                    } else if ("pPr".equals(sx.name)) {
+                        paraProps(sx, s.para, null);
+                    } else if ("tblStylePr".equals(sx.name)) {
+                        tableStyleFill(sx, s.tableFills);
                     } else {
-                        x.skipElement();
+                        sx.skipElement();
                     }
                 }
                 if (s.id != null) {
@@ -867,6 +915,16 @@ final class DocxReader {
             } else if (!"styles".equals(x.name) && !"docDefaults".equals(x.name)) {
                 x.skipElement();
             }
+        }
+    }
+
+    private static void headChild(StringBuilder b, String name, String val) {
+        if (b.length() < 1024) {
+            b.append("<w:").append(name);
+            if (val != null) {
+                b.append(" w:val=\"").append(attrEsc(val)).append('"');
+            }
+            b.append("/>");
         }
     }
 
@@ -1205,6 +1263,7 @@ final class DocxReader {
                 // a bookmark between blocks marks a point: it goes on the paragraph that follows
                 String name = x.attr("name");
                 if (name != null && blockBookmarks.size() < MAX_BLOCK_BOOKMARKS) {
+                    bookmarkId(name, x.attr("id"));
                     blockBookmarks.add(name);
                 }
                 x.skipElement();
@@ -2039,6 +2098,7 @@ final class DocxReader {
         } else if ("bookmarkStart".equals(n)) {
             String name = x.attr("name");
             if (name != null) {
+                bookmarkId(name, x.attr("id"));
                 st.bookmarks.add(name);
             }
             x.skipElement();
