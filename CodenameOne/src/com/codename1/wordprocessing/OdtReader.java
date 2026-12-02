@@ -1748,6 +1748,60 @@ final class OdtReader {
         }
     }
 
+    /// A LibreOffice inline content control (`loext:content-control`). One holding only text
+    /// becomes a [ContentControl] that remembers its attributes; one holding anything else (a
+    /// reference mark, a field) is read as its content, the control itself not modelled.
+    private void contentControl(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
+        StringBuilder attrs = new StringBuilder();
+        for (int i = 0; i < x.attrCount(); i++) {
+            attrs.append(' ').append(x.attrName(i)).append("=\"");
+            DocxWriter.esc(attrs, x.attrValue(i));
+            attrs.append('"');
+        }
+        String plain = x.attr("plain-text");
+        String alias = x.attr("alias");
+        String tag = x.attr("tag");
+        boolean placeholder = "true".equals(x.attr("showing-place-holder"));
+        boolean special = x.attr("checkbox") != null || x.attr("dropdown") != null
+                || x.attr("picture") != null || x.attr("date-format") != null
+                || x.attr("combobox") != null;
+        String raw = x.rawElement();
+        StringBuilder text = new StringBuilder();
+        String spanStyle = null;
+        boolean simple = !special;
+        XmlScanner sx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+        sx.next();
+        for (int e = sx.next(); simple && e != XmlScanner.END && e != XmlScanner.EOF; e = sx.next()) {
+            if (e == XmlScanner.TEXT) {
+                text.append(sx.text);
+            } else if (e == XmlScanner.START) {
+                if ("span".equals(sx.name) && spanStyle == null) {
+                    spanStyle = sx.attr("style-name");
+                    text.append(sx.elementText());
+                } else {
+                    simple = false;
+                }
+            }
+        }
+        sx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);
+        sx.next();
+        if (!simple || text.length() == 0) {
+            spans(sx, p, props);
+            return;
+        }
+        DocxReader.Props inner = props.copy();
+        if (spanStyle != null) {
+            inner.overlay(runOf(spanStyle));
+        }
+        String t = text.toString();
+        ContentControl c = new ContentControl("true".equals(plain) ? ContentControl.PLAIN_TEXT
+                : ContentControl.RICH_TEXT, tag, alias, placeholder ? "" : t,
+                placeholder ? t : null, null, null, null, false, false, false, false)
+                .withOdfStart(attrs.toString());
+        p.text.append(c, style(inner, p.link, p.revision));
+        p.space = false;
+    }
+
     private void spans(XmlScanner x, Para p, DocxReader.Props props) throws IOException {
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
@@ -1763,6 +1817,8 @@ final class OdtReader {
             String n = x.name;
             if ("ruby".equals(n)) {
                 ruby(x, p, props);
+            } else if ("content-control".equals(n)) {
+                contentControl(x, p, props);
             } else if ("span".equals(n)) {
                 DocxReader.Props inner = props.copy();
                 inner.overlay(runOf(x.attr("style-name")));

@@ -1595,6 +1595,16 @@ final class OdtWriter {
             DocxWriter.esc(b, e.linear);
             b.append("</math:annotation></math:semantics></math:math></draw:object></draw:frame>");
             lastSpace = false;
+        } else if (o instanceof ContentControl
+                && ((ContentControl) o).odfStartAttributes() != null) {
+            // a LibreOffice content control read from this format, its settings unchanged
+            ContentControl c = (ContentControl) o;
+            b.append("<loext:content-control").append(c.odfStartAttributes())
+                    .append("><text:span text:style-name=\"").append(textStyleName(style))
+                    .append("\">");
+            DocxWriter.esc(b, c.valueText());
+            b.append("</text:span></loext:content-control>");
+            lastSpace = false;
         } else if (o instanceof ContentControl) {
             // an ODF text input field, the control's settings kept in cn1: attributes
             ContentControl c = (ContentControl) o;

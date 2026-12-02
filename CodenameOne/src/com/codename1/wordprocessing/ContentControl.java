@@ -84,6 +84,10 @@ public final class ContentControl implements Inline {
     // writer puts them back while the properties are unchanged, so what the model has no
     // field for (an id, a run style, a placeholder part) survives a save
     private String sourceProps;
+
+    // the attributes of the OpenDocument loext:content-control this control was read from,
+    // each with a leading space, or null
+    private String odfStart;
     private String sourceEndProps;
     private ContentControl readAs;
     // the w:sdtContent this control was read with, written back while the control and its
@@ -152,6 +156,10 @@ public final class ContentControl implements Inline {
 
     /// `c` carrying the properties this control was read with, if it has them.
     private ContentControl keep(ContentControl c) {
+        if (odfStart != null) {
+            c.odfStart = odfStart;
+            c.readAs = readAs;
+        }
         if (sourceProps != null) {
             c.sourceProps = sourceProps;
             c.sourceEndProps = sourceEndProps;
@@ -159,6 +167,22 @@ public final class ContentControl implements Inline {
             c.sourceContent = sourceContent;
         }
         return c;
+    }
+
+    /// A copy that remembers the attributes of the OpenDocument `loext:content-control` it was
+    /// read from.
+    ContentControl withOdfStart(String attributes) {
+        ContentControl c = keep(new ContentControl(type, tag, title, text, placeholder, items,
+                dateFormat, gallery, checked, lockContent, lockControl, design));
+        c.odfStart = attributes;
+        c.readAs = this;
+        return c;
+    }
+
+    /// The attributes of the `loext:content-control` this control was read from while every
+    /// property is as read (its text may change: a writer writes the current text), else null.
+    String odfStartAttributes() {
+        return odfStart != null && asRead() ? odfStart : null;
     }
 
     /// A copy that remembers the `w:sdtPr` (and `w:sdtEndPr`, or null) it was read from.
@@ -193,22 +217,30 @@ public final class ContentControl implements Inline {
     /// The `w:sdtPr` this control was read from, followed by its `w:sdtEndPr`, while every
     /// property is as read; null once one was edited, or for a control that was never read.
     String sourceMarkup() {
+        if (sourceProps == null || !asRead()) {
+            return null;
+        }
+        return sourceEndProps == null ? sourceProps : sourceProps + sourceEndProps;
+    }
+
+    // whether every property but the text is the one this control was read with
+    private boolean asRead() {
         ContentControl r = readAs;
-        if (sourceProps == null || r == null || r.type != type || !r.tag.equals(tag)
+        if (r == null || r.type != type || !r.tag.equals(tag)
                 || !r.title.equals(title) || !r.placeholder.equals(placeholder)
                 || !r.dateFormat.equals(dateFormat) || !r.gallery.equals(gallery)
                 || r.checked != checked || r.lockContent != lockContent
                 || r.lockControl != lockControl || r.design != design
                 || r.isShowingPlaceholder() != isShowingPlaceholder()
                 || r.items.length != items.length) {
-            return null;
+            return false;
         }
         for (int i = 0; i < items.length; i++) {
             if (!items[i].equals(r.items[i])) {
-                return null;
+                return false;
             }
         }
-        return sourceEndProps == null ? sourceProps : sourceProps + sourceEndProps;
+        return true;
     }
 
     private static String[] copy(String[] a) {
