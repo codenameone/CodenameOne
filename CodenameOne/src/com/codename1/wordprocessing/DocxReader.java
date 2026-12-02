@@ -1624,6 +1624,12 @@ final class DocxReader {
             String n = x.name;
             if ("pStyle".equals(n) && styleId != null) {
                 styleId[0] = x.attr("val");
+                // A paragraph that names the default style outright says so again on save: the
+                // writer leaves the default unnamed, and the reference was in the file.
+                if (styleId[0] != null && styleId[0].equals(defaultParagraphStyle)) {
+                    p.markup = p.markup == null ? DocxWriter.DEFAULT_PSTYLE
+                            : p.markup + DocxWriter.DEFAULT_PSTYLE;
+                }
             } else if ("framePr".equals(n)) {
                 String dc = x.attr("dropCap");
                 if ("drop".equals(dc) || "margin".equals(dc)) {

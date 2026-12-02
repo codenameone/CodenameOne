@@ -970,6 +970,10 @@ final class DocxWriter {
         }
     }
 
+    /// The reference to the default paragraph style a source spelled out, carried in a
+    /// paragraph's source markup so a save names it as the file did.
+    static final String DEFAULT_PSTYLE = "<w:pStyle w:val=\"Normal\"/>";
+
     private void paragraph(StringBuilder b, Paragraph p) {
         dropCapFrame(b, p);
         b.append("<w:p><w:pPr>");
@@ -1094,7 +1098,13 @@ final class DocxWriter {
             b.append("<w:outlineLvl w:val=\"").append(p.outlineLevel - 1).append("\"/>");
         }
         if (p.propMarkup.length() > 0) {
-            String sorted = schemaOrder(b.substring(inner) + p.propMarkup, PPR_ORDER);
+            String carried = p.propMarkup;
+            int ds = carried.indexOf(DEFAULT_PSTYLE);
+            if (ds >= 0 && !"Normal".equals(p.style)) {
+                // restyled after it was read: its own pStyle is already written above
+                carried = carried.substring(0, ds) + carried.substring(ds + DEFAULT_PSTYLE.length());
+            }
+            String sorted = schemaOrder(b.substring(inner) + carried, PPR_ORDER);
             b.setLength(inner);
             b.append(sorted);
         }

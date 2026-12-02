@@ -103,6 +103,19 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void keepsAnExplicitReferenceToTheDefaultParagraphStyle() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:pPr><w:pStyle w:val=\"Normal\"/></w:pPr>"
+                + "<w:r><w:t>named default</w:t></w:r></w:p>");
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String doc = new String(unzip(saved).get("word/document.xml"), "UTF-8");
+        int at = doc.indexOf("named default");
+        assertTrue(at > 0 && doc.lastIndexOf("<w:pStyle w:val=\"Normal\"/>", at) > doc.lastIndexOf("<w:p>", at), doc);
+        assertFalse(PackagePassthrough.losses(source, saved).toString().indexOf("pStyle") >= 0);
+    }
+
+    @Test
     void namesUnknownElementsButNotReEncodings() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         // an element no list knows about, and spelling bookkeeping that is only re-encoded
