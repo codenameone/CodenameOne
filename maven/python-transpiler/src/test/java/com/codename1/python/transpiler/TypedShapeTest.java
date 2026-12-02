@@ -259,4 +259,17 @@ class TypedShapeTest {
         assertTrue(Pattern.compile("\\w+ == \\w+ && !\\w+\\.extra\\) \\{\\s*if \\(\\w+ instanceof Long\\)").matcher(j).find(),
                 "the store writes the typed slot through the copy the reads use");
     }
+
+    @Test
+    void divisionOverGuessedOperandsSplits() throws Exception {
+        String j = main("class B:\n    def __init__(self, x):\n        self.x = x\n\n"
+                + "class S:\n    def __init__(self):\n        self.bs = [B(1.0), B(3.0)]\n\n"
+                + "    def step(self, dt):\n        a = self.bs[0]\n        b = self.bs[1]\n"
+                + "        d = a.x - b.x\n        mag = dt / (d * d)\n        return mag\n\n"
+                + "def poke(o, v):\n    o.x = v\n\n"
+                + "for q in [B(2.0), 3]:\n    try:\n        poke(q, q)\n    except Exception:\n        pass\n"
+                + "print(S().step(0.5))\n");
+        assertTrue(Pattern.compile("if \\(x_d == null\\) \\{\\s*v_mag = h_div\\(").matcher(j).find(),
+                "a division over a guessed local runs typed while the guess holds");
+    }
 }

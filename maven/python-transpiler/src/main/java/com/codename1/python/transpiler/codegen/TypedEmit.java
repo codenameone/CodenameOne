@@ -5216,6 +5216,21 @@ final class TypedEmit {
         if (!splittable(e) || leafSubst.containsKey(e) || inlineArgs != null && !inlined.isEmpty()) {
             return trial;
         }
+        // An operand lowered twice to the same code that put nothing before
+        // the statement -- `a / b` lowers `a` for its zero-tested division
+        // and again for the call that handles a zero -- is one operand.
+        List<Kid> once = new ArrayList<Kid>(ks.size());
+        Map<Expr, Kid> firstKid = new IdentityHashMap<Expr, Kid>();
+        for (Kid k : ks) {
+            Kid f = firstKid.get(k.x);
+            if (f == null) {
+                firstKid.put(k.x, k);
+                once.add(k);
+            } else if (f.end != f.s || k.end != k.s || !f.v.c.equals(k.v.c) || f.cd != k.cd) {
+                return trial;
+            }
+        }
+        ks = once;
         boolean any = false;
         boolean stable = true;
         boolean ok = true;
