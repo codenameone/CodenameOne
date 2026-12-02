@@ -1013,6 +1013,28 @@ public final class Web {
             }
         }
 
+        /// The status. HttpURLConnection cannot read a response while it is still
+        /// sending, so here this closes the request body first, as [#getStatus]
+        /// does; the translated twin keeps sending. The JavaSE gRPC client does
+        /// not use this class.
+        ///
+        /// @return the HTTP status
+        /// @throws IOException when the exchange failed
+        public int getStatusWhileSending() throws IOException {
+            return getStatus();
+        }
+
+        /// The response trailers: always empty here, since this runtime speaks
+        /// HTTP/1.1 and HttpURLConnection drops chunked trailers. See the
+        /// translated twin.
+        ///
+        /// @return an empty map
+        /// @throws IOException when the exchange has been closed
+        public Map getTrailers() throws IOException {
+            requireOpen();
+            return new LinkedHashMap();
+        }
+
         private void awaitResponse() throws IOException {
             requireOpen();
             if (status >= 0) {
