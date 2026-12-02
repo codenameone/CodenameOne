@@ -5529,6 +5529,13 @@ public final class PackagePassthrough {
                 result.put("content.xml", utf8(notes));
             }
         }
+        if (isPresentation(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
+            String was = str(result.get("content.xml"));
+            String anim = odpAnimations(str(src.get("content.xml")), was);
+            if (!anim.equals(was)) {
+                result.put("content.xml", utf8(anim));
+            }
+        }
         if (isText(src) && src.containsKey("content.xml") && result.containsKey("content.xml")) {
             // the content part's own unused formats, as the common ones below
             String was = str(result.get("content.xml"));
@@ -6542,6 +6549,151 @@ public final class PackagePassthrough {
             }
         }
         return true;
+    }
+
+    /// The attributes of a timing tree that name an element of the page by its id.
+    private static final String[] ANIM_TARGETS = {"smil:targetElement", "presentation:master-element",
+        "anim:sub-item-target"};
+
+    /// The effect nodes of a timing tree: one per click, with-previous or after-previous build.
+    private static final String[] ANIM_EFFECTS = {"presentation:node-type=\"on-click\"",
+        "presentation:node-type=\"with-previous\"", "presentation:node-type=\"after-previous\""};
+
+    /// `out` with the timing tree (`anim:par` of node type `timing-root`) of each source page
+    /// put in place of the one the writer gave the written page of the same `draw:name`, so
+    /// the motion paths, attribute animations, transition filters and sounds the model reads
+    /// only as simple builds survive a save. A page keeps the writer's tree when an element
+    /// the source tree targets is not on the written page under the same id (a shape was
+    /// deleted or could not be kept), when the writer's tree targets an element the source
+    /// tree does not, or when the two trees hold a different number of effects: the builds
+    /// were edited, and the model's are the current ones.
+    static String odpAnimations(String src, String out) {
+        Map<String, String> trees = new HashMap<String, String>();
+        Map<String, String> heads = new HashMap<String, String>();
+        for (int[] sp : pageSpans(src)) {
+            String page = src.substring(sp[0], sp[1]);
+            String head = page.substring(0, tagEnd(page, 0) + 1);
+            String name = attrValue(head, "draw:name");
+            int[] t = timingRoot(page);
+            if (name != null && t != null && !trees.containsKey(name)) {
+                trees.put(name, page.substring(t[0], t[1]));
+                heads.put(name, head);
+            }
+        }
+        if (trees.isEmpty()) {
+            return out;
+        }
+        StringBuilder r = new StringBuilder(out.length() + 4096);
+        int at = 0;
+        for (int[] sp : pageSpans(out)) {
+            String page = out.substring(sp[0], sp[1]);
+            int headEnd = tagEnd(page, 0) + 1;
+            String head = page.substring(0, headEnd);
+            String name = attrValue(head, "draw:name");
+            String tree = name == null ? null : trees.get(name);
+            if (tree == null) {
+                continue;
+            }
+            Set<String> ids = new HashSet<String>(attrValues(page, "draw:id"));
+            ids.addAll(attrValues(page, "xml:id"));
+            int[] own = timingRoot(page);
+            String mine = own == null ? "" : page.substring(own[0], own[1]);
+            Set<String> wanted = new HashSet<String>();
+            Set<String> written = new HashSet<String>();
+            for (String a : ANIM_TARGETS) {
+                wanted.addAll(attrValues(tree, a));
+                written.addAll(attrValues(mine, a));
+            }
+            if (!ids.containsAll(wanted) || !wanted.containsAll(written)
+                    || effects(tree) != effects(mine)) {
+                continue;
+            }
+            // a begin or end condition may name the page itself (`id1.begin`)
+            String newHead = head;
+            String srcHead = heads.get(name);
+            String[] pageIds = {"xml:id", "draw:id"};
+            for (String a : pageIds) {
+                String v = attrValue(srcHead, a);
+                if (newHead != null && v != null && attrValue(head, a) == null
+                        && tree.indexOf("\"" + v + ".") >= 0) {
+                    if (out.indexOf(a + "=\"" + v + "\"") >= 0) {
+                        newHead = null;
+                    } else {
+                        newHead = newHead.substring(0, newHead.length() - 1) + " " + a + "=\"" + v
+                                + "\">";
+                    }
+                }
+            }
+            if (newHead == null) {
+                continue;
+            }
+            r.append(out, at, sp[0]).append(newHead);
+            if (own != null) {
+                r.append(page, headEnd, own[0]).append(tree).append(page, own[1], page.length());
+            } else {
+                int close = page.lastIndexOf("</draw:page>");
+                r.append(page, headEnd, close).append(tree).append(page, close, page.length());
+            }
+            at = sp[1];
+        }
+        if (at == 0) {
+            return out;
+        }
+        return r.append(out, at, out.length()).toString();
+    }
+
+    /// The number of effect nodes in a timing tree.
+    private static int effects(String tree) {
+        int n = 0;
+        for (String e : ANIM_EFFECTS) {
+            for (int k = tree.indexOf(e); k >= 0; k = tree.indexOf(e, k + 1)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /// The span of the page's timing tree, its `anim:par` of node type `timing-root` with the
+    /// `anim:par` elements nested in it, or null.
+    static int[] timingRoot(String page) {
+        int k = page.indexOf("presentation:node-type=\"timing-root\"");
+        if (k < 0) {
+            return null;
+        }
+        int start = page.lastIndexOf("<anim:par", k);
+        if (start < 0 || tagEnd(page, start) < k) {
+            return null;
+        }
+        int depth = 0;
+        int i = start;
+        while (i < page.length()) {
+            int open = page.indexOf("<anim:par", i);
+            int close = page.indexOf("</anim:par>", i);
+            if (close < 0) {
+                return null;
+            }
+            if (open >= 0 && open < close) {
+                int gt = tagEnd(page, open);
+                if (gt < 0) {
+                    return null;
+                }
+                char c = page.charAt(open + 9);
+                boolean par = c == ' ' || c == '>' || c == '/';
+                if (par && page.charAt(gt - 1) != '/') {
+                    depth++;
+                } else if (par && depth == 0) {
+                    return new int[] {start, gt + 1};
+                }
+                i = gt + 1;
+            } else {
+                depth--;
+                i = close + "</anim:par>".length();
+                if (depth == 0) {
+                    return new int[] {start, i};
+                }
+            }
+        }
+        return null;
     }
 
     /// Style reference attributes a notes page carries, renamed together with the automatic
