@@ -236,7 +236,9 @@ final class OdsWriter {
             int widths = Math.max(sheet.usedColumns(), sheet.widthExtent());
             for (int c = 0; c < widths; c++) {
                 double w = sheet.getColumnWidth(c);
-                if (w > 0) {
+                // one style per run of equal widths: a sheet whose every column was given a
+                // width would otherwise carry 16384 styles of it
+                if (w > 0 && (c == 0 || sheet.getColumnWidth(c - 1) != w)) {
                     x.raw("<style:style").attr("style:name", "co" + s + "_" + c).raw(" style:family=\"table-column\">")
                             .raw("<style:table-column-properties")
                             .attr("style:column-width", millimetres(w * MM_PER_CHARACTER)).raw("/></style:style>");
@@ -335,14 +337,36 @@ final class OdsWriter {
             for (String nameItem : names) {
                 Node node = book.definedNameNode(nameItem);
                 if (node == null) {
+                    String key = FormulaParser.asciiUpper(nameItem);
+                    String text = book.getDefinedName(nameItem);
+                    // OpenDocument text nothing could read (a #REF! sheet): written back as it
+                    // was read, since it is still a formula LibreOffice reads
+                    if (text != null && book.odsNameText.contains(key)) {
+                        x.raw("<table:named-expression").attr("table:name", nameItem).attr("table:expression", text);
+                        String base = book.odsNameBase.get(key);
+                        if (base != null) {
+                            x.attr("table:base-cell-address", base);
+                        }
+                        x.raw("/>");
+                    }
                     continue;
                 }
                 // a reference to the row above is stored wrapped, as the last row; LibreOffice
                 // does not wrap, so the base cell is moved far enough that nothing has to
                 int[] reach = FormulaParser.reach(node);
                 Node expression = reach[0] == 0 && reach[1] == 0 ? node : FormulaParser.fromCell(node, reach[0], reach[1]);
-                x.raw("<table:named-expression").attr("table:name", nameItem)
-                        .attr("table:expression", FormulaParser.print(expression, true));
+                String printed = FormulaParser.print(expression, true);
+                // a name for plain cells is a named range, as LibreOffice writes it; anything
+                // else is an expression
+                if (expression.kind == Node.REF && !book.odsNamedExpressions.contains(FormulaParser.asciiUpper(nameItem))
+                        && printed.length() > 2 && printed.charAt(0) == '['
+                        && printed.charAt(printed.length() - 1) == ']') {
+                    x.raw("<table:named-range").attr("table:name", nameItem)
+                            .attr("table:cell-range-address", printed.substring(1, printed.length() - 1));
+                } else {
+                    x.raw("<table:named-expression").attr("table:name", nameItem)
+                            .attr("table:expression", printed);
+                }
                 if (book.getSheetCount() > 0) {
                     StringBuilder base = new StringBuilder("$");
                     FormulaParser.appendSheetName(base, book.getSheet(0).getName());
@@ -368,15 +392,29 @@ final class OdsWriter {
         }
         x.raw(">");
         int columns = Math.max(1, Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent()));
-        for (int c = 0; c < columns; c++) {
-            x.raw("<table:table-column");
-            if (sheet.getColumnWidth(c) > 0) {
-                x.attr("table:style-name", "co" + index + "_" + c);
+        int styleStart = 0;
+        for (int c = 0; c < columns;) {
+            double w = sheet.getColumnWidth(c);
+            boolean hidden = sheet.isColumnHidden(c);
+            if (c == 0 || sheet.getColumnWidth(c - 1) != w) {
+                styleStart = c;
             }
-            if (sheet.isColumnHidden(c)) {
+            int end = c + 1;
+            while (end < columns && sheet.getColumnWidth(end) == w && sheet.isColumnHidden(end) == hidden) {
+                end++;
+            }
+            x.raw("<table:table-column");
+            if (end - c > 1) {
+                x.attr("table:number-columns-repeated", end - c);
+            }
+            if (w > 0) {
+                x.attr("table:style-name", "co" + index + "_" + styleStart);
+            }
+            if (hidden) {
                 x.raw(" table:visibility=\"collapse\"");
             }
             x.raw("/>");
+            c = end;
         }
         int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
                 sheet.rowHeightExtent());

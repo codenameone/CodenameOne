@@ -92,6 +92,10 @@ final class OdsReader {
         if (!content) {
             throw new IOException("Not an OpenDocument spreadsheet: the archive has no content.xml");
         }
+        if (book.getSheetCount() == 0 && spreadsheetBody) {
+            // a spreadsheet body with no table in it: LibreOffice opens it as one empty sheet
+            book.addSheet("Sheet1");
+        }
         if (book.getSheetCount() == 0) {
             // a text document or a drawing has a content.xml too
             throw new IOException("Not an OpenDocument spreadsheet: it has no tables");
@@ -121,6 +125,9 @@ final class OdsReader {
             } catch (FormulaSyntaxException e) {
                 book.defineName(d[0], d[1], null);
                 book.odsNameText.add(FormulaParser.asciiUpper(d[0]));
+                if (d[2] != null) {
+                    book.odsNameBase.put(FormulaParser.asciiUpper(d[0]), d[2]);
+                }
             }
         }
     }
@@ -317,6 +324,10 @@ final class OdsReader {
     private int rowRepeat;
     private int groupDepth;
     private boolean rowHasContent;
+    /// Whether content.xml has an `office:spreadsheet` body, tables or not.
+    private boolean spreadsheetBody;
+    /// Whether the table being read is an external link's cached copy (`table:table-source`).
+    private boolean linkedTable;
     private String currentColumnStyle;
     /// For each run of columns: first column, last column, default cell style.
     private final ArrayList<Object[]> columnDefaults = new ArrayList<Object[]>();
@@ -344,7 +355,12 @@ final class OdsReader {
                         conditionals.clear();
                     }
                     loadValidations();
-                    book.attach(sheet, sheetName);
+                    // the cached copy of an external link's sheet is the other file's, not a
+                    // sheet of this one; a save carries it with the link
+                    if (!linkedTable) {
+                        book.attach(sheet, sheetName);
+                    }
+                    linkedTable = false;
                     sheet = null;
                 }
                 continue;
@@ -373,6 +389,10 @@ final class OdsReader {
                 }
                 col = 0;
                 rowHasContent = false;
+            } else if ("table-source".equals(tag)) {
+                linkedTable = sheet != null;
+            } else if ("spreadsheet".equals(tag)) {
+                spreadsheetBody = true;
             } else if ("table".equals(tag)) {
                 sheet = book.detachedSheet();
                 sheetName = x.attr("table:name");
@@ -388,7 +408,9 @@ final class OdsReader {
                 columnDefaults.clear();
             } else if ("table-column".equals(tag)) {
                 if (sheet != null) {
-                    int n = x.count("table:number-columns-repeated", 1, 1, Integer.MAX_VALUE);
+                    // a column declared zero times (odfdom's own test files have one) declares
+                    // nothing; LibreOffice opens such a file
+                    int n = x.count("table:number-columns-repeated", 1, 0, Integer.MAX_VALUE);
                     Double width = columnStyleWidths.get(x.attr("table:style-name"));
                     if (width != null) {
                         for (int c = declaredColumn; c < declaredColumn + n && c <= Node.MAX_COL; c++) {
@@ -487,6 +509,7 @@ final class OdsReader {
                 String expression = x.attr("table:expression");
                 if (name != null && expression != null) {
                     names.add(new String[] {name, stripFormulaPrefix(expression), x.attr("table:base-cell-address")});
+                    book.odsNamedExpressions.add(FormulaParser.asciiUpper(name));
                 }
             } else if ("content-validation".equals(tag)) {
                 readValidation(x);

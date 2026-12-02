@@ -1289,6 +1289,9 @@ public final class Workbook {
             throw new IllegalArgumentException("A defined name needs a name");
         }
         String key = FormulaParser.asciiUpper(name);
+        // what a file said of the name is stale once the application defines it
+        odsNamedExpressions.remove(key);
+        odsNameBase.remove(key);
         if (formula == null) {
             if (nameNodes.remove(key) != null || nameFormulas.remove(key) != null) {
                 for (int i = 0; i < names.size(); i++) {
@@ -1330,6 +1333,14 @@ public final class Workbook {
     /// syntax is not that, so an XLSX file leaves them out, as OpenDocument leaves out an
     /// Excel formula it cannot read.
     final java.util.HashSet<String> odsNameText = new java.util.HashSet<String>();
+
+    /// The names, upper case, an OpenDocument file declared as `table:named-expression` though
+    /// they name plain cells, so a save writes them back as the element they were.
+    final java.util.HashSet<String> odsNamedExpressions = new java.util.HashSet<String>();
+
+    /// The base cell address an OpenDocument name kept as unread text ([#odsNameText]) was
+    /// declared with, by key, so a save writes that text back where it was.
+    final HashMap<String, String> odsNameBase = new HashMap<String, String>();
 
     void defineName(String name, String text, Node node) {
         String key = FormulaParser.asciiUpper(name);
