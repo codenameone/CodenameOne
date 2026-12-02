@@ -5096,8 +5096,8 @@ public final class PackagePassthrough {
         String[] names = {"content.xml", "styles.xml"};
         for (String p : names) {
             if (src.containsKey(p) && out.containsKey(p)) {
-                elements(src.get(p), se, p);
-                elements(out.get(p), oe, p);
+                elements(src.get(p), se, p, true);
+                elements(out.get(p), oe, p, false);
             }
         }
         elementLosses(se, oe, labels);
@@ -5251,12 +5251,32 @@ public final class PackagePassthrough {
     }
 
     private static void elements(byte[] data, Map<String, Set<String>> into, String key) {
+        elements(data, into, key, false);
+    }
+
+    /// Collects the qualified element names of `data` into `into` under `key`. With
+    /// `unreferencedSkipped`, an automatic `style:style` whose name nothing else in the file
+    /// mentions is left out with everything inside it: an automatic style is private to its
+    /// file, so one no element of the source refers to formats nothing, and an application
+    /// that does not write it back loses nothing (LibreOffice leaves unused automatic graphic
+    /// styles behind after a frame is deleted). A name mentioned anywhere else, in any
+    /// attribute, counts as used, so the skip never hides a style that might be in use.
+    private static void elements(byte[] data, Map<String, Set<String>> into, String key,
+            boolean unreferencedSkipped) {
+        int autoStart = -1;
+        int autoEnd = -1;
+        int skipDepth = -1;
         Set<String> set = into.get(key);
         if (set == null) {
             set = new HashSet<String>();
             into.put(key, set);
         }
         String s = str(data);
+        if (unreferencedSkipped) {
+            autoStart = s.indexOf("<office:automatic-styles");
+            autoEnd = s.indexOf("</office:automatic-styles>");
+        }
+        Map<String, int[]> tokens = autoStart >= 0 ? attributeTokens(s) : null;
         List<Map<String, String>> scopes = new ArrayList<Map<String, String>>();
         int i = 0;
         int n = s.length();
@@ -5290,10 +5310,28 @@ public final class PackagePassthrough {
                 if (!scopes.isEmpty()) {
                     scopes.remove(scopes.size() - 1);
                 }
+                if (scopes.size() <= skipDepth) {
+                    skipDepth = -1;
+                }
                 continue;
             }
             Map<String, String> attrs = new HashMap<String, String>();
             String name = parseTag(s, lt + 1, gt, attrs);
+            if (skipDepth < 0 && lt > autoStart && autoStart >= 0 && lt < autoEnd
+                    && "style:style".equals(name) && attrs.get("style:name") != null
+                    && tokens != null && unmentioned(tokens, attrs.get("style:name"))) {
+                if (s.charAt(gt - 1) != '/') {
+                    skipDepth = scopes.size();
+                    scopes.add(new HashMap<String, String>());
+                }
+                continue;
+            }
+            if (skipDepth >= 0) {
+                if (s.charAt(gt - 1) != '/') {
+                    scopes.add(new HashMap<String, String>());
+                }
+                continue;
+            }
             Map<String, String> ns = new HashMap<String, String>();
             for (Map.Entry<String, String> a : attrs.entrySet()) {
                 if ("xmlns".equals(a.getKey())) {
@@ -5316,6 +5354,42 @@ public final class PackagePassthrough {
                 scopes.add(ns);
             }
         }
+    }
+
+    private static boolean unmentioned(Map<String, int[]> tokens, String name) {
+        int[] c = tokens.get(name);
+        return c == null || c[0] <= 1;
+    }
+
+    /// How often each whole attribute value, and each space separated token of one, occurs in
+    /// `s`, so a style's own definition counts once and every mention of it again. One pass, so
+    /// the check stays linear in the size of the file.
+    private static Map<String, int[]> attributeTokens(String s) {
+        Map<String, int[]> out = new HashMap<String, int[]>();
+        int i = s.indexOf("=\"");
+        while (i >= 0) {
+            int end = s.indexOf('"', i + 2);
+            if (end < 0) {
+                break;
+            }
+            int t = i + 2;
+            for (int k = t; k <= end; k++) {
+                if (k == end || s.charAt(k) == ' ') {
+                    if (k > t) {
+                        String tok = s.substring(t, k);
+                        int[] c = out.get(tok);
+                        if (c == null) {
+                            out.put(tok, new int[] {1});
+                        } else {
+                            c[0]++;
+                        }
+                    }
+                    t = k + 1;
+                }
+            }
+            i = s.indexOf("=\"", end + 1);
+        }
+        return out;
     }
 
     /// Properties whose every value is the one an application assumes without them, as

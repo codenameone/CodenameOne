@@ -1024,5 +1024,25 @@ class PackagePassthroughTest {
         assertTrue(r.indexOf("<style:style style:name=\"cn1ngr1\" style:family=\"graphic\"/>") > 0, r);
         assertTrue(r.indexOf("<draw:page draw:name=\"page2\"></draw:page>") > 0, r);
     }
+
+    private static Map<String, byte[]> odtWithAutomaticStyle(String body) throws IOException {
+        Map<String, byte[]> m = odt("", "");
+        m.put("content.xml", ("<office:document-content" + ODF_NS + "><office:automatic-styles>"
+                + "<style:style style:name=\"gr1\" style:family=\"graphic\"><style:graphic-properties"
+                + " fo:background-color=\"#ff0000\"/></style:style></office:automatic-styles><office:body>"
+                + body + "</office:body></office:document-content>").getBytes("UTF-8"));
+        return m;
+    }
+
+    @Test
+    void odtUnreferencedAutomaticStyleIsNoLossButAReferencedOneIs() throws IOException {
+        Map<String, byte[]> out = odt("", "");
+        String unused = String.valueOf(PackagePassthrough.losses(zip(odtWithAutomaticStyle("<office:text/>")),
+                zip(out)));
+        assertTrue(unused.indexOf("graphic-properties") < 0, unused);
+        String used = String.valueOf(PackagePassthrough.losses(zip(odtWithAutomaticStyle(
+                "<office:text style:name-ref=\"gr1\"/>")), zip(out)));
+        assertTrue(used.indexOf("graphic-properties") >= 0, used);
+    }
 }
 

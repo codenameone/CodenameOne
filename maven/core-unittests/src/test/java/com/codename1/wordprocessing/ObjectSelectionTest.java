@@ -120,6 +120,20 @@ class ObjectSelectionTest extends UITestBase {
         assertEquals(2, v.getSelectedObjects().size());
     }
 
+    @Test
+    void groupsAndUngroupsOnPagesOfAnySize() {
+        float[] zooms = {0.25f, 1, 4, 12};
+        for (float z : zooms) {
+            DocumentView v = view(box("a", "rect", 0), box("b", "ellipse", 100));
+            v.setZoom(z);
+            assertEquals(2, v.selectObjects(), "zoom " + z);
+            assertNotNull(v.groupSelectedObjects(), "zoom " + z);
+            v.setZoom(z * 2);
+            assertEquals(1, v.ungroupSelectedObjects(), "zoom " + z);
+            assertEquals(2, pictures(v).size(), "zoom " + z);
+        }
+    }
+
     private static Document doc(Picture p) {
         List<Block> blocks = new ArrayList<Block>();
         blocks.add(new Paragraph("p1", RichText.of(p, TextStyle.DEFAULT)));
