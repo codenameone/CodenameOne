@@ -106,6 +106,43 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void emptyPropertiesAndUnenforcedProtectionAreNoLoss() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
+                + "</w:tblGrid><w:tr><w:trPr></w:trPr><w:tc><w:p><w:r><w:rPr><w:rtl w:val=\"0\"/></w:rPr>"
+                + "<w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>");
+        String settings = str(p.get("word/settings.xml"));
+        int close = settings.lastIndexOf("</w:settings>");
+        p.put("word/settings.xml", (settings.substring(0, close) + "<w:documentProtection w:edit=\"forms\"/>"
+                + settings.substring(close)).getBytes("UTF-8"));
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String lost = PackagePassthrough.losses(source, saved).toString();
+        assertFalse(lost.indexOf("trPr") >= 0, lost);
+        assertFalse(lost.indexOf("rtl") >= 0, lost);
+        assertFalse(lost.indexOf("documentProtection") >= 0, lost);
+        assertTrue(str(unzip(saved).get("word/document.xml")).indexOf("<w:rtl w:val=\"0\"/>") > 0);
+    }
+
+    @Test
+    void commentReferenceKeepsItsCharacterStyle() throws IOException {
+        Document d = new Document(java.util.Collections.<com.codename1.wordprocessing.Block>singletonList(
+                new com.codename1.wordprocessing.Paragraph("p", com.codename1.wordprocessing.RichText.of("text",
+                        com.codename1.wordprocessing.TextStyle.DEFAULT))), null, null, 10);
+        d = d.withComments(java.util.Collections.singletonList(new com.codename1.wordprocessing.Comment(
+                "c", "A", null, "note", false, "p", 0, "p", 4)));
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        d.write(first, Document.Format.DOCX);
+        Map<String, byte[]> p = unzip(first.toByteArray());
+        replace(p, "word/document.xml", "<w:r><w:commentReference", "<w:r><w:rPr><w:rStyle "
+                + "w:val=\"CommentReference\"/></w:rPr><w:commentReference");
+        byte[] source = zip(p);
+        byte[] saved = docx(source);
+        assertTrue(str(unzip(saved).get("word/document.xml")).indexOf("<w:rStyle w:val=\"CommentReference\"/>"
+                + "</w:rPr><w:commentReference") > 0);
+    }
+
+    @Test
     void keepsAnExplicitReferenceToTheDefaultParagraphStyle() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:pPr><w:pStyle w:val=\"Normal\"/></w:pPr>"

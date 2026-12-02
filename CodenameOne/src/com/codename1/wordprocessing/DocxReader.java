@@ -358,6 +358,7 @@ final class DocxReader {
             first = first.withTextFlags(first.textFlags | textFlags);
             first.typeXml = read.typeXml;
             first.pgNumTypeXml = read.pgNumTypeXml;
+            first.colsXml = read.colsXml;
         }
         Document d = new Document(body, first, title, ids.peek(), buildComments(), track);
         if (protection != null) {
@@ -434,6 +435,7 @@ final class DocxReader {
         if (!commentBodies.isEmpty()) {
             d.sourceCommentBodies = commentBodies;
         }
+        d.sourceCommentStyle = commentReferenceStyle(parts.get(main));
         if (!furnitureMarkup.isEmpty()) {
             d.sourceFurniture = furnitureMarkup;
         }
@@ -516,6 +518,16 @@ final class DocxReader {
         furniture(part);
         watermark = mark;
         if (furnitureMarkup.size() == had) {
+            // a part whose only content is a watermark shape models as nothing; a page the
+            // section does not show still holds it, so its markup goes back as the file had it
+            // when it names no other part
+            byte[] data = parts.get(part);
+            if (data != null && watermarkOf(data) != null) {
+                String raw = rootElement(data);
+                if (raw.indexOf("r:id=") < 0 && raw.indexOf("r:embed=") < 0) {
+                    return raw;
+                }
+            }
             return null;
         }
         return (String) furnitureMarkup.remove(furnitureMarkup.size() - 1)[1];
@@ -576,6 +588,31 @@ final class DocxReader {
     // per header or footer part read: {its blocks, its markup, its watermark or null}
     private final List<Object[]> furnitureMarkup = new ArrayList<Object[]>();
     private String keptFurniture;
+
+    /// The character style id the first comment reference of `data` runs in, or null.
+    static String commentReferenceStyle(byte[] data) throws IOException {
+        if (data == null) {
+            return null;
+        }
+        String s = new String(data, "UTF-8");
+        int ref = s.indexOf("<w:commentReference");
+        if (ref < 0) {
+            return null;
+        }
+        int run = Math.max(s.lastIndexOf("<w:r>", ref), s.lastIndexOf("<w:r ", ref));
+        if (run < 0) {
+            return null;
+        }
+        String mark = "<w:rStyle w:val=\"";
+        int at = s.indexOf(mark, run);
+        if (at < 0 || at > ref) {
+            return null;
+        }
+        int end = s.indexOf('"', at + mark.length());
+        String id = end < 0 ? null : s.substring(at + mark.length(), end);
+        return id == null || id.length() == 0 || id.indexOf('<') >= 0 || id.indexOf('&') >= 0
+                ? null : id;
+    }
 
     /// The root element of an XML part as text, from its first tag to the end.
     private static String rootElement(byte[] data) throws IOException {
@@ -1550,6 +1587,7 @@ final class DocxReader {
         boolean sectionRtl = false;
         String typeXml = null;
         String pgNumTypeXml = null;
+        String colsXml = null;
         for (int e = x.next(); e != XmlScanner.END && e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
                 continue;
@@ -1585,6 +1623,20 @@ final class DocxReader {
             } else if ("cols".equals(n)) {
                 columns = x.intAttr("num", 1);
                 gap = twips(x.attr("space"), 36);
+                if ("0".equals(x.attr("equalWidth")) || "false".equals(x.attr("equalWidth"))) {
+                    // columns of their own widths: the model holds a count and one gap, so the
+                    // widths go back as written while the section is not edited
+                    String raw = x.rawElement();
+                    int count = 0;
+                    for (int at = raw.indexOf("<w:col "); at >= 0; at = raw.indexOf("<w:col ", at + 1)) {
+                        count++;
+                    }
+                    if (count > 0) {
+                        columns = count;
+                    }
+                    colsXml = raw.startsWith("<w:") && raw.indexOf("xmlns") < 0 ? raw : null;
+                    continue;
+                }
             } else if ("type".equals(n)) {
                 newPage = !"continuous".equals(x.attr("val"));
                 typeXml = keptSectionChild(x);
@@ -1643,6 +1695,7 @@ final class DocxReader {
         if (spec != null && spec != page) { // NOPMD CompareObjectsWithEquals - built here
             spec.typeXml = typeXml;
             spec.pgNumTypeXml = pgNumTypeXml;
+            spec.colsXml = colsXml;
         }
         page = spec;
         sectionPages.add(spec == null ? PageSpec.A4 : spec);
@@ -1651,7 +1704,9 @@ final class DocxReader {
         for (String r : refs) {
             any |= r != null;
         }
-        sectionParts.add(any ? refs : null);
+        // a title page is the section's own even with no reference: its first page shows no
+        // header, and the save has to say so
+        sectionParts.add(any || title ? refs : null);
         sectionTitle.add(Boolean.valueOf(title));
     }
 
@@ -2941,7 +2996,7 @@ final class DocxReader {
     /// hints. Only names of the main namespace: the writer declares no extension namespace.
     private static final String[] UNMODELED_RUN = {"lang", "szCs", "bCs", "iCs", "noProof",
         "kern", "snapToGrid", "webHidden", "specVanish", "fitText", "cs",
-        "bdr", "oMath"};
+        "bdr", "oMath", "rtl"};
 
     private static boolean unmodeledRunProp(XmlScanner x) {
         for (String n : UNMODELED_RUN) {

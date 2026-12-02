@@ -256,6 +256,92 @@ class SectionHeadersTest {
         assertEquals("Shown", text(back.header));
     }
 
+    /// A first-page header holding only a watermark, named while the title page is off, is
+    /// written back rather than dropped; the document itself gains no watermark from it.
+    @Test
+    void hiddenFirstHeaderWithWatermarkIsWrittenBack() throws IOException {
+        java.util.Map<String, byte[]> parts = withSectionChild("<w:headerReference w:type=\"first\" "
+                + "r:id=\"rIdHid\"/>");
+        addHeaderPart(parts, "<?xml version=\"1.0\"?><w:hdr xmlns:w=\"http://schemas.openxmlformats.org/"
+                + "wordprocessingml/2006/main\" xmlns:v=\"urn:schemas-microsoft-com:vml\"><w:p><w:r><w:pict>"
+                + "<v:shape id=\"PowerPlusWaterMarkObject1\" style=\"position:absolute\"><v:textpath "
+                + "string=\"DRAFT\"/></v:shape></w:pict></w:r></w:p></w:hdr>");
+        Document d = Document.read(new ByteArrayInputStream(zip(parts)), Document.Format.DOCX);
+        assertEquals("", d.watermark);
+        String written = headers(d);
+        assertTrue(written.indexOf("PowerPlusWaterMarkObject1") > 0, written);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        String body = new String(unzip(out.toByteArray()).get("word/document.xml"), "UTF-8");
+        assertTrue(body.indexOf("w:type=\"first\"") > 0, body);
+        assertTrue(body.indexOf("<w:titlePg") < 0, body);
+    }
+
+    /// A title page with no first-page reference still shows its first page bare after a save.
+    @Test
+    void titlePageWithoutReferencesSurvives() throws IOException {
+        java.util.Map<String, byte[]> parts = withSectionChild("<w:titlePg/>");
+        Document d = Document.read(new ByteArrayInputStream(zip(parts)), Document.Format.DOCX);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        String body = new String(unzip(out.toByteArray()).get("word/document.xml"), "UTF-8");
+        assertTrue(body.indexOf("<w:titlePg/>") > 0, body);
+        Document back = Document.read(new ByteArrayInputStream(out.toByteArray()), Document.Format.DOCX);
+        assertNotNull(back.headerFooters().firstHeader);
+        assertEquals("Shown", text(back.header));
+    }
+
+    /// Columns of unequal widths go back as written, and an edited page writes its own.
+    @Test
+    void unequalColumnsAreKeptUntilEdited() throws IOException {
+        java.util.Map<String, byte[]> parts = new java.util.LinkedHashMap<String, byte[]>(
+                withSectionChild(""));
+        String doc = new String(parts.get("word/document.xml"), "UTF-8");
+        int cols = doc.lastIndexOf("<w:cols");
+        int end = doc.indexOf("/>", cols) + 2;
+        doc = doc.substring(0, cols) + "<w:cols w:space=\"708\" w:equalWidth=\"0\"><w:col w:w=\"2000\" "
+                + "w:space=\"708\"/><w:col w:w=\"6000\"/></w:cols>" + doc.substring(end);
+        parts.put("word/document.xml", doc.getBytes("UTF-8"));
+        Document d = Document.read(new ByteArrayInputStream(zip(parts)), Document.Format.DOCX);
+        assertEquals(2, d.page.columns);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        d.write(out, Document.Format.DOCX);
+        String body = new String(unzip(out.toByteArray()).get("word/document.xml"), "UTF-8");
+        assertTrue(body.indexOf("<w:col w:w=\"6000\"/>") > 0, body);
+        out = new ByteArrayOutputStream();
+        d.withPage(d.page.withColumns(3, 20)).write(out, Document.Format.DOCX);
+        body = new String(unzip(out.toByteArray()).get("word/document.xml"), "UTF-8");
+        assertTrue(body.indexOf("w:w=\"6000\"") < 0, body);
+        assertTrue(body.indexOf("w:num=\"3\"") > 0, body);
+    }
+
+    /// A source file with one header and `child` added to its section properties.
+    private static java.util.Map<String, byte[]> withSectionChild(String child) throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        List<Block> head = new ArrayList<Block>();
+        head.add(new Paragraph("h", RichText.of("Shown", TextStyle.DEFAULT)));
+        new Document().withHeaders(head, null, null, null).write(first, Document.Format.DOCX);
+        java.util.Map<String, byte[]> parts = unzip(first.toByteArray());
+        String doc = new String(parts.get("word/document.xml"), "UTF-8");
+        int sect = doc.indexOf('>', doc.lastIndexOf("<w:sectPr")) + 1;
+        doc = doc.substring(0, sect) + child + doc.substring(sect);
+        parts.put("word/document.xml", doc.getBytes("UTF-8"));
+        return parts;
+    }
+
+    private static void addHeaderPart(java.util.Map<String, byte[]> parts, String xml) throws IOException {
+        String rels = new String(parts.get("word/_rels/document.xml.rels"), "UTF-8");
+        rels = rels.replace("</Relationships>", "<Relationship Id=\"rIdHid\" Type=\"http://schemas."
+                + "openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"hidden1.xml\"/>"
+                + "</Relationships>");
+        parts.put("word/_rels/document.xml.rels", rels.getBytes("UTF-8"));
+        String ct = new String(parts.get("[Content_Types].xml"), "UTF-8");
+        ct = ct.replace("</Types>", "<Override PartName=\"/word/hidden1.xml\" ContentType=\"application/"
+                + "vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/></Types>");
+        parts.put("[Content_Types].xml", ct.getBytes("UTF-8"));
+        parts.put("word/hidden1.xml", xml.getBytes("UTF-8"));
+    }
+
     private static String headers(Document d) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         d.write(out, Document.Format.DOCX);

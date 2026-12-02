@@ -6549,7 +6549,9 @@ public final class PackagePassthrough {
             for (int k = scopes.size() - 1; uri == null && k >= 0; k--) {
                 uri = scopes.get(k).get(prefix);
             }
-            if (!inert(name, attrs, s.charAt(gt - 1) == '/')) {
+            boolean closed = s.charAt(gt - 1) == '/';
+            if (!inert(name, attrs, closed) && !(emptyProperties(name, attrs)
+                    && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
                         + name.substring(colon + 1));
             }
@@ -6611,10 +6613,31 @@ public final class PackagePassthrough {
 
     /// Whether an element holds nothing but values of [#INERT], so that leaving it out loses
     /// nothing: a row optimal in height, a visible sheet written left to right.
+    /// Whether `name` is a WordprocessingML property container with no attribute, which empty
+    /// sets nothing: `<w:trPr></w:trPr>` formats a row exactly as no `w:trPr` does.
+    private static boolean emptyProperties(String name, Map<String, String> attrs) {
+        if (!"w:trPr".equals(name) && !"w:rPr".equals(name) && !"w:pPr".equals(name)
+                && !"w:tcPr".equals(name) && !"w:tblPrEx".equals(name)) {
+            return false;
+        }
+        for (String k : attrs.keySet()) {
+            if (!k.startsWith("xmlns")) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean inert(String name, Map<String, String> attrs, boolean empty) {
         if (empty && ("table:named-expressions".equals(name) || "office:forms".equals(name))) {
             // an empty list of names, or of forms whose attributes only steer the editor
             return true;
+        }
+        if ("w:documentProtection".equals(name)) {
+            // protection Word does not enforce restricts nothing: the editing it names is only
+            // what the protect pane would offer
+            String on = attrs.get("w:enforcement");
+            return !"1".equals(on) && !"true".equals(on) && !"on".equals(on);
         }
         boolean known = false;
         for (String[] r : INERT) {

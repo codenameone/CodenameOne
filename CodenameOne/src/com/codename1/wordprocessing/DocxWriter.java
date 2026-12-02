@@ -270,7 +270,9 @@ final class DocxWriter {
             // numbering that continues from the section before, in decimal
             b.append("<w:pgNumType w:fmt=\"decimal\"/>");
         }
-        if (p.columns > 1) {
+        if (p.colsXml != null) {
+            b.append(p.colsXml);
+        } else if (p.columns > 1) {
             b.append("<w:cols w:num=\"").append(p.columns).append("\" w:space=\"")
                     .append(tw(p.columnGap)).append("\"/>");
         } else {
@@ -1450,8 +1452,13 @@ final class DocxWriter {
                         .append("\"/>");
             }
             if (paragraphId.equals(c.endId)) {
-                marker(out, c.end).append("<w:commentRangeEnd w:id=\"").append(id)
-                        .append("\"/><w:r><w:commentReference w:id=\"").append(id)
+                StringBuilder m = marker(out, c.end);
+                m.append("<w:commentRangeEnd w:id=\"").append(id).append("\"/><w:r>");
+                if (doc.sourceCommentStyle != null) {
+                    m.append("<w:rPr><w:rStyle w:val=\"").append(doc.sourceCommentStyle)
+                            .append("\"/></w:rPr>");
+                }
+                m.append("<w:commentReference w:id=\"").append(id)
                         .append("\"/></w:r>");
             }
         }

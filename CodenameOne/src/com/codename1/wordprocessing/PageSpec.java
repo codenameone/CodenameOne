@@ -301,6 +301,8 @@ public final class PageSpec {
     // built; every with- copy leaves them null, so an edited section writes its own
     String typeXml;
     String pgNumTypeXml;
+    // w:cols with columns of unequal widths, as read; null on every with- copy too
+    String colsXml;
 
     /// A copy with a paper color.
     ///

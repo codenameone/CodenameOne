@@ -312,6 +312,10 @@ public final class Document {
     // that text. Carried by every copy.
     java.util.Map<String, String[]> sourceCommentBodies;
 
+    // The character style a Word source gives the runs of its comment references, so the
+    // references a save writes keep it. Carried by every copy.
+    String sourceCommentStyle;
+
     // Each header and footer part of the source as written (its relationship ids marked kept),
     // with the blocks the model read it as: {Block[], markup}. A writer repeats a part while
     // its blocks are those very blocks. Carried by every copy.
@@ -363,6 +367,7 @@ public final class Document {
         d.hiddenDocx = hiddenDocx;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
+        d.sourceCommentStyle = sourceCommentStyle;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;
         d.sourceStyleDefs = sourceStyleDefs;
