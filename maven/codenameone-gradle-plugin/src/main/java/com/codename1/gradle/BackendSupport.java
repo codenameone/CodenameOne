@@ -207,6 +207,8 @@ final class BackendSupport {
                 "Removes failed rows from the schema history and realigns checksums");
         registerMigrate(project, layout, main, "backendMigrateBaseline", "baseline",
                 "Marks an existing database as already being at cn1.flyway.baselineVersion");
+        registerMigrate(project, layout, main, "backendMigrateUndo", "undo",
+                "Undoes the newest applied schema migration with its U<version>__ script");
         BackendPackageSupport.register(project, layout, main, ext);
         UpdateSupport.register(project, layout);
     }

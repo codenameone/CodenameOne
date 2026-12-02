@@ -223,6 +223,14 @@ public final class Config {
     /// How many one-second attempts to wait for another process that is migrating. 50 unless
     /// set.
     public static final String FLYWAY_LOCK_RETRY_COUNT = "cn1.flyway.lockRetryCount";
+    /// Whether `${name}` placeholders are replaced in migration scripts; true unless set.
+    public static final String FLYWAY_PLACEHOLDER_REPLACEMENT = "cn1.flyway.placeholderReplacement";
+    /// What opens a placeholder; `${` unless set.
+    public static final String FLYWAY_PLACEHOLDER_PREFIX = "cn1.flyway.placeholderPrefix";
+    /// What closes a placeholder; `}` unless set.
+    public static final String FLYWAY_PLACEHOLDER_SUFFIX = "cn1.flyway.placeholderSuffix";
+    /// The prefix of placeholder values: `cn1.flyway.placeholders.role=reader` replaces `${role}`.
+    public static final String FLYWAY_PLACEHOLDERS = "cn1.flyway.placeholders.";
 
     /// The profiles that mean "this is somebody's laptop or a test".
     private static final String[] DEVELOPMENT_PROFILES = {"dev", "development", "test", "local"};

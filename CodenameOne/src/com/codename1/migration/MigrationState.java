@@ -45,6 +45,9 @@ public enum MigrationState {
     OUTDATED,
     /// An earlier run of a repeatable migration that a later run replaced.
     SUPERSEDED,
+    /// A versioned migration whose undo script ran after it; it is pending
+    /// again.
+    UNDONE,
     /// Above the configured target version.
     ABOVE_TARGET
 }

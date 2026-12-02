@@ -702,4 +702,102 @@ class MigrationEngineTest {
         }
         assertEquals(reference(big.toString()), MigrationChecksum.of(big.toString()));
     }
+
+    @Test
+    void undoTakesBackTheNewestVersionAndLeavesItPending() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        MigrationSet set = two().undo("2", "add body", "U2").undo("1", "create notes", "U1").build();
+        migrator(target, set).migrate();
+        target.statements.clear();
+        MigrateResult undone = migrator(target, set).undo();
+        assertEquals("[U2__add_body.sql]", undone.getApplied().toString());
+        assertEquals("[U2]", target.statements.toString());
+        assertEquals("UNDO_SQL", target.history.get(2).type);
+        assertEquals("1", undone.getTargetVersion());
+        MigrationInfo[] info = migrator(target, set).info();
+        assertEquals(MigrationState.SUCCESS, info[0].getState());
+        assertEquals(MigrationState.UNDONE, info[1].getState());
+        assertEquals(MigrationState.SUCCESS, info[2].getState());
+        assertEquals(MigrationState.PENDING, info[3].getState());
+        assertThrows(MigrationException.class, () -> migrator(target, set).validate());
+        target.statements.clear();
+        assertEquals(1, migrator(target, set).migrate().getMigrationsExecuted());
+        assertEquals("[ALTER TABLE notes ADD COLUMN body TEXT]", target.statements.toString());
+        migrator(target, set).validate();
+        assertEquals(0, migrator(target, set).migrate().getMigrationsExecuted());
+    }
+
+    @Test
+    void undoWithATargetGoesDownToItInclusiveAndNeedsAScriptForEach() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        MigrationSet set = two().sql("3", "third", "S3").undo("3", "third", "U3").undo("2", "add body", "U2")
+                .build();
+        migrator(target, set).migrate();
+        target.statements.clear();
+        MigrateResult result = migrator(target, set).target("2").undo();
+        assertEquals(2, result.getMigrationsExecuted());
+        assertEquals("[U3, U2]", target.statements.toString());
+        assertEquals("1", result.getTargetVersion());
+        MigrationException missing = assertThrows(MigrationException.class,
+                () -> migrator(target, set).undo());
+        assertTrue(missing.getMessage().contains("has no undo script"), missing.getMessage());
+    }
+
+    @Test
+    void placeholdersAreReplacedAndAnUnknownOneIsAnError() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        MigrationSet set = MigrationSet.builder("default")
+                .sql("1", "grant", "GRANT SELECT ON ${flyway:table} TO ${role}").build();
+        assertThrows(MigrationException.class, () -> migrator(target, set).migrate());
+        assertEquals(0, target.statements.size());
+        migrator(target, set).placeholder("role", "reader").migrate();
+        assertEquals("[GRANT SELECT ON flyway_schema_history TO reader]", target.statements.toString());
+        FakeMigrationTarget off = new FakeMigrationTarget();
+        migrator(off, set).placeholderReplacement(false).migrate();
+        assertEquals("[GRANT SELECT ON ${flyway:table} TO ${role}]", off.statements.toString());
+    }
+
+    @Test
+    void aRepeatableRunsAgainWhenAPlaceholderValueChanges() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        MigrationSet set = MigrationSet.builder("default").repeatable("view", "CREATE VIEW v AS ${body}").build();
+        assertEquals(1, migrator(target, set).placeholder("body", "a").migrate().getMigrationsExecuted());
+        assertEquals(0, migrator(target, set).placeholder("body", "a").migrate().getMigrationsExecuted());
+        assertEquals(1, migrator(target, set).placeholder("body", "b").migrate().getMigrationsExecuted());
+    }
+
+    @Test
+    void callbacksRunAroundTheRunAndEachMigration() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        final java.util.List<String> events = new java.util.ArrayList<String>();
+        MigrationSet set = two()
+                .callback("beforeMigrate", "", null, "B")
+                .callback("afterEachMigrate", "z", null, "AEZ")
+                .callback("afterEachMigrate", "a", null, "AEA")
+                .callback(new MigrationCallback() {
+                    @Override
+                    public boolean supports(String event) {
+                        return !event.startsWith("beforeEach");
+                    }
+
+                    @Override
+                    public void handle(String event, MigrationContext context) {
+                        events.add(event);
+                    }
+                }).build();
+        migrator(target, set).migrate();
+        assertEquals("[B, CREATE TABLE notes (id INTEGER), CREATE INDEX n ON notes (id), AEA, AEZ, "
+                + "ALTER TABLE notes ADD COLUMN body TEXT, AEA, AEZ]", target.statements.toString());
+        assertEquals("[beforeMigrate, afterEachMigrate, afterEachMigrate, afterMigrate]", events.toString());
+        assertEquals(2, target.history.size());
+    }
+
+    @Test
+    void anErrorCallbackRunsAfterAFailureAndCannotHideIt() throws IOException {
+        FakeMigrationTarget target = new FakeMigrationTarget();
+        MigrationSet set = MigrationSet.builder("default").sql("1", "bad", "FAIL")
+                .callback("afterMigrateError", "", null, "FAIL").build();
+        MigrationException failure = assertThrows(MigrationException.class, () -> migrator(target, set).migrate());
+        assertTrue(failure.getMessage().contains("V1__bad.sql"), failure.getMessage());
+    }
 }

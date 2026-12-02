@@ -36,6 +36,10 @@ public final class MigrationEntry {
     public static final String JAVA = "JDBC";
     /// History type of the baseline marker.
     public static final String BASELINE = "BASELINE";
+    /// The history type of a row an undo script wrote, as Flyway Teams writes it.
+    public static final String UNDO_SQL = "UNDO_SQL";
+    /// The kind of an entry that is a SQL callback; never written to the history.
+    public static final String CALLBACK = "CALLBACK";
 
     private final String version;
     private final String description;
@@ -47,6 +51,8 @@ public final class MigrationEntry {
     private final JavaMigration java;
     private Integer checksum;
     private boolean transactional = true;
+    private String kind;
+    private String event;
 
     /// Creates an entry. Exactly one of text, source and java is set.
     public MigrationEntry(String version, String description, String scriptName, String dialect, String text,
@@ -87,7 +93,38 @@ public final class MigrationEntry {
 
     /// The history type.
     public String type() {
+        if (kind != null) {
+            return kind;
+        }
         return java == null ? SQL : JAVA;
+    }
+
+    /// Marks this entry as an undo script ([#UNDO_SQL]) or a callback
+    /// ([#CALLBACK]) on `event`. Neither is a migration of its own: an undo
+    /// script is found by the version it undoes, a callback by its event.
+    public void kind(String kind, String event) {
+        this.kind = kind;
+        this.event = event;
+    }
+
+    /// Whether this is an undo script.
+    public boolean isUndo() {
+        return UNDO_SQL.equals(kind);
+    }
+
+    /// Whether this is a SQL callback.
+    public boolean isCallback() {
+        return CALLBACK.equals(kind);
+    }
+
+    /// Whether this is a versioned or repeatable migration.
+    public boolean isMigration() {
+        return kind == null;
+    }
+
+    /// The event a callback runs on, or null.
+    public String event() {
+        return event;
     }
 
     /// The Java migration, or null for a script.

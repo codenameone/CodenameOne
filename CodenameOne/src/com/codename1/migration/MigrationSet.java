@@ -51,11 +51,44 @@ public final class MigrationSet {
     private final String name;
     private final String table;
     private final MigrationEntry[] entries;
+    private final MigrationCallback[] callbacks;
 
-    private MigrationSet(String name, String table, MigrationEntry[] entries) {
+    private MigrationSet(String name, String table, MigrationEntry[] entries, MigrationCallback[] callbacks) {
         this.name = name;
         this.table = table;
         this.entries = entries;
+        this.callbacks = callbacks;
+    }
+
+    /// Whether `event` is one of the events of [MigrationCallback].
+    /// @param event a name such as `beforeMigrate`
+    /// @return true when a callback can run on it
+    public static boolean isEvent(String event) {
+        for (int i = 0; i < EVENTS.length; i++) {
+            if (EVENTS[i].equals(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final String[] EVENTS = {MigrationCallback.BEFORE_MIGRATE,
+        MigrationCallback.BEFORE_EACH_MIGRATE, MigrationCallback.AFTER_EACH_MIGRATE,
+        MigrationCallback.AFTER_EACH_MIGRATE_ERROR, MigrationCallback.AFTER_MIGRATE,
+        MigrationCallback.AFTER_MIGRATE_ERROR, MigrationCallback.BEFORE_UNDO, MigrationCallback.BEFORE_EACH_UNDO,
+        MigrationCallback.AFTER_EACH_UNDO, MigrationCallback.AFTER_UNDO, MigrationCallback.AFTER_UNDO_ERROR,
+        MigrationCallback.BEFORE_VALIDATE, MigrationCallback.AFTER_VALIDATE,
+        MigrationCallback.AFTER_VALIDATE_ERROR, MigrationCallback.BEFORE_CLEAN, MigrationCallback.AFTER_CLEAN,
+        MigrationCallback.BEFORE_INFO, MigrationCallback.AFTER_INFO, MigrationCallback.BEFORE_REPAIR,
+        MigrationCallback.AFTER_REPAIR, MigrationCallback.BEFORE_BASELINE, MigrationCallback.AFTER_BASELINE};
+
+    /// The Java callbacks, for the engine.
+    /// @return the callbacks in registration order
+    /// @hidden
+    public MigrationCallback[] callbacks() {
+        MigrationCallback[] out = new MigrationCallback[callbacks.length];
+        System.arraycopy(callbacks, 0, out, 0, callbacks.length);
+        return out;
     }
 
     /// Starts a set.
@@ -97,6 +130,7 @@ public final class MigrationSet {
         private final String name;
         private String table;
         private final List<MigrationEntry> entries = new ArrayList<MigrationEntry>();
+        private final List<MigrationCallback> callbacks = new ArrayList<MigrationCallback>();
         private MigrationEntry last;
 
         Builder(String name) {
@@ -200,6 +234,65 @@ public final class MigrationSet {
         /// manage its own, such as a SQLite table rebuild that switches foreign keys off, needs
         /// this.
         /// @return this builder
+        /// Adds the undo script of `version`, run by `undo` to take that
+        /// migration back.
+        public Builder undo(String version, String description, String script) {
+            return undo(version, description, null, script);
+        }
+
+        /// [#undo(String, String, String)] for one engine only.
+        public Builder undo(String version, String description, String dialect, String script) {
+            requireVersion(version);
+            MigrationEntry entry = new MigrationEntry(version, description,
+                    "U" + version + "__" + file(description) + ".sql", dialect, script, null, 0, null, null);
+            entry.kind(MigrationEntry.UNDO_SQL, null);
+            return add(entry);
+        }
+
+        /// Adds a SQL callback: a script run at `event`, one of the constants of
+        /// [MigrationCallback]. Callbacks of one event run in the order of their
+        /// names.
+        public Builder callback(String event, String description, String dialect, String script) {
+            requireEvent(event);
+            String name = description == null || description.length() == 0 ? event + ".sql"
+                    : event + "__" + file(description) + ".sql";
+            MigrationEntry entry = new MigrationEntry(null, description == null ? "" : description, name,
+                    dialect, script, null, 0, null, null);
+            entry.kind(MigrationEntry.CALLBACK, event);
+            return add(entry);
+        }
+
+        /// Adds a Java callback; see [MigrationCallback].
+        public Builder callback(MigrationCallback callback) {
+            if (callback == null) {
+                throw new IllegalArgumentException("A callback is required");
+            }
+            callbacks.add(callback);
+            return this;
+        }
+
+        /// A compiled undo script; see [#compiled].
+        public Builder compiledUndo(String version, String description, String scriptName, String dialect,
+                boolean transactional, MigrationSource source, int id) {
+            requireVersion(version);
+            MigrationEntry entry = new MigrationEntry(version, description, scriptName, dialect, null, source, id,
+                    null, null);
+            entry.kind(MigrationEntry.UNDO_SQL, null);
+            add(entry);
+            last.transactional(transactional);
+            return this;
+        }
+
+        /// A compiled SQL callback; see [#compiled].
+        public Builder compiledCallback(String event, String description, String scriptName, String dialect,
+                MigrationSource source, int id) {
+            requireEvent(event);
+            MigrationEntry entry = new MigrationEntry(null, description == null ? "" : description, scriptName,
+                    dialect, null, source, id, null, null);
+            entry.kind(MigrationEntry.CALLBACK, event);
+            return add(entry);
+        }
+
         public Builder outsideTransaction() {
             if (last == null) {
                 throw new IllegalStateException("No migration to mark");
@@ -238,7 +331,8 @@ public final class MigrationSet {
                 history = DEFAULT_NAME.equals(name) ? DEFAULT_TABLE : "cn1_" + name + "_schema_history";
                 HistoryTable.checkName(history);
             }
-            return new MigrationSet(name, history, entries.toArray(new MigrationEntry[entries.size()]));
+            return new MigrationSet(name, history, entries.toArray(new MigrationEntry[entries.size()]),
+                    callbacks.toArray(new MigrationCallback[callbacks.size()]));
         }
 
         private Builder add(MigrationEntry entry) {
@@ -248,6 +342,12 @@ public final class MigrationSet {
             entries.add(entry);
             last = entry;
             return this;
+        }
+
+        private static void requireEvent(String event) {
+            if (!isEvent(event)) {
+                throw new IllegalArgumentException("Not a callback event: " + event);
+            }
         }
 
         private static void requireVersion(String version) {
