@@ -716,14 +716,68 @@ final class DocxReader {
                     .withEffects(kept.effects);
         }
         docTheme = t;
-        // kept verbatim unless it names parts of its own (a picture fill), which a save would
-        // not carry along with it
+        // kept verbatim, with the parts it names of its own (a picture fill) when every one of
+        // them is a picture the writer can declare
         byte[] raw = parts.get(part);
         String rels = part.substring(0, part.lastIndexOf('/') + 1) + "_rels/"
                 + part.substring(part.lastIndexOf('/') + 1) + ".rels";
-        if (raw != null && !parts.containsKey(rels)) {
-            docTheme = t.withSource(new String(raw, "UTF-8"));
+        if (raw == null) {
+            return;
         }
+        if (!parts.containsKey(rels)) {
+            docTheme = t.withSource(new String(raw, "UTF-8"));
+            return;
+        }
+        List<String> names = new ArrayList<String>();
+        List<byte[]> data = new ArrayList<byte[]>();
+        String keptRels = themeRels(part, rels, names, data);
+        if (keptRels != null) {
+            docTheme = t.withSource(new String(raw, "UTF-8"))
+                    .withSourceParts(keptRels, names.toArray(new String[names.size()]),
+                            data.toArray(new byte[data.size()][]));
+        }
+    }
+
+    /// The theme's relationships with every internal target renamed to
+    /// `media/cn1theme<n>.<ext>` beside the theme, filling `names` and `data` with those
+    /// part names and the source bytes; null when a target is missing or not a known picture.
+    private String themeRels(String part, String relsPart, List<String> names, List<byte[]> data)
+            throws IOException {
+        XmlScanner x = scanner(relsPart);
+        if (x == null) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" "
+                + "standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/"
+                + "package/2006/relationships\">");
+        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+            if (e != XmlScanner.START || !"Relationship".equals(x.name)) {
+                continue;
+            }
+            String id = x.attr("Id");
+            String type = x.attr("Type");
+            String target = x.attr("Target");
+            if (id == null || type == null || target == null) {
+                return null;
+            }
+            boolean external = "External".equals(x.attr("TargetMode"));
+            if (!external) {
+                String path = ZipParts.resolve(part, target);
+                byte[] bytes = parts.get(path);
+                String ext = DocTheme.pictureExtension(path);
+                if (bytes == null || ext == null) {
+                    return null;
+                }
+                target = "media/cn1theme" + (names.size() + 1) + "." + ext;
+                names.add("word/theme/" + target);
+                data.add(bytes);
+            }
+            b.append("<Relationship Id=\"").append(DocReader.esc(id)).append("\" Type=\"")
+                    .append(DocReader.esc(type)).append("\" Target=\"")
+                    .append(DocReader.esc(target))
+                    .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+        }
+        return b.append("</Relationships>").toString();
     }
 
     /// The document's theme, as `theme1.xml` gives it.

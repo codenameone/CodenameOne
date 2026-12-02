@@ -115,6 +115,14 @@ public final class DocTheme {
 
     private String sourceKey;
 
+    /// The relationships of [#source] (targets renamed beside the written theme), or null.
+    private String sourceRels;
+
+    /// The part names [#sourceRels] targets, and their bytes as the file had them.
+    private String[] sourcePartNames;
+
+    private byte[][] sourcePartData;
+
     @SuppressWarnings("PMD.ExcessiveParameterList")
     private DocTheme(String name, int[] colors, String majorFont, String minorFont,
             String styleSet, String spacing, String effects) {
@@ -741,7 +749,77 @@ public final class DocTheme {
     private DocTheme carry(DocTheme t) {
         t.source = source;
         t.sourceKey = sourceKey;
+        t.sourceRels = sourceRels;
+        t.sourcePartNames = sourcePartNames;
+        t.sourcePartData = sourcePartData;
         return t;
+    }
+
+    /// This theme with the relationships of its source part and the parts they name, which
+    /// the writer puts beside the theme it writes from [#source()].
+    ///
+    /// #### Parameters
+    ///
+    /// - `rels`: the relationships part, targets already renamed
+    ///
+    /// - `names`: the package names of the targets
+    ///
+    /// - `data`: their bytes, index for index with `names`
+    ///
+    /// #### Returns
+    ///
+    /// this theme, which must have been made by [#withSource(String)]
+    DocTheme withSourceParts(String rels, String[] names, byte[][] data) {
+        sourceRels = rels;
+        sourcePartNames = names;
+        sourcePartData = data;
+        return this;
+    }
+
+    /// The relationships of the source part, or null when it had none.
+    String sourceRels() {
+        return source == null ? null : sourceRels;
+    }
+
+    /// The package names of the parts [#sourceRels()] names; empty when there are none.
+    String[] sourcePartNames() {
+        return sourceRels() == null || sourcePartNames == null ? new String[0] : sourcePartNames;
+    }
+
+    /// The bytes of part `i` of [#sourcePartNames()].
+    byte[] sourcePartData(int i) {
+        return sourcePartData[i];
+    }
+
+    /// The extension a theme picture part is written with, or null for one the writer
+    /// cannot declare.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the part name
+    ///
+    /// #### Returns
+    ///
+    /// `png`, `jpeg`, `gif`, `emf`, `wmf`, `tiff` or `bmp`, or null
+    static String pictureExtension(String path) {
+        int dot = path.lastIndexOf('.');
+        String ext = dot < 0 ? "" : path.substring(dot + 1);
+        String[][] known = {{"png", "png"}, {"jpeg", "jpeg"}, {"jpg", "jpeg"}, {"gif", "gif"},
+            {"emf", "emf"}, {"wmf", "wmf"}, {"tif", "tiff"}, {"tiff", "tiff"}, {"bmp", "bmp"}};
+        for (String[] k : known) {
+            if (k[0].equalsIgnoreCase(ext)) {
+                return k[1];
+            }
+        }
+        return null;
+    }
+
+    /// The content type of a part named with an extension [#pictureExtension(String)] gives.
+    static String pictureType(String ext) {
+        if ("emf".equals(ext) || "wmf".equals(ext)) {
+            return "image/x-" + ext;
+        }
+        return "image/" + ext;
     }
 
     public String encode() {

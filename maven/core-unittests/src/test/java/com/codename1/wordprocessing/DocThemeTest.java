@@ -194,4 +194,72 @@ class DocThemeTest extends UITestBase {
         assertTrue(DrawingShape.of("rect").withWarp(DrawingShape.ARCH_UP).warpOffset(0.5f, 100) < 0);
         assertEquals(DrawingShape.NO_WARP, DrawingShape.of("rect").withWarp("bogus").warp);
     }
+
+    /// A theme with a picture fill of its own is carried with its relationships and picture,
+    /// rather than replaced by a minimal theme.
+    @Test
+    void themeWithPictureFillKeepsItsPicture() throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        doc(DrawingShape.of("rect")).write(first, Document.Format.DOCX);
+        String theme = "<?xml version=\"1.0\"?><a:theme xmlns:a=\"http://schemas.openxmlformats.org/"
+                + "drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/"
+                + "2006/relationships\" name=\"Pic\"><a:themeElements><a:clrScheme name=\"c\">"
+                + "<a:dk1><a:srgbClr val=\"000000\"/></a:dk1></a:clrScheme><a:fontScheme name=\"f\">"
+                + "<a:majorFont><a:latin typeface=\"Georgia\"/></a:majorFont><a:minorFont>"
+                + "<a:latin typeface=\"Verdana\"/></a:minorFont></a:fontScheme><a:fmtScheme name=\"m\">"
+                + "<a:bgFillStyleLst><a:blipFill><a:blip r:embed=\"rId1\"><a:satMod val=\"155000\"/>"
+                + "</a:blip></a:blipFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>";
+        String rels = "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/"
+                + "package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas."
+                + "openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/"
+                + "bg.jpg\"/></Relationships>";
+        byte[] pic = {1, 2, 3, 4, 5};
+        java.util.Map<String, byte[]> put = new java.util.LinkedHashMap<String, byte[]>();
+        put.put("word/theme/theme1.xml", theme.getBytes("UTF-8"));
+        put.put("word/theme/_rels/theme1.xml.rels", rels.getBytes("UTF-8"));
+        put.put("word/media/bg.jpg", pic);
+        byte[] src = withParts(first.toByteArray(), put);
+        Document d = Document.read(new ByteArrayInputStream(src), Document.Format.DOCX);
+        ByteArrayOutputStream again = new ByteArrayOutputStream();
+        d.write(again, Document.Format.DOCX);
+        java.util.Map<String, byte[]> out = entries(again.toByteArray());
+        String wrote = new String(out.get("word/theme/theme1.xml"), "UTF-8");
+        assertTrue(wrote.indexOf("r:embed=\"rId1\"") > 0, wrote);
+        assertTrue(wrote.indexOf("satMod val=\"155000\"") > 0, wrote);
+        String wroteRels = new String(out.get("word/theme/_rels/theme1.xml.rels"), "UTF-8");
+        assertTrue(wroteRels.indexOf("Target=\"media/cn1theme1.jpeg\"") > 0, wroteRels);
+        assertTrue(java.util.Arrays.equals(pic, out.get("word/theme/media/cn1theme1.jpeg")));
+        String ct = new String(out.get("[Content_Types].xml"), "UTF-8");
+        assertTrue(ct.indexOf("/word/theme/media/cn1theme1.jpeg\" ContentType=\"image/jpeg\"") > 0, ct);
+    }
+
+    private static java.util.Map<String, byte[]> entries(byte[] zip) throws IOException {
+        java.util.Map<String, byte[]> m = new java.util.LinkedHashMap<String, byte[]>();
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(new ByteArrayInputStream(zip));
+        java.util.zip.ZipEntry e;
+        while ((e = z.getNextEntry()) != null) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = z.read(buf)) > 0) {
+                b.write(buf, 0, n);
+            }
+            m.put(e.getName(), b.toByteArray());
+        }
+        return m;
+    }
+
+    private static byte[] withParts(byte[] zip, java.util.Map<String, byte[]> put) throws IOException {
+        java.util.Map<String, byte[]> m = entries(zip);
+        m.putAll(put);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(out);
+        for (java.util.Map.Entry<String, byte[]> e : m.entrySet()) {
+            zo.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+            zo.write(e.getValue());
+            zo.closeEntry();
+        }
+        zo.close();
+        return out.toByteArray();
+    }
 }

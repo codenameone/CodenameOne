@@ -154,6 +154,17 @@ final class DocxWriter {
         entry(zip, "word/styles.xml", styles());
         entry(zip, "word/numbering.xml", numbering());
         entry(zip, "word/theme/theme1.xml", keptTheme(doc.theme));
+        String themeRels = doc.theme.sourceRels();
+        if (themeRels != null) {
+            entry(zip, "word/theme/_rels/theme1.xml.rels", themeRels);
+            String[] names = doc.theme.sourcePartNames();
+            for (int i = 0; i < names.length; i++) {
+                byte[] d = doc.theme.sourcePartData(i);
+                zip.putNextEntry(new ZipEntry(names[i]));
+                zip.write(d, 0, d.length);
+                zip.closeEntry();
+            }
+        }
         entry(zip, "word/settings.xml", XML + "<w:settings" + NS + ">"
                 + (doc.trackChanges ? "<w:trackRevisions/>" : "") + protection()
                 + (evenAndOdd ? "<w:evenAndOddHeaders/>" : "")
@@ -442,6 +453,9 @@ final class DocxWriter {
         override(b, "/word/settings.xml", wp + "settings+xml");
         override(b, "/word/theme/theme1.xml",
                 "application/vnd.openxmlformats-officedocument.theme+xml");
+        for (String n : doc.theme.sourcePartNames()) {
+            override(b, "/" + n, DocTheme.pictureType(n.substring(n.lastIndexOf('.') + 1)));
+        }
         override(b, "/word/footnotes.xml", wp + "footnotes+xml");
         override(b, "/word/endnotes.xml", wp + "endnotes+xml");
         if (!commentIds.isEmpty()) {
