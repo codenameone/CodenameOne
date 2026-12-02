@@ -230,23 +230,38 @@ public final class PlatformFeatureCatalog {
         // Google Play in-app updates. AndroidGradleBuilder keeps the provider
         // package and registers it for the same class; iOS needs nothing, as
         // the App Store lookup is a plain HTTPS request.
+        // play-services-wallet 20.0.0 is the latest stable and the version
+        // Google's Pay setup guide shows. Floor 23: the wallet AAR's own
+        // manifest and its play-services-basement 18.9.0 both declare
+        // minSdkVersion 23 (max over the resolved runtime classpath); no AAR
+        // in that classpath asks for a compile SDK above 34 or a newer AGP.
         e.add(new Entry("com/codename1/payment/PlatformPay")
-                .androidGradle("com.google.android.gms:play-services-wallet:19.4.0")
+                .androidGradle("com.google.android.gms:play-services-wallet:20.0.0")
                 .androidMinimumSdk(23)
                 .androidMetaData("com.google.android.gms.wallet.api.enabled", "true")
                 .iosFrameworks("PassKit")
                 .description("Google Pay and Apple Pay payment tokens"));
 
         e.add(new Entry("com/codename1/system/AppUpdates")
+                // app-update 2.1.0 is the latest stable. Floor 14: the highest
+                // minSdkVersion over its resolved runtime classpath (AAR
+                // manifests), below the default application floor anyway.
                 .androidGradle("com.google.android.play:app-update:2.1.0")
-                .androidMinimumSdk(21)
+                .androidMinimumSdk(14)
                 .description("In-app updates"));
 
         // GoogleCast only: Cast on its own is AirPlay on iOS and needs nothing.
         // The cast framework brings androidx.mediarouter with it, which the
         // provider's route chooser uses.
         e.add(new Entry("com/codename1/media/GoogleCast")
-                .androidGradle("com.google.android.gms:play-services-cast-framework:22.1.0")
+                // 22.3.1, not the latest 23.0.0: 23.0.0 pulls
+                // androidx.mediarouter 1.9.0-beta01, whose aar-metadata asks for
+                // minCompileSdk 37 and AGP 9.1.0, and the builder runs AGP 8.13.2.
+                // 22.3.1 brings mediarouter 1.8.0-beta01 (minCompileSdk 34, AGP
+                // 8.1.1). Floor 23: play-services-cast-framework, -cast and
+                // -basement 18.9.0 all declare minSdkVersion 23, the max over the
+                // resolved runtime classpath.
+                .androidGradle("com.google.android.gms:play-services-cast-framework:22.3.1")
                 .androidMinimumSdk(23)
                 .androidMetaData("com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME",
                         "com.codename1.impl.android.cast.CastOptionsProvider")

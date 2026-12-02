@@ -946,6 +946,70 @@ public class AndroidGradleBuilder extends Executor {
     }
 
     /// Whether a compile SDK can express `onlyForLocationButton` at all.
+    /// Deletes the source package of each optional Google Play provider the
+    /// application does not use. Each compiles only against a dependency the
+    /// platform feature catalog adds for its API class (`PlatformPay`,
+    /// `AppUpdates`, `GoogleCast`), so a package kept without its dependency
+    /// would fail the Gradle compile.
+    ///
+    /// #### Parameters
+    ///
+    /// - `srcDir`: the generated project's Java source root
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    static void pruneOptionalPlayProviders(File srcDir, boolean pay, boolean updates, boolean cast) {
+        if (!pay) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/wallet"));
+        }
+        if (!updates) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/appupdate"));
+        }
+        if (!cast) {
+            deleteProviderPackage(new File(srcDir, "com/codename1/impl/android/cast"));
+        }
+    }
+
+    private static void deleteProviderPackage(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                f.delete();
+            }
+        }
+        dir.delete();
+    }
+
+    /// The statements the generated stub runs to install each optional Google
+    /// Play provider the application uses.
+    ///
+    /// #### Parameters
+    ///
+    /// - `pay`: whether the application references `PlatformPay`
+    /// - `updates`: whether it references `AppUpdates`
+    /// - `cast`: whether it references `GoogleCast`
+    ///
+    /// #### Returns
+    ///
+    /// Java statements, empty when none is used
+    static String optionalPlayProviderRegistrations(boolean pay, boolean updates, boolean cast) {
+        StringBuilder out = new StringBuilder();
+        if (pay) {
+            out.append("            com.codename1.payment.PlatformPay.setProvider(new "
+                    + "com.codename1.impl.android.wallet.GooglePayProvider());\n");
+        }
+        if (updates) {
+            out.append("            com.codename1.system.AppUpdates.setProvider(new "
+                    + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n");
+        }
+        if (cast) {
+            out.append("            com.codename1.media.GoogleCast.setProvider(new "
+                    + "com.codename1.impl.android.cast.GoogleCastProvider());\n");
+        }
+        return out.toString();
+    }
+
+
     static boolean compileSdkSupportsExclusiveLocation(int compileSdk) {
         return compileSdk >= EXCLUSIVE_LOCATION_MIN_COMPILE_SDK;
     }
@@ -5569,44 +5633,9 @@ public class AndroidGradleBuilder extends Executor {
             cipherPackage.delete();
         }
 
-        if (!usesPlatformPay) {
-            // The Google Pay provider compiles against play-services-wallet,
-            // which the catalog adds only for apps that reference PlatformPay.
-            File walletPackage = new File(srcDir, "com/codename1/impl/android/wallet");
-            File[] walletFiles = walletPackage.listFiles();
-            if (walletFiles != null) {
-                for (File f : walletFiles) {
-                    f.delete();
-                }
-            }
-            walletPackage.delete();
-        }
-        if (!usesAppUpdates) {
-            // The Play in-app update provider compiles against
-            // com.google.android.play:app-update, which the catalog adds only
-            // for an app that references AppUpdates.
-            File updatePackage = new File(srcDir, "com/codename1/impl/android/appupdate");
-            File[] updateFiles = updatePackage.listFiles();
-            if (updateFiles != null) {
-                for (File f : updateFiles) {
-                    f.delete();
-                }
-            }
-            updatePackage.delete();
-        }
+        pruneOptionalPlayProviders(srcDir, usesPlatformPay, usesAppUpdates, usesGoogleCast);
         File castPackage = new File(srcDir, "com/codename1/impl/android/cast");
-        if (!usesGoogleCast) {
-            // The Google Cast provider compiles against
-            // play-services-cast-framework, which the catalog adds only for an
-            // app that references GoogleCast.
-            File[] castFiles = castPackage.listFiles();
-            if (castFiles != null) {
-                for (File f : castFiles) {
-                    f.delete();
-                }
-            }
-            castPackage.delete();
-        } else {
+        if (usesGoogleCast) {
             String receiver = request.getArg("android.googleCastReceiverAppId", "").trim();
             File options = new File(castPackage, "CastOptionsProvider.java");
             if (receiver.length() > 0 && options.exists()) {
@@ -7255,18 +7284,8 @@ public class AndroidGradleBuilder extends Executor {
                     + ".registerInstallReferrerSource(new "
                     + "com.codename1.impl.android.referrer.AndroidInstallReferrer());\n";
         }
-        if (usesPlatformPay) {
-            inviteRegisterInstall += "            com.codename1.payment.PlatformPay.setProvider(new "
-                    + "com.codename1.impl.android.wallet.GooglePayProvider());\n";
-        }
-        if (usesAppUpdates) {
-            inviteRegisterInstall += "            com.codename1.system.AppUpdates.setProvider(new "
-                    + "com.codename1.impl.android.appupdate.PlayAppUpdateProvider());\n";
-        }
-        if (usesGoogleCast) {
-            inviteRegisterInstall += "            com.codename1.media.GoogleCast.setProvider(new "
-                    + "com.codename1.impl.android.cast.GoogleCastProvider());\n";
-        }
+        inviteRegisterInstall += optionalPlayProviderRegistrations(usesPlatformPay, usesAppUpdates,
+                usesGoogleCast);
 
         String consumableCode;
         consumableCode = "public boolean isConsumable(String sku) {\n"
