@@ -2761,8 +2761,10 @@ final class OdtReader {
             t = t.withOdtRowMarkup(ownRowRaw);
         }
         if (props != null || anyColumnRaw) {
-            t = t.withOdtMarkup(props, anyColumnRaw && columnRaw.size() == columns
-                    ? columnRaw.toArray(new String[columnRaw.size()]) : null);
+            // a file may declare more columns than any row fills; the model keeps the ones
+            // the cells use, and each keeps its own column style
+            t = t.withOdtMarkup(props, anyColumnRaw && columns > 0 && columnRaw.size() >= columns
+                    ? columnRaw.subList(0, columns).toArray(new String[columns]) : null);
         }
         return t;
     }

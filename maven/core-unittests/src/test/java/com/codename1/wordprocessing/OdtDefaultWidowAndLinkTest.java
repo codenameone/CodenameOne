@@ -45,6 +45,7 @@ class OdtDefaultWidowAndLinkTest extends UITestBase {
             + " xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\""
             + " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\""
             + " xmlns:xlink=\"http://www.w3.org/1999/xlink\""
+            + " xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\""
             + " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\""
             + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\"";
 
@@ -183,5 +184,31 @@ class OdtDefaultWidowAndLinkTest extends UITestBase {
                 "content.xml");
         assertFalse(c.indexOf("http://example.com/") >= 0, c);
         assertTrue(c.indexOf("edited") >= 0, c);
+    }
+
+    @Test
+    void columnStylesSurviveWhenTheFileDeclaresMoreColumnsThanTheCellsUse() throws IOException {
+        String body = "<table:table><table:table-column table:style-name=\"C1\"/>"
+                + "<table:table-column table:style-name=\"C2\"/><table:table-column table:style-name=\"C3\"/>"
+                + "<table:table-row><table:table-cell><text:p>a</text:p></table:table-cell>"
+                + "<table:table-cell><text:p>b</text:p></table:table-cell></table:table-row></table:table>";
+        String content = "<office:automatic-styles>"
+                + "<style:style style:family=\"table-column\" style:name=\"C1\"><style:table-column-properties style:rel-column-width=\"7*\"/></style:style>"
+                + "<style:style style:family=\"table-column\" style:name=\"C2\"><style:table-column-properties style:rel-column-width=\"9*\"/></style:style>"
+                + "<style:style style:family=\"table-column\" style:name=\"C3\"><style:table-column-properties style:rel-column-width=\"5*\"/></style:style>"
+                + "</office:automatic-styles><office:body><office:text>";
+        String c = part(read(odtWithStyles(content, body)), "content.xml");
+        assertTrue(c.indexOf("style:rel-column-width=\"7*\"") >= 0, c);
+        assertTrue(c.indexOf("style:rel-column-width=\"9*\"") >= 0, c);
+    }
+
+    private static byte[] odtWithStyles(String head, String body) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        put(zip, "content.xml", ("<office:document-content" + NS + ">" + head + body
+                + "</office:text></office:body></office:document-content>").getBytes("UTF-8"));
+        zip.finish();
+        return out.toByteArray();
     }
 }
