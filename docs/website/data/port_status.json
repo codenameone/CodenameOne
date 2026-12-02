@@ -2183,6 +2183,34 @@
     {
       "pattern": "KmpCompatState",
       "test": "KmpCompatStateScreenshotTest"
+    },
+    {
+      "pattern": "InputComponents",
+      "test": "InputComponentsScreenshotTest"
+    },
+    {
+      "pattern": "DisplayComponents",
+      "test": "DisplayComponentsScreenshotTest"
+    },
+    {
+      "pattern": "BarcodesAndCalendarRange",
+      "test": "BarcodesAndCalendarRangeScreenshotTest"
+    },
+    {
+      "pattern": "GestureComponents",
+      "test": "GestureComponentsScreenshotTest"
+    },
+    {
+      "pattern": "ToolbarLargeTitle",
+      "test": "ToolbarLargeTitleScreenshotTest"
+    },
+    {
+      "pattern": "ToolbarCollapsingHeader",
+      "test": "ToolbarCollapsingHeaderScreenshotTest"
+    },
+    {
+      "pattern": "HalfDetentSheet",
+      "test": "HalfDetentSheetScreenshotTest"
     }
   ]
 }

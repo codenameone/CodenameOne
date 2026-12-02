@@ -565,6 +565,10 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new InputComponentsScreenshotTest(),
             new DisplayComponentsScreenshotTest(),
             new BarcodesAndCalendarRangeScreenshotTest(),
+            new GestureComponentsScreenshotTest(),
+            new ToolbarLargeTitleScreenshotTest(),
+            new ToolbarCollapsingHeaderScreenshotTest(),
+            new HalfDetentSheetScreenshotTest(),
             new MasonryGridScreenshotTest(),
             new EmojiAndMentionScreenshotTest(),
             new CoachMarksScreenshotTest(),
@@ -787,6 +791,8 @@ public final class Cn1ssDeviceRunner extends DeviceRunner {
             new CalendarApiTest(),
             new DeviceServicesApiTest(),
             new CloudAndDataApiTest(),
+            new CloudServicesApiTest(),
+            new ComponentBehaviourApiTest(),
             // The Android compatibility gallery (scripts/android-compat-samples/gallery),
             // compiled into this app from its unmodified Android Studio module: one
             // capture per screen, each started as an Android activity and finished back

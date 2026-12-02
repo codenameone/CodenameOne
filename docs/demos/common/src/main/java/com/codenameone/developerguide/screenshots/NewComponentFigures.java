@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.screenshots;
 
+import com.codename1.components.ActionSheet;
 import com.codename1.components.AnimatedNumber;
 import com.codename1.components.Avatar;
 import com.codename1.components.AvatarGroup;
@@ -31,6 +32,8 @@ import com.codename1.components.CircularSlider;
 import com.codename1.components.CountryPicker;
 import com.codename1.components.CreditCardField;
 import com.codename1.components.DateRangePicker;
+import com.codename1.components.IconMorph;
+import com.codename1.components.ImageCropper;
 import com.codename1.components.Paginator;
 import com.codename1.components.RatingBar;
 import com.codename1.components.SearchablePicker;
@@ -38,16 +41,25 @@ import com.codename1.components.SlideToConfirm;
 import com.codename1.components.SpanLabel;
 import com.codename1.components.SplitButton;
 import com.codename1.components.StepFlow;
+import com.codename1.components.SwipeDeck;
 import com.codename1.components.TypewriterLabel;
+import com.codename1.components.ZoomContainer;
 import com.codename1.qrcode.BarcodeImage;
 import com.codename1.ui.CN;
 import com.codename1.ui.Calendar;
+import com.codename1.ui.Component;
+import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
+import com.codename1.ui.Graphics;
+import com.codename1.ui.Image;
 import com.codename1.ui.InputMask;
 import com.codename1.ui.Label;
+import com.codename1.ui.Sheet;
 import com.codename1.ui.TextField;
+import com.codename1.ui.Toolbar;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.FlowLayout;
+import com.codename1.ui.layouts.GridLayout;
 
 import java.util.Date;
 import java.util.TimeZone;
@@ -99,6 +111,29 @@ public final class NewComponentFigures {
     private static Label barcode(int format, String data, int w, int h) {
         Label l = new Label(BarcodeImage.create(format, data, w, h));
         l.setUIID("Container");
+        return l;
+    }
+
+    /// A striped picture, the same on every run, for the zoom and crop figures.
+    static Image pattern(int w, int h) {
+        Image img = Image.createImage(w, h, 0xff1e3a5f);
+        Graphics g = img.getGraphics();
+        int[] colors = {0xff3b82f6, 0xfff59e0b, 0xff10b981, 0xffef4444};
+        for (int i = 0; i < 8; i++) {
+            g.setColor(colors[i % colors.length]);
+            g.fillRect(i * w / 8, 0, w / 16, h);
+        }
+        g.setColor(0xffffffff);
+        g.fillRect(0, h / 2 - 2, w, 4);
+        return img;
+    }
+
+    private static Label card(String text, int color) {
+        Label l = new Label(text);
+        l.getAllStyles().setBgColor(color);
+        l.getAllStyles().setBgTransparency(255);
+        l.getAllStyles().setFgColor(0xffffff);
+        l.getAllStyles().setAlignment(Label.CENTER);
         return l;
     }
 
@@ -201,6 +236,116 @@ public final class NewComponentFigures {
                             "Mail help@example.com, call +1 555 123 4567 or visit https://www.codenameone.com");
                     about.setAutoLink(true);
                     f.add(about);
+                }
+            },
+            new Fig("components-icon-morph", "Player") {
+                @Override
+                void fill(Form f) {
+                    IconMorph play = new IconMorph(FontImage.MATERIAL_PLAY_ARROW, FontImage.MATERIAL_PAUSE);
+                    IconMorph pause = new IconMorph(FontImage.MATERIAL_PLAY_ARROW, FontImage.MATERIAL_PAUSE);
+                    pause.setMorphed(true, false);
+                    IconMorph menu = new IconMorph(FontImage.MATERIAL_MENU, FontImage.MATERIAL_ARROW_BACK);
+                    IconMorph back = new IconMorph(FontImage.MATERIAL_MENU, FontImage.MATERIAL_ARROW_BACK);
+                    back.setMorphed(true, false);
+                    f.add(GridLayout.encloseIn(2, new Label("Before"), new Label("After"), play, pause, menu, back));
+                }
+            },
+            new Fig("components-large-title", "Inbox") {
+                @Override
+                void fill(Form f) {
+                    Toolbar tb = f.getToolbar();
+                    if (tb == null) {
+                        tb = new Toolbar();
+                        f.setToolbar(tb);
+                    }
+                    tb.setTitle("Inbox");
+                    tb.setLargeTitle(true);
+                    for (int i = 1; i <= 6; i++) {
+                        f.add(new Label("Message " + i));
+                    }
+                }
+            },
+            new Fig("components-sheet-detents", "Map") {
+                @Override
+                void fill(Form f) {
+                    for (int i = 1; i <= 12; i++) {
+                        f.add(new Label("Stop " + i));
+                    }
+                }
+
+                @Override
+                public boolean fillsViewport() {
+                    return true;
+                }
+
+                @Override
+                public void afterShow(Form form) {
+                    Sheet sheet = new Sheet(null, "Directions");
+                    sheet.getContentPane().setLayout(BoxLayout.y());
+                    sheet.getContentPane().add(new SpanLabel("Head north on Main St for 300 meters."));
+                    sheet.getContentPane().add(new SpanLabel("Turn right onto Harbor Rd."));
+                    sheet.setDetents(0.3f, 0.6f, 1f);
+                    sheet.setDetentIndex(1);
+                    sheet.show(0);
+                    GuideFigure.settleAnimations(800);
+                }
+            },
+            new Fig("components-swipe-deck", "Discover") {
+                @Override
+                void fill(Form f) {
+                    SwipeDeck deck = new SwipeDeck();
+                    deck.addCard(card("Lisbon", 0x3b82f6));
+                    deck.addCard(card("Porto", 0x10b981));
+                    deck.addCard(card("Faro", 0xf59e0b));
+                    deck.setPreferredH(CN.convertToPixels(40));
+                    f.add(deck);
+                }
+            },
+            new Fig("components-zoom-container", "Zoom") {
+                @Override
+                void fill(Form f) {
+                    ZoomContainer zoom = new ZoomContainer(new Label(pattern(400, 300)));
+                    zoom.setPreferredH(CN.convertToPixels(40));
+                    f.add(zoom);
+                }
+
+                @Override
+                public void afterShow(Form form) {
+                    Component c = form.getContentPane().getComponentAt(0);
+                    if (c instanceof ZoomContainer) {
+                        ((ZoomContainer) c).setScale(2f);
+                    }
+                }
+            },
+            new Fig("components-image-cropper", "Crop") {
+                @Override
+                void fill(Form f) {
+                    ImageCropper cropper = new ImageCropper(pattern(600, 400));
+                    cropper.setAspectRatio(1f);
+                    cropper.setCircle(true);
+                    cropper.setPreferredH(CN.convertToPixels(40));
+                    f.add(cropper);
+                }
+            },
+            new Fig("components-action-sheet", "Photo") {
+                @Override
+                void fill(Form f) {
+                    f.add(new Label(pattern(400, 300)));
+                }
+
+                @Override
+                public boolean fillsViewport() {
+                    return true;
+                }
+
+                @Override
+                public void afterShow(Form form) {
+                    ActionSheet sheet = new ActionSheet("Photo");
+                    sheet.addAction("Share", null);
+                    sheet.addAction("Duplicate", null);
+                    sheet.addDestructiveAction("Delete", null);
+                    sheet.show();
+                    GuideFigure.settleAnimations(1200);
                 }
             },
             new Fig("components-small-widgets", "Widgets") {

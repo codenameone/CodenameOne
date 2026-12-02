@@ -3668,6 +3668,8 @@ Countries go by their ISO 3166-1 two-letter code. The static `getCountryName`, `
 [[icon-morph-section]]
 === Icon morph
 
+image::img/generated/components-icon-morph.png["Two IconMorph pairs before and after the morph: play turns into pause and the menu icon turns into a back arrow",scaledwidth=30%]
+
 `IconMorph` morphs between two material icons, such as play and pause or menu and back. A tap turns the old icon out and the new one in, then notifies listeners:
 
 [source,java]
@@ -3679,6 +3681,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 
 [[large-title-section]]
 === Large titles and collapsing headers
+
+image::img/generated/components-large-title.png["An inbox form at rest with its large Inbox title above the first messages and an empty title bar",scaledwidth=30%]
 
 `Toolbar.setLargeTitle(true)` shows the form title in large text at the top of the content, as iOS does. The large title scrolls away with the content, and the title in the bar fades in as it goes:
 
@@ -3698,6 +3702,8 @@ Both need a content pane that scrolls vertically, which a `BoxLayout.y()` form h
 
 [[sheet-detents-section]]
 === Sheet heights
+
+image::img/generated/components-sheet-detents.png["A Directions sheet resting at its middle height over a list of stops",scaledwidth=30%]
 
 A https://www.codenameone.com/javadoc/com/codename1/ui/Sheet.html[Sheet] at the bottom of the screen normally takes its preferred height. `setDetents` gives it several heights to rest at instead, as fractions of the screen, like the sheets in iOS Maps:
 
@@ -3761,6 +3767,8 @@ A name matches when it, or any word in it, starts with what follows the `@`, ign
 [[swipe-deck-section]]
 === SwipeDeck
 
+image::img/generated/components-swipe-deck.png["A deck of three city cards with the Lisbon card on top and the next two cards peeking out below it",scaledwidth=30%]
+
 https://www.codenameone.com/javadoc/com/codename1/components/SwipeDeck.html[SwipeDeck] is a stack of cards the user swipes away one at a time. The top card follows the finger and tilts as it moves. Past a third of the width it flies off, and the listener learns the direction.
 
 [source,java]
@@ -3773,6 +3781,8 @@ The next two cards show behind the top one, a little smaller. `swipeLeft()`, `sw
 [[zoom-container-section]]
 === ZoomContainer
 
+image::img/generated/components-zoom-container.png["A ZoomContainer showing a striped picture at twice its size, so only the middle stripes fill the view",scaledwidth=30%]
+
 https://www.codenameone.com/javadoc/com/codename1/components/ZoomContainer.html[ZoomContainer] shows one component that the user can zoom with a pinch or a double tap. While zoomed, a drag pans it, and the content can't leave the viewport.
 
 [source,java]
@@ -3784,6 +3794,8 @@ The content is laid out once and drawn scaled, so text grows instead of reflowin
 
 [[image-cropper-section]]
 === ImageCropper
+
+image::img/generated/components-image-cropper.png["An ImageCropper over a striped picture with a square crop frame, a round outline inside it and the area outside the frame dimmed",scaledwidth=30%]
 
 https://www.codenameone.com/javadoc/com/codename1/components/ImageCropper.html[ImageCropper] shows an image under a crop rectangle. A drag inside the rectangle moves it, and a drag on a corner resizes it. A drag outside it pans the image, and a pinch zooms the image.
 
@@ -3860,6 +3872,8 @@ A web address must start with `http://`, `https://` or `www.`, in any case. A ba
 
 [[action-sheet-section]]
 === ActionSheet
+
+image::img/generated/components-action-sheet.png["An action sheet titled Photo at the bottom of the screen with Share, Duplicate and Delete actions and a Cancel button",scaledwidth=30%]
 
 https://www.codenameone.com/javadoc/com/codename1/components/ActionSheet.html[ActionSheet] is a list of actions that slides up from the bottom of the screen, with a cancel button under it. It's built on `Sheet`:
 

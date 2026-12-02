@@ -1,7 +1,0 @@
-# This figure draws FontImage glyphs (Material icons), whose rasterization
-# differs between macOS, where it was first generated, and the Linux runner
-# for the same bundled font at the same size. Bounds copied from
-# badge-floating-button.tolerance, the measured case for the same cause;
-# tighten them from the runner's published output if it differs less.
-maxChannelDelta=84
-maxMismatchPercent=0.13
