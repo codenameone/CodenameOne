@@ -430,6 +430,9 @@ final class DocxReader {
         if (!commentBodies.isEmpty()) {
             d.sourceCommentBodies = commentBodies;
         }
+        if (!furnitureMarkup.isEmpty()) {
+            d.sourceFurniture = furnitureMarkup;
+        }
         String numbering = relPart("numbering");
         byte[] raw = numbering == null ? null : parts.get(numbering);
         if (raw != null && !parts.containsKey(numbering.substring(0, numbering.lastIndexOf('/') + 1)
@@ -493,6 +496,9 @@ final class DocxReader {
                     bodyNamespaces = rootNamespaces(x);
                 }
                 content(x, out, false);
+                if (mark == null) {
+                    keptFurniture = keptRun(rootElement(parts.get(part)));
+                }
             }
         } finally {
             skipPict = false;
@@ -511,7 +517,26 @@ final class DocxReader {
                 }
             }
         }
+        if (keptFurniture != null) {
+            furnitureMarkup.add(new Object[] {out.toArray(new Block[out.size()]), keptFurniture});
+            keptFurniture = null;
+        }
         return out;
+    }
+
+    // per header or footer part read without a watermark: {its blocks, its markup}
+    private final List<Object[]> furnitureMarkup = new ArrayList<Object[]>();
+    private String keptFurniture;
+
+    /// The root element of an XML part as text, from its first tag to the end.
+    private static String rootElement(byte[] data) throws IOException {
+        String s = new String(data, "UTF-8");
+        int i = s.indexOf('<');
+        while (i >= 0 && i + 1 < s.length() && (s.charAt(i + 1) == '?' || s.charAt(i + 1) == '!')) {
+            i = s.indexOf('<', i + 1);
+        }
+        int end = s.lastIndexOf('>');
+        return i < 0 || end < i ? "" : s.substring(i, end + 1);
     }
 
     /// The text of a Word watermark in a header part: a VML shape whose id names it a
@@ -2170,8 +2195,11 @@ final class DocxReader {
         String n = x.name;
         if ("oMath".equals(n) || "oMathPara".equals(n)) {
             // m:r and m:t share local names with w:r and w:t, so the whole subtree is read here
-            st.append(new Equation(MathXml.readOmml(x), "oMathPara".equals(n), true),
-                    style(st.base, st.link, st.revision));
+            String raw = inMainBody || keptPart != null ? x.rawElement() : null;
+            Equation eq = new Equation(MathXml.readOmml(raw == null ? x : reread(raw)),
+                    "oMathPara".equals(n), true);
+            eq.ommlXml = raw == null ? null : keptRun(raw);
+            st.append(eq, style(st.base, st.link, st.revision));
         } else if ("bookmarkStart".equals(n)) {
             String name = x.attr("name");
             if (name != null) {
@@ -2653,6 +2681,11 @@ final class DocxReader {
                         || raw.indexOf("drawingml/2006/diagram\"") >= 0) {
                     // a chart or SmartArt is written from its own parts by the model
                     pic = drawing(reread(raw));
+                    if (pic == null) {
+                        // the model cannot draw it (a chart, or SmartArt missing a part): it
+                        // still carries the source markup, never vanishes from the save
+                        pic = kept(null, raw);
+                    }
                 } else {
                     // kept as read (relative sizes, effects, locks) while it stays unedited
                     pic = kept(drawing(reread(raw)), raw);

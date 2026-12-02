@@ -40,6 +40,11 @@ public final class Equation implements Inline {
 
     private final MathNode tree;
 
+    /// The `m:oMath` or `m:oMathPara` markup this equation was read from, written back as it was
+    /// (run fonts and all) while the equation stays unedited; an edit makes a new equation,
+    /// which has none. Null when it was not read from a Word document.
+    String ommlXml;
+
     /// Creates an equation from linear text.
     ///
     /// #### Parameters

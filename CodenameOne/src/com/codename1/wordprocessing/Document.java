@@ -309,7 +309,13 @@ public final class Document {
     // that text. Carried by every copy.
     java.util.Map<String, String[]> sourceCommentBodies;
 
+    // Each header and footer part of the source as written (its relationship ids marked kept),
+    // with the blocks the model read it as: {Block[], markup}. A writer repeats a part while
+    // its blocks are those very blocks. Carried by every copy.
+    java.util.List<Object[]> sourceFurniture;
+
     private Document keep(Document d) {
+        d.sourceFurniture = sourceFurniture;
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceNumbering = sourceNumbering;

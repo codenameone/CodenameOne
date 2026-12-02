@@ -368,6 +368,19 @@ final class DocxWriter {
                 .append(" xmlns:v=\"urn:schemas-microsoft-com:vml\"")
                 .append(" xmlns:o=\"urn:schemas-microsoft-com:office:office\">");
         boolean mark = "header".equals(kind) && doc.watermark.length() > 0;
+        String kept = mark ? null : keptFurniture(blocks);
+        if (kept != null) {
+            // unedited since it was read: the source part as written, styles and run
+            // properties the model does not hold included
+            b.setLength(0);
+            b.append(XML).append(kept);
+            furniture.add(new Object[] {name, b.toString(), rels});
+            rels = saved;
+            rels.add(new String[] {id, kind, name, ""});
+            refs.append("<w:").append(kind).append("Reference w:type=\"").append(type)
+                    .append("\" r:id=\"").append(id).append("\"/>");
+            return;
+        }
         if (mark) {
             watermark(b);
         }
@@ -382,6 +395,29 @@ final class DocxWriter {
         rels.add(new String[] {id, kind, name, ""});
         refs.append("<w:").append(kind).append("Reference w:type=\"").append(type)
                 .append("\" r:id=\"").append(id).append("\"/>");
+    }
+
+    /// The source markup of the header or footer part `blocks` was read from, when it holds
+    /// exactly the blocks read from it (blocks are immutable, so any edit replaces one); null
+    /// otherwise.
+    private String keptFurniture(List<Block> blocks) {
+        if (doc.sourceFurniture == null || blocks.isEmpty()) {
+            return null;
+        }
+        for (Object[] f : doc.sourceFurniture) {
+            Block[] read = (Block[]) f[0];
+            if (read.length != blocks.size()) {
+                continue;
+            }
+            boolean same = true;
+            for (int i = 0; i < read.length && same; i++) {
+                same = read[i] == blocks.get(i);
+            }
+            if (same) {
+                return (String) f[1];
+            }
+        }
+        return null;
     }
 
     private static String tw(float pt) {
@@ -1803,7 +1839,12 @@ final class DocxWriter {
     private void inlineObject(StringBuilder b, Inline o, TextStyle style) {
         if (o instanceof Equation) {
             // m:oMath is a sibling of w:r inside the paragraph, never inside a run
-            MathXml.omml(b, (Equation) o);
+            Equation eq = (Equation) o;
+            if (eq.ommlXml != null) {
+                b.append(eq.ommlXml);
+            } else {
+                MathXml.omml(b, eq);
+            }
         } else if (o instanceof ContentControl) {
             contentControl(b, (ContentControl) o, style);
         } else if (o instanceof Field) {
