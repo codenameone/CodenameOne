@@ -299,6 +299,12 @@ public final class MimeParser {
             int q1 = value.indexOf('?', startWord + 2);
             int q2 = q1 < 0 ? -1 : value.indexOf('?', q1 + 1);
             int close = q2 < 0 ? -1 : value.indexOf("?=", q2 + 1);
+            if (close < 0) {
+                // No "?=" after this point means none after any later start either;
+                // rescanning from each "=?" would be quadratic on a hostile header.
+                out.append(value, i, value.length());
+                return out.toString();
+            }
             String decoded = close < 0 || q2 != q1 + 2 ? null
                     : decodeWord(value.substring(startWord + 2, q1), value.charAt(q1 + 1),
                     value.substring(q2 + 1, close));

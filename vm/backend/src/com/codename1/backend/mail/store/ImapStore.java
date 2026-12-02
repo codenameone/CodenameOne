@@ -54,6 +54,10 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
     private String selected;
     private final List<String> untagged = new ArrayList<String>();
     private final List<byte[]> literals = new ArrayList<byte[]>();
+    /// The bytes held in [#literals] for the command under way. A server may send
+    /// any number of untagged literals before its tagged reply, so the total is
+    /// held to `maxMessageSize`, not only each one.
+    private long literalBytes;
 
     private ImapStore(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
             int maxMessageSize) {
@@ -139,6 +143,7 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             throws IOException {
         untagged.clear();
         literals.clear();
+        literalBytes = 0;
         tag++;
         String t = "A" + tag;
         command(t + " " + command);
@@ -188,7 +193,8 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                 }
                 n = n * 10 + (c - '0');
             }
-            if (n > maxMessageSize) {
+            literalBytes += n;
+            if (n > maxMessageSize || literalBytes > maxMessageSize) {
                 throw new MailException("A message is larger than "
                         + "cn1.mail.store.maxMessageSize");
             }
