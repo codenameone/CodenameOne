@@ -1743,7 +1743,9 @@ final class DocxReader {
                         && !style.startsWith("Heading") ? p.outline.intValue() + 1 : 0)
                 .withSourceProps(direct.markup == null ? "" : direct.markup,
                         Paragraph.NO_LIST.equals(list) ? "" : p.numId + '|' + list + '|'
-                                + listFormat + '|' + level + '|' + start));
+                                + listFormat + '|' + level + '|' + start)
+                .withStatedIndent(direct.indent != null || direct.rightIndent != null
+                        || direct.firstLine != null));
     }
 
     // A definition whose levels show their parents' numbers, as 1.2, is a multilevel list at

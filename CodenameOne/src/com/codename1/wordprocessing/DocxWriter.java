@@ -1258,12 +1258,16 @@ final class DocxWriter {
             }
             b.append("</w:tabs>");
         }
-        if (p.indent != 0 || p.firstLine != 0 || p.rightIndent != 0) {
+        if (p.indent != 0 || p.firstLine != 0 || p.rightIndent != 0 || p.statedIndent) {
+            // indents the file stated are stated again, zeros too: a zero overrides the
+            // indent of the paragraph's style or list level, and leaving it out restores that
             b.append("<w:ind w:left=\"").append(tw(p.indent)).append('"');
-            if (p.rightIndent != 0) {
+            if (p.rightIndent != 0 || p.statedIndent) {
                 b.append(" w:right=\"").append(tw(p.rightIndent)).append('"');
             }
-            if (p.firstLine > 0) {
+            if (p.statedIndent && p.firstLine == 0) {
+                b.append(" w:firstLine=\"0\"");
+            } else if (p.firstLine > 0) {
                 b.append(" w:firstLine=\"").append(tw(p.firstLine)).append('"');
             } else if (p.firstLine < 0) {
                 b.append(" w:hanging=\"").append(tw(-p.firstLine)).append('"');
