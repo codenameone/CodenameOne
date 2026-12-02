@@ -108,7 +108,6 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
-import android.os.RemoteException;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.provider.Settings.Secure;
@@ -5200,7 +5199,11 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                 MediaControllerCompat.setMediaController(getActivity(), mMediaControllerCompat);
                 MediaControllerCompat.getMediaController(getActivity()).getTransportControls().play();
 
-            } catch( RemoteException e ) {
+            } catch( Exception e ) {
+                // Not RemoteException: androidx.media 1.7 dropped it from the
+                // MediaControllerCompat constructor, and play-services-cast-framework
+                // (GoogleCast) resolves that version, so catching the checked
+                // RemoteException became a compile error in the generated project.
                 e.printStackTrace();
             }
         }

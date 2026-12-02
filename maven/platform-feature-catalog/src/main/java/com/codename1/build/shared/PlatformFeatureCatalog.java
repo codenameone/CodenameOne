@@ -235,10 +235,14 @@ public final class PlatformFeatureCatalog {
         // manifest and its play-services-basement 18.9.0 both declare
         // minSdkVersion 23 (max over the resolved runtime classpath); no AAR
         // in that classpath asks for a compile SDK above 34 or a newer AGP.
+        // No com.google.android.gms.wallet.api.enabled meta-data: Google's
+        // setup guide no longer shows it, and in 20.0.0 the string is only the
+        // WalletConstants.METADATA_TAG_WALLET_API_ENABLED declaration -- no
+        // class of the wallet or basement libraries reads it (checked in the
+        // dex of a real assembleDebug).
         e.add(new Entry("com/codename1/payment/PlatformPay")
                 .androidGradle("com.google.android.gms:play-services-wallet:20.0.0")
                 .androidMinimumSdk(23)
-                .androidMetaData("com.google.android.gms.wallet.api.enabled", "true")
                 .iosFrameworks("PassKit")
                 .description("Google Pay and Apple Pay payment tokens"));
 

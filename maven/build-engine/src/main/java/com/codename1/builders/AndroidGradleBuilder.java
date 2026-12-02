@@ -3066,7 +3066,13 @@ public class AndroidGradleBuilder extends Executor {
                         }
                     }
                     contactsScan.usesClass(cls);
-                    if (cls.indexOf("com/codename1/payment") > -1) {
+                    // PlatformPay (Google Pay through play-services-wallet) shares
+                    // the payment package but is not in-app billing: it needs no
+                    // billing library, BILLING permission or android.licenseKey.
+                    // Without this exclusion an app that only calls PlatformPay
+                    // failed the build demanding a license key.
+                    if (cls.indexOf("com/codename1/payment") > -1
+                            && !cls.startsWith("com/codename1/payment/PlatformPay")) {
                         purchasePermissions = true;
                     }
                     // App review API -> pull in the Play In-App Review library

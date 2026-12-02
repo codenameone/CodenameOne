@@ -137,7 +137,7 @@ class AndroidOptionalPlayProvidersTest {
         PlatformFeatureCatalog.Entry pay = entry("com/codename1/payment/PlatformPay");
         assertTrue(pay.androidGradleDeps().contains("com.google.android.gms:play-services-wallet:20.0.0"));
         assertEquals(23, pay.androidMinimumSdk());
-        assertTrue(hasMeta(pay, "com.google.android.gms.wallet.api.enabled", "true"));
+        assertTrue(pay.androidMetaDataEntries().isEmpty(), "no wallet.api.enabled meta-data");
 
         PlatformFeatureCatalog.Entry upd = entry("com/codename1/system/AppUpdates");
         assertTrue(upd.androidGradleDeps().contains("com.google.android.play:app-update:2.1.0"));
