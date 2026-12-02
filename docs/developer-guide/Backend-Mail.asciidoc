@@ -325,8 +325,19 @@ IMAP fetches with `BODY.PEEK[]`, so reading a message doesn't mark it.
 
 POP3 has one folder, `INBOX`, and no read mark. There `unseenOnly` is ignored
 and `markSeen` does nothing, so delete what you've handled or remember its
-UID. A POP3 delete takes effect when `close` ends the session cleanly. An IMAP
-delete flags the message and expunges the folder at once.
+UID. A POP3 delete takes effect when `close` ends the session cleanly.
+
+An IMAP delete flags the message as deleted. When the server supports UIDPLUS,
+which most do, the message is then removed at once, and no other message is
+touched. Without UIDPLUS the message is only flagged, because removing it
+would also remove every message another client flagged and hasn't removed
+yet. It goes when `close` ends the session, or when you call `expunge()` on
+the `ImapStore`, and either one removes every flagged message in the folder.
+
+A message larger than `cn1.mail.store.maxMessageSize` isn't read. `fetch`
+still lists it, with a null `getMessage()` and the reason in `getSkipped()`,
+and reads the rest of the folder. Its UID works with `delete`, so a reader can
+clear it out of the way.
 
 As with SMTP, credentials never cross a connection that isn't encrypted unless
 `allowInsecureAuth` is set.

@@ -23,6 +23,7 @@
 package com.codename1.backend.mail;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -86,7 +87,8 @@ class DkimSignerTest {
         List<String> fields = DkimSigner.fields(signed, DkimSigner.bodyStart(signed));
         String dkim = fields.get(0);
         String flat = dkim.replace("\r\n", "");
-        assertTrue(flat.contains("h=from:to:subject;"), flat);
+        assertTrue(flat.contains("h=from:from:to:to:cc:subject:subject:date:message-id:"
+                + "reply-to;"), flat);
         assertTrue(flat.contains("bh=" + bh("Hello  world \r\n\r\n") + ";"), flat);
 
         int bAt = dkim.lastIndexOf("b=");
@@ -98,5 +100,47 @@ class DkimSignerTest {
         v.initVerify(kp.getPublic());
         v.update(input.getBytes(StandardCharsets.ISO_8859_1));
         assertTrue(v.verify(Base64.getDecoder().decode(sig)));
+
+        assertTrue(verify(signed, kp));
+        byte[] tampered = b("From: evil@example.net\r\n" + s);
+        assertFalse(verify(tampered, kp));
+        byte[] appended = b(s.replace("X-Other: no\r\n", "X-Other: no\r\nSubject: Pay\r\n"));
+        assertFalse(verify(appended, kp));
+    }
+
+    /// A verifier that follows h= as RFC 6376 section 5.4.2 says: each name takes
+    /// the bottom-most instance not yet used, and a name with none left adds nothing.
+    private static boolean verify(byte[] signed, KeyPair kp) throws Exception {
+        List<String> fields = DkimSigner.fields(signed, DkimSigner.bodyStart(signed));
+        int d = -1;
+        for (int i = 0; i < fields.size(); i++) {
+            if (fields.get(i).startsWith("DKIM-Signature:")) {
+                d = i;
+            }
+        }
+        String dkim = fields.get(d);
+        String flat = dkim.replace("\r\n", "");
+        int h = flat.indexOf(" h=");
+        String[] names = flat.substring(h + 3, flat.indexOf(';', h)).split(":");
+        boolean[] used = new boolean[fields.size()];
+        used[d] = true;
+        StringBuilder in = new StringBuilder();
+        for (String n : names) {
+            for (int i = fields.size() - 1; i >= 0; i--) {
+                String f = fields.get(i);
+                if (!used[i] && f.regionMatches(true, 0, n + ":", 0, n.length() + 1)) {
+                    used[i] = true;
+                    in.append(DkimSigner.relaxedHeader(f)).append("\r\n");
+                    break;
+                }
+            }
+        }
+        int bAt = dkim.lastIndexOf("b=");
+        String sig = dkim.substring(bAt + 2).replace("\r\n", "").replace(" ", "");
+        in.append(DkimSigner.relaxedHeader(dkim.substring(0, bAt + 2)));
+        Signature v = Signature.getInstance("SHA256withRSA");
+        v.initVerify(kp.getPublic());
+        v.update(in.toString().getBytes(StandardCharsets.ISO_8859_1));
+        return v.verify(Base64.getDecoder().decode(sig));
     }
 }

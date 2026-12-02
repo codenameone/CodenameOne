@@ -144,16 +144,25 @@ public final class DkimSigner {
         StringBuilder names = new StringBuilder();
         boolean[] used = new boolean[fields.size()];
         for (String h : headers) {
-            int at = last(fields, used, h);
-            if (at < 0) {
-                continue;
+            boolean over = oversigned(h);
+            while (true) {
+                int at = last(fields, used, h);
+                if (at < 0) {
+                    break;
+                }
+                used[at] = true;
+                signed.append(relaxedHeader(fields.get(at))).append("\r\n");
+                appendName(names, h);
+                if (!over) {
+                    break;
+                }
             }
-            used[at] = true;
-            signed.append(relaxedHeader(fields.get(at))).append("\r\n");
-            if (names.length() > 0) {
-                names.append(':');
+            // RFC 6376 sections 5.4.2 and 8.15: naming a header once more than it
+            // occurs signs its absence, so a From or Subject added or prepended in
+            // transit breaks the signature instead of being shown to the reader.
+            if (over) {
+                appendName(names, h);
             }
-            names.append(asciiLower(h));
         }
         String field = "DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=" + domain
                 + "; s=" + selector + "; t=" + seconds + ";\r\n h=" + names + ";\r\n bh="
@@ -169,6 +178,26 @@ public final class DkimSigner {
         byte[] exact = new byte[out.length()];
         System.arraycopy(out.bytes(), 0, exact, 0, exact.length);
         return exact;
+    }
+
+    /// The headers listed in `h=` once more than they occur.
+    private static final String[] OVERSIGNED = {"From", "Subject", "To", "Cc", "Reply-To",
+        "Date", "Message-ID"};
+
+    private static boolean oversigned(String name) {
+        for (String o : OVERSIGNED) {
+            if (o.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void appendName(StringBuilder names, String h) {
+        if (names.length() > 0) {
+            names.append(':');
+        }
+        names.append(asciiLower(h));
     }
 
     private static String fold(String b64) {

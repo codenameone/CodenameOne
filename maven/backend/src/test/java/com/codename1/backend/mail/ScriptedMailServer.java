@@ -87,7 +87,15 @@ final class ScriptedMailServer implements AutoCloseable {
     }
 
     Config config(String protocol, boolean allowInsecure) {
+        return config(protocol, allowInsecure, 0);
+    }
+
+    /// As above, with `cn1.mail.store.maxMessageSize` when `maxMessageSize` is positive.
+    Config config(String protocol, boolean allowInsecure, int maxMessageSize) {
         Properties p = new Properties();
+        if (maxMessageSize > 0) {
+            p.setProperty("cn1.mail.store.maxMessageSize", String.valueOf(maxMessageSize));
+        }
         p.setProperty("cn1.mail.store.protocol", protocol);
         p.setProperty("cn1.mail.store.host", "127.0.0.1");
         p.setProperty("cn1.mail.store.port", String.valueOf(port()));

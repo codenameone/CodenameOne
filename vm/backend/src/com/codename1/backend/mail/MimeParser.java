@@ -22,7 +22,6 @@
  */
 package com.codename1.backend.mail;
 
-import com.codename1.backend.Base64;
 import com.codename1.backend.ByteSink;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
@@ -229,19 +228,50 @@ public final class MimeParser {
     }
 
     static byte[] base64(byte[] m, int start, int end) {
-        StringBuilder sb = new StringBuilder(end - start);
+        // Decoded by hand and leniently: anything outside the alphabet is skipped,
+        // and the unused low bits of a final group are ignored rather than making
+        // the whole text invalid. Senders that split a character across RFC 2047
+        // words often leave them set (=?UTF-8?B?w4==?= for the first byte of U+00E4).
+        ByteSink out = new ByteSink(Math.max(16, (end - start) * 3 / 4));
+        int acc = 0;
+        int bits = 0;
         for (int i = start; i < end; i++) {
-            char c = (char) (m[i] & 0xff);
-            if (c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
-                    || c == '+' || c == '/') {
-                sb.append(c);
+            int v = base64Value(m[i] & 0xff);
+            if (v < 0) {
+                if (m[i] == '=') {
+                    // Padding ends a group; its leftover bits are not data.
+                    acc = 0;
+                    bits = 0;
+                }
+                continue;
+            }
+            acc = (acc << 6) | v;
+            bits += 6;
+            if (bits >= 8) {
+                bits -= 8;
+                out.put((acc >> bits) & 0xff);
+                acc &= (1 << bits) - 1;
             }
         }
-        while (sb.length() % 4 != 0) {
-            sb.append('=');
+        byte[] result = new byte[out.length()];
+        System.arraycopy(out.bytes(), 0, result, 0, result.length);
+        return result;
+    }
+
+    private static int base64Value(int c) {
+        if (c >= 'A' && c <= 'Z') {
+            return c - 'A';
         }
-        byte[] out = Base64.decode(sb.toString());
-        return out == null ? new byte[0] : out;
+        if (c >= 'a' && c <= 'z') {
+            return c - 'a' + 26;
+        }
+        if (c >= '0' && c <= '9') {
+            return c - '0' + 52;
+        }
+        if (c == '+') {
+            return 62;
+        }
+        return c == '/' ? 63 : -1;
     }
 
     /// Quoted-printable (RFC 2045), or with `underscores` the Q encoding of an
@@ -288,11 +318,18 @@ public final class MimeParser {
             return value;
         }
         StringBuilder out = new StringBuilder(value.length());
+        // RFC 2047 section 5: adjacent words of one charset and encoding are one
+        // byte run, so a multi-byte character split across two words is decoded
+        // only once both halves are in hand.
+        ByteSink run = new ByteSink(64);
+        String runCharset = null;
+        char runEncoding = 0;
         int i = 0;
         boolean lastWasWord = false;
         while (true) {
             int startWord = value.indexOf("=?", i);
             if (startWord < 0) {
+                flushRun(out, run, runCharset);
                 out.append(value, i, value.length());
                 return out.toString();
             }
@@ -302,41 +339,69 @@ public final class MimeParser {
             if (close < 0) {
                 // No "?=" after this point means none after any later start either;
                 // rescanning from each "=?" would be quadratic on a hostile header.
+                flushRun(out, run, runCharset);
                 out.append(value, i, value.length());
                 return out.toString();
             }
-            String decoded = close < 0 || q2 != q1 + 2 ? null
-                    : decodeWord(value.substring(startWord + 2, q1), value.charAt(q1 + 1),
-                    value.substring(q2 + 1, close));
-            if (decoded == null) {
+            byte[] raw = q2 != q1 + 2 ? null
+                    : wordBytes(value.charAt(q1 + 1), value.substring(q2 + 1, close));
+            if (raw == null) {
+                flushRun(out, run, runCharset);
+                runCharset = null;
                 out.append(value, i, startWord + 2);
                 i = startWord + 2;
                 lastWasWord = false;
                 continue;
             }
-            String between = value.substring(i, startWord);
-            if (!(lastWasWord && between.trim().length() == 0)) {
-                out.append(between);
+            String charset = value.substring(startWord + 2, q1);
+            int star = charset.indexOf('*');
+            if (star >= 0) {
+                charset = charset.substring(0, star);
             }
-            out.append(decoded);
+            char encoding = value.charAt(q1 + 1);
+            boolean adjacent = lastWasWord && blank(value, i, startWord);
+            if (!adjacent || !charset.equalsIgnoreCase(runCharset)
+                    || (encoding | 0x20) != (runEncoding | 0x20)) {
+                flushRun(out, run, runCharset);
+                if (!adjacent) {
+                    out.append(value, i, startWord);
+                }
+                runCharset = charset;
+                runEncoding = encoding;
+            }
+            run.put(raw, 0, raw.length);
             lastWasWord = true;
             i = close + 2;
         }
     }
 
-    private static String decodeWord(String charset, char encoding, String data) {
-        int star = charset.indexOf('*');
-        String cs = star < 0 ? charset : charset.substring(0, star);
-        byte[] bytes = ascii(data);
-        byte[] raw;
-        if (encoding == 'B' || encoding == 'b') {
-            raw = base64(bytes, 0, bytes.length);
-        } else if (encoding == 'Q' || encoding == 'q') {
-            raw = quotedPrintable(bytes, 0, bytes.length, true);
-        } else {
-            return null;
+    private static boolean blank(String s, int from, int to) {
+        for (int k = from; k < to; k++) {
+            char c = s.charAt(k);
+            if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+                return false;
+            }
         }
-        return decodeText(raw, 0, raw.length, cs);
+        return true;
+    }
+
+    private static void flushRun(StringBuilder out, ByteSink run, String charset) {
+        if (run.length() > 0) {
+            out.append(decodeText(run.bytes(), 0, run.length(), charset));
+            run.reset();
+        }
+    }
+
+    /// The bytes of one encoded word's text, or null for an unknown encoding.
+    private static byte[] wordBytes(char encoding, String data) {
+        byte[] bytes = ascii(data);
+        if (encoding == 'B' || encoding == 'b') {
+            return base64(bytes, 0, bytes.length);
+        }
+        if (encoding == 'Q' || encoding == 'q') {
+            return quotedPrintable(bytes, 0, bytes.length, true);
+        }
+        return null;
     }
 
     /// `data` in `charset`. Only UTF-8 and ISO-8859-1 (with US-ASCII) are

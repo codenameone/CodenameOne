@@ -45,19 +45,46 @@ import java.util.List;
 ///   `UID FETCH <uid> BODY.PEEK[]` per message, which leaves its read mark
 ///   alone; [#markSeen] sets it.
 /// - [#markSeen] and [#delete] act on the folder of the last [#fetch].
-///   [#delete] flags the message `\Deleted` and EXPUNGEs, which also removes
-///   any other message already flagged so in that folder.
+///   [#delete] flags the message `\Deleted`. When the server advertises
+///   UIDPLUS (RFC 4315) it then removes that message alone with
+///   `UID EXPUNGE <uid>`. Without UIDPLUS the message is only flagged: a bare
+///   EXPUNGE would also remove every message another client flagged
+///   `\Deleted` and has not yet expunged. It is removed when [#close] ends
+///   the session (IMAP `CLOSE`) or when [#expunge] is called, and both remove
+///   every flagged message in the folder.
+/// - A message larger than `cn1.mail.store.maxMessageSize` is drained from
+///   the connection without being kept and listed as skipped
+///   ([FetchedMail#getSkipped]); the rest of the folder is still read.
 ///
 /// A `NO` or `BAD` reply is a [MailException] carrying the server's text.
 public final class ImapStore extends StoreConnection implements MailReceiver {
     private int tag;
     private String selected;
-    private final List<String> untagged = new ArrayList<String>();
-    private final List<byte[]> literals = new ArrayList<byte[]>();
-    /// The bytes held in [#literals] for the command under way. A server may send
-    /// any number of untagged literals before its tagged reply, so the total is
-    /// held to `maxMessageSize`, not only each one.
+    private final List<Untagged> untagged = new ArrayList<Untagged>();
+    /// The literal bytes read for the command under way, kept or drained. A
+    /// server may send any number of untagged literals before its tagged reply,
+    /// so the total is held to `maxMessageSize` (plus one oversized literal,
+    /// which is drained) and passing it ends the session.
     private long literalBytes;
+    /// Whether an oversized literal was already drained for this command; a
+    /// second one is a hostile server, not a large message.
+    private boolean drained;
+    /// Null until CAPABILITY is asked, then whether it lists UIDPLUS.
+    private Boolean uidPlus;
+    /// A message was flagged `\Deleted` without UIDPLUS, so [#close] sends CLOSE.
+    private boolean pendingExpunge;
+
+    /// One untagged response: the line with its literals cut out, and the
+    /// literal that followed `BODY[]` in it, if any.
+    private static final class Untagged {
+        final String line;
+        byte[] body;
+        boolean bodyTooLarge;
+
+        Untagged(String line) {
+            this.line = line;
+        }
+    }
 
     private ImapStore(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
             int maxMessageSize) {
@@ -142,14 +169,15 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
     private void run(String command, String what, String continuation, boolean auth)
             throws IOException {
         untagged.clear();
-        literals.clear();
         literalBytes = 0;
+        drained = false;
         tag++;
         String t = "A" + tag;
         command(t + " " + command);
         boolean answered = false;
         while (true) {
-            String l = response();
+            Untagged u = new Untagged(null);
+            String l = response(u);
             if (l.startsWith("+")) {
                 if (continuation != null && !answered) {
                     command(continuation);
@@ -168,7 +196,10 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
                 }
                 throw new MailException(msg);
             } else if (l.startsWith("*")) {
-                untagged.add(l);
+                Untagged done = new Untagged(l);
+                done.body = u.body;
+                done.bodyTooLarge = u.bodyTooLarge;
+                untagged.add(done);
             } else {
                 throw new MailException("Malformed reply from the mail server: " + quote(l));
             }
@@ -176,8 +207,9 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
     }
 
     /// One response line; a `{n}` at its end is a literal of exactly n bytes,
-    /// read into [#literals], after which the line continues.
-    private String response() throws IOException {
+    /// after which the line continues. A literal right after `BODY[]` is kept in
+    /// `into`, or drained and marked too large; any other literal is drained.
+    private String response(Untagged into) throws IOException {
         String l = readLine();
         StringBuilder whole = null;
         while (l.endsWith("}")) {
@@ -188,17 +220,32 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             long n = 0;
             for (int i = open + 1; i < l.length() - 1; i++) {
                 char c = l.charAt(i);
-                if (c < '0' || c > '9' || n > maxMessageSize) {
+                if (c < '0' || c > '9' || n > Integer.MAX_VALUE) {
                     throw new MailException("Malformed literal from the mail server");
                 }
                 n = n * 10 + (c - '0');
             }
-            literalBytes += n;
-            if (n > maxMessageSize || literalBytes > maxMessageSize) {
-                throw new MailException("A message is larger than "
-                        + "cn1.mail.store.maxMessageSize");
+            boolean body = endsWithBody(l, open);
+            if (n > maxMessageSize) {
+                if (drained || !body) {
+                    throw new MailException("The mail server sent more than "
+                            + "cn1.mail.store.maxMessageSize in one reply");
+                }
+                drained = true;
+                drain(n);
+                into.body = null;
+                into.bodyTooLarge = true;
+            } else {
+                literalBytes += n;
+                if (literalBytes > maxMessageSize) {
+                    throw new MailException("The mail server sent more than "
+                            + "cn1.mail.store.maxMessageSize in one reply");
+                }
+                byte[] data = wire.readFully((int) n);
+                if (body) {
+                    into.body = data;
+                }
             }
-            literals.add(wire.readFully((int) n));
             if (whole == null) {
                 whole = new StringBuilder(l);
             } else {
@@ -210,6 +257,25 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             return l;
         }
         return whole.append(l).toString();
+    }
+
+    /// Reads and discards `n` literal bytes, a block at a time.
+    private void drain(long n) throws IOException {
+        long left = n;
+        while (left > 0) {
+            int chunk = (int) Math.min(left, 65536);
+            wire.readFully(chunk);
+            left -= chunk;
+        }
+    }
+
+    /// Whether the text before the `{` at `open` ends with `BODY[]`.
+    private static boolean endsWithBody(String l, int open) {
+        int end = open;
+        while (end > 0 && l.charAt(end - 1) == ' ') {
+            end--;
+        }
+        return end >= 6 && l.regionMatches(true, end - 6, "BODY[]", 0, 6);
     }
 
     private void select(String folder) throws IOException {
@@ -229,7 +295,8 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
         select(folder);
         run(unseenOnly ? "UID SEARCH UNSEEN" : "UID SEARCH ALL", "SEARCH", null, false);
         List<String> uids = new ArrayList<String>();
-        for (String l : untagged) {
+        for (Untagged u : untagged) {
+            String l = u.line;
             if (l.regionMatches(true, 0, "* SEARCH", 0, 8)) {
                 int i = 8;
                 while (i < l.length()) {
@@ -245,13 +312,67 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
         List<FetchedMail> out = new ArrayList<FetchedMail>(uids.size());
         for (String uid : uids) {
             run("UID FETCH " + uid + " BODY.PEEK[]", "FETCH", null, false);
-            // A message expunged by another session since the search answers
-            // no FETCH, and is skipped.
-            if (!literals.isEmpty()) {
-                out.add(new FetchedMail(uid, MimeParser.parse(literals.get(0))));
+            // Only the FETCH response carrying BODY[] for this uid counts; a
+            // server may send unsolicited FETCH responses (flag changes, other
+            // messages) in the same reply. A message expunged by another
+            // session since the search answers none, and is left out.
+            for (Untagged u : untagged) {
+                if ((u.body != null || u.bodyTooLarge) && isFetch(u.line)
+                        && uid.equals(fetchUid(u.line))) {
+                    if (u.bodyTooLarge) {
+                        out.add(new FetchedMail(uid, null, Pop3Store.TOO_LARGE));
+                    } else {
+                        out.add(new FetchedMail(uid, MimeParser.parse(u.body)));
+                    }
+                    break;
+                }
             }
         }
         return out;
+    }
+
+    /// Whether `l` is `* <n> FETCH ...`.
+    private static boolean isFetch(String l) {
+        if (!l.startsWith("* ")) {
+            return false;
+        }
+        int i = 2;
+        while (i < l.length() && l.charAt(i) >= '0' && l.charAt(i) <= '9') {
+            i++;
+        }
+        return i > 2 && l.regionMatches(true, i, " FETCH ", 0, 7);
+    }
+
+    /// The value of the `UID` item of a FETCH response, or null.
+    private static String fetchUid(String l) {
+        int i = 0;
+        while (true) {
+            int at = indexOfIgnoreCase(l, "UID ", i);
+            if (at < 0) {
+                return null;
+            }
+            char before = at == 0 ? ' ' : l.charAt(at - 1);
+            if (before == '(' || before == ' ') {
+                int s = at + 4;
+                int e = s;
+                while (e < l.length() && l.charAt(e) >= '0' && l.charAt(e) <= '9') {
+                    e++;
+                }
+                if (e > s) {
+                    return l.substring(s, e);
+                }
+            }
+            i = at + 4;
+        }
+    }
+
+    private static int indexOfIgnoreCase(String l, String what, int from) {
+        for (int i = from; i + what.length() <= l.length(); i++) {
+            if (l.regionMatches(true, i, what, 0, what.length())) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static String number(String s) throws MailException {
@@ -281,8 +402,47 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
 
     @Override
     public void delete(String uid) throws IOException {
-        run("UID STORE " + uid(uid) + " +FLAGS (\\Deleted)", "STORE", null, false);
+        String n = uid(uid);
+        run("UID STORE " + n + " +FLAGS (\\Deleted)", "STORE", null, false);
+        if (hasUidPlus()) {
+            run("UID EXPUNGE " + n, "UID EXPUNGE", null, false);
+        } else {
+            pendingExpunge = true;
+        }
+    }
+
+    /// Removes every message flagged `\Deleted` in the folder of the last
+    /// [#fetch], including any another client flagged. Needed only when the
+    /// server lacks UIDPLUS and the messages must go before [#close].
+    public void expunge() throws IOException {
+        if (selected == null) {
+            throw new MailException("No folder is selected; fetch first");
+        }
         run("EXPUNGE", "EXPUNGE", null, false);
+        pendingExpunge = false;
+    }
+
+    private boolean hasUidPlus() throws IOException {
+        if (uidPlus == null) {
+            run("CAPABILITY", "CAPABILITY", null, false);
+            boolean found = false;
+            for (Untagged u : untagged) {
+                String l = u.line;
+                if (l.regionMatches(true, 0, "* CAPABILITY ", 0, 13)) {
+                    int i = 13;
+                    while (i < l.length()) {
+                        int sp = l.indexOf(' ', i);
+                        int end = sp < 0 ? l.length() : sp;
+                        if (end - i == 7 && l.regionMatches(true, i, "UIDPLUS", 0, 7)) {
+                            found = true;
+                        }
+                        i = end + 1;
+                    }
+                }
+            }
+            uidPlus = Boolean.valueOf(found);
+        }
+        return uidPlus.booleanValue();
     }
 
     @Override
@@ -291,6 +451,10 @@ public final class ImapStore extends StoreConnection implements MailReceiver {
             return;
         }
         try {
+            if (pendingExpunge) {
+                run("CLOSE", "CLOSE", null, false);
+                pendingExpunge = false;
+            }
             run("LOGOUT", "LOGOUT", null, false);
         } finally {
             closeSocket();

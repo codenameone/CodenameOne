@@ -24,14 +24,38 @@ package com.codename1.backend.mail;
 
 /// A message a [MailReceiver] fetched: its uid, which [MailReceiver#markSeen]
 /// and [MailReceiver#delete] take, and the parsed message.
+///
+/// A message the receiver would not read -- one larger than
+/// `cn1.mail.store.maxMessageSize` -- is still listed, with a null
+/// [#getMessage] and the reason in [#getSkipped], so that one oversized message
+/// neither hides the rest of the folder nor goes unnoticed. Its uid works with
+/// [MailReceiver#delete] like any other.
 public final class FetchedMail {
     private final String uid;
     private final ReceivedMessage message;
+    private final String skipped;
 
     /// A message under the uid the server gave it.
     public FetchedMail(String uid, ReceivedMessage message) {
+        this(uid, message, null);
+    }
+
+    /// A message under the uid the server gave it, or, when `skipped` is not
+    /// null, one that was not read for that reason and has no message.
+    public FetchedMail(String uid, ReceivedMessage message, String skipped) {
         this.uid = uid;
         this.message = message;
+        this.skipped = skipped;
+    }
+
+    /// Why the message was not read, or null when [#getMessage] holds it.
+    public String getSkipped() {
+        return skipped;
+    }
+
+    /// True when the message was not read; see [#getSkipped].
+    public boolean isSkipped() {
+        return skipped != null;
     }
 
     /// The uid the server gave the message: the IMAP UID, or the POP3 UIDL.
@@ -39,7 +63,7 @@ public final class FetchedMail {
         return uid;
     }
 
-    /// The message, parsed by [MimeParser].
+    /// The message, parsed by [MimeParser], or null when it was skipped.
     public ReceivedMessage getMessage() {
         return message;
     }

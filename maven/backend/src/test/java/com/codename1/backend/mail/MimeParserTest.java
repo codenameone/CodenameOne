@@ -89,4 +89,14 @@ class MimeParserTest {
         assertEquals("r\u00e9sum\u00e9.pdf", m.getAttachments().get(0).getFilename());
         assertArrayEquals(new byte[] {1, 2, 3}, m.getAttachments().get(0).getData());
     }
+
+    @Test
+    void splitEncodedWordsJoinTheirBytes() {
+        assertEquals("\u00e4", MimeParser.decodeWords("=?UTF-8?B?w4==?= =?UTF-8?B?pA==?="));
+        assertEquals("\u00e4b", MimeParser.decodeWords("=?utf-8?q?=C3?=\r\n =?UTF-8?Q?=A4b?="));
+        assertEquals("a \u00e9", MimeParser.decodeWords("a =?ISO-8859-1?Q?=E9?="));
+        assertEquals("\u00e9\u00e4", MimeParser.decodeWords(
+                "=?ISO-8859-1?Q?=E9?= =?UTF-8?B?w6Q=?="));
+        assertEquals("x =?bad", MimeParser.decodeWords("x =?bad"));
+    }
 }

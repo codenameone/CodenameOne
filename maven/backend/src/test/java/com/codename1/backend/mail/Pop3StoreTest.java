@@ -23,6 +23,8 @@
 package com.codename1.backend.mail;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.List;
@@ -69,6 +71,33 @@ class Pop3StoreTest {
         try (ScriptedMailServer server = new ScriptedMailServer(script)) {
             assertThrows(MailAuthenticationException.class,
                     () -> MailReceivers.fromConfig(server.config("pop3", false)));
+            server.verify(script.length);
+        }
+    }
+
+    @Test
+    void oversizedMessageIsReadThroughAndSkipped() throws Throwable {
+        String[] script = {
+            "S: +OK ready",
+            "C: USER bob", "S: +OK",
+            "C: PASS s3cret", "S: +OK logged in",
+            "C: STAT", "S: +OK 2 999",
+            "C: UIDL", "S: +OK", "S: 1 big", "S: 2 small", "S: .",
+            "C: RETR 1", "S: +OK",
+            "S: From: a@example.com", "S: ", "S: " + "x".repeat(150), "S: " + "y".repeat(150),
+            "S: .",
+            "C: RETR 2", "S: +OK",
+            "S: Subject: Small", "S: ", "S: ok", "S: .",
+            "C: DELE 1", "S: +OK",
+        };
+        try (ScriptedMailServer server = new ScriptedMailServer(script)) {
+            MailReceiver r = MailReceivers.fromConfig(server.config("pop3", true, 200));
+            List<FetchedMail> mail = r.fetch("INBOX", true);
+            assertEquals(2, mail.size());
+            assertTrue(mail.get(0).isSkipped());
+            assertNull(mail.get(0).getMessage());
+            assertEquals("Small", mail.get(1).getMessage().getSubject());
+            r.delete("big");
             server.verify(script.length);
         }
     }

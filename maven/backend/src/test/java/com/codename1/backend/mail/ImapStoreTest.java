@@ -24,6 +24,7 @@ package com.codename1.backend.mail;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -46,8 +47,9 @@ class ImapStoreTest {
             "S: A4 OK done",
             "C: A5 UID STORE 42 +FLAGS (\\Seen)", "S: A5 OK done",
             "C: A6 UID STORE 42 +FLAGS (\\Deleted)", "S: A6 OK done",
-            "C: A7 EXPUNGE", "S: * 1 EXPUNGE", "S: A7 OK done",
-            "C: A8 LOGOUT", "S: * BYE", "S: A8 OK bye",
+            "C: A7 CAPABILITY", "S: * CAPABILITY IMAP4rev1 UIDPLUS IDLE", "S: A7 OK done",
+            "C: A8 UID EXPUNGE 42", "S: * 1 EXPUNGE", "S: A8 OK done",
+            "C: A9 LOGOUT", "S: * BYE", "S: A9 OK bye",
         };
         try (ScriptedMailServer server = new ScriptedMailServer(script)) {
             MailReceiver r = MailReceivers.fromConfig(server.config("imap", true));
@@ -85,6 +87,80 @@ class ImapStoreTest {
         try (ScriptedMailServer server = new ScriptedMailServer(script)) {
             assertThrows(MailAuthenticationException.class,
                     () -> MailReceivers.fromConfig(server.config("imap", false)));
+            server.verify(script.length);
+        }
+    }
+
+    @Test
+    void deleteWithoutUidPlusLeavesExpungeToClose() throws Throwable {
+        String[] script = {
+            "S: * OK IMAP ready",
+            "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
+            "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
+            "C: A3 UID SEARCH ALL", "S: A3 OK done",
+            "C: A4 UID STORE 7 +FLAGS (\\Deleted)", "S: A4 OK done",
+            "C: A5 CAPABILITY", "S: * CAPABILITY IMAP4rev1", "S: A5 OK done",
+            "C: A6 UID STORE 8 +FLAGS (\\Deleted)", "S: A6 OK done",
+            "C: A7 CLOSE", "S: A7 OK closed",
+            "C: A8 LOGOUT", "S: * BYE", "S: A8 OK bye",
+        };
+        try (ScriptedMailServer server = new ScriptedMailServer(script)) {
+            MailReceiver r = MailReceivers.fromConfig(server.config("imap", true));
+            assertTrue(r.fetch("INBOX", false).isEmpty());
+            r.delete("7");
+            r.delete("8");
+            r.close();
+            server.verify(script.length);
+        }
+    }
+
+    @Test
+    void oversizedMessageIsSkippedAndTheRestFetched() throws Throwable {
+        String big = "From: a@example.com\r\n\r\n" + "x".repeat(300) + "\r\n";
+        String[] script = {
+            "S: * OK IMAP ready",
+            "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
+            "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
+            "C: A3 UID SEARCH ALL", "S: * SEARCH 5 6", "S: A3 OK done",
+            "C: A4 UID FETCH 5 BODY.PEEK[]",
+            "S: * 1 FETCH (UID 5 BODY[] {" + big.length() + "}\r\n" + big + ")",
+            "S: A4 OK done",
+            "C: A5 UID FETCH 6 BODY.PEEK[]",
+            "S: * 2 FETCH (UID 6 BODY[] {" + BODY.length() + "}\r\n" + BODY + ")",
+            "S: A5 OK done",
+        };
+        try (ScriptedMailServer server = new ScriptedMailServer(script)) {
+            MailReceiver r = MailReceivers.fromConfig(server.config("imap", true, 200));
+            List<FetchedMail> mail = r.fetch("INBOX", false);
+            assertEquals(2, mail.size());
+            assertEquals("5", mail.get(0).getUid());
+            assertTrue(mail.get(0).isSkipped());
+            assertNull(mail.get(0).getMessage());
+            assertEquals("Report", mail.get(1).getMessage().getSubject());
+            assertFalse(mail.get(1).isSkipped());
+            server.verify(script.length);
+        }
+    }
+
+    @Test
+    void fetchTakesTheBodyOfTheRequestedUidOnly() throws Throwable {
+        String other = "From: b@example.com\r\nSubject: Other\r\n\r\nno\r\n";
+        String[] script = {
+            "S: * OK IMAP ready",
+            "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
+            "C: A2 SELECT \"INBOX\"", "S: A2 OK done",
+            "C: A3 UID SEARCH ALL", "S: * SEARCH 42", "S: A3 OK done",
+            "C: A4 UID FETCH 42 BODY.PEEK[]",
+            "S: * 3 FETCH (FLAGS (\\Seen) UID 99)",
+            "S: * 2 FETCH (UID 99 BODY[] {" + other.length() + "}\r\n" + other + ")",
+            "S: * 1 FETCH (BODY[] {" + BODY.length() + "}\r\n" + BODY + " UID 42)",
+            "S: A4 OK done",
+        };
+        try (ScriptedMailServer server = new ScriptedMailServer(script)) {
+            MailReceiver r = MailReceivers.fromConfig(server.config("imap", true));
+            List<FetchedMail> mail = r.fetch("INBOX", false);
+            assertEquals(1, mail.size());
+            assertEquals("Report", mail.get(0).getMessage().getSubject());
             server.verify(script.length);
         }
     }

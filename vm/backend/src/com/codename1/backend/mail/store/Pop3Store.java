@@ -42,9 +42,13 @@ import java.util.Map;
 /// and [#markSeen] does nothing, so a reader that must not see a message
 /// twice deletes it or remembers its uid. A [#delete] takes effect when the
 /// session ends with QUIT in [#close]; a dropped connection deletes nothing.
+///
+/// A message larger than `cn1.mail.store.maxMessageSize` is read through
+/// without being kept and listed as skipped ([FetchedMail#getSkipped]).
 public final class Pop3Store extends StoreConnection implements MailReceiver {
     private final Map<String, Integer> numbers = new HashMap<String, Integer>();
     private final ByteSink line = new ByteSink(256);
+    static final String TOO_LARGE = "larger than cn1.mail.store.maxMessageSize";
 
     private Pop3Store(Tcp tcp, String host, String caFile, boolean allowInsecureAuth,
             int maxMessageSize) {
@@ -131,7 +135,12 @@ public final class Pop3Store extends StoreConnection implements MailReceiver {
         List<FetchedMail> out = new ArrayList<FetchedMail>(order.size());
         for (String uid : order) {
             ok(call("RETR " + numbers.get(uid)), "RETR");
-            out.add(new FetchedMail(uid, MimeParser.parse(readMultiline())));
+            byte[] raw = readMultiline();
+            if (raw == null) {
+                out.add(new FetchedMail(uid, null, TOO_LARGE));
+            } else {
+                out.add(new FetchedMail(uid, MimeParser.parse(raw)));
+            }
         }
         return out;
     }
@@ -152,9 +161,12 @@ public final class Pop3Store extends StoreConnection implements MailReceiver {
     }
 
     /// The body of a multi-line reply, up to the lone dot, dot-unstuffed and
-    /// with CR LF line ends.
+    /// with CR LF line ends; null when it is larger than `maxMessageSize`. An
+    /// oversized body is still read through to its dot, without keeping it, so
+    /// the session stays in step for the next command.
     private byte[] readMultiline() throws IOException {
         ByteSink msg = new ByteSink(4096);
+        boolean tooLarge = false;
         while (true) {
             readRawLine(line);
             byte[] b = line.bytes();
@@ -163,13 +175,17 @@ public final class Pop3Store extends StoreConnection implements MailReceiver {
                 break;
             }
             int from = n > 0 && b[0] == '.' ? 1 : 0;
-            if (msg.length() + n > maxMessageSize) {
-                throw new MailException("A message is larger than "
-                        + "cn1.mail.store.maxMessageSize");
+            if (tooLarge || msg.length() + n > maxMessageSize) {
+                tooLarge = true;
+                msg.reset();
+                continue;
             }
             msg.put(b, from, n - from);
             msg.put('\r');
             msg.put('\n');
+        }
+        if (tooLarge) {
+            return null;
         }
         byte[] result = new byte[msg.length()];
         System.arraycopy(msg.bytes(), 0, result, 0, result.length);
