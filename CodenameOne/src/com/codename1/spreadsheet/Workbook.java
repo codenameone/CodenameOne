@@ -167,11 +167,20 @@ public final class Workbook {
     /// The XLSX source's default font as written there, kept for a save.
     String xlsxDefaultFont;
 
+    /// The XLSX source's fonts as written, null for one naming a namespace the writer would
+    /// not declare, so a save keeps the ones no cell uses; null for a book not read from one.
+    java.util.List<String> xlsxFonts;
+
     /// The XLSX source's named cell styles as `{font, fill, border, format code, xf open tag,
     /// xf body, low fill id}` per `cellStyleXfs` entry, and its `cellStyles` element as
     /// written; both null for a book that did not come from one.
     java.util.List<String[]> xlsxNamedStyles;
     String xlsxCellStyles;
+
+    /// The XLSX source's custom number formats declared with a built-in code, as
+    /// `{numFmtId, formatCode}`; empty when the source declared none of those but had a
+    /// `numFmts` element, null when it had no element at all.
+    java.util.List<String[]> xlsxBuiltinCodedFormats;
 
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
     WorkbookHistory history;

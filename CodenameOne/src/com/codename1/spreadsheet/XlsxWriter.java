@@ -586,13 +586,41 @@ final class XlsxWriter {
             int builtin = CellFormat.builtinId(book.format(i).code());
             ids[i] = builtin >= 0 ? builtin : FIRST_CUSTOM_FORMAT + custom++;
         }
-        x.raw(HEAD).raw("<styleSheet xmlns=\"").raw(MAIN).raw("\">");
-        if (custom > 0) {
-            x.raw("<numFmts").attr("count", custom).raw(">");
+        x.raw(HEAD).raw("<styleSheet xmlns=\"").raw(MAIN).raw("\"");
+        if (book.xlsxCellStyles != null && book.xlsxCellStyles.indexOf(" xr:uid=") >= 0) {
+            x.raw(" xmlns:xr=\"http://schemas.microsoft.com/office/spreadsheetml/2014/revision\"");
+        }
+        x.raw(">");
+        // the source's custom ids declared with a built-in code, at ids the table left free
+        List<String[]> declared = book.xlsxBuiltinCodedFormats;
+        int extra = declared == null ? 0 : declared.size();
+        int[] extraIds = new int[extra];
+        int next = FIRST_CUSTOM_FORMAT + custom;
+        for (int i = 0; i < extra; i++) {
+            int id = parseId(declared.get(i)[0]);
+            boolean taken = id < next || id == Integer.MAX_VALUE;
+            for (int j = 0; j < i && !taken; j++) {
+                taken = extraIds[j] == id;
+            }
+            if (taken) {
+                id = next;
+                for (int j = 0; j < i; j++) {
+                    if (extraIds[j] >= id) {
+                        id = extraIds[j] + 1;
+                    }
+                }
+            }
+            extraIds[i] = id;
+        }
+        if (custom + extra > 0 || declared != null) {
+            x.raw("<numFmts").attr("count", custom + extra).raw(">");
             for (int i = 0; i < count; i++) {
                 if (ids[i] >= FIRST_CUSTOM_FORMAT) {
                     x.raw("<numFmt").attr("numFmtId", ids[i]).attr("formatCode", book.format(i).code()).raw("/>");
                 }
+            }
+            for (int i = 0; i < extra; i++) {
+                x.raw("<numFmt").attr("numFmtId", extraIds[i]).attr("formatCode", declared.get(i)[1]).raw("/>");
             }
             x.raw("</numFmts>");
         }
@@ -678,6 +706,15 @@ final class XlsxWriter {
                 fmt = builtin >= 0 ? builtin : k < ids.length ? ids[k] : 0;
             }
             namedIds[i] = new int[] {fmt, font, fill, border};
+        }
+        // the source's fonts nothing above uses, after the ones in use
+        List<String> srcFonts = book.xlsxFonts;
+        for (int i = 1; srcFonts != null && i < srcFonts.size(); i++) {
+            String raw = srcFonts.get(i);
+            if (raw != null && !raw.equals(book.xlsxDefaultFont) && fontIds.get(raw) == null) {
+                fontIds.put(raw, Integer.valueOf(fonts.size()));
+                fonts.add(CellStyle.DEFAULT.sourced(new String[] {raw, null, null, null}));
+            }
         }
         x.raw("<fonts").attr("count", fonts.size()).raw(">");
         for (int i = 0; i < fonts.size(); i++) {
@@ -803,6 +840,19 @@ final class XlsxWriter {
             x.raw("</dxfs>");
         }
         x.raw("</styleSheet>");
+    }
+
+    /// A non-negative decimal id, or `Integer.MAX_VALUE` when it is not one.
+    private static int parseId(String s) {
+        int id = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9' || id > 100000000) {
+                return Integer.MAX_VALUE;
+            }
+            id = id * 10 + (c - '0');
+        }
+        return s.length() == 0 ? Integer.MAX_VALUE : id;
     }
 
     /// The named style a cell format was based on in the source, or 0 for the plain one.

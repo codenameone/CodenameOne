@@ -200,6 +200,41 @@ class SpreadsheetHostileFileTest extends UITestBase {
         }
     }
 
+    /// A custom id declared with a built-in code, an empty number format list, a font no cell
+    /// uses and named styles carrying revision ids all survive a save as declared.
+    @Test
+    void declaredFormatsUnusedFontsAndRevisionIdsSurviveASave() throws IOException {
+        String styles = "<styleSheet xmlns=\"" + MAIN + "\" xmlns:xr=\""
+                + "http://schemas.microsoft.com/office/spreadsheetml/2014/revision\">"
+                + "<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"General\"/></numFmts>"
+                + "<fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font>"
+                + "<font><i/><sz val=\"8\"/><name val=\"DejaVu Sans\"/></font></fonts>"
+                + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill>"
+                + "<fill><patternFill patternType=\"gray125\"/></fill></fills>"
+                + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
+                + "<cellStyleXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>"
+                + "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+                + "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
+                + "<cellStyles count=\"2\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"
+                + "<cellStyle name=\"Pivot\" xfId=\"1\" xr:uid=\"{00000000-0005}\"/></cellStyles></styleSheet>";
+        byte[] src = xlsx("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>", styles);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Workbook.read(new ByteArrayInputStream(src), Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        String written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("<numFmt numFmtId=\"164\" formatCode=\"General\"/>"), written);
+        assertTrue(written.contains("<i/><sz val=\"8\"/><name val=\"DejaVu Sans\"/>"), written);
+        assertTrue(written.contains("xr:uid=\"{00000000-0005}\""), written);
+        assertTrue(written.contains("xmlns:xr="), written);
+
+        String empty = styles.substring(0, styles.indexOf("<numFmts")) + "<numFmts count=\"0\"/>"
+                + styles.substring(styles.indexOf("</numFmts>") + 10);
+        out.reset();
+        Workbook.read(new ByteArrayInputStream(xlsx("<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>", empty)),
+                Workbook.Format.XLSX).write(out, Workbook.Format.XLSX);
+        written = new String(unzip(out.toByteArray(), "xl/styles.xml"), "UTF-8");
+        assertTrue(written.contains("<numFmts count=\"0\">"), written);
+    }
+
     /// Named cell styles, their alignment and protection, and number formats no cell uses
     /// survive a save, with the ids they name renumbered into the written tables.
     @Test

@@ -29,6 +29,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -174,10 +175,20 @@ final class XlsxReader {
         if (!fontRaw.isEmpty()) {
             book.xlsxDefaultFont = fontRaw.get(0);
         }
+        book.xlsxFonts = fontRaw;
         // every custom number format the file declares, used by a cell or not
-        for (String code : formatCodes.values()) {
+        for (Map.Entry<Integer, String> e : formatCodes.entrySet()) {
+            String code = e.getValue();
             if (CellFormat.builtinId(code) < 0) {
                 book.formatId(code);
+            } else if (e.getKey().intValue() >= 164) {
+                // a custom id declared with a built-in code ("General" under 164): the
+                // format table cannot hold it apart from the built-in, so it is kept as
+                // declared for the writer to repeat
+                if (book.xlsxBuiltinCodedFormats == null) {
+                    book.xlsxBuiltinCodedFormats = new ArrayList<String[]>();
+                }
+                book.xlsxBuiltinCodedFormats.add(new String[] {e.getKey().toString(), code});
             }
         }
         boolean named = sourceNamedStyles(xml, fontRaw, fillRaw, borderRaw);
@@ -215,7 +226,8 @@ final class XlsxReader {
             return false;
         }
         String block = xml.substring(names[0], names[1]);
-        if (prefixed(block)) {
+        // xr:uid revision ids are the one prefix the writer declares for this block
+        if (prefixed(block.replace(" xr:uid=", " uid="))) {
             return false;
         }
         ArrayList<String[]> out = new ArrayList<String[]>();
@@ -457,7 +469,10 @@ final class XlsxReader {
             if (e != XmlScanner.START) {
                 continue;
             }
-            if ("numFmt".equals(x.name)) {
+            if ("numFmts".equals(x.name) && book.xlsxBuiltinCodedFormats == null) {
+                // declared, even empty: the writer repeats the element
+                book.xlsxBuiltinCodedFormats = new ArrayList<String[]>();
+            } else if ("numFmt".equals(x.name)) {
                 String code = x.attr("formatCode");
                 int id = x.intAttr("numFmtId", -1);
                 if (code != null && id >= 0) {
