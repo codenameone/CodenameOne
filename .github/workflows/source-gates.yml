@@ -85,6 +85,20 @@ jobs:
         shell: bash
         run: scripts/check-android-gms-isolation.py
 
+      # The iOS port builds without ARC, so a block storing an autoreleased
+      # object into a __block variable hands the waiting thread a freed
+      # pointer. CN1OidcBrowser.m shipped that and broke every OIDC sign-in;
+      # no Xcode build or lint can see it. Absolute: no baseline.
+      - name: Unit-test the iOS __block ownership gate
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: python3 scripts/test_check_ios_mrc_block_writes.py
+
+      - name: iOS natives own their __block stores, and no check compiles them with ARC
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-ios-mrc-block-writes.py
+
       # Unit-test the gate's classification boundaries before the scan, so a
       # broken gate is reported as a broken gate rather than as a clean tree.
       - name: Unit-test the 16 KB page alignment gate

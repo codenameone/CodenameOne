@@ -96,8 +96,8 @@ API_AVAILABLE(ios(13.0))
 // Single static slot to keep the session strongly referenced for the
 // duration of a flow. The port compiles without ARC (CLANG_ENABLE_OBJC_ARC =
 // NO), so there these hold the +1 reference from -alloc, and
-// cn1OidcClearSession() gives it up. Under ARC (the iOS native-source lint
-// compiles with -fobjc-arc) the slots are strong and assigning nil is enough.
+// cn1OidcClearSession() gives it up. The objc_arc branches below keep the
+// file correct if it is ever compiled with ARC.
 static id g_cn1OidcCurrentSession = nil;
 static id g_cn1OidcCurrentContext = nil;
 
@@ -143,7 +143,15 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
 
     dispatch_async(dispatch_get_main_queue(), ^{
-        ASWebAuthenticationSession *session =
+        // A flow abandoned by the timeout below still owns the globals; give
+        // them up here. Its handler may yet fire, which is why every handler
+        // clears only while the globals are still its own session's.
+        if (g_cn1OidcCurrentSession != nil) {
+            [(ASWebAuthenticationSession *)g_cn1OidcCurrentSession cancel];
+            cn1OidcClearSession();
+        }
+        __block ASWebAuthenticationSession *session = nil;
+        session =
             [[ASWebAuthenticationSession alloc] initWithURL:url
                                           callbackURLScheme:redirectScheme
                                           completionHandler:^(NSURL * _Nullable callbackURL, NSError * _Nullable error) {
@@ -161,7 +169,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_oidcStartAuthorization___java_lang_
                     failure = [error retain];
 #endif
                 }
-                cn1OidcClearSession();
+                if (g_cn1OidcCurrentSession == session) {
+                    cn1OidcClearSession();
+                }
                 dispatch_semaphore_signal(sem);
             }];
 
