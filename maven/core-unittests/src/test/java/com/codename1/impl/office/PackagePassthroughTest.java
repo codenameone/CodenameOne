@@ -382,6 +382,63 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void uneditedSheetKeepsItsControlsVmlAndShapeDrawing() throws IOException {
+        Workbook made = new Workbook();
+        made.addSheet("Data").setCellValue(0, 0, "x");
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        made.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> p = unzip(o.toByteArray());
+        String sheet = "xl/worksheets/sheet1.xml";
+        String vml = "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:x=\"urn:schemas-microsoft-com:"
+                + "office:excel\"><v:shape id=\"_x0000_s1025\"><x:ClientData ObjectType=\"Checkbox\">"
+                + "<x:Checked>1</x:Checked></x:ClientData></v:shape></xml>";
+        String drawing = "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/"
+                + "spreadsheetDrawing\"><!--shapes the model does not hold--></xdr:wsDr>";
+        p.put("xl/drawings/vmlDrawing1.vml", utf(vml));
+        p.put("xl/drawings/drawing1.xml", utf(drawing));
+        replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"vml\" ContentType=\""
+                + "application/vnd.openxmlformats-officedocument.vmlDrawing\"/></Types>");
+        override(p, "/xl/drawings/drawing1.xml", "application/vnd.openxmlformats-officedocument.drawing+xml");
+        p.put("xl/worksheets/_rels/sheet1.xml.rels", rels("<Relationship Id=\"rIdD\" Type=\"" + R
+                + "drawing\" Target=\"../drawings/drawing1.xml\"/><Relationship Id=\"rIdV\" Type=\"" + R
+                + "vmlDrawing\" Target=\"../drawings/vmlDrawing1.vml\"/>"));
+        replace(p, sheet, "</worksheet>", "<drawing r:id=\"rIdD\"/><legacyDrawing r:id=\"rIdV\"/></worksheet>");
+        byte[] source = zip(p);
+
+        Workbook same = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        o.reset();
+        same.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> kept = unzip(PackagePassthrough.carry(source, o.toByteArray(), unedited(same)));
+        String s = str(kept.get(sheet));
+        assertTrue(s.indexOf("<drawing ") >= 0 && s.indexOf("<drawing ") < s.indexOf("<legacyDrawing "), s);
+        boolean vmlKept = false;
+        boolean drawingKept = false;
+        for (Map.Entry<String, byte[]> e : kept.entrySet()) {
+            vmlKept |= vml.equals(str(e.getValue()));
+            drawingKept |= drawing.equals(str(e.getValue()));
+        }
+        assertTrue(vmlKept && drawingKept);
+        Workbook.read(new ByteArrayInputStream(PackagePassthrough.carry(source, o.toByteArray(),
+                unedited(same))), Workbook.Format.XLSX);
+
+        Workbook changed = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        changed.getSheet(0).setCellValue(1, 0, "edited");
+        o.reset();
+        changed.write(o, Workbook.Format.XLSX);
+        String e = str(unzip(PackagePassthrough.carry(source, o.toByteArray(), unedited(changed))).get(sheet));
+        assertFalse(e.indexOf("<legacyDrawing ") >= 0, e);
+
+        // a legacy drawing with comment boxes needs the comments the writer did not write
+        p.put("xl/drawings/vmlDrawing1.vml", utf(vml.replace("Checkbox", "Note")));
+        source = zip(p);
+        Workbook notes = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        o.reset();
+        notes.write(o, Workbook.Format.XLSX);
+        String n = str(unzip(PackagePassthrough.carry(source, o.toByteArray(), unedited(notes))).get(sheet));
+        assertFalse(n.indexOf("<legacyDrawing ") >= 0, n);
+    }
+
+    @Test
     void pptmKeepsMacros() throws IOException {
         byte[] plain = new Presentation().toBytes(Presentation.Format.PPTX);
         plain = pptx(plain);

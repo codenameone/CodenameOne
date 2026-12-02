@@ -544,6 +544,10 @@ public final class PackagePassthrough {
                 srcDefaults);
         uneditedCharts(src, out, unedited, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults);
+        uneditedSheetDrawings(src, out, unedited, srcMain, outMain, result, carried, moved,
+                srcOverrides, srcDefaults);
+        uneditedLegacyDrawings(src, out, unedited, srcMain, outMain, result, carried, moved,
+                srcOverrides, srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);
         notesMaster(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults);
@@ -607,6 +611,186 @@ public final class PackagePassthrough {
         if (types.length() > 0) {
             result.put(CT, insertBefore(result.get(CT), "</Types>", types));
         }
+    }
+
+    /// The source's legacy (VML) drawing of each sheet saved exactly as it was read: the
+    /// shapes of its form controls and ActiveX controls, which the model does not hold. A
+    /// sheet the writer gave no legacy drawing gets the source's back, with a `legacyDrawing`
+    /// naming it, unless that drawing holds comment boxes (the writer wrote no comments, so
+    /// they would stand on nothing). A sheet the writer gave its own, for its comments, gets
+    /// the source's content in that part when the source's holds controls: the sheet is
+    /// unedited, comments included, so the source's comment boxes stand on the same comments.
+    /// A source drawing with relationships of its own replaces the writer's only when the
+    /// writer's has none.
+    private static void uneditedLegacyDrawings(Map<String, byte[]> src, Map<String, byte[]> out,
+            Set<String> unedited, String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (unedited == null || unedited.isEmpty() || srcMain == null || outMain == null) {
+            return;
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        Map<String, String> srcSheets = sheets(src, srcMain);
+        Map<String, String> outSheets = sheets(out, outMain);
+        for (String name : unedited) {
+            String sp = srcSheets.get(name);
+            String op = outSheets.get(name);
+            if (sp == null || op == null || result.get(op) == null || src.get(sp) == null
+                    || str(src.get(sp)).indexOf("<legacyDrawing ") < 0) {
+                continue;
+            }
+            String vml = related(src, sp, "/vmlDrawing");
+            if (vml == null) {
+                continue;
+            }
+            String v = str(src.get(vml));
+            boolean notes = v.indexOf("ObjectType=\"Note\"") >= 0;
+            String o = str(result.get(op));
+            if (o.indexOf("<legacyDrawing ") >= 0) {
+                String mine = related(out, op, "/vmlDrawing");
+                if (mine == null || !hasControlShape(v) || out.containsKey(relsOf(mine))
+                        || moved.containsKey(vml)) {
+                    continue;
+                }
+                String placed = carryPart(src, out, vml, carried, moved);
+                moved.remove(vml);
+                result.put(mine, carried.remove(placed));
+                byte[] rels = carried.remove(relsOf(placed));
+                if (rels != null) {
+                    result.put(relsOf(mine), rels);
+                }
+                continue;
+            }
+            if (notes) {
+                continue;
+            }
+            int from = o.indexOf("</sheetData>");
+            if (from < 0) {
+                from = o.indexOf("<sheetData/>");
+            }
+            if (from < 0) {
+                continue;
+            }
+            int at = -1;
+            int drawing = o.indexOf("<drawing ", from);
+            if (drawing >= 0) {
+                at = o.indexOf("/>", drawing);
+                at = at < 0 ? -1 : at + 2;
+            }
+            String[] after = {"<legacyDrawingHF", "<drawingHF", "<picture", "<oleObjects",
+                "<mc:AlternateContent", "<controls", "<webPublishItems", "<tableParts", "<extLst",
+                "</worksheet>"};
+            for (int i = 0; at < 0 && i < after.length; i++) {
+                at = o.indexOf(after[i], from);
+            }
+            if (at < 0) {
+                continue;
+            }
+            String to = moved.get(vml);
+            if (to == null) {
+                to = carryPart(src, out, vml, carried, moved);
+            }
+            String rid = "rIdCn1Lv";
+            result.put(op, utf8(o.substring(0, at) + "<legacyDrawing r:id=\"" + rid + "\"/>"
+                    + o.substring(at)));
+            String rels = relsOf(op);
+            byte[] cur = result.get(rels);
+            result.put(rels, insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur, RELS_END,
+                    "<Relationship Id=\"" + rid + "\" Type=\"http://schemas.openxmlformats.org/"
+                    + "officeDocument/2006/relationships/vmlDrawing\" Target=\"/" + attr(to)
+                    + "\"/>"));
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    /// The source's drawing of each sheet saved exactly as it was read, when the writer gave
+    /// that sheet none: shapes, groups and connectors the model does not hold, or an empty
+    /// drawing. The model holds a sheet's pictures and charts, and an unedited sheet still
+    /// has every one it was read with, so a writer that wrote no drawing found none of them
+    /// in it, and the source's takes nothing back that was deleted.
+    private static void uneditedSheetDrawings(Map<String, byte[]> src, Map<String, byte[]> out,
+            Set<String> unedited, String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (unedited == null || unedited.isEmpty() || srcMain == null || outMain == null) {
+            return;
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        Map<String, String> srcSheets = sheets(src, srcMain);
+        Map<String, String> outSheets = sheets(out, outMain);
+        for (String name : unedited) {
+            String sp = srcSheets.get(name);
+            String op = outSheets.get(name);
+            if (sp == null || op == null || result.get(op) == null || src.get(sp) == null
+                    || str(src.get(sp)).indexOf("<drawing ") < 0) {
+                continue;
+            }
+            String drawing = related(src, sp, "/drawing");
+            String o = str(result.get(op));
+            if (drawing == null || o.indexOf("<drawing ") >= 0) {
+                continue;
+            }
+            int from = o.indexOf("</sheetData>");
+            if (from < 0) {
+                from = o.indexOf("<sheetData/>");
+            }
+            int at = -1;
+            String[] after = {"<legacyDrawing ", "<legacyDrawingHF", "<drawingHF", "<picture",
+                "<oleObjects", "<mc:AlternateContent", "<controls", "<webPublishItems",
+                "<tableParts", "<extLst", "</worksheet>"};
+            for (int i = 0; from >= 0 && at < 0 && i < after.length; i++) {
+                at = o.indexOf(after[i], from);
+            }
+            if (at < 0) {
+                continue;
+            }
+            String to = moved.get(drawing);
+            if (to == null) {
+                to = carryPart(src, out, drawing, carried, moved);
+            }
+            String rid = "rIdCn1Dr";
+            result.put(op, utf8(o.substring(0, at) + "<drawing r:id=\"" + rid + "\"/>"
+                    + o.substring(at)));
+            String rels = relsOf(op);
+            byte[] cur = result.get(rels);
+            result.put(rels, insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur, RELS_END,
+                    "<Relationship Id=\"" + rid + "\" Type=\"http://schemas.openxmlformats.org/"
+                    + "officeDocument/2006/relationships/drawing\" Target=\"/" + attr(to)
+                    + "\"/>"));
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    /// Whether a VML drawing holds a shape other than a comment box: a form control.
+    private static boolean hasControlShape(String vml) {
+        int at = vml.indexOf("ObjectType=\"");
+        while (at >= 0) {
+            if (!vml.startsWith("Note\"", at + 12)) {
+                return true;
+            }
+            at = vml.indexOf("ObjectType=\"", at + 12);
+        }
+        return false;
     }
 
     /// The chart parts a drawing names, in the order its frames name them.

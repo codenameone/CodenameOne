@@ -296,6 +296,15 @@ final class XlsxWriter {
         for (SheetChart sc : sheet.getCharts()) {
             writeChart(x, sheet, sc);
         }
+        // and the comments: a save puts the source's legacy drawing back for an unedited
+        // sheet, and its note shapes must stand on the same comments the model holds
+        for (Cell c : notes(sheet)) {
+            if (c.comment != null) {
+                x.raw("N").raw(c.row).raw(":").raw(c.col).raw(":").raw(c.comment.length())
+                        .raw(":").raw(c.comment).raw(c.commentAuthor == null ? "" : c.commentAuthor)
+                        .raw(c.commentRichText == null ? "" : c.commentRichText);
+            }
+        }
         for (int i = 0; i < w.strings.size(); i++) {
             String text = w.strings.get(i);
             String rich = w.stringRich.get(i);

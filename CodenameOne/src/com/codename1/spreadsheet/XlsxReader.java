@@ -111,7 +111,8 @@ final class XlsxReader {
             }
             any = true;
             // a save carries these back verbatim for the sheets it did not change
-            if (path.startsWith("xl/pivotTables/") || path.startsWith("xl/charts/chart")) {
+            if (path.startsWith("xl/pivotTables/") || path.startsWith("xl/charts/chart")
+                    || path.endsWith(".vml") || path.startsWith("xl/drawings/drawing")) {
                 book.fingerprintSheets = true;
             }
             if (path.startsWith("xl/media/")) {
