@@ -228,4 +228,59 @@ class PptxEditedSlideTest extends UITestBase {
         assertFalse(notes.indexOf("slidenum") >= 0, notes);
         assertTrue(notes.indexOf("other") > 0, notes);
     }
+    @Test
+    void customShowsFollowTheirSlidesAndAMacroDeckKeepsItsPresentationSettings() throws Exception {
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("a", null, Fill.NO_FILL, new ArrayList<SlideElement>(), null,
+                Transition.DEFAULT, null, false));
+        slides.add(new Slide("b", null, Fill.NO_FILL, new ArrayList<SlideElement>(), null,
+                Transition.DEFAULT, null, false));
+        Presentation made = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(made.toBytes(Presentation.Format.PPTX));
+        String pres = str(parts.get("ppt/presentation.xml"));
+        String rels = str(parts.get("ppt/_rels/presentation.xml.rels"));
+        String second = null;
+        for (String id : new String[] {"rId1", "rId2", "rId3", "rId4", "rId5", "rId6"}) {
+            int at = rels.indexOf("Id=\"" + id + "\"");
+            int end = at < 0 ? -1 : rels.indexOf('>', at);
+            if (end > 0 && rels.substring(at, end).indexOf("slides/slide2.xml") > 0) {
+                second = id;
+            }
+        }
+        assertTrue(second != null, rels);
+        String shows = "<p:custShowLst><p:custShow name=\"S\" id=\"0\"><p:sldLst><p:sld r:id=\""
+                + second + "\"/></p:sldLst></p:custShow></p:custShowLst>";
+        String kinsoku = "<p:kinsoku lang=\"ja-JP\" invalStChars=\"x\" invalEndChars=\"y\"/>";
+        int at = pres.indexOf("</p:presentation>");
+        parts.put("ppt/presentation.xml", (pres.substring(0, at) + shows + kinsoku + pres.substring(at))
+                .getBytes("UTF-8"));
+        String ct = str(parts.get("[Content_Types].xml"));
+        parts.put("[Content_Types].xml", ct.replace(
+                "presentationml.presentation.main+xml",
+                "presentationml.presentation.main+xml".replace("presentationml.presentation",
+                "ms-powerpoint.presentation.macroEnabled")).getBytes("UTF-8"));
+        byte[] src = zip(parts);
+        Presentation p = read(src);
+        // the first slide deleted: the show now lists the second at its new relationship
+        List<Slide> kept = new ArrayList<Slide>();
+        kept.add(p.getSlides().get(1));
+        Presentation edited = p.withSlides(kept);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        edited.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        sources.add(kept.get(0).getSource());
+        Map<String, byte[]> saved = unzip(PackagePassthrough.carry(src, bo.toByteArray(), null,
+                sources, new HashSet<Integer>()));
+        String out = str(saved.get("ppt/presentation.xml"));
+        assertTrue(out.indexOf("kinsoku") > 0, out);
+        int sld = out.indexOf("<p:sld r:id=\"");
+        assertTrue(sld > 0, out);
+        String rid = out.substring(sld + 15, out.indexOf('"', sld + 15));
+        String outRels = str(saved.get("ppt/_rels/presentation.xml.rels"));
+        int r = outRels.indexOf("Id=\"" + rid + "\"");
+        assertTrue(r >= 0 && outRels.substring(r, outRels.indexOf('>', r)).indexOf("/slide\"") > 0,
+                outRels);
+        assertFalse(out.indexOf("<p:sld r:id=\"", sld + 1) > 0, out);
+    }
 }

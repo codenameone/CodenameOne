@@ -1320,6 +1320,7 @@ public final class PackagePassthrough {
                 }
             }
         }
+        customShows(src, srcMain, outMain, result, pairs);
         StringBuilder types = new StringBuilder();
         for (Map.Entry<String, String> e : moved.entrySet()) {
             String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
@@ -5666,6 +5667,83 @@ public final class PackagePassthrough {
         }
         return "http://schemas.openxmlformats.org/" + rest.substring(0, slash) + "/2006"
                 + rest.substring(slash);
+    }
+
+
+    /// Puts back the source deck's custom shows, which the presentation model does not hold,
+    /// with each slide they list pointed at the relationship the written presentation part
+    /// has for the slide read from it. A slide deleted since is left out of the shows; a show
+    /// keeps its place and name even when none of its slides are left.
+    static void customShows(Map<String, byte[]> src, String srcMain, String outMain,
+            Map<String, byte[]> result, Map<String, String> pairs) {
+        if (srcMain == null || outMain == null || src.get(srcMain) == null
+                || result.get(outMain) == null) {
+            return;
+        }
+        String s = str(src.get(srcMain));
+        String o = str(result.get(outMain));
+        int k = s.indexOf(":custShowLst");
+        if (k < 0 || o.indexOf("custShowLst") >= 0 || !samePrefixes(s, o)) {
+            return;
+        }
+        int lt = s.lastIndexOf('<', k);
+        String qname = s.substring(lt + 1, k + 12);
+        int end = s.indexOf("</" + qname + ">", k);
+        if (lt < 0 || end < 0 || qname.indexOf(':') < 0) {
+            return;
+        }
+        String block = s.substring(lt, end + qname.length() + 3);
+        String pfx = qname.substring(0, qname.indexOf(':'));
+        Map<String, String> srcIds = new HashMap<String, String>();
+        for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
+            if (r.get("Id") != null && r.get("Target") != null) {
+                srcIds.put(r.get("Id"), ZipParts.resolve(srcMain, r.get("Target")));
+            }
+        }
+        Map<String, String> outIds = new HashMap<String, String>();
+        for (Map<String, String> r : tags(result.get(relsOf(outMain)), "Relationship")) {
+            String t = r.get("Type");
+            if (r.get("Id") != null && r.get("Target") != null && t != null
+                    && t.endsWith("/slide")) {
+                outIds.put(ZipParts.resolve(outMain, r.get("Target")), r.get("Id"));
+            }
+        }
+        Map<String, String> placed = new HashMap<String, String>();
+        for (Map.Entry<String, String> e : pairs.entrySet()) {
+            placed.put(e.getValue(), e.getKey());
+        }
+        StringBuilder b = new StringBuilder();
+        String open = "<" + pfx + ":sld ";
+        int i = 0;
+        while (true) {
+            int at = block.indexOf(open, i);
+            if (at < 0) {
+                b.append(block.substring(i));
+                break;
+            }
+            int gt = block.indexOf('>', at);
+            if (gt < 0) {
+                return;
+            }
+            b.append(block.substring(i, at));
+            String tag = block.substring(at, gt + 1);
+            int idAt = tag.indexOf(":id=\"");
+            int idEnd = idAt < 0 ? -1 : tag.indexOf('"', idAt + 5);
+            String id = idEnd < 0 ? null : tag.substring(idAt + 5, idEnd);
+            String from = id == null ? null : srcIds.get(id);
+            String to = from == null ? null : placed.get(from);
+            String rid = to == null ? null : outIds.get(to);
+            if (rid != null && tag.endsWith("/>")) {
+                b.append(tag.substring(0, idAt + 5)).append(attr(rid))
+                        .append(tag.substring(idEnd));
+            }
+            i = gt + 1;
+        }
+        String q = "<" + pfx + ":";
+        String[] after = {q + "photoAlbum", q + "custDataLst", q + "kinsoku",
+            q + "defaultTextStyle", q + "modifyVerifier", q + "extLst",
+            "</" + pfx + ":presentation>"};
+        result.put(outMain, utf8(before(o, b.toString(), after)));
     }
 
 }
