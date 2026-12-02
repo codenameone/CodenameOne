@@ -488,4 +488,12 @@
         <Method name="mainEDTLoop" />
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
+
+    <!-- PushDispatcher's hold-limit state is touched on the EDT only: dispatch marshals
+         other threads onto it and Display calls the hooks from it. The Timer callback
+         goes through Display.setTimeout, which runs it with callSerially. -->
+    <Match>
+        <Class name="com.codename1.impl.PushDispatcher" />
+        <Bug pattern="LI_LAZY_INIT_STATIC" />
+    </Match>
 </FindBugsFilter>
