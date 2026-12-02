@@ -333,7 +333,12 @@ public class Tracking {
         List rows = db.query("SELECT l.lot_code AS lot_code, l.expires_at AS expires_at, "
                 + "p.quantity AS quantity FROM lot_pick p JOIN stock_lot l ON l.id = p.lot_id "
                 + "WHERE p.reference = ? OR p.reference IN (SELECT f.id FROM fulfillment f WHERE "
-                + "f.order_id = ?)", new Object[] {orderId, orderId});
+                + "f.order_id = ?) "
+                // The order lots were drawn in: soonest expiry first, lots that
+                // never expire last. Without it MySQL answered in whatever order
+                // its plan produced.
+                + "ORDER BY CASE WHEN l.expires_at = 0 THEN 1 ELSE 0 END, l.expires_at, l.lot_code",
+                new Object[] {orderId, orderId});
         List<String> out = new ArrayList<String>();
         for (int iter = 0; iter < rows.size(); iter++) {
             Map r = (Map) rows.get(iter);
