@@ -339,6 +339,28 @@ class CodeModelTest {
     }
 
     @Test
+    void lineOverlapWithoutACallIsNotADelegation() throws IOException {
+        File repo = new File(tmp, "nodelegate");
+        String body = "        if (x < 0) {\n            return 0;\n        }\n        for (int i = 0; i < x; i++) {\n"
+                + "            x += step(i);\n        }\n        return x;\n    }\n";
+        write(repo, "src/p/Ex.java", "package p;\nclass Ex {\n    int await(int x) {\n" + body
+                + "    int step(int i) {\n        return i;\n    }\n}\n");
+        git(repo, "init", "-q", "-b", "main");
+        git(repo, "add", "-A");
+        git(repo, "commit", "-q", "-m", "base");
+        // await is rewritten in place; a new method that does not call back takes the old lines.
+        write(repo, "src/p/Ex.java", "package p;\nclass Ex {\n    int await(int x) {\n        return 7;\n"
+                + "    }\n\n    int other(int x) {\n" + body + "    int step(int i) {\n        return i;\n    }\n}\n");
+
+        CodeModel model = new ProjectScanner(repo).scan();
+        new GitChanges(model).apply("main");
+        CodeModel.Method await = method(model, "p.Ex", "await", 1);
+        assertNull(await.bodyMovedTo, "no call to the other method, so no delegation is claimed");
+        assertEquals("p.Ex#await(int)", await.oldKey);
+        assertEquals("A", method(model, "p.Ex", "other", 1).change);
+    }
+
+    @Test
     void aFlowChartGoesInsideCallbacks() {
         String text = "package p;\nclass Cb {\n    void load() {\n        ask(\"x\", r -> {\n"
                 + "            if (r == null) {\n                return;\n            }\n            use(r);\n"

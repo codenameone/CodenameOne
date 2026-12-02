@@ -301,13 +301,15 @@ final class GitChanges {
             for (Map.Entry<CodeModel.Method, Integer> e : landed.entrySet()) {
                 CodeModel.Method o = e.getKey();
                 // Only a method no longer paired with a body of its own can take this one.
-                boolean free = "A".equals(o.change) || "M".equals(o.change) && o.oldKey == null;
+                // A delegate already left behind has given its body away and takes no other.
+                boolean free = o.bodyMovedTo == null
+                        && ("A".equals(o.change) || "M".equals(o.change) && o.oldKey == null);
                 if (free && e.getValue() > most) {
                     best = e.getKey();
                     most = e.getValue();
                 }
             }
-            if (best == null || most <= stayed || 2 * most < total) {
+            if (best == null || most <= stayed || 2 * most < total || !calls(m, best)) {
                 continue;
             }
             best.change = "M";
@@ -319,6 +321,18 @@ final class GitChanges {
             // Every call the delegate makes is new; it dropped nothing, its body moved.
             m.oldCalls = new LinkedHashSet<String>();
         }
+    }
+
+    /// Whether `m` calls `target` by name: line positions alone can hand a rewritten
+    /// method's old lines to a new neighbour that merely shares statements with it, and
+    /// "now delegates to" is a claim only a real call backs.
+    private static boolean calls(CodeModel.Method m, CodeModel.Method target) {
+        for (CodeModel.Call c : m.rawCalls) {
+            if (!c.creation && c.name.equals(target.name) && c.argCount == target.paramTypes.size()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void recordAllRemoved(String gitPath, String mergeBase, String modelPath) throws IOException {

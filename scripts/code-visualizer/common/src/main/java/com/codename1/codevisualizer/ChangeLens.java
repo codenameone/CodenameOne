@@ -92,14 +92,14 @@ final class ChangeLens {
             Map<Object, String> fb = new IdentityHashMap<Object, String>();
             int[] h = new int[1];
             shownAfter = fold(after, afterStyles, fa, h);
-            shownBefore = fold(before, beforeStyles, fb, new int[1]);
+            shownBefore = fold(before, beforeStyles, fb, h);
             afterStyles = fa;
             beforeStyles = fb;
             hidden = h[0];
         }
         if (hidden > 0 || !folded) {
             final com.codename1.ui.Button all = new com.codename1.ui.Button(folded
-                    ? "Show all steps (" + hidden + " unchanged hidden)" : "Hide unchanged steps", "VizLink");
+                    ? "Show all steps (" + hidden + " unchanged hidden in the two charts)" : "Hide unchanged steps", "VizLink");
             all.setName("ShowAllSteps");
             all.addActionListener(e -> {
                 holder.removeAll();
@@ -373,6 +373,12 @@ final class ChangeLens {
     static Map<String, Object> fold(Map<String, Object> flow, Map<Object, String> styles,
                                     Map<Object, String> out, int[] hidden) {
         Map<String, Object> copy = new java.util.LinkedHashMap<String, Object>(flow);
+        if (!flow.containsKey("b")) {
+            if (styles.containsKey(flow)) {
+                out.put(copy, styles.get(flow));
+            }
+            return copy;
+        }
         List<Object> branches = new ArrayList<Object>();
         for (Map<String, Object> b : Data.maps(flow, "b")) {
             Map<String, Object> nb = new java.util.LinkedHashMap<String, Object>(b);
@@ -395,10 +401,10 @@ final class ChangeLens {
         }
         boolean[] keep = new boolean[n];
         for (int i = 0; i < n; i++) {
-            String k = Data.s(steps.get(i), "k", "");
-            // An exit stays: folded into a plain box it would let the flow run past it.
+            // A step that can leave the flow stays, nested exits included (an if whose
+            // branches all return): folded into a plain box it would let the flow run on.
             keep[i] = touched[i] || i > 0 && touched[i - 1] || i + 1 < n && touched[i + 1]
-                    || "return".equals(k) || "throw".equals(k) || "break".equals(k);
+                    || exits(steps.get(i));
         }
         List<Object> result = new ArrayList<Object>();
         int i = 0;
@@ -427,6 +433,23 @@ final class ChangeLens {
             hidden[0] += count;
         }
         return result;
+    }
+
+    private static boolean exits(Map<String, Object> step) {
+        if (isExit(step)) {
+            return true;
+        }
+        for (Map<String, Object> s : flatten(step)) {
+            if (isExit(s)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isExit(Map<String, Object> step) {
+        String k = Data.s(step, "k", "");
+        return "return".equals(k) || "throw".equals(k) || "break".equals(k) || "continue".equals(k);
     }
 
     private static boolean touched(Map<String, Object> step, Map<Object, String> styles) {
