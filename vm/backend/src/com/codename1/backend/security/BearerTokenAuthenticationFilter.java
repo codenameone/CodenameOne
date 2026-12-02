@@ -131,6 +131,10 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
         if (!dpopScheme) {
             throw new BadCredentialsException("The token is bound to a key: send it with DPoP");
         }
+        // The address the request was made to, as Spring's DPoP check builds
+        // it. A proof replayed at another resource server under a forged
+        // Host still carries an ath for a token minted for this one, whose
+        // audience that server checks.
         String host = request.getHeader("Host");
         String target = request.getTarget();
         int query = target.indexOf('?');

@@ -193,6 +193,16 @@ public final class RemoteOpaqueTokenIntrospector implements OpaqueTokenIntrospec
         if (!Boolean.TRUE.equals(parsed.get("active"))) {
             throw new InvalidBearerTokenException("The token is not active");
         }
+        // A refresh token introspects as active too (RFC 7662), and is no
+        // access token: sent as one, it would be accepted with the grant's
+        // scopes and without the key its binding asks for.
+        if ("refresh_token".equals(parsed.get("token_type"))) {
+            throw new InvalidBearerTokenException("The token is a refresh token");
+        }
+        // The answer's aud is not checked against this server, as Spring's
+        // opaque introspector does not: an authorization server that issues
+        // resource-scoped tokens answers introspection only for its own
+        // resource servers (introspectAnyToken is per caller).
         Object exp = parsed.get("exp");
         if (exp instanceof Number && ((Number) exp).longValue() * 1000L <= now) {
             throw new InvalidBearerTokenException("The token has expired");

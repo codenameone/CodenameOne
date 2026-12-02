@@ -179,6 +179,10 @@ public final class OAuth2AuthorizationServer {
         DefaultJwtDecoder hints = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
                 new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
         hints.setJwtValidator(new AnyTime());
+        // ID tokens only: this server types its access tokens at+jwt, and one
+        // of those (anybody's own) must not pass as a hint that signs a
+        // browser out.
+        hints.setAcceptedTypes(false, "JWT");
         this.hintDecoder = hints;
     }
 
@@ -309,7 +313,10 @@ public final class OAuth2AuthorizationServer {
     }
 
     /// The request's issuer: the configured one, or on a development profile
-    /// without one, the address the request was made to.
+    /// without one, the address the request was made to. Everything checked
+    /// against the issuer (assertion and proof audiences, hint issuers) is
+    /// only as fixed as this: a production profile refuses to start without
+    /// a configured issuer, so the Host header names it only in development.
     String issuer(HttpServer.Request request) {
         if (fixedIssuer != null) {
             return fixedIssuer;
@@ -1382,6 +1389,19 @@ public final class OAuth2AuthorizationServer {
         };
     }
 
+    /// The name of the user signed in to `session`, or null. A hint with no
+    /// sid (one issued before sids were recorded) ends a session only when
+    /// it names that user: otherwise anyone's ID token would sign anyone out.
+    private static String sessionPrincipal(HttpSession session) {
+        Object context = session.getAttribute(
+                com.codename1.backend.security.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        if (!(context instanceof com.codename1.backend.security.SecurityContext)) {
+            return null;
+        }
+        Authentication signedIn = ((com.codename1.backend.security.SecurityContext) context).getAuthentication();
+        return signedIn == null ? null : signedIn.getName();
+    }
+
     /// The sid of the request's session, made on first use, and a note that
     /// `client` signed in under it. Null with no session (a stateless
     /// server has nothing a logout could end).
@@ -1509,7 +1529,9 @@ public final class OAuth2AuthorizationServer {
         // a token from another session signs nobody else out.
         HttpSession session = request.getSession(false);
         String hintSid = id.getClaimAsString("sid");
-        if (session != null && (hintSid == null || hintSid.equals(session.getAttribute(SESSION_SID)))) {
+        if (session != null && (hintSid == null ? id.getSubject() != null
+                && id.getSubject().equals(sessionPrincipal(session))
+                : hintSid.equals(session.getAttribute(SESSION_SID)))) {
             if (endSessionHandler != null) {
                 // The handlers are given no authentication here; the hint
                 // says who is signing out.
@@ -1668,7 +1690,7 @@ public final class OAuth2AuthorizationServer {
         // A refresh token issued with a proof is refreshed only with a proof
         // by the same key (RFC 9449 section 5): otherwise a stolen one would
         // buy plain bearer tokens.
-        String[] binding = authorizations.findTokenData(DPOP_BINDING, bindingHash(hash), now);
+        String[] binding = binding(hash, now);
         if (binding != null && !binding[0].equals(request.getAttribute(DPOP_JKT))) {
             throw new Refusal(400, "invalid_dpop_proof",
                     "This refresh token is bound to a key: send a DPoP proof signed by it");
@@ -1936,10 +1958,22 @@ public final class OAuth2AuthorizationServer {
                     accessExpiresAt, Json.write(accessClaims.getClaims()));
         }
         if (refreshToken != null) {
-            answer.put("refresh_token", refreshToken);
+            boolean handOut = true;
             if (jkt != null && keptRefreshToken == null) {
-                authorizations.addTokenData(DPOP_BINDING, authorization.getId(),
-                        bindingHash(OAuth2Parameters.sha256(refreshToken)), FOREVER, (String) jkt);
+                try {
+                    // Never expires on its own (see DPOP_BINDING); a rotated
+                    // token's row goes when the grant does, so rows grow with
+                    // rotations of one grant, never past its lifetime.
+                    authorizations.addTokenData(DPOP_BINDING, authorization.getId(),
+                            bindingHash(OAuth2Parameters.sha256(refreshToken)), FOREVER, (String) jkt);
+                } catch (UnsupportedOperationException noBinding) {
+                    // A store that cannot keep the binding gets no refresh
+                    // token: an unbound one would buy bearer tokens.
+                    handOut = false;
+                }
+            }
+            if (handOut) {
+                answer.put("refresh_token", refreshToken);
             }
         }
         if (scopes.contains("openid")) {
@@ -2205,6 +2239,16 @@ public final class OAuth2AuthorizationServer {
         return json(200, answer);
     }
 
+    /// The key a refresh token is bound to, `{jkt}`, or null for none or a
+    /// store that keeps no bindings (it never bound one either).
+    private String[] binding(String refreshHash, long now) {
+        try {
+            return authorizations.findTokenData(DPOP_BINDING, bindingHash(refreshHash), now);
+        } catch (UnsupportedOperationException noBinding) {
+            return null;
+        }
+    }
+
     private Map<String, Object> introspection(HttpServer.Request request, String token, long now) {
         if (!"refresh_token".equals(formParam(request, "token_type_hint")) || token.indexOf('.') >= 0) {
             Jwt access = readAccessToken(token, now);
@@ -2241,6 +2285,10 @@ public final class OAuth2AuthorizationServer {
         Map<String, Object> out = new LinkedHashMap<String, Object>();
         out.put("active", Boolean.TRUE);
         out.put("token_type", "refresh_token");
+        String[] bound = binding(OAuth2Parameters.sha256(token), now);
+        if (bound != null) {
+            out.put("cnf", Collections.<String, Object>singletonMap("jkt", bound[0]));
+        }
         out.put("client_id", owner.getClientId());
         out.put("sub", grant.getPrincipalName());
         out.put("iss", issuer(request));
@@ -2253,15 +2301,59 @@ public final class OAuth2AuthorizationServer {
 
     // ----------------------------------------------------------- user info
 
+    /// This server's own protected resource honours a token's binding as a
+    /// resource server does: a DPoP-bound token only with the DPoP scheme
+    /// and a proof by its key, a certificate-bound one only with that
+    /// certificate. Otherwise a stolen bound token would read the profile.
+    private void checkUserInfoBinding(HttpServer.Request request, Jwt token, String presented,
+            boolean dpopScheme) {
+        Object cnf = token.getClaims().get("cnf");
+        Object jkt = cnf instanceof Map ? ((Map) cnf).get("jkt") : null;
+        Object x5t = cnf instanceof Map ? ((Map) cnf).get("x5t#S256") : null;
+        if (x5t != null) {
+            byte[] der = request.getPeerCertificate();
+            if (der == null || !x5t.equals(Base64Url.encode(Crypto.sha256(der)))) {
+                throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN,
+                        "The token is bound to a TLS client certificate this request did not present");
+            }
+        }
+        if (jkt == null) {
+            if (dpopScheme) {
+                throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The DPoP scheme needs a token bound to a key");
+            }
+            return;
+        }
+        if (!dpopScheme) {
+            throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The token is bound to a key: send it with DPoP");
+        }
+        String thumbprint;
+        try {
+            thumbprint = dpop.verify(request.getHeader("DPoP"), request.getMethod(),
+                    issuer(request) + settings.getOidcUserInfoEndpoint(), presented);
+        } catch (JwtException bad) {
+            Refusal refusal = bearer(401, "invalid_dpop_proof", bad.getMessage());
+            refusal.initCause(bad);
+            throw refusal;
+        }
+        if (!jkt.equals(thumbprint)) {
+            throw bearer(401, "invalid_dpop_proof", "The DPoP proof is signed by another key");
+        }
+    }
+
     private HttpServer.Response userInfo(HttpServer.Request request) {
         if (!"GET".equals(request.getMethod()) && !"POST".equals(request.getMethod())) {
             throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "GET or POST");
         }
         String header = request.getHeader("Authorization");
-        if (header == null || !header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+        boolean dpopScheme = header != null && header.regionMatches(true, 0, "DPoP ", 0, 5);
+        if (header == null || !(dpopScheme || header.regionMatches(true, 0, "Bearer ", 0, 7))) {
             throw new Refusal(401, null, null).header("WWW-Authenticate", "Bearer");
         }
-        Jwt token = readAccessToken(header.substring(7).trim(), clock.currentTimeMillis());
+        String presented = header.substring(dpopScheme ? 5 : 7).trim();
+        Jwt token = readAccessToken(presented, clock.currentTimeMillis());
+        if (token != null) {
+            checkUserInfoBinding(request, token, presented, dpopScheme);
+        }
         if (token == null) {
             throw bearer(401, OAuth2ErrorCodes.INVALID_TOKEN, "The access token is not valid");
         }

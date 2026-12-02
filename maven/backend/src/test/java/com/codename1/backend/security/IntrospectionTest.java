@@ -27,6 +27,7 @@ import static com.codename1.backend.security.OAuth2Testing.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
@@ -218,6 +219,17 @@ class IntrospectionTest {
             assertTrue(String.valueOf(revoked.header("WWW-Authenticate")).contains("invalid_token"),
                     revoked.toString());
         }
+    }
+
+    @Test
+    void theRemoteIntrospectorRefusesARefreshToken() throws Exception {
+        RemoteOpaqueTokenIntrospector introspector = new RemoteOpaqueTokenIntrospector(
+                "https://as.example/introspect", "rs", "pw");
+        introspector.setTransport((uri, headers, body) ->
+                new com.codename1.backend.security.oauth2.client.credentials.TokenEndpoint.Response(200,
+                        "{\"active\":true,\"sub\":\"ada\",\"token_type\":\"refresh_token\"}"));
+        assertThrows(com.codename1.backend.security.oauth2.server.resource.InvalidBearerTokenException.class,
+                () -> introspector.introspect("r"));
     }
 
     @Test

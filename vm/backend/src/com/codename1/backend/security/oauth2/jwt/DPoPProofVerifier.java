@@ -231,12 +231,15 @@ public final class DPoPProofVerifier {
             Iterator<Map.Entry<String, Long>> oldest = seen.entrySet().iterator();
             while (oldest.hasNext()) {
                 Map.Entry<String, Long> entry = oldest.next();
-                if (entry.getValue().longValue() > now && seen.size() < MAX) {
+                if (entry.getValue().longValue() > now) {
                     break;
                 }
                 oldest.remove();
             }
-            if (seen.containsKey(jtiHash)) {
+            if (seen.containsKey(jtiHash) || seen.size() >= MAX) {
+                // Full of proofs still inside their window: refuse rather
+                // than forget one, or a flood of proofs would make room to
+                // replay a captured one.
                 return false;
             }
             seen.put(jtiHash, Long.valueOf(expiresAt));

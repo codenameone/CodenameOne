@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.codename1.backend.Base64Url;
+import com.codename1.backend.security.crypto.Jwk;
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.Json;
@@ -105,6 +106,12 @@ class LogoutTest {
 
     /// Signs ada in through the authorization endpoint and answers her ID token.
     private static String idToken(SecuredServer server) throws Exception {
+        return (String) tokens(server).get("id_token");
+    }
+
+    /// The token response of a signed-in authorization code flow; `headers`
+    /// go on the token request.
+    private static Map tokens(SecuredServer server, String... headers) throws Exception {
         String verifier = OAuth2Parameters.random(32);
         String url = "/oauth2/authorize?" + form("response_type", "code", "client_id", "app",
                 "redirect_uri", REDIRECT, "scope", "openid", "state", "s", "nonce", "n",
@@ -117,9 +124,10 @@ class LogoutTest {
         assertEquals(302, reply.status, reply.toString());
         String code = query(reply.header("Location")).get("code");
         Reply tokens = server.call("POST", "/oauth2/token", form("grant_type", "authorization_code",
-                "client_id", "app", "code", code, "redirect_uri", REDIRECT, "code_verifier", verifier), FORM);
+                "client_id", "app", "code", code, "redirect_uri", REDIRECT, "code_verifier", verifier), FORM,
+                headers);
         assertEquals(200, tokens.status, tokens.toString());
-        return (String) json(tokens).get("id_token");
+        return json(tokens);
     }
 
     static Map claims(String jwt) throws Exception {
@@ -135,6 +143,10 @@ class LogoutTest {
             assertNotNull(claims(id).get("sid"), "the ID token names the session");
             assertEquals(400, server.get("/connect/logout").status);
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", id + "x")).status);
+            // An access token is signed by the same keys and is still no hint:
+            // anybody's own would otherwise sign a victim out.
+            String access = (String) tokens(server).get("access_token");
+            assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", access)).status);
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", id,
                     "post_logout_redirect_uri", "https://evil.example.com/")).status);
             assertEquals(400, server.get("/connect/logout?" + form("id_token_hint", id,
@@ -151,6 +163,24 @@ class LogoutTest {
             Map metadata = json(server.get("/.well-known/openid-configuration"));
             assertEquals(issuer + "/connect/logout", metadata.get("end_session_endpoint"));
             assertEquals(Boolean.TRUE, metadata.get("backchannel_logout_supported"));
+        }
+    }
+
+    @Test
+    void userInfoHonoursADPoPBinding() throws Exception {
+        try (SecuredServer server = authorizationServer(null)) {
+            Jwk key = DPoPTest.key();
+            long now = System.currentTimeMillis() / 1000L;
+            Map answer = tokens(server, "DPoP", DPoPTest.proof(key, "POST", issuer + "/oauth2/token", null,
+                    now, "dpop+jwt", OAuth2Parameters.random(8)));
+            String token = (String) answer.get("access_token");
+            assertEquals("DPoP", answer.get("token_type"));
+            assertEquals(401, server.get("/userinfo", "Authorization", "Bearer " + token).status,
+                    "a stolen bound token as a bearer token");
+            Reply ok = server.get("/userinfo", "Authorization", "DPoP " + token, "DPoP",
+                    DPoPTest.proof(key, "GET", issuer + "/userinfo", token, now, "dpop+jwt",
+                            OAuth2Parameters.random(8)));
+            assertEquals(200, ok.status, ok.toString());
         }
     }
 
