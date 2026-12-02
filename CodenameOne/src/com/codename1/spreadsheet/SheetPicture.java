@@ -69,11 +69,15 @@ public final class SheetPicture {
     /// The address the XLSX source's `a:hlinkClick` opened, `#Sheet!A1` for a place in the
     /// workbook, null for none.
     String xlsxLink;
+    /// The XLSX source's `a:srcRect`, the part of the image shown, as written; null for none.
+    /// Kept by every copy but one with another image, whose crop it would not be.
+    String xlsxCrop;
 
     // a copy of this picture's source markup onto p
     private SheetPicture kept(SheetPicture p) {
         p.xlsxShapeStyle = xlsxShapeStyle;
         p.xlsxLink = xlsxLink;
+        p.xlsxCrop = xlsxCrop;
         return p;
     }
 
@@ -195,7 +199,9 @@ public final class SheetPicture {
     ///
     /// the copy
     public SheetPicture withImage(byte[] data, String mime) {
-        return kept(new SheetPicture(copy(data), mime, name, row, column, rows, columns));
+        SheetPicture p = kept(new SheetPicture(copy(data), mime, name, row, column, rows, columns));
+        p.xlsxCrop = null;
+        return p;
     }
 
     /// A copy at another place.

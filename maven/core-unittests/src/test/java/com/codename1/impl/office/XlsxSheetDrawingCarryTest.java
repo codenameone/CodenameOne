@@ -136,12 +136,43 @@ class XlsxSheetDrawingCarryTest {
     }
 
     @Test
-    void editedSheetKeepsTheWritersDrawing() throws IOException {
+    void editedSheetKeepsTheWritersDrawingAndAddsTheSourceShapes() throws IOException {
         Map<String, String> m = parts(PackagePassthrough.carry(source(), pack(OUT_DRAWING, null),
                 new HashSet<String>()));
+        String d = m.get("xl/drawings/drawing1.xml");
+        assertTrue(d.indexOf("<xdr:pic/>") >= 0, d);
+        assertTrue(d.indexOf("name=\"Box\"") > d.indexOf("<xdr:pic/>"), d);
+        // the prefixes the shape uses are declared on the written root
+        assertTrue(d.indexOf("xmlns:a=\"a\"") > 0 && d.indexOf("xmlns:r=\"" + REL + "\"") > 0, d);
+        int id = d.indexOf("r:id=\"") + 6;
+        String rid = d.substring(id, d.indexOf('"', id));
+        String rels = m.get("xl/drawings/_rels/drawing1.xml.rels");
+        assertNotNull(rels);
+        int at = rels.indexOf("Id=\"" + rid + "\"");
+        assertTrue(at >= 0, rels);
+        assertTrue(rels.indexOf("https://example.com/", at) > at, rels);
+    }
+
+    @Test
+    void sheetWhoseRowsMovedDropsTheSourceShapes() throws IOException {
+        byte[] out = pack(OUT_DRAWING, null);
+        Map<String, String> w = parts(out);
+        w.put("xl/worksheets/sheet1.xml", w.get("xl/worksheets/sheet1.xml").replace("</worksheet>",
+                "<!--cn1-ext moved--></worksheet>"));
+        Map<String, String> m = parts(PackagePassthrough.carry(source(), repack(w), new HashSet<String>()));
         assertEquals(OUT_DRAWING, m.get("xl/drawings/drawing1.xml"));
-        for (Map.Entry<String, String> e : m.entrySet()) {
-            assertFalse(e.getValue().indexOf("hlinkClick") >= 0, e.getKey());
+        assertFalse(m.get("xl/worksheets/sheet1.xml").indexOf("cn1-ext") >= 0);
+    }
+
+    private static byte[] repack(Map<String, String> p) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(b);
+        for (Map.Entry<String, String> e : p.entrySet()) {
+            z.putNextEntry(new ZipEntry(e.getKey()));
+            z.write(e.getValue().getBytes("UTF-8"));
+            z.closeEntry();
         }
+        z.close();
+        return b.toByteArray();
     }
 }

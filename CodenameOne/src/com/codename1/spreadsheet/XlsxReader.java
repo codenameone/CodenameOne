@@ -2057,6 +2057,7 @@ final class XlsxReader {
             SheetPicture p = new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
                     Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]);
             p.xlsxShapeStyle = pics.get(i)[2];
+            p.xlsxCrop = pics.get(i)[4];
             String link = pics.get(i)[3];
             HashMap<String, String> outside = link == null ? null
                     : externals.get(dirOf(drawingPath) + "_rels/"
@@ -2106,6 +2107,7 @@ final class XlsxReader {
         String picId = null;
         String picName = null;
         String picStyle = null;
+        String picCrop = null;
         String picLink = null;
         boolean inPicture = false;
         ArrayList<int[]> picAnchors = new ArrayList<int[]>();
@@ -2121,7 +2123,7 @@ final class XlsxReader {
                         ids.add(chartId);
                     } else if (placed && picId != null) {
                         picAnchors.add(anchor);
-                        pics.add(new String[] {picId, picName, picStyle, picLink});
+                        pics.add(new String[] {picId, picName, picStyle, picLink, picCrop});
                     }
                     anchor = null;
                 } else if ("pic".equals(x.name)) {
@@ -2141,6 +2143,7 @@ final class XlsxReader {
                 picId = null;
                 picName = null;
                 picStyle = null;
+                picCrop = null;
                 picLink = null;
             } else if (anchor == null) {
                 if ("oneCellAnchor".equals(tag) || "absoluteAnchor".equals(tag)) {
@@ -2166,6 +2169,8 @@ final class XlsxReader {
                 picName = x.attr("name");
             } else if (inPicture && "hlinkClick".equals(tag) && picId == null) {
                 picLink = x.attr("r:id");
+            } else if (inPicture && "srcRect".equals(tag)) {
+                picCrop = x.rawElement();
             } else if (inPicture && "blip".equals(tag)) {
                 picId = x.attr("r:embed");
                 if (picId == null) {

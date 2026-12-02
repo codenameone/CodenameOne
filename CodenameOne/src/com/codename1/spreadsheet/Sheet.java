@@ -138,6 +138,9 @@ public final class Sheet extends AbstractTableModel {
     // layout, and a save that carries a sheet over finds it by name, so a renamed sheet (two
     // sheets that swapped names above all) must not count as unedited
     String readName;
+    /// The name the sheet had in the file it was read from, whatever the format; null for a
+    /// sheet made since.
+    String fileName;
 
     /// Whether the sheet is known to be written exactly as it was when its file was read.
     /// Only an Excel workbook with pivot tables or charts and an OpenDocument spreadsheet keep what this
@@ -1800,9 +1803,14 @@ public final class Sheet extends AbstractTableModel {
     String xlsxDvSource;
     List<DataValidation> xlsxDvModel;
 
+    // rows or columns of the sheet moved since it was read: the source's extension list
+    // (x14 rules, sparklines) names ranges by address and is then stale
+    boolean xlsxMoved;
+
     void shiftDataValidations(boolean byRows, int at, int delta) {
         if (delta != 0) {
             xlsxDvSource = null;
+            xlsxMoved = true;
         }
         if (validations.isEmpty() || delta == 0) {
             return;

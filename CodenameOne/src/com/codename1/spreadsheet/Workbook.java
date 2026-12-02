@@ -526,6 +526,9 @@ public final class Workbook {
             book.attachedNames = null;
         }
         book.rebuildReaders();
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            book.getSheet(i).fileName = book.getSheet(i).getName();
+        }
         if (book.fingerprintSheets) {
             book.fingerprintSheets = false;
             for (int i = 0; i < book.getSheetCount(); i++) {

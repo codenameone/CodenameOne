@@ -556,6 +556,8 @@ public final class PackagePassthrough {
                 srcOverrides, srcDefaults);
         uneditedLegacyDrawings(src, out, unedited, srcMain, outMain, result, carried, moved,
                 srcOverrides, srcDefaults);
+        editedSheetShapes(src, out, unedited, srcMain, outMain, result, carried, moved,
+                srcOverrides, srcDefaults);
         deck(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults,
                 outOv, outDef);
         notesMaster(src, out, srcMain, outMain, result, carried, moved, srcOverrides, srcDefaults);
@@ -791,6 +793,226 @@ public final class PackagePassthrough {
         if (types.length() > 0) {
             result.put(CT, insertBefore(result.get(CT), "</Types>", types));
         }
+    }
+
+    /// The shapes, text boxes, groups and connectors of the source drawing of each edited
+    /// sheet, added to the drawing the writer gave it. The writer models a sheet's pictures
+    /// and charts and writes only those, so without this an edit anywhere on a sheet dropped
+    /// every shape on it. Each anchor goes back as read, with the relationships it uses (a
+    /// hyperlink, a picture fill), while the sheet's rows and columns have not moved: a shape
+    /// is anchored to cells, and the writer's `cn1-ext moved` mark says those are gone. A
+    /// group holding a picture or a chart stays out, since the model already wrote those.
+    private static void editedSheetShapes(Map<String, byte[]> src, Map<String, byte[]> out,
+            Set<String> unedited, String srcMain, String outMain, Map<String, byte[]> result,
+            Map<String, byte[]> carried, Map<String, String> moved,
+            Map<String, String> srcOverrides, Map<String, String> srcDefaults) {
+        if (srcMain == null || outMain == null) {
+            return;
+        }
+        Set<String> before = new HashSet<String>(moved.keySet());
+        Map<String, String> srcSheets = sheets(src, srcMain);
+        Map<String, String> outSheets = sheets(out, outMain);
+        for (Map.Entry<String, String> e : srcSheets.entrySet()) {
+            String sp = e.getValue();
+            String op = outSheets.get(e.getKey());
+            if (op == null || unedited != null && unedited.contains(e.getKey())
+                    || out.get(op) == null
+                    || str(out.get(op)).indexOf("<!--cn1-ext moved-->") >= 0) {
+                continue;
+            }
+            String sd = related(src, sp, "/drawing");
+            String od = related(result, op, "/drawing");
+            if (sd == null || od == null || src.get(sd) == null || out.get(od) == null
+                    || !od.equals(related(out, op, "/drawing"))) {
+                continue;
+            }
+            String s = str(src.get(sd));
+            String o = str(result.get(od));
+            int close = o.lastIndexOf("</xdr:wsDr>");
+            if (close < 0 || s.indexOf("<xdr:wsDr") < 0) {
+                continue;
+            }
+            Map<String, Map<String, String>> rels = new HashMap<String, Map<String, String>>();
+            for (Map<String, String> r : tags(src.get(relsOf(sd)), "Relationship")) {
+                if (r.get("Id") != null) {
+                    rels.put(r.get("Id"), r);
+                }
+            }
+            String srcRoot = s.substring(s.indexOf("<xdr:wsDr"), s.indexOf('>', s.indexOf("<xdr:wsDr")));
+            StringBuilder add = new StringBuilder();
+            StringBuilder relXml = new StringBuilder();
+            StringBuilder ns = new StringBuilder();
+            String outRoot = o.substring(o.indexOf("<xdr:wsDr"), o.indexOf('>', o.indexOf("<xdr:wsDr")));
+            int i = 0;
+            while (true) {
+                int at = nextAnchor(s, i);
+                if (at < 0) {
+                    break;
+                }
+                int ne = at + 1;
+                while (ne < s.length() && s.charAt(ne) != ' ' && s.charAt(ne) != '>') {
+                    ne++;
+                }
+                String name = s.substring(at + 1, ne);
+                int end = s.indexOf("</" + name + ">", at);
+                if (end < 0) {
+                    break;
+                }
+                end += name.length() + 3;
+                i = end;
+                String a = s.substring(at, end);
+                boolean shape = a.indexOf("<xdr:sp>") >= 0 || a.indexOf("<xdr:sp ") >= 0
+                        || a.indexOf("<xdr:cxnSp") >= 0;
+                if (!shape || a.indexOf("<xdr:pic") >= 0 || a.indexOf("<xdr:graphicFrame") >= 0) {
+                    continue;
+                }
+                // each prefix the anchor uses must be declared on the written root
+                String decl = declarations(a, srcRoot, outRoot + ns);
+                if (decl == null) {
+                    continue;
+                }
+                String placed = shapeRels(a, rels, sd, src, out, carried, moved, relXml);
+                if (placed == null) {
+                    continue;
+                }
+                ns.append(decl);
+                add.append(placed);
+            }
+            if (add.length() == 0) {
+                continue;
+            }
+            int rootEnd = o.indexOf('>', o.indexOf("<xdr:wsDr"));
+            if (o.charAt(rootEnd - 1) == '/') {
+                continue;
+            }
+            o = o.substring(0, rootEnd) + ns + o.substring(rootEnd, close) + add + o.substring(close);
+            result.put(od, utf8(o));
+            if (relXml.length() > 0) {
+                byte[] cur = result.get(relsOf(od));
+                result.put(relsOf(od), insertBefore(cur == null ? utf8(RELS_HEAD + RELS_END) : cur,
+                        RELS_END, relXml));
+            }
+        }
+        StringBuilder types = new StringBuilder();
+        for (Map.Entry<String, String> e : moved.entrySet()) {
+            String type = typeOf(e.getKey(), srcOverrides, srcDefaults);
+            if (type != null && !before.contains(e.getKey())) {
+                types.append("<Override PartName=\"/").append(attr(e.getValue()))
+                        .append("\" ContentType=\"").append(attr(type)).append("\"/>");
+            }
+        }
+        if (types.length() > 0) {
+            result.put(CT, insertBefore(result.get(CT), "</Types>", types));
+        }
+    }
+
+    private static int nextAnchor(String s, int from) {
+        int best = -1;
+        String[] names = {"<xdr:twoCellAnchor", "<xdr:oneCellAnchor", "<xdr:absoluteAnchor"};
+        for (String n : names) {
+            int at = s.indexOf(n, from);
+            while (at >= 0 && at + n.length() < s.length() && s.charAt(at + n.length()) != ' '
+                    && s.charAt(at + n.length()) != '>') {
+                at = s.indexOf(n, at + 1);
+            }
+            if (at >= 0 && (best < 0 || at < best)) {
+                best = at;
+            }
+        }
+        return best;
+    }
+
+    // the xmlns declarations of the source root the anchor needs and the written root lacks,
+    // "" for none, or null when a prefix it uses is declared nowhere
+    private static String declarations(String anchor, String srcRoot, String outRoot) {
+        StringBuilder b = new StringBuilder();
+        Set<String> seen = new HashSet<String>();
+        int n = anchor.length();
+        for (int i = 0; i < n; i++) {
+            char c = anchor.charAt(i);
+            if (c != '<' && c != ' ') {
+                continue;
+            }
+            int j = i + 1;
+            if (j < n && anchor.charAt(j) == '/') {
+                j++;
+            }
+            int k = j;
+            while (k < n && (Character.isLetterOrDigit(anchor.charAt(k)))) {
+                k++;
+            }
+            if (k == j || k >= n || anchor.charAt(k) != ':') {
+                continue;
+            }
+            String prefix = anchor.substring(j, k);
+            if ("xmlns".equals(prefix) || "xml".equals(prefix) || !seen.add(prefix)) {
+                continue;
+            }
+            String key = "xmlns:" + prefix + "=\"";
+            if (outRoot.indexOf(key) >= 0 || anchor.indexOf(key) >= 0) {
+                continue;
+            }
+            int at = srcRoot.indexOf(key);
+            if (at < 0) {
+                return null;
+            }
+            int end = srcRoot.indexOf('"', at + key.length());
+            b.append(' ').append(srcRoot.substring(at, end + 1));
+        }
+        return b.toString();
+    }
+
+    // the anchor with each relationship id it uses renamed onto a relationship added to the
+    // written drawing (appended to relXml), the parts those name carried; null when one is
+    // missing from the source
+    private static String shapeRels(String anchor, Map<String, Map<String, String>> rels,
+            String srcDrawing, Map<String, byte[]> src, Map<String, byte[]> out,
+            Map<String, byte[]> carried, Map<String, String> moved, StringBuilder relXml) {
+        StringBuilder b = new StringBuilder(anchor.length());
+        int last = 0;
+        int i = anchor.indexOf(" r:");
+        while (i >= 0) {
+            int q = anchor.indexOf("=\"", i);
+            int sp = anchor.indexOf(' ', i + 1);
+            if (q < 0 || sp >= 0 && sp < q) {
+                i = anchor.indexOf(" r:", i + 3);
+                continue;
+            }
+            int end = anchor.indexOf('"', q + 2);
+            if (end < 0) {
+                return null;
+            }
+            String id = anchor.substring(q + 2, end);
+            Map<String, String> r = rels.get(id);
+            if (r == null || r.get("Target") == null) {
+                return null;
+            }
+            String nid = REF + "S" + id;
+            if (relXml.indexOf("Id=\"" + nid + "\"") < 0) {
+                String target = r.get("Target");
+                boolean external = "External".equals(r.get("TargetMode"));
+                if (!external) {
+                    String path = ZipParts.resolve(srcDrawing, target);
+                    if (!src.containsKey(path)) {
+                        return null;
+                    }
+                    String to = moved.get(path);
+                    target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+                }
+                relXml.append("<Relationship Id=\"").append(nid).append("\" Type=\"")
+                        .append(attr(r.get("Type"))).append("\" Target=\"").append(attr(target))
+                        .append('"');
+                if (external) {
+                    relXml.append(" TargetMode=\"External\"");
+                }
+                relXml.append("/>");
+            }
+            b.append(anchor.substring(last, q + 2)).append(nid);
+            last = end;
+            i = anchor.indexOf(" r:", end);
+        }
+        b.append(anchor.substring(last));
+        return b.toString();
     }
 
     /// Whether a sheet drawing holds what the model does not: shapes with their text bodies
@@ -1862,6 +2084,9 @@ public final class PackagePassthrough {
             // the sheet properties the writer has no model for (fit to page, a code name);
             // the tab colour and outline settings are its own, so an edit may have cleared them
             o = viewState(s, o);
+            s = sheetExtensions(s, o);
+            boolean cellsMoved = o.indexOf("<!--cn1-ext moved-->") >= 0;
+            o = withoutExtMark(o);
             String fit = RawXml.element(s, "pageSetUpPr");
             int close = o.indexOf("</sheetPr>");
             if (close >= 0 && fit != null && o.indexOf("<pageSetUpPr") < 0) {
@@ -1872,7 +2097,8 @@ public final class PackagePassthrough {
             }
             // charts and shapes the writer does not model; pictures alone are its own, and
             // putting them back would undo deleting them
-            if (o.indexOf("<drawing ") < 0) {
+            // and not once rows or columns moved: the source's anchors name the old cells
+            if (o.indexOf("<drawing ") < 0 && !cellsMoved) {
                 for (Map<String, String> r : rels.values()) {
                     String t = r.get("Type");
                     byte[] d = t != null && t.endsWith("/drawing") && r.get("Target") != null
@@ -1931,6 +2157,180 @@ public final class PackagePassthrough {
                     extra));
         }
         return utf8(merged);
+    }
+
+    private static final String X14_CF = "{78C0D931-6437-407d-A8EE-F0AAD7539E65}";
+    private static final String X14_DV = "{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}";
+    private static final String X14_SPARKLINES = "{05C60535-1F16-4fd2-B633-F4F36F0B64E0}";
+
+    /// `out` without the `cn1-ext` mark the spreadsheet writer leaves before `</worksheet>`.
+    static String withoutExtMark(String out) {
+        int at = out.indexOf("<!--cn1-ext ");
+        if (at < 0) {
+            return out;
+        }
+        int end = out.indexOf("-->", at + 4);
+        return end < 0 ? out : out.substring(0, at) + out.substring(end + 3);
+    }
+
+    /// The source worksheet `src` with the parts of its extension list taken out that would
+    /// be stale beside the written sheet `out`: the x14 validations when the main ones were
+    /// changed, the x14 conditional formats a source rule linked to by `x14:id` that no
+    /// written rule still links to, and, by the writer's `cn1-ext` mark, all of the x14 rules
+    /// and sparklines once the sheet's rows or columns moved, or those naming another sheet
+    /// once that one's did: they name cells by address.
+    static String sheetExtensions(String src, String out) {
+        boolean moved = out.indexOf("<!--cn1-ext moved-->") >= 0;
+        boolean elsewhere = out.indexOf("<!--cn1-ext elsewhere-->") >= 0;
+        int listEnd = src.lastIndexOf("</extLst>");
+        if (listEnd < 0) {
+            return src;
+        }
+        // the sheet's own list is the last child; a cfRule's nested lists close before it
+        int list = src.lastIndexOf("<extLst>", listEnd);
+        while (list > 0 && src.substring(list, listEnd).indexOf("</extLst>") >= 0) {
+            list = src.lastIndexOf("<extLst>", list - 1);
+        }
+        if (list < 0) {
+            return src;
+        }
+        String before = src.substring(0, list);
+        StringBuilder kept = new StringBuilder();
+        int i = list + 8;
+        while (true) {
+            int start = nextExt(src, i, listEnd);
+            if (start < 0) {
+                break;
+            }
+            int end = extEnd(src, start);
+            if (end < 0 || end > listEnd) {
+                return src;
+            }
+            String ext = src.substring(start, end);
+            String uri = attrValue(ext.substring(0, ext.indexOf('>') + 1), "uri");
+            boolean addressed = X14_SPARKLINES.equalsIgnoreCase(uri)
+                    || X14_DV.equalsIgnoreCase(uri) || X14_CF.equalsIgnoreCase(uri);
+            if (addressed && (moved || elsewhere && ext.indexOf('!') >= 0)) {
+                ext = null;
+            } else if (X14_DV.equalsIgnoreCase(uri)) {
+                String sd = RawXml.element(before, "dataValidations");
+                String od = RawXml.element(out, "dataValidations");
+                if (sd != null && !sd.equals(od)) {
+                    ext = null;
+                }
+            } else if (X14_CF.equalsIgnoreCase(uri)) {
+                ext = linkedRules(ext, before, out);
+            }
+            if (ext != null) {
+                kept.append(ext);
+            }
+            i = end;
+        }
+        String body = kept.length() == 0 ? "" : "<extLst>" + kept + "</extLst>";
+        return before + body + src.substring(listEnd + 9);
+    }
+
+    private static int nextExt(String s, int from, int limit) {
+        int a = s.indexOf("<ext ", from);
+        int b = s.indexOf("<ext>", from);
+        int at = a < 0 ? b : b < 0 ? a : Math.min(a, b);
+        return at < 0 || at >= limit ? -1 : at;
+    }
+
+    // the end of the ext element opening at start, past its closing tag
+    private static int extEnd(String s, int start) {
+        int depth = 0;
+        int i = start;
+        while (true) {
+            int open = nextExt(s, i, s.length());
+            int close = s.indexOf("</ext>", i);
+            if (close < 0) {
+                return -1;
+            }
+            if (open >= 0 && open < close) {
+                int gt = s.indexOf('>', open);
+                if (gt < 0) {
+                    return -1;
+                }
+                i = gt + 1;
+                if (s.charAt(gt - 1) == '/') {
+                    if (depth == 0) {
+                        return i;
+                    }
+                    continue;
+                }
+                depth++;
+            } else {
+                depth--;
+                i = close + 6;
+                if (depth <= 0) {
+                    return i;
+                }
+            }
+        }
+    }
+
+    // the x14 conditional formats ext with the rules dropped that a source rule linked to
+    // by x14:id while no written rule still does; null when none is left
+    private static String linkedRules(String ext, String src, String out) {
+        StringBuilder b = new StringBuilder(ext.length());
+        int last = 0;
+        int count = 0;
+        int i = ext.indexOf("<x14:cfRule");
+        while (i >= 0) {
+            int gt = ext.indexOf('>', i);
+            if (gt < 0) {
+                return null;
+            }
+            int end;
+            if (ext.charAt(gt - 1) == '/') {
+                end = gt + 1;
+            } else {
+                end = ext.indexOf("</x14:cfRule>", gt);
+                if (end < 0) {
+                    return null;
+                }
+                end += 13;
+            }
+            String id = attrValue(ext.substring(i, gt + 1), "id");
+            String ref = id == null ? null : "<x14:id>" + id + "</x14:id>";
+            b.append(ext.substring(last, i));
+            if (ref == null || out.indexOf(ref) >= 0 || src.indexOf(ref) < 0) {
+                b.append(ext.substring(i, end));
+                count++;
+            }
+            last = end;
+            i = ext.indexOf("<x14:cfRule", end);
+        }
+        b.append(ext.substring(last));
+        if (count == 0) {
+            return null;
+        }
+        // a conditionalFormatting left with no rule is dropped whole
+        String r = b.toString();
+        StringBuilder c = new StringBuilder(r.length());
+        int at = 0;
+        int f = r.indexOf("<x14:conditionalFormatting>");
+        if (f < 0) {
+            f = r.indexOf("<x14:conditionalFormatting ");
+        }
+        while (f >= 0) {
+            int fe = r.indexOf("</x14:conditionalFormatting>", f);
+            if (fe < 0) {
+                break;
+            }
+            fe += 28;
+            c.append(r.substring(at, f));
+            if (r.substring(f, fe).indexOf("<x14:cfRule") >= 0) {
+                c.append(r.substring(f, fe));
+            }
+            at = fe;
+            int n1 = r.indexOf("<x14:conditionalFormatting>", fe);
+            int n2 = r.indexOf("<x14:conditionalFormatting ", fe);
+            f = n1 < 0 ? n2 : n2 < 0 ? n1 : Math.min(n1, n2);
+        }
+        c.append(r.substring(at));
+        return c.toString();
     }
 
     /// The extension lists of a shape's `p:cNvPr` (its `a16:creationId`) and `p:nvPr` (a

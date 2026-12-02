@@ -46,6 +46,8 @@ final class XlsxWriter {
     private static final int MAX_FORMULA = 8192;
     private static final int MAX_TEXT = 32767;
     private final Workbook book;
+    // writing for Sheet.isUneditedSinceRead's fingerprint rather than a file
+    private boolean fingerprinting;
     private final ArrayList<String> strings = new ArrayList<String>();
     private final HashMap<String, Integer> stringIndex = new HashMap<String, Integer>();
     // per entry of strings: the rich `si` element it is written as, or null for plain text
@@ -323,6 +325,7 @@ final class XlsxWriter {
     /// a change elsewhere in the workbook can change it too, which only ever reads as an edit.
     static long fingerprint(Workbook book, Sheet sheet) throws IOException {
         XlsxWriter w = new XlsxWriter(book);
+        w.fingerprinting = true;
         w.xf(0, CellStyle.DEFAULT);
         w.collectStrings();
         java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
@@ -1432,6 +1435,26 @@ final class XlsxWriter {
         if (comments) {
             x.raw("<legacyDrawing r:id=\"rIdv\"/>");
         }
+        // tells PackagePassthrough how much of the source's extension list still holds: its
+        // x14 rules and sparklines name cells by address, so none of it once this sheet's
+        // rows or columns moved, and none that names another sheet once any sheet's did
+        // (never in a fingerprint, or another sheet's move would make this one count as edited)
+        // (a sheet made since has no source list to judge)
+        if (fingerprinting || sheet.fileName == null) {
+            x.raw("</worksheet>");
+            return;
+        }
+        if (sheet.xlsxMoved) {
+            x.raw("<!--cn1-ext moved-->");
+        } else {
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                Sheet other = book.getSheet(i);
+                if (other.xlsxMoved || other.fileName != null && !other.fileName.equals(other.getName())) {
+                    x.raw("<!--cn1-ext elsewhere-->");
+                    break;
+                }
+            }
+        }
         x.raw("</worksheet>");
     }
 
@@ -1558,7 +1581,8 @@ final class XlsxWriter {
             }
             x.raw("><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr>")
                     .raw("<xdr:blipFill><a:blip xmlns:r=\"").raw(REL).raw("\" r:embed=\"rId").raw(rel)
-                    .raw("\"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
+                    .raw("\"/>").raw(p.xlsxCrop == null ? "" : p.xlsxCrop)
+                    .raw("<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>")
                     .raw("<xdr:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></a:xfrm>")
                     .raw("<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>")
                     .raw(p.xlsxShapeStyle == null ? "" : p.xlsxShapeStyle).raw("</xdr:spPr></xdr:pic>")
