@@ -307,6 +307,81 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void uneditedChartsComeBackVerbatimOnlyForUneditedSheets() throws IOException {
+        Workbook made = new Workbook();
+        com.codename1.spreadsheet.Sheet s = made.addSheet("Data");
+        for (int r = 0; r < 4; r++) {
+            s.setCellValue(r, 0, "row" + r);
+            s.setCellValue(r, 1, Double.valueOf(r + 1));
+        }
+        s.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.COLUMN,
+                0, 0, 3, 1));
+        s.addChart(new com.codename1.spreadsheet.SheetChart(com.codename1.spreadsheet.SheetChart.LINE,
+                0, 0, 3, 1));
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        made.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> p = unzip(o.toByteArray());
+        List<String> charts = new ArrayList<String>();
+        for (String name : p.keySet()) {
+            if (name.startsWith("xl/charts/chart") && name.endsWith(".xml")) {
+                charts.add(name);
+            }
+        }
+        assertEquals(2, charts.size());
+        // a mark the chart model cannot hold, so only a verbatim carry keeps it
+        for (String c : charts) {
+            String x = str(p.get(c));
+            int at = x.lastIndexOf("</");
+            p.put(c, utf(x.substring(0, at) + "<!--source " + c + "-->" + x.substring(at)));
+        }
+        byte[] source = zip(p);
+
+        Workbook same = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        assertTrue(same.getSheet(0).isUneditedSinceRead());
+        o.reset();
+        same.write(o, Workbook.Format.XLSX);
+        byte[] written = o.toByteArray();
+        Map<String, byte[]> kept = unzip(PackagePassthrough.carry(source, written, unedited(same)));
+        for (String c : charts) {
+            assertArrayEquals(p.get(c), kept.get(c), c);
+        }
+
+        Workbook changed = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        List<com.codename1.spreadsheet.SheetChart> list = new ArrayList<com.codename1.spreadsheet.SheetChart>(
+                changed.getSheet(0).getCharts());
+        list.set(0, list.get(0).withTitle("Edited"));
+        changed.getSheet(0).setCharts(list);
+        assertFalse(changed.getSheet(0).isUneditedSinceRead());
+        o.reset();
+        changed.write(o, Workbook.Format.XLSX);
+        Map<String, byte[]> edited = unzip(PackagePassthrough.carry(source, o.toByteArray(),
+                unedited(changed)));
+        for (String c : charts) {
+            assertFalse(str(edited.get(c)).contains("<!--source"), c);
+        }
+
+        // the writer's drawing names one chart fewer: nothing pairs, even for an unedited sheet
+        Map<String, byte[]> fewer = unzip(written);
+        String drawing = null;
+        for (String name : fewer.keySet()) {
+            if (name.startsWith("xl/drawings/drawing") && name.endsWith(".xml")) {
+                drawing = name;
+            }
+        }
+        String d = str(fewer.get(drawing));
+        int last = d.lastIndexOf("<xdr:twoCellAnchor");
+        int end = d.indexOf("</xdr:twoCellAnchor>", last);
+        assertTrue(last >= 0 && end > last, d);
+        fewer.put(drawing, utf(d.substring(0, last) + d.substring(end + "</xdr:twoCellAnchor>".length())));
+        Map<String, byte[]> mismatched = unzip(PackagePassthrough.carry(source, zip(fewer),
+                unedited(same)));
+        for (String c : charts) {
+            byte[] b = mismatched.get(c);
+            assertTrue(b == null || !str(b).contains("<!--source"), c);
+        }
+    }
+
+    @Test
     void pptmKeepsMacros() throws IOException {
         byte[] plain = new Presentation().toBytes(Presentation.Format.PPTX);
         plain = pptx(plain);
