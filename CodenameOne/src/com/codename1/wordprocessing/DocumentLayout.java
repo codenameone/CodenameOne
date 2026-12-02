@@ -1493,8 +1493,8 @@ public final class DocumentLayout {
                 x = colX[cols] - x - w;
             }
             Table.CellFormat f = t.cellFormat(a[0], a[1]);
-            int fill = f.shading >= 0 ? f.shading : t.styleFill(a[0], a[1]);
-            if (fill < 0 && s.header && t.style().length() == 0) {
+            int fill = f.shading >= 0 || f.clearsFill() ? f.shading : t.styleFill(a[0], a[1]);
+            if (fill < 0 && s.header && t.style().length() == 0 && !f.clearsFill()) {
                 fill = HEADER_FILL;
             }
             if (fill >= 0) {

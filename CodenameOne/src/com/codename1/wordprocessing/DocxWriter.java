@@ -2536,7 +2536,9 @@ final class DocxWriter {
             }
             b.append("</w:tcBorders>");
         }
-        if (f.shading >= 0) {
+        if (f.docxShd() != null) {
+            b.append(f.docxShd());
+        } else if (f.shading >= 0) {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(f.shading))
                     .append("\"/>");
         }

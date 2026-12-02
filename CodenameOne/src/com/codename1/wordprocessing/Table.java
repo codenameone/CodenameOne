@@ -769,7 +769,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withBorder(float width, int color) {
-            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
+            return keepShd(new CellFormat(shading, width, color, verticalAlign, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
         }
 
         /// A copy with another vertical alignment.
@@ -782,7 +782,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withVerticalAlign(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
         }
 
         /// A copy with another margin.
@@ -795,7 +795,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withMargin(float value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
         }
 
         /// A copy whose text runs another way.
@@ -808,26 +808,60 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withTextDirection(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
         }
 
         /// A copy carrying OpenDocument cell property children as markup; see `odfChildren`.
         CellFormat withOdfChildren(String value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, value,
-                    odfDataStyleName, odfDataStyle, docxWrapper);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, value,
+                    odfDataStyleName, odfDataStyle, docxWrapper));
         }
 
         /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
         CellFormat withOdfDataStyle(String name, String markup) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
-                    odfChildren, name, markup, docxWrapper);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
+                    odfChildren, name, markup, docxWrapper));
         }
 
         /// A copy wrapped, in a Word row, in a content control with these properties; see
         /// `docxWrapper`.
         CellFormat withDocxWrapper(String value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
-                    odfChildren, odfDataStyleName, odfDataStyle, value);
+            return keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
+                    odfChildren, odfDataStyleName, odfDataStyle, value));
+        }
+
+        // the w:shd of a Word cell as the file wrote it, and the shading it was read as: the
+        // writer puts it back while the shading is still that value, so an explicit "auto"
+        // fill (which clears a table style's fill), a pattern and a theme fill survive
+        String docxShd;
+        int docxShdFor = -2;
+
+        /// `n` keeping this format's Word shading markup while its shading is unchanged.
+        private CellFormat keepShd(CellFormat n) {
+            if (docxShd != null && n.shading == docxShdFor) {
+                n.docxShd = docxShd;
+                n.docxShdFor = docxShdFor;
+            }
+            return n;
+        }
+
+        /// A copy carrying the cell's Word shading markup, read as this format's shading.
+        CellFormat withDocxShd(String markup) {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.docxShd = markup;
+            n.docxShdFor = shading;
+            return n;
+        }
+
+        /// The Word shading markup, while the shading is the one it was read as; else null.
+        String docxShd() {
+            return docxShd != null && docxShdFor == shading ? docxShd : null;
+        }
+
+        /// Whether the cell says outright it has no fill, so a table style's fill stays off.
+        boolean clearsFill() {
+            return shading < 0 && docxShd() != null;
         }
 
         /// Whether the text runs vertically.

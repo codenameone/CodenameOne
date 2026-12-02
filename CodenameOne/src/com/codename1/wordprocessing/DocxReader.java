@@ -3925,6 +3925,11 @@ final class DocxReader {
                                     continue;
                                 } else if ("shd".equals(x.name)) {
                                     format = format.withShading(hex(x.attr("fill"), -1));
+                                    String raw = x.rawElement();
+                                    if (raw.startsWith("<w:shd ") && wordOnly(raw)) {
+                                        format = format.withDocxShd(raw);
+                                    }
+                                    continue;
                                 } else if ("textDirection".equals(x.name)) {
                                     format = format.withTextDirection(cellDirection(x.attr("val")));
                                 } else if ("vAlign".equals(x.name)) {
