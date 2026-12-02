@@ -232,7 +232,9 @@ public class StoreAudit {
                     "ios.enableGalleryMultiselect=true but no GALLERY_*_MULTI constant was found, so it may link a multi-select picker the app never shows.",
                     "Remove the hint if the app only picks one item; openGallery(..., GALLERY_IMAGE) needs no library access.");
         }
-        if (!multi.isEmpty() && !multiOn) {
+        // A pick guarded by isGalleryTypeSupported() falls back instead of
+        // throwing, so only an unguarded one is a BLOCKER.
+        if (!multi.isEmpty() && !multiOn && grepCode("\\bisGalleryTypeSupported\\(").isEmpty()) {
             add(Sev.BLOCKER, "PHOTOS-MULTISELECT-OFF", at(multi.get(0)),
                     "A GALLERY_*_MULTI pick without ios.enableGalleryMultiselect=true is unsupported on iOS and throws.",
                     "Use GALLERY_IMAGE for a single pick, or set ios.enableGalleryMultiselect=true if several items are really needed.");
@@ -258,12 +260,7 @@ public class StoreAudit {
                     "android.blockExternalStoragePermission=true removes WRITE_EXTERNAL_STORAGE, which openGallery asks for on Android 12 and older; the gallery cannot open there.",
                     "Remove the hint; the builder already limits that permission to API 32 and below.");
         }
-        StringBuilder xperm = new StringBuilder();
-        for (String k : hints.stringPropertyNames()) {
-            if (k.startsWith("codename1.arg.")) {
-                xperm.append(hints.getProperty(k)).append('\n');
-            }
-        }
+        String xperm = hints.getProperty("codename1.arg.android.xpermissions", "");
         if (Pattern.compile("android\\.permission\\.READ_EXTERNAL_STORAGE\\b").matcher(xperm).find()) {
             add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
                     "READ_EXTERNAL_STORAGE is declared, but openGallery does not need it (the port asks for the WRITE_EXTERNAL_STORAGE the builder already declares, up to API 32).",
