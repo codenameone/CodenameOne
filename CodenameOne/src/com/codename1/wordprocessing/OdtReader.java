@@ -73,6 +73,9 @@ final class OdtReader {
     private final Map<String, String[]> listStyles = new HashMap<String, String[]>();
     // list styles with a picture bullet, as markup, and the kept form made of each when used
     private final Map<String, String> pictureLists = new HashMap<String, String>();
+    // automatic list styles (L1, L2, ...) as markup in file order, and the names paragraphs used
+    private final Map<String, String> automaticLists = new java.util.LinkedHashMap<String, String>();
+    private final java.util.Set<String> usedLists = new java.util.HashSet<String>();
     // kept sections open around the content being read
     private int sectionDepth;
     // sections met inside a kept section, so the kept one can tell whether it holds any
@@ -270,6 +273,7 @@ final class OdtReader {
         }
         d.odtForms = forms;
         d.odtUserFieldDecls = userFieldDecls;
+        d.odtUnusedListStyles = unusedLists();
         if (!commentBodies.isEmpty()) {
             d.odtCommentBodies = commentBodies;
         }
@@ -589,6 +593,9 @@ final class OdtReader {
                         }
                     }
                     lx.skipElement();
+                }
+                if (name != null && automaticListName(name)) {
+                    automaticLists.put(name, raw);
                 }
                 if (name != null && raw.indexOf("list-level-style-image") >= 0) {
                     pictureLists.put(name, raw);
@@ -1022,6 +1029,40 @@ final class OdtReader {
         return null;
     }
 
+    /// Whether `name` is an automatic list style's (`L` and a number).
+    private static boolean automaticListName(String name) {
+        if (name.length() < 2 || name.charAt(0) != 'L') {
+            return false;
+        }
+        for (int i = 1; i < name.length(); i++) {
+            if (name.charAt(i) < '0' || name.charAt(i) > '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The automatic list styles no paragraph used, renamed so they never meet a name the
+    /// writer makes; null when there are none. One holding a picture bullet is left out: its
+    /// picture is a package part only a used list carries.
+    private String unusedLists() {
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, String> e : automaticLists.entrySet()) {
+            String raw = e.getValue();
+            String mark = "style:name=\"" + e.getKey() + "\"";
+            int at = raw.indexOf(mark);
+            int gt = raw.indexOf('>');
+            if (usedLists.contains(e.getKey()) || at < 0 || at > gt
+                    || raw.indexOf("list-level-style-image") >= 0) {
+                continue;
+            }
+            b.append(raw.substring(0, at)).append("style:name=\"").append(OdfFrames.RENAMED)
+                    .append('u').append(e.getKey()).append('"')
+                    .append(raw.substring(at + mark.length()));
+        }
+        return b.length() == 0 ? null : b.toString();
+    }
+
     private static boolean isAutomatic(String name) {
         // automatic styles are named P1, T12, ... by every writer that matters
         if (name.length() < 2 || name.charAt(0) != 'P' && name.charAt(0) != 'T') {
@@ -1364,6 +1405,9 @@ final class OdtReader {
         if (list != null) {
             Style ps = styleName == null ? null : styles.get(styleName);
             String ls = list.style != null ? list.style : ps == null ? null : ps.listStyle;
+            if (ls != null) {
+                usedLists.add(ls);
+            }
             String[] kinds = ls == null ? null : listStyles.get(ls);
             kind = kinds == null || kinds[list.level] == null ? Paragraph.BULLET
                     : kinds[list.level];

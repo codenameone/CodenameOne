@@ -226,6 +226,9 @@ final class OdtWriter {
         listStyle(content, "L1", true, "");
         listStyle(content, "L2", false, "");
         content.append(keptListXml);
+        if (doc.odtUnusedListStyles != null) {
+            content.append(doc.odtUnusedListStyles);
+        }
         for (int i = 0; i < listFormats.size(); i++) {
             String k = listFormats.get(i);
             int colon = k.indexOf(':');

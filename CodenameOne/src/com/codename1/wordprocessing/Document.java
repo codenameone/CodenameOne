@@ -355,6 +355,11 @@ public final class Document {
     // no field reads any more shows nothing.
     String odtUserFieldDecls;
 
+    // the automatic list styles of the OpenDocument source no paragraph used, as markup each
+    // renamed with OdfFrames.RENAMED; they format nothing, and are written back so a file
+    // passed through keeps every list style it defined. Document level, so carried by every copy.
+    String odtUnusedListStyles;
+
     // names of OpenDocument bookmarks the source wrote as a point (text:bookmark) rather than
     // a start/end pair; the writer writes them as points again. Carried by every copy.
     java.util.Set<String> odtPointBookmarks;
@@ -385,6 +390,7 @@ public final class Document {
         d.odtFirstMaster = odtFirstMaster;
         d.odtForms = odtForms;
         d.odtUserFieldDecls = odtUserFieldDecls;
+        d.odtUnusedListStyles = odtUnusedListStyles;
         d.odtPointBookmarks = odtPointBookmarks;
         d.odtReferenceMarks = odtReferenceMarks;
         d.odtCommentBodies = odtCommentBodies;

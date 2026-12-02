@@ -7442,6 +7442,10 @@ public final class PackagePassthrough {
             String on = attrs.get("w:enforcement");
             return !"1".equals(on) && !"true".equals(on) && !"on".equals(on);
         }
+        if (empty && "text:span".equals(name)) {
+            // a span with no content formats no character, whatever style it names
+            return true;
+        }
         if (empty && "style:text-properties".equals(name)) {
             // LibreOffice stamps the revision save ids of the editing session that touched a
             // paragraph (officeooo:rsid, officeooo:paragraph-rsid) into its automatic style.
