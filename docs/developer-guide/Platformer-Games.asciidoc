@@ -1,0 +1,366 @@
+[[platformer-games]]
+== Building Platformer Games
+
+The `com.codename1.gaming.platformer` package is a complete engine for
+side-scrolling platformers. It has a character controller with slopes and
+one-way floors, a list of abilities such as jump, wall jump, dash and swim,
+level pieces such as coins, doors, springs and enemies, and a view that draws it
+all in 2D or in 2.5D. This chapter builds up a game one piece at a time. Each
+section has a diagram, and the last part tours four finished games that use the
+engine.
+
+image::img/platformer-code.png[The level code on the left and the running game on the right,scaledwidth=90%]
+
+The classes live in two packages:
+
+* `com.codename1.gaming.platformer` is the simulation: the world, the tiles, the
+  actors, the abilities, the pieces, recording and replay.
+* `com.codename1.gaming.platformer.view` draws the simulation and reads input:
+  `PlatformView`, the camera, the art, the importers and the input mappers.
+
+[[platformer-split]]
+=== The simulation and the view
+
+The engine is split in two halves, and the split is the most important idea in
+this chapter.
+
+image::img/platformer-sim-view.svg[The simulation package on the left and the view package on the right with input state and events between them,scaledwidth=90%]
+
+The simulation knows nothing about the screen. It never reads a clock, never
+uses `float` or `double` and never calls `Math.random`. Three rules make it
+deterministic:
+
+* *Fixed point.* Every position and speed is an `int` in 16.16 fixed point.
+  `Fx.ONE` is one pixel, `Fx.of` converts whole pixels and `Fx.mul` and
+  `Fx.div` multiply and divide. Integer math gives the same answer on every
+  CPU, while floating point can differ in the last bit.
+* *A fixed tick.* `PlatformWorld.step` advances the world by exactly one tick,
+  and a second is always 60 ticks.
+* *A seeded random source.* Anything random, such as a generated level, draws
+  from the world's `Rng`, which starts from a seed you pass in.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-fx,indent=0]
+----
+
+The simulation classes are marked `@SharedWithBackend`. The server compiles
+the same source, so it can replay a recorded run and get the same result as
+the phone. That's what makes the leaderboards and ghosts later in this chapter
+trustworthy.
+
+The view, `PlatformView`, steps the world 60 times a second from the player's
+input and draws it at whatever rate the display runs. It interpolates between
+the last two ticks, so motion stays smooth on a 120 Hz screen.
+
+[[platformer-tick]]
+=== What happens in one tick
+
+`PlatformWorld.step(inputs)` runs the same stages in the same order every
+tick:
+
+image::img/platformer-tick-loop.svg[The six stages of one tick from moving platforms to the goal check,scaledwidth=90%]
+
+You can drive the world without any view at all. This is how tests, the
+server and the level solver use it:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-headless,indent=0]
+----
+
+`hash()` folds the whole world state into one `long`. Two worlds with the
+same hash after the same ticks are in the same state, which makes a quick check
+in a test.
+
+[[platformer-level]]
+=== A level is JSON
+
+A level is plain JSON, read by `LevelData.parse`. The tiles are rows of
+characters, so a person, an editor or a language model can write one. This is
+the smallest playable level, shown in a `PlatformView` with the built-in
+`ProceduralArt`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-first-level,indent=0]
+----
+
+image::img/platformer-level-to-world.svg[Level JSON parsed into LevelData and turned into a PlatformWorld,scaledwidth=90%]
+
+Positions and sizes are in tiles. `spawn` is where the hero starts, `goal`
+is the rectangle that finishes the level, `abilities` lists the hero's
+abilities and `tuning` changes their numbers (see `LevelData.applyTuning`).
+`platforms` adds moving platforms with a path, a speed and a pause, and
+`entities` places everything else.
+
+`createWorld(seed)` can be called many times. Each call gives a fresh world in
+its start state, which is how a retry, a replay and a ghost each get their own
+copy.
+
+[[platformer-tiles]]
+==== The tile grid
+
+Each character in `tiles` is one cell of the `TileGrid`:
+
+image::img/platformer-tile-kinds.svg[Each tile character drawn as the cell it creates,scaledwidth=90%]
+
+The constants are on `Tile`: `SOLID`, `ONE_WAY`, `SLOPE_UP`,
+`SLOPE_DOWN`, the four 22.5 degree slope halves, `LADDER`, `HAZARD` and
+`WATER`. Water and hazards have no collision. Water is a volume the swim
+ability uses, and a hazard hurts whatever touches it.
+
+[[platformer-collision]]
+==== How collision works
+
+Each actor owns a `Body`, a box that moves through the grid. It's not a
+physics body. Each tick it's given a velocity and moves along X, then along
+Y, and scans only the cells its moving edge crosses. A fast box can't skip
+over a thin wall, and a box resting on the floor doesn't jitter.
+
+image::img/platformer-collision.svg[Three panels showing the X sweep then the Y sweep with slope snap and the one-way rule,scaledwidth=90%]
+
+After a move the body reports its contacts: `isGrounded()`, a ceiling and a
+wall on either side. The abilities read those contacts. A wall contact is what
+the wall jump looks for, and grounded is what the jump looks for.
+
+[[platformer-actors]]
+=== Actors and abilities
+
+An `Actor` is a body plus an ordered list of abilities. The hero is an actor
+and so is every enemy. An ability is a small class that reads the input bits
+and changes the body's velocity or state. The stock ones are created by name
+through `Abilities.create`: `move`, `jump`, `crouch`, `ladder`,
+`walljump`, `dash`, `jetpack`, `glide`, `swim`, `fly`, `look`,
+`weapon`, `sword` and `grip`.
+
+image::img/platformer-ability-order.svg[The twelve hero abilities in their default processing order,scaledwidth=90%]
+
+Order matters because each ability sees what the earlier ones did this tick.
+`Actor.tick` calls `earlyProcess` on every ability, then `process` on every
+ability, then applies gravity and moves the body, then calls `lateProcess`.
+An ability can claim the movement state with `claimState` so a later one
+doesn't overwrite it.
+
+[[platformer-jump]]
+==== The jump that feels right
+
+`JumpAbility` has the forgiveness players expect from a good platformer:
+
+* *Coyote time.* A jump still works for `coyoteTicks` after the hero walks off
+  a ledge.
+* *Buffered jumps.* A press up to `bufferTicks` before landing jumps on the
+  landing tick.
+* *Variable height.* Releasing the button while rising cuts the jump short.
+* *Multi-jump.* `maxJumps` above 1 allows double jumps.
+* *Drop through.* Down and jump on a one-way platform falls through it.
+
+image::img/platformer-coyote-buffer.svg[Two timelines of ticks showing the coyote window after a ledge and the buffer window before landing,scaledwidth=90%]
+
+[[platformer-custom-ability]]
+==== Writing your own ability
+
+An ability extends `Ability` and implements `process`. This one makes the hero
+fall at a slower rate while UP is held:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-custom-ability,indent=0]
+----
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-add-ability,indent=0]
+----
+
+Keep an ability deterministic: use `Fx` for numbers, the world's `Rng` for
+chance and no clock. If the ability keeps state across ticks, override
+`hashState` so `hash()` includes it.
+
+[[platformer-pieces]]
+=== Level pieces
+
+Everything that's not a tile or an actor is a `LevelEntity`. The level file
+places them in `entities` by type:
+
+* *Pickups* (`Pickup`): `coin`, `gem`, `heart`, `life`, `key` and
+  `powerup`, which turns on an ability for the hero.
+* *Doors and gates*: a `Door` opens with a named key. A `Gate` opens when its
+  channel is on.
+* *Switches* (`Switch`): a `lever` or a `plate` turns a channel on, and gates
+  listen to that channel.
+* *Springs* (`Spring`): bounce the hero up with a given `power`.
+* *Crumbling blocks* (`CrumbleBlock`): fall a short delay after the hero
+  stands on them and come back later.
+* *Crates* (`PushBlock`): pushed along the floor and can hold a plate down.
+* *Checkpoints* (`Checkpoint`): move the respawn point.
+* *Moving platforms* (`MovingPlatform`): follow waypoints and carry riders.
+* *Enemies*: actors with an `AIBrain`.
+
+A type the engine doesn't know goes to your `EntityFactory`, passed to
+`createWorld(seed, factory)`. Hollowdeep adds its relics this way.
+
+[[platformer-ai]]
+==== Enemies with AIBrain
+
+An enemy doesn't move itself. Its `AIBrain` presses buttons. Each tick the
+current state's action produces `Input` bits, and those bits run through the
+same abilities and collision as the hero, so enemies are as deterministic as
+the player.
+
+image::img/platformer-ai-brain.svg[A patrol state and a chase state joined by distance checks,scaledwidth=80%]
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-brain,indent=0]
+----
+
+[[platformer-replay]]
+=== Input, replay and verification
+
+Input is ten bits per tick: `Input.LEFT`, `RIGHT`, `UP`, `DOWN`, `JUMP`,
+`RUN`, `DASH`, `FIRE`, `ACTIVATE` and `ALT`. Since the world is
+deterministic, a whole run is just those bits, one `int` per tick. An
+`InputLog` stores them and `encode()` turns them into compact text.
+
+image::img/platformer-replay.svg[A run recorded as an InputLog then uploaded and replayed on the server,scaledwidth=90%]
+
+To record, set an `InputSource` on the view that logs what it passes on:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-record,indent=0]
+----
+
+On the server, `Replay.run` plays the log against the same level and seed
+and reports what happened. Accept a score only when it matches:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-verify,indent=0]
+----
+
+The same log drives a ghost. `addGhost` runs a second copy of the world
+from a recorded input and draws its hero faded over the live game:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-ghost,indent=0]
+----
+
+image::img/platformer-ghost.png[A phone racing a faded ghost of the best run,scaledwidth=40%]
+
+[[platformer-solver]]
+==== Proving a level can be finished
+
+`Solver` searches for an input log that reaches the goal. It keeps an archive
+of places the hero has reached, each with the shortest input that got there,
+and keeps exploring from the places nearest the goal. Run it on every shipped
+level in a test, on a level a player made before it's published, or to record
+a demo for the menu.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-solver,indent=0]
+----
+
+The four gallery games ship demo runs found this way, and their tour test
+plays every demo to the end. A level edit that breaks a demo fails the test.
+
+[[platformer-view]]
+=== Drawing the world
+
+`PlatformView` is a `GameView` that plays a world on screen. It bakes tiles
+into chunk images, follows the hero with a `PlatformCamera` and turns each
+tick's `WorldEvent` into particles, sounds and screen shake through
+`Feedback`. A `PlatformArt` supplies every image. `ProceduralArt` draws
+placeholder art so a level runs before any art exists, and `ActorAnimator`
+picks the sprite animation for each movement state.
+
+Backdrops scroll at a fraction of the camera's speed for parallax.
+`setDepth(true)` draws the same world with a perspective camera: solid tiles
+become extruded blocks and actors stand up as billboards.
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-view,indent=0]
+----
+
+image::img/platformer-parallax-depth.svg[Parallax layers at three factors next to the perspective depth camera,scaledwidth=90%]
+
+The simulation doesn't know which mode is on. The same level, the same rules
+and the same replay work in both:
+
+image::img/platformer-2d-vs-depth.png[The same level drawn flat and in 2.5D,scaledwidth=90%]
+
+[[platformer-import]]
+=== Importing art and levels
+
+You don't have to draw everything in code. Three importers read files from
+tools many 2D artists already use:
+
+image::img/platformer-import-pipelines.svg[Sprite sheets and Tiled maps and glTF models each passing through an importer into the engine,scaledwidth=90%]
+
+* `SheetImport.read` reads an Aseprite sprite sheet (a PNG and its JSON). Name
+  each tag after a state such as `idle`, `run` or `jump` and the
+  animations hook up without code.
+* `TiledImport.toLevelJson` turns a map from the Tiled editor into level JSON.
+* `PlatformModels` replaces sprites with skinned glTF models in 2.5D.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-import,indent=0]
+----
+
+image::img/platformer-import-sheet.png[A hero sprite sheet imported from Aseprite,scaledwidth=70%]
+
+image::img/platformer-import-tiled.png[A level drawn in Tiled running in the engine,scaledwidth=70%]
+
+image::img/platformer-import-gltf.png[A glTF knight model standing in a 2.5D level,scaledwidth=70%]
+
+[[platformer-input]]
+=== Touch, keyboard and gamepad
+
+`PlatformView` reads input through an `InputMapper`, which maps keys and
+gamepad buttons to `Input` bits. On a touch screen, the `TouchControls` of
+`GameView` add an on-screen stick and buttons. For two players on one device,
+give each a mapper and let the camera frame both:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-mappers,indent=0]
+----
+
+[[platformer-gallery]]
+=== The platformer gallery
+
+`scripts/platformer-gallery` holds four games built on this engine. They share
+the simulation, the camera, the renderer and the tools. What changes between
+them is their level data and a few game classes. Each runs on a phone, a
+tablet, a desktop window and the web.
+
+*Hollowdeep* is an exploration game: a connected map of rooms, relics added through
+an `EntityFactory` and counted in `GameRules`, a gate that opens when its
+sentry is shot, swimming, ladders and a minimap.
+
+image::img/platformer-hollowdeep.png[Hollowdeep with its room map and the hero in a flooded cave,scaledwidth=80%]
+
+*Skyline Sprint* is an endless runner for a phone held upright. The city is
+built from a seed, input is one button, and the run ends on the first hit.
+
+image::img/platformer-skyline.png[Skyline Sprint running on a phone in portrait,scaledwidth=40%]
+
+*Cliffside* is the 2.5D game. `setDepth` turns its tile level into blocks,
+`setDepthTextures` puts the tile art on them, and `PlatformModels` swaps the
+hero for a glTF knight.
+
+image::img/platformer-cliffside.png[Cliffside on a tablet with a 3D knight and the gamepad overlay,scaledwidth=80%]
+
+*Crate Duo* is a two-player puzzle: `"players": 2` in the level, one
+`InputMapper` per player, crates that hold plates down and a goal that needs
+both players at the flag.
+
+To build a full game with menus, a level editor, leaderboards and a backend,
+start from Ledge. <<ledge-implementors-guide>> walks through it.
+
+image::img/ledge-run.png[A Ledge level in play,scaledwidth=40%]

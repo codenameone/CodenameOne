@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#4a6fa5"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="300" fill="#ffffff"/>
+  <text xml:space="preserve" x="380.0" y="24" font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222222">Abilities run in list order</text>
+  <text xml:space="preserve" x="380.0" y="43" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">The order is the level's "abilities" array, or Abilities.heroOrder() when it is omitted.</text>
+  <text xml:space="preserve" x="380.0" y="57" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">An earlier ability can claim the movement state or switch gravity off before a later one runs.</text>
+  <rect x="14" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="41" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#3f8f5a">move</text>
+  <line x1="68" y1="113" x2="75" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="76" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#c7772e" stroke-width="1.5"/>
+  <text xml:space="preserve" x="103" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#c7772e">ladder</text>
+  <line x1="130" y1="113" x2="137" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="138" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#c7772e" stroke-width="1.5"/>
+  <text xml:space="preserve" x="165" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#c7772e">swim</text>
+  <line x1="192" y1="113" x2="199" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="200" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#7a5aa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="227" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#7a5aa5">walljump</text>
+  <line x1="254" y1="113" x2="261" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="262" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#7a5aa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="289" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#7a5aa5">grip</text>
+  <line x1="316" y1="113" x2="323" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="324" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="351" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#4a6fa5">jump</text>
+  <line x1="378" y1="113" x2="385" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="386" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="413" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#4a6fa5">glide</text>
+  <line x1="440" y1="113" x2="447" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="448" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="475" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#4a6fa5">jetpack</text>
+  <line x1="502" y1="113" x2="509" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="510" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="537" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#3f8f5a">crouch</text>
+  <line x1="564" y1="113" x2="571" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="572" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#b84a4a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="599" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#b84a4a">dash</text>
+  <line x1="626" y1="113" x2="633" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="634" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#777777" stroke-width="1.5"/>
+  <text xml:space="preserve" x="661" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#777777">look</text>
+  <line x1="688" y1="113" x2="695" y2="113" stroke="#4a6fa5" stroke-width="1.2" marker-end="url(#arr)"/>
+  <rect x="696" y="96" width="54" height="34" rx="4" fill="#ffffff" stroke="#b84a4a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="723" y="117" font-family="Arial, sans-serif" font-size="10" font-weight="bold" text-anchor="middle" fill="#b84a4a">weapon</text>
+  <text xml:space="preserve" x="14" y="160" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#222222">Why order matters:</text>
+  <text xml:space="preserve" x="24" y="180" font-family="Arial, sans-serif" font-size="10" text-anchor="start" fill="#222222">- ladder runs before jump, so on a ladder UP climbs instead of the jump code seeing a fall.</text>
+  <text xml:space="preserve" x="24" y="196" font-family="Arial, sans-serif" font-size="10" text-anchor="start" fill="#222222">- swim runs before jump, so in water JUMP is a stroke, not a ground jump.</text>
+  <text xml:space="preserve" x="24" y="212" font-family="Arial, sans-serif" font-size="10" text-anchor="start" fill="#222222">- walljump and grip run before jump, so a press against a wall becomes a wall jump.</text>
+  <text xml:space="preserve" x="24" y="228" font-family="Arial, sans-serif" font-size="10" text-anchor="start" fill="#222222">- Each ability has earlyProcess, process and lateProcess. All earlyProcess calls finish before any process call.</text>
+</svg>

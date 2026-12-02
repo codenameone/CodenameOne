@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#4a6fa5"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="360" fill="#ffffff"/>
+  <text xml:space="preserve" x="380.0" y="24" font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222222">The simulation and the view are separate</text>
+  <text xml:space="preserve" x="380.0" y="43" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">The simulation is integer only and knows nothing of pixels or time. The view reads it,</text>
+  <text xml:space="preserve" x="380.0" y="57" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">draws it between ticks and feeds it input. Only the simulation decides what happens.</text>
+  <rect x="20" y="76" width="340" height="262" rx="4" fill="#f3f9f5" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="190" y="96" font-family="Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#3f8f5a">Simulation  (com.codename1.gaming.platformer)</text>
+  <rect x="40" y="108" width="300" height="36" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="54" y="124" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#3f8f5a">PlatformWorld</text>
+  <text xml:space="preserve" x="54" y="137" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">tiles, actors, pieces, rules</text>
+  <rect x="40" y="152" width="300" height="36" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="54" y="168" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#3f8f5a">Fx  16.16 fixed point</text>
+  <text xml:space="preserve" x="54" y="181" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">no float, no double</text>
+  <rect x="40" y="196" width="300" height="36" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="54" y="212" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#3f8f5a">Rng (seed)</text>
+  <text xml:space="preserve" x="54" y="225" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">the only randomness</text>
+  <rect x="40" y="240" width="300" height="36" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="54" y="256" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#3f8f5a">60 ticks a second</text>
+  <text xml:space="preserve" x="54" y="269" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">step(inputs) advances one</text>
+  <rect x="40" y="284" width="300" height="36" rx="4" fill="#ffffff" stroke="#3f8f5a" stroke-width="1.5"/>
+  <text xml:space="preserve" x="54" y="300" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#3f8f5a">@SharedWithBackend</text>
+  <text xml:space="preserve" x="54" y="313" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">the server compiles the same code</text>
+  <rect x="400" y="76" width="340" height="262" rx="4" fill="#f3f6fb" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="570" y="96" font-family="Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="middle" fill="#4a6fa5">View  (com.codename1.gaming.platformer.view)</text>
+  <rect x="420" y="108" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="434" y="124" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">PlatformView</text>
+  <text xml:space="preserve" x="434" y="137" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">steps the world at 60 Hz, draws every frame</text>
+  <rect x="420" y="152" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="434" y="168" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">PlatformArt / SheetImport</text>
+  <text xml:space="preserve" x="434" y="181" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">tiles, sprite sheets, animation clips</text>
+  <rect x="420" y="196" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="434" y="212" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">PlatformCamera</text>
+  <text xml:space="preserve" x="434" y="225" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">dead zone, look ahead, shake</text>
+  <rect x="420" y="240" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="434" y="256" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">Feedback</text>
+  <text xml:space="preserve" x="434" y="269" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">particles, sounds, haptics from events</text>
+  <rect x="420" y="284" width="300" height="36" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text xml:space="preserve" x="434" y="300" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" text-anchor="start" fill="#4a6fa5">InputMapper / TouchControls</text>
+  <text xml:space="preserve" x="434" y="313" font-family="Arial, sans-serif" font-size="9.5" text-anchor="start" fill="#222222">keys, gamepad, touch to Input bits</text>
+  <line x1="400" y1="150" x2="362" y2="150" stroke="#4a6fa5" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text xml:space="preserve" x="381" y="144" font-family="Arial, sans-serif" font-size="9" text-anchor="middle" fill="#4a6fa5">input</text>
+  <line x1="360" y1="250" x2="398" y2="250" stroke="#4a6fa5" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text xml:space="preserve" x="380" y="244" font-family="Arial, sans-serif" font-size="9" text-anchor="middle" fill="#4a6fa5">state</text>
+  <line x1="360" y1="290" x2="398" y2="290" stroke="#4a6fa5" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text xml:space="preserve" x="380" y="284" font-family="Arial, sans-serif" font-size="9" text-anchor="middle" fill="#4a6fa5">events</text>
+</svg>

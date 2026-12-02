@@ -316,6 +316,13 @@ MapStarOff {
     padding: 0 0.5mm 0 0.5mm;
 }
 
+/* The three stars under a level tile on the map; they paint themselves. */
+MapStars {
+    background-color: transparent;
+    padding: 0;
+    margin: 0;
+}
+
 /* The map: one card per world, painted with its backdrop. */
 WorldCard {
     background-color: var(--sky-dark);

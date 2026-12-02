@@ -29,7 +29,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STEPS = ["art_hollowdeep_skyline.py", "art_duo_cliffside.py", "make-levels.py", "make-tiled-sample.py",
+STEPS = ["art_hollowdeep_skyline.py", "art_duo_cliffside.py", "make-levels.py", "make-tiled-sample.py", "make-icon.py",
          "sheet-check.py"]
 
 for step in STEPS:

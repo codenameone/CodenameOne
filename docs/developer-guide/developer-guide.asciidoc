@@ -111,6 +111,8 @@ include::Game-Builder.asciidoc[]
 
 include::Game-Assets.asciidoc[]
 
+include::Platformer-Games.asciidoc[]
+
 include::Flutter-Interop.asciidoc[]
 
 = Data, media and networking

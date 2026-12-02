@@ -162,6 +162,9 @@ public final class WorldMapForm {
 
         StarStrip(int stars) {
             this.stars = stars;
+            // A bare Component takes the theme's opaque default background,
+            // which drew a white box behind the stars on the dark card.
+            setUIID("MapStars");
         }
 
         @Override

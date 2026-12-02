@@ -496,7 +496,9 @@ def draw_hero(name):
     for k in range(1, 5):
         tx = cx - 6 - k * 9
         ty = neck_y + k * 7 * (1 - sw) - k * 5 * sw + math.sin(k * 1.3 + sw * 3) * 3
-        tail.append((tx, ty))
+        # A tail swept down (jump) must end above the feet: below them it
+        # runs off the bottom of the frame and is cut by a straight line.
+        tail.append((tx, min(ty, feet - 10)))
     for k in range(len(tail) - 1, -1, -1):
         tx, ty = tail[k]
         tail.append((tx + 2, ty + 7 - k * 0.6))
@@ -940,18 +942,22 @@ def periodic_noise(width, octaves, rnd):
 
 
 def ridge_layer(w, h, color, base, amp, octaves, rnd, top_color=None, extras=None):
-    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    # Drawn supersampled: a backdrop far behind a 2.5D level is scaled up
+    # several times, and an aliased edge then shows as stair steps.
+    img = big(w, h)
     d = ImageDraw.Draw(img)
     n = periodic_noise(w, octaves, rnd)
     poly = [(0, h)]
     for x in range(0, w + 1, 4):
         poly.append((x, base - n(x) * amp))
     poly.append((w, h))
-    d.polygon(poly, fill=rgba(color))
+    d.polygon(pts(poly), fill=rgba(color))
     if top_color:
         for x in range(0, w + 1, 4):
             y = base - n(x) * amp
-            d.line([(x, y), (x + 4, base - n(x + 4) * amp)], fill=rgba(top_color), width=4)
+            d.line(pts([(x, y), (x + 4, base - n(x + 4) * amp)]), fill=rgba(top_color), width=S(4))
+    img = small(img)
+    d = ImageDraw.Draw(img)
     if extras:
         extras(d, n)
     return img
@@ -1018,8 +1024,10 @@ def make_backdrops():
             sky = vgrad(W, H, (110, 170, 255), (255, 220, 240))
             sd = ImageDraw.Draw(sky)
             sd.ellipse([180, 180, 300, 300], fill=(255, 250, 230, 255))
-            far = Image.new('RGBA', (W, H))
-            fd = ImageDraw.Draw(far)
+            # One coverage mask, supersampled, then a single alpha: overlapping
+            # puffs merge into one cloud, and the edges are antialiased.
+            mask = Image.new('L', (W * SS, H * SS), 0)
+            fd = ImageDraw.Draw(mask)
             for _ in range(12):
                 x, y = rnd.uniform(0, W), rnd.uniform(500, 800)
                 for k in range(6):
@@ -1029,7 +1037,10 @@ def make_backdrops():
                     # of ending in a straight cut.
                     for dx in (-W, 0, W):
                         cx = x + k * 50 + dx
-                        fd.ellipse([cx - r, y - r * 0.6, cx + r, y + r * 0.6], fill=(255, 255, 255, 170))
+                        fd.ellipse(pts([(cx - r, y - r * 0.6), (cx + r, y + r * 0.6)]), fill=255)
+            mask = mask.resize((W, H), Image.LANCZOS).point(lambda v: v * 170 // 255)
+            far = Image.new('RGBA', (W, H), (255, 255, 255, 0))
+            far.putalpha(mask)
             near = ridge_layer(W, H, (250, 246, 255), 860, 40, 5, rnd, (255, 255, 255))
             layers = [sky, far, near]
         else:  # forge
@@ -1080,7 +1091,7 @@ def make_ui():
     icon = icon.resize((512, 512), Image.LANCZOS)
     m = shape(512, 512, lambda dd: dd.rounded_rectangle([0, 0, 512 * SS, 512 * SS], radius=110 * SS, fill=255))
     icon.putalpha(small(m))
-    save(icon, 'app_icon.png')
+    # Only the project icon: nothing reads a copy from the app's resources.
     icon.save(os.path.join(HERE, '..', 'common', 'icon.png'))
     # a soft spark for particles and a vignette for the play screen
     spark = big(32, 32)
