@@ -180,6 +180,25 @@ class PptxCarriedPartsTest extends UITestBase {
     }
 
     @Test
+    void aSourceMasterWithoutAnIdIsStillCarriedAndNumbered() throws Exception {
+        Map<String, byte[]> parts = unzip(source(1, "", "", "", new LinkedHashMap<String, byte[]>(), ""));
+        String pres = str(parts.get("ppt/presentation.xml"));
+        String with = "<p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/>";
+        assertTrue(pres.indexOf(with) > 0, pres);
+        parts.put("ppt/presentation.xml", utf(pres.substring(0, pres.indexOf(with))
+                + "<p:sldMasterId r:id=\"rId1\"/>" + pres.substring(pres.indexOf(with) + with.length())));
+        byte[] src = zip(parts);
+        Presentation p = read(src);
+        String out = str(save(src, p.withSlide(0, withAddedTitle(p, 0))).get("ppt/presentation.xml"));
+        int carried = out.indexOf("r:id=\"rIdCn1M1\"");
+        assertTrue(carried > 0, out);
+        String id = attr(out.substring(out.lastIndexOf("<p:sldMasterId ", carried)), "id=\"");
+        String own = attr(out.substring(out.indexOf("<p:sldMasterId ")), "id=\"");
+        assertTrue(Long.parseLong(id) > 2147483648L && !id.equals(own), out);
+        assertFalse(out.indexOf("cn1-missing") >= 0, out);
+    }
+
+    @Test
     void anEditedSlideKeepsItsThemeOverride() throws Exception {
         Map<String, byte[]> more = new LinkedHashMap<String, byte[]>();
         more.put("ppt/theme/themeOverride1.xml", utf("<a:themeOverride xmlns:a=\"http://schemas."

@@ -176,6 +176,39 @@ class PptxDiagramFrameTest extends UITestBase {
     }
 
     @Test
+    void anEditedSlideKeepsAPlaceholderDiagramWithNoDrawingOnce() throws Exception {
+        Map<String, byte[]> parts = unzip(source());
+        parts.remove("ppt/diagrams/drawing1.xml");
+        String s = str(parts.get(SLIDE));
+        String plain = "name=\"Diagram 1\"/><p:cNvGraphicFramePr/><p:nvPr/>";
+        assertTrue(s.indexOf(plain) > 0, s);
+        int at = s.indexOf(plain);
+        parts.put(SLIDE, utf(s.substring(0, at) + "name=\"Diagram 1\"/><p:cNvGraphicFramePr/>"
+                + "<p:nvPr><p:ph idx=\"4294967295\"/></p:nvPr>" + s.substring(at + plain.length())));
+        byte[] src = zip(parts);
+        Presentation p = read(src);
+        int diagrams = 0;
+        for (SlideElement e : p.getSlides().get(0).elements) {
+            if (e instanceof EmbeddedPartElement && "Diagram 1".equals(e.name)) {
+                diagrams++;
+            }
+        }
+        assertEquals(1, diagrams, String.valueOf(p.getSlides().get(0).elements));
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        p.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        sources.add(p.getSlides().get(0).getSource());
+        Map<String, byte[]> out = unzip(PackagePassthrough.carry(src, bo.toByteArray(), null,
+                sources, new HashSet<Integer>()));
+        String slide = str(out.get(SLIDE));
+        assertFalse(slide.indexOf("cn1-src") >= 0, slide);
+        assertTrue(slide.indexOf("relIds") > 0, slide);
+        assertEquals(slide.indexOf("relIds"), slide.lastIndexOf("relIds"), slide);
+        String dm = attr(slide.substring(slide.indexOf("relIds")), "r:dm=\"");
+        assertTrue(out.containsKey(target(str(out.get(RELS)), dm)), str(out.get(RELS)));
+    }
+
+    @Test
     void anEditedSlideKeepsADiagramWithNoDrawingAndALegacyFrame() throws Exception {
         Map<String, byte[]> parts = unzip(source());
         parts.remove("ppt/diagrams/drawing1.xml");

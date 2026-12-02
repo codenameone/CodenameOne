@@ -2068,6 +2068,9 @@ public final class PackagePassthrough {
         return null;
     }
 
+    /// Stands for a slide master id the source left out, until one is numbered.
+    private static final String MISSING_ID = "cn1-missing-id";
+
     /// A presentation keeps its source slide masters, with their layouts and themes: the writer
     /// makes one blank master of its own, and folds what a slide shows of its layout into the
     /// slide, between `cn1-inherited` comments, after a `cn1-layout` comment naming the layout.
@@ -2105,7 +2108,6 @@ public final class PackagePassthrough {
             masterIdOf.put(id.get("r:id"), id.get("id"));
         }
         int n = 1;
-        boolean ok = true;
         for (Map<String, String> r : tags(src.get(relsOf(srcMain)), "Relationship")) {
             String type = r.get("Type");
             if (type == null || !type.endsWith("/slideMaster") || r.get("Target") == null) {
@@ -2123,10 +2125,11 @@ public final class PackagePassthrough {
             for (Map<String, String> id : rawTags(str(src.get(path)), "<p:sldLayoutId ")) {
                 max = Math.max(max, number(id.get("id")));
             }
+            // the id is optional in a source (a Mac PowerPoint save leaves it out); one is
+            // numbered past every id of the source once they are all known
             String masterId = masterIdOf.get(rid);
             if (masterId == null) {
-                ok = false;
-                continue;
+                masterId = MISSING_ID;
             }
             masterRels.append("<Relationship Id=\"rIdCn1M").append(n).append("\" Type=\"")
                     .append(attr(type)).append("\" Target=\"/").append(attr(placed)).append("\"/>");
@@ -2146,7 +2149,7 @@ public final class PackagePassthrough {
             }
         }
         String pres = str(result.get(outMain));
-        if (!ok || masterIds.length() == 0 || pres.indexOf("</p:sldMasterIdLst>") < 0
+        if (masterIds.length() == 0 || pres.indexOf("</p:sldMasterIdLst>") < 0
                 || pres.indexOf("<p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/>") < 0) {
             for (Map.Entry<String, byte[]> e : out.entrySet()) {
                 if (e.getKey().endsWith(".xml") && e.getKey().indexOf("slides/") >= 0) {
@@ -2155,11 +2158,17 @@ public final class PackagePassthrough {
             }
             return;
         }
-        // the writer's own master and layout, renumbered past every id of the source
+        // the writer's own master and layout, renumbered past every id of the source; a
+        // source master that had no id takes the next ones
+        String ids = masterIds.toString();
+        long next = max + 3;
+        for (int at = ids.indexOf(MISSING_ID); at >= 0; at = ids.indexOf(MISSING_ID)) {
+            ids = ids.substring(0, at) + (next++) + ids.substring(at + MISSING_ID.length());
+        }
         String ownMaster = ZipParts.resolve(outMain, "slideMasters/slideMaster1.xml");
         pres = replaceOnce(pres, "<p:sldMasterId id=\"2147483648\"", "<p:sldMasterId id=\""
                 + (max + 1) + "\"");
-        pres = replaceOnce(pres, "</p:sldMasterIdLst>", masterIds + "</p:sldMasterIdLst>");
+        pres = replaceOnce(pres, "</p:sldMasterIdLst>", ids + "</p:sldMasterIdLst>");
         result.put(outMain, utf8(pres));
         if (result.get(ownMaster) != null) {
             result.put(ownMaster, utf8(replaceOnce(str(result.get(ownMaster)),
@@ -4748,9 +4757,15 @@ public final class PackagePassthrough {
         int ext = xml == null ? -1 : xml.indexOf("dataModelExt");
         Map<String, String> drawing = ext < 0 ? null
                 : relById(rels, attrAfter(xml.substring(ext), "relId=\""));
-        return drawing != null && drawing.get("Target") != null
+        if (drawing != null && drawing.get("Target") != null
                 && !"External".equals(drawing.get("TargetMode"))
-                && hasShape(src.get(ZipParts.resolve(slide, drawing.get("Target"))));
+                && hasShape(src.get(ZipParts.resolve(slide, drawing.get("Target"))))) {
+            return true;
+        }
+        // a placeholder frame without a drawing is read as an element without a picture,
+        // which the written slide marks for the source markup to be put back in its place;
+        // the reader makes such an element of no other diagram frame, so nothing else marks
+        return written.indexOf("<!--cn1-src " + place + " ") >= 0;
     }
 
     // whether a diagram drawing part holds a shape, which the reader then reads

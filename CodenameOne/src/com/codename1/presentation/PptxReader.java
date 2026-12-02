@@ -936,6 +936,16 @@ final class PptxReader {
             if (d != null) {
                 return d;
             }
+            PptxNode nvPr = nv == null ? null : nv.child("nvPr");
+            if (s.raw != null && nvPr != null && nvPr.child("ph") != null) {
+                // a placeholder diagram frame with no drawing part (an older PowerPoint saved
+                // none): an element without a picture keeps its place, so a carrying save puts
+                // the frame and its data back while it is unedited. Any other diagram frame
+                // the model does not read is carried as an unread frame instead; making an
+                // element of it too would write it twice
+                return new EmbeddedPartElement(id(cNvPr, c), name(cNvPr), "diagram", "diagram",
+                        null, at[0], at[1], at[2], at[3], at[4]);
+            }
             warn("A SmartArt diagram was left out");
         } else if (data.child("oleObj") != null || data.find("oleObj") != null) {
             // the preview may stand in the fallback of a choice of markups
