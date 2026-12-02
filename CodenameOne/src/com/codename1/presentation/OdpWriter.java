@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -326,6 +327,9 @@ final class OdpWriter {
                     .append(attr("style:family", key.substring(0, nl))).append('>')
                     .append(key.substring(nl + 1)).append("</style:style>");
         }
+        for (String k : keptMarkupStyles) {
+            b.append(k);
+        }
         listStyle(b, "L1", true);
         listStyle(b, "L2", false);
         b.append("</office:automatic-styles><office:body><office:presentation>");
@@ -561,6 +565,8 @@ final class OdpWriter {
         String name = s.id != null && s.id.length() > 0 ? s.id : "Slide " + n;
         x.raw("<draw:page").attr("draw:name", name).attr("draw:style-name", pageStyle)
                 .attr("draw:master-page-name", "Default").raw(">");
+        pageIds.clear();
+        collectIds(s.elements);
         for (SlideElement e : s.elements) {
             element(x, e);
         }
@@ -688,8 +694,34 @@ final class OdpWriter {
         }
     }
 
+    /// The ids a connector on the page being written can be glued to.
+    private final Set<String> pageIds = new HashSet<String>();
+    /// The automatic styles kept elements name, written once each into content.xml.
+    private final Set<String> keptMarkupStyles = new LinkedHashSet<String>();
+
+    private void collectIds(List<SlideElement> elements) {
+        for (SlideElement e : elements) {
+            pageIds.add(e.id);
+            if (e instanceof GroupElement) {
+                collectIds(((GroupElement) e).children);
+            }
+        }
+    }
+
     private void element(XmlOut x, SlideElement e) throws IOException {
-        if (e instanceof ShapeElement) {
+        if (e instanceof KeptMarkupElement) {
+            KeptMarkupElement k = (KeptMarkupElement) e;
+            // a connector keeps its glue only while both shapes it is glued to are still here
+            if (k.getStartShape() != null && !pageIds.contains(k.getStartShape())
+                    || k.getEndShape() != null && !pageIds.contains(k.getEndShape())) {
+                element(x, k.getFallback());
+                return;
+            }
+            x.raw(k.getMarkup());
+            for (int i = 0; i < k.getStyleCount(); i++) {
+                keptMarkupStyles.add(k.getStyle(i));
+            }
+        } else if (e instanceof ShapeElement) {
             shape(x, (ShapeElement) e);
         } else if (e instanceof PictureElement) {
             pictureElement(x, (PictureElement) e);

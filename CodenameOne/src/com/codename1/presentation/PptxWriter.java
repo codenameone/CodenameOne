@@ -788,7 +788,9 @@ final class PptxWriter {
         x.raw("</").raw(tag).raw(">");
     }
 
-    private void element(XmlOut x, SlideElement e) throws IOException {
+    private void element(XmlOut x, SlideElement in) throws IOException {
+        // ODF markup PPTX cannot hold: the line or box it stands for
+        SlideElement e = in instanceof KeptMarkupElement ? ((KeptMarkupElement) in).getFallback() : in;
         if (!(e instanceof ShapeElement)) {
             String src = verbatim(e);
             if (src != null) {

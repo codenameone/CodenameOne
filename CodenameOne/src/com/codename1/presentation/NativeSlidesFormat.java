@@ -183,7 +183,9 @@ final class NativeSlidesFormat {
         }
     }
 
-    private static void element(XmlOut x, SlideElement e) throws IOException {
+    private static void element(XmlOut x, SlideElement in) throws IOException {
+        // ODF markup this format cannot hold is written as the line or box it stands for
+        SlideElement e = in instanceof KeptMarkupElement ? ((KeptMarkupElement) in).getFallback() : in;
         if (e instanceof ShapeElement) {
             ShapeElement s = (ShapeElement) e;
             x.raw("<shape");

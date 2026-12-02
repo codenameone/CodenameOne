@@ -313,8 +313,10 @@ public class SlideRenderer {
         return r;
     }
 
-    static void element(SlidePainter p, SlideElement e, Map<String, ElementState> states,
+    static void element(SlidePainter p, SlideElement in, Map<String, ElementState> states,
             Map<Object, Object> cache) {
+        // a 3D scene or a glued connector is drawn as its placeholder box or line
+        SlideElement e = in instanceof KeptMarkupElement ? ((KeptMarkupElement) in).getFallback() : in;
         ElementState st = states == null ? null : states.get(e.id);
         if (st != null && (st.hidden || st.alpha <= 0)) {
             return;

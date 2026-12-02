@@ -1120,7 +1120,10 @@ final class OdpReader {
                     || "ellipse".equals(n) || "circle".equals(n)) {
                 return shape(x, n);
             }
-            if ("line".equals(n) || "connector".equals(n)) {
+            if ("scene".equals(n) || "connector".equals(n)) {
+                return kept(x, "connector".equals(n));
+            }
+            if ("line".equals(n)) {
                 return line(x);
             }
             if ("g".equals(n)) {
@@ -1137,6 +1140,158 @@ final class OdpReader {
         warn(where() + "a " + n + " element was not converted");
         x.skipElement();
         return null;
+    }
+
+    /// Reads a 3D scene or a connector as a `KeptMarkupElement`: its markup as read, the
+    /// content automatic styles it names (renamed `cn1k...`, so they cannot meet the writer's
+    /// own), and the line or box it falls back to, read from the same markup.
+    private SlideElement kept(XmlScanner x, boolean connector) throws IOException {
+        String start = connector ? x.attr("draw:start-shape") : null;
+        String end = connector ? x.attr("draw:end-shape") : null;
+        Map<String, String> auto = keptAutoStyles();
+        StringBuilder plain = new StringBuilder();
+        StringBuilder renamed = new StringBuilder();
+        Set<String> used = new HashSet<String>();
+        raw(x, plain, renamed, auto.keySet(), used);
+        XmlScanner y = new XmlScanner(new ByteArrayInputStream(plain.toString().getBytes("UTF-8")), budget);
+        if (y.next() != XmlScanner.START) {
+            return null;
+        }
+        SlideElement f = connector ? line(y) : shape(y, "rect");
+        if (f == null) {
+            return null;
+        }
+        List<String> styles = new ArrayList<String>();
+        Set<String> seen = new HashSet<String>();
+        List<String> todo = new ArrayList<String>(used);
+        while (!todo.isEmpty()) {
+            String s = todo.remove(todo.size() - 1);
+            String m = auto.get(s);
+            if (m == null || !seen.add(s)) {
+                continue;
+            }
+            styles.add(m);
+            Set<String> deps = keptStyleDeps.get(s);
+            if (deps != null) {
+                todo.addAll(deps);
+            }
+        }
+        return new KeptMarkupElement(f, renamed.toString(), styles.toArray(new String[styles.size()]),
+                start, end);
+    }
+
+    private Map<String, String> keptStyles;
+    private final Map<String, Set<String>> keptStyleDeps = new HashMap<String, Set<String>>();
+
+    /// The automatic styles of `content.xml` as markup, renamed `cn1k...` with their references
+    /// to each other, keyed by their source names; read once, when a kept element first asks.
+    private Map<String, String> keptAutoStyles() throws IOException {
+        if (keptStyles != null) {
+            return keptStyles;
+        }
+        keptStyles = new HashMap<String, String>();
+        Set<String> names = new HashSet<String>();
+        for (int pass = 0; pass < 2; pass++) {
+            XmlScanner s = scanner("content.xml");
+            if (s == null) {
+                return keptStyles;
+            }
+            for (int e = s.next(); e != XmlScanner.EOF; e = s.next()) {
+                if (e == XmlScanner.START && "automatic-styles".equals(s.name)) {
+                    for (int c = s.next(); c != XmlScanner.EOF && c != XmlScanner.END; c = s.next()) {
+                        if (c != XmlScanner.START) {
+                            continue;
+                        }
+                        String name = s.attr("style:name");
+                        if (pass == 0) {
+                            if (name != null) {
+                                names.add(name);
+                            }
+                            s.skipElement();
+                        } else {
+                            StringBuilder renamed = new StringBuilder();
+                            Set<String> deps = new HashSet<String>();
+                            raw(s, new StringBuilder(), renamed, names, deps);
+                            if (name != null) {
+                                keptStyles.put(name, renamed.toString());
+                                keptStyleDeps.put(name, deps);
+                            }
+                        }
+                    }
+                    break;
+                }
+                if (e == XmlScanner.START && "body".equals(s.name)) {
+                    break;
+                }
+            }
+        }
+        return keptStyles;
+    }
+
+    /// Writes the element `x` is at, to its end tag, as markup twice: as read into `plain`,
+    /// and into `renamed` with every style name in `names` prefixed `cn1k` (recorded in
+    /// `used`).
+    private static void raw(XmlScanner x, StringBuilder plain, StringBuilder renamed,
+            Set<String> names, Set<String> used) throws IOException {
+        int depth = 0;
+        int e = XmlScanner.START;
+        while (true) {
+            if (e == XmlScanner.START) {
+                plain.append('<').append(x.qname);
+                renamed.append('<').append(x.qname);
+                for (int i = 0; i < x.attrCount(); i++) {
+                    String a = x.attrName(i);
+                    String v = x.attrValue(i);
+                    plain.append(' ').append(a).append("=\"");
+                    escape(plain, v);
+                    plain.append('"');
+                    renamed.append(' ').append(a).append("=\"");
+                    if (v != null && (a.endsWith("style-name") || "style:name".equals(a))
+                            && names.contains(v)) {
+                        used.add(v);
+                        renamed.append("cn1k");
+                    }
+                    escape(renamed, v);
+                    renamed.append('"');
+                }
+                plain.append('>');
+                renamed.append('>');
+                depth++;
+            } else if (e == XmlScanner.END) {
+                plain.append("</").append(x.qname).append('>');
+                renamed.append("</").append(x.qname).append('>');
+                depth--;
+                if (depth == 0) {
+                    return;
+                }
+            } else if (e == XmlScanner.TEXT) {
+                escape(plain, x.text);
+                escape(renamed, x.text);
+            } else {
+                return;
+            }
+            e = x.next();
+        }
+    }
+
+    private static void escape(StringBuilder b, String v) {
+        if (v == null) {
+            return;
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char c = v.charAt(i);
+            if (c == '&') {
+                b.append("&amp;");
+            } else if (c == '<') {
+                b.append("&lt;");
+            } else if (c == '>') {
+                b.append("&gt;");
+            } else if (c == '"') {
+                b.append("&quot;");
+            } else {
+                b.append(c);
+            }
+        }
     }
 
     private SlideElement group(XmlScanner x, int depth) throws IOException {
