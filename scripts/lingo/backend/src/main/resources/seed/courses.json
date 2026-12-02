@@ -1,0 +1,126 @@
+{
+  "courses": [
+    {
+      "id": "spanish-travel", "title": "Spanish for Travellers", "language": "es-ES", "level": "A1",
+      "accent": "coral", "community": false, "price": 0,
+      "summary": "Greet people, order at a café, find your way and check in: the Spanish a first trip needs, said out loud from day one.",
+      "lessons": [
+        {"title": "Hello and goodbye", "kind": "phrases", "minutes": 4,
+         "summary": "The five phrases you will use within an hour of landing.",
+         "phrases": [
+           ["Hola, ¿qué tal?", "Hi, how are you?", "The h is silent: OH-la."],
+           ["Buenos días", "Good morning", "Run the words together: bwe-nos-DEE-as."],
+           ["Me llamo Ana", "My name is Ana", "ll sounds like the y in yes."],
+           ["Mucho gusto", "Nice to meet you", "Stress the first syllable of each word."],
+           ["Hasta luego", "See you later", "Silent h again: AS-ta LWE-go."]]},
+        {"title": "At the café", "kind": "phrases", "minutes": 5,
+         "summary": "Order, ask the price and pay.",
+         "phrases": [
+           ["Un café con leche, por favor", "A coffee with milk, please", "Keep the e in leche short and crisp."],
+           ["¿Cuánto cuesta?", "How much is it?", "Both words stress the first syllable."],
+           ["¿Tienen agua sin gas?", "Do you have still water?", "The g in agua is soft, almost a breath."],
+           ["La cuenta, por favor", "The bill, please", "Nobody brings it until you ask."],
+           ["Muchas gracias", "Thank you very much", "Tap the r in gracias once."]]},
+        {"title": "Getting around", "kind": "phrases", "minutes": 5,
+         "summary": "Stations, tickets and directions.",
+         "phrases": [
+           ["¿Dónde está la estación?", "Where is the station?", "Stress the last syllable: es-ta-SYON."],
+           ["Un billete para Madrid", "A ticket to Madrid", "The d at the end of Madrid is barely there."],
+           ["¿A qué hora sale el tren?", "What time does the train leave?", "Trill the r of tren lightly."],
+           ["Todo recto y a la derecha", "Straight on and to the right", "The r of recto is trilled: it starts the word."],
+           ["Está muy cerca", "It is very close", "In Spain the c of cerca is a soft th."]]},
+        {"title": "Ordering tapas", "kind": "conversation", "minutes": 6,
+         "summary": "Talk your way through lunch with the tutor as your waiter.",
+         "scenario": "You are a friendly waiter at a tapas bar in Seville. Greet the learner, suggest two tapas and take their order and drink."},
+        {"title": "Checking in", "kind": "conversation", "minutes": 6,
+         "summary": "A hotel receptionist needs your name, your booking and your passport.",
+         "scenario": "You are a hotel receptionist in Madrid. Check the learner in: ask their name, how many nights, and for their passport, then give them the room number."}
+      ]
+    },
+    {
+      "id": "french-essentials", "title": "French Essentials", "language": "fr-FR", "level": "A1",
+      "accent": "teal", "community": false, "price": 0,
+      "summary": "Bonjour to the boulangerie: the sounds of French that trip up beginners, and the phrases that get you through a day in Paris.",
+      "lessons": [
+        {"title": "Bonjour!", "kind": "phrases", "minutes": 4,
+         "summary": "Greetings, and the nasal vowels that make French sound French.",
+         "phrases": [
+           ["Bonjour, madame", "Hello, madam", "The on is nasal: don't say the n."],
+           ["Comment allez-vous ?", "How are you?", "Link the t to allez: co-man-ta-lay-voo."],
+           ["Je m'appelle Paul", "My name is Paul", "Swallow the e of je."],
+           ["Enchanté", "Delighted to meet you", "Two nasal vowels: an and an."],
+           ["Au revoir", "Goodbye", "The r is made at the back of the throat."]]},
+        {"title": "At the boulangerie", "kind": "phrases", "minutes": 5,
+         "summary": "Bread, pastries and paying.",
+         "phrases": [
+           ["Une baguette, s'il vous plaît", "A baguette, please", "Round your lips for the u of une."],
+           ["Deux croissants", "Two croissants", "The x and the t are silent."],
+           ["C'est combien ?", "How much is it?", "Combien ends in a nasal, not an n."],
+           ["Je voudrais un pain au chocolat", "I would like a chocolate croissant", "Voudrais ends with an open e."],
+           ["Merci, bonne journée", "Thanks, have a good day", "Journée: the j is soft, like the s in measure."]]},
+        {"title": "Finding your way", "kind": "phrases", "minutes": 5,
+         "summary": "The metro, streets and turns.",
+         "phrases": [
+           ["Où est le métro ?", "Where is the metro?", "Où sounds like oo, with no w."],
+           ["C'est à gauche", "It's on the left", "Gauche rhymes with 'go-sh'."],
+           ["Tout droit", "Straight ahead", "Droit: drwah, with the throat r."],
+           ["C'est loin d'ici ?", "Is it far from here?", "Loin is a nasal: lwan, without the n."]]},
+        {"title": "A coffee in Paris", "kind": "conversation", "minutes": 6,
+         "summary": "Small talk with the tutor at a café terrace.",
+         "scenario": "You are a talkative regular at a Paris café terrace. Strike up small talk with the learner: where they are from, what they are visiting, and recommend a museum."}
+      ]
+    },
+    {
+      "id": "spanish-conversation", "title": "Spanish Conversation Lab", "language": "es-ES", "level": "B1",
+      "accent": "indigo", "community": false, "price": 0,
+      "summary": "Real conversations with the AI tutor, who corrects you as you go. No scripts: say what you would really say.",
+      "lessons": [
+        {"title": "Weekend plans", "kind": "conversation", "minutes": 8,
+         "summary": "Make plans with a friend and agree on a time.",
+         "scenario": "You are the learner's friend in Valencia. Make plans for Saturday together: suggest the beach or a paella, and agree on a time and place."},
+        {"title": "At the doctor", "kind": "conversation", "minutes": 8,
+         "summary": "Describe how you feel and understand the advice.",
+         "scenario": "You are a doctor at a clinic in Barcelona. Ask the learner what is wrong, since when, and give simple advice."},
+        {"title": "A job interview", "kind": "conversation", "minutes": 10,
+         "summary": "Talk about your experience and ask about the role.",
+         "scenario": "You are interviewing the learner for a job at a hotel in Málaga. Ask about their experience, languages and availability, and invite their questions."}
+      ]
+    },
+    {
+      "id": "rolling-r", "title": "Sounds of Spanish: Rolling your R", "language": "es-ES", "level": "A2",
+      "accent": "rose", "community": true, "price": 499,
+      "summary": "A recorded masterclass on the two Spanish Rs, then drills Lingo scores as you speak. By a teacher with twelve years in Madrid classrooms.",
+      "lessons": [
+        {"title": "Watch: tap and trill", "kind": "video", "minutes": 3, "video": "the-spanish-r.mp4",
+         "summary": "How the tongue makes each R, slide by slide."},
+        {"title": "Pero or perro?", "kind": "phrases", "minutes": 5,
+         "summary": "Minimal pairs: one tap or a trill changes the word.",
+         "phrases": [
+           ["pero", "but", "One tap."],
+           ["perro", "dog", "A trill: three or four taps."],
+           ["caro", "expensive", "One tap."],
+           ["carro", "cart", "Trilled."],
+           ["Tres tristes tigres", "Three sad tigers", "Slowly first, then faster."]]},
+        {"title": "R in conversation", "kind": "conversation", "minutes": 6,
+         "summary": "Use every R you have learned with the tutor.",
+         "scenario": "You run a small pet shop in Madrid. Chat with the learner about a dog (perro) they want, its colour (rojo, marrón) and its price (caro o barato). Use many words with r and rr."}
+      ]
+    },
+    {
+      "id": "madrid-cafe", "title": "Café Culture in Madrid", "language": "es-ES", "level": "A2",
+      "accent": "amber", "community": true, "price": 0,
+      "summary": "What Madrileños order, when, and how: a short recorded lesson and the phrases to go with it.",
+      "lessons": [
+        {"title": "Watch: ordering like a local", "kind": "video", "minutes": 3, "video": "madrid-cafe.mp4",
+         "summary": "A slide-by-slide guide to the Madrid café."},
+        {"title": "Your breakfast order", "kind": "phrases", "minutes": 4,
+         "summary": "Order the classic Madrid breakfast.",
+         "phrases": [
+           ["Un cortado, por favor", "An espresso with a drop of milk, please", "Tap the r in por."],
+           ["Una tostada con tomate", "Toast with tomato", "Stress the middle: tos-TA-da."],
+           ["¿Me pone un zumo de naranja?", "Could I have an orange juice?", "In Spain the z of zumo is a th."],
+           ["Para tomar aquí", "To have here", "Aquí stresses the last syllable."]]}
+      ]
+    }
+  ]
+}

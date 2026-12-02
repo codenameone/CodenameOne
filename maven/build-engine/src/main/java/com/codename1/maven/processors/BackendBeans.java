@@ -996,8 +996,14 @@ final class BackendBeans {
         if (cls.isSynthetic() || cls.getClassAnnotation(GENERATED) != null) {
             return false;
         }
-        return BuildHintAnnotationProcessor.hasBackingSource(cls, ctx.getCompileSourceRoots(),
-                ctx.getSourceEncoding());
+        Map<String, Boolean> known = ctx.getBackingSources();
+        Boolean answer = known.get(cls.getBinaryName());
+        if (answer == null) {
+            answer = Boolean.valueOf(BuildHintAnnotationProcessor.hasBackingSource(cls,
+                    ctx.getCompileSourceRoots(), ctx.getSourceEncoding()));
+            known.put(cls.getBinaryName(), answer);
+        }
+        return answer.booleanValue();
     }
 
     private static boolean isStereotyped(AnnotatedClass cls) {
