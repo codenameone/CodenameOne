@@ -737,6 +737,52 @@ final class PptxWriter {
     }
 
     private void element(XmlOut x, SlideElement e) throws IOException {
+        if (!(e instanceof ShapeElement)) {
+            String src = verbatim(e);
+            if (src != null) {
+                // the element exactly as read: table styles, row and column ids, style
+                // references, choices of markup and extensions the model does not hold
+                int id = register(e, false);
+                if (e instanceof GroupElement) {
+                    registerChildren(((GroupElement) e).children);
+                    x.raw(withFirstShapeId(src, id));
+                } else {
+                    x.raw(withShapeId(src, id));
+                }
+                return;
+            }
+        }
+        String mark = sourceMark(e);
+        if (mark != null) {
+            // written from the model, which a save over the source package replaces with the
+            // markup as read once it can point that markup's references at the saved parts
+            x.raw(mark);
+            modelElement(x, e);
+            x.raw("<!--/cn1-src-->");
+            return;
+        }
+        modelElement(x, e);
+    }
+
+    /// The comment opening the model markup of an unedited element whose source markup this
+    /// writer cannot use by itself, or null: the place and name of that markup in the source
+    /// shape tree, for PackagePassthrough.
+    private static String sourceMark(SlideElement e) {
+        String src = e.inherited ? null : e.source;
+        if (src == null || e.sourceAt < 0 || src.length() < 2 || src.charAt(0) != '<') {
+            return null;
+        }
+        int end = 1;
+        while (end < src.length() && src.charAt(end) > ' ' && src.charAt(end) != '>'
+                && src.charAt(end) != '/') {
+            end++;
+        }
+        String name = src.substring(1, end);
+        int colon = name.indexOf(':');
+        return "<!--cn1-src " + e.sourceAt + " " + name.substring(colon + 1) + "-->";
+    }
+
+    private void modelElement(XmlOut x, SlideElement e) throws IOException {
         if (e instanceof ShapeElement) {
             shape(x, (ShapeElement) e);
         } else if (e instanceof PictureElement) {
@@ -835,6 +881,98 @@ final class PptxWriter {
 
     /// Whether a shape's source refers to another part through a relationship id, which the
     /// writer numbers afresh.
+    private void registerChildren(List<SlideElement> children) {
+        for (SlideElement c : children) {
+            register(c, c instanceof ShapeElement && ((ShapeElement) c).text != null);
+            if (c instanceof GroupElement) {
+                registerChildren(((GroupElement) c).children);
+            }
+        }
+    }
+
+    /// The markup `e` was read from, ready to stand in the slide, or null when the element
+    /// is written from the model: it was edited (an edit drops the source), taken from the
+    /// layout, stands on a placeholder, or refers to a part this save cannot point at again.
+    /// A picture's one image reference is pointed at the image this save writes for it.
+    private String verbatim(SlideElement e) throws IOException {
+        String src = e.inherited ? null : e.source;
+        if (src == null || src.indexOf(":ph ") >= 0 || src.indexOf(":ph/") >= 0
+                || e instanceof EmbeddedPartElement || e instanceof DiagramElement
+                || e instanceof ChartElement) {
+            return null;
+        }
+        if (!refersToParts(src)) {
+            return src;
+        }
+        if (!(e instanceof PictureElement)) {
+            return null;
+        }
+        PictureElement p = (PictureElement) e;
+        if (p.picture == null || p.picture.isLinked() || p.media != null) {
+            return null;
+        }
+        String prefix = relPrefix(src);
+        if (prefix == null) {
+            return null;
+        }
+        String key = " " + prefix + ":embed=\"";
+        String old = null;
+        String mark = " " + prefix + ":";
+        for (int at = src.indexOf(mark); at >= 0; at = src.indexOf(mark, at + 1)) {
+            if (!src.startsWith(key, at)) {
+                return null;
+            }
+            int end = src.indexOf('"', at + key.length());
+            if (end < 0) {
+                return null;
+            }
+            String id = src.substring(at + key.length(), end);
+            if (old != null && !old.equals(id)) {
+                return null;
+            }
+            old = id;
+        }
+        if (old == null) {
+            return null;
+        }
+        String from = key + old + "\"";
+        String to = key + picture(p.picture) + "\"";
+        StringBuilder b = new StringBuilder(src.length() + 8);
+        int last = 0;
+        for (int at = src.indexOf(from); at >= 0; at = src.indexOf(from, last)) {
+            b.append(src.substring(last, at)).append(to);
+            last = at + from.length();
+        }
+        return b.append(src.substring(last)).toString();
+    }
+
+    /// The prefix `xml` declares for the relationships namespace, or null.
+    static String relPrefix(String xml) {
+        int at = xml.indexOf("\"" + NS_R + "\"");
+        if (at < 0) {
+            return null;
+        }
+        int eq = xml.lastIndexOf('=', at);
+        int colon = eq < 0 ? -1 : xml.lastIndexOf(':', eq);
+        if (colon < 5 || !xml.startsWith("xmlns", colon - 5)) {
+            return null;
+        }
+        return xml.substring(colon + 1, eq);
+    }
+
+    /// `xml` with the id of its first `cNvPr` alone set to `id`: a group's members keep
+    /// theirs.
+    static String withFirstShapeId(String xml, int id) {
+        int nv = xml.indexOf("cNvPr ");
+        int end = nv < 0 ? -1 : xml.indexOf('>', nv);
+        int at = nv < 0 ? -1 : xml.indexOf(" id=\"", nv);
+        if (end < 0 || at < 0 || at > end) {
+            return xml;
+        }
+        int close = xml.indexOf('"', at + 5);
+        return xml.substring(0, at + 5) + id + xml.substring(close);
+    }
+
     static boolean refersToParts(String xml) {
         int at = xml.indexOf("\"" + NS_R + "\"");
         if (at < 0) {

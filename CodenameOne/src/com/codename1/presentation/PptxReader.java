@@ -419,7 +419,9 @@ final class PptxReader {
         if (tree == null) {
             return out;
         }
+        int place = -1;
         for (PptxNode s : tree.children) {
+            place++;
             if (++c.shapes > MAX_SHAPES) { //NOPMD AssignmentInOperand - the count bounds a hostile slide
                 warn("Shapes past " + MAX_SHAPES + " on a slide were left out");
                 return out;
@@ -430,11 +432,12 @@ final class PptxReader {
                     pick = s.child("Choice");
                 }
                 List<SlideElement> picked = shapes(pick, c, xf, depth + 1);
-                if (picked.size() == 1 && picked.get(0) instanceof ShapeElement && depth == 0
+                if (picked.size() == 1 && depth == 0
                         && !c.inherited && s.raw != null) {
                     // the whole choice as read: an application that reads the newer branch
                     // keeps it, while the shape stays unedited
                     picked.get(0).source = s.raw;
+                    picked.get(0).sourceAt = place;
                 }
                 out.addAll(picked);
                 continue;
@@ -443,6 +446,7 @@ final class PptxReader {
                 SlideElement e = shape(s, c, xf, depth);
                 if (e != null && depth == 0 && !c.inherited && s.raw != null) {
                     e.source = s.raw;
+                    e.sourceAt = place;
                 }
                 if (e != null) {
                     out.add(e);

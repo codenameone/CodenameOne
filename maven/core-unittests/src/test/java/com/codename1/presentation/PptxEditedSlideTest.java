@@ -1,0 +1,167 @@
+/*
+ * Copyright (c) 2012, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.presentation;
+
+import com.codename1.impl.office.PackagePassthrough;
+import com.codename1.junit.UITestBase;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// A slide saved through the writer (an edited slide) keeps the markup of its unedited
+/// elements, and its fields stay fields.
+class PptxEditedSlideTest extends UITestBase {
+    private static final String TABLE = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"T\"/>"
+            + "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/>"
+            + "<a:ext cx=\"914400\" cy=\"370840\"/></p:xfrm><a:graphic><a:graphicData"
+            + " uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr firstRow=\"1\">"
+            + "<a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>"
+            + "<a:tblGrid><a:gridCol w=\"914400\"/></a:tblGrid><a:tr h=\"370840\"><a:tc><a:txBody>"
+            + "<a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>x</a:t></a:r></a:p>"
+            + "</a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
+    private static final String FIELD = "<p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"N\">"
+            + "<a:hlinkClick r:id=\"rId9\"/></p:cNvPr><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>"
+            + "<p:spPr><a:xfrm><a:off x=\"0\" y=\"914400\"/><a:ext cx=\"914400\" cy=\"370840\"/></a:xfrm>"
+            + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/>"
+            + "<a:lstStyle/><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\">"
+            + "<a:rPr lang=\"en-US\"/><a:t>1</a:t></a:fld></a:p></p:txBody></p:sp>";
+
+    private static Map<String, byte[]> unzip(byte[] b) throws Exception {
+        Map<String, byte[]> m = new LinkedHashMap<String, byte[]>();
+        ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(b));
+        for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                o.write(buf, 0, n);
+            }
+            m.put(e.getName(), o.toByteArray());
+        }
+        return m;
+    }
+
+    private static byte[] zip(Map<String, byte[]> parts) throws Exception {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(o);
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            z.putNextEntry(new ZipEntry(e.getKey()));
+            z.write(e.getValue());
+            z.closeEntry();
+        }
+        z.close();
+        return o.toByteArray();
+    }
+
+    private static String str(byte[] b) throws Exception {
+        return new String(b, "UTF-8");
+    }
+
+    /// A one-slide deck whose slide holds a styled table and a hyperlinked slide number.
+    private static byte[] source() throws Exception {
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, new ArrayList<SlideElement>(), null,
+                Transition.DEFAULT, null, false));
+        Presentation p = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(p.toBytes(Presentation.Format.PPTX));
+        String s = str(parts.get("ppt/slides/slide1.xml"));
+        int at = s.indexOf("</p:grpSpPr>") + 12;
+        parts.put("ppt/slides/slide1.xml", (s.substring(0, at) + TABLE + FIELD + s.substring(at))
+                .getBytes("UTF-8"));
+        String r = str(parts.get("ppt/slides/_rels/slide1.xml.rels"));
+        int end = r.indexOf("</Relationships>");
+        parts.put("ppt/slides/_rels/slide1.xml.rels", (r.substring(0, end) + "<Relationship Id=\"rId9\""
+                + " Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\""
+                + " Target=\"https://example.com/\" TargetMode=\"External\"/>" + r.substring(end))
+                .getBytes("UTF-8"));
+        return zip(parts);
+    }
+
+    private static Presentation read(byte[] b) throws Exception {
+        return Presentation.read(new ByteArrayInputStream(b), Presentation.Format.PPTX);
+    }
+
+    @Test
+    void anUneditedTableKeepsItsStyleAndAnEditedOneFallsBackToTheModel() throws Exception {
+        Presentation p = read(source());
+        String out = str(unzip(p.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
+        assertTrue(out.indexOf("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}") > 0, out);
+        TableElement te = null;
+        for (SlideElement e : p.getSlides().get(0).elements) {
+            if (e instanceof TableElement) {
+                te = (TableElement) e;
+            }
+        }
+        List<SlideElement> edited = new ArrayList<SlideElement>();
+        edited.add(new TableElement(te.id, te.table, te.x + 10, te.y, te.width, te.height));
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, edited, null, Transition.DEFAULT, null, false));
+        Presentation q = new Presentation(p.width, p.height, slides, Theme.DEFAULT, "t", 10,
+                null);
+        String moved = str(unzip(q.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
+        assertFalse(moved.indexOf("tableStyleId") >= 0, moved);
+    }
+
+    @Test
+    void aFieldStaysAFieldWhenItsShapeIsEdited() throws Exception {
+        Presentation p = read(source());
+        List<SlideElement> edited = new ArrayList<SlideElement>();
+        for (SlideElement e : p.getSlides().get(0).elements) {
+            edited.add(e instanceof ShapeElement ? e.withLocked(true) : e);
+        }
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, edited, null, Transition.DEFAULT, null, false));
+        Presentation q = new Presentation(p.width, p.height, slides, Theme.DEFAULT, "t", 10,
+                null);
+        String out = str(unzip(q.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
+        assertTrue(out.indexOf("<a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\">")
+                >= 0, out);
+    }
+
+    @Test
+    void aSaveOverTheSourcePutsBackAnUneditedElementThatRefersToParts() throws Exception {
+        byte[] src = source();
+        Presentation p = read(src);
+        byte[] written = p.toBytes(Presentation.Format.PPTX);
+        List<String> sources = new ArrayList<String>();
+        sources.add(p.getSlides().get(0).getSource());
+        byte[] saved = PackagePassthrough.carry(src, written, null, sources, new HashSet<Integer>());
+        Map<String, byte[]> parts = unzip(saved);
+        String slide = str(parts.get("ppt/slides/slide1.xml"));
+        assertTrue(slide.indexOf("hlinkClick") > 0, slide);
+        assertFalse(slide.indexOf("cn1-src") >= 0, slide);
+        assertTrue(str(parts.get("ppt/slides/_rels/slide1.xml.rels")).indexOf("https://example.com/") > 0);
+    }
+}

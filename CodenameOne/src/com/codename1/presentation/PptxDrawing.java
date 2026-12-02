@@ -23,6 +23,7 @@
 package com.codename1.presentation;
 
 import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Field;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;
 import com.codename1.wordprocessing.RichText;
@@ -539,7 +540,14 @@ final class PptxDrawing {
         RichText.Builder b = new RichText.Builder();
         for (int i = 0; i < p.children.size() && i < 100000; i++) {
             PptxNode c = p.children.get(i);
-            if ("r".equals(c.name) || "fld".equals(c.name)) {
+            if ("fld".equals(c.name) && c.attr("id") != null) {
+                // a field (slide number, date) stays one, so the saved deck keeps it live:
+                // the instruction is its type and its id, the result the text it showed
+                PptxNode t = c.child("t");
+                String type = c.attr("type");
+                b.append(new Field((type == null ? "" : type) + " " + c.attr("id"),
+                        t == null ? "" : t.text(), false), run(c.child("rPr"), style, r, part));
+            } else if ("r".equals(c.name) || "fld".equals(c.name)) {
                 PptxNode t = c.child("t");
                 String s = t == null ? "" : t.text();
                 if (s.length() > 0) {

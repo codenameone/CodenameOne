@@ -24,6 +24,7 @@ package com.codename1.presentation;
 
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.wordprocessing.Block;
+import com.codename1.wordprocessing.Field;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.RichText;
 import com.codename1.wordprocessing.TextStyle;
@@ -132,10 +133,30 @@ final class PptxText {
             last = s;
             if (t.runObject(i) == null) {
                 run(x, t.runText(i), s, rels);
+            } else if (t.runObject(i) instanceof Field) {
+                field(x, (Field) t.runObject(i), s, rels);
             }
         }
         runProperties(x, "a:endParaRPr", last, null);
         x.raw("</a:p>");
+    }
+
+    /// A field read from a deck (instruction `type id`, as the reader keeps it) as the
+    /// `a:fld` it was; any other field as the text it shows, since a deck has no such field.
+    private static void field(XmlOut x, Field f, TextStyle s, PptxWriter.Rels rels)
+            throws IOException {
+        String in = f.instruction == null ? "" : f.instruction;
+        int sp = in.indexOf(' ');
+        String id = sp < 0 ? null : in.substring(sp + 1);
+        String result = f.result == null ? "" : f.result;
+        if (id == null || id.length() < 2 || id.charAt(0) != '{' || id.charAt(id.length() - 1) != '}') {
+            run(x, f.displayText() == null ? "" : f.displayText(), s, rels);
+            return;
+        }
+        String type = in.substring(0, sp);
+        x.raw("<a:fld").attr("id", id).attr("type", type.length() == 0 ? null : type).raw(">");
+        runProperties(x, "a:rPr", s, rels);
+        x.raw("<a:t>").text(result, false).raw("</a:t></a:fld>");
     }
 
     private static void run(XmlOut x, String text, TextStyle s, PptxWriter.Rels rels)

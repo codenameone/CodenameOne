@@ -105,6 +105,10 @@ public abstract class SlideElement {
     // element is exactly as read.
     String source;
 
+    // set with source: the place of that markup among the children of the slide's shape
+    // tree, which a save over the source package uses to find it again
+    int sourceAt = -1;
+
     /// True when the element is locked: pointer and command edits may not move, resize,
     /// rotate or delete it until it is unlocked. Saved with the deck.
     ///

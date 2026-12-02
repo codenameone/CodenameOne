@@ -281,8 +281,9 @@ public final class PackagePassthrough {
         Map<String, byte[]> src = parts(source);
         Map<String, byte[]> out = parts(written);
         if (src.containsKey(CT) && out.containsKey(CT)) {
-            return pptxUneditedSlides(src, ooxml(src, out, uneditedSheets, slideSources),
-                    slideSources, uneditedSlides);
+            return pptxSourceElements(src, pptxUneditedSlides(src,
+                    ooxml(src, out, uneditedSheets, slideSources), slideSources, uneditedSlides),
+                    slideSources);
         }
         if (src.containsKey(MANIFEST) && out.containsKey(MANIFEST)) {
             return odf(src, out, uneditedSheets, slideSources, uneditedSlides);
@@ -2827,7 +2828,7 @@ public final class PackagePassthrough {
             if (o.indexOf(KEPT_ID) >= 0 || o.indexOf("</p:spTree>") < 0) {
                 continue;
             }
-            List<int[]> kids = treeChildren(s);
+            List<int[]> kids = slideTreeChildren(s);
             String slide = o;
             int nextId = maxShapeId(o) + 1;
             Set<String> taken = shapeIds(o);
@@ -3056,7 +3057,7 @@ public final class PackagePassthrough {
     }
 
     /// The start and end of each element directly inside the first `p:spTree` of `xml`.
-    private static List<int[]> treeChildren(String xml) {
+    private static List<int[]> slideTreeChildren(String xml) {
         List<int[]> r = new ArrayList<int[]>();
         int at = xml.indexOf("<p:spTree");
         int i = at < 0 ? -1 : tagEnd(xml, at);
@@ -3147,7 +3148,7 @@ public final class PackagePassthrough {
             String key = "name=\"" + anchor + "\"";
             int at = slide.indexOf(key);
             if (at >= 0 && slide.indexOf(key, at + 1) < 0) {
-                for (int[] k : treeChildren(slide)) {
+                for (int[] k : slideTreeChildren(slide)) {
                     if (k[0] < at && at < k[1]) {
                         return slide.substring(0, k[1]) + add + slide.substring(k[1]);
                     }
@@ -3781,6 +3782,222 @@ public final class PackagePassthrough {
         }
         dropOrphans(out, orphans);
         return zip(out);
+    }
+
+    /// Puts back, in each written slide of the PowerPoint package `carried`, the source markup
+    /// of the elements the writer marked as unedited (`cn1-src` comments around the model
+    /// markup), with the relationships that markup names added to the written slide's own,
+    /// placed as [#pptxUneditedSlides] places them. An element stays as written when its
+    /// markup cannot be found, one of its references cannot be placed, or it stands on a
+    /// placeholder while the slide's layout is not the source slide's own. The marks go
+    /// either way.
+    static byte[] pptxSourceElements(Map<String, byte[]> src, byte[] carried, List<String> sources)
+            throws IOException {
+        if (sources == null || !zipped(carried)) {
+            return carried;
+        }
+        Map<String, byte[]> out = parts(carried);
+        String main = mainPart(out);
+        if (main == null || !out.containsKey(CT) || !src.containsKey(CT)) {
+            return carried;
+        }
+        List<String> outSlides = slideOrder(out, main);
+        if (outSlides.size() != sources.size()) {
+            return carried;
+        }
+        Map<String, String> srcOv = new HashMap<String, String>();
+        Map<String, String> srcDef = new HashMap<String, String>();
+        contentTypes(src.get(CT), srcOv, srcDef);
+        Map<String, String> outOv = new HashMap<String, String>();
+        Map<String, String> outDef = new HashMap<String, String>();
+        contentTypes(out.get(CT), outOv, outDef);
+        Map<Integer, List<String>> bySize = null;
+        Map<String, String> copied = new HashMap<String, String>();
+        StringBuilder types = new StringBuilder();
+        boolean changed = false;
+        for (int i = 0; i < sources.size(); i++) {
+            String to = outSlides.get(i);
+            byte[] data = out.get(to);
+            if (data == null) {
+                continue;
+            }
+            String s = str(data);
+            if (s.indexOf("<!--cn1-src ") < 0) {
+                continue;
+            }
+            if (bySize == null) {
+                bySize = partsBySize(out);
+            }
+            String from = sources.get(i);
+            String srcXml = from == null || src.get(from) == null ? null : str(src.get(from));
+            List<int[]> kids = srcXml == null ? null : slideTreeChildren(srcXml);
+            List<Map<String, String>> srcRels = from == null ? null
+                    : tags(src.get(relsOf(from)), "Relationship");
+            boolean sameLayout = from != null && sameLayout(src, out, from, to);
+            StringBuilder rels = new StringBuilder();
+            StringBuilder b = new StringBuilder(s.length());
+            int last = 0;
+            int at = s.indexOf("<!--cn1-src ");
+            while (at >= 0) {
+                int head = s.indexOf("-->", at);
+                int close = head < 0 ? -1 : s.indexOf("<!--/cn1-src-->", head);
+                if (close < 0) {
+                    break;
+                }
+                b.append(s.substring(last, at));
+                String model = s.substring(head + 3, close);
+                String put = kids == null ? null : sourceElement(src, out, from, srcXml, kids,
+                        s.substring(at + 12, head), srcRels, sameLayout, bySize, copied, types,
+                        rels, srcOv, srcDef, outOv, outDef);
+                b.append(put != null ? withShapeIdOf(put, model) : model);
+                changed = true;
+                last = close + 15;
+                at = s.indexOf("<!--cn1-src ", last);
+            }
+            b.append(s.substring(last));
+            out.put(to, utf8(b.toString()));
+            if (rels.length() > 0) {
+                out.put(relsOf(to), insertBefore(out.get(relsOf(to)), RELS_END, rels));
+            }
+        }
+        if (!changed) {
+            return carried;
+        }
+        if (types.length() > 0) {
+            out.put(CT, insertBefore(out.get(CT), "</Types>", types));
+        }
+        return zip(out);
+    }
+
+    private static Map<Integer, List<String>> partsBySize(Map<String, byte[]> out) {
+        Map<Integer, List<String>> bySize = new HashMap<Integer, List<String>>();
+        for (Map.Entry<String, byte[]> e : out.entrySet()) {
+            if (!e.getKey().endsWith(".rels") && !CT.equals(e.getKey())) {
+                Integer k = Integer.valueOf(e.getValue().length);
+                List<String> l = bySize.get(k);
+                if (l == null) {
+                    l = new ArrayList<String>();
+                    bySize.put(k, l);
+                }
+                l.add(e.getKey());
+            }
+        }
+        return bySize;
+    }
+
+    /// Whether the written slide `to` stands on the very layout the source slide `from` did.
+    private static boolean sameLayout(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String to) {
+        String a = related(src, from, "/slideLayout");
+        String b = related(out, to, "/slideLayout");
+        return a != null && b != null && src.get(a) != null
+                && java.util.Arrays.equals(src.get(a), out.get(b));
+    }
+
+    /// The source markup of the element marked `mark` (place and local name), its
+    /// relationship ids renamed to new ones appended to `rels`, or null when it cannot go back.
+    private static String sourceElement(Map<String, byte[]> src, Map<String, byte[]> out,
+            String from, String srcXml, List<int[]> kids, String mark,
+            List<Map<String, String>> srcRels, boolean sameLayout,
+            Map<Integer, List<String>> bySize, Map<String, String> copied, StringBuilder types,
+            StringBuilder rels, Map<String, String> srcOv, Map<String, String> srcDef,
+            Map<String, String> outOv, Map<String, String> outDef) {
+        int sp = mark.indexOf(' ');
+        if (sp <= 0) {
+            return null;
+        }
+        int place;
+        try {
+            place = Integer.parseInt(mark.substring(0, sp));
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        if (place < 0 || place >= kids.size()) {
+            return null;
+        }
+        int[] k = kids.get(place);
+        String el = srcXml.substring(k[0], k[1]);
+        String name = mark.substring(sp + 1);
+        int nameEnd = 1;
+        while (nameEnd < el.length() && el.charAt(nameEnd) > ' ' && el.charAt(nameEnd) != '>'
+                && el.charAt(nameEnd) != '/') {
+            nameEnd++;
+        }
+        String qn = el.substring(1, nameEnd);
+        if (!qn.equals(name) && !qn.endsWith(":" + name)) {
+            return null;
+        }
+        if (!sameLayout && (el.indexOf(":ph ") >= 0 || el.indexOf(":ph/") >= 0
+                || el.indexOf("<ph ") >= 0 || el.indexOf("<ph/") >= 0)) {
+            return null;
+        }
+        Map<String, byte[]> add = new HashMap<String, byte[]>();
+        Map<String, String> addCopied = new HashMap<String, String>(copied);
+        StringBuilder addTypes = new StringBuilder();
+        StringBuilder addRels = new StringBuilder();
+        String put = el;
+        if (srcRels != null) {
+            for (Map<String, String> r : srcRels) {
+                String id = r.get("Id");
+                String type = r.get("Type");
+                String target = r.get("Target");
+                if (id == null || type == null || target == null
+                        || el.indexOf("=\"" + id + "\"") < 0) {
+                    continue;
+                }
+                boolean external = "External".equals(r.get("TargetMode"));
+                String dest;
+                if (external) {
+                    dest = target;
+                } else if (type.endsWith("/slide") || type.endsWith("/slideLayout")
+                        || type.endsWith("/notesSlide")) {
+                    return null;
+                } else {
+                    dest = placePart(src, out, ZipParts.resolve(from, target), bySize, add,
+                            addCopied, addTypes, srcOv, srcDef, outOv, outDef, 0);
+                    if (dest == null) {
+                        return null;
+                    }
+                    dest = "/" + dest;
+                }
+                String fresh = "rIdCn1E" + (rels.length() + addRels.length()) + "x" + id;
+                addRels.append("<Relationship Id=\"").append(attr(fresh)).append("\" Type=\"")
+                        .append(attr(type)).append("\" Target=\"").append(attr(dest))
+                        .append(external ? "\" TargetMode=\"External\"/>" : "\"/>");
+                put = replaceAll(put, "=\"" + id + "\"", "=\"" + fresh + "\"");
+            }
+        }
+        // the element's prefixes, declared on the source slide's root
+        put = RawXml.declareFrom(srcXml, put);
+        out.putAll(add);
+        copied.putAll(addCopied);
+        types.append(addTypes);
+        rels.append(addRels);
+        return put;
+    }
+
+    /// `el` with the id of its first `cNvPr` set to the one `model` has, so ids stay unique.
+    private static String withShapeIdOf(String el, String model) {
+        String id = firstShapeId(model);
+        int nv = el.indexOf("cNvPr ");
+        int end = nv < 0 ? -1 : el.indexOf('>', nv);
+        int at = nv < 0 ? -1 : el.indexOf(" id=\"", nv);
+        if (id == null || end < 0 || at < 0 || at > end) {
+            return el;
+        }
+        int close = el.indexOf('"', at + 5);
+        return el.substring(0, at + 5) + id + el.substring(close);
+    }
+
+    private static String firstShapeId(String xml) {
+        int nv = xml.indexOf("cNvPr ");
+        int end = nv < 0 ? -1 : xml.indexOf('>', nv);
+        int at = nv < 0 ? -1 : xml.indexOf(" id=\"", nv);
+        if (end < 0 || at < 0 || at > end) {
+            return null;
+        }
+        int close = xml.indexOf('"', at + 5);
+        return close < 0 ? null : xml.substring(at + 5, close);
     }
 
     /// The relationships part for the source slide `from` put back as the written slide `to`,
