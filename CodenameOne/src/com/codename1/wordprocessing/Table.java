@@ -701,8 +701,13 @@ public final class Table implements Block {
         final String odfDataStyleName;
         final String odfDataStyle;
         // the properties (w:sdtPr, and w:sdtEndPr when present) of a Word content control
-        // wrapping the cell itself inside its row, as written; null when none
+        // wrapping the cell itself inside its row, as written; null when none. A control nested
+        // inside it follows after NESTED_SDT, its own properties after that.
         final String docxWrapper;
+
+        /// What separates the properties of a content control around a cell from those of one
+        /// nested inside it, in docxWrapper.
+        static final String NESTED_SDT = "<w:sdtContent><w:sdt>";
 
         /// Creates a cell format.
         ///

@@ -1145,7 +1145,7 @@ final class DocxWriter {
         }
         StringBuilder body = new StringBuilder();
         for (Block k : blocks) {
-            if (!hasObject(k)) {
+            if (!hasObject(k) || keptObjectsOnly(k)) {
                 if (k instanceof Paragraph) {
                     paragraph(body, (Paragraph) k);
                 } else if (k instanceof Table) {
@@ -1163,7 +1163,8 @@ final class DocxWriter {
                 return false;
             }
         }
-        String s = body.toString();
+        String s = withAnnotationRun(body.toString(),
+                doc.sourceCommentRefRuns == null ? null : doc.sourceCommentRefRuns.get(c.id));
         int last = Math.max(s.lastIndexOf("<w:p>"), s.lastIndexOf("<w:p "));
         if (last < 0) {
             return false;
@@ -1175,6 +1176,54 @@ final class DocxWriter {
     }
 
     /// True when `k` holds an inline object anywhere, a table through its cells.
+    /// `body` with `run` (a comment's w:annotationRef run as read) put first in its first
+    /// paragraph, after the paragraph properties; `body` itself when `run` is null.
+    static String withAnnotationRun(String body, String run) {
+        if (run == null) {
+            return body;
+        }
+        int p = Math.min(Math.min(indexOrMax(body, "<w:p>"), indexOrMax(body, "<w:p ")),
+                indexOrMax(body, "<w:p/>"));
+        if (p == Integer.MAX_VALUE) {
+            return body;
+        }
+        int at = body.indexOf('>', p) + 1;
+        if (body.charAt(at - 2) == '/') {
+            return body.substring(0, at - 2) + ">" + run + "</w:p>" + body.substring(at);
+        }
+        if (body.startsWith("<w:pPr>", at) || body.startsWith("<w:pPr ", at)) {
+            int end = body.indexOf("</w:pPr>", at);
+            if (end > 0) {
+                at = end + 8;
+            }
+        }
+        return body.substring(0, at) + run + body.substring(at);
+    }
+
+    private static int indexOrMax(String s, String find) {
+        int i = s.indexOf(find);
+        return i < 0 ? Integer.MAX_VALUE : i;
+    }
+
+    /// Whether every object in paragraph `k` is a picture kept as read (see Picture.runXml),
+    /// whose relationships the package writer carries into the part it is written in.
+    private static boolean keptObjectsOnly(Block k) {
+        if (!(k instanceof Paragraph)) {
+            return false;
+        }
+        RichText t = ((Paragraph) k).text;
+        for (int i = 0; i < t.runCount(); i++) {
+            Inline o = t.runObject(i);
+            if (o == null) {
+                continue;
+            }
+            if (!(o instanceof Picture) || ((Picture) o).runXml == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static boolean hasObject(Block k) {
         if (k instanceof Paragraph) {
             RichText t = ((Paragraph) k).text;
@@ -1739,17 +1788,32 @@ final class DocxWriter {
     }
 
     private static boolean wrapBoundary(String w, int i) {
-        return i == w.length() || w.startsWith("<w:smartTag ", i) || w.startsWith("<w:smartTag>", i);
+        return i == w.length() || wrapOpener(w, i) != null;
     }
 
-    /// Ends the smart tags `wrap` opened (see TextStyle.wrap): one end tag per start tag.
+    /// The end markup of the wrapper whose start tag begins at `i` of a TextStyle.wrap, or null
+    /// when none does: a smart tag, or an inline content control kept as read.
+    private static String wrapOpener(String w, int i) {
+        if (w.startsWith("<w:smartTag ", i) || w.startsWith("<w:smartTag>", i)) {
+            return "</w:smartTag>";
+        }
+        if (w.startsWith("<w:sdt ", i) || w.startsWith("<w:sdt>", i)) {
+            return "</w:sdtContent></w:sdt>";
+        }
+        return null;
+    }
+
+    /// Ends the wrappers `wrap` opened (see TextStyle.wrap), innermost first.
     private static void closeWrap(StringBuilder b, String wrap) {
-        String open = "<w:smartTag";
-        for (int at = wrap.indexOf(open); at >= 0; at = wrap.indexOf(open, at + 1)) {
-            char c = at + open.length() < wrap.length() ? wrap.charAt(at + open.length()) : 'P';
-            if (c == ' ' || c == '>') {
-                b.append("</w:smartTag>");
+        List<String> ends = new ArrayList<String>();
+        for (int at = wrap.indexOf('<'); at >= 0; at = wrap.indexOf('<', at + 1)) {
+            String end = wrapOpener(wrap, at);
+            if (end != null) {
+                ends.add(end);
             }
+        }
+        for (int k = ends.size() - 1; k >= 0; k--) {
+            b.append(ends.get(k));
         }
     }
 
@@ -2840,6 +2904,14 @@ final class DocxWriter {
                     // the content control the source wrapped this cell in, kept around it
                     b.append("<w:sdt>").append(wrapper).append("<w:sdtContent>");
                 }
+                int wrapDepth = 0;
+                if (wrapper != null) {
+                    wrapDepth = 1;
+                    String nest = Table.CellFormat.NESTED_SDT;
+                    for (int i = wrapper.indexOf(nest); i >= 0; i = wrapper.indexOf(nest, i + 1)) {
+                        wrapDepth++;
+                    }
+                }
                 b.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(cellWidth)
                         .append("\" w:type=\"dxa\"/>");
                 if (span > 1) {
@@ -2856,7 +2928,7 @@ final class DocxWriter {
                     b.append("<w:p/>");
                 }
                 b.append("</w:tc>");
-                if (wrapper != null) {
+                for (int k = 0; k < wrapDepth; k++) {
                     b.append("</w:sdtContent></w:sdt>");
                 }
                 c += span;

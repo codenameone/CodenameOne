@@ -318,6 +318,10 @@ public final class Document {
     // Carried by every copy.
     java.util.Map<String, List<Block>> sourceCommentBlocks;
 
+    // For a comment in sourceCommentBlocks, the run holding its w:annotationRef as the source
+    // wrote it (with its character style), by comment id. Carried by every copy.
+    java.util.Map<String, String> sourceCommentRefRuns;
+
     // The character style a Word source gives the runs of its comment references, so the
     // references a save writes keep it. Carried by every copy.
     String sourceCommentStyle;
@@ -381,6 +385,7 @@ public final class Document {
         d.sourceDocDefaults = sourceDocDefaults;
         d.sourceCommentBodies = sourceCommentBodies;
         d.sourceCommentBlocks = sourceCommentBlocks;
+        d.sourceCommentRefRuns = sourceCommentRefRuns;
         d.sourceCommentStyle = sourceCommentStyle;
         d.sourceNumbering = sourceNumbering;
         d.sourceStyleIds = sourceStyleIds;

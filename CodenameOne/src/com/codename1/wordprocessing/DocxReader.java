@@ -444,6 +444,9 @@ final class DocxReader {
         if (!commentBlocks.isEmpty()) {
             d.sourceCommentBlocks = commentBlocks;
         }
+        if (!commentRefRuns.isEmpty()) {
+            d.sourceCommentRefRuns = commentRefRuns;
+        }
         d.sourceCommentStyle = commentReferenceStyle(parts.get(main));
         if (!furnitureMarkup.isEmpty()) {
             d.sourceFurniture = furnitureMarkup;
@@ -1358,17 +1361,45 @@ final class DocxReader {
             return;
         }
         String element = kind.substring(0, kind.length() - 1);
-        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
-            if (e == XmlScanner.START && element.equals(x.name)) {
-                String id = x.attr("id");
-                String type = x.attr("type");
-                List<Block> blocks = new ArrayList<Block>();
-                content(x, blocks, false);
-                if (id != null && (type == null || "normal".equals(type))) {
-                    into.put(id, blocks);
+        if (!root(x)) {
+            return;
+        }
+        // read against the part's own relationships, so what is kept as read names them
+        Map<String, String[]> saved = enterPart(part, rootNamespaces(x));
+        try {
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e == XmlScanner.START && element.equals(x.name)) {
+                    String id = x.attr("id");
+                    String type = x.attr("type");
+                    List<Block> blocks = new ArrayList<Block>();
+                    content(x, blocks, false);
+                    if (id != null && (type == null || "normal".equals(type))) {
+                        into.put(id, blocks);
+                    }
                 }
             }
+        } finally {
+            leavePart(saved);
         }
+    }
+
+    /// Makes `part` (beside the main part) the one being read: its relationships replace the
+    /// main part's and markup kept as read names them (see #keptRun). Returns what
+    /// #leavePart restores.
+    private Map<String, String[]> enterPart(String part, String namespaces) throws IOException {
+        Map<String, String[]> saved = new HashMap<String, String[]>(rels);
+        rels.clear();
+        readRels(part);
+        keptPart = keptPartName(part);
+        bodyNamespaces = namespaces;
+        return saved;
+    }
+
+    private void leavePart(Map<String, String[]> saved) {
+        keptPart = null;
+        bodyNamespaces = mainNamespaces;
+        rels.clear();
+        rels.putAll(saved);
     }
 
     private void readComments() throws IOException {
@@ -1378,6 +1409,19 @@ final class DocxReader {
             return;
         }
         readCommentParagraphs(part);
+        if (!root(x)) {
+            return;
+        }
+        // read against the part's own relationships, so a picture in a comment is kept
+        Map<String, String[]> saved = enterPart(part, rootNamespaces(x));
+        try {
+            readComments(x);
+        } finally {
+            leavePart(saved);
+        }
+    }
+
+    private void readComments(XmlScanner x) throws IOException {
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "comment".equals(x.name)) {
                 String id = x.attr("id");
@@ -1402,6 +1446,10 @@ final class DocxReader {
                         commentBodies.put("c" + id, new String[] {text.toString(), body});
                     } else if (!blocks.isEmpty()) {
                         commentBlocks.put("c" + id, blocks);
+                        String ref = annotationRun(raw);
+                        if (ref != null) {
+                            commentRefRuns.put("c" + id, ref);
+                        }
                     }
                 }
             }
@@ -1411,6 +1459,25 @@ final class DocxReader {
     // the paragraphs of each comment as the source wrote them, by model comment id, with the
     // plain text they were read as: {text, markup}
     private final Map<String, String[]> commentBodies = new HashMap<String, String[]>();
+
+    // the w:annotationRef run of each comment in commentBlocks, by model comment id
+    private final Map<String, String> commentRefRuns = new HashMap<String, String>();
+
+    /// The run of a `w:comment` that holds its w:annotationRef, as written, or null when it has
+    /// none or the run holds anything outside the main namespace.
+    static String annotationRun(String raw) {
+        int ref = raw.indexOf("<w:annotationRef");
+        if (ref < 0) {
+            return null;
+        }
+        int start = Math.max(raw.lastIndexOf("<w:r>", ref), raw.lastIndexOf("<w:r ", ref));
+        int end = raw.indexOf("</w:r>", ref);
+        if (start < 0 || end < 0 || raw.lastIndexOf("</w:r>", ref) > start) {
+            return null;
+        }
+        String run = raw.substring(start, end + 6);
+        return mainNamespaceOnly(run) ? run : null;
+    }
 
     // the blocks of each comment whose markup commentBody could not keep, by model comment id
     private final Map<String, List<Block>> commentBlocks = new HashMap<String, List<Block>>();
@@ -2662,6 +2729,7 @@ final class DocxReader {
     }
 
     private void inlineSdt(XmlScanner x, ParaState st) throws IOException {
+        StringBuilder rawProps = new StringBuilder();
         SdtSpec spec = null;
         boolean keep = inMainBody || keptPart != null;
         String props = null;
@@ -2680,16 +2748,29 @@ final class DocxReader {
             if ("sdtPr".equals(x.name)) {
                 if (keep) {
                     String raw = x.rawElement();
+                    rawProps.setLength(0);
+                    rawProps.append(raw);
                     props = keptRun(raw);
                     spec = sdtPr(reread(raw));
                 } else {
                     spec = sdtPr(x);
                 }
             } else if ("sdtEndPr".equals(x.name) && keep) {
-                endProps = keptRun(x.rawElement());
+                String raw = x.rawElement();
+                rawProps.append(raw);
+                endProps = keptRun(raw);
             } else if ("sdtContent".equals(x.name)) {
                 if (spec == null || spec.control == null) {
+                    // a control the model has no type for (a citation, a document part, a
+                    // grab bag) wraps its runs as read, the way a smart tag does
+                    String open = props == null ? null
+                            : keptRun("<w:sdt>" + rawProps + "<w:sdtContent>");
+                    String saved = st.wrap;
+                    if (open != null) {
+                        st.wrap = saved + open;
+                    }
                     children(x, st);
+                    st.wrap = saved;
                 } else if (spec.control.type == ContentControl.REPEATING_SECTION) {
                     for (int c = x.next(); c != XmlScanner.END; c = x.next()) {
                         if (c == XmlScanner.EOF) {
@@ -2732,6 +2813,37 @@ final class DocxReader {
             }
         }
         st.append(c, style);
+    }
+
+    /// A w:bookmarkStart in a row or a cell, outside any paragraph: it goes on the last
+    /// paragraph of `before` when given, otherwise on the paragraph that follows.
+    private void rowBookmark(XmlScanner x, List<Block> before) throws IOException {
+        String name = x.attr("name");
+        if (name != null && blockBookmarks.size() < MAX_BLOCK_BOOKMARKS) {
+            bookmarkId(name, x.attr("id"));
+            blockBookmarks.add(name);
+            if (before != null) {
+                attachBlockBookmarks(before);
+            }
+        }
+        x.skipElement();
+    }
+
+    /// Puts the pending block bookmarks on the last paragraph of `blocks`, if it has one.
+    private void attachBlockBookmarks(List<Block> blocks) {
+        if (blockBookmarks.isEmpty()) {
+            return;
+        }
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            if (blocks.get(i) instanceof Paragraph) {
+                Paragraph last = (Paragraph) blocks.get(i);
+                List<String> names = new ArrayList<String>(last.bookmarks);
+                names.addAll(blockBookmarks);
+                blockBookmarks.clear();
+                blocks.set(i, last.withBookmarks(names));
+                return;
+            }
+        }
     }
 
     /// A body-level w:sdt. A repeating section becomes a paragraph holding the control, one item
@@ -4081,6 +4193,7 @@ final class DocxReader {
             StringBuilder wrapHead = null;
             int wrapCells = 0;
             int wrapFirst = -1;
+            boolean wrapBad = false;
             Table.CellFormat wrapWas = null;
             for (int f = x.next(); f != XmlScanner.END || cellsWrapped > 0; f = x.next()) {
                 if (f == XmlScanner.END) {
@@ -4110,13 +4223,28 @@ final class DocxReader {
                         wrapHead = new StringBuilder();
                         wrapCells = 0;
                         wrapFirst = -1;
+                        wrapBad = false;
+                    } else if (wrapHead != null && wrapCells == 0) {
+                        if ("sdt".equals(x.name)) {
+                            // a control nested in it (a check box in a group): kept inside
+                            wrapHead.append(Table.CellFormat.NESTED_SDT);
+                        } else if (!"sdtContent".equals(x.name)) {
+                            wrapBad = true;
+                        }
                     }
                     cellsWrapped++;
                     continue;
                 }
-                if (wrapHead != null && wrapCells == 0 && cellsWrapped == 1
+                if (wrapHead != null && wrapCells == 0
                         && ("sdtPr".equals(x.name) || "sdtEndPr".equals(x.name))) {
-                    wrapHead.append(x.rawElement());
+                    String raw = x.rawElement();
+                    String piece = wordOnly(raw) ? raw
+                            : inMainBody || keptPart != null ? keptRun(raw) : null;
+                    if (piece == null) {
+                        wrapBad = true;
+                    } else {
+                        wrapHead.append(piece);
+                    }
                     continue;
                 }
                 if ("tblPrEx".equals(x.name)) {
@@ -4164,6 +4292,11 @@ final class DocxReader {
                             x.skipElement();
                         }
                     }
+                    continue;
+                }
+                if ("bookmarkStart".equals(x.name)) {
+                    // a bookmark between cells marks the end of the cell before it
+                    rowBookmark(x, row.isEmpty() ? null : row.get(row.size() - 1));
                     continue;
                 }
                 if (!"tc".equals(x.name)) {
@@ -4227,10 +4360,15 @@ final class DocxReader {
                         blockSdt(x, cell, false, inMainBody || keptPart != null);
                     } else if ("sdtContent".equals(x.name) || "customXml".equals(x.name)) {
                         content(x, cell, false);
+                    } else if ("bookmarkStart".equals(x.name)) {
+                        // between the blocks of a cell: the paragraph that follows takes it,
+                        // or the cell's last one when none does
+                        rowBookmark(x, null);
                     } else {
                         x.skipElement();
                     }
                 }
+                attachBlockBookmarks(cell);
                 if (col >= MAX_COLUMNS) {
                     continue;
                 }
@@ -4238,7 +4376,7 @@ final class DocxReader {
                 if (wrapHead != null) {
                     wrapCells++;
                     String head = wrapHead.toString();
-                    if (wrapCells == 1 && head.length() > 0 && wordOnly(head)) {
+                    if (wrapCells == 1 && head.length() > 0 && !wrapBad) {
                         wrapFirst = rowFormats.size();
                         wrapWas = format;
                         format = format.withDocxWrapper(head);
