@@ -2219,6 +2219,16 @@ final class DocxWriter {
                     .append(s.enclose == TextStyle.ENCLOSE_CIRCLE ? "round" : "square")
                     .append("\"/>");
         }
+        String lang = s.getLanguage();
+        if (lang.length() > 0 && s.markup.indexOf("<w:lang ") < 0) {
+            // ODF's "zxx" (no language) has no Word equivalent beyond the tag itself
+            StringBuilder l = new StringBuilder("<w:lang w:val=\"");
+            esc(l, lang);
+            l.append("\"/>");
+            String sorted = schemaOrder(b.substring(inner) + l, RPR_ORDER);
+            b.setLength(inner);
+            b.append(sorted);
+        }
         if (s.markup.length() > 0) {
             String carried = s.markup;
             int rs = carried.indexOf(RSTYLE_OPEN);

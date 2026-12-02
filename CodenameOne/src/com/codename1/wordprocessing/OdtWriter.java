@@ -720,6 +720,15 @@ final class OdtWriter {
         }
         // ODF colours are plain RGB, which fo:color already holds resolved; the theme reference
         // rides along so a document saved as ODT and opened again keeps following the theme
+        String lang = s.getLanguage();
+        if (lang.length() > 0) {
+            int dash = lang.indexOf('-');
+            extra.append(" fo:language=\"");
+            DocxWriter.esc(extra, dash < 0 ? lang : lang.substring(0, dash));
+            extra.append("\" fo:country=\"");
+            DocxWriter.esc(extra, dash < 0 ? "none" : lang.substring(dash + 1));
+            extra.append('"');
+        }
         if (s.themeColor.length() > 0) {
             extra.append(" loext:cn1-theme-color=\"");
             DocxWriter.esc(extra, s.themeColor);

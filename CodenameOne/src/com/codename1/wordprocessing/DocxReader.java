@@ -157,6 +157,8 @@ final class DocxReader {
         String markup;
         String charStyle;
         Integer enclose;
+        /// The language of the text as a BCP 47 tag; inherited like the other properties.
+        String language;
         /// The run's tracked formatting change (`w:rPrChange`) as markup; never inherited.
         String change;
 
@@ -203,6 +205,7 @@ final class DocxReader {
             ruby = p.ruby != null ? p.ruby : ruby;
             charStyle = p.charStyle != null ? p.charStyle : charStyle;
             enclose = p.enclose != null ? p.enclose : enclose;
+            language = p.language != null ? p.language : language;
         }
 
         Props copy() {
@@ -2749,6 +2752,21 @@ final class DocxReader {
         return t;
     }
 
+    /// The `w:val` of a `w:lang` in carried run markup, the run's language, or null.
+    static String wordLanguage(String markup) {
+        int at = markup == null ? -1 : markup.indexOf("<w:lang ");
+        if (at < 0) {
+            return null;
+        }
+        int end = markup.indexOf('>', at);
+        int v = markup.indexOf("w:val=\"", at);
+        if (v < 0 || end < 0 || v > end) {
+            return null;
+        }
+        int q = markup.indexOf('"', v + 7);
+        return q < 0 ? null : markup.substring(v + 7, q);
+    }
+
     /// A `w:ruby`: the base text with its phonetic guide.
     private void ruby(XmlScanner x, ParaState st, Props p) throws IOException {
         String guide = "";
@@ -3313,7 +3331,7 @@ final class DocxReader {
             }
             TextStyle style = style(p, st.link, st.revision);
             if (markup != null) {
-                style = style.withMarkup(markup);
+                style = style.withMarkup(markup).withLanguage(wordLanguage(markup));
             }
             String charName = customCharStyle(charStyle);
             if (charName != null) {

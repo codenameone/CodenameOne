@@ -765,6 +765,10 @@ final class OdtReader {
             p.enclose = Integer.valueOf("circle".equals(enclose) ? TextStyle.ENCLOSE_CIRCLE
                     : "square".equals(enclose) ? TextStyle.ENCLOSE_SQUARE : TextStyle.ENCLOSE_NONE);
         }
+        String language = x.attr("language");
+        if (language != null) {
+            p.language = languageTag(language, x.attr("country"));
+        }
         OdfText.TextProps t = OdfText.TextProps.read(x);
         if (t.font != null) {
             p.font = t.font;
@@ -815,6 +819,16 @@ final class OdtReader {
         if (t.scale != null) {
             p.scale = t.scale;
         }
+    }
+
+    /// The BCP 47 tag of an OpenDocument `fo:language` and `fo:country` pair: "en" and "US"
+    /// make `en-US`. `zxx` (no language) stays `zxx`; "none" as a country adds nothing.
+    static String languageTag(String language, String country) {
+        if (country == null || country.length() == 0 || "none".equals(country)
+                || "zxx".equals(language)) {
+            return language;
+        }
+        return language + "-" + country;
     }
 
     private static String bulletFormat(String c, int level) {
@@ -1571,7 +1585,19 @@ final class OdtReader {
                 .withScale(p.scale == null ? 100 : p.scale.intValue())
                 .withRuby(p.ruby)
                 .withEnclose(p.enclose == null ? TextStyle.ENCLOSE_NONE : p.enclose.intValue())
-                .withCharStyle(p.charStyle).withThemeRefs(p.themeColor, p.themeFill);
+                .withCharStyle(p.charStyle).withThemeRefs(p.themeColor, p.themeFill)
+                .withLanguage(ownLanguage(p.language));
+    }
+
+    /// A run's language when it differs from the document's default one, else null: the
+    /// default reaches every run through the style chain, and a writer states it once there.
+    private String ownLanguage(String language) {
+        if (language == null) {
+            return null;
+        }
+        Style d = styles.get("!default-paragraph");
+        String base = d == null || d.run == null ? null : d.run.language;
+        return language.equals(base) ? null : language;
     }
 
     /// Reads mixed content to the end of the current element.

@@ -236,9 +236,9 @@ public final class TextStyle {
         if (v.equals(wrap)) {
             return this;
         }
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, v, formatChange, linkField);
+                themeColor, themeFill, highlight, markup, v, formatChange, linkField));
     }
 
     /// A copy carrying run properties of the source file the model does not hold.
@@ -255,9 +255,9 @@ public final class TextStyle {
         if (v.equals(markup)) {
             return this;
         }
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, v, wrap, formatChange, linkField);
+                themeColor, themeFill, highlight, v, wrap, formatChange, linkField));
     }
 
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
@@ -283,18 +283,18 @@ public final class TextStyle {
         if (v.equals(formatChange)) {
             return this;
         }
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, wrap, v, linkField);
+                themeColor, themeFill, highlight, markup, wrap, v, linkField));
     }
 
     /// A copy carrying a tracked formatting change and the style the run had before it,
     /// which rejecting the change restores (null when unknown).
     TextStyle withFormatChange(String value, TextStyle before) {
-        TextStyle s = new TextStyle(font, size, color, bold, italic, underline, strike, background,
+        TextStyle s = kept(new TextStyle(font, size, color, bold, italic, underline, strike, background,
                 link, script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
                 themeColor, themeFill, highlight, markup, wrap, value == null ? "" : value,
-                linkField);
+                linkField));
         if (s.formatChange.length() > 0 && before != null) {
             // the run's link and revision are not formatting: rejecting keeps them
             s.formatBefore = before.withFormatChange("").withLink(link).withRevision(revision);
@@ -306,6 +306,48 @@ public final class TextStyle {
     // holds yet; every derived copy starts without it, as it starts without the record. Not
     // part of equality.
     private TextStyle formatBefore;
+
+    // The language of the run's text, as a BCP 47 tag ("en-US"), or empty when the file gave
+    // none. Set once, on a copy no one else holds yet, by kept() and withLanguage(); every
+    // derived copy keeps it. Part of equality.
+    private String language = "";
+
+    private TextStyle kept(TextStyle t) {
+        t.language = language;
+        return t;
+    }
+
+    /// The language of this run's text as a BCP 47 tag such as `en-US`, or empty when none is
+    /// stated. Spell checking and hyphenation follow it; it changes nothing on screen.
+    ///
+    /// #### Returns
+    ///
+    /// the tag, never null
+    public String getLanguage() {
+        return language;
+    }
+
+    /// A copy whose text is in another language.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: a BCP 47 tag such as `en-US`, or null or empty for none
+    ///
+    /// #### Returns
+    ///
+    /// the derived style
+    public TextStyle withLanguage(String value) {
+        String v = value == null ? "" : value;
+        if (v.equals(language)) {
+            return this;
+        }
+        TextStyle t = kept(new TextStyle(font, size, color, bold, italic, underline, strike,
+                background, link, script, revision, effects, spacing, position, scale, ruby,
+                enclose, charStyle, themeColor, themeFill, highlight, markup, wrap, formatChange,
+                linkField));
+        t.language = v;
+        return t;
+    }
 
     /// The style this run had before its tracked formatting change, or null.
     TextStyle formatBefore() {
@@ -334,9 +376,9 @@ public final class TextStyle {
         if (v.equals(linkField)) {
             return this;
         }
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
                 script, revision, effects, spacing, position, scale, ruby, enclose, charStyle,
-                themeColor, themeFill, highlight, markup, wrap, formatChange, v);
+                themeColor, themeFill, highlight, markup, wrap, formatChange, v));
     }
 
     private TextStyle(String font, float size, int color, boolean bold, boolean italic,
@@ -384,8 +426,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withFont(String value) {
-        return new TextStyle(value, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(value, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different size.
@@ -398,8 +440,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withSize(float value) {
-        return new TextStyle(font, value, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, value, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different text color.
@@ -412,8 +454,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withColor(int value) {
-        return new TextStyle(font, size, value, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, "", themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, value, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, "", themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different highlight.
@@ -426,8 +468,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withBackground(int value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, value, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, "", "", markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, value, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, "", "", markup, wrap));
     }
 
     /// A copy with bold switched.
@@ -440,8 +482,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withBold(boolean value) {
-        return new TextStyle(font, size, color, value, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, value, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with italic switched.
@@ -454,8 +496,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withItalic(boolean value) {
-        return new TextStyle(font, size, color, bold, value, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, value, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with underline switched.
@@ -468,9 +510,9 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withUnderline(boolean value) {
-        return new TextStyle(font, size, color, bold, italic, value, strike, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, value, strike, background, link,
                 script, revision, value ? effects : effects & ~DOUBLE_UNDERLINE, spacing, position,
-                scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+                scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with strike-through switched.
@@ -483,9 +525,9 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withStrike(boolean value) {
-        return new TextStyle(font, size, color, bold, italic, underline, value, background, link,
+        return kept(new TextStyle(font, size, color, bold, italic, underline, value, background, link,
                 script, revision, value ? effects : effects & ~DOUBLE_STRIKE, spacing, position,
-                scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+                scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different hyperlink.
@@ -498,8 +540,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withLink(String value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, value,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, value,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different baseline position.
@@ -512,8 +554,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withScript(String value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                value, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                value, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy marked as a tracked change, or with the mark removed.
@@ -526,8 +568,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withRevision(Revision value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, value, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, value, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// Whether an effect bit is set.
@@ -559,8 +601,8 @@ public final class TextStyle {
         int e = value ? effects | effect : effects & ~effect;
         boolean u = underline || value && (effect & DOUBLE_UNDERLINE) != 0;
         boolean k = strike || value && (effect & DOUBLE_STRIKE) != 0;
-        return new TextStyle(font, size, color, bold, italic, u, k, background, link, script,
-                revision, e, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, u, k, background, link, script,
+                revision, e, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with every effect bit replaced, underline and strike-through left as they are.
@@ -573,8 +615,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withEffects(int value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, value, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, value, spacing, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with different character spacing.
@@ -587,8 +629,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withSpacing(float value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, value, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, value, position, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy raised or lowered.
@@ -601,8 +643,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withPosition(float value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, value, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, value, scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a different horizontal scale.
@@ -615,8 +657,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withScale(int value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, value, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, value, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with a phonetic guide over the run.
@@ -629,8 +671,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withRuby(String value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, value, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, value, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy with an enclosure around the characters.
@@ -643,8 +685,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withEnclose(int value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, value, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, value, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy naming a different character style.
@@ -657,8 +699,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withCharStyle(String value) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, value, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, value, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy carrying `other`'s effects, spacing, position and scale.
@@ -671,8 +713,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withEffectsOf(TextStyle other) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, other.effects, other.spacing, other.position, other.scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, other.effects, other.spacing, other.position, other.scale, ruby, enclose, charStyle, themeColor, themeFill, highlight, markup, wrap));
     }
 
     /// A copy whose text color comes from the theme.
@@ -687,8 +729,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withThemeColor(String ref, int rgb) {
-        return new TextStyle(font, size, rgb, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, ref, themeFill, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, rgb, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, ref, themeFill, highlight, markup, wrap));
     }
 
     /// A copy whose background comes from the theme.
@@ -703,8 +745,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withThemeFill(String ref, int rgb) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, rgb, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, ref, "", markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, rgb, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, ref, "", markup, wrap));
     }
 
     /// A copy carrying theme references for colours it already holds resolved; a null or empty
@@ -725,8 +767,8 @@ public final class TextStyle {
         if (c.equals(themeColor) && f.equals(themeFill)) {
             return this;
         }
-        return new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, c, f, highlight, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, background, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, c, f, highlight, markup, wrap));
     }
 
     /// A copy whose background is a named highlighter colour.
@@ -741,8 +783,8 @@ public final class TextStyle {
     ///
     /// the derived style
     public TextStyle withHighlight(String name, int rgb) {
-        return new TextStyle(font, size, color, bold, italic, underline, strike, rgb, link,
-                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, "", name, markup, wrap);
+        return kept(new TextStyle(font, size, color, bold, italic, underline, strike, rgb, link,
+                script, revision, effects, spacing, position, scale, ruby, enclose, charStyle, themeColor, "", name, markup, wrap));
     }
 
     /// Whether the run is drawn as capitals, by `ALL_CAPS` or `SMALL_CAPS`.
@@ -811,6 +853,7 @@ public final class TextStyle {
                 && highlight.equals(t.highlight)
                 && markup.equals(t.markup) && wrap.equals(t.wrap)
                 && formatChange.equals(t.formatChange) && linkField.equals(t.linkField)
+                && language.equals(t.language)
                 && (revision == null ? t.revision == null : revision.equals(t.revision));
     }
 
@@ -822,7 +865,7 @@ public final class TextStyle {
     @Override
     public int hashCode() {
         int h = font.hashCode() + markup.hashCode() * 17 + wrap.hashCode() * 13 + formatChange.hashCode()
-                + linkField.hashCode() * 5;
+                + linkField.hashCode() * 5 + language.hashCode() * 11;
         h = h * 31 + Float.floatToIntBits(size);
         h = h * 31 + color;
         h = h * 31 + background;

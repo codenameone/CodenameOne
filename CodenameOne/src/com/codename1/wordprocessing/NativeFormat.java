@@ -363,7 +363,8 @@ final class NativeFormat {
             x.attr("enclose", s.enclose);
         }
         x.attr("highlight", nonEmpty(s.highlight)).attr("wrap", nonEmpty(s.wrap))
-                .attr("markup", nonEmpty(s.markup)).attr("linkField", nonEmpty(s.linkField))
+                .attr("markup", nonEmpty(s.markup)).attr("lang", nonEmpty(s.getLanguage()))
+                .attr("linkField", nonEmpty(s.linkField))
                 .attr("formatChange", nonEmpty(s.formatChange));
         Revision r = s.revision;
         if (r != null) {
@@ -942,7 +943,7 @@ final class NativeFormat {
             s = s.withHighlight(highlight, s.background);
         }
         // the derived copies drop what follows them, so the record is applied last
-        return s.withWrap(x.attr("wrap")).withMarkup(x.attr("markup"))
+        return s.withWrap(x.attr("wrap")).withMarkup(x.attr("markup")).withLanguage(x.attr("lang"))
                 .withLinkField(x.attr("linkField")).withFormatChange(x.attr("formatChange"));
     }
 

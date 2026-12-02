@@ -7442,6 +7442,22 @@ public final class PackagePassthrough {
             String on = attrs.get("w:enforcement");
             return !"1".equals(on) && !"true".equals(on) && !"on".equals(on);
         }
+        if (empty && "style:text-properties".equals(name)) {
+            // LibreOffice stamps the revision save ids of the editing session that touched a
+            // paragraph (officeooo:rsid, officeooo:paragraph-rsid) into its automatic style.
+            // They format nothing and only let LibreOffice's compare group edits by session,
+            // so text properties holding nothing else lose nothing when they are not written.
+            boolean onlyRsid = true;
+            for (String k : attrs.keySet()) {
+                if (!k.startsWith("xmlns") && !"officeooo:rsid".equals(k)
+                        && !"officeooo:paragraph-rsid".equals(k)) {
+                    onlyRsid = false;
+                }
+            }
+            if (onlyRsid) {
+                return true;
+            }
+        }
         boolean known = false;
         for (String[] r : INERT) {
             known |= r[0].equals(name);
