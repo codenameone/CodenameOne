@@ -485,6 +485,24 @@ final class BackendGraphQL {
             b.graphqlAdapter = adapterName(b);
             sources.put(b.graphqlAdapter, adapter(model, b));
         }
+        for (BackendBeans.Bean b : model.beans) {
+            if (b.cls == null || !BackendGraphQlHandlers.has(b.cls)) {
+                continue;
+            }
+            if (b.factory == null && BackendExceptionHandlers.advice(b.cls) != null) {
+                String source = BackendGraphQlHandlers.adviceAdapter(model.ctx, b.cls);
+                if (source == null) {
+                    return;
+                }
+                b.graphqlAdvice = BackendGraphQlHandlers.adviceAdapterName(b.cls.getBinaryName());
+                sources.put(b.graphqlAdvice, source);
+            } else if (b.graphql.isEmpty()) {
+                model.ctx.error(b.cls, b.cls.getSourceName() + " declares a "
+                        + "@GraphQlExceptionHandler but resolves no GraphQL field and is no "
+                        + "@ControllerAdvice, so nothing would ever call it");
+                return;
+            }
+        }
     }
 
     /// The adapter names and the schema, as the main build settled them, for a
@@ -493,6 +511,10 @@ final class BackendGraphQL {
         for (BackendBeans.Bean b : model.beans) {
             if (!b.graphql.isEmpty()) {
                 b.graphqlAdapter = adapterName(b);
+            }
+            if (b.cls != null && b.factory == null && BackendExceptionHandlers.advice(b.cls) != null
+                    && BackendGraphQlHandlers.has(b.cls)) {
+                b.graphqlAdvice = BackendGraphQlHandlers.adviceAdapterName(b.cls.getBinaryName());
             }
         }
         try {
@@ -636,9 +658,21 @@ final class BackendGraphQL {
           .append(". Do not edit.\n");
         sb.append("@com.codename1.backend.annotations.Generated\n");
         sb.append("public final class ").append(name).append(" {\n");
-        sb.append("    private final ").append(type).append(" target;\n\n");
-        sb.append("    public ").append(name).append('(').append(type)
-          .append(" target) {\n        this.target = target;\n    }\n\n");
+        String local = BackendGraphQlHandlers.has(b.cls)
+                ? BackendGraphQlHandlers.resolver(model.ctx, b.cls) : null;
+        sb.append("    private final ").append(type).append(" target;\n");
+        if (local != null) {
+            sb.append("    private final ").append(GQL).append("DataFetcherExceptionResolver local;\n");
+        }
+        sb.append("\n    public ").append(name).append('(').append(type)
+          .append(" target) {\n        this.target = target;\n");
+        if (local != null) {
+            // The controller's own handlers, asked before any advice about its
+            // fields' failures.
+            sb.append("        final ").append(type).append(" impl = target;\n");
+            sb.append("        this.local = ").append(local).append(";\n");
+        }
+        sb.append("    }\n\n");
         sb.append("    public void register(").append(GQL).append("GraphQL.Builder b) {\n");
         BackendSources helpers = new BackendSources(model);
         for (Mapping mp : b.graphql) {
@@ -648,6 +682,10 @@ final class BackendGraphQL {
                 batch(sb, mp, call);
             } else {
                 fetcher(sb, mp, call, helpers);
+            }
+            if (local != null) {
+                sb.append("        b.exceptionResolver(").append(BackendSources.quote(mp.typeName))
+                  .append(", ").append(BackendSources.quote(mp.field)).append(", local);\n");
             }
         }
         sb.append("    }\n}\n");

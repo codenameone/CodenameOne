@@ -404,6 +404,9 @@ final class BackendBeans {
         /// Its GraphQL resolvers, and the adapter class registering them.
         final List<BackendGraphQL.Mapping> graphql = new ArrayList<BackendGraphQL.Mapping>();
         String graphqlAdapter;
+        /// The generated resolver of an advice bean's `@GraphQlExceptionHandler`
+        /// methods, or null.
+        String graphqlAdvice;
         /// Its gRPC methods, and the adapter class registering them.
         final List<BackendGrpc.Rpc> grpc = new ArrayList<BackendGrpc.Rpc>();
         String grpcAdapter;

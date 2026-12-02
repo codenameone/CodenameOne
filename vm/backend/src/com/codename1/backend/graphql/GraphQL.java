@@ -65,7 +65,9 @@ import java.util.Set;
 /// `AccessDeniedException` as `FORBIDDEN`, an `AuthenticationException` as
 /// `UNAUTHORIZED`, a `ResponseStatusException` by its status (`NOT_FOUND`,
 /// `BAD_REQUEST`, ...), and anything else as `INTERNAL_ERROR` with no detail,
-/// logged on the server.
+/// logged on the server. Before that mapping, the failing field's own
+/// [DataFetcherExceptionResolver] (a controller's `@GraphQlExceptionHandler`
+/// methods) and then every registered one are asked, in order.
 public final class GraphQL {
     private static final Logger LOG = Logger.getLogger(GraphQL.class);
 
@@ -78,6 +80,8 @@ public final class GraphQL {
     private final int maxDepth;
     private final int maxFields;
     private final Object rootValue;
+    private final Map<String, DataFetcherExceptionResolver> fieldResolvers;
+    private final DataFetcherExceptionResolver[] exceptionResolvers;
     /// Built once, here: the schema never changes after the engine is built.
     private final Map<String, Object> introspectionValue;
 
@@ -91,6 +95,9 @@ public final class GraphQL {
         this.maxDepth = b.maxDepth;
         this.maxFields = b.maxFields;
         this.rootValue = b.rootValue;
+        this.fieldResolvers = new HashMap<String, DataFetcherExceptionResolver>(b.fieldResolvers);
+        this.exceptionResolvers = b.exceptionResolvers.toArray(
+                new DataFetcherExceptionResolver[b.exceptionResolvers.size()]);
         this.introspectionValue = b.introspection ? Introspection.of(schema) : null;
     }
 
@@ -209,7 +216,7 @@ public final class GraphQL {
             source = f.get(new DataFetchingEnvironment(rootValue, args, context, first.name,
                     root.name, path, p.variables));
         } catch (Throwable t) {
-            probe.fieldError(t, first, path);
+            probe.fieldError(t, first, path, root.name, rootValue);
             listener.error(probe.result(null));
             return null;
         }
@@ -580,7 +587,7 @@ public final class GraphQL {
                     value = property(source, f.name);
                 }
             } catch (Throwable t) {
-                fieldError(t, f, path);
+                fieldError(t, f, path, type.name, source);
                 if (def.type.isNonNull()) {
                     throw new NullPropagation(); // NOPMD PreserveStackTrace - a signal; the error was recorded
                 }
@@ -849,6 +856,36 @@ public final class GraphQL {
         }
 
         void fieldError(Throwable t, Parser.Field f, List<Object> path) {
+            fieldError(t, f, path, null, null);
+        }
+
+        /// Records `t` for the field `typeName.f`. The field's own resolver and
+        /// then the registered ones are asked first; the environment they see is
+        /// built here, only on this failure path, so a field that succeeds costs
+        /// nothing for them.
+        void fieldError(Throwable t, Parser.Field f, List<Object> path, String typeName,
+                        Object source) {
+            if (typeName != null
+                    && (exceptionResolvers.length > 0 || !fieldResolvers.isEmpty())) {
+                DataFetchingEnvironment env = new DataFetchingEnvironment(source,
+                        new LinkedHashMap<String, Object>(), context, f.name, typeName,
+                        new ArrayList<Object>(path), p.variables);
+                List<GraphQLError> resolved = resolve(fieldResolvers.get(typeName + "." + f.name),
+                        t, env);
+                for (int iter = 0 ; resolved == null && iter < exceptionResolvers.length ;
+                        iter++) {
+                    resolved = resolve(exceptionResolvers[iter], t, env);
+                }
+                if (resolved != null) {
+                    for (GraphQLError e : resolved) {
+                        if (e != null) {
+                            addError(e.getMessage(), f, path,
+                                    new LinkedHashMap<String, Object>(e.getExtensions()));
+                        }
+                    }
+                    return;
+                }
+            }
             String message;
             Map ext;
             if (t instanceof GraphQLException) {
@@ -878,6 +915,22 @@ public final class GraphQL {
                 LOG.error("GraphQL resolver for {} failed", pathString(path), t);
             }
             addError(message, f, path, ext);
+        }
+
+        /// A resolver's answer; a resolver that itself throws is logged and
+        /// treated as having no answer, so the built-in mapping still reports
+        /// the original failure.
+        private List<GraphQLError> resolve(DataFetcherExceptionResolver resolver, Throwable t,
+                                           DataFetchingEnvironment env) {
+            if (resolver == null) {
+                return null;
+            }
+            try {
+                return resolver.resolveException(t, env);
+            } catch (RuntimeException err) {
+                LOG.error("GraphQL exception resolver failed on {}", t, err);
+                return null;
+            }
         }
 
         private void addError(String message, Parser.Field f, List<Object> path, Map ext) {
@@ -974,6 +1027,10 @@ public final class GraphQL {
         private int maxDepth = 15;
         private int maxFields = 2000;
         private Object rootValue;
+        private final Map<String, DataFetcherExceptionResolver> fieldResolvers =
+                new HashMap<String, DataFetcherExceptionResolver>();
+        private final List<DataFetcherExceptionResolver> exceptionResolvers =
+                new ArrayList<DataFetcherExceptionResolver>();
 
         private Builder(GraphQLSchema schema) {
             this.schema = schema;
@@ -1060,6 +1117,26 @@ public final class GraphQL {
                 throw new IllegalArgumentException("maxDepth must be at least 1");
             }
             this.maxDepth = depth;
+            return this;
+        }
+
+        /// A resolver asked about every field's exception, after the field's own
+        /// and those registered before it.
+        public Builder exceptionResolver(DataFetcherExceptionResolver resolver) {
+            if (resolver != null) {
+                exceptionResolvers.add(resolver);
+            }
+            return this;
+        }
+
+        /// A resolver asked first about an exception from `typeName.fieldName`:
+        /// how a controller's own `@GraphQlExceptionHandler` methods take
+        /// precedence over advice for its resolvers.
+        public Builder exceptionResolver(String typeName, String fieldName,
+                                         DataFetcherExceptionResolver resolver) {
+            if (resolver != null) {
+                fieldResolvers.put(typeName + "." + fieldName, resolver);
+            }
             return this;
         }
 
