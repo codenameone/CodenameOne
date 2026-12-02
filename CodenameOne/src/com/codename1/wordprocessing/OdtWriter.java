@@ -324,6 +324,12 @@ final class OdtWriter {
                 + pt(p.columnGap) + "\"/>";
     }
 
+    /// The prefix of the first-page header and footer: the source's own, since an ODF 1.3 file
+    /// from LibreOffice carries them in its extension namespace and ODF 1.4 in style.
+    private String firstPrefix() {
+        return doc.odtFirstFurniturePrefix == null ? "style" : doc.odtFirstFurniturePrefix;
+    }
+
     /// The header and footer elements every master page carries. They are written first, so
     /// the automatic styles they use are in the maps when styles.xml copies them.
     private String furniture(HeaderFooters h) {
@@ -342,10 +348,10 @@ final class OdtWriter {
             b.append("</style:header-left>");
         }
         if (h.firstHeader != null) {
-            b.append("<style:header-first>");
+            b.append("<" + firstPrefix() + ":header-first>");
             watermark(b);
             blocks(b, h.firstHeader);
-            b.append("</style:header-first>");
+            b.append("</" + firstPrefix() + ":header-first>");
         }
         if (!h.footer.isEmpty()) {
             b.append("<style:footer>");
@@ -358,9 +364,9 @@ final class OdtWriter {
             b.append("</style:footer-left>");
         }
         if (h.firstFooter != null) {
-            b.append("<style:footer-first>");
+            b.append("<" + firstPrefix() + ":footer-first>");
             blocks(b, h.firstFooter);
-            b.append("</style:footer-first>");
+            b.append("</" + firstPrefix() + ":footer-first>");
         }
         return b.toString();
     }

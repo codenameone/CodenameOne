@@ -347,6 +347,10 @@ public final class Document {
     // file lacks is still written as a reference-ref. Carried by every copy.
     java.util.Set<String> odtReferenceTargets;
 
+    // the prefix the source wrote its first-page header and footer under: "loext" for an ODF
+    // 1.3 file from LibreOffice, null for ODF 1.4's style:header-first. Carried by every copy.
+    String odtFirstFurniturePrefix;
+
     private Document keep(Document d) {
         d.odtFirstMaster = odtFirstMaster;
         d.odtForms = odtForms;
@@ -354,6 +358,7 @@ public final class Document {
         d.odtReferenceMarks = odtReferenceMarks;
         d.odtCommentBodies = odtCommentBodies;
         d.odtReferenceTargets = odtReferenceTargets;
+        d.odtFirstFurniturePrefix = odtFirstFurniturePrefix;
         d.sourceFurniture = sourceFurniture;
         d.hiddenDocx = hiddenDocx;
         d.sourceDocDefaults = sourceDocDefaults;

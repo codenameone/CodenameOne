@@ -268,6 +268,7 @@ final class OdtReader {
         if (!referenceTargets.isEmpty()) {
             d.odtReferenceTargets = referenceTargets;
         }
+        d.odtFirstFurniturePrefix = firstFurniturePrefix;
         return d;
     }
 
@@ -343,6 +344,9 @@ final class OdtReader {
         }
     }
 
+    // "loext" when the source wrote its first-page furniture in LibreOffice's namespace
+    private String firstFurniturePrefix;
+
     /// Reads a master page's header and footer; the model keeps the standard page's.
     private void masterFurniture(XmlScanner x, boolean keep, String name) throws IOException {
         @SuppressWarnings("unchecked")
@@ -358,6 +362,9 @@ final class OdtReader {
             int slot = "header".equals(n) ? 0 : "header-first".equals(n) ? 1
                     : "header-left".equals(n) ? 2 : "footer".equals(n) ? 3
                     : "footer-first".equals(n) ? 4 : "footer-left".equals(n) ? 5 : -1;
+            if ((slot == 1 || slot == 4) && x.qname != null && x.qname.startsWith("loext:")) {
+                firstFurniturePrefix = "loext";
+            }
             if (slot < 0 || "false".equals(x.attr("display"))) {
                 x.skipElement();
                 continue;
