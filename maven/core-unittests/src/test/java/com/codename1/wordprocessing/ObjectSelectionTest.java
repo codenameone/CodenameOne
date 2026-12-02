@@ -22,10 +22,10 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
-import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -38,6 +38,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Floating drawings are selected as a set, deleted, moved, grouped and ungrouped together.
+///
+/// Every test is a `@FormTest`, so it runs on the EDT like the view's real callers. On the
+/// test thread the EDT painted the shown form while a group was being made, cached a layout
+/// of the half-edited document (one member gone, the group not yet in), and ungrouping then
+/// found no laid out group and answered 0 -- about one run in twenty.
 class ObjectSelectionTest extends UITestBase {
     private DocumentView view(Picture... pics) {
         DocumentView view = new DocumentView();
@@ -71,7 +76,7 @@ class ObjectSelectionTest extends UITestBase {
         return out;
     }
 
-    @Test
+    @FormTest
     void selectsMovesAndDeletesTheSet() {
         DocumentView v = view(box("a", "rect", 0), box("b", "ellipse", 100), box("c", "rect", 200));
         assertEquals(3, v.selectObjects());
@@ -87,7 +92,7 @@ class ObjectSelectionTest extends UITestBase {
         assertEquals("text", ((Paragraph) v.getModel().getBlock(0)).text.plainText());
     }
 
-    @Test
+    @FormTest
     void groupsAndUngroups() throws IOException {
         DocumentView v = view(box("a", "rect", 0), box("b", "ellipse", 100));
         assertEquals(2, v.selectObjects());
@@ -120,7 +125,7 @@ class ObjectSelectionTest extends UITestBase {
         assertEquals(2, v.getSelectedObjects().size());
     }
 
-    @Test
+    @FormTest
     void groupsAndUngroupsOnPagesOfAnySize() {
         float[] zooms = {0.25f, 1, 4, 12};
         for (float z : zooms) {
