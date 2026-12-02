@@ -485,27 +485,40 @@ public final class PyList extends PyObject {
         if (floats != null) {
             // `[0.0] * n` stays unboxed.
             double[] f = new double[Math.max(4, (int) (size * n))];
-            for (int i = 0; i < n; i++) {
-                System.arraycopy(floats, 0, f, i * size, size);
-            }
+            repeat(floats, f, size, (int) (size * n));
             PyList r = new PyList();
             r.floats = f;
             r.size = (int) (size * n);
             return r;
         }
         Object[] r = new Object[(int) (size * n)];
-        for (int i = 0; i < n; i++) {
-            System.arraycopy(items, 0, r, i * size, size);
-        }
+        repeat(items, r, size, r.length);
         return new PyList(r);
+    }
+
+    /// Fills `dst[0, total)` with `src[0, k)` over and over: one copy of
+    /// `src`, then the filled prefix doubled, so `[x] * 5000` is 13 copies,
+    /// not 5000. Each `System.arraycopy` on ParparVM is a call with a class
+    /// check, and on an object array a write-barrier pass under a lock
+    /// while the collector marks: AWFY's Sieve and Storage spent a fifth of
+    /// their time here.
+    static void repeat(Object src, Object dst, int k, int total) {
+        if (k == 0 || total == 0) {
+            return;
+        }
+        System.arraycopy(src, 0, dst, 0, k);
+        int done = k;
+        while (done < total) {
+            int c = Math.min(done, total - done);
+            System.arraycopy(dst, 0, dst, done, c);
+            done += c;
+        }
     }
 
     private PyList repeatInts(int[] one, long n) {
         int k = size;
         int[] l = new int[Math.max(4, (int) (k * n))];
-        for (int i = 0; i < n; i++) {
-            System.arraycopy(one, 0, l, i * k, k);
-        }
+        repeat(one, l, k, (int) (k * n));
         PyList r = new PyList();
         r.ints = l;
         r.size = (int) (k * n);
