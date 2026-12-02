@@ -594,7 +594,7 @@ calls active becomes the request's authentication, with a `SCOPE_` authority
 for each scope it carries, as a JWT's would. Each request costs a round trip
 to the authorization server; in exchange, revoking a grant takes effect on the
 next request rather than when the token expires. `setCacheSeconds(...)` on the
-introspector keeps answers for a while to save those trips, and a cached
+introspection client keeps answers for a while to save those trips, and a cached
 answer outlives a revocation by up to that long.
 
 === API keys
@@ -1476,7 +1476,7 @@ the numbers with
 
 ==== How clients authenticate
 
-A confidential client proves who it is at the token, revocation,
+A confidential client proves its identity at the token, revocation,
 introspection, device and pushed authorization endpoints. The server accepts
 three methods:
 
@@ -1544,7 +1544,7 @@ one-minute window. The server sends no `DPoP-Nonce`.
 
 ==== Mutual TLS
 
-A client can prove who it is with a TLS client certificate (RFC 8705) instead
+A client can prove its identity with a TLS client certificate (RFC 8705) instead
 of a secret. Register it with one of two methods:
 
 * `ClientAuthenticationMethod.TLS_CLIENT_AUTH`: the certificate comes from a
@@ -1569,7 +1569,7 @@ The certificate reaches the server in one of two ways:
 is `want` or `need`, and `cn1.server.tls.clientCa` names a PEM bundle of the
 authorities `tls_client_auth` trusts. The handshake accepts a self-signed
 certificate too, which the second method needs; whether the certificate
-chained to an authority is checked afterwards. This works in the native
+chained to an authority is checked afterward. This works in the native
 binary only, because the JavaSE runtime terminates no TLS.
 * A TLS-terminating proxy forwards it. `cn1.server.clientCertificateHeader`
 names the header the proxy puts the URL-encoded PEM in, and
