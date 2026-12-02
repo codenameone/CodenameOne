@@ -135,6 +135,43 @@ class PptxEditedSlideTest extends UITestBase {
     }
 
     @Test
+    void anEditedShapeKeepsItsThemeColorAndModifiers() throws Exception {
+        String clr = "<a:schemeClr val=\"accent1\"><a:lumMod val=\"75000\"/></a:schemeClr>";
+        List<Slide> slides = new ArrayList<Slide>();
+        slides.add(new Slide("s", null, Fill.NO_FILL, new ArrayList<SlideElement>(), null,
+                Transition.DEFAULT, null, false));
+        Presentation base = new Presentation(Presentation.WIDE_WIDTH, Presentation.WIDE_HEIGHT,
+                slides, Theme.DEFAULT, "t", 10, null);
+        Map<String, byte[]> parts = unzip(base.toBytes(Presentation.Format.PPTX));
+        String s = str(parts.get("ppt/slides/slide1.xml"));
+        int at = s.indexOf("</p:grpSpPr>") + 12;
+        String sp = "<p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"Box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"914400\" cy=\"914400\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:solidFill>" + clr
+                + "</a:solidFill></p:spPr></p:sp>";
+        parts.put("ppt/slides/slide1.xml", (s.substring(0, at) + sp + s.substring(at))
+                .getBytes("UTF-8"));
+        Presentation p = read(zip(parts));
+        List<SlideElement> edited = new ArrayList<SlideElement>();
+        ShapeElement box = null;
+        for (SlideElement e : p.getSlides().get(0).elements) {
+            if (e instanceof ShapeElement) {
+                box = (ShapeElement) e;
+            }
+            edited.add(e instanceof ShapeElement ? e.withLocked(true) : e);
+        }
+        assertTrue(box != null && box.fill.getColorSource() != null);
+        // rendered resolved: accent1 darkened, not the placeholder white
+        assertTrue(box.fill.color != 0xffffff && box.fill.color != 0);
+        assertTrue(box.fill.withAlpha(0.5f).getColorSource() == null, "an edit forgets it");
+        List<Slide> out = new ArrayList<Slide>();
+        out.add(new Slide("s", null, Fill.NO_FILL, edited, null, Transition.DEFAULT, null, false));
+        Presentation q = new Presentation(p.width, p.height, out, p.theme, "t", 10, null);
+        String xml = str(unzip(q.toBytes(Presentation.Format.PPTX)).get("ppt/slides/slide1.xml"));
+        assertTrue(xml.indexOf("<a:solidFill>" + clr + "</a:solidFill>") >= 0, xml);
+    }
+
+    @Test
     void aFieldStaysAFieldWhenItsShapeIsEdited() throws Exception {
         Presentation p = read(source());
         List<SlideElement> edited = new ArrayList<SlideElement>();

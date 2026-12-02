@@ -75,8 +75,17 @@ public final class Fill {
         this(kind, color, color2, angle, alpha, picture, null, null);
     }
 
+    // the source's spelling of a solid color (a theme color with its modifiers), or null
+    private final String colorSource;
+
     private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture,
             float[] tile, String tileAlign) {
+        this(kind, color, color2, angle, alpha, picture, tile, tileAlign, null);
+    }
+
+    private Fill(int kind, int color, int color2, float angle, float alpha, Picture picture,
+            float[] tile, String tileAlign, String colorSource) {
+        this.colorSource = colorSource;
         this.tile = tile == null ? null : copy(tile);
         this.tileAlign = tile == null ? null : tileAlign;
         this.kind = kind;
@@ -180,6 +189,33 @@ public final class Fill {
     /// a copy of the six tile numbers, or null
     public float[] getTile() {
         return tile == null ? null : copy(tile);
+    }
+
+    /// This solid fill remembering how its file spelled the color: a theme color and its
+    /// modifiers (`lumMod`, `tint`, `alpha`...), as a DrawingML color element. A fill made
+    /// from this one with another color or opacity forgets it, so it is never stale; a save
+    /// writes it in place of the resolved color, and the theme resolves it again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `xml`: the color element, such as `<a:schemeClr val="accent1"/>`
+    ///
+    /// #### Returns
+    ///
+    /// the fill
+    public Fill withColorSource(String xml) {
+        return new Fill(kind, color, color2, angle, alpha, picture, tile, tileAlign,
+                kind == SOLID ? xml : null);
+    }
+
+    /// The color element the file spelled this solid fill's color with, or null; see
+    /// [#withColorSource(String)].
+    ///
+    /// #### Returns
+    ///
+    /// the DrawingML color element, or null
+    public String getColorSource() {
+        return colorSource;
     }
 
     /// True when the fill paints something.

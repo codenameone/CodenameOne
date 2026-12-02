@@ -82,6 +82,60 @@ final class PptxDrawing {
         return NONE;
     }
 
+    /// The color element under `parent` as DrawingML, when it says more than the resolved
+    /// color does (a theme, system or preset color, or any modifier), else null. A
+    /// placeholder color, or a value that is not a plain name or number, is not kept.
+    static String colorSource(PptxNode parent) {
+        PptxNode c = null;
+        for (int i = 0; c == null && i < COLOR_KINDS.length; i++) {
+            c = parent.child(COLOR_KINDS[i]);
+        }
+        if (c == null) {
+            return null;
+        }
+        if ("srgbClr".equals(c.name) && c.children.isEmpty()) {
+            return null;
+        }
+        String v = c.attr("val");
+        if (v == null || "phClr".equals(v) || !plain(v) || c.children.size() > 16) {
+            return null;
+        }
+        StringBuilder b = new StringBuilder("<a:").append(c.name).append(" val=\"").append(v)
+                .append('"');
+        String last = c.attr("lastClr");
+        if (last != null && plain(last)) {
+            b.append(" lastClr=\"").append(last).append('"');
+        }
+        b.append('>');
+        for (PptxNode m : c.children) {
+            String mv = m.attr("val");
+            if (!plain(m.name) || mv != null && !plain(mv)) {
+                return null;
+            }
+            b.append("<a:").append(m.name);
+            if (mv != null) {
+                b.append(" val=\"").append(mv).append('"');
+            }
+            b.append("/>");
+        }
+        return b.append("</a:").append(c.name).append('>').toString();
+    }
+
+    // letters, digits and a leading minus: every color name and modifier value
+    private static boolean plain(String v) {
+        if (v.length() == 0 || v.length() > 32) {
+            return false;
+        }
+        for (int i = 0; i < v.length(); i++) {
+            char ch = v.charAt(i);
+            if (!(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9'
+                    || ch == '-' && i == 0)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static long base(PptxNode c, PptxReader r, long phClr) {
         String n = c.name;
         if ("srgbClr".equals(n)) {
@@ -250,7 +304,9 @@ final class PptxDrawing {
             if (c == NONE) {
                 return null;
             }
-            return Fill.solid(rgb(c)).withAlpha(alpha(c));
+            Fill f = Fill.solid(rgb(c)).withAlpha(alpha(c));
+            String src = colorSource(solid);
+            return src == null ? f : f.withColorSource(src);
         }
         PptxNode grad = props.child("gradFill");
         if (grad != null) {

@@ -1129,7 +1129,12 @@ final class PptxWriter {
             x.raw("<a:noFill/>");
         } else if (f.kind == Fill.SOLID) {
             x.raw("<a:solidFill>");
-            color(x, f.color, f.alpha);
+            if (f.getColorSource() != null) {
+                // the theme color and modifiers as read, which the theme resolves again
+                x.raw(f.getColorSource());
+            } else {
+                color(x, f.color, f.alpha);
+            }
             x.raw("</a:solidFill>");
         } else if (f.kind == Fill.GRADIENT) {
             x.raw("<a:gradFill rotWithShape=\"1\"><a:gsLst><a:gs pos=\"0\">");
