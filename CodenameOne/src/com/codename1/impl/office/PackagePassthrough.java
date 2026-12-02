@@ -1653,6 +1653,152 @@ public final class PackagePassthrough {
                 + out.substring(close);
     }
 
+    /// `out` with the hidden headers and footers of each source master page put back on the
+    /// written master page of the same name: a `style:header-first` (or any other header or
+    /// footer, in either namespace) with `style:display="false"` shows nothing, so the model
+    /// never reads it, but it still holds what LibreOffice shows once the page style turns it on
+    /// (a first-page header with a "DRAFT" watermark shape). It goes back exactly as it was
+    /// read, with the automatic styles it names, and only where the written page has no element
+    /// of that name: a header the model wrote is the edited one and is never doubled or replaced.
+    private static String textHiddenFurniture(String src, String out) {
+        int srcAuto = src.indexOf("<office:automatic-styles");
+        int srcAutoEnd = src.indexOf("</office:automatic-styles>");
+        int ms = src.indexOf("<office:master-styles");
+        if (ms < 0 || srcAuto < 0 || srcAutoEnd < 0 || src.indexOf("style:display=\"false\"", ms) < 0) {
+            return out;
+        }
+        String r = out;
+        StringBuilder styles = new StringBuilder();
+        Set<String> added = new HashSet<String>();
+        String open = "<style:master-page ";
+        for (int i = src.indexOf(open, ms); i >= 0; i = src.indexOf(open, i + 1)) {
+            int[] span = elementSpan(src, i);
+            if (span == null) {
+                break;
+            }
+            String page = src.substring(span[0], span[1]);
+            i = span[1] - 1;
+            String name = attrValue(page.substring(0, tagEnd(page, 0) + 1), "style:name");
+            int at = name == null ? -1 : r.indexOf(open + "style:name=\"" + name + "\"");
+            if (at < 0) {
+                continue;
+            }
+            int[] wspan = elementSpan(r, at);
+            if (wspan == null || r.charAt(tagEnd(r, at) - 1) == '/') {
+                continue;
+            }
+            String written = r.substring(wspan[0], wspan[1]);
+            String grown = written;
+            for (int k = page.indexOf('<', 1); k >= 0; k = page.indexOf('<', k + 1)) {
+                String q = furnitureName(page, k);
+                if (q == null) {
+                    continue;
+                }
+                int[] fs = elementSpan(page, k);
+                if (fs == null) {
+                    break;
+                }
+                String el = page.substring(fs[0], fs[1]);
+                k = fs[1] - 1;
+                String tag = el.substring(0, tagEnd(el, 0) + 1);
+                if (!"false".equals(attrValue(tag, "style:display")) || grown.indexOf("<" + q) >= 0
+                        || (q.startsWith("loext:") && r.indexOf("xmlns:loext=") < 0)) {
+                    continue;
+                }
+                String[] refs = {"text:style-name", "draw:style-name", "draw:text-style-name",
+                    "style:data-style-name", "text:cond-style-name"};
+                for (String ref : refs) {
+                    for (String v : attrValues(el, ref)) {
+                        String def = namedElement(src, srcAuto, srcAutoEnd, v);
+                        int autoClose = r.indexOf("</office:automatic-styles>");
+                        String have = autoClose < 0 ? null : namedElement(r, 0, autoClose, v);
+                        if (def == null || def.equals(have) || added.contains(v)) {
+                            continue;
+                        }
+                        if (have != null) {
+                            String fresh = v + "_h";
+                            for (int n = 2; r.indexOf("style:name=\"" + fresh + "\"") >= 0
+                                    || added.contains(fresh); n++) {
+                                fresh = v + "_h" + n;
+                            }
+                            el = rename(el, ref + "=\"" + v + "\"", ref + "=\"" + fresh + "\"");
+                            def = rename(def, "style:name=\"" + v + "\"", "style:name=\"" + fresh + "\"");
+                            added.add(fresh);
+                        } else {
+                            added.add(v);
+                        }
+                        styles.append(def);
+                    }
+                }
+                grown = insertFurniture(grown, q, el);
+            }
+            if (!grown.equals(written)) {
+                r = r.substring(0, wspan[0]) + grown + r.substring(wspan[1]);
+            }
+        }
+        int autoClose = r.indexOf("</office:automatic-styles>");
+        if (styles.length() == 0 || autoClose < 0) {
+            return r;
+        }
+        return r.substring(0, autoClose) + styles + r.substring(autoClose);
+    }
+
+    /// The qualified name of a header or footer element starting at `lt` of a master page, or
+    /// null for anything else.
+    private static String furnitureName(String page, int lt) {
+        String[] names = {"header", "header-left", "header-first", "footer", "footer-left",
+            "footer-first"};
+        String[] prefixes = {"style:", "loext:"};
+        for (String p : prefixes) {
+            for (String n : names) {
+                String q = p + n;
+                int end = lt + 1 + q.length();
+                if (page.startsWith(q, lt + 1) && end < page.length()
+                        && (page.charAt(end) == ' ' || page.charAt(end) == '>' || page.charAt(end) == '/')) {
+                    return q;
+                }
+            }
+        }
+        return null;
+    }
+
+    /// `page`, a written master page, with `el` (a header or footer named `q`) inserted where
+    /// the schema orders it: header, header-left, header-first, footer, footer-left,
+    /// footer-first, then anything else.
+    private static String insertFurniture(String page, String q, String el) {
+        String local = q.substring(q.indexOf(':') + 1);
+        String[] order = {"header", "header-left", "header-first", "footer", "footer-left",
+            "footer-first"};
+        int rank = 0;
+        while (!order[rank].equals(local)) {
+            rank++;
+        }
+        int gt = tagEnd(page, 0);
+        int at = page.lastIndexOf("</style:master-page>");
+        for (int k = page.indexOf('<', gt + 1); k >= 0 && k < at; k = page.indexOf('<', k + 1)) {
+            if (page.charAt(k + 1) == '/') {
+                continue;
+            }
+            String other = furnitureName(page, k);
+            int ok = -1;
+            for (int o = 0; other != null && o < order.length; o++) {
+                if (order[o].equals(other.substring(other.indexOf(':') + 1))) {
+                    ok = o;
+                }
+            }
+            if (ok < 0 || ok > rank) {
+                at = k;
+                break;
+            }
+            int[] sp = elementSpan(page, k);
+            if (sp == null) {
+                break;
+            }
+            k = sp[1] - 1;
+        }
+        return page.substring(0, at) + el + page.substring(at);
+    }
+
     /// `s` with every `from` replaced by `to`.
     private static String rename(String s, String from, String to) {
         StringBuilder b = new StringBuilder(s.length() + 16);
@@ -5045,8 +5191,9 @@ public final class PackagePassthrough {
                 result.put("styles.xml", utf8(dp));
             }
             if (isText(src)) {
-                String mp = textMasterPages(str(src.get("styles.xml")),
-                        defaultParagraphAttributes(str(src.get("styles.xml")), dp));
+                String mp = textHiddenFurniture(str(src.get("styles.xml")),
+                        textMasterPages(str(src.get("styles.xml")),
+                        defaultParagraphAttributes(str(src.get("styles.xml")), dp)));
                 String ds = textDataStyles(str(src.get("styles.xml")), mp);
                 if (!ds.equals(dp)) {
                     result.put("styles.xml", utf8(ds));

@@ -137,6 +137,37 @@ class OdtMasterPagesIndexTest extends UITestBase {
     }
 
     @Test
+    void hiddenFirstPageHeaderGoesBackWithItsStyles() throws IOException {
+        String styles = "<office:document-styles" + NS + "><office:automatic-styles>"
+                + "<style:page-layout style:name=\"Mpm1\"/>"
+                + "<style:style style:name=\"MP9\" style:family=\"paragraph\"><style:paragraph-properties"
+                + " fo:text-align=\"end\"/></style:style></office:automatic-styles><office:master-styles>"
+                + "<style:master-page style:name=\"Standard\" style:page-layout-name=\"Mpm1\">"
+                + "<style:header><text:p>SHOWN</text:p></style:header>"
+                + "<style:header-first style:display=\"false\"><text:p text:style-name=\"MP9\">DRAFT</text:p>"
+                + "</style:header-first><style:footer><text:p>FOOT</text:p></style:footer>"
+                + "</style:master-page></office:master-styles></office:document-styles>";
+        String content = "<office:document-content" + NS + "><office:body><office:text><text:p>x</text:p>"
+                + "</office:text></office:body></office:document-content>";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        put(zip, "mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        put(zip, "content.xml", content.getBytes("UTF-8"));
+        put(zip, "styles.xml", styles.getBytes("UTF-8"));
+        put(zip, "META-INF/manifest.xml", ("<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:"
+                + "opendocument:xmlns:manifest:1.0\"/>").getBytes("UTF-8"));
+        zip.finish();
+        byte[] src = out.toByteArray();
+        String carried = part(PackagePassthrough.carry(src, write(read(src))), "styles.xml");
+        int first = carried.indexOf("<style:header-first style:display=\"false\">");
+        assertTrue(first > carried.indexOf("SHOWN") && first < carried.indexOf("<style:footer"), carried);
+        assertTrue(carried.indexOf(">DRAFT<") > first, carried);
+        assertTrue(carried.indexOf("fo:text-align=\"end\"") >= 0, carried);
+        assertTrue(carried.indexOf("<style:header-first") == carried.lastIndexOf("<style:header-first"),
+                carried);
+    }
+
+    @Test
     void tableOfContentsKeepsItsSourceAroundTheModelBody() throws IOException {
         Document d = read(source());
         String content = part(write(d), "content.xml");
