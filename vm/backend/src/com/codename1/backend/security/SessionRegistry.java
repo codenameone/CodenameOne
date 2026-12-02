@@ -88,6 +88,7 @@ public final class SessionRegistry {
             return;
         }
         removeSessionInformation(sessionId);
+        sweep();
         SessionInformation s = new SessionInformation(principal, sessionId,
                 System.currentTimeMillis(), maxInactiveSeconds);
         byId.put(sessionId, s);
@@ -104,6 +105,26 @@ public final class SessionRegistry {
         SessionInformation s = getSessionInformation(sessionId);
         if (s != null) {
             s.refresh(System.currentTimeMillis());
+        }
+    }
+
+    /// Forgets every timed-out session, so a user who never signs in again
+    /// leaves nothing behind. Called on each sign-in.
+    private void sweep() {
+        long now = System.currentTimeMillis();
+        List<String> gone = null;
+        for (SessionInformation s : byId.values()) {
+            if (s.timedOut(now)) {
+                if (gone == null) {
+                    gone = new ArrayList<String>();
+                }
+                gone.add(s.getSessionId());
+            }
+        }
+        if (gone != null) {
+            for (String id : gone) {
+                removeSessionInformation(id);
+            }
         }
     }
 

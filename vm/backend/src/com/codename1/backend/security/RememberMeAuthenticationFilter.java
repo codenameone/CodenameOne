@@ -79,7 +79,14 @@ public final class RememberMeAuthenticationFilter implements SecurityFilter {
             }
             if (remembered != null) {
                 // A new session id for the signed-in state, as for any sign-in.
-                sessionAuthentication.onAuthentication(request, remembered);
+                try {
+                    sessionAuthentication.onAuthentication(request, remembered);
+                } catch (SessionAuthenticationException refused) {
+                    // maxSessionsPreventsLogin: the cookie does not sign in, and the
+                    // request goes on anonymous, as Spring's filter does.
+                    services.loginFail(request);
+                    return chain.doFilter(request);
+                }
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(remembered);
                 SecurityContextHolder.setContext(context);

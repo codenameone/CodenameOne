@@ -94,4 +94,29 @@ class ConcurrentSessionsTest {
             assertEquals(200, server.get("/").status);
         }
     }
+
+    @Test
+    void aRememberMeCookiePastTheLimitStaysAnonymous() throws Exception {
+        Object[] users = {new InMemoryUserDetailsManager(
+                User.withUsername("ada").password("{noop}pw").roles("USER").build())};
+        try (SecuredServer server = SecuredServer.start(SecuredServer.settings(), "test", users,
+                request -> HttpServer.Response.text(200, "home"),
+                http -> http.authorizeHttpRequests(a -> a.anyRequest().authenticated())
+                        .csrf(c -> c.disable())
+                        .formLogin(Customizer.withDefaults())
+                        .rememberMe(r -> r.key("k").userDetailsService(
+                                (com.codename1.backend.security.core.userdetails.UserDetailsService) users[0]))
+                        .sessionManagement(s -> s.maximumSessions(1).maxSessionsPreventsLogin(true))
+                        .build())) {
+            assertEquals(302, server.post("/login", "username=ada&password=pw&remember-me=on").status);
+            String remembered = server.cookies.get("remember-me");
+            assertTrue(remembered != null, server.cookies.toString());
+            Map<String, String> jar = new LinkedHashMap<String, String>();
+            jar.put("remember-me", remembered);
+            browser(server, jar);
+            // The first session is live, so the cookie does not sign in a second.
+            Reply refused = server.get("/");
+            assertEquals(302, refused.status, refused.toString());
+        }
+    }
 }
