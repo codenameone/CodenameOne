@@ -100,6 +100,9 @@ public class PlatformWorld {
 
     /// Adds an actor. The first one added is the player, which `step` drives
     /// with its first input; actors with a brain ignore their input slot.
+    /// Unlike an entity, an actor added during a step (from the rules, a touch
+    /// or a brain) joins at once and is stepped, touched and hit in that same
+    /// tick; it is deterministic either way, so replays agree.
     ///
     /// #### Parameters
     ///
@@ -856,6 +859,9 @@ public class PlatformWorld {
         h = Ability.mix(h, lives);
         h = Ability.mix(h, channels);
         h = Ability.mix(h, keys.size());
+        for (int i = 0; i < keys.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: no iterator per hash
+            h = Ability.mix(h, keys.get(i).hashCode());
+        }
         h = Ability.mix(h, secrets);
         h = Ability.mix(h, gameOver ? 1 : 0);
         h = Ability.mix(h, winner == null ? -1 : actors.indexOf(winner));

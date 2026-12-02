@@ -32,6 +32,7 @@ on:
     - scripts/dash/**
     - scripts/fieldline/**
     - scripts/ledge/**
+    - scripts/platformer-gallery/**
     - scripts/lingo/**
     - scripts/papercut/**
     - scripts/parley/**
@@ -87,8 +88,8 @@ jobs:
       env:
         EVENT: ${{ github.event_name }}
         BASE: ${{ github.event.pull_request.base.sha || '' }}
-        PATHS: '{"bastion": ["scripts/bastion/**", "maven/cn1-app-kit/**"], "bazaar": ["scripts/bazaar/**", "maven/cn1-app-kit/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["scripts/dash/**", "maven/cn1-app-kit/**"], "fieldline": ["scripts/fieldline/**", "maven/cn1-app-kit/**"], "ledge": ["scripts/ledge/**"], "lingo": ["scripts/lingo/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "papercut": ["scripts/papercut/**"], "parley": ["scripts/parley/**", "maven/cn1-app-kit/**"], "pulse": ["scripts/pulse/**", "maven/cn1-app-kit/**"], "reel": ["scripts/reel/**", "maven/cn1-app-kit/**"], "savor": ["scripts/savor/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "skirmish": ["scripts/skirmish/**", "maven/cn1-app-kit/**"], "slate": ["scripts/slate/**", "maven/cn1-app-kit/**"], "splat": ["scripts/splat/**"], "wayline": ["scripts/wayline/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"]}'
-        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "app": ["brickyard"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "web": ["bastion", "bazaar", "fieldline", "lingo", "parley", "pulse", "reel", "savor", "slate", "wayline"]}'
+        PATHS: '{"bastion": ["scripts/bastion/**", "maven/cn1-app-kit/**"], "bazaar": ["scripts/bazaar/**", "maven/cn1-app-kit/**"], "brickyard": ["scripts/brickyard/**"], "dash": ["scripts/dash/**", "maven/cn1-app-kit/**"], "fieldline": ["scripts/fieldline/**", "maven/cn1-app-kit/**"], "ledge": ["scripts/ledge/**"], "lingo": ["scripts/lingo/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "papercut": ["scripts/papercut/**"], "parley": ["scripts/parley/**", "maven/cn1-app-kit/**"], "platformer-gallery": ["scripts/platformer-gallery/**"], "pulse": ["scripts/pulse/**", "maven/cn1-app-kit/**"], "reel": ["scripts/reel/**", "maven/cn1-app-kit/**"], "savor": ["scripts/savor/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"], "skirmish": ["scripts/skirmish/**", "maven/cn1-app-kit/**"], "slate": ["scripts/slate/**", "maven/cn1-app-kit/**"], "splat": ["scripts/splat/**"], "wayline": ["scripts/wayline/**", "scripts/ci/sample-server-tests-on-database.sh", "scripts/ci/start-test-database.sh", "scripts/ci/reset-*.sh", "maven/cn1-app-kit/**"]}'
+        KINDS: '{"android": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "app": ["brickyard", "platformer-gallery"], "backend": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "backend-database": ["bastion", "bazaar", "brickyard", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "chain": ["bastion"], "client-e2e": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "ios": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "rules": ["dash", "skirmish", "splat"], "template-sync": ["bastion", "bazaar", "dash", "fieldline", "ledge", "lingo", "papercut", "parley", "pulse", "reel", "savor", "skirmish", "slate", "splat", "wayline"], "web": ["bastion", "bazaar", "fieldline", "lingo", "parley", "pulse", "reel", "savor", "slate", "wayline"]}'
       run: |
         python3 - <<'EOF'
         import fnmatch, json, os, subprocess
@@ -2808,6 +2809,17 @@ jobs:
         JAVA_HOME: ${{ env.JDK_17_HOME }}
         JDK_8_HOME: ${{ env.JDK_8_HOME }}
       if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' brickyard ') }}
+    - name: 'platformer-gallery: Compile the gallery and its tests against this tree'
+      working-directory: scripts/platformer-gallery
+      run: |
+        # The gallery calls most of com.codename1.gaming.platformer; compiling
+        # it here is what notices a core API change that breaks it. Its
+        # Tour/Film/Workshop tests drive the simulator and are run by hand.
+        mvn -B -Dcodename1.platform=javase -pl common -am test-compile -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_17_HOME }}
+        JDK_8_HOME: ${{ env.JDK_8_HOME }}
+      if: ${{ !cancelled() && contains(needs.select.outputs.samples, ' platformer-gallery ') }}
   rules:
     name: Rules tests (deterministic simulation)
     runs-on: ubuntu-24.04

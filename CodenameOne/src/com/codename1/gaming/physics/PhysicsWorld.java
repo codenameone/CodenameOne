@@ -477,13 +477,18 @@ public class PhysicsWorld {
             // Box2D's normal points from A to B with y up; the API is y down.
             float nx = manifold.normal.x;
             float ny = -manifold.normal.y;
-            // A one-way platform holds a body only when the body is above it:
-            // the normal from platform to body points up the screen.
-            if (oneWay.contains(a) && ny > -0.5f) {
+            // A one-way platform holds a body only when the body is above it
+            // (the normal from platform to body points up the screen) and is not
+            // rising through it: mid-jump the normal can already point up once
+            // the body's centre passes the platform's, so velocity decides too.
+            // Box2D velocities are y up, so rising is a positive relative y.
+            float rise = contact.getFixtureB().getBody().getLinearVelocity().y
+                    - contact.getFixtureA().getBody().getLinearVelocity().y;
+            if (oneWay.contains(a) && (ny > -0.5f || rise > 0.01f)) {
                 contact.setEnabled(false);
                 return;
             }
-            if (oneWay.contains(b) && ny < 0.5f) {
+            if (oneWay.contains(b) && (ny < 0.5f || rise < -0.01f)) {
                 contact.setEnabled(false);
                 return;
             }

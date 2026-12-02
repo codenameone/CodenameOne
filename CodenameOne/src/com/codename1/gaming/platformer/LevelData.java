@@ -81,6 +81,7 @@ public final class LevelData {
     static final int MAX_CELLS = 1 << 20;
     static final int MAX_PIXELS = 30000;
     static final int MAX_ENTITIES = 2048;
+    static final int MAX_PLAYERS = 4;
     static final int MAX_PLATFORMS = 256;
     static final int MAX_PATH_POINTS = 64;
     static final int MAX_TICKS_FIELD = 60 * 600;
@@ -292,6 +293,9 @@ public final class LevelData {
             world.addPlatform(platform(plats.get(i), ts));
         }
         int players = Math.max(1, LevelJson.integer(json, "players", 1));
+        if (players > MAX_PLAYERS) {
+            throw new IllegalArgumentException("At most " + MAX_PLAYERS + " players");
+        }
         for (int p = 0; p < players; p++) {
             String id = p == 0 ? "hero" : "hero" + (p + 1);
             world.addActor(makeHero(id, sx + p * ts, sy, heroW, heroH, ts));

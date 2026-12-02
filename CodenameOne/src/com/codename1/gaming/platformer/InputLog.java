@@ -35,6 +35,10 @@ public final class InputLog {
     private int[] counts = new int[16];
     private int runs;
     private int length;
+    // Where get() last found a tick, so reading a log tick by tick is linear;
+    // runs before the cursor never change once written.
+    private int cursorRun;
+    private int cursorStart;
 
     /// Appends one tick.
     ///
@@ -80,12 +84,19 @@ public final class InputLog {
     ///
     /// the `Input` bits
     public int get(int tick) {
-        int t = tick;
-        for (int i = 0; i < runs; i++) {
-            if (t < counts[i]) {
+        int i = 0;
+        int start = 0;
+        if (tick >= cursorStart && cursorRun < runs) {
+            i = cursorRun;
+            start = cursorStart;
+        }
+        for (; i < runs; i++) {
+            if (tick >= start && tick - start < counts[i]) {
+                cursorRun = i;
+                cursorStart = start;
                 return values[i];
             }
-            t -= counts[i];
+            start += counts[i];
         }
         throw new IndexOutOfBoundsException("tick " + tick + " of " + length);
     }
@@ -166,10 +177,11 @@ public final class InputLog {
     }
 
     private static int parseHex(String s, int from, int to) {
-        if (to <= from || to - from > 7) {
+        // Eight digits: encode() writes counts with Integer.toHexString.
+        if (to <= from || to - from > 8) {
             throw new IllegalArgumentException("Bad number at " + from);
         }
-        int v = 0;
+        long v = 0;
         for (int i = from; i < to; i++) {
             char c = s.charAt(i);
             int d;
@@ -182,6 +194,9 @@ public final class InputLog {
             }
             v = v * 16 + d;
         }
-        return v;
+        if (v > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Bad number at " + from);
+        }
+        return (int) v;
     }
 }

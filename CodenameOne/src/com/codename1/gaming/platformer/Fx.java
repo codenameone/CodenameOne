@@ -203,7 +203,7 @@ public final class Fx {
         int digits = 0;
         while (i < len && s.charAt(i) >= '0' && s.charAt(i) <= '9') {
             whole = whole * 10 + (s.charAt(i) - '0');
-            if (whole > 32767) {
+            if (whole > 32768) {
                 throw new IllegalArgumentException("Out of fixed-point range: " + s);
             }
             i++;
@@ -226,6 +226,10 @@ public final class Fx {
             throw new IllegalArgumentException("Not a number: " + s);
         }
         long v = (whole << 16) + (frac << 16) / scale;
+        // -32768 is the one value of that magnitude that fits.
+        if (v > (neg ? 0x80000000L : 0x7fffffffL)) {
+            throw new IllegalArgumentException("Out of fixed-point range: " + s);
+        }
         return (int) (neg ? -v : v);
     }
 

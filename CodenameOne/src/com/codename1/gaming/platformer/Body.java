@@ -373,7 +373,11 @@ public final class Body {
                 if (x + w <= p.getX() || x >= p.getX() + p.getWidth()) {
                     continue;
                 }
-                if (top >= oldB - (wasGrounded ? Math.abs(p.getDy()) : 0)
+                // The platform already moved this tick. A rider follows it either
+                // way; a body in the air is compared with where the top was, so a
+                // lift rising past falling feet still catches them.
+                int ptol = wasGrounded ? Math.abs(p.getDy()) : Math.max(0, -p.getDy());
+                if (top >= oldB - ptol
                         && top <= probeB && top < best) {
                     best = top;
                     bestOneWay = true;

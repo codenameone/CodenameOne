@@ -476,6 +476,44 @@ class PlatformWorldTest {
         assertThrows(IllegalArgumentException.class, () -> InputLog.decode("ffff*1", 1000));
         assertThrows(IllegalArgumentException.class, () -> InputLog.decode("1*", 1000));
         assertEquals(3, InputLog.decode("1*2,0*1", 1000).length());
+        assertThrows(IllegalArgumentException.class, () -> InputLog.decode("1*100000000", Integer.MAX_VALUE));
+    }
+
+    @Test
+    void inputLogReadsTickByTickAndOutOfOrder() {
+        InputLog log = new InputLog();
+        for (int i = 0; i < 500; i++) {
+            log.add((i / 7) % 3 == 0 ? Input.RIGHT : (i / 3) % 2 == 0 ? Input.JUMP : 0);
+        }
+        int[] all = log.toArray();
+        for (int i = 0; i < all.length; i++) {
+            assertEquals(all[i], log.get(i));
+        }
+        for (int i = all.length - 1; i >= 0; i -= 13) {
+            assertEquals(all[i], log.get(i));
+        }
+        log.add(Input.LEFT);
+        assertEquals(Input.LEFT, log.get(500));
+        assertEquals(all[3], log.get(3));
+        assertThrows(IndexOutOfBoundsException.class, () -> log.get(-1));
+        assertThrows(IndexOutOfBoundsException.class, () -> log.get(501));
+    }
+
+    @Test
+    void levelRefusesTooManyPlayers() {
+        String lvl = "{\"tileSize\":16,\"tiles\":[\"#...#\",\"#####\"],\"spawn\":[1,0],\"players\":%d}";
+        assertEquals(4, countHeroes(LevelData.parse(String.format(lvl, 4)).createWorld(1)));
+        assertThrows(IllegalArgumentException.class, () -> LevelData.parse(String.format(lvl, 100000000)).createWorld(1));
+    }
+
+    private static int countHeroes(PlatformWorld w) {
+        int n = 0;
+        for (int i = 0; i < w.getActors().size(); i++) {
+            if (w.getActors().get(i).getId().startsWith("hero")) {
+                n++;
+            }
+        }
+        return n;
     }
 
     @Test
@@ -486,6 +524,10 @@ class PlatformWorldTest {
         assertEquals(-1, Fx.floorDiv(-1, 16));
         assertEquals(0, Fx.floorDiv(15, 16));
         assertThrows(IllegalArgumentException.class, () -> Fx.parse("1e3"));
+        assertEquals(Integer.MIN_VALUE, Fx.parse("-32768"));
+        assertThrows(IllegalArgumentException.class, () -> Fx.parse("32768"));
+        assertThrows(IllegalArgumentException.class, () -> Fx.parse("-32768.5"));
+        assertEquals(Fx.of(32767), Fx.parse("32767"));
     }
 
     @Test

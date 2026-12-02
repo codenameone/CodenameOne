@@ -171,6 +171,16 @@ Ledge sample font (LilitaOne-Regular.ttf)
   scripts/ledge/common/src/main/css/fonts/OFL.txt. Every image and sound in
   the Ledge sample is drawn or synthesised by scripts/ledge/tools/make-art.py.
 
+Platformer gallery assets (scripts/platformer-gallery)
+  model_knight.glb, model_skeleton_minion.glb and model_skeleton_warrior.glb
+  are from KayKit Character Pack: Adventurers and Character Pack: Skeletons by
+  Kay Lousberg (www.kaylousberg.com), released under CC0 1.0, repacked by
+  scripts/platformer-gallery/tools/pack-models.py. LilitaOne-Regular.ttf is
+  Lilita One, Copyright (c) 2011 Juan Montoreano, with Reserved Font Name
+  Lilita, under the SIL Open Font License 1.1; the licence text is in
+  scripts/platformer-gallery/common/src/main/css/fonts/OFL.txt. The other
+  images are drawn by the scripts in scripts/platformer-gallery/tools.
+
 ================================================================================
 .NET Standard reference assembly
 ================================================================================

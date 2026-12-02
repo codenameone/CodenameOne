@@ -80,5 +80,11 @@ class TiledImportTest {
                 () -> TiledImport.toLevelJson(MAP.replace("{\"firstgid\":1,\"name\":\"t\"", "{\"firstgid\":1,\"source\":\"t.tsj\"")));
         assertThrows(IllegalArgumentException.class,
                 () -> TiledImport.toLevelJson(MAP.replace("\"class\":\"spawn\"", "\"class\":\"nothing\"")));
+        // Wrong JSON shapes are refused, never cast blindly (a cast does not
+        // throw on iOS).
+        assertThrows(IllegalArgumentException.class,
+                () -> TiledImport.toLevelJson(MAP.replace("\"tilesets\":[", "\"tilesets\":5,\"x\":[")));
+        assertThrows(IllegalArgumentException.class,
+                () -> TiledImport.toLevelJson(MAP.replaceFirst("\"layers\":\\[", "\"layers\":[7,")));
     }
 }

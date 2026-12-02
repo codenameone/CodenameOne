@@ -106,8 +106,8 @@ public final class TiledImport {
         if (cols <= 0 || rows <= 0 || tw <= 0 || tw != th) {
             throw new IllegalArgumentException("A Tiled map needs a size and square tiles");
         }
-        Map<Integer, Character> kinds = tileKinds((List<Object>) map.get("tilesets"));
-        List<Object> layers = (List<Object>) map.get("layers");
+        Map<Integer, Character> kinds = tileKinds(listOrNull(map.get("tilesets"), "tilesets"));
+        List<Object> layers = listOrNull(map.get("layers"), "layers");
         List<Map<String, Object>> tileLayers = new ArrayList<Map<String, Object>>();
         List<Map<String, Object>> objectLayers = new ArrayList<Map<String, Object>>();
         flatten(layers, tileLayers, objectLayers);
@@ -188,12 +188,12 @@ public final class TiledImport {
         StringBuilder ents = new StringBuilder();
         boolean spawn = false;
         for (int i = 0; i < objectLayers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-            List<Object> objs = (List<Object>) objectLayers.get(i).get("objects");
+            List<Object> objs = listOrNull(objectLayers.get(i).get("objects"), "objects");
             if (objs == null) {
                 continue;
             }
             for (int k = 0; k < objs.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-                Map<String, Object> o = (Map<String, Object>) objs.get(k);
+                Map<String, Object> o = mapOf(objs.get(k), "object");
                 String type = str(o.get("class"));
                 if (type.length() == 0) {
                     type = str(o.get("type"));
@@ -250,18 +250,40 @@ public final class TiledImport {
         return sb.toString();
     }
 
+    // Every JSON value is type-checked before it is cast: on iOS a failed cast
+    // does not throw (ParparVM's CHECKCAST is unchecked), so a malformed file
+    // must be refused here, with the IllegalArgumentException the API promises.
+    @SuppressWarnings("unchecked")
+    private static List<Object> listOrNull(Object o, String what) {
+        if (o == null) {
+            return null;
+        }
+        if (!(o instanceof List)) {
+            throw new IllegalArgumentException("\"" + what + "\" is not a list");
+        }
+        return (List<Object>) o;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mapOf(Object o, String what) {
+        if (!(o instanceof Map)) {
+            throw new IllegalArgumentException("A " + what + " is not an object");
+        }
+        return (Map<String, Object>) o;
+    }
+
     @SuppressWarnings("unchecked")
     private static void flatten(List<Object> layers, List<Map<String, Object>> tiles,
             List<Map<String, Object>> objects) {
         for (int i = 0; i < layers.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-            Map<String, Object> l = (Map<String, Object>) layers.get(i);
+            Map<String, Object> l = mapOf(layers.get(i), "layer");
             String type = str(l.get("type"));
             if ("tilelayer".equals(type)) {
                 tiles.add(l);
             } else if ("objectgroup".equals(type)) {
                 objects.add(l);
             } else if ("group".equals(type) && l.get("layers") instanceof List) {
-                flatten((List<Object>) l.get("layers"), tiles, objects);
+                flatten(listOrNull(l.get("layers"), "layers"), tiles, objects);
             }
         }
     }
@@ -294,18 +316,18 @@ public final class TiledImport {
             return out;
         }
         for (int i = 0; i < tilesets.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-            Map<String, Object> ts = (Map<String, Object>) tilesets.get(i);
+            Map<String, Object> ts = mapOf(tilesets.get(i), "tileset");
             if (ts.get("source") != null) {
                 throw new IllegalArgumentException("External tileset " + ts.get("source")
                         + " is not supported; embed it (Map > Embed Tilesets)");
             }
             int first = num(ts.get("firstgid"));
-            List<Object> tiles = (List<Object>) ts.get("tiles");
+            List<Object> tiles = listOrNull(ts.get("tiles"), "tiles");
             if (tiles == null) {
                 continue;
             }
             for (int k = 0; k < tiles.size(); k++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-                Map<String, Object> t = (Map<String, Object>) tiles.get(k);
+                Map<String, Object> t = mapOf(tiles.get(k), "tile");
                 Object kind = props(t).get("collision");
                 if (kind != null) {
                     out.put(Integer.valueOf(first + num(t.get("id"))), Character.valueOf(kindChar(String.valueOf(kind))));
@@ -348,7 +370,7 @@ public final class TiledImport {
         if (p instanceof List) {
             List<Object> list = (List<Object>) p;
             for (int i = 0; i < list.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed as across the engine: no iterator per walk
-                Map<String, Object> e = (Map<String, Object>) list.get(i);
+                Map<String, Object> e = mapOf(list.get(i), "property");
                 out.put(String.valueOf(e.get("name")), e.get("value"));
             }
         }
