@@ -7242,12 +7242,11 @@ public final class PackagePassthrough {
         return -1;
     }
 
-    /// Reads the name and attributes of the tag between `start` (after the `<`) and `end`.
     /// `out` with each attribute of the source's default paragraph style's paragraph
     /// properties that the writer's copy lacks (a tab stop distance, a writing mode, line
     /// breaking rules): the model never edits the default style, and the writer states only
     /// widow control there.
-    private static String defaultParagraphAttributes(String src, String out) {
+    static String defaultParagraphAttributes(String src, String out) {
         String open = "<style:default-style style:family=\"paragraph\">";
         String pp = "<style:paragraph-properties";
         int s = src.indexOf(open);
@@ -7290,6 +7289,18 @@ public final class PackagePassthrough {
             }
             if (!have.containsKey(key) && !key.startsWith("xmlns")) {
                 extra.append(' ').append(src.substring(i, close + 1));
+            } else if (("fo:widows".equals(key) || "fo:orphans".equals(key))
+                    && sameWidowSense(have.get(key), src.substring(q + 1, close))) {
+                // the writer states only on (2) or off (0); a source count that means the
+                // same thing ("3" lines) is the real value and comes back, while one that
+                // disagrees is the model's own and the writer's stays
+                String mine = key + "=\"" + have.get(key) + "\"";
+                int m = out.indexOf(mine, op);
+                if (m > 0 && m < oGt) {
+                    String v = src.substring(q + 1, close);
+                    out = out.substring(0, m) + key + "=\"" + v + "\"" + out.substring(m + mine.length());
+                    oGt += v.length() - have.get(key).length();
+                }
             }
             i = close + 1;
         }
@@ -7300,6 +7311,17 @@ public final class PackagePassthrough {
         return out.substring(0, at) + extra + out.substring(at);
     }
 
+    /// True when two `fo:widows`/`fo:orphans` values both turn widow control off, or both
+    /// turn it on.
+    private static boolean sameWidowSense(String a, String b) {
+        if (a == null || b == null || b.indexOf('"') >= 0 || b.indexOf('<') >= 0
+                || b.indexOf('&') >= 0) {
+            return false;
+        }
+        return "0".equals(a.trim()) == "0".equals(b.trim());
+    }
+
+    /// Reads the name and attributes of the tag between `start` (after the `<`) and `end`.
     private static String parseTag(String s, int start, int end, Map<String, String> attrs) {
         int i = start;
         while (i < end && !space(s.charAt(i)) && s.charAt(i) != '/') {

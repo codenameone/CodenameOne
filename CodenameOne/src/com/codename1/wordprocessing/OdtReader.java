@@ -951,6 +951,11 @@ final class OdtReader {
 
     private void paraOf(String name, DocxReader.Para out, int depth) {
         Style s = name == null ? null : styles.get(name);
+        if (s == null && depth == 0) {
+            // a paragraph with no style, or one the file never defines, takes the default
+            // paragraph style, as a styled one does through its parent chain
+            s = styles.get("!default-paragraph");
+        }
         if (s == null || depth > 20) {
             return;
         }
@@ -2310,8 +2315,6 @@ final class OdtReader {
         return pic;
     }
 
-    /// A frame read once as markup and its model parsed from that markup, so an unedited frame
-    /// goes back verbatim; frames nested in it are never captured again.
     /// A drawing inside a link (`draw:a` around a frame or a shape): the model reads the
     /// drawing it holds, and the markup kept for an unedited save is the whole link, so the
     /// drawing still leads where it did. An edited drawing is written from the model, without
@@ -2349,6 +2352,8 @@ final class OdtReader {
         return pic;
     }
 
+    /// A frame read once as markup and its model parsed from that markup, so an unedited frame
+    /// goes back verbatim; frames nested in it are never captured again.
     private Picture keptFrame(XmlScanner x, String n) throws IOException {
         String raw = x.rawElement();
         XmlScanner fx = new XmlScanner(new ByteArrayInputStream(StringUtil.getBytes(raw)), budget);

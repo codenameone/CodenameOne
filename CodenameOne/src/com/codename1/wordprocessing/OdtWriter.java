@@ -393,6 +393,22 @@ final class OdtWriter {
                 .append("draw:type=\"fontwork-plain-text\"/></draw:custom-shape></text:p>");
     }
 
+    /// The default style's widow and orphan count: "0" when every paragraph of the body
+    /// has widow control off (as a source whose default style turned it off reads),
+    /// otherwise "2", the model's default of on.
+    private String widowDefault() {
+        boolean any = false;
+        for (Block block : doc.blocks) {
+            if (block instanceof Paragraph) {
+                if (((Paragraph) block).widowControl) {
+                    return "2";
+                }
+                any = true;
+            }
+        }
+        return any ? "0" : "2";
+    }
+
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<office:document-styles").append(NS).append("><office:styles>")
@@ -400,7 +416,8 @@ final class OdtWriter {
                 // fo:orphans anywhere in the style chain, is none, so the default style says it
                 .append("<style:default-style style:family=\"paragraph\">")
                 // open and closed, so a source document's own children of it come back
-                .append("<style:paragraph-properties fo:widows=\"2\" fo:orphans=\"2\">")
+                .append("<style:paragraph-properties fo:widows=\"").append(widowDefault())
+                .append("\" fo:orphans=\"").append(widowDefault()).append("\">")
                 .append("</style:paragraph-properties><style:text-properties ")
                 .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"/>")
                 .append("</style:default-style>")
