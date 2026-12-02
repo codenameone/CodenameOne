@@ -112,6 +112,10 @@ public final class OAuth2AuthorizationServer {
     private final Clock clock;
     private final Attempts attempts;
     private final ClientAssertionVerifier assertions;
+    private static final String DPOP_JKT = "cn1.oauth2.dpop.jkt";
+    // Its replay cache is this process's: a proof replayed to another node
+    // behind a balancer is caught only by its one-minute window.
+    private final com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier dpop;
     private long purgedAt;
     private ClientRegistrationPolicy registration;
     private AuthorizationConsentPolicy consent;
@@ -153,7 +157,8 @@ public final class OAuth2AuthorizationServer {
         this.verificationLimiter = verificationLimiter;
         this.attempts = new Attempts(verificationAttempts, verificationWindowSeconds * 1000L);
         this.clock = clock == null ? Clock.SYSTEM : clock;
-        this.assertions = new ClientAssertionVerifier(authorizations, this.clock, null);
+        this.assertions = new ClientAssertionVerifier(authorizations, this.clock);
+        this.dpop = new com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier(this.clock, null);
         // Tokens of this server's own, read back at the user info and
         // revocation endpoints: under the two algorithms it signs with, and
         // only with a key of the algorithm's kind.
@@ -336,6 +341,7 @@ public final class OAuth2AuthorizationServer {
         m.put("id_token_signing_alg_values_supported", algorithms);
         // RegisteredClientRepository cannot enumerate every client's custom scopes.
         // Omit the optional member rather than advertise an incomplete scope list.
+        m.put("dpop_signing_alg_values_supported", list("RS256", "PS256", "ES256", "ES384"));
         m.put("token_endpoint_auth_methods_supported", list("client_secret_basic",
                 "client_secret_post", "private_key_jwt", "none"));
         m.put("token_endpoint_auth_signing_alg_values_supported", ASSERTION_ALGORITHMS);
@@ -1215,6 +1221,17 @@ public final class OAuth2AuthorizationServer {
         }
         long now = clock.currentTimeMillis();
         purge(now);
+        // A DPoP proof (RFC 9449) binds what is issued to the key it was
+        // signed with; the thumbprint reaches issue() through the request.
+        String proof = request.getHeader("DPoP");
+        if (proof != null) {
+            try {
+                request.setAttribute(DPOP_JKT, dpop.verify(proof, "POST",
+                        issuer(request) + settings.getTokenEndpoint(), null));
+            } catch (JwtException bad) {
+                throw new Refusal(400, "invalid_dpop_proof", bad.getMessage(), bad);
+            }
+        }
         Map<String, Object> answer;
         if ("authorization_code".equals(grantType)) {
             answer = redeemCode(request, client, now);
@@ -1554,6 +1571,12 @@ public final class OAuth2AuthorizationServer {
         if (!scopes.isEmpty()) {
             access.claim("scope", OAuth2Parameters.scopes(scopes));
         }
+        Object jkt = request.getAttribute(DPOP_JKT);
+        if (jkt != null) {
+            Map<String, Object> cnf = new LinkedHashMap<String, Object>();
+            cnf.put("jkt", jkt);
+            access.claim("cnf", cnf);
+        }
         if (customizer != null) {
             customizer.customize(new OAuth2TokenContext(OAuth2TokenContext.ACCESS_TOKEN, client,
                     authorization, principal, grantType, scopes, access));
@@ -1569,7 +1592,7 @@ public final class OAuth2AuthorizationServer {
         long accessExpiresAt = now + settings.getAccessTokenTimeToLive() * 1000L;
         Map<String, Object> answer = new LinkedHashMap<String, Object>();
         answer.put("access_token", accessToken);
-        answer.put("token_type", "Bearer");
+        answer.put("token_type", jkt != null ? "DPoP" : "Bearer");
         answer.put("expires_in", Long.valueOf(settings.getAccessTokenTimeToLive()));
         if (!scopes.isEmpty()) {
             answer.put("scope", OAuth2Parameters.scopes(scopes));
@@ -1873,7 +1896,8 @@ public final class OAuth2AuthorizationServer {
                 }
                 Map<String, Object> out = new LinkedHashMap<String, Object>();
                 out.put("active", Boolean.TRUE);
-                out.put("token_type", "Bearer");
+                // cnf, below, is what a resource server checks the proof against.
+                out.put("token_type", access.getClaims().get("cnf") instanceof Map ? "DPoP" : "Bearer");
                 for (Map.Entry<String, Object> claim : access.getClaims().entrySet()) {
                     if (!"active".equals(claim.getKey()) && !"token_type".equals(claim.getKey())) {
                         out.put(claim.getKey(), claim.getValue());

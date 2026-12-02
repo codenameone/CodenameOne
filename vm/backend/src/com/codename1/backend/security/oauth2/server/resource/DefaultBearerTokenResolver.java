@@ -72,11 +72,20 @@ public final class DefaultBearerTokenResolver implements BearerTokenResolver {
         header = header.trim();
         // Compared character by character: folding the scheme with the locale
         // would stop "BEARER" matching under a Turkish one.
-        if (!header.regionMatches(true, 0, "Bearer", 0, 6)
-                || (header.length() > 6 && header.charAt(6) != ' ')) {
+        // "DPoP" (RFC 9449) carries a token the same way; the filter checks
+        // the proof that must come with it.
+        int scheme;
+        if (header.regionMatches(true, 0, "Bearer", 0, 6)) {
+            scheme = 6;
+        } else if (header.regionMatches(true, 0, "DPoP", 0, 4)) {
+            scheme = 4;
+        } else {
             return null;
         }
-        String token = header.length() <= 7 ? "" : header.substring(7).trim();
+        if (header.length() > scheme && header.charAt(scheme) != ' ') {
+            return null;
+        }
+        String token = header.length() <= scheme + 1 ? "" : header.substring(scheme + 1).trim();
         if (!wellFormed(token)) {
             throw new OAuth2AuthenticationException(BearerTokenErrors.invalidToken(
                     "Bearer token is malformed"));

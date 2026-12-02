@@ -35,7 +35,6 @@ import com.codename1.backend.security.oauth2.jose.jws.SignatureAlgorithm;
 import com.codename1.backend.security.oauth2.jwt.DefaultJwtDecoder;
 import com.codename1.backend.security.oauth2.jwt.Jwt;
 import com.codename1.backend.security.oauth2.jwt.JwtException;
-import com.codename1.backend.security.oauth2.jwt.RemoteJwkSet;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,13 +66,11 @@ final class ClientAssertionVerifier {
 
     private final OAuth2AuthorizationService store;
     private final Clock clock;
-    private final RemoteJwkSet.Fetcher fetcher;
-    private final Map<String, RemoteJwkSet> remote = new RecentSets();
+    private final Map<String, JwkSource> remote = new RecentSets();
 
-    ClientAssertionVerifier(OAuth2AuthorizationService store, Clock clock, RemoteJwkSet.Fetcher fetcher) {
+    ClientAssertionVerifier(OAuth2AuthorizationService store, Clock clock) {
         this.store = store;
         this.clock = clock;
-        this.fetcher = fetcher == null ? RemoteJwkSet.WEB : fetcher;
     }
 
     /// The `sub` an assertion claims, read before anything about it is
@@ -173,14 +170,14 @@ final class ClientAssertionVerifier {
             }
         }
         String url = settings.getJwkSetUrl();
-        if (url == null) {
+        RemoteClientKeys opener = settings.remoteKeys();
+        if (url == null || opener == null) {
             return null;
         }
         synchronized (remote) {
-            RemoteJwkSet set = remote.get(url);
+            JwkSource set = remote.get(url);
             if (set == null) {
-                set = new RemoteJwkSet(url, fetcher);
-                set.setClock(clock);
+                set = opener.open(url, clock);
                 remote.put(url, set);
             }
             return set;
@@ -189,7 +186,7 @@ final class ClientAssertionVerifier {
 
     /// The JWK Sets of the clients most recently heard from, so that one
     /// server's set is fetched once and refreshed on its own schedule.
-    private static final class RecentSets extends LinkedHashMap<String, RemoteJwkSet> {
+    private static final class RecentSets extends LinkedHashMap<String, JwkSource> {
         private static final long serialVersionUID = 1L;
 
         RecentSets() {
@@ -197,7 +194,7 @@ final class ClientAssertionVerifier {
         }
 
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, RemoteJwkSet> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, JwkSource> eldest) {
             return size() > MAX_REMOTE_SETS;
         }
     }

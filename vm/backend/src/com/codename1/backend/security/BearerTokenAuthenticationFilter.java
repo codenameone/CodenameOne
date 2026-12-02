@@ -24,7 +24,12 @@ package com.codename1.backend.security;
 
 import com.codename1.backend.HttpServer;
 import com.codename1.backend.security.oauth2.core.OAuth2AuthenticationException;
+import com.codename1.backend.security.oauth2.jwt.DPoPProofVerifier;
+import com.codename1.backend.security.oauth2.jwt.JwtException;
+import com.codename1.backend.security.oauth2.server.resource.BearerTokenAuthentication;
 import com.codename1.backend.security.oauth2.server.resource.BearerTokenAuthenticationToken;
+import com.codename1.backend.security.oauth2.server.resource.JwtAuthenticationToken;
+import java.util.Map;
 import com.codename1.backend.security.oauth2.server.resource.BearerTokenResolver;
 
 /// Authenticates a request from its bearer token.
@@ -39,6 +44,7 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
     private final AuthenticationManagerResolver managers;
     private final BearerTokenResolver resolver;
     private final AuthenticationEntryPoint entryPoint;
+    private final DPoPProofVerifier proofs = new DPoPProofVerifier(Clock.SYSTEM, null);
 
     BearerTokenAuthenticationFilter(AuthenticationManagerResolver managers,
                                     BearerTokenResolver resolver,
@@ -71,6 +77,7 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
             if (result == null) {
                 throw new AuthenticationServiceException("Nothing authenticated the bearer token");
             }
+            checkBinding(request, token, result);
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(result);
             SecurityContextHolder.setContext(context);
@@ -85,5 +92,44 @@ public final class BearerTokenAuthenticationFilter implements SecurityFilter {
             return entryPoint.commence(request, refused);
         }
         return chain.doFilter(request);
+    }
+
+    /// A token bound to a key (`cnf.jkt`, RFC 9449) is accepted only with
+    /// the DPoP scheme and a proof signed by that key for this request; a
+    /// token sent with the DPoP scheme must be bound. Without this check, a
+    /// stolen bound token would work as a plain bearer token.
+    private void checkBinding(HttpServer.Request request, String token, Authentication result) {
+        Map<String, Object> attributes = result instanceof JwtAuthenticationToken
+                ? ((JwtAuthenticationToken) result).getTokenAttributes()
+                : result instanceof BearerTokenAuthentication
+                ? ((BearerTokenAuthentication) result).getTokenAttributes() : null;
+        Object cnf = attributes == null ? null : attributes.get("cnf");
+        Object jkt = cnf instanceof Map ? ((Map) cnf).get("jkt") : null;
+        String authorization = request.getHeader("Authorization");
+        boolean dpopScheme = authorization != null
+                && authorization.trim().regionMatches(true, 0, "DPoP ", 0, 5);
+        if (jkt == null) {
+            if (dpopScheme) {
+                throw new BadCredentialsException("The DPoP scheme needs a token bound to a key");
+            }
+            return;
+        }
+        if (!dpopScheme) {
+            throw new BadCredentialsException("The token is bound to a key: send it with DPoP");
+        }
+        String host = request.getHeader("Host");
+        String target = request.getTarget();
+        int query = target.indexOf('?');
+        String uri = (request.isSecure() ? "https://" : "http://") + host
+                + (query < 0 ? target : target.substring(0, query));
+        String thumbprint;
+        try {
+            thumbprint = proofs.verify(request.getHeader("DPoP"), request.getMethod(), uri, token);
+        } catch (JwtException bad) {
+            throw new BadCredentialsException(bad.getMessage(), bad);
+        }
+        if (!jkt.equals(thumbprint)) {
+            throw new BadCredentialsException("The DPoP proof is signed by another key");
+        }
     }
 }

@@ -108,6 +108,9 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
     private AuthenticationManagerResolver authenticationManagerResolver;
     private JwtConfigurer jwt;
     private OpaqueTokenConfigurer opaqueToken;
+    // Made only by opaqueToken(...): configure() reaches the introspector
+    // through it, so a JWT resource server links no introspection client.
+    private Verification opaqueVerification;
 
     /// The setting naming the authorization server's RFC 7662 introspection
     /// endpoint, for [#opaqueToken] when it is told nothing else.
@@ -138,7 +141,9 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
     /// `cn1.security.oauth2.resourceserver.opaquetoken.*` settings do.
     public OAuth2ResourceServerConfigurer opaqueToken(Customizer<OpaqueTokenConfigurer> customizer) {
         if (opaqueToken == null) {
-            opaqueToken = new OpaqueTokenConfigurer();
+            final OpaqueTokenConfigurer created = new OpaqueTokenConfigurer();
+            opaqueToken = created;
+            opaqueVerification = new OpaqueVerification(created);
         }
         if (customizer != null) {
             customizer.customize(opaqueToken);
@@ -245,7 +250,7 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
     public void configure(HttpSecurity http) {
         AuthenticationManagerResolver managers = authenticationManagerResolver;
         if (managers == null) {
-            managers = new Fixed(jwt != null ? jwt.manager(http) : opaqueToken.manager(http));
+            managers = new Fixed(jwt != null ? jwt.manager(http) : opaqueVerification.manager(http));
         }
         http.addFilter(new BearerTokenAuthenticationFilter(managers, resolver(),
                 authenticationEntryPoint), HttpSecurity.ORDER_BEARER_TOKEN);
@@ -382,6 +387,24 @@ public final class OAuth2ResourceServerConfigurer extends SecurityConfigurer {
             }
             return new ProviderManager(provider);
         }
+    }
+
+    /// How a way of verifying tokens makes its authentication manager.
+    private static final class OpaqueVerification implements Verification {
+        private final OpaqueTokenConfigurer configurer;
+
+        OpaqueVerification(OpaqueTokenConfigurer configurer) {
+            this.configurer = configurer;
+        }
+
+        @Override
+        public AuthenticationManager manager(HttpSecurity http) {
+            return configurer.manager(http);
+        }
+    }
+
+    private interface Verification {
+        AuthenticationManager manager(HttpSecurity http);
     }
 
     /// How opaque tokens are introspected; see [#opaqueToken].

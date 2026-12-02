@@ -29,6 +29,7 @@ public final class ClientSettings {
     private final boolean requireProofKey;
     private final boolean requireAuthorizationConsent;
     private final String jwkSetUrl;
+    private final RemoteClientKeys remoteKeys;
     private final String jwks;
     private final SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
     private final boolean introspectAnyToken;
@@ -38,6 +39,7 @@ public final class ClientSettings {
         this.requireProofKey = b.requireProofKey;
         this.requireAuthorizationConsent = b.requireAuthorizationConsent;
         this.jwkSetUrl = b.jwkSetUrl;
+        this.remoteKeys = b.remoteKeys;
         this.jwks = b.jwks;
         this.tokenEndpointAuthenticationSigningAlgorithm = b.tokenEndpointAuthenticationSigningAlgorithm;
         this.introspectAnyToken = b.introspectAnyToken;
@@ -68,6 +70,11 @@ public final class ClientSettings {
     /// keys are given inline with [#getJwks] or the client does not use one.
     public String getJwkSetUrl() {
         return jwkSetUrl;
+    }
+
+    /// What opens [#getJwkSetUrl]; null when there is none.
+    RemoteClientKeys remoteKeys() {
+        return remoteKeys;
     }
 
     /// The client's public keys as a JSON Web Key Set document, for a
@@ -105,6 +112,7 @@ public final class ClientSettings {
         private boolean requireProofKey;
         private boolean requireAuthorizationConsent;
         private String jwkSetUrl;
+        private RemoteClientKeys remoteKeys;
         private String jwks;
         private SignatureAlgorithm tokenEndpointAuthenticationSigningAlgorithm;
         private boolean introspectAnyToken;
@@ -131,6 +139,7 @@ public final class ClientSettings {
                 throw new IllegalArgumentException("A client's JWK Set URL must be https: " + jwkSetUrl);
             }
             this.jwkSetUrl = jwkSetUrl;
+            this.remoteKeys = jwkSetUrl == null ? null : new WebClientKeys();
             return this;
         }
 
