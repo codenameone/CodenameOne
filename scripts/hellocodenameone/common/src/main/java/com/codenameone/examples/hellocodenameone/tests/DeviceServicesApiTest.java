@@ -76,12 +76,32 @@ public class DeviceServicesApiTest extends BaseTest {
             assertEqual(-1, level, "unsupported battery level");
             assertEqual(Battery.STATE_UNKNOWN, Battery.getState(), "unsupported battery state");
             assertBool(!Battery.isLowPowerMode(), "unsupported low power mode");
+        } else {
+            // A supported battery reports a real charge and a known state.
+            assertBool(level >= 0, "supported battery level is real: " + level);
+            int state = Battery.getState();
+            assertBool(state >= Battery.STATE_UNKNOWN && state <= Battery.STATE_FULL,
+                    "battery state constant: " + state);
+            log("battery level=" + level + " state=" + state);
         }
         float brightness = ScreenBrightness.get();
         assertBool(brightness <= 1f, "brightness at most 1: " + brightness);
+        if (ScreenBrightness.isSupported()) {
+            assertBool(brightness >= 0f, "supported brightness at least 0: " + brightness);
+        }
         log("brightness=" + brightness + " supported=" + ScreenBrightness.isSupported());
         int[] palette = DynamicColors.getPalette();
-        if (!DynamicColors.isSupported()) {
+        if (DynamicColors.isSupported()) {
+            assertNotNull(palette, "supported palette");
+            assertEqual(DynamicColors.COUNT, palette.length, "palette size");
+            boolean anyColor = false;
+            for (int i = 0; i < palette.length; i++) {
+                anyColor |= (palette[i] & 0xffffff) != 0;
+            }
+            assertBool(anyColor, "palette has real colors");
+            assertEqual(palette[DynamicColors.ACCENT],
+                    DynamicColors.getColor(DynamicColors.ACCENT, 0x123456), "getColor reads the palette");
+        } else {
             assertBool(palette == null, "unsupported palette is null");
             assertEqual(0x123456, DynamicColors.getColor(0, 0x123456), "fallback color");
         }

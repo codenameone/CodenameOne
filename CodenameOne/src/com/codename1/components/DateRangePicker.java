@@ -60,7 +60,7 @@ public class DateRangePicker extends Button {
 
     /// A picker with nothing picked.
     public DateRangePicker() {
-        setUIID(getUIManager().isThemeStyleDefined("DateRangePicker") ? "DateRangePicker" : "TextField");
+        setUIID(Palette.uiid(this, "DateRangePicker", "TextField"));
         updateText();
         super.addActionListener(new ActionListener() {
             @Override
@@ -85,7 +85,7 @@ public class DateRangePicker extends Button {
         sheet.getContentPane().setLayout(new BorderLayout());
         sheet.getContentPane().add(BorderLayout.CENTER, cal);
         Button done = new Button(doneText,
-                getUIManager().isThemeStyleDefined("RaisedButton") ? "RaisedButton" : "Button");
+                Palette.raised(this));
         done.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {

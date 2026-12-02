@@ -60,7 +60,7 @@ public class AvatarGroup extends Container {
     /// - `maxVisible`: how many avatars to show before "+N"
     public AvatarGroup(int maxVisible) {
         this.maxVisible = Math.max(1, maxVisible);
-        setUIID("AvatarGroup");
+        setUIID(Palette.uiid(this, "AvatarGroup", "Container"));
         setLayout(new OverlapLayout());
     }
 

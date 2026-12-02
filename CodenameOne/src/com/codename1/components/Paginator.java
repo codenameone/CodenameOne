@@ -64,7 +64,7 @@ public class Paginator extends Container {
     /// - `pageCount`: how many pages there are
     public Paginator(int pageCount) {
         super(new FlowLayout(CENTER));
-        setUIID("Paginator");
+        setUIID(Palette.uiid(this, "Paginator", "Container"));
         this.pageCount = Math.max(1, pageCount);
         rebuild();
     }
@@ -214,14 +214,14 @@ public class Paginator extends Container {
         prev.setEnabled(page > 0);
         add(prev);
         if (compact) {
-            add(new Label((page + 1) + " / " + pageCount, "PaginatorItem"));
+            add(new Label((page + 1) + " / " + pageCount, Palette.uiid(this, "PaginatorItem", "Label")));
         } else {
             int[] items = pageItems(page, pageCount, siblings);
             for (int p : items) {
                 if (p < 0) {
-                    add(new Label("...", "PaginatorEllipsis"));
+                    add(new Label("...", Palette.uiid(this, "PaginatorEllipsis", "Label")));
                 } else {
-                    Button b = new Button(String.valueOf(p + 1), p == page ? "PaginatorSelected" : "PaginatorItem");
+                    Button b = new Button(String.valueOf(p + 1), p == page ? Palette.uiid(this, "PaginatorSelected", Palette.raised(this)) : Palette.uiid(this, "PaginatorItem", "Button"));
                     b.addActionListener(new GoTo(this, p));
                     add(b);
                 }
@@ -233,7 +233,7 @@ public class Paginator extends Container {
     }
 
     private Button arrow(char icon, int target, String description) {
-        Button b = new Button("", "PaginatorArrow");
+        Button b = new Button("", Palette.uiid(this, "PaginatorArrow", "Button"));
         FontImage.setMaterialIcon(b, icon);
         b.setAccessibilityText(description);
         b.addActionListener(new GoTo(this, target));

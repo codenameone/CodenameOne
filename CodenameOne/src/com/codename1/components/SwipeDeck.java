@@ -100,7 +100,7 @@ public class SwipeDeck extends Container {
     /// An empty deck.
     public SwipeDeck() {
         super(new DeckLayout());
-        setUIID("SwipeDeck");
+        setUIID(Palette.uiid(this, "SwipeDeck", "Container"));
     }
 
     /// Adds a card to the bottom of the deck.

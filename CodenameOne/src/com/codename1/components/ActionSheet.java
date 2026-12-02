@@ -127,17 +127,17 @@ public class ActionSheet {
         Sheet sheet = new Sheet(null, title == null ? "" : title);
         Container content = sheet.getContentPane();
         content.setLayout(new BorderLayout());
-        Container list = new Container(BoxLayout.y(), "ActionSheetList");
+        Container list = new Container(BoxLayout.y(), Palette.uiid("ActionSheetList", "Container"));
         for (Object[] a : actions) {
             boolean destructive = Boolean.TRUE.equals(a[2]);
-            Button b = new Button(String.valueOf(a[0]), destructive ? "ActionSheetDestructive" : "ActionSheetItem");
+            Button b = new Button(String.valueOf(a[0]), destructive ? Palette.uiid("ActionSheetDestructive", "Button") : Palette.uiid("ActionSheetItem", "Button"));
             ActionListener l = a[1] instanceof ActionListener ? (ActionListener) a[1] : null;
             b.addActionListener(new Pick(sheet, l));
             list.add(b);
         }
         content.add(BorderLayout.CENTER, list);
         if (cancelText != null) {
-            Button cancel = new Button(cancelText, "ActionSheetCancel");
+            Button cancel = new Button(cancelText, Palette.uiid("ActionSheetCancel", "Button"));
             cancel.addActionListener(new Pick(sheet, null));
             content.add(BorderLayout.SOUTH, cancel);
         }

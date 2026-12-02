@@ -68,7 +68,7 @@ public class Avatar extends Component {
     ///
     /// - `image`: the picture, or null for initials
     public Avatar(String name, Image image) {
-        setUIID("Avatar");
+        setUIID(Palette.uiid(this, "Avatar", "Container"));
         this.personName = name;
         this.image = image;
     }

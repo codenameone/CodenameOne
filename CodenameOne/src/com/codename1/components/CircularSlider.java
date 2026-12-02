@@ -77,7 +77,7 @@ public class CircularSlider extends Component {
         this.min = min;
         this.max = max;
         this.value = min;
-        setUIID("CircularSlider");
+        setUIID(Palette.uiid(this, "CircularSlider", "Container"));
         setFocusable(true);
     }
 

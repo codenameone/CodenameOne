@@ -79,7 +79,7 @@ public class ImageCropper extends Component {
     /// - `image`: the image to crop
     public ImageCropper(Image image) {
         this.image = image;
-        setUIID("ImageCropper");
+        setUIID(Palette.uiid(this, "ImageCropper", "Container"));
         setFocusable(true);
     }
 

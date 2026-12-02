@@ -71,7 +71,7 @@ public class RatingBar extends Component {
             throw new IllegalArgumentException("A rating bar needs at least one star");
         }
         this.stars = stars;
-        setUIID("RatingBar");
+        setUIID(Palette.uiid(this, "RatingBar", "Container"));
         setFocusable(true);
     }
 

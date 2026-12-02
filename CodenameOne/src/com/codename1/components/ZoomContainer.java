@@ -79,7 +79,7 @@ public class ZoomContainer extends Container {
     public ZoomContainer(Component content) {
         super(new BorderLayout());
         this.content = content;
-        setUIID("ZoomContainer");
+        setUIID(Palette.uiid(this, "ZoomContainer", "Container"));
         add(BorderLayout.CENTER, content);
     }
 

@@ -52,9 +52,10 @@ public class SplitButton extends Container {
     ///
     /// - `text`: the text of the main action
     public SplitButton(String text) {
-        super(BoxLayout.x(), "SplitButtonContainer");
-        main = new Button(text, "SplitButton");
-        arrow = new Button("", "SplitButtonArrow");
+        super(BoxLayout.x(), "Container");
+        setUIID(Palette.uiid(this, "SplitButtonContainer", "Container"));
+        main = new Button(text, Palette.uiid(this, "SplitButton", Palette.raised(this)));
+        arrow = new Button("", Palette.uiid(this, "SplitButtonArrow", Palette.raised(this)));
         FontImage.setMaterialIcon(arrow, FontImage.MATERIAL_ARROW_DROP_DOWN);
         arrow.setAccessibilityText("More actions");
         arrow.addActionListener(new OpenMenu(this));

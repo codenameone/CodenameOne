@@ -58,7 +58,7 @@ public class SlideToConfirm extends Component {
     /// - `text`: the hint shown on the track
     public SlideToConfirm(String text) {
         this.text = text == null ? "" : text;
-        setUIID("SlideToConfirm");
+        setUIID(Palette.uiid(this, "SlideToConfirm", "Container"));
         setFocusable(false);
     }
 

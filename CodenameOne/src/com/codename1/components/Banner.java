@@ -52,7 +52,7 @@ import com.codename1.ui.util.EventDispatcher;
 /// `BannerClose`.
 public class Banner extends Container {
     private final SpanLabel text;
-    private final Label icon = new Label("", "BannerIcon");
+    private final Label icon = new Label("", "Label");
     private final Container actions = new Container(new FlowLayout(RIGHT));
     private Button close;
     private final EventDispatcher dismissListeners = new EventDispatcher();
@@ -63,9 +63,11 @@ public class Banner extends Container {
     ///
     /// - `message`: the text of the banner
     public Banner(String message) {
-        super(new BorderLayout(), "Banner");
+        super(new BorderLayout(), "Container");
+        setUIID(Palette.uiid(this, "Banner", "Container"));
+        icon.setUIID(Palette.uiid(this, "BannerIcon", "Label"));
         text = new SpanLabel(message);
-        text.setTextUIID("BannerText");
+        text.setTextUIID(Palette.uiid(this, "BannerText", "Label"));
         add(BorderLayout.CENTER, text);
         add(BorderLayout.SOUTH, actions);
         actions.setHidden(true);
@@ -111,7 +113,7 @@ public class Banner extends Container {
     ///
     /// the button
     public Button addAction(String label, ActionListener l) {
-        Button b = new Button(label, "BannerAction");
+        Button b = new Button(label, Palette.uiid(this, "BannerAction", "Button"));
         if (l != null) {
             b.addActionListener(l);
         }
@@ -127,7 +129,7 @@ public class Banner extends Container {
     /// - `dismissible`: true for a close button
     public void setDismissible(boolean dismissible) {
         if (dismissible && close == null) {
-            close = new Button("", "BannerClose");
+            close = new Button("", Palette.uiid(this, "BannerClose", "Button"));
             FontImage.setMaterialIcon(close, FontImage.MATERIAL_CLOSE);
             close.setAccessibilityText("Dismiss");
             close.addActionListener(new Dismiss(this));

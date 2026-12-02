@@ -68,7 +68,7 @@ public class IconMorph extends Component {
     public IconMorph(char from, char to) {
         this.from = from;
         this.to = to;
-        setUIID("IconMorph");
+        setUIID(Palette.uiid(this, "IconMorph", "Label"));
         setFocusable(true);
     }
 

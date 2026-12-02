@@ -58,7 +58,8 @@ public class Breadcrumbs extends Container {
     ///
     /// - `path`: the items, from the top
     public Breadcrumbs(String... path) {
-        super(new FlowLayout(), "Breadcrumbs");
+        super(new FlowLayout(), "Container");
+        setUIID(Palette.uiid(this, "Breadcrumbs", "Container"));
         setItems(path);
     }
 
@@ -173,12 +174,12 @@ public class Breadcrumbs extends Container {
         int n = items.size();
         for (int i = 0; i < n; i++) {
             if (i > 0) {
-                add(new Label(separator, "BreadcrumbSeparator"));
+                add(new Label(separator, Palette.uiid(this, "BreadcrumbSeparator", "Label")));
             }
             if (i == n - 1) {
-                add(new Label(items.get(i), "BreadcrumbCurrent"));
+                add(new Label(items.get(i), Palette.uiid(this, "BreadcrumbCurrent", "Label")));
             } else {
-                Button b = new Button(items.get(i), "BreadcrumbItem");
+                Button b = new Button(items.get(i), Palette.uiid(this, "BreadcrumbItem", "Button"));
                 b.addActionListener(new Select(this, i));
                 add(b);
             }
