@@ -141,6 +141,11 @@ public final class Paragraph implements Block {
     /// A multilevel list: each level shows its parents' numbers, as 1.2.3.
     public static final String FORMAT_MULTILEVEL = "multilevel";
 
+    /// A numbered list whose items show no label: they still belong to the list, are indented
+    /// and counted as its items, but nothing is drawn before them (an OpenDocument level with
+    /// an empty `style:num-format`, as LibreOffice writes for outline numbering that is off).
+    public static final String FORMAT_NONE = "none";
+
     /// Keep the paragraph's lines on one page.
     public final boolean keepLines;
 

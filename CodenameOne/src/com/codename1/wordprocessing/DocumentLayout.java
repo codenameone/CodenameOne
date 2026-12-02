@@ -476,6 +476,9 @@ public final class DocumentLayout {
         }
         int n = listCounters[level];
         String f = p.listFormat;
+        if (Paragraph.FORMAT_NONE.equals(f)) {
+            return "";
+        }
         if (Paragraph.FORMAT_MULTILEVEL.equals(f)) {
             StringBuilder b = new StringBuilder();
             for (int i = 0; i <= level; i++) {

@@ -574,9 +574,11 @@ final class OdtReader {
                             formats[level - 1] = bulletFormat(lx.attr("bullet-char"), level - 1);
                         } else if ("list-level-style-number".equals(lx.name)) {
                             String fmt = lx.attr("num-format");
-                            kinds[level - 1] = fmt == null || fmt.length() == 0
-                                    ? Paragraph.NO_LIST : Paragraph.NUMBERED;
-                            formats[level - 1] = numberFormat(fmt, lx.intAttr("display-levels", 1), level - 1);
+                            // an empty format is a level without a label, still a list level
+                            kinds[level - 1] = Paragraph.NUMBERED;
+                            formats[level - 1] = fmt != null && fmt.length() == 0
+                                    ? Paragraph.FORMAT_NONE
+                                    : numberFormat(fmt, lx.intAttr("display-levels", 1), level - 1);
                         }
                     }
                     lx.skipElement();
@@ -591,7 +593,8 @@ final class OdtReader {
                         multi |= Paragraph.FORMAT_MULTILEVEL.equals(f);
                     }
                     for (int k = 0; multi && k < formats.length; k++) {
-                        if (Paragraph.NUMBERED.equals(kinds[k])) {
+                        if (Paragraph.NUMBERED.equals(kinds[k])
+                                && !Paragraph.FORMAT_NONE.equals(formats[k])) {
                             formats[k] = Paragraph.FORMAT_MULTILEVEL;
                         }
                     }

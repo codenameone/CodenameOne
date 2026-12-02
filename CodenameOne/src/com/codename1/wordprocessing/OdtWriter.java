@@ -638,7 +638,7 @@ final class OdtWriter {
     private static String odfNumFormat(String format) {
         return Paragraph.FORMAT_LOWER_LETTER.equals(format) ? "a" : Paragraph.FORMAT_UPPER_LETTER.equals(format)
                 ? "A" : Paragraph.FORMAT_LOWER_ROMAN.equals(format) ? "i" : Paragraph.FORMAT_UPPER_ROMAN.equals(format)
-                ? "I" : "1";
+                ? "I" : Paragraph.FORMAT_NONE.equals(format) ? "" : "1";
     }
 
     private static void listStyle(StringBuilder b, String name, boolean bullet, String format) {
@@ -654,7 +654,8 @@ final class OdtWriter {
                 b.append('"');
             } else {
                 b.append("<text:list-level-style-number text:level=\"").append(l)
-                        .append("\" style:num-suffix=\".\" style:num-format=\"")
+                        .append(Paragraph.FORMAT_NONE.equals(format) ? "\"" : "\" style:num-suffix=\".\"")
+                        .append(" style:num-format=\"")
                         .append(format.length() == 0 ? formats[(l - 1) % 3] : odfNumFormat(format)).append('"');
                 if (multi && l > 1) {
                     b.append(" text:display-levels=\"").append(l).append('"');
