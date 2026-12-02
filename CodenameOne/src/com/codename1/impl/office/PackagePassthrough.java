@@ -4191,8 +4191,13 @@ public final class PackagePassthrough {
                 continue;
             }
             String kind = tail(type);
-            if (!in(kind, CARRY) && !in(kind, PRESENTATION_CARRY)) {
+            boolean appProps = "extendedProperties".equals(kind) || "extended-properties".equals(kind);
+            if (!appProps && !in(kind, CARRY) && !in(kind, PRESENTATION_CARRY)) {
                 continue;
+            }
+            if (appProps) {
+                // a Strict package names it in its own namespace; the copy is transitional
+                type = EP_REL;
             }
             String path = ZipParts.resolve(owner, target);
             if (!src.containsKey(path) || moved.containsKey(path)) {
@@ -4205,8 +4210,64 @@ public final class PackagePassthrough {
                 continue;
             }
             String placed = carryPart(src, out, path, carried, moved);
+            if (appProps) {
+                carried.put(placed, appProperties(src.get(path)));
+            }
             extra.append("<Relationship Id=\"rIdCn1P").append(ids[0]++).append("\" Type=\"")
                     .append(attr(type)).append("\" Target=\"/").append(attr(placed)).append("\"/>");
+        }
+    }
+
+    private static final String EP_REL =
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties";
+
+    /// The application properties (`docProps/app.xml`) still true of a document the writer
+    /// saved: what names its setting rather than its content. The statistics (pages, words,
+    /// characters, lines, editing time), the titles of its parts and the saving application
+    /// describe the file as it was, so they are left out rather than written stale; the next
+    /// application to save recomputes them.
+    static final String[] APP_PROPERTIES_KEPT = {"Template", "Manager", "Company", "HyperlinkBase"};
+
+    /// `source`, an application properties part in either the transitional or the Strict
+    /// namespace, reduced to [#APP_PROPERTIES_KEPT] in the transitional namespace.
+    static byte[] appProperties(byte[] source) {
+        String x = source == null ? "" : str(source);
+        StringBuilder b = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+                + "<Properties xmlns=\"" + EP + "\" xmlns:vt=\"" + VT + "\">");
+        for (String name : APP_PROPERTIES_KEPT) {
+            String v = simpleElement(x, name);
+            if (v != null && v.length() > 0) {
+                b.append('<').append(name).append('>').append(v).append("</").append(name).append('>');
+            }
+        }
+        return utf8(b.append("</Properties>").toString());
+    }
+
+    /// The raw (still escaped) text of the first element called `name`, with or without a
+    /// prefix, holding text alone; null when there is none.
+    private static String simpleElement(String x, String name) {
+        int from = 0;
+        while (true) {
+            int lt = x.indexOf('<', from);
+            if (lt < 0) {
+                return null;
+            }
+            int gt = x.indexOf('>', lt);
+            if (gt < 0) {
+                return null;
+            }
+            String tag = x.substring(lt + 1, gt);
+            int colon = tag.indexOf(':');
+            String local = colon >= 0 ? tag.substring(colon + 1) : tag;
+            if (local.equals(name)) {
+                int end = x.indexOf("</" + tag + '>', gt);
+                if (end < 0) {
+                    return null;
+                }
+                String v = x.substring(gt + 1, end);
+                return v.indexOf('<') >= 0 ? null : v;
+            }
+            from = gt;
         }
     }
 
@@ -4340,6 +4401,7 @@ public final class PackagePassthrough {
             return;
         }
         StringBuilder extra = new StringBuilder();
+        Set<String> drawings = new HashSet<String>();
         for (Map<String, String> r : tags(rels, "Relationship")) {
             String id = r.get("Id");
             String type = r.get("Type");
@@ -4355,6 +4417,10 @@ public final class PackagePassthrough {
                 }
                 String to = moved.get(path);
                 target = "/" + (to != null ? to : carryPart(src, out, path, carried, moved));
+                if (type.endsWith("/diagramData") && to == null) {
+                    keptDiagramDrawing(src, out, srcMain, rels, path, target.substring(1), carried,
+                            moved, drawings, extra);
+                }
             }
             extra.append("<Relationship Id=\"").append(attr(KEPT_ID + id)).append("\" Type=\"")
                     .append(attr(type)).append("\" Target=\"").append(attr(target)).append('"');
@@ -4370,6 +4436,43 @@ public final class PackagePassthrough {
                 cur = utf8(RELS_HEAD + RELS_END);
             }
             result.put(relPart, insertBefore(cur, RELS_END, extra));
+        }
+    }
+
+    /// Carries the drawing of a kept SmartArt diagram whose data part `dataPath` was just copied
+    /// to `placed`: the data part names its drawing by a relationship of the main part
+    /// (`dataModelExt relId`) that the kept markup never names. The copy is pointed at a kept
+    /// id for it, and that relationship joins `extra` once (`drawings` records it).
+    private static void keptDiagramDrawing(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, byte[] rels, String dataPath, String placed, Map<String, byte[]> carried,
+            Map<String, String> moved, Set<String> drawings, StringBuilder extra) {
+        String dm = str(src.get(dataPath));
+        int ext = dm.indexOf("dataModelExt");
+        String drawingId = ext < 0 ? null : attrAfter(dm.substring(ext), "relId=\"");
+        if (drawingId == null || drawingId.length() == 0) {
+            return;
+        }
+        for (Map<String, String> r : tags(rels, "Relationship")) {
+            String t = r.get("Target");
+            if (!drawingId.equals(r.get("Id")) || t == null || r.get("Type") == null
+                    || "External".equals(r.get("TargetMode"))) {
+                continue;
+            }
+            String path = ZipParts.resolve(srcMain, t);
+            if (!src.containsKey(path)) {
+                return;
+            }
+            carried.put(placed, utf8(dm.substring(0, ext) + replaceFirstAttr(dm.substring(ext),
+                    "relId=\"" + drawingId + "\"", "relId=\"" + KEPT_ID + "Dsp" + drawingId + "\"")));
+            if (!drawings.add(drawingId)) {
+                return;
+            }
+            String to = moved.get(path);
+            String dest = to != null ? to : carryPart(src, out, path, carried, moved);
+            extra.append("<Relationship Id=\"").append(attr(KEPT_ID + "Dsp" + drawingId))
+                    .append("\" Type=\"").append(attr(r.get("Type"))).append("\" Target=\"/")
+                    .append(attr(dest)).append("\"/>");
+            return;
         }
     }
 
