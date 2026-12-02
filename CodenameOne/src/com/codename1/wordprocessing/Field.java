@@ -39,6 +39,11 @@ public final class Field implements Inline {
     /// that no file format stores.
     public final boolean showCode;
 
+    // the OpenDocument data style that formats the result (style:data-style-name) and its
+    // markup as the file gave it, both null when none; dropped with a new instruction
+    final String odfDataStyleName;
+    final String odfDataStyle;
+
     /// Creates a field.
     ///
     /// #### Parameters
@@ -64,6 +69,13 @@ public final class Field implements Inline {
     ///
     /// - `showCode`: whether it displays its instruction instead of its result
     public Field(String instruction, String result, boolean locked, boolean showCode) {
+        this(instruction, result, locked, showCode, null, null);
+    }
+
+    private Field(String instruction, String result, boolean locked, boolean showCode, String dataStyleName,
+            String dataStyle) {
+        this.odfDataStyleName = dataStyleName == null || dataStyle == null ? null : dataStyleName;
+        this.odfDataStyle = this.odfDataStyleName == null ? null : dataStyle;
         this.instruction = instruction == null ? "" : instruction.trim();
         this.result = result == null ? "" : result;
         this.locked = locked;
@@ -80,7 +92,7 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withLocked(boolean value) {
-        return new Field(instruction, result, value, showCode);
+        return new Field(instruction, result, value, showCode, odfDataStyleName, odfDataStyle);
     }
 
     /// A copy that shows its code, or its result.
@@ -93,7 +105,7 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withShowCode(boolean value) {
-        return new Field(instruction, result, locked, value);
+        return new Field(instruction, result, locked, value, odfDataStyleName, odfDataStyle);
     }
 
     /// A copy with a new instruction, keeping the result until the next update.
@@ -107,6 +119,11 @@ public final class Field implements Inline {
     /// the field
     public Field withInstruction(String value) {
         return new Field(value, result, locked, showCode);
+    }
+
+    /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
+    Field withOdfDataStyle(String name, String markup) {
+        return new Field(instruction, result, locked, showCode, name, markup);
     }
 
     /// The first word of the instruction, upper-cased in ASCII: `PAGE`, `DATE`, `=` ...
@@ -142,7 +159,7 @@ public final class Field implements Inline {
     ///
     /// the field
     public Field withResult(String value) {
-        return new Field(instruction, value, locked, showCode);
+        return new Field(instruction, value, locked, showCode, odfDataStyleName, odfDataStyle);
     }
 
     @Override

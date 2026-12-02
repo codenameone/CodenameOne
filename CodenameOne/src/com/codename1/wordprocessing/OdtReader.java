@@ -47,6 +47,8 @@ final class OdtReader {
 
     private final Map<String, byte[]> parts;
     private final long[] budget = {XmlScanner.MAX_DOCUMENT};
+    // data styles by name, as markup an OpenDocument writer can put back
+    private final Map<String, String> dataStyles = new HashMap<String, String>();
     // the frames kept for the writer, made on the first frame
     private OdfFrames frames;
     private final Ids ids = new Ids();
@@ -119,6 +121,8 @@ final class OdtReader {
         // a table style's children and a column style's properties, as markup kept for a writer
         String tableRaw;
         String columnRaw;
+        // a cell style's style:data-style-name
+        String dataStyle;
         Table.CellFormat cell;
         final DocxReader.Props run = new DocxReader.Props();
         final DocxReader.Para para = new DocxReader.Para();
@@ -369,6 +373,15 @@ final class OdtReader {
                 continue;
             }
             String n = x.name;
+            if (x.qname != null && x.qname.startsWith("number:") && n.endsWith("-style")) {
+                // a data style (date, time, number ...), kept as markup for the field naming it
+                String name = x.attr("name");
+                String raw = keptRaw(x.rawElement());
+                if (name != null && raw != null) {
+                    dataStyles.put(name, raw);
+                }
+                continue;
+            }
             if ("style".equals(n) || "default-style".equals(n)) {
                 Style s = new Style();
                 s.name = "default-style".equals(n) ? "!default-" + x.attr("family")
@@ -383,6 +396,8 @@ final class OdtReader {
                     s.parent = "!default-" + x.attr("family");
                 }
                 s.listStyle = x.attr("list-style-name");
+                // resolved when a cell uses the style: a file may define its data styles after it
+                s.dataStyle = "table-cell".equals(s.family) ? x.attr("data-style-name") : null;
                 String outline = x.attr("default-outline-level");
                 if (outline != null) {
                     try {
@@ -456,6 +471,11 @@ final class OdtReader {
                         s.rowHeight = length(h != null ? h : x.attr("row-height"), 0);
                     } else if ("table-cell-properties".equals(c)) {
                         s.cell = cellProperties(x);
+                        String kids = childrenOf(keptRaw(x.rawElement(), true));
+                        if (kids.length() > 0) {
+                            s.cell = s.cell.withOdfChildren(kids);
+                        }
+                        continue;
                     }
                     x.skipElement();
                 }
@@ -1389,10 +1409,13 @@ final class OdtReader {
                     instruction = "MERGEFIELD \"" + (column == null ? "" : column) + "\"";
                 }
                 boolean fixed = "true".equals(x.attr("fixed"));
+                String dataStyle = x.attr("data-style-name");
                 String shown = x.elementText();
-                p.text.append(new Field(instruction != null ? instruction : fieldInstruction(n),
-                        shown, fixed),
-                        style(props, p.link, p.revision));
+                Field field = new Field(instruction != null ? instruction : fieldInstruction(n), shown, fixed);
+                if (dataStyle != null) {
+                    field = field.withOdfDataStyle(dataStyle, dataStyles.get(dataStyle));
+                }
+                p.text.append(field, style(props, p.link, p.revision));
                 p.space = false;
             } else if (referenceField(n, x, p, props)) {
                 p.space = false;
@@ -2033,17 +2056,48 @@ final class OdtReader {
 
     /// Prefixes the OpenDocument writer declares, so kept markup in them is well formed there.
     private static final String[] WRITER_PREFIXES = {"style", "fo", "table", "text", "draw",
-        "svg", "xlink", "loext", "office", "dc", "meta", "config"};
+        "svg", "xlink", "loext", "office", "dc", "meta", "config", "number"};
 
     /// `raw` as markup an OpenDocument writer can put back: null when it names a prefix the
     /// writer does not declare, and without its children when they point into the package
     /// (a background picture the writer does not carry).
     static String keptRaw(String raw) {
+        return keptRaw(raw, false);
+    }
+
+    /// The children of kept markup `raw` (see `keptRaw`), "" when it has none or is null.
+    static String childrenOf(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        int gt = raw.indexOf('>');
+        int close = raw.lastIndexOf("</");
+        if (gt < 1 || raw.charAt(gt - 1) == '/' || close <= gt) {
+            return "";
+        }
+        return raw.substring(gt + 1, close);
+    }
+
+    /// Whether every `xlink:href` of `raw` names a picture inside the package, which the
+    /// package passthrough carries with the markup that names it.
+    static boolean onlyPackagePictures(String raw) {
+        String marker = "xlink:href=\"";
+        for (int i = raw.indexOf(marker); i >= 0; i = raw.indexOf(marker, i + 1)) {
+            int q = i + marker.length();
+            if (!raw.startsWith("Pictures/", q) && !raw.startsWith("./Pictures/", q)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// `keptRaw`, keeping children that name only pictures inside the package when `pictures`.
+    static String keptRaw(String raw, boolean pictures) {
         if (raw == null) {
             return null;
         }
         String r = raw;
-        if (r.indexOf("xlink:href") >= 0) {
+        if (r.indexOf("xlink:href") >= 0 && !(pictures && onlyPackagePictures(r))) {
             int gt = r.indexOf('>');
             if (gt < 0) {
                 return null;
@@ -2134,6 +2188,9 @@ final class OdtReader {
             Style cellStyle = styles.get(x.attr("style-name"));
             Table.CellFormat format = cellStyle == null || cellStyle.cell == null ? Table.CellFormat.DEFAULT
                     : cellStyle.cell;
+            if (cellStyle != null && cellStyle.dataStyle != null && dataStyles.containsKey(cellStyle.dataStyle)) {
+                format = format.withOdfDataStyle(cellStyle.dataStyle, dataStyles.get(cellStyle.dataStyle));
+            }
             List<Block> cell = new ArrayList<Block>();
             content(x, cell, null);
             for (int k = 0; k < cols && row.size() < MAX_COLUMNS; k++) {

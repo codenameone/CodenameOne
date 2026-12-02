@@ -693,6 +693,14 @@ public final class Table implements Block {
         /// The direction the cell's text runs: `HORIZONTAL`, `TOP_TO_BOTTOM` or `BOTTOM_TO_TOP`.
         public final int textDirection;
 
+        // the children of an OpenDocument style:table-cell-properties the model does not hold
+        // (a background picture), as markup the OpenDocument writer puts back; "" when none
+        final String odfChildren;
+        // the OpenDocument data style the cell's style names (style:data-style-name) and its
+        // markup as the file gave it; both null when none
+        final String odfDataStyleName;
+        final String odfDataStyle;
+
         /// Creates a cell format.
         ///
         /// #### Parameters
@@ -712,6 +720,14 @@ public final class Table implements Block {
 
         private CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin,
                 int textDirection) {
+            this(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, "", null, null);
+        }
+
+        private CellFormat(int shading, float borderWidth, int borderColor, int verticalAlign, float margin,
+                int textDirection, String odfChildren, String dataStyleName, String dataStyle) {
+            this.odfChildren = odfChildren == null ? "" : odfChildren;
+            this.odfDataStyleName = dataStyleName == null || dataStyle == null ? null : dataStyleName;
+            this.odfDataStyle = this.odfDataStyleName == null ? null : dataStyle;
             this.textDirection = textDirection == TOP_TO_BOTTOM || textDirection == BOTTOM_TO_TOP
                     ? textDirection : HORIZONTAL;
             this.shading = shading < 0 ? -1 : shading & 0xffffff;
@@ -731,7 +747,9 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withShading(int value) {
-            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection);
+            // a new fill replaces a background picture the file gave, so that markup goes
+            return new CellFormat(value, borderWidth, borderColor, verticalAlign, margin, textDirection, "",
+                    odfDataStyleName, odfDataStyle);
         }
 
         /// A copy with other borders.
@@ -746,7 +764,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withBorder(float width, int color) {
-            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection);
+            return new CellFormat(shading, width, color, verticalAlign, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
         }
 
         /// A copy with another vertical alignment.
@@ -759,7 +777,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withVerticalAlign(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection);
+            return new CellFormat(shading, borderWidth, borderColor, value, margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
         }
 
         /// A copy with another margin.
@@ -772,7 +790,7 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withMargin(float value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection);
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, value, textDirection, odfChildren, odfDataStyleName, odfDataStyle);
         }
 
         /// A copy whose text runs another way.
@@ -785,7 +803,19 @@ public final class Table implements Block {
         ///
         /// the copy
         public CellFormat withTextDirection(int value) {
-            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value);
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, value, odfChildren, odfDataStyleName, odfDataStyle);
+        }
+
+        /// A copy carrying OpenDocument cell property children as markup; see `odfChildren`.
+        CellFormat withOdfChildren(String value) {
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection, value,
+                    odfDataStyleName, odfDataStyle);
+        }
+
+        /// A copy formatted by an OpenDocument data style; see `odfDataStyle`.
+        CellFormat withOdfDataStyle(String name, String markup) {
+            return new CellFormat(shading, borderWidth, borderColor, verticalAlign, margin, textDirection,
+                    odfChildren, name, markup);
         }
 
         /// Whether the text runs vertically.
@@ -823,7 +853,13 @@ public final class Table implements Block {
             CellFormat f = (CellFormat) o;
             return shading == f.shading && Float.compare(borderWidth, f.borderWidth) == 0
                     && borderColor == f.borderColor && verticalAlign == f.verticalAlign
-                    && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection;
+                    && Float.compare(margin, f.margin) == 0 && textDirection == f.textDirection
+                    && odfChildren.equals(f.odfChildren) && same(odfDataStyle, f.odfDataStyle)
+                    && same(odfDataStyleName, f.odfDataStyleName);
+        }
+
+        private static boolean same(String a, String b) {
+            return a == null ? b == null : a.equals(b);
         }
 
         /// A hash consistent with `equals`.
@@ -834,7 +870,8 @@ public final class Table implements Block {
         @Override
         public int hashCode() {
             return ((shading * 31 + Float.floatToIntBits(borderWidth)) * 31 + borderColor) * 31
-                    + verticalAlign * 7 + Float.floatToIntBits(margin) + textDirection * 131;
+                    + verticalAlign * 7 + Float.floatToIntBits(margin) + textDirection * 131
+                    + odfChildren.hashCode();
         }
     }
 

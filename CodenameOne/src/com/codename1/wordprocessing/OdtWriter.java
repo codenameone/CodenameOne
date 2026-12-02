@@ -90,6 +90,8 @@ final class OdtWriter {
     // cell and row automatic styles: properties element -> style name
     private final Map<String, String> cellStyles = new LinkedHashMap<String, String>();
     private final Map<String, String> rowStyles = new LinkedHashMap<String, String>();
+    // the data styles fields name, by name, as the file gave them
+    private final Map<String, String> dataStyles = new LinkedHashMap<String, String>();
     /// The page of every section that starts on a new page, by its master page's name.
     private final Map<String, PageSpec> masters = new LinkedHashMap<String, PageSpec>();
     private final List<String> sectionStyles = new ArrayList<String>();
@@ -180,6 +182,9 @@ final class OdtWriter {
                     .append(g.getKey());
         }
         columnStyles(content);
+        for (String d : dataStyles.values()) {
+            content.append(d);
+        }
         for (String g : sectionStyles) {
             content.append(g);
         }
@@ -441,6 +446,9 @@ final class OdtWriter {
                     .append(g.getKey());
         }
         columnStyles(b);
+        for (String d : dataStyles.values()) {
+            b.append(d);
+        }
         int n = 0;
         for (PageSpec p : masters.values()) {
             n++;
@@ -1205,6 +1213,10 @@ final class OdtWriter {
             if (f.locked) {
                 b.append(" text:fixed=\"true\"");
             }
+            if (f.odfDataStyleName != null) {
+                dataStyles.put(f.odfDataStyleName, f.odfDataStyle);
+                attribute(b, "style:data-style-name", f.odfDataStyleName);
+            }
             if ("database-display".equals(element)) {
                 // a mail merge column, which LibreOffice reads from its own data source
                 b.append(" text:table-name=\"\" text:table-type=\"table\" text:column-name=\"");
@@ -1554,13 +1566,17 @@ final class OdtWriter {
         }
         for (Map.Entry<String, String> c : cellStyles.entrySet()) {
             b.append("<style:style style:name=\"").append(c.getValue())
-                    .append("\" style:family=\"table-cell\"><style:table-cell-properties")
-                    .append(c.getKey()).append("/></style:style>");
+                    .append("\" style:family=\"table-cell\"").append(c.getKey()).append("</style:style>");
         }
     }
 
-    private static String cellProperties(Table.CellFormat f) {
+    private String cellProperties(Table.CellFormat f) {
         StringBuilder p = new StringBuilder();
+        if (f.odfDataStyleName != null) {
+            dataStyles.put(f.odfDataStyleName, f.odfDataStyle);
+            attribute(p, "style:data-style-name", f.odfDataStyleName);
+        }
+        p.append("><style:table-cell-properties");
         if (f.shading >= 0) {
             p.append(" fo:background-color=\"#").append(Ids.hex(f.shading)).append('"');
         }
@@ -1580,6 +1596,12 @@ final class OdtWriter {
         if (f.verticalAlign != Table.CellFormat.TOP) {
             p.append(" style:vertical-align=\"")
                     .append(f.verticalAlign == Table.CellFormat.CENTER ? "middle" : "bottom").append('"');
+        }
+        // the element's tail, so a background picture the file gave is part of the style's key
+        if (f.odfChildren.length() == 0) {
+            p.append("/>");
+        } else {
+            p.append('>').append(f.odfChildren).append("</style:table-cell-properties>");
         }
         return p.toString();
     }
