@@ -1258,7 +1258,7 @@ final class DocxReader {
 
     /// Our name for a style: `Heading1`..`Heading6`, `Title`, `Quote`, `Code`, `Normal`, or the
     /// style's own name.
-    private String styleName(String id, Integer outline) {
+    private String styleName(String id) {
         Style s = id == null ? null : styles.get(id);
         String name = s != null && s.name != null ? s.name : id;
         if (name == null) {
@@ -2051,7 +2051,6 @@ final class DocxReader {
             pendingField = st;
         }
         Para p = stylePara(styleId != null ? styleId : defaultParagraphStyle);
-        Integer styleOutline = p.outline;
         p.overlay(direct);
         String list = Paragraph.NO_LIST;
         String listFormat = "";
@@ -2081,7 +2080,7 @@ final class DocxReader {
                 }
             }
         }
-        String style = styleName(styleId != null ? styleId : defaultParagraphStyle, styleOutline);
+        String style = styleName(styleId != null ? styleId : defaultParagraphStyle);
         RichText built = st.text.build();
         if (built.length() == 1 && built.objectAt(0) instanceof Picture
                 && Paragraph.NO_LIST.equals(list) && (built.runStyle(0).link == null || built.runStyle(0).link.length() == 0)
@@ -2130,7 +2129,6 @@ final class DocxReader {
             if (changeProps(direct.change, "pPr", oldDirect, oldSid, null)) {
                 String oldId = oldSid[0] != null ? oldSid[0] : defaultParagraphStyle;
                 Para old = stylePara(oldId);
-                Integer oldOutline = old.outline;
                 old.overlay(oldDirect);
                 String oldList = list;
                 String oldFormat = listFormat;
@@ -2157,7 +2155,7 @@ final class DocxReader {
                         }
                     }
                 }
-                before = makeParagraph(st, old, oldDirect, styleName(oldId, oldOutline), oldList,
+                before = makeParagraph(st, old, oldDirect, styleName(oldId), oldList,
                         oldLevel, oldStart, oldFormat, built, dropLines, dropMargin);
             }
         }
@@ -2304,7 +2302,7 @@ final class DocxReader {
                 // writer leaves the default unnamed, and the reference was in the file.
                 // Its id is kept as the file spelled it ("style0" names Normal in some writers).
                 if (styleId[0] != null && (styleId[0].equals(defaultParagraphStyle)
-                        || "Normal".equals(styleName(styleId[0], null)))) {
+                        || "Normal".equals(styleName(styleId[0])))) {
                     String ref = DocxWriter.PSTYLE_OPEN + attrEsc(styleId[0]) + "\"/>";
                     p.markup = p.markup == null ? ref : p.markup + ref;
                 }
