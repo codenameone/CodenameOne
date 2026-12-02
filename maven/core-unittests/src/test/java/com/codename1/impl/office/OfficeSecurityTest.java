@@ -249,6 +249,16 @@ class OfficeSecurityTest extends UITestBase {
     // ------------------------------------------------------------------ XML
 
     @Test
+    void windowsSeparatorsReadAsZipSeparatorsAndStillCannotClimb() throws IOException {
+        Map<String, byte[]> parts = new LinkedHashMap<String, byte[]>();
+        parts.put("xl\\workbook.xml", new byte[] {'w'});
+        parts.put("xl\\..\\..\\evil.xml", new byte[] {'e'});
+        Map<String, byte[]> read = unzip(zip(parts));
+        assertNotNull(read.get("xl/workbook.xml"), "a backslash is read as the ZIP separator");
+        assertEquals(1, read.size(), "a backslash path that climbs out is still dropped");
+    }
+
+    @Test
     void externalEntitiesNeverResolve() throws IOException {
         String subset = "<!ENTITY xf SYSTEM \"" + canary.toURI() + "\"><!ENTITY xu SYSTEM \"" + url()
                 + "\"><!ENTITY % pe SYSTEM \"" + url() + "\"> %pe;";

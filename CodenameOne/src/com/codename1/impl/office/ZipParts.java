@@ -162,6 +162,9 @@ public final class ZipParts {
                 if (start + csize > d.length) {
                     throw new IOException("The " + kind + " is damaged: truncated entry");
                 }
+                // Some writers store Windows separators (xl\\workbook.xml); read them as the
+                // ZIP separator, so the traversal check below still sees every segment
+                name = name.replace('\\', '/');
                 while (name.startsWith("/")) {
                     name = name.substring(1);
                 }
@@ -233,6 +236,9 @@ public final class ZipParts {
                     continue;
                 }
                 String name = e.getName();
+                // Some writers store Windows separators (xl\\workbook.xml); read them as the
+                // ZIP separator, so the traversal check below still sees every segment
+                name = name.replace('\\', '/');
                 while (name.startsWith("/")) {
                     name = name.substring(1);
                 }
