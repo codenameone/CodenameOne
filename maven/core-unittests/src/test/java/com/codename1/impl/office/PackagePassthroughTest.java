@@ -200,6 +200,35 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void xlsxKeepsSheetProtectionAndSourceDxfs() throws IOException {
+        Map<String, byte[]> p = unzip(fixture("/spreadsheet-fixtures/calc.xlsx"));
+        String lock = "<sheetProtection algorithmName=\"SHA-512\" hashValue=\"aGFzaA==\" "
+                + "saltValue=\"c2FsdA==\" spinCount=\"100000\" sheet=\"1\" formatCells=\"0\"/>";
+        replace(p, "xl/worksheets/sheet1.xml", "</sheetData><mergeCells count=\"1\"><mergeCell ref=\"A15:B15\"/></mergeCells>",
+                "</sheetData>" + lock + "<mergeCells count=\"1\"><mergeCell ref=\"A15:B15\"/></mergeCells>"
+                + "<conditionalFormatting sqref=\"A1\"><cfRule type=\"cellIs\" dxfId=\"0\" priority=\"1\" "
+                + "operator=\"greaterThan\"><formula>1</formula></cfRule></conditionalFormatting>");
+        replace(p, "xl/styles.xml", "</styleSheet>", "<dxfs count=\"1\"><dxf><fill><patternFill>"
+                + "<bgColor theme=\"4\" tint=\"0.39994506668294322\"/></patternFill></fill></dxf></dxfs></styleSheet>");
+        byte[] source = zip(p);
+        Workbook book = Workbook.read(new ByteArrayInputStream(source), Workbook.Format.XLSX);
+        assertTrue(book.getSheet(0).isProtected());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        Map<String, byte[]> saved = unzip(out.toByteArray());
+        // the password hash and every lock as read, not a passwordless default
+        assertTrue(str(saved.get("xl/worksheets/sheet1.xml")).contains(lock));
+        // the theme colour the model cannot hold is the source's record
+        assertTrue(str(saved.get("xl/styles.xml")).contains("<bgColor theme=\"4\" tint=\"0.39994506668294322\"/>"));
+        book.getSheet(0).setProtected(false);
+        book.getSheet(0).setProtected(true);
+        out = new ByteArrayOutputStream();
+        book.write(out, Workbook.Format.XLSX);
+        String again = str(unzip(out.toByteArray()).get("xl/worksheets/sheet1.xml"));
+        assertTrue(again.contains("<sheetProtection") && !again.contains("hashValue"));
+    }
+
+    @Test
     void xlsmKeepsMacrosAndNamesPivotTables() throws IOException {
         byte[] plain = xlsx(fixture("/spreadsheet-fixtures/calc.xlsx"));
         assertEquals(new ArrayList<String>(), PackagePassthrough.losses(plain,
