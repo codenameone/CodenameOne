@@ -3960,7 +3960,7 @@ public final class PackagePassthrough {
             Set<String> taken = shapeIds(o);
             for (int k = 0; k < kids.size(); k++) {
                 String frame = s.substring(kids.get(k)[0], kids.get(k)[1]);
-                if (!keptFrame(frame) || modelReadsFrame(frame, sp, src)) {
+                if (!keptFrame(frame) || modelReadsFrame(frame, sp, src, o, k)) {
                     continue;
                 }
                 List<String> ids = new ArrayList<String>();
@@ -4060,11 +4060,15 @@ public final class PackagePassthrough {
     /// `slide` after all, so the model's own element (carried as read while unedited) stands
     /// for it: an embedded object with a preview picture or none at all, and a SmartArt
     /// diagram whose data names a drawing the slide relates to. Such a frame is never written
-    /// back a second time.
-    private static boolean modelReadsFrame(String frame, String slide, Map<String, byte[]> src) {
+    /// back a second time. The written slide is `written`; `place` is the frame's place in
+    /// the source shape tree.
+    private static boolean modelReadsFrame(String frame, String slide, Map<String, byte[]> src,
+            String written, int place) {
         if (frame.indexOf("oleObj") >= 0) {
-            // one with no preview at all is read as an element without a picture
+            // one with no preview at all is read as an element without a picture, which the
+            // written slide marks for the source markup to be put back in its place
             return frame.indexOf("<p:pic") < 0 && frame.indexOf(":pic>") < 0
+                    && written.indexOf("<!--cn1-src " + place + " ") >= 0
                     || frame.indexOf("<p:pic") >= 0 && frame.indexOf("r:embed=\"") >= 0;
         }
         int rel = frame.indexOf("relIds");

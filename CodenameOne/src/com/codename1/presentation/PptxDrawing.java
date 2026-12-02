@@ -183,13 +183,13 @@ final class PptxDrawing {
 
     // appends each named attribute the node has; false when a value is not plain
     private static boolean attrs(StringBuilder b, PptxNode n, String[] names) {
-        for (int i = 0; i < names.length; i++) {
-            String v = n.attr(names[i]);
+        for (String name : names) {
+            String v = n.attr(name);
             if (v != null) {
                 if (!plain(v)) {
                     return false;
                 }
-                b.append(' ').append(names[i]).append("=\"").append(v).append('"');
+                b.append(' ').append(name).append("=\"").append(v).append('"');
             }
         }
         return true;
