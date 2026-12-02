@@ -1176,10 +1176,10 @@ final class OdtReader {
                     // a section inside a kept one: its start tag opens inside the outer
                     // section and its close ends only itself, so the nesting goes back as read
                     PageSpec around = pageNow();
-                    out.add(new SectionBreak(ids.next('p'), cols > 1
-                            ? around.withColumns(cols, st.columnGap) : around, false).withOdfSection(
-                            new OdfFrames.Kept(NESTED + head.xml, head.styles, head.parts,
-                                    head.types)));
+                    SectionBreak nestedOpen = new SectionBreak(ids.next('p'), cols > 1
+                            ? around.withColumns(cols, st.columnGap) : around, false);
+                    out.add(nestedOpen.withOdfSection(new OdfFrames.Kept(NESTED + head.xml,
+                            head.styles, head.parts, head.types)));
                     sectionDepth++;
                     content(x, out, null);
                     sectionDepth--;
