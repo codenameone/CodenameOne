@@ -1173,6 +1173,7 @@ public final class PackagePassthrough {
         }
         if (type.endsWith(".slide+xml")) {
             danglingRefs(src, out, srcPath, outPath, o, rels, result, carried, moved);
+            o = shapeExtensions(s, o);
         }
         String merged = RawXml.mergeOrdered(refs(s, rels.keySet()), o, known, m[2]);
         if (merged.equals(o)) {
@@ -1216,6 +1217,106 @@ public final class PackagePassthrough {
                     extra));
         }
         return utf8(merged);
+    }
+
+    /// The extension lists of a shape's `p:cNvPr` (its `a16:creationId`) and `p:nvPr` (a
+    /// table's `p14:modId`), which the model never holds, put back on the written shape with
+    /// the same id and name when it has none. They identify the shape to PowerPoint's
+    /// co-authoring and are never edited, so the source's values are the real ones. A list
+    /// whose prefixes are declared outside it stays behind, since it would not parse alone.
+    static String shapeExtensions(String src, String out) {
+        StringBuilder b = new StringBuilder(out.length() + 256);
+        int pos = 0;
+        int at = out.indexOf("<p:cNvPr ");
+        while (at >= 0) {
+            int end = out.indexOf('>', at);
+            if (end < 0) {
+                break;
+            }
+            String tag = out.substring(at, end + 1);
+            String id = attrValue(tag, "id");
+            String name = attrValue(tag, "name");
+            String key = id == null || name == null ? null
+                    : "<p:cNvPr id=\"" + id + "\" name=\"" + name + "\"";
+            int from = key == null ? -1 : src.indexOf(key);
+            if (from >= 0 && src.indexOf(key, from + 1) < 0) {
+                int sNv = src.indexOf("<p:nvPr", from);
+                int sClose = src.indexOf("</p:cNvPr>", from);
+                boolean empty = src.charAt(src.indexOf('>', from) - 1) == '/';
+                String ext = !empty && sClose >= 0 && (sNv < 0 || sClose < sNv)
+                        ? lastList(src.substring(from, sClose), "<a:extLst>", "</a:extLst>") : null;
+                String nvExt = null;
+                if (sNv >= 0) {
+                    int nvEnd = src.indexOf("</p:nvPr>", sNv);
+                    int next = src.indexOf("<p:cNvPr ", from + 1);
+                    if (nvEnd >= 0 && (next < 0 || nvEnd < next)) {
+                        nvExt = lastList(src.substring(sNv, nvEnd), "<p:extLst>", "</p:extLst>");
+                    }
+                }
+                b.append(out, pos, at);
+                pos = at;
+                if (ext != null && tag.endsWith("/>")) {
+                    b.append(tag, 0, tag.length() - 2).append('>').append(ext).append("</p:cNvPr>");
+                    pos = end + 1;
+                } else if (ext != null && out.indexOf("</p:cNvPr>", end) >= 0
+                        && out.substring(end, out.indexOf("</p:cNvPr>", end)).indexOf("extLst") < 0) {
+                    int c = out.indexOf("</p:cNvPr>", end);
+                    b.append(out, at, c).append(ext);
+                    pos = c;
+                }
+                int wNv = out.indexOf("<p:nvPr", pos);
+                int nextW = out.indexOf("<p:cNvPr ", end + 1);
+                if (nvExt != null && wNv >= 0 && (nextW < 0 || wNv < nextW)) {
+                    b.append(out, pos, wNv);
+                    if (out.startsWith("<p:nvPr/>", wNv)) {
+                        b.append("<p:nvPr>").append(nvExt).append("</p:nvPr>");
+                        pos = wNv + 9;
+                    } else {
+                        int c = out.indexOf("</p:nvPr>", wNv);
+                        if (c >= 0 && out.substring(wNv, c).indexOf("extLst") < 0) {
+                            b.append(out, wNv, c).append(nvExt);
+                            pos = c;
+                        } else {
+                            pos = wNv;
+                        }
+                    }
+                }
+            }
+            at = out.indexOf("<p:cNvPr ", Math.max(end, pos));
+        }
+        return b.append(out.substring(pos)).toString();
+    }
+
+    /// The `open`..`close` list ending `xml`'s direct content, or null when there is none or it
+    /// uses a prefix it does not declare itself.
+    private static String lastList(String xml, String open, String close) {
+        int a = xml.lastIndexOf(open);
+        int e = xml.lastIndexOf(close);
+        if (a < 0 || e < a) {
+            return null;
+        }
+        String list = xml.substring(a, e + close.length());
+        if (list.indexOf(" r:") >= 0) {
+            return null;
+        }
+        int i = list.indexOf('<');
+        while (i >= 0) {
+            int colon = list.indexOf(':', i);
+            int stop = list.indexOf(' ', i);
+            int gt = list.indexOf('>', i);
+            if (stop < 0 || gt >= 0 && gt < stop) {
+                stop = gt;
+            }
+            if (colon > i + 1 && stop > colon && list.charAt(i + 1) != '/') {
+                String prefix = list.substring(i + 1, colon);
+                if (!"a".equals(prefix) && !"p".equals(prefix) && !"r".equals(prefix)
+                        && list.indexOf("xmlns:" + prefix + "=") < 0) {
+                    return null;
+                }
+            }
+            i = list.indexOf('<', i + 1);
+        }
+        return list;
     }
 
     /// Relationships a written slide names but does not declare, taken from the source slide

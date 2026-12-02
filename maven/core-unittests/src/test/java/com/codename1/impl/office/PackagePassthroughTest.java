@@ -698,6 +698,29 @@ class PackagePassthroughTest {
         assertIntact(s);
     }
 
+    @Test
+    void pptxShapeKeepsItsUneditedExtensionLists() {
+        String ext = "<a:extLst><a:ext uri=\"{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}\"><a16:creationId "
+                + "xmlns:a16=\"http://schemas.microsoft.com/office/drawing/2014/main\" id=\"{1234}\"/></a:ext></a:extLst>";
+        String nv = "<p:extLst><p:ext uri=\"{D42A27DB-BD31-4B8C-83A1-F6EECF244321}\"><p14:modId "
+                + "xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"42\"/></p:ext></p:extLst>";
+        String src = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Table 3\">" + ext
+                + "</p:cNvPr><p:cNvGraphicFramePr/><p:nvPr>" + nv + "</p:nvPr></p:nvGraphicFramePr></p:graphicFrame>"
+                + "<p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Other\"><a:extLst><x:y/></a:extLst></p:cNvPr>"
+                + "<p:cNvSpPr/><p:nvPr/></p:nvSpPr></p:sp>";
+        String out = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"4\" name=\"Table 3\"/>"
+                + "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr></p:graphicFrame>"
+                + "<p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"Other\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr></p:sp>"
+                + "<p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"New\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr></p:sp>";
+        String kept = PackagePassthrough.shapeExtensions(src, out);
+        assertTrue(kept.contains("<p:cNvPr id=\"4\" name=\"Table 3\">" + ext + "</p:cNvPr>"), kept);
+        assertTrue(kept.contains("<p:nvPr>" + nv + "</p:nvPr>"), kept);
+        // an undeclared prefix would not parse, and a new shape takes nothing
+        assertTrue(kept.contains("<p:cNvPr id=\"5\" name=\"Other\"/>"), kept);
+        assertTrue(kept.contains("<p:cNvPr id=\"6\" name=\"New\"/><p:cNvSpPr/><p:nvPr/>"), kept);
+        assertEquals(out, PackagePassthrough.shapeExtensions(out, out));
+    }
+
     /// Every internal relationship target of the package exists.
     private static void assertIntact(Map<String, byte[]> s) {
         for (Map.Entry<String, byte[]> e : s.entrySet()) {
