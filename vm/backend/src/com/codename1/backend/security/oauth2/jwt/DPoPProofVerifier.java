@@ -123,7 +123,7 @@ public final class DPoPProofVerifier {
         // sender holds the private half, which the token is bound to.
         DefaultJwtDecoder decoder = DefaultJwtDecoder.withJwkSource(JwkSet.of(jwk.withKeyId(header.get("kid") instanceof String ? (String) header.get("kid") : null)))
                 .jwsAlgorithms(ALGORITHMS).build();
-        decoder.requireType("dpop+jwt");
+        decoder.setAcceptedTypes(false, "dpop+jwt");
         decoder.setJwtValidator(AcceptAll.INSTANCE);
         Jwt jwt;
         try {

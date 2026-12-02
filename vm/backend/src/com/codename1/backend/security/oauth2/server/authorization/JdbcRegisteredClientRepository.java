@@ -84,6 +84,12 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
         settings.put("requireAuthorizationConsent",
                 Boolean.valueOf(client.getClientSettings().isRequireAuthorizationConsent()));
         ClientSettings c = client.getClientSettings();
+        if (!c.getPostLogoutRedirectUris().isEmpty()) {
+            settings.put("postLogoutRedirectUris", new ArrayList<Object>(c.getPostLogoutRedirectUris()));
+        }
+        if (c.getBackChannelLogoutUri() != null) {
+            settings.put("backChannelLogoutUri", c.getBackChannelLogoutUri());
+        }
         if (c.isRequireDPoP()) {
             settings.put("requireDPoP", Boolean.TRUE);
         }
@@ -231,7 +237,15 @@ public final class JdbcRegisteredClientRepository implements RegisteredClientRep
                         && flag(settings, "introspectAnyToken"))
                 .requirePushedAuthorizationRequests(settings.containsKey("requirePushedAuthorizationRequests")
                         && flag(settings, "requirePushedAuthorizationRequests"))
-                .requireDPoP(settings.containsKey("requireDPoP") && flag(settings, "requireDPoP"));
+                .requireDPoP(settings.containsKey("requireDPoP") && flag(settings, "requireDPoP"))
+                .backChannelLogoutUri(text(settings, "backChannelLogoutUri"));
+        if (settings.get("postLogoutRedirectUris") instanceof List) {
+            for (Object uri : (List) settings.get("postLogoutRedirectUris")) {
+                if (uri instanceof String) {
+                    c.postLogoutRedirectUri((String) uri);
+                }
+            }
+        }
         String algorithm = text(settings, "tokenEndpointAuthenticationSigningAlgorithm");
         if (algorithm != null) {
             SignatureAlgorithm named = SignatureAlgorithm.from(algorithm);

@@ -417,8 +417,7 @@ class AuthorizationServerTest {
                 assertEquals(issuer + "/userinfo", m.get("userinfo_endpoint"));
                 assertEquals(issuer + "/oauth2/revoke", m.get("revocation_endpoint"));
                 assertEquals(issuer + "/oauth2/jwks", m.get("jwks_uri"));
-                // No RP-initiated logout, and none advertised.
-                assertNull(m.get("end_session_endpoint"));
+                assertEquals(issuer + "/connect/logout", m.get("end_session_endpoint"));
                 // The repository also holds orders:read, but cannot enumerate all scopes.
                 assertFalse(m.containsKey("scopes_supported"));
                 assertEquals(issuer + "/oauth2/device_authorization",

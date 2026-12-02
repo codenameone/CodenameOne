@@ -76,9 +76,9 @@ public final class DefaultJwtDecoder implements JwtDecoder {
     private final JwkSource keys;
     private final List<JwsAlgorithm> algorithms;
     // Null: an access or ID token (typ absent, JWT or at+jwt). Otherwise the
-    // one typ accepted, and required: how a DPoP proof is read, and why one
-    // can never pass for a token.
-    private String requiredType;
+    // types accepted, compared without case.
+    private String[] acceptedTypes;
+    private boolean acceptUntyped = true;
     private OAuth2TokenValidator<Jwt> validator = JwtValidators.createDefault();
 
     private DefaultJwtDecoder(JwkSource keys, List<JwsAlgorithm> algorithms) {
@@ -166,9 +166,18 @@ public final class DefaultJwtDecoder implements JwtDecoder {
 
     /// What a token's claims are put to once its signature has verified;
     /// [JwtValidators#createDefault] unless set.
-    /// Accepts only tokens whose `typ` is `type`; see [DPoPProofVerifier].
-    void requireType(String type) {
-        this.requiredType = type;
+    /// Accepts only tokens whose `typ` header is one of `types` -- a DPoP
+    /// proof's `dpop+jwt`, a logout token's `logout+jwt` -- in place of the
+    /// default, which takes no type, `JWT` or `at+jwt`. A token of an
+    /// explicit type is thereby never taken for another.
+    ///
+    /// @param acceptUntyped whether a token with no `typ` is accepted too
+    public void setAcceptedTypes(boolean acceptUntyped, String... types) {
+        if (types == null || types.length == 0) {
+            throw new IllegalArgumentException("At least one type is required");
+        }
+        this.acceptedTypes = types.clone();
+        this.acceptUntyped = acceptUntyped;
     }
 
     public void setJwtValidator(OAuth2TokenValidator<Jwt> jwtValidator) {
@@ -225,9 +234,14 @@ public final class DefaultJwtDecoder implements JwtDecoder {
                     + "understand");
         }
         Object type = headers.get("typ");
-        if (requiredType != null) {
-            if (type == null || !requiredType.equalsIgnoreCase(type.toString())) {
-                throw new BadJwtException("The token's type is not " + requiredType);
+        if (acceptedTypes != null) {
+            boolean known = type == null && acceptUntyped;
+            for (int iter = 0 ; !known && type != null && iter < acceptedTypes.length ; iter++) {
+                known = acceptedTypes[iter].equalsIgnoreCase(type.toString());
+            }
+            if (!known) {
+                throw new BadJwtException("The token's type, " + (type == null ? "none"
+                        : printable(type.toString())) + ", is not one this decoder accepts");
             }
         } else if (type != null && !"JWT".equalsIgnoreCase(type.toString())
                 && !"at+jwt".equalsIgnoreCase(type.toString())) {

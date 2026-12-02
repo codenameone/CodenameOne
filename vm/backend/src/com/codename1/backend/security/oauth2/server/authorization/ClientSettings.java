@@ -35,6 +35,9 @@ public final class ClientSettings {
     private final boolean introspectAnyToken;
     private final boolean requirePushedAuthorizationRequests;
     private final boolean requireDPoP;
+    private final java.util.Set<String> postLogoutRedirectUris;
+    private final String backChannelLogoutUri;
+    private final BackChannelLogoutSender logoutSender;
 
     private ClientSettings(Builder b) {
         this.requireProofKey = b.requireProofKey;
@@ -46,6 +49,28 @@ public final class ClientSettings {
         this.introspectAnyToken = b.introspectAnyToken;
         this.requirePushedAuthorizationRequests = b.requirePushedAuthorizationRequests;
         this.requireDPoP = b.requireDPoP;
+        this.postLogoutRedirectUris = java.util.Collections.unmodifiableSet(
+                new java.util.LinkedHashSet<String>(b.postLogoutRedirectUris));
+        this.backChannelLogoutUri = b.backChannelLogoutUri;
+        this.logoutSender = b.logoutSender;
+    }
+
+    /// Where the end-session endpoint may send the browser after signing the
+    /// user out (OpenID Connect RP-Initiated Logout), compared exactly. Empty
+    /// unless set: the endpoint then shows its own page.
+    public java.util.Set<String> getPostLogoutRedirectUris() {
+        return postLogoutRedirectUris;
+    }
+
+    /// Where this server posts a logout token when a user who signed in to
+    /// the client signs out here (OpenID Connect Back-Channel Logout 1.0), or
+    /// null.
+    public String getBackChannelLogoutUri() {
+        return backChannelLogoutUri;
+    }
+
+    BackChannelLogoutSender logoutSender() {
+        return logoutSender;
     }
 
     public static Builder builder() {
@@ -127,6 +152,9 @@ public final class ClientSettings {
         private boolean introspectAnyToken;
         private boolean requirePushedAuthorizationRequests;
         private boolean requireDPoP;
+        private final java.util.Set<String> postLogoutRedirectUris = new java.util.LinkedHashSet<String>();
+        private String backChannelLogoutUri;
+        private BackChannelLogoutSender logoutSender;
 
         Builder() {
         }
@@ -180,6 +208,26 @@ public final class ClientSettings {
         /// See [ClientSettings#isRequireDPoP].
         public Builder requireDPoP(boolean require) {
             this.requireDPoP = require;
+            return this;
+        }
+
+        /// Adds a URI to [ClientSettings#getPostLogoutRedirectUris].
+        public Builder postLogoutRedirectUri(String uri) {
+            if (uri == null || uri.indexOf('\r') >= 0 || uri.indexOf('\n') >= 0 || uri.indexOf(' ') >= 0) {
+                throw new IllegalArgumentException("Not a usable post-logout redirect URI");
+            }
+            postLogoutRedirectUris.add(uri);
+            return this;
+        }
+
+        /// See [ClientSettings#getBackChannelLogoutUri]; https, or http to a
+        /// loopback address.
+        public Builder backChannelLogoutUri(String uri) {
+            if (uri != null && !uri.startsWith("https://") && !loopback(uri)) {
+                throw new IllegalArgumentException("A back-channel logout URI must be https: " + uri);
+            }
+            this.backChannelLogoutUri = uri;
+            this.logoutSender = uri == null ? null : new WebBackChannelLogoutSender();
             return this;
         }
 

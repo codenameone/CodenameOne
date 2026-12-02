@@ -185,12 +185,20 @@ import java.io.IOException;
 /// so behind a load balancer a proof replayed to another node is stopped only
 /// by its one-minute window.
 ///
+/// OpenID Connect logout: `/connect/logout` is the end-session endpoint
+/// (RP-Initiated Logout 1.0), which needs an `id_token_hint` and sends the
+/// browser only to a post-logout redirect URI the client registered. Ending
+/// a session there, or at `/logout`, posts a logout token (Back-Channel
+/// Logout 1.0) to every client that signed in under it and registered a
+/// back-channel logout URI. Delivery is best effort: one attempt, no retry.
+///
 /// ## Not here
 ///
 /// Remembered consent, the RFC 7592 registration management endpoint,
 /// `client_secret_jwt` (secrets are kept only as hashes), mutual TLS client
-/// authentication, DPoP nonces and `dpop_jkt` at the authorization endpoint, JWT-secured authorization requests, encrypted tokens, the
-/// implicit and password grants, and back-channel or RP-initiated logout.
+/// authentication, DPoP nonces and `dpop_jkt` at the authorization endpoint,
+/// JWT-secured authorization requests, encrypted tokens, the implicit and
+/// password grants, and front-channel logout.
 public final class AuthorizationServerConfigurer extends SecurityConfigurer {
     /// The setting that holds how many device codes one user may try at the
     /// verification page in one window; 10 unless set.
@@ -400,7 +408,58 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                     AntPathRequestMatcher.antMatcher("POST", s.getPushedAuthorizationRequestEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getDeviceAuthorizationEndpoint()),
                     AntPathRequestMatcher.antMatcher("POST", s.getOidcUserInfoEndpoint()),
-                    AntPathRequestMatcher.antMatcher("POST", s.getClientRegistrationEndpoint()));
+                    AntPathRequestMatcher.antMatcher("POST", s.getClientRegistrationEndpoint()),
+                    // Its id_token_hint is the proof a forged request lacks.
+                    AntPathRequestMatcher.antMatcher("POST", s.getEndSessionEndpoint()));
+        }
+        // A user signing out at /logout notifies the clients the session
+        // signed in to. Added now, ahead of the handler that invalidates the
+        // session, where the clients are listed; the server is made later.
+        // Through the hooks, never getConfigurer(LogoutConfigurer.class): that
+        // would link the logout filter into every authorization server.
+        http.logoutHooks().early.add(backChannel);
+    }
+
+    private final Forwarding backChannel = new Forwarding();
+
+    /// Stands in for the server's back-channel handler until the server exists.
+    private static final class Forwarding implements LogoutHandler {
+        private LogoutHandler target;
+
+        @Override
+        public void logout(com.codename1.backend.HttpServer.Request request, Authentication authentication) {
+            if (target != null) {
+                target.logout(request, authentication);
+            }
+        }
+    }
+
+    /// Runs the server's logout handlers, read when it runs: the logout
+    /// configurer fills the list after this configurer is set up. A server
+    /// with no logout configured has none, and then the clients are told and
+    /// the session ends here.
+    private static final class AllHandlers implements LogoutHandler {
+        private final java.util.List<LogoutHandler> handlers;
+        private final LogoutHandler backChannel;
+
+        AllHandlers(java.util.List<LogoutHandler> handlers, LogoutHandler backChannel) {
+            this.handlers = handlers;
+            this.backChannel = backChannel;
+        }
+
+        @Override
+        public void logout(com.codename1.backend.HttpServer.Request request, Authentication authentication) {
+            if (handlers.isEmpty()) {
+                backChannel.logout(request, authentication);
+                com.codename1.backend.HttpSession session = request.getSession(false);
+                if (session != null) {
+                    session.invalidate();
+                }
+                return;
+            }
+            for (LogoutHandler handler : handlers) {
+                handler.logout(request, authentication);
+            }
         }
     }
 
@@ -540,6 +599,8 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                 verificationAttempts, verificationWindow, clock);
         server.clientRegistration(registration);
         server.authorizationConsent(consent, consentPage);
+        backChannel.target = server.backChannelLogout();
+        server.endSessionHandler(new AllHandlers(http.logoutHooks().handlers, backChannel));
         http.addFilter(new OAuth2AuthorizationServerFilter(server),
                 HttpSecurity.ORDER_AUTHORIZATION_SERVER);
         http.addFilter(new OAuth2AuthorizationEndpointFilter(server),

@@ -29,6 +29,9 @@ import com.codename1.backend.HttpServer;
 import com.codename1.backend.HttpSession;
 import com.codename1.backend.Json;
 import com.codename1.backend.security.Authentication;
+import com.codename1.backend.security.LogoutHandler;
+import com.codename1.backend.security.oauth2.core.OAuth2TokenValidator;
+import com.codename1.backend.security.oauth2.core.OAuth2TokenValidatorResult;
 import com.codename1.backend.security.Clock;
 import com.codename1.backend.security.GrantedAuthority;
 import com.codename1.backend.security.InsufficientAuthenticationException;
@@ -105,6 +108,8 @@ public final class OAuth2AuthorizationServer {
     private final JwkSource keys;
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
+    // Verifies an id_token_hint: signed here, at any age.
+    private final JwtDecoder hintDecoder;
     private final PasswordEncoder secrets;
     private final OAuth2TokenCustomizer customizer;
     private final OidcUserInfoMapper userInfo;
@@ -169,6 +174,10 @@ public final class OAuth2AuthorizationServer {
         // only with a key of the algorithm's kind.
         this.decoder = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
                 new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
+        DefaultJwtDecoder hints = DefaultJwtDecoder.withJwkSource(keys).jwsAlgorithms(
+                new JwsAlgorithm[] {SignatureAlgorithm.RS256, SignatureAlgorithm.ES256}).build();
+        hints.setJwtValidator(new AnyTime());
+        this.hintDecoder = hints;
     }
 
     /// Turns on client registration (RFC 7591) at
@@ -265,6 +274,9 @@ public final class OAuth2AuthorizationServer {
             if (path.equals(settings.getDeviceAuthorizationEndpoint())) {
                 return deviceAuthorization(request);
             }
+            if (path.equals(settings.getEndSessionEndpoint())) {
+                return endSession(request);
+            }
             if (path.equals(settings.getOidcUserInfoEndpoint())) {
                 return userInfo(request);
             }
@@ -346,6 +358,9 @@ public final class OAuth2AuthorizationServer {
         m.put("id_token_signing_alg_values_supported", algorithms);
         // RegisteredClientRepository cannot enumerate every client's custom scopes.
         // Omit the optional member rather than advertise an incomplete scope list.
+        m.put("end_session_endpoint", issuer + settings.getEndSessionEndpoint());
+        m.put("backchannel_logout_supported", Boolean.TRUE);
+        m.put("backchannel_logout_session_supported", Boolean.TRUE);
         m.put("dpop_signing_alg_values_supported", list("RS256", "PS256", "ES256", "ES384"));
         m.put("token_endpoint_auth_methods_supported", list("client_secret_basic",
                 "client_secret_post", "private_key_jwt", "none"));
@@ -757,6 +772,10 @@ public final class OAuth2AuthorizationServer {
         long authTime = authTime(request);
         if (authTime >= 0) {
             attributes.put("auth_time", Long.valueOf(authTime));
+        }
+        String sid = sessionSid(request, client);
+        if (sid != null) {
+            attributes.put("sid", sid);
         }
         List<Object> amr = authMethods(request);
         if (amr != null) {
@@ -1260,6 +1279,198 @@ public final class OAuth2AuthorizationServer {
         return OAuth2Parameters.sha256("dpop:" + refreshTokenHash);
     }
 
+    // ------------------------------------------------------------------- logout
+
+    /// The session attribute naming the user's session to the clients it
+    /// signed in to (OpenID Connect `sid`), and the one listing those clients.
+    private static final String SESSION_SID = "cn1.oauth2.sid";
+    private static final String SESSION_CLIENTS = "cn1.oauth2.sid.clients";
+    private static final String SESSION_SUB = "cn1.oauth2.sid.sub";
+
+    /// What the end-session endpoint does to end the session once the request
+    /// checks out. The configurer hands over the server's logout handlers; on
+    /// its own the server notifies clients and invalidates the session.
+    private LogoutHandler endSessionHandler;
+
+    /// Sets how the end-session endpoint signs the user out; see
+    /// [#backChannelLogout] for the part that notifies clients.
+    public void endSessionHandler(LogoutHandler handler) {
+        this.endSessionHandler = handler;
+    }
+
+    /// The logout handler that posts a logout token (OpenID Connect
+    /// Back-Channel Logout 1.0) to each client the session signed in to that
+    /// has a back-channel logout URI. It runs before the session is
+    /// invalidated, since that is where it finds the clients.
+    public LogoutHandler backChannelLogout() {
+        return new LogoutHandler() {
+            @Override
+            public void logout(HttpServer.Request request, Authentication authentication) {
+                notifyClients(request, authentication == null ? null : authentication.getName());
+            }
+        };
+    }
+
+    /// The sid of the request's session, made on first use, and a note that
+    /// `client` signed in under it. Null with no session (a stateless
+    /// server has nothing a logout could end).
+    private static String sessionSid(HttpServer.Request request, RegisteredClient client) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return null;
+        }
+        Object sid = session.getAttribute(SESSION_SID);
+        if (!(sid instanceof String)) {
+            sid = OAuth2Parameters.random(16);
+            session.setAttribute(SESSION_SID, sid);
+        }
+        Object listed = session.getAttribute(SESSION_CLIENTS);
+        Set<String> ids = listed instanceof String ? OAuth2Parameters.scopes((String) listed)
+                : new LinkedHashSet<String>();
+        if (client.getId().indexOf(' ') < 0 && ids.add(client.getId())) {
+            session.setAttribute(SESSION_CLIENTS, OAuth2Parameters.scopes(ids));
+        }
+        return (String) sid;
+    }
+
+    private void notifyClients(HttpServer.Request request, String subject) {
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            return;
+        }
+        Object sid = session.getAttribute(SESSION_SID);
+        Object listed = session.getAttribute(SESSION_CLIENTS);
+        Object hinted = session.getAttribute(SESSION_SUB);
+        session.removeAttribute(SESSION_SUB);
+        if (subject == null && hinted instanceof String) {
+            subject = (String) hinted;
+        }
+        session.removeAttribute(SESSION_CLIENTS);
+        if (!(sid instanceof String) || !(listed instanceof String)) {
+            return;
+        }
+        String issuer;
+        try {
+            issuer = issuer(request);
+        } catch (Refusal noHost) {
+            return;
+        }
+        for (String id : OAuth2Parameters.scopes((String) listed)) {
+            RegisteredClient client = clients.findById(id);
+            BackChannelLogoutSender sender = client == null ? null : client.getClientSettings().logoutSender();
+            if (sender != null) {
+                sender.send(client.getClientSettings().getBackChannelLogoutUri(),
+                        logoutToken(issuer, client.getClientId(), subject, (String) sid));
+            }
+        }
+    }
+
+    /// A logout token: who signed out and of which session, for one client.
+    String logoutToken(String issuer, String clientId, String subject, String sid) {
+        Jwk signing = signer();
+        long now = clock.currentTimeMillis() / 1000L;
+        Map<String, Object> events = new LinkedHashMap<String, Object>();
+        events.put("http://schemas.openid.net/event/backchannel-logout", new LinkedHashMap<String, Object>());
+        JwtClaimsSet.Builder claims = JwtClaimsSet.builder().issuer(issuer).audience(clientId)
+                .issuedAt(now).expiresAt(now + 120).id(OAuth2Parameters.random(12))
+                .claim("events", events).claim("sid", sid);
+        if (subject != null) {
+            claims.subject(subject);
+        }
+        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(SignatureAlgorithm.from(
+                AuthorizationServerKeys.algorithm(signing))).keyId(signing.getKeyId())
+                .type("logout+jwt").build(), claims.build())).getTokenValue();
+    }
+
+    private Jwk signer() {
+        for (Jwk key : signingKeys()) {
+            if (key.isPrivate() && AuthorizationServerKeys.algorithm(key) != null) {
+                return key;
+            }
+        }
+        throw new IllegalStateException("There is no private key to sign with");
+    }
+
+    /// OpenID Connect RP-Initiated Logout 1.0. An `id_token_hint` this server
+    /// issued is required, as Spring Authorization Server requires it: it is
+    /// what makes a cross-site request to sign out more than a forgery. An
+    /// expired one is accepted, since a user signs out long after signing in.
+    private HttpServer.Response endSession(HttpServer.Request request) {
+        boolean post = "POST".equals(request.getMethod());
+        if (!post && !"GET".equals(request.getMethod())) {
+            throw new Refusal(405, OAuth2ErrorCodes.INVALID_REQUEST, "GET or POST");
+        }
+        String hint = endSessionParam(request, post, "id_token_hint");
+        if (hint == null) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "id_token_hint is required");
+        }
+        Jwt id;
+        try {
+            id = hintDecoder.decode(hint);
+        } catch (JwtException notOurs) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint is not one this server issued", notOurs);
+        }
+        List<String> audience = id.getAudience();
+        if (!issuer(request).equals(id.getIssuer()) || audience.isEmpty()) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint is not one this server issued");
+        }
+        String clientId = endSessionParam(request, post, "client_id");
+        if (clientId != null && !audience.contains(clientId)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "The id_token_hint was not issued to that client");
+        }
+        if (clientId == null) {
+            String azp = id.getClaimAsString("azp");
+            clientId = azp != null ? azp : audience.get(0);
+        }
+        RegisteredClient client = clients.findByClientId(clientId);
+        if (client == null) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "Unknown client");
+        }
+        String target = endSessionParam(request, post, "post_logout_redirect_uri");
+        if (target != null && !client.getClientSettings().getPostLogoutRedirectUris().contains(target)) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST,
+                    "post_logout_redirect_uri is not registered for this client");
+        }
+        // The session is ended only when it is the one the hint was issued in:
+        // a token from another session signs nobody else out.
+        HttpSession session = request.getSession(false);
+        String hintSid = id.getClaimAsString("sid");
+        if (session != null && (hintSid == null || hintSid.equals(session.getAttribute(SESSION_SID)))) {
+            if (endSessionHandler != null) {
+                // The handlers are given no authentication here; the hint
+                // says who is signing out.
+                session.setAttribute(SESSION_SUB, id.getSubject());
+                endSessionHandler.logout(request, null);
+            } else {
+                notifyClients(request, id.getSubject());
+                session.invalidate();
+            }
+        }
+        if (target != null) {
+            String state = endSessionParam(request, post, "state");
+            return redirect(state == null ? target : target + (target.indexOf('?') < 0 ? '?' : '&')
+                    + "state=" + OAuth2Parameters.encode(state));
+        }
+        Map<String, Object> headers = new LinkedHashMap<String, Object>();
+        headers.put("Cache-Control", "no-store");
+        return new HttpServer.Response(200, "text/html; charset=utf-8", OAuth2Parameters.utf8(
+                "<!doctype html><html><head><meta charset=\"utf-8\"><title>Signed out</title></head>"
+                + "<body><p>You are signed out.</p></body></html>"), headers);
+    }
+
+    private static String endSessionParam(HttpServer.Request request, boolean post, String name) {
+        String value;
+        try {
+            value = post ? formParam(request, name) : request.queryParam(name);
+        } catch (RuntimeException malformed) {
+            throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "The request is malformed", malformed);
+        }
+        return value == null || value.length() == 0 ? null : value;
+    }
+
     private static void requireGrant(RegisteredClient client, AuthorizationGrantType grant) {
         if (!client.getAuthorizationGrantTypes().contains(grant)) {
             throw new Refusal(400, OAuth2ErrorCodes.UNAUTHORIZED_CLIENT,
@@ -1670,6 +1881,10 @@ public final class OAuth2AuthorizationServer {
             Object nonce = authorization.getAttribute("nonce");
             if (nonce instanceof String) {
                 id.claim("nonce", nonce);
+            }
+            Object sid = authorization.getAttribute("sid");
+            if (sid instanceof String) {
+                id.claim("sid", sid);
             }
             if (customizer != null) {
                 customizer.customize(new OAuth2TokenContext(OAuth2TokenContext.ID_TOKEN, client,
@@ -2356,6 +2571,10 @@ public final class OAuth2AuthorizationServer {
         if (authTime >= 0) {
             attributes.put("auth_time", Long.valueOf(authTime));
         }
+        String sid = sessionSid(request, client);
+        if (sid != null) {
+            attributes.put("sid", sid);
+        }
         List<Object> amr = authMethods(request);
         if (amr != null) {
             attributes.put("amr", amr);
@@ -2655,6 +2874,13 @@ public final class OAuth2AuthorizationServer {
 
         HttpServer.Response response() {
             return error(status, code, description, headers);
+        }
+    }
+
+    private static final class AnyTime implements OAuth2TokenValidator<Jwt> {
+        @Override
+        public OAuth2TokenValidatorResult validate(Jwt token) {
+            return OAuth2TokenValidatorResult.success();
         }
     }
 }
