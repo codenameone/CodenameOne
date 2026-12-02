@@ -1176,7 +1176,8 @@ final class OdtReader {
                     // a section inside a kept one: its start tag opens inside the outer
                     // section and its close ends only itself, so the nesting goes back as read
                     PageSpec around = pageNow();
-                    out.add(new SectionBreak(ids.next('p'), around, false).withOdfSection(
+                    out.add(new SectionBreak(ids.next('p'), cols > 1
+                            ? around.withColumns(cols, st.columnGap) : around, false).withOdfSection(
                             new OdfFrames.Kept(NESTED + head.xml, head.styles, head.parts,
                                     head.types)));
                     sectionDepth++;
@@ -1535,10 +1536,17 @@ final class OdtReader {
     private static RichText trimEnd(RichText t) {
         int end = t.length();
         String s = t.plainText();
-        while (end > 0 && s.charAt(end - 1) == ' ' && t.objectAt(end - 1) == null) {
+        // spaces inside a link are its text (a link may hold nothing else), so they stay
+        while (end > 0 && s.charAt(end - 1) == ' ' && t.objectAt(end - 1) == null
+                && !linked(t, end - 1)) {
             end--;
         }
         return end == t.length() ? t : t.substring(0, end);
+    }
+
+    private static boolean linked(RichText t, int at) {
+        String l = t.styleAt(at).link;
+        return l != null && l.length() > 0;
     }
 
     private TextStyle style(DocxReader.Props p, String link, Revision revision) {
