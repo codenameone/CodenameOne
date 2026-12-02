@@ -838,6 +838,7 @@ public final class Table implements Block {
 
         /// `n` keeping this format's Word shading markup while its shading is unchanged.
         private CellFormat keepShd(CellFormat n) {
+            n.docxHideMark = docxHideMark;
             if (docxShd != null && n.shading == docxShdFor) {
                 n.docxShd = docxShd;
                 n.docxShdFor = docxShdFor;
@@ -851,6 +852,18 @@ public final class Table implements Block {
                     margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
             n.docxShd = markup;
             n.docxShdFor = shading;
+            return n;
+        }
+
+        // a Word cell's w:hideMark: an empty cell's paragraph mark takes no height. It only
+        // ever applies to a cell that is empty, so it stays true to the cell whatever is edited
+        boolean docxHideMark;
+
+        /// A copy that keeps the cell's Word `w:hideMark`.
+        CellFormat withDocxHideMark() {
+            CellFormat n = keepShd(new CellFormat(shading, borderWidth, borderColor, verticalAlign,
+                    margin, textDirection, odfChildren, odfDataStyleName, odfDataStyle, docxWrapper));
+            n.docxHideMark = true;
             return n;
         }
 

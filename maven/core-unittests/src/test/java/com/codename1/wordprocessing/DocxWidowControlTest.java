@@ -41,7 +41,7 @@ class DocxWidowControlTest extends UITestBase {
     private static final String REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
     private static final String WML = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
 
-    private static byte[] source(String bodyXml, String docDefaults) throws IOException {
+    static byte[] source(String bodyXml, String docDefaults) throws IOException {
         String ct = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
                 + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
                 + "<Default Extension=\"xml\" ContentType=\"application/xml\"/>"
@@ -58,7 +58,7 @@ class DocxWidowControlTest extends UITestBase {
             "word/_rels/document.xml.rels", "word/styles.xml"}, new String[] {ct, root, body, rels, styles});
     }
 
-    private static String part(byte[] zip, String name) throws IOException {
+    static String part(byte[] zip, String name) throws IOException {
         ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(zip));
         for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
             if (name.equals(e.getName())) {
@@ -73,7 +73,7 @@ class DocxWidowControlTest extends UITestBase {
         return null;
     }
 
-    private static byte[] save(Document d, Document.Format f) throws IOException {
+    static byte[] save(Document d, Document.Format f) throws IOException {
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         d.write(o, f);
         return o.toByteArray();

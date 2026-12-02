@@ -2230,7 +2230,7 @@ final class DocxReader {
                     p.size = Float.valueOf(half / 2f);
                 }
             } else if ("highlight".equals(n)) {
-                p.background = Integer.valueOf(highlight(x.attr("val")));
+                highlightProp(x.attr("val"), p);
             } else if ("shd".equals(n)) {
                 String fill = x.attr("fill");
                 if (fill != null && !"auto".equals(fill)) {
@@ -2324,6 +2324,17 @@ final class DocxReader {
         "darkCyan", "008080", "darkGreen", "008000", "darkMagenta", "800080", "darkRed",
         "800000", "darkYellow", "808000", "darkGray", "808080", "lightGray", "c0c0c0", "black",
         "000000", "white", "ffffff"};
+
+    /// A `w:highlight`: the colour as the run's background, and the name kept in its theme
+    /// fill slot as `highlight:<name>` so a save writes a highlight again rather than shading.
+    /// Any edit of the background clears that slot, so the name never outlives its colour.
+    private static void highlightProp(String name, Props p) {
+        int rgb = highlight(name);
+        p.background = Integer.valueOf(rgb);
+        p.themeFill = rgb == TextStyle.NO_BACKGROUND ? null : HIGHLIGHT_REF + name;
+    }
+
+    static final String HIGHLIGHT_REF = "highlight:";
 
     private static int highlight(String name) {
         for (int i = 0; i < HIGHLIGHTS.length; i += 2) {
@@ -3079,7 +3090,7 @@ final class DocxReader {
                 p.size = Float.valueOf(half / 2f);
             }
         } else if ("highlight".equals(n)) {
-            p.background = Integer.valueOf(highlight(x.attr("val")));
+            highlightProp(x.attr("val"), p);
         } else if ("shd".equals(n)) {
             String fill = x.attr("fill");
             if (fill != null && !"auto".equals(fill)) {
@@ -4086,6 +4097,10 @@ final class DocxReader {
                                         format = format.withDocxShd(raw);
                                     }
                                     continue;
+                                } else if ("hideMark".equals(x.name)) {
+                                    if (onOff(x)) {
+                                        format = format.withDocxHideMark();
+                                    }
                                 } else if ("textDirection".equals(x.name)) {
                                     format = format.withTextDirection(cellDirection(x.attr("val")));
                                 } else if ("vAlign".equals(x.name)) {

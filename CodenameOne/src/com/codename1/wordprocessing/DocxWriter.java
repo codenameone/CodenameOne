@@ -1775,7 +1775,11 @@ final class DocxWriter {
         b.append("/>");
         spacing(b, s);
         b.append("<w:sz w:val=\"").append(Math.max(2, Math.round(s.size * 2))).append("\"/>");
-        if (s.background != TextStyle.NO_BACKGROUND) {
+        if (s.background != TextStyle.NO_BACKGROUND && s.themeFill.startsWith(DocxReader.HIGHLIGHT_REF)) {
+            b.append("<w:highlight w:val=\"");
+            esc(b, s.themeFill.substring(DocxReader.HIGHLIGHT_REF.length()));
+            b.append("\"/>");
+        } else if (s.background != TextStyle.NO_BACKGROUND) {
             b.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"").append(Ids.hex(s.background))
                     .append('"');
             themeAttrs(b, s.themeFill, "w:themeFill", "w:themeFillTint", "w:themeFillShade");
@@ -2639,6 +2643,9 @@ final class DocxWriter {
         if (f.verticalAlign != Table.CellFormat.TOP) {
             b.append("<w:vAlign w:val=\"").append(f.verticalAlign == Table.CellFormat.CENTER ? "center" : "bottom")
                     .append("\"/>");
+        }
+        if (f.docxHideMark) {
+            b.append("<w:hideMark/>");
         }
     }
 
