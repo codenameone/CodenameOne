@@ -1575,7 +1575,6 @@ final class DocxReader {
         Props base;
         String link = "";
         Revision revision;
-        boolean pageBreak;
         boolean columnBreak;
         final List<String> bookmarks = new ArrayList<String>();
         int fieldDepth;
@@ -1722,7 +1721,7 @@ final class DocxReader {
                 p.after == null ? 0 : p.after.floatValue(),
                 p.indent == null ? 0 : Math.max(0, p.indent.floatValue()),
                 p.spacing == null ? 1 : p.spacing.floatValue(),
-                st.pageBreak || p.pageBreak != null && p.pageBreak.booleanValue(),
+                p.pageBreak != null && p.pageBreak.booleanValue(),
                 p.keepNext != null && p.keepNext.booleanValue(), built)
                 .withIndents(p.indent == null ? 0 : Math.max(0, p.indent.floatValue()),
                         p.firstLine == null ? 0 : p.firstLine.floatValue(),
@@ -2639,12 +2638,11 @@ final class DocxReader {
                 String type = x.attr("type");
                 if ("column".equals(type) && st.text.length() == 0) {
                     st.columnBreak = true;
-                } else if ("page".equals(type)) {
-                    if (st.text.length() == 0) {
-                        st.pageBreak = true;
-                    } else {
-                        st.append("\n", style);
-                    }
+                } else if ("page".equals(type) || "column".equals(type)) {
+                    // a break, never a line break; one at the paragraph's start stays a w:br
+                    // too, so the file keeps its own spelling rather than gaining a
+                    // pageBreakBefore on what may be an otherwise empty paragraph
+                    st.append(TextBreak.of(type), style);
                 } else {
                     st.append("\n", style);
                 }

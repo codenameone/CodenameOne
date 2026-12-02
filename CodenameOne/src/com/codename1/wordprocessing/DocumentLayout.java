@@ -418,8 +418,12 @@ public final class DocumentLayout {
         static final int TAB = 1;
         static final int BREAK = 2;
         static final int BOX = 3;
+        static final int TO_PAGE = 1;
+        static final int TO_COLUMN = 2;
 
         int kind;
+        /// On a `BREAK`, `TO_PAGE` or `TO_COLUMN` when it is a page or column break.
+        int pageBreak;
         String text = "";
         TextStyle style;
         int start;
@@ -795,6 +799,12 @@ public final class DocumentLayout {
         p.ascent = measurer.ascent(st);
         p.descent = measurer.descent(st);
         p.kind = Piece.WORD;
+        if (obj instanceof TextBreak) {
+            // ends the line like a line break; the line after it starts a page or column
+            p.kind = Piece.BREAK;
+            p.pageBreak = ((TextBreak) obj).isPage() ? Piece.TO_PAGE : Piece.TO_COLUMN;
+            return p;
+        }
         if (obj instanceof Equation && ((Equation) obj).professional) {
             Equation e = (Equation) obj;
             MathLayout.Box box = new MathLayout(measurer, st, e.display).layout(e.tree());
@@ -886,6 +896,19 @@ public final class DocumentLayout {
         StyleDef def = doc == null ? null : doc.styleDef(p.style);
         List<Piece> pieces = pieces(p.text, Math.max(10, width - left - right), scale,
                 p.headingLevel(), def, floats);
+        if (!pieces.isEmpty() && pieces.get(pieces.size() - 1).pageBreak != 0) {
+            // a page or column break that ends the paragraph leaves its mark, an empty line, at
+            // the top of the next page, as Word draws it; without one the break would have no
+            // line to move there
+            Piece brk = pieces.get(pieces.size() - 1);
+            Piece mark = new Piece();
+            mark.kind = Piece.WORD;
+            mark.style = brk.style;
+            mark.start = brk.start + 1;
+            mark.ascent = brk.ascent;
+            mark.descent = brk.descent;
+            pieces.add(mark);
+        }
         List<Slice> out = new ArrayList<Slice>();
         TextStyle base = scaled(defined(def, themed(p.headingLevel(), p.text.runCount() > 0
                 ? p.text.runStyle(0) : TextStyle.DEFAULT)), scale);
@@ -907,6 +930,8 @@ public final class DocumentLayout {
         Slice cap = dropCap(p, pieces, base, lineGuess, left, endnotes);
         float capIndent = cap == null || p.dropCapMargin ? 0 : cap.height;
         int lineNo = 0;
+        int pendingBreak = 0;
+        List<Integer> breakLines = new ArrayList<Integer>();
         do {
             float lineLeft = left;
             if (first) {
@@ -935,6 +960,7 @@ public final class DocumentLayout {
             List<Piece> line = new ArrayList<Piece>();
             float x = 0;
             boolean hard = false;
+            int breakAfter = 0;
             boolean narrowed = fr[1] - fr[0] < hi - lineLeft - 0.01f;
             boolean pushDown = false;
             while (i < pieces.size()) {
@@ -943,6 +969,7 @@ public final class DocumentLayout {
                     line.add(q);
                     i++;
                     hard = true;
+                    breakAfter = q.pageBreak;
                     break;
                 }
                 if (q.kind == Piece.TAB) {
@@ -993,6 +1020,14 @@ public final class DocumentLayout {
                 s.extent = 0;
             }
             y += s.height - pre;
+            if (pendingBreak != 0) {
+                // the line after an inline page or column break; the line before it must not
+                // drag it back by keeping with it
+                s.breakBefore = pendingBreak == Piece.TO_PAGE;
+                s.columnBreak = pendingBreak == Piece.TO_COLUMN;
+                breakLines.add(Integer.valueOf(out.size()));
+            }
+            pendingBreak = breakAfter;
             out.add(s);
             pres.add(Float.valueOf(Math.max(0, pre)));
             first = false;
@@ -1024,6 +1059,9 @@ public final class DocumentLayout {
             // at the top of the next)
             out.get(0).keepNext = true;
             out.get(n - 2).keepNext = true;
+        }
+        for (Integer k : breakLines) {
+            out.get(k.intValue() - 1).keepNext = false;
         }
         float total = 0;
         for (Slice s : out) {

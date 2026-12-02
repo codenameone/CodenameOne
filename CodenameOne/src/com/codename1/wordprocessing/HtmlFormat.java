@@ -873,7 +873,8 @@ final class HtmlFormat {
                 b.append("<sub>");
                 close.add("sub");
             }
-            String run = object instanceof Field ? ((Field) object).result : text.runText(i);
+            String run = object instanceof Field ? ((Field) object).result
+                    : object instanceof TextBreak ? "\n" : text.runText(i);
             int start = 0;
             for (int k = 0; k <= run.length(); k++) {
                 if (k == run.length() || run.charAt(k) == '\n') {

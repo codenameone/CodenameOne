@@ -292,6 +292,10 @@ final class NativeFormat {
                 run(x, s, "");
                 blocks(x, n.blocks);
                 x.raw("</note>");
+            } else if (o instanceof TextBreak) {
+                x.raw("<break").attr("kind", ((TextBreak) o).kind).raw(">");
+                run(x, s, "");
+                x.raw("</break>");
             } else if (o instanceof Picture) {
                 // the empty run carries the style the object's character has
                 run(x, s, "");
@@ -692,6 +696,9 @@ final class NativeFormat {
                     Field f = new Field(x.attr("instruction"), x.attr("result"),
                             x.boolAttr("locked"));
                     text.append(f, objectStyle(x));
+                } else if ("break".equals(x.name)) {
+                    TextBreak br = TextBreak.of(x.attr("kind"));
+                    text.append(br, objectStyle(x));
                 } else if ("note".equals(x.name)) {
                     TextStyle[] noteStyle = {style0};
                     Note note = readNote(x, noteStyle);

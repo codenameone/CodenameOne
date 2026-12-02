@@ -1904,6 +1904,12 @@ final class DocxWriter {
             drawingLink = null;
             b.append("</w:r>");
             close(b, style);
+        } else if (o instanceof TextBreak) {
+            open(b, style);
+            b.append("<w:r>");
+            runProps(b, style, null);
+            b.append("<w:br w:type=\"").append(((TextBreak) o).kind).append("\"/></w:r>");
+            close(b, style);
         } else if (o instanceof EmbeddedComponent) {
             Picture p = ((EmbeddedComponent) o).toPicture("component");
             if (p != null) {
