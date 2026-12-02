@@ -33,6 +33,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// save does not let the paragraph's style take them back.
 class DocxStatedPropsTest extends UITestBase {
     @Test
+    void rowsAndCellsInsideContentControlsAreRead() throws IOException {
+        Document d = TextBreakTest.body("<w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/></w:tblGrid>"
+                + "<w:tr><w:sdt><w:sdtPr><w:alias w:val=\"Title\"/></w:sdtPr><w:sdtContent><w:tc>"
+                + "<w:p><w:r><w:t>title</w:t></w:r></w:p></w:tc></w:sdtContent></w:sdt></w:tr>"
+                + "<w:sdt><w:sdtPr/><w:sdtContent><w:tr><w:tc><w:p><w:r><w:t>row</w:t></w:r></w:p>"
+                + "</w:tc></w:tr></w:sdtContent></w:sdt><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"
+                + "<w:p><w:r><w:t>after</w:t></w:r></w:p>");
+        assertTrue(d.get(0) instanceof Table);
+        Table t = (Table) d.get(0);
+        assertTrue(t.rows() == 3, String.valueOf(t.rows()));
+        assertTrue(((Paragraph) t.cell(0, 0).get(0)).text.plainText().equals("title"));
+        assertTrue(((Paragraph) t.cell(1, 0).get(0)).text.plainText().equals("row"));
+        assertTrue(((Paragraph) d.get(1)).text.plainText().equals("after"));
+    }
+
+    @Test
     void zeroIndentsAndNumberingZeroAreStatedAgain() throws IOException {
         Document d = TextBreakTest.body("<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/>"
                 + "<w:numId w:val=\"0\"/></w:numPr><w:ind w:left=\"0\" w:firstLine=\"0\"/></w:pPr>"

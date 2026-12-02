@@ -1751,6 +1751,12 @@ final class DocxReader {
                         || direct.firstLine != null));
     }
 
+    /// Whether an element only wraps rows of a table, or cells of a row: a content control or
+    /// its content, or custom XML. The wrapper itself is not kept; its rows and cells are.
+    private static boolean rowWrapper(String name) {
+        return "sdt".equals(name) || "sdtContent".equals(name) || "customXml".equals(name);
+    }
+
     // A definition whose levels show their parents' numbers, as 1.2, is a multilevel list at
     // every level, the first included.
     private static boolean multilevel(String[] texts) {
@@ -3641,11 +3647,22 @@ final class DocxReader {
         boolean anyRowMarkup = false;
         String[] props = {"", "", "", "", "", ""};
         int look = Table.LOOK_DEFAULT;
-        for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
+        // rows a content control or custom XML wraps are rows of the table all the same: the
+        // scan steps into the wrapper and counts it out again rather than skipping its rows
+        int wrapped = 0;
+        for (int e = x.next(); e != XmlScanner.END || wrapped > 0; e = x.next()) {
+            if (e == XmlScanner.END) {
+                wrapped--;
+                continue;
+            }
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");
             }
             if (e != XmlScanner.START) {
+                continue;
+            }
+            if (rowWrapper(x.name)) {
+                wrapped++;
                 continue;
             }
             if ("tblGrid".equals(x.name)) {
@@ -3680,11 +3697,21 @@ final class DocxReader {
             StringBuilder kept = null;
             List<Table.CellFormat> rowFormats = new ArrayList<Table.CellFormat>();
             int col = 0;
-            for (int f = x.next(); f != XmlScanner.END; f = x.next()) {
+            int cellsWrapped = 0;
+            for (int f = x.next(); f != XmlScanner.END || cellsWrapped > 0; f = x.next()) {
+                if (f == XmlScanner.END) {
+                    cellsWrapped--;
+                    continue;
+                }
                 if (f == XmlScanner.EOF) {
                     throw new IOException("The Word document is truncated");
                 }
                 if (f != XmlScanner.START) {
+                    continue;
+                }
+                if (rowWrapper(x.name)) {
+                    // cells inside a content control: read as cells of the row
+                    cellsWrapped++;
                     continue;
                 }
                 if ("trPr".equals(x.name)) {
