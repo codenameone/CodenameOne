@@ -216,6 +216,17 @@ class Phase1cComponentsTest extends UITestBase {
     }
 
     @FormTest
+    void typewriterSkipAtDefaultSpeedShowsEverything() {
+        // skip() once advanced by a constant whose product with the default speed
+        // overflowed a long and threw StringIndexOutOfBoundsException.
+        TypewriterLabel t = new TypewriterLabel();
+        t.type("Welcome back");
+        t.skip();
+        assertEquals("Welcome back", t.getText());
+        assertFalse(t.isTyping());
+    }
+
+    @FormTest
     void animatedNumberCounts() {
         assertEquals("1249.50", AnimatedNumber.format(1249.5, 2));
         assertEquals("-3", AnimatedNumber.format(-2.6, 0));

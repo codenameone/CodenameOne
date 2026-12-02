@@ -3591,6 +3591,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 [[input-mask-section]]
 === Input masks and card numbers
 
+image::img/generated/components-input-mask.png[A phone field formatted by an input mask above a credit card field showing the card brand,scaledwidth=30%]
+
 `TextField.setInputMask` formats text as the user types it. In the pattern `9` is a digit, `a` a letter and `*` either, and every other character is inserted by the mask. `CreditCardField` groups a card number the way its brand prints it, detects the brand and checks the Luhn digit:
 
 [source,java]
@@ -3603,6 +3605,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 [[rating-avatars-section]]
 === Ratings, avatars and searchable pickers
 
+image::img/generated/components-rating-avatars.png[A half filled five star rating bar above initials avatars and a searchable fruit picker,scaledwidth=30%]
+
 `RatingBar` shows a rating as stars and lets the user pick one. `Avatar` shows a round picture, or initials on a color derived from the name, and `AvatarGroup` overlaps several with a "+N" for the rest. `SearchablePicker` picks one value from a long list through a sheet with a search field:
 
 [source,java]
@@ -3612,6 +3616,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 
 [[date-range-section]]
 === DateRangePicker
+
+image::img/generated/components-date-range.png[A date range picker showing June 8 to June 14 above a calendar with that week highlighted,scaledwidth=30%]
 
 `DateRangePicker` picks a range of days, such as a hotel stay. A tap opens a calendar in a sheet: the first day tapped is the start, the second the end, and Done closes it:
 
@@ -3624,6 +3630,8 @@ The calendar inside is an ordinary `Calendar` with `setRangeSelectionEnabled(tru
 
 [[barcode-image-section]]
 === Barcode images
+
+image::img/generated/components-barcode-image.png[QR and Aztec and Data Matrix codes above a PDF417 code and a Code 128 strip,scaledwidth=30%]
 
 `BarcodeImage` draws a barcode as an `Image`, in pure Java, so a label, a ticket or a receipt can carry one on every platform. It writes Code 128, EAN-13, EAN-8, UPC-A, Code 39, Interleaved 2 of 5, Data Matrix, QR, PDF417 and Aztec codes:
 
@@ -3645,6 +3653,8 @@ PDF417 stacks rows of codewords. Each row is three modules tall in the grid `enc
 
 [[country-picker-section]]
 === Country picker
+
+image::img/generated/components-country-picker.png[A country picker above a phone number field it fills with the dialing code,scaledwidth=30%]
 
 `CountryPicker` is a `SearchablePicker` of countries. Each row shows the flag, the English name and the dialing code, and the search matches any of them. `bindPhoneField` keeps a phone field's dialing code in step with the country:
 
@@ -3700,6 +3710,8 @@ Dragging the title bar up grows the sheet to the next height, and dragging it do
 
 [[step-flow-section]]
 === StepFlow
+
+image::img/generated/components-step-flow.png[A three step checkout flow on its second step with the first step done,scaledwidth=30%]
 
 https://www.codenameone.com/javadoc/com/codename1/components/StepFlow.html[StepFlow] walks the user through a task in steps: a checkout, a sign-up or a setup wizard. Each step has a title, an optional subtitle and a body. Numbered markers show the progress, and Back and Continue buttons move between the steps:
 
@@ -3785,6 +3797,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 [[circular-slider-section]]
 === CircularSlider
 
+image::img/generated/components-circular-slider.png[A circular thermostat slider set to 22,scaledwidth=30%]
+
 https://www.codenameone.com/javadoc/com/codename1/components/CircularSlider.html[CircularSlider] picks a value by dragging a thumb along an arc, like a thermostat dial. A tap anywhere on it moves the thumb to the nearest point of the arc.
 
 [source,java]
@@ -3817,6 +3831,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/I
 [[paginator-section]]
 === Paginator and Paged Grids
 
+image::img/generated/components-paginator.png[Breadcrumbs for Home and Settings and Privacy above a paginator for twelve pages,scaledwidth=30%]
+
 https://www.codenameone.com/javadoc/com/codename1/components/Paginator.html[Paginator] is a row of page numbers with previous and next arrows. The first page, the last page and the pages next to the current one show as numbers, and an ellipsis replaces the rest. `setCompact(true)` shows "3 / 20" instead, for narrow screens.
 
 `DataGrid.setPageSize` splits the rows of a grid into pages. Filtering, sorting and grouping still apply to all the rows, and the grid shows the current page of the result:
@@ -3830,6 +3846,8 @@ Pages count from 0 in both classes. A tree grid isn't paged.
 
 [[linkify-section]]
 === Linkify
+
+image::img/generated/components-linkify.png[A span label whose email address and phone number and web address are tappable links,scaledwidth=30%]
 
 https://www.codenameone.com/javadoc/com/codename1/util/Linkify.html[Linkify] finds web addresses, email addresses and phone numbers in plain text. `SpanLabel.setAutoLink(true)` uses it to make the links of a label tappable:
 
@@ -3854,6 +3872,8 @@ Picking an action closes the sheet, then calls the listener. A destructive actio
 
 [[small-widgets-section]]
 === Small Widgets
+
+image::img/generated/components-small-widgets.png[A dismissible banner and a split button above an animated total and typed text and a slide to confirm control,scaledwidth=30%]
 
 A few small components cover common patterns:
 

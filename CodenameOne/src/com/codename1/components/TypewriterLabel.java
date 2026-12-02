@@ -94,7 +94,10 @@ public class TypewriterLabel extends Label {
     /// Shows the whole text at once.
     public void skip() {
         if (typing) {
-            advance(Long.MAX_VALUE / 4);
+            // Exactly enough time to type the rest. A huge constant here overflowed
+            // elapsed * charsPerSecond in advance() and asked substring for a
+            // negative length.
+            advance((long) full.length() * 1000L / charsPerSecond + 1000L);
         }
     }
 
