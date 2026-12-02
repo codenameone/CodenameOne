@@ -50,6 +50,9 @@ public class AnimatedNumber extends Label {
     private long elapsed;
     private long last;
     private boolean counting;
+    /// The form the animation is registered with, so it is deregistered from
+    /// that form even after this component left it.
+    private Form animForm;
 
     /// A label showing 0.
     public AnimatedNumber() {
@@ -69,9 +72,25 @@ public class AnimatedNumber extends Label {
         counting = true;
         Form f = getComponentForm();
         if (f != null) {
-            f.registerAnimated(this);
+            register(f);
         }
     }
+
+    private void register(Form f) {
+        if (animForm != null && animForm != f) { //NOPMD CompareObjectsWithEquals
+            animForm.deregisterAnimated(this);
+        }
+        animForm = f;
+        f.registerAnimated(this);
+    }
+
+    private void unregister() {
+        if (animForm != null) {
+            animForm.deregisterAnimated(this);
+            animForm = null;
+        }
+    }
+
 
     /// Shows a value at once.
     ///
@@ -186,10 +205,7 @@ public class AnimatedNumber extends Label {
         if (elapsed >= duration) {
             counting = false;
             show(target);
-            Form f = getComponentForm();
-            if (f != null) {
-                f.deregisterAnimated(this);
-            }
+            unregister();
             return;
         }
         double t = elapsed / (double) duration;
@@ -201,18 +217,16 @@ public class AnimatedNumber extends Label {
     @Override
     protected void initComponent() {
         super.initComponent();
-        if (counting) {
+        Form f = getComponentForm();
+        if (counting && f != null) {
             last = System.currentTimeMillis();
-            getComponentForm().registerAnimated(this);
+            register(f);
         }
     }
 
     @Override
     protected void deinitialize() {
-        Form f = getComponentForm();
-        if (f != null) {
-            f.deregisterAnimated(this);
-        }
+        unregister();
         super.deinitialize();
     }
 

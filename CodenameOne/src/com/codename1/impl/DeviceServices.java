@@ -25,7 +25,8 @@ package com.codename1.impl;
 /// Internal bridge that hands the platform implementation to the device
 /// service classes outside the `com.codename1.ui` package
 /// (`com.codename1.system.Battery`, `ScreenBrightness`, `Permissions` and
-/// `com.codename1.ui.plaf.DynamicColors`). Not meant for application code.
+/// `com.codename1.ui.plaf.DynamicColors`). It lives in the `impl` package,
+/// which is internal API: not meant for application code, and free to change.
 public final class DeviceServices {
     private static CodenameOneImplementation impl;
 

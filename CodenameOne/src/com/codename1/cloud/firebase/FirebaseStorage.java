@@ -26,6 +26,7 @@ import com.codename1.cloud.CloudHttp;
 import com.codename1.cloud.CloudHttpException;
 import com.codename1.cloud.CloudHttpTransport;
 import com.codename1.cloud.ConnectionRequestHttpTransport;
+import com.codename1.ui.CN;
 import com.codename1.util.AsyncResource;
 import com.codename1.util.SuccessCallback;
 
@@ -57,10 +58,16 @@ public class FirebaseStorage {
     private TokenProvider tokenProvider;
     private CloudHttpTransport transport = new ConnectionRequestHttpTransport();
     private int chunkSize = DEFAULT_CHUNK_SIZE;
+    /// How many times a failed chunk is resumed before the upload fails.
+    static final int MAX_CHUNK_RETRIES = 4;
+    /// The first resume waits this long; each later one twice as long. Tests set 0.
+    int retryDelayMillis = 1000;
 
     /// Receives the progress of an upload.
     public interface UploadProgress {
-        /// Called on the EDT after each chunk.
+        /// Called on the EDT after each chunk. It runs from the transport's response
+        /// handler, which the `CloudHttpTransport` contract calls on the EDT, so no
+        /// further marshalling happens here.
         ///
         /// #### Parameters
         ///
@@ -150,6 +157,12 @@ public class FirebaseStorage {
     /// Uploads an object with the resumable protocol, one chunk per request,
     /// and reports progress after each chunk.
     ///
+    /// A chunk that fails with a network error or a 5xx status is resumed: the
+    /// client asks the server how much it has received
+    /// (`X-Goog-Upload-Command: query`) and continues from there, up to four
+    /// times per chunk with a doubling delay. An upload the server reports as
+    /// cancelled fails.
+    ///
     /// #### Parameters
     ///
     /// - `path`: the object name
@@ -182,6 +195,11 @@ public class FirebaseStorage {
 
     void sendChunk(String uploadUrl, byte[] data, int offset, AsyncResource<Map<String, Object>> out,
                    UploadProgress progress) {
+        sendChunk(uploadUrl, data, offset, out, progress, 0);
+    }
+
+    void sendChunk(String uploadUrl, byte[] data, int offset, AsyncResource<Map<String, Object>> out,
+                   UploadProgress progress, int attempt) {
         int len = Math.min(chunkSize, data.length - offset);
         boolean last = offset + len >= data.length;
         byte[] chunk = new byte[len];
@@ -189,8 +207,37 @@ public class FirebaseStorage {
         Map<String, String> h = new HashMap<String, String>();
         h.put("X-Goog-Upload-Command", last ? "upload, finalize" : "upload");
         h.put("X-Goog-Upload-Offset", String.valueOf(offset));
-        call("POST", uploadUrl, h, chunk, new ChunkHandler(this, uploadUrl, data, offset + len, last, out, progress),
-                true);
+        call("POST", uploadUrl, h, chunk,
+                new ChunkHandler(this, uploadUrl, data, offset + len, last, out, progress, attempt), true);
+    }
+
+    /// Asks the server how much of the upload it has, after `delay`, and resumes.
+    void queryUpload(final String uploadUrl, final byte[] data, final AsyncResource<Map<String, Object>> out,
+                     final UploadProgress progress, final int attempt) {
+        Runnable r = new Runnable() {
+            @Override
+            public void run() {
+                Map<String, String> h = new HashMap<String, String>();
+                h.put("X-Goog-Upload-Command", "query");
+                call("POST", uploadUrl, h, new byte[0],
+                        new QueryHandler(FirebaseStorage.this, uploadUrl, data, out, progress, attempt), true);
+            }
+        };
+        int delay = retryDelayMillis << (attempt - 1);
+        if (delay <= 0) {
+            r.run();
+        } else {
+            CN.setTimeout(delay, r);
+        }
+    }
+
+    static boolean retriable(int status) {
+        return status == 0 || status >= 500;
+    }
+
+    static boolean cancelled(Map<String, String> headers) {
+        String st = headers == null ? null : headers.get("x-goog-upload-status");
+        return st != null && st.equalsIgnoreCase("cancelled");
     }
 
     /// Downloads the content of an object.
@@ -421,9 +468,10 @@ public class FirebaseStorage {
         private final boolean last;
         private final AsyncResource<Map<String, Object>> out;
         private final UploadProgress progress;
+        private final int attempt;
 
         ChunkHandler(FirebaseStorage s, String uploadUrl, byte[] data, int next, boolean last,
-                     AsyncResource<Map<String, Object>> out, UploadProgress progress) {
+                     AsyncResource<Map<String, Object>> out, UploadProgress progress, int attempt) {
             this.s = s;
             this.uploadUrl = uploadUrl;
             this.data = data;
@@ -431,11 +479,20 @@ public class FirebaseStorage {
             this.last = last;
             this.out = out;
             this.progress = progress;
+            this.attempt = attempt;
         }
 
         @Override
         public void onResponse(int status, byte[] body, Map<String, String> headers) {
+            if (retriable(status) && attempt < MAX_CHUNK_RETRIES) {
+                s.queryUpload(uploadUrl, data, out, progress, attempt + 1);
+                return;
+            }
             if (CloudHttp.failed(out, status, body)) {
+                return;
+            }
+            if (cancelled(headers)) {
+                out.error(new CloudHttpException(status, "Upload cancelled by the server"));
                 return;
             }
             if (progress != null) {
@@ -446,6 +503,63 @@ public class FirebaseStorage {
             } else {
                 s.sendChunk(uploadUrl, data, next, out, progress);
             }
+        }
+    }
+
+    /// Answers an `X-Goog-Upload-Command: query`: finishes, fails or resumes
+    /// from the size the server reports.
+    private static final class QueryHandler implements CloudHttpTransport.Handler {
+        private final FirebaseStorage s;
+        private final String uploadUrl;
+        private final byte[] data;
+        private final AsyncResource<Map<String, Object>> out;
+        private final UploadProgress progress;
+        private final int attempt;
+
+        QueryHandler(FirebaseStorage s, String uploadUrl, byte[] data, AsyncResource<Map<String, Object>> out,
+                     UploadProgress progress, int attempt) {
+            this.s = s;
+            this.uploadUrl = uploadUrl;
+            this.data = data;
+            this.out = out;
+            this.progress = progress;
+            this.attempt = attempt;
+        }
+
+        @Override
+        public void onResponse(int status, byte[] body, Map<String, String> headers) {
+            if (retriable(status) && attempt < MAX_CHUNK_RETRIES) {
+                s.queryUpload(uploadUrl, data, out, progress, attempt + 1);
+                return;
+            }
+            if (CloudHttp.failed(out, status, body)) {
+                return;
+            }
+            String st = headers == null ? null : headers.get("x-goog-upload-status");
+            if (st != null && st.equalsIgnoreCase("final")) {
+                if (progress != null) {
+                    progress.onProgress(data.length, data.length);
+                }
+                out.complete(CloudHttp.parseJson(body));
+                return;
+            }
+            if (cancelled(headers) || st == null || !st.equalsIgnoreCase("active")) {
+                out.error(new CloudHttpException(status, "Upload cannot be resumed, status " + st));
+                return;
+            }
+            long received;
+            try {
+                received = Long.parseLong(headers.get("x-goog-upload-size-received"));
+            } catch (RuntimeException e) {
+                out.error(new CloudHttpException(status, "Missing X-Goog-Upload-Size-Received"));
+                return;
+            }
+            if (received < 0 || received > data.length) {
+                out.error(new CloudHttpException(status, "Bad X-Goog-Upload-Size-Received " + received));
+                return;
+            }
+            // The resumed chunk keeps this attempt count, so retries stay bounded.
+            s.sendChunk(uploadUrl, data, (int) received, out, progress, attempt);
         }
     }
 

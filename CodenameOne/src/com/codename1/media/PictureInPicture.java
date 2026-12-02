@@ -26,6 +26,9 @@ import com.codename1.impl.CodenameOneImplementation;
 import com.codename1.impl.DeviceServices;
 import com.codename1.util.SuccessCallback;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /// Picture in picture: shrinks the app into a floating window while video
 /// keeps playing, so the user can work in another app.
 ///
@@ -37,7 +40,7 @@ import com.codename1.util.SuccessCallback;
 ///
 /// ```java
 /// if (PictureInPicture.isSupported()) {
-///     PictureInPicture.setListener(new SuccessCallback<Boolean>() {
+///     PictureInPicture.addListener(new SuccessCallback<Boolean>() {
 ///         public void onSucess(Boolean active) {
 ///             Log.p("Picture in picture: " + active);
 ///         }
@@ -46,6 +49,9 @@ import com.codename1.util.SuccessCallback;
 /// }
 /// ```
 public final class PictureInPicture {
+    private static final List<SuccessCallback<Boolean>> LISTENERS = new ArrayList<SuccessCallback<Boolean>>();
+    private static final Relay RELAY = new Relay();
+
     private PictureInPicture() {
     }
 
@@ -90,17 +96,49 @@ public final class PictureInPicture {
         return impl != null && impl.isInPictureInPicture();
     }
 
-    /// Sets the listener told, on the EDT, when the app enters or leaves
+    /// Adds a listener told, on the EDT, when the app enters or leaves
     /// picture in picture.
     ///
     /// #### Parameters
     ///
-    /// - `listener`: receives true on entering and false on leaving; null
-    ///   removes it
-    public static void setListener(SuccessCallback<Boolean> listener) {
-        CodenameOneImplementation impl = DeviceServices.get();
-        if (impl != null) {
-            impl.setPictureInPictureListener(listener);
+    /// - `listener`: receives true on entering and false on leaving
+    public static void addListener(SuccessCallback<Boolean> listener) {
+        if (listener == null || LISTENERS.contains(listener)) {
+            return;
+        }
+        LISTENERS.add(listener);
+        if (LISTENERS.size() == 1) {
+            CodenameOneImplementation impl = DeviceServices.get();
+            if (impl != null) {
+                impl.setPictureInPictureListener(RELAY);
+            }
+        }
+    }
+
+    /// Removes a listener added with `#addListener(SuccessCallback)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `listener`: the listener to remove
+    public static void removeListener(SuccessCallback<Boolean> listener) {
+        if (LISTENERS.remove(listener) && LISTENERS.isEmpty()) {
+            CodenameOneImplementation impl = DeviceServices.get();
+            if (impl != null) {
+                impl.setPictureInPictureListener(null);
+            }
+        }
+    }
+
+    /// The one listener the port holds; it fans out to every added listener.
+    private static final class Relay implements SuccessCallback<Boolean> {
+        @Override
+        public void onSucess(Boolean active) {
+            Object[] all = LISTENERS.toArray();
+            for (Object l : all) {
+                if (l instanceof SuccessCallback) {
+                    ((SuccessCallback<Boolean>) l).onSucess(active);
+                }
+            }
         }
     }
 }

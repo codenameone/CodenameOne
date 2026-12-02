@@ -43,7 +43,15 @@ class FirebaseStorageTest extends UITestBase {
         final List<Object[]> answers = new ArrayList<Object[]>();
 
         FakeTransport answer(int status, String body, String uploadUrl) {
-            answers.add(new Object[]{Integer.valueOf(status), body, uploadUrl});
+            answers.add(new Object[]{Integer.valueOf(status), body, uploadUrl, null});
+            return this;
+        }
+
+        FakeTransport answerQuery(String uploadStatus, long received, String body) {
+            Map<String, String> extra = new HashMap<String, String>();
+            extra.put("x-goog-upload-status", uploadStatus);
+            extra.put("x-goog-upload-size-received", String.valueOf(received));
+            answers.add(new Object[]{Integer.valueOf(200), body, null, extra});
             return this;
         }
 
@@ -54,6 +62,9 @@ class FirebaseStorageTest extends UITestBase {
             Map<String, String> h = new HashMap<String, String>();
             if (a[2] != null) {
                 h.put("x-goog-upload-url", (String) a[2]);
+            }
+            if (a[3] != null) {
+                h.putAll((Map<String, String>) a[3]);
             }
             handler.onResponse(((Integer) a[0]).intValue(), CloudHttp.utf8((String) a[1]), h);
         }
@@ -166,5 +177,92 @@ class FirebaseStorageTest extends UITestBase {
             }
         });
         assertEquals("https://firebasestorage.googleapis.com/v0/b/p.appspot.com/o/p%2Fq.png?alt=media&token=tok1", url[0]);
+    }
+
+    @Test
+    void resumableUploadResumesAfterAFailedChunk() {
+        int chunk = 256 * 1024;
+        byte[] data = new byte[chunk * 2 + 10];
+        FakeTransport t = new FakeTransport()
+                .answer(200, "", "https://up/1")
+                .answer(200, "", null)        // chunk 0
+                .answer(503, "", null)        // chunk 1 fails
+                .answer(0, "", null)          // the first query has no network
+                .answerQuery("active", chunk + 1000, "")
+                .answer(200, "{\"name\":\"big.bin\"}", null);
+        FirebaseStorage s = new FirebaseStorage("p.appspot.com");
+        s.retryDelayMillis = 0;
+        s.setTransport(t);
+        s.setChunkSize(chunk);
+        final Map[] meta = new Map[1];
+        s.uploadResumable("big.bin", data, "application/octet-stream", null)
+                .ready(new SuccessCallback<Map<String, Object>>() {
+                    public void onSucess(Map<String, Object> v) {
+                        meta[0] = v;
+                    }
+                });
+        assertEquals(6, t.requests.size());
+        assertEquals("query", t.headers(3).get("X-Goog-Upload-Command"));
+        assertEquals("query", t.headers(4).get("X-Goog-Upload-Command"));
+        assertEquals(String.valueOf(chunk + 1000), t.headers(5).get("X-Goog-Upload-Offset"));
+        assertEquals("upload, finalize", t.headers(5).get("X-Goog-Upload-Command"));
+        assertEquals(data.length - chunk - 1000, ((byte[]) t.requests.get(5)[3]).length);
+        assertEquals("big.bin", meta[0].get("name"));
+    }
+
+    @Test
+    void resumableUploadFinishesWhenQueryReportsFinal() {
+        int chunk = 256 * 1024;
+        byte[] data = new byte[chunk + 10];
+        FakeTransport t = new FakeTransport()
+                .answer(200, "", "https://up/1")
+                .answer(200, "", null)
+                .answer(502, "", null)
+                .answerQuery("final", data.length, "{\"name\":\"x\"}");
+        FirebaseStorage s = new FirebaseStorage("p.appspot.com");
+        s.retryDelayMillis = 0;
+        s.setTransport(t);
+        s.setChunkSize(chunk);
+        final Map[] meta = new Map[1];
+        s.uploadResumable("x", data, "application/octet-stream", null)
+                .ready(new SuccessCallback<Map<String, Object>>() {
+                    public void onSucess(Map<String, Object> v) {
+                        meta[0] = v;
+                    }
+                });
+        assertEquals("x", meta[0].get("name"));
+    }
+
+    @Test
+    void resumableUploadGivesUpAfterBoundedRetriesAndOnCancel() {
+        int chunk = 256 * 1024;
+        byte[] data = new byte[chunk + 10];
+        FakeTransport t = new FakeTransport().answer(200, "", "https://up/1").answer(500, "", null);
+        for (int i = 0; i < FirebaseStorage.MAX_CHUNK_RETRIES; i++) {
+            t.answer(500, "", null);
+        }
+        FirebaseStorage s = new FirebaseStorage("p.appspot.com");
+        s.retryDelayMillis = 0;
+        s.setTransport(t);
+        s.setChunkSize(chunk);
+        final Throwable[] err = new Throwable[1];
+        s.uploadResumable("x", data, "a/b", null).except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable e) {
+                err[0] = e;
+            }
+        });
+        assertNotNull(err[0]);
+        assertTrue(t.answers.isEmpty());
+
+        FakeTransport c = new FakeTransport().answer(200, "", "https://up/1").answer(500, "", null)
+                .answerQuery("cancelled", 0, "");
+        s.setTransport(c);
+        err[0] = null;
+        s.uploadResumable("x", data, "a/b", null).except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable e) {
+                err[0] = e;
+            }
+        });
+        assertNotNull(err[0]);
     }
 }

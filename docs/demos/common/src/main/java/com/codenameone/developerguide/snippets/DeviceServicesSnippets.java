@@ -149,7 +149,7 @@ public class DeviceServicesSnippets {
     public void pictureInPicture() {
         // tag::picture-in-picture[]
         if (PictureInPicture.isSupported()) {
-            PictureInPicture.setListener(new SuccessCallback<Boolean>() {
+            PictureInPicture.addListener(new SuccessCallback<Boolean>() {
                 public void onSucess(Boolean active) {
                     Log.p("Hide the player controls: " + active);
                 }

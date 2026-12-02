@@ -91,6 +91,9 @@ public class SwipeDeck extends Container {
     private boolean dragging;
     private Motion motionX;
     private Motion motionY;
+    /// The form the animation is registered with, so it is deregistered from
+    /// that form even after this component left it.
+    private Form animForm;
     private int pendingDirection;
     private final DeckAnimation animation = new DeckAnimation(this);
 
@@ -272,7 +275,37 @@ public class SwipeDeck extends Container {
         motionY = Motion.createEaseInOutMotion(dragY, ty, ANIMATION_MS);
         motionX.start();
         motionY.start();
+        register(f);
+    }
+
+    private void register(Form f) {
+        if (animForm != null && animForm != f) { //NOPMD CompareObjectsWithEquals
+            animForm.deregisterAnimated(animation);
+        }
+        animForm = f;
         f.registerAnimated(animation);
+    }
+
+    private void unregister() {
+        if (animForm != null) {
+            animForm.deregisterAnimated(animation);
+            animForm = null;
+        }
+    }
+
+    @Override
+    protected void initComponent() {
+        super.initComponent();
+        Form f = getComponentForm();
+        if (motionX != null && f != null) {
+            register(f);
+        }
+    }
+
+    @Override
+    protected void deinitialize() {
+        unregister();
+        super.deinitialize();
     }
 
     /// Ends a running animation at once, as if it had played out.
@@ -283,10 +316,7 @@ public class SwipeDeck extends Container {
     }
 
     private void completeAnimation() {
-        Form f = getComponentForm();
-        if (f != null) {
-            f.deregisterAnimated(animation);
-        }
+        unregister();
         motionX = null;
         motionY = null;
         int direction = pendingDirection;

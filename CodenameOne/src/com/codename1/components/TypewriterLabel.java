@@ -68,9 +68,28 @@ public class TypewriterLabel extends Label {
         super.setText("");
         Form f = getComponentForm();
         if (typing && f != null) {
-            f.registerAnimated(this);
+            register(f);
         }
     }
+    /// The form the animation is registered with, so it is deregistered from
+    /// that form even after this component left it.
+    private Form animForm;
+
+    private void register(Form f) {
+        if (animForm != null && animForm != f) { //NOPMD CompareObjectsWithEquals
+            animForm.deregisterAnimated(this);
+        }
+        animForm = f;
+        f.registerAnimated(this);
+    }
+
+    private void unregister() {
+        if (animForm != null) {
+            animForm.deregisterAnimated(this);
+            animForm = null;
+        }
+    }
+
 
     /// The whole text being typed.
     public String getFullText() {
@@ -133,10 +152,7 @@ public class TypewriterLabel extends Label {
         }
         if (shown >= full.length()) {
             typing = false;
-            Form f = getComponentForm();
-            if (f != null) {
-                f.deregisterAnimated(this);
-            }
+            unregister();
             completion.fireActionEvent(new ActionEvent(this));
         }
     }
@@ -144,18 +160,16 @@ public class TypewriterLabel extends Label {
     @Override
     protected void initComponent() {
         super.initComponent();
-        if (typing) {
+        Form f = getComponentForm();
+        if (typing && f != null) {
             last = System.currentTimeMillis();
-            getComponentForm().registerAnimated(this);
+            register(f);
         }
     }
 
     @Override
     protected void deinitialize() {
-        Form f = getComponentForm();
-        if (f != null) {
-            f.deregisterAnimated(this);
-        }
+        unregister();
         super.deinitialize();
     }
 

@@ -74,11 +74,34 @@ class ToolbarLargeTitleTest extends UITestBase {
         f.show();
         flushSerialCalls();
         f.revalidate();
-        assertSame(header, f.getContentPane().getComponentAt(0));
+        Component holder = f.getContentPane().getComponentAt(0);
+        assertTrue(holder instanceof Toolbar.ParallaxHolder);
+        assertSame(holder, header.getParent());
         int y0 = header.getY();
         f.getContentPane().setScrollY(100);
-        assertEquals(y0 + 50, header.getY(), "the header moves at half the scroll speed");
+        assertEquals(50, ((Toolbar.ParallaxHolder) holder).offset, "the header paints at half the scroll speed");
+        f.getContentPane().revalidate();
+        assertEquals(y0, header.getY(), "a relayout keeps the parallax, which is applied when painting");
+        assertEquals(50, ((Toolbar.ParallaxHolder) holder).offset);
         f.getToolbar().setCollapsingHeader(null);
         assertNull(header.getParent());
+        assertNull(holder.getParent());
+    }
+
+    @FormTest
+    void borderLayoutContentPaneIsRefusedClearly() {
+        final Form f = new Form("Map", new com.codename1.ui.layouts.BorderLayout());
+        f.add(com.codename1.ui.layouts.BorderLayout.CENTER, new Label("map"));
+        f.setToolbar(new Toolbar());
+        f.show();
+        flushSerialCalls();
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                new org.junit.jupiter.api.function.Executable() {
+                    public void execute() {
+                        f.getToolbar().setLargeTitle(true);
+                    }
+                });
+        assertTrue(e.getMessage().contains("BoxLayout"));
+        assertEquals(1, f.getContentPane().getComponentCount(), "nothing was injected");
     }
 }

@@ -109,7 +109,8 @@ class Phase1cGestureComponentsTest extends UITestBase {
         ZoomContainer z = new ZoomContainer(content);
         z.setMaxScale(4f);
         showCentered(z);
-        assertSame(z, z.getComponentAt(z.getAbsoluteX() + 5, z.getAbsoluteY() + 5));
+        assertSame(content, z.getComponentAt(z.getAbsoluteX() + 5, z.getAbsoluteY() + 5),
+                "unzoomed, the content gets its own pointer events");
         z.setScale(10f);
         assertEquals(4f, z.getScale(), 0.0001f, "clamped to the maximum");
         z.setScale(0.1f);
@@ -209,5 +210,79 @@ class Phase1cGestureComponentsTest extends UITestBase {
         c.setEditable(false);
         c.pointerPressed(cx - 40, cy);
         assertEquals(100, c.getValue());
+    }
+
+    @FormTest
+    void zoomContainerPinchKeepsTheMidpointAndTakesPointerOnlyWhileZoomed() {
+        Label content = new Label("Zoom me");
+        ZoomContainer z = new ZoomContainer(content);
+        z.setMaxScale(4f);
+        showCentered(z);
+        int ax = z.getAbsoluteX();
+        int ay = z.getAbsoluteY();
+        // fingers around (10, 10) inside the container, near its top left corner
+        z.pinch(new int[]{ax + 5, ax + 15}, new int[]{ay + 5, ay + 15});
+        z.pinch(2f);
+        z.pinchReleased(0, 0);
+        // the point under the fingers stays put: pan = f - f * 2 = -10
+        assertEquals(-10f, z.getPanX(), 0.5f);
+        assertEquals(-10f, z.getPanY(), 0.5f);
+        assertSame(z, z.getComponentAt(ax + 5, ay + 5), "zoomed, the container takes the pointer");
+        assertTrue(z.isStickyDrag());
+        z.setMinScale(0.5f);
+        z.setScale(0.75f);
+        assertFalse(z.isStickyDrag(), "content smaller than the view cannot pan, so drags are not held");
+    }
+
+    @FormTest
+    void circularSliderDragAcrossTheSeamPinsToTheEnd() {
+        CircularSlider c = new CircularSlider(0, 100);
+        c.setArc(90, -360);
+        c.setValue(98);
+        assertEquals(100, c.dragTarget(2), "crossing the seam near max pins to max");
+        c.setValue(3);
+        assertEquals(0, c.dragTarget(97), "crossing the seam near min pins to min");
+        assertEquals(40, c.dragTarget(40), "an ordinary move is kept");
+        assertThrows(IllegalArgumentException.class, new org.junit.jupiter.api.function.Executable() {
+            public void execute() {
+                new CircularSlider(5, 5);
+            }
+        });
+    }
+
+    @FormTest
+    void imageCropperKeepsTheCropAcrossAResize() {
+        Image img = Image.createImage(200, 100, 0xffff0000);
+        ImageCropper cropper = new ImageCropper(img);
+        Form f = showCentered(cropper);
+        cropper.setCropBounds(20, 10, 50, 40);
+        Rectangle before = cropper.getCropBounds();
+        cropper.setWidth(cropper.getWidth() / 2);
+        cropper.setHeight(cropper.getHeight() / 2 + 7);
+        Rectangle after = cropper.getCropBounds();
+        assertEquals(before.getX(), after.getX(), 1);
+        assertEquals(before.getY(), after.getY(), 1);
+        assertEquals(before.getWidth(), after.getWidth(), 1);
+        assertEquals(before.getHeight(), after.getHeight(), 1);
+        assertNotNull(f);
+    }
+
+    @FormTest
+    void countryPickerTakesASubsetOfLabels() {
+        CountryPicker p = new CountryPicker("Country");
+        String fr = CountryPicker.getCountryLabel("FR");
+        String de = CountryPicker.getCountryLabel("de");
+        p.setOptions(fr, de, "Elsewhere");
+        assertEquals(3, p.getOptions().length);
+        p.setSelectedCountryCode("DE");
+        assertEquals("DE", p.getSelectedCountryCode());
+        p.setSelectedCountryCode("US");
+        assertNull(p.getSelected(), "a country not shown cannot be selected");
+        p.setSelected("Elsewhere");
+        assertNull(p.getSelectedCountryCode(), "an unknown label has no code");
+        String[] mine = {fr};
+        p.setOptions(mine);
+        mine[0] = "changed";
+        assertEquals(fr, p.getOptions()[0], "the options are copied");
     }
 }

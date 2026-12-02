@@ -61,7 +61,8 @@ class DeviceServicesPartBTest extends UITestBase {
         assertFalse(PictureInPicture.isSupported());
         assertFalse(PictureInPicture.isActive());
         assertFalse(PictureInPicture.enter(16, 9));
-        PictureInPicture.setListener(null);
+        PictureInPicture.addListener(null);
+        PictureInPicture.removeListener(null);
         assertThrows(IllegalArgumentException.class, () -> PictureInPicture.enter(0, 9));
     }
 

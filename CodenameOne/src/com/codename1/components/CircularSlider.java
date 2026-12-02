@@ -264,26 +264,38 @@ public class CircularSlider extends Component {
         }
     }
 
-    private void track(int x, int y) {
+    private void track(int x, int y, boolean dragging) {
         int cx = getAbsoluteX() + getWidth() / 2;
         int cy = getAbsoluteY() + getHeight() / 2;
         if (x == cx && y == cy) {
             return;
         }
         double a = Math.toDegrees(MathUtil.atan2(cy - y, x - cx));
-        userSet(valueAtAngle(a));
+        int v = valueAtAngle(a);
+        userSet(dragging ? dragTarget(v) : v);
+    }
+
+    /// During a drag, a jump of more than half the range is the finger
+    /// crossing the seam where the arc's two ends meet -- on a full circle
+    /// they are the same point -- so the value pins to the end it was
+    /// nearer to instead of flipping between `min` and `max`.
+    int dragTarget(int v) {
+        if (Math.abs(v - value) * 2 > max - min) {
+            return value * 2 > max + min ? max : min;
+        }
+        return v;
     }
 
     @Override
     public void pointerPressed(int x, int y) {
         super.pointerPressed(x, y);
-        track(x, y);
+        track(x, y, false);
     }
 
     @Override
     public void pointerDragged(int x, int y) {
         super.pointerDragged(x, y);
-        track(x, y);
+        track(x, y, true);
     }
 
     @Override

@@ -80,7 +80,14 @@ public class SearchablePicker extends Button {
     ///
     /// - `options`: the values to pick from
     public void setOptions(String... options) {
-        this.options = options == null ? new String[0] : options;
+        if (options == null) {
+            this.options = new String[0];
+        } else {
+            // A copy, as getOptions hands out: the caller's array may change.
+            String[] copy = new String[options.length];
+            System.arraycopy(options, 0, copy, 0, options.length);
+            this.options = copy;
+        }
     }
 
     /// The options.

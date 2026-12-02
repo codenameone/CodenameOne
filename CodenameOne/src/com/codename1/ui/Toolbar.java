@@ -213,6 +213,7 @@ public class Toolbar extends Container {
     private boolean largeTitle;
     private Label largeTitleLabel;
     private Component collapsingHeader;
+    private ParallaxHolder collapsingHolder;
     private ScrollListener topScrollListener;
     private Form topScrollForm;
     private int initialY;
@@ -3187,6 +3188,14 @@ public class Toolbar extends Container {
     /// The large title uses the UIID `TitleLarge`; an unthemed one takes the `Title`
     /// style with a larger font.
     ///
+    /// The large title is inserted as the first component of the content pane, because
+    /// only a component inside the scrolling container scrolls with it. The content pane
+    /// must therefore scroll vertically and use a layout that takes components without a
+    /// constraint, such as `BoxLayout.y()` (the default) or `FlowLayout`; with any other
+    /// layout, such as `BorderLayout`, this throws `IllegalStateException`. A
+    /// `removeAll()` on the content pane removes the large title too; call
+    /// `setLargeTitle(false)` and `setLargeTitle(true)` to put it back.
+    ///
     /// #### Parameters
     ///
     /// - `largeTitle`: true to show the large title
@@ -3211,7 +3220,11 @@ public class Toolbar extends Container {
     /// collapses into the bar as the content scrolls: the header scrolls at half the
     /// speed of the content (parallax) and the bar's title fades in once the header has
     /// gone. It is Flutter's `SliverAppBar` with a flexible space and Android's
-    /// collapsing toolbar. The content pane must scroll vertically.
+    /// collapsing toolbar.
+    ///
+    /// The header is inserted at the top of the content pane, under the same rules as
+    /// `#setLargeTitle(boolean)`: a vertically scrolling content pane with a layout that
+    /// takes components without a constraint, or `IllegalStateException`.
     ///
     /// #### Parameters
     ///
@@ -3257,8 +3270,14 @@ public class Toolbar extends Container {
             largeTitleLabel.remove();
         }
         largeTitleLabel = null;
-        if (collapsingHeader != null && collapsingHeader.getParent() == content) { //NOPMD CompareObjectsWithEquals
-            collapsingHeader.remove();
+        if (collapsingHolder != null) {
+            if (collapsingHolder.getParent() != null) {
+                collapsingHolder.remove();
+            }
+            if (collapsingHeader != null && collapsingHeader.getParent() == collapsingHolder) { //NOPMD CompareObjectsWithEquals
+                collapsingHeader.remove();
+            }
+            collapsingHolder = null;
         }
         if (titleComponent != null) {
             titleComponent.getAllStyles().setOpacity(255);
@@ -3275,11 +3294,23 @@ public class Toolbar extends Container {
         if (f == null) {
             return;
         }
-        topScrollForm = f;
         final Container content = f.getContentPane();
+        Layout contentLayout = content.getLayout();
+        if (contentLayout != null && contentLayout.isConstraintTracking()) {
+            throw new IllegalStateException("Toolbar large title and collapsing header need a content pane "
+                    + "whose layout takes components without a constraint, such as BoxLayout.y(); found "
+                    + contentLayout);
+        }
+        if (!content.isScrollableY()) {
+            throw new IllegalStateException("Toolbar large title and collapsing header need a vertically "
+                    + "scrollable content pane");
+        }
+        topScrollForm = f;
         int index = 0;
         if (collapsingHeader != null) {
-            content.addComponent(index++, collapsingHeader);
+            collapsingHolder = new ParallaxHolder();
+            collapsingHolder.addComponent(BorderLayout.CENTER, collapsingHeader);
+            content.addComponent(index++, collapsingHolder);
         }
         if (largeTitle) {
             String text = f.getTitle();
@@ -3319,9 +3350,13 @@ public class Toolbar extends Container {
             return;
         }
         int y = Math.max(0, scrollY);
-        if (collapsingHeader != null && collapsingHeader.getParent() == content) { //NOPMD CompareObjectsWithEquals
-            int natural = content.getStyle().getPaddingTop();
-            collapsingHeader.setY(natural + y / 2);
+        if (collapsingHolder != null) {
+            // Applied when painting, so a relayout cannot wipe it, and clipped
+            // to the holder, so the header never paints over the large title.
+            collapsingHolder.offset = y / 2;
+        }
+        if (last == collapsingHeader && collapsingHolder != null) { //NOPMD CompareObjectsWithEquals
+            last = collapsingHolder;
         }
         int end = last.getY() + last.getHeight();
         int start = largeTitleLabel != null ? largeTitleLabel.getY() : Math.max(0, end - getHeight() * 2);
@@ -3338,10 +3373,31 @@ public class Toolbar extends Container {
         }
         if (largeTitleLabel != null) {
             largeTitleLabel.getAllStyles().setOpacity(255 - alpha, true);
+            largeTitleLabel.repaint();
         }
-        Form f = getComponentForm();
-        if (f != null) {
-            f.repaint();
+        if (collapsingHolder != null) {
+            collapsingHolder.repaint();
+        }
+        if (titleComponent != null) {
+            titleComponent.repaint();
+        }
+    }
+
+    /// Holds the collapsing header and paints it pushed down by `offset`, the
+    /// parallax. The holder's own bounds clip it.
+    static final class ParallaxHolder extends Container {
+        int offset;
+
+        ParallaxHolder() {
+            super(new BorderLayout());
+            setUIID("Container");
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            g.translate(0, offset);
+            super.paint(g);
+            g.translate(0, -offset);
         }
     }
 

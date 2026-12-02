@@ -27,6 +27,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
 import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.geom.GeneralPath;
 import com.codename1.ui.geom.Rectangle;
 
 /// Shows an image under a crop rectangle the user can move and resize, and returns
@@ -66,6 +67,10 @@ public class ImageCropper extends Component {
     private int lastX;
     private int lastY;
     private float pinchStartScale = -1f;
+    /// The crop in image pixels and the zoom over the fit scale, kept across a
+    /// resize so `ensureInit` restores the user's crop instead of the default.
+    private float[] keptCrop;
+    private float keptZoom;
 
     /// A cropper over an image.
     ///
@@ -240,6 +245,20 @@ public class ImageCropper extends Component {
             h = image.getHeight();
         }
         imgScale = Math.min(w / (float) image.getWidth(), h / (float) image.getHeight());
+        if (keptCrop != null) {
+            float[] k = keptCrop;
+            keptCrop = null;
+            imgScale *= keptZoom;
+            cropW = Math.min(w, k[2] * imgScale);
+            cropH = Math.min(h, k[3] * imgScale);
+            cropX = (w - cropW) / 2f;
+            cropY = (h - cropH) / 2f;
+            imgX = cropX - k[0] * imgScale;
+            imgY = cropY - k[1] * imgScale;
+            constrainImage();
+            constrainCrop();
+            return;
+        }
         float dw = image.getWidth() * imgScale;
         float dh = image.getHeight() * imgScale;
         imgX = (w - dw) / 2f;
@@ -410,7 +429,7 @@ public class ImageCropper extends Component {
     @Override
     public void setWidth(int width) {
         if (width != getWidth()) {
-            imgScale = -1f;
+            keepCropForResize();
         }
         super.setWidth(width);
     }
@@ -418,9 +437,21 @@ public class ImageCropper extends Component {
     @Override
     public void setHeight(int height) {
         if (height != getHeight()) {
-            imgScale = -1f;
+            keepCropForResize();
         }
         super.setHeight(height);
+    }
+
+    /// Remembers the crop in image pixels, and the zoom, before the size
+    /// changes; the next paint refits the image and maps the crop back.
+    private void keepCropForResize() {
+        if (imgScale > 0f && image != null && getWidth() > 0 && getHeight() > 0) {
+            float fit = Math.min(getWidth() / (float) image.getWidth(), getHeight() / (float) image.getHeight());
+            keptCrop = new float[]{(cropX - imgX) / imgScale, (cropY - imgY) / imgScale,
+                cropW / imgScale, cropH / imgScale};
+            keptZoom = imgScale / fit;
+        }
+        imgScale = -1f;
     }
 
     @Override
@@ -444,6 +475,20 @@ public class ImageCropper extends Component {
         g.fillRect(cx + cw, cy, x + getWidth() - cx - cw, ch);
         boolean aa = g.isAntiAliased();
         g.setAntiAliased(true);
+        if (circle && g.isShapeSupported()) {
+            // Dim the corners of the rectangle too: the cropped image keeps
+            // only the circle, so the preview shows only the circle bright.
+            GeneralPath corners = new GeneralPath();
+            corners.setWindingRule(GeneralPath.WIND_EVEN_ODD);
+            corners.moveTo(cx, cy);
+            corners.lineTo(cx + cw, cy);
+            corners.lineTo(cx + cw, cy + ch);
+            corners.lineTo(cx, cy + ch);
+            corners.closePath();
+            corners.arc(cx, cy, cw, ch, 0, Math.PI * 2);
+            corners.closePath();
+            g.fillShape(corners);
+        }
         g.setAlpha(255);
         g.setColor(0xffffff);
         if (circle) {

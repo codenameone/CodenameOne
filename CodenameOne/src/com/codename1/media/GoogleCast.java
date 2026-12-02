@@ -129,7 +129,8 @@ public final class GoogleCast extends Cast {
         boolean stop();
     }
 
-    /// Registers the platform provider. For ports and generated code.
+    /// Registers the platform provider. Internal: for ports and generated code,
+    /// which inject the platform implementation here; applications do not call it.
     ///
     /// #### Parameters
     ///

@@ -39,6 +39,11 @@ import java.util.List;
 /// and the app plays through `MediaManager` as usual. `GoogleCast` is the
 /// Chromecast session, where the receiver fetches and plays the URL itself.
 ///
+/// Unlike the static device services (`PictureInPicture`, `Battery`), this is
+/// an instance API: a device can have more than one kind of route at once --
+/// AirPlay and Google Cast on the same iPhone -- each with its own session and
+/// state, so each kind is an object of its own with its own listeners.
+///
 /// ```java
 /// Cast cast = Cast.getPlatform();
 /// if (cast.isSupported()) {

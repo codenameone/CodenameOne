@@ -88,6 +88,9 @@ public class CountryPicker extends SearchablePicker {
     private static final String[] CODES = TABLE[0];
     private static final String[] DIALS = TABLE[1];
     private static final String[] NAMES = TABLE[2];
+    /// The label of every country, in table order: the selection maps back to a
+    /// code through this table, whatever options are shown.
+    private static final String[] LABELS = labels();
 
     /// A country picker with the hint "Country".
     public CountryPicker() {
@@ -100,7 +103,7 @@ public class CountryPicker extends SearchablePicker {
     ///
     /// - `hint`: the text shown while nothing is picked, and the sheet's title
     public CountryPicker(String hint) {
-        super(hint, labels());
+        super(hint, LABELS);
     }
 
     private static String[][] parse() {
@@ -229,9 +232,8 @@ public class CountryPicker extends SearchablePicker {
         if (sel == null) {
             return null;
         }
-        String[] labels = getOptions();
-        for (int i = 0; i < labels.length; i++) {
-            if (labels[i].equals(sel)) {
+        for (int i = 0; i < LABELS.length; i++) {
+            if (LABELS[i].equals(sel)) {
                 return CODES[i];
             }
         }
@@ -245,7 +247,17 @@ public class CountryPicker extends SearchablePicker {
     /// - `code`: an ISO 3166-1 alpha-2 code, or null to clear
     public void setSelectedCountryCode(String code) {
         int i = indexOf(code);
-        setSelected(i < 0 ? null : getOptions()[i]);
+        String label = null;
+        if (i >= 0) {
+            String[] shown = getOptions();
+            for (int k = 0; k < shown.length; k++) {
+                if (LABELS[i].equals(shown[k])) {
+                    label = LABELS[i];
+                    break;
+                }
+            }
+        }
+        setSelected(label);
     }
 
     /// The dialing code of the picked country, such as `+33`.
@@ -292,18 +304,31 @@ public class CountryPicker extends SearchablePicker {
         }
     }
 
-    /// The country list is fixed: its entries map back to country codes, so replacing
-    /// them would break `#getSelectedCountryCode()`.
+    /// Replaces the shown countries, for instance to offer only the countries
+    /// an app ships to. The selection maps back to a code by its label, so pass
+    /// labels as `#getCountryLabel(String)` returns them; a label that is not a
+    /// country's makes `#getSelectedCountryCode()` answer null when picked.
     ///
     /// #### Parameters
     ///
-    /// - `options`: ignored
-    ///
-    /// #### Throws
-    ///
-    /// - `UnsupportedOperationException`: always
+    /// - `options`: the country labels to show
     @Override
     public void setOptions(String... options) {
-        throw new UnsupportedOperationException("CountryPicker lists every country; use SearchablePicker for custom options");
+        super.setOptions(options);
+    }
+
+    /// The label the picker shows for a country: its flag, English name and
+    /// dialing code.
+    ///
+    /// #### Parameters
+    ///
+    /// - `code`: an ISO 3166-1 alpha-2 code, in either case
+    ///
+    /// #### Returns
+    ///
+    /// the label, or null for a code the picker does not list
+    public static String getCountryLabel(String code) {
+        int i = indexOf(code);
+        return i < 0 ? null : LABELS[i];
     }
 }

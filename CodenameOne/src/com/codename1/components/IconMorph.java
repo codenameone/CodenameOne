@@ -99,6 +99,7 @@ public class IconMorph extends Component {
             progress = 0f;
             if (!animating) {
                 animating = true;
+                animForm = f;
                 f.registerAnimated(this);
             }
         } else {
@@ -152,12 +153,16 @@ public class IconMorph extends Component {
         progress = 1f;
         if (animating) {
             animating = false;
-            Form f = getComponentForm();
-            if (f != null) {
-                f.deregisterAnimated(this);
+            if (animForm != null) {
+                animForm.deregisterAnimated(this);
+                animForm = null;
             }
         }
     }
+    /// The form the animation is registered with, so it is deregistered from
+    /// that form even after this component left it.
+    private Form animForm;
+
 
     @Override
     protected void deinitialize() {

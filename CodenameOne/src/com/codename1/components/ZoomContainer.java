@@ -45,9 +45,11 @@ import com.codename1.ui.layouts.BorderLayout;
 /// The content is laid out at the container's size and drawn scaled, so it zooms
 /// as a picture of itself: text grows instead of reflowing. While zoomed, the
 /// content cannot leave the viewport; there is always content to the edge.
-/// The container takes every pointer event over its area, so the content shows but
-/// does not respond to taps. A port without affine transforms draws the content
-/// unscaled.
+/// At scale 1 with no pan, pointer events reach the content's own components as
+/// usual. While the content is zoomed or panned the container takes every pointer
+/// event over its area, so the content shows but does not respond to taps. A port
+/// without affine transforms never zooms: the content stays unscaled and keeps
+/// its pointer events.
 public class ZoomContainer extends Container {
     private static final long DOUBLE_TAP_MS = 350;
     private final Component content;
@@ -64,6 +66,8 @@ public class ZoomContainer extends Container {
     private int pressY;
     private boolean moved;
     private long lastTapTime;
+    private float pinchX = -1f;
+    private float pinchY = -1f;
     private int lastTapX;
     private int lastTapY;
 
@@ -116,6 +120,11 @@ public class ZoomContainer extends Container {
     ///
     /// - `fy`: the y of the still point, relative to the container
     public void zoomAround(float newScale, float fx, float fy) {
+        if (!Transform.isSupported()) {
+            // No affine transform on this port: paint() could not show a
+            // zoom, so none is kept and drags stay with the content.
+            return;
+        }
         float s = Math.max(minScale, Math.min(maxScale, newScale));
         float cx = (fx - panX) / scale;
         float cy = (fy - panY) / scale;
@@ -209,9 +218,22 @@ public class ZoomContainer extends Container {
         return Math.max(view - size, Math.min(0f, pan));
     }
 
+    /// Whether the content is drawn transformed. Only then does this container
+    /// take the pointer for itself: the content's own components would get
+    /// screen coordinates that no longer match where they are drawn.
+    boolean isTransformed() {
+        return Math.abs(scale - 1f) >= 0.0001f || Math.abs(panX) >= 0.5f || Math.abs(panY) >= 0.5f;
+    }
+
+    /// Whether the content is larger than the view, so a drag pans it. The
+    /// single condition both `pointerDragged` and `isStickyDrag` use.
+    boolean canPan() {
+        return scale > 1.0001f;
+    }
+
     @Override
     public Component getComponentAt(int x, int y) {
-        if (contains(x, y)) {
+        if (isTransformed() && contains(x, y)) {
             return this;
         }
         return super.getComponentAt(x, y);
@@ -219,7 +241,7 @@ public class ZoomContainer extends Container {
 
     @Override
     protected boolean isStickyDrag() {
-        return scale > minScale;
+        return canPan();
     }
 
     @Override
@@ -241,7 +263,7 @@ public class ZoomContainer extends Container {
         if (Math.abs(x - pressX) > slop || Math.abs(y - pressY) > slop) {
             moved = true;
         }
-        if (scale > 1f) {
+        if (canPan()) {
             panX += x - lastX;
             panY += y - lastY;
             constrain();
@@ -275,17 +297,34 @@ public class ZoomContainer extends Container {
     }
 
     @Override
+    protected boolean pinch(int[] x, int[] y) {
+        // Called just before pinch(float): remember the midpoint of the two
+        // fingers so the zoom keeps the point between them in place.
+        if (x != null && y != null && x.length > 1 && y.length > 1) {
+            pinchX = (x[0] + x[1]) / 2f - getAbsoluteX();
+            pinchY = (y[0] + y[1]) / 2f - getAbsoluteY();
+        }
+        return false;
+    }
+
+    @Override
     protected boolean pinch(float s) {
         if (pinchStartScale < 0f) {
             pinchStartScale = scale;
         }
-        setScale(pinchStartScale * s);
+        if (pinchX >= 0f && pinchY >= 0f) {
+            zoomAround(pinchStartScale * s, pinchX, pinchY);
+        } else {
+            setScale(pinchStartScale * s);
+        }
         return true;
     }
 
     @Override
     protected void pinchReleased(int x, int y) {
         pinchStartScale = -1f;
+        pinchX = -1f;
+        pinchY = -1f;
         lastX = x;
         lastY = y;
         moved = true;
@@ -299,8 +338,7 @@ public class ZoomContainer extends Container {
 
     @Override
     public void paint(Graphics g) {
-        boolean identity = Math.abs(scale - 1f) < 0.0001f && Math.abs(panX) < 0.5f && Math.abs(panY) < 0.5f;
-        if (identity || !g.isAffineSupported()) {
+        if (!isTransformed() || !g.isAffineSupported()) {
             super.paint(g);
             return;
         }

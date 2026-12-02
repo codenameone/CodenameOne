@@ -132,7 +132,8 @@ public final class AppUpdates {
         boolean startUpdate(boolean immediate);
     }
 
-    /// Registers the platform provider. For ports and generated code.
+    /// Registers the platform provider. Internal: for ports and generated code,
+    /// which inject the platform implementation here; applications do not call it.
     ///
     /// #### Parameters
     ///

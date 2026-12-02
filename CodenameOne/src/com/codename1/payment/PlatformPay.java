@@ -95,7 +95,9 @@ public final class PlatformPay {
         void requestPayment(String googlePayJson, boolean test, SuccessCallback<String> callback);
     }
 
-    /// Installs the wallet provider, or removes it with null.
+    /// Installs the wallet provider, or removes it with null. Internal: for ports
+    /// and generated code, which inject the platform implementation here;
+    /// applications do not call it.
     ///
     /// #### Parameters
     ///
