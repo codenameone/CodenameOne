@@ -1650,6 +1650,10 @@ public final class PackagePassthrough {
                     "*office:automatic-styles/style:page-layout/style:header-style",
                     "*office:automatic-styles/style:page-layout/style:footer-style",
                     "office:styles/*style:default-style", "office:styles/*style:style",
+                    // the writer's default style now states widow control in paragraph
+                    // properties of its own, so the source's children there (a background
+                    // picture, tab stops), which the model never edits, come back by name
+                    "office:styles/*style:default-style/style:paragraph-properties",
                     "office:styles/*style:style/style:paragraph-properties"}},
         // ODP styles.xml: as above, and the master pages and the handout master, which the
         // presentation model never holds, come back with whatever else the master styles keep
@@ -4874,7 +4878,8 @@ public final class PackagePassthrough {
                 result.put("styles.xml", utf8(dp));
             }
             if (isText(src)) {
-                String mp = textMasterPages(str(src.get("styles.xml")), dp);
+                String mp = textMasterPages(str(src.get("styles.xml")),
+                        defaultParagraphAttributes(str(src.get("styles.xml")), dp));
                 String ds = textDataStyles(str(src.get("styles.xml")), mp);
                 if (!ds.equals(dp)) {
                     result.put("styles.xml", utf8(ds));
@@ -6815,6 +6820,63 @@ public final class PackagePassthrough {
     }
 
     /// Reads the name and attributes of the tag between `start` (after the `<`) and `end`.
+    /// `out` with each attribute of the source's default paragraph style's paragraph
+    /// properties that the writer's copy lacks (a tab stop distance, a writing mode, line
+    /// breaking rules): the model never edits the default style, and the writer states only
+    /// widow control there.
+    private static String defaultParagraphAttributes(String src, String out) {
+        String open = "<style:default-style style:family=\"paragraph\">";
+        String pp = "<style:paragraph-properties";
+        int s = src.indexOf(open);
+        int o = out.indexOf(open);
+        if (s < 0 || o < 0) {
+            return out;
+        }
+        int sp = src.indexOf(pp, s);
+        int op = out.indexOf(pp, o);
+        int sEnd = src.indexOf("</style:default-style>", s);
+        int oEnd = out.indexOf("</style:default-style>", o);
+        if (sp < 0 || op < 0 || sEnd < sp || oEnd < op) {
+            return out;
+        }
+        int sGt = tagEnd(src, sp);
+        int oGt = tagEnd(out, op);
+        if (sGt < 0 || oGt < 0) {
+            return out;
+        }
+        Map<String, String> have = new HashMap<String, String>();
+        parseTag(out, op + 1, oGt, have);
+        StringBuilder extra = new StringBuilder();
+        int i = sp + pp.length();
+        while (i < sGt) {
+            while (i < sGt && space(src.charAt(i))) {
+                i++;
+            }
+            int eq = src.indexOf('=', i);
+            if (eq < 0 || eq >= sGt) {
+                break;
+            }
+            String key = src.substring(i, eq).trim();
+            int q = eq + 1;
+            if (q >= sGt || src.charAt(q) != '"' && src.charAt(q) != '\'') {
+                break;
+            }
+            int close = src.indexOf(src.charAt(q), q + 1);
+            if (close < 0 || close > sGt) {
+                break;
+            }
+            if (!have.containsKey(key) && !key.startsWith("xmlns")) {
+                extra.append(' ').append(src.substring(i, close + 1));
+            }
+            i = close + 1;
+        }
+        if (extra.length() == 0) {
+            return out;
+        }
+        int at = op + pp.length();
+        return out.substring(0, at) + extra + out.substring(at);
+    }
+
     private static String parseTag(String s, int start, int end, Map<String, String> attrs) {
         int i = start;
         while (i < end && !space(s.charAt(i)) && s.charAt(i) != '/') {

@@ -399,7 +399,9 @@ final class OdtWriter {
                 // the model's default is widow control on; ODF's, with no fo:widows or
                 // fo:orphans anywhere in the style chain, is none, so the default style says it
                 .append("<style:default-style style:family=\"paragraph\">")
-                .append("<style:paragraph-properties fo:widows=\"2\" fo:orphans=\"2\"/><style:text-properties ")
+                // open and closed, so a source document's own children of it come back
+                .append("<style:paragraph-properties fo:widows=\"2\" fo:orphans=\"2\">")
+                .append("</style:paragraph-properties><style:text-properties ")
                 .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"/>")
                 .append("</style:default-style>")
                 .append("<style:style style:name=\"Standard\" style:family=\"paragraph\"/>");
