@@ -391,7 +391,10 @@ final class OdtWriter {
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<office:document-styles").append(NS).append("><office:styles>")
-                .append("<style:default-style style:family=\"paragraph\"><style:text-properties ")
+                // the model's default is widow control on; ODF's, with no fo:widows or
+                // fo:orphans anywhere in the style chain, is none, so the default style says it
+                .append("<style:default-style style:family=\"paragraph\">")
+                .append("<style:paragraph-properties fo:widows=\"2\" fo:orphans=\"2\"/><style:text-properties ")
                 .append("fo:font-family=\"'Times New Roman'\" fo:font-size=\"12pt\"/>")
                 .append("</style:default-style>")
                 .append("<style:style style:name=\"Standard\" style:family=\"paragraph\"/>");

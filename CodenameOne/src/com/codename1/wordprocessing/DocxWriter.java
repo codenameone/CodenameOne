@@ -663,6 +663,22 @@ final class DocxWriter {
     private static final String WRITER_STYLE_IDS = ",Normal,Heading1,Heading2,Heading3,Heading4,Heading5,"
             + "Heading6,Title,Quote,Code,ListParagraph,FootnoteReference,";
 
+    /// Whether the docDefaults this writer emits switch widow control on: its own always
+    /// do, a carried source copy only when its paragraph defaults name it.
+    private boolean defaultsWidowOn() {
+        String d = doc.sourceDocDefaults;
+        if (d == null) {
+            return true;
+        }
+        int at = d.indexOf("<w:widowControl");
+        if (at < 0) {
+            return false;
+        }
+        int end = d.indexOf('>', at);
+        String tag = end < 0 ? d.substring(at) : d.substring(at, end);
+        return tag.indexOf("\"0\"") < 0 && tag.indexOf("\"false\"") < 0 && tag.indexOf("\"off\"") < 0;
+    }
+
     private String styles() {
         StringBuilder b = new StringBuilder(XML);
         b.append("<w:styles").append(NS).append('>');
@@ -671,7 +687,7 @@ final class DocxWriter {
         } else {
             b.append("<w:docDefaults><w:rPrDefault><w:rPr>")
                     .append("<w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/>")
-                    .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr></w:pPr></w:pPrDefault>")
+                    .append("<w:sz w:val=\"24\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:widowControl/></w:pPr></w:pPrDefault>")
                     .append("</w:docDefaults>");
         }
         b.append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
@@ -1237,8 +1253,14 @@ final class DocxWriter {
         if (p.keepLines) {
             b.append("<w:keepLines/>");
         }
+        // the model's default is widow control on; Word's, when nothing in the style
+        // hierarchy names it, is off. The writer's own docDefaults turn it on, so only an
+        // off paragraph needs saying -- unless the source's docDefaults are carried and
+        // leave it off, when an on paragraph has to say so instead
         if (!p.widowControl) {
             b.append("<w:widowControl w:val=\"0\"/>");
+        } else if (!defaultsWidowOn()) {
+            b.append("<w:widowControl/>");
         }
         if (!Paragraph.NO_LIST.equals(p.list)) {
             boolean bullet = Paragraph.BULLET.equals(p.list);

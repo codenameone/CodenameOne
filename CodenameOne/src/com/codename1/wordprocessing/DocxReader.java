@@ -79,6 +79,10 @@ final class DocxReader {
 
     // the docDefaults element of the styles part as the source wrote it, or null
     private String docDefaults;
+    // widow control as the docDefaults paragraph properties set it: a styles part whose
+    // defaults omit it leaves every paragraph without it (ECMA-376 17.3.1.44), so
+    // FALSE there; null when the package has no docDefaults at all
+    private Boolean defaultWidow;
     private String defaultParagraphStyle;
     private final Map<String, String[]> abstractFormats = new HashMap<String, String[]>();
     private final Map<String, int[]> abstractStarts = new HashMap<String, int[]>();
@@ -1061,9 +1065,12 @@ final class DocxReader {
                 String raw = x.rawElement();
                 docDefaults = wordOnly(raw) ? raw : null;
                 XmlScanner dx = new XmlScanner(new ByteArrayInputStream(raw.getBytes("UTF-8")));
+                defaultWidow = Boolean.FALSE;
                 for (int f = dx.next(); f != XmlScanner.EOF; f = dx.next()) {
                     if (f == XmlScanner.START && "rPr".equals(dx.name)) {
                         runProps(dx, defaults);
+                    } else if (f == XmlScanner.START && "widowControl".equals(dx.name)) {
+                        defaultWidow = Boolean.valueOf(onOff(dx));
                     }
                 }
             } else if ("rPr".equals(x.name)) {
@@ -1935,7 +1942,8 @@ final class DocxReader {
                         p.rightIndent == null ? 0 : Math.max(0, p.rightIndent.floatValue()))
                 .withTabs(p.tabs).withListFormat(listFormat)
                 .withKeepLines(p.keepLines != null && p.keepLines.booleanValue())
-                .withWidowControl(p.widow == null || p.widow.booleanValue())
+                .withWidowControl(p.widow != null ? p.widow.booleanValue()
+                        : defaultWidow == null || defaultWidow.booleanValue())
                 .withColumnBreak(st.columnBreak).withBookmarks(st.bookmarks).withDropCap(dropLines, dropMargin)
                 .withDirection(p.rtl == null ? Paragraph.DIRECTION_INHERIT
                         : p.rtl.booleanValue() ? Paragraph.DIRECTION_RTL : Paragraph.DIRECTION_LTR)
