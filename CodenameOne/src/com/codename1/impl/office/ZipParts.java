@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.zip.CRC32;
@@ -81,14 +82,114 @@ public final class ZipParts {
             raw.write(chunk, 0, n);
         }
         byte[] data = raw.toByteArray();
+        Map<String, byte[]> parts;
         try {
-            return readSequential(new ByteArrayInputStream(data), kind, maxTotal);
+            parts = readSequential(new ByteArrayInputStream(data), kind, maxTotal);
         } catch (ZipException e) {
             if (findEndOfCentralDirectory(data) < 0) {
                 throw e;
             }
-            return readCentral(data, kind, maxTotal);
+            // also a valid package whose deflate stream a sequential reader misreads past a
+            // data descriptor ("invalid stored block lengths"): the central directory has the
+            // sizes, and every entry is still checked against its CRC
+            parts = readCentral(data, kind, maxTotal);
         }
+        return canonicalCase(parts);
+    }
+
+    /// Renames entries to the spelling the package itself uses for them. OPC part names are
+    /// case-insensitive, and some writers store `[content_types].xml` or
+    /// `xl/sharedstrings.xml` while the relationships say `xl/sharedStrings.xml`; Excel and
+    /// Word open those. The spellings come from every relationship target and content-type
+    /// override; an entry is renamed only when it differs from one of them in case alone and
+    /// the exact name is not also present. Package-private for the regression test.
+    static Map<String, byte[]> canonicalCase(Map<String, byte[]> parts) {
+        Map<String, String> wanted = new HashMap<String, String>();
+        wanted.put(asciiLower("[Content_Types].xml"), "[Content_Types].xml");
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            String key = e.getKey();
+            String lower = asciiLower(key);
+            boolean rels = lower.endsWith(".rels");
+            if (!rels && !"[content_types].xml".equals(lower)) {
+                continue;
+            }
+            String source = "";
+            int at = lower.lastIndexOf("_rels/");
+            if (rels && at >= 0) {
+                source = key.substring(0, at) + key.substring(at + 6, key.length() - 5);
+            }
+            String xml = latin1(e.getValue());
+            collect(xml, rels ? "Target=" : "PartName=", source, wanted);
+        }
+        boolean any = false;
+        for (String key : parts.keySet()) {
+            String c = wanted.get(asciiLower(key));
+            if (c != null && !c.equals(key) && !parts.containsKey(c)) {
+                any = true;
+                break;
+            }
+        }
+        if (!any) {
+            return parts;
+        }
+        Map<String, byte[]> out = new LinkedHashMap<String, byte[]>();
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            String key = e.getKey();
+            String c = wanted.get(asciiLower(key));
+            if (c != null && !c.equals(key) && !parts.containsKey(c) && !out.containsKey(c)) {
+                key = c;
+            }
+            out.put(key, e.getValue());
+        }
+        return out;
+    }
+
+    /// Adds every value of `attribute` in `xml`, resolved against `source`, with the
+    /// relationships part that would belong to it.
+    private static void collect(String xml, String attribute, String source, Map<String, String> wanted) {
+        for (int i = xml.indexOf(attribute); i >= 0; i = xml.indexOf(attribute, i + 1)) {
+            int q = i + attribute.length();
+            if (q >= xml.length() || xml.charAt(q) != '"' && xml.charAt(q) != '\'') {
+                continue;
+            }
+            int end = xml.indexOf(xml.charAt(q), q + 1);
+            if (end < 0) {
+                return;
+            }
+            String target = xml.substring(q + 1, end);
+            if (target.indexOf(':') >= 0 || target.indexOf('&') >= 0) {
+                // an external target, or one spelled with an entity: not a part name here
+                continue;
+            }
+            String path = resolve(source, target);
+            wanted.put(asciiLower(path), path);
+            int slash = path.lastIndexOf('/');
+            String relsPart = path.substring(0, slash + 1) + "_rels/" + path.substring(slash + 1) + ".rels";
+            wanted.put(asciiLower(relsPart), relsPart);
+        }
+    }
+
+    private static String latin1(byte[] b) {
+        StringBuilder sb = new StringBuilder(b.length);
+        for (byte c : b) {
+            sb.append((char) (c & 0xff));
+        }
+        return sb.toString();
+    }
+
+    /// "an " before a kind that starts with a vowel ("an Excel workbook"), "a " otherwise.
+    private static String article(String kind) {
+        return kind.length() > 0 && "AEIOUaeiou".indexOf(kind.charAt(0)) >= 0 ? "an " : "a ";
+    }
+
+    /// Folds ASCII letters only: part names are compared without the device's locale.
+    static String asciiLower(String s) {
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            sb.append(c >= 'A' && c <= 'Z' ? (char) (c + 32) : c);
+        }
+        return sb.toString();
     }
 
     /// The offset of the end-of-central-directory record, or -1 when there is none.
@@ -117,7 +218,7 @@ public final class ZipParts {
         try {
             int end = findEndOfCentralDirectory(d);
             if (end < 0) {
-                throw new IOException("Not a " + kind + ": the file is not a ZIP package");
+                throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
             }
             int count = u16(d, end + 10);
             long offset = u32(d, end + 16);
@@ -215,7 +316,7 @@ public final class ZipParts {
             throw damaged(kind, e);
         }
         if (parts.isEmpty()) {
-            throw new IOException("Not a " + kind + ": the file is not a ZIP package");
+            throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
         }
         return parts;
     }
@@ -271,7 +372,7 @@ public final class ZipParts {
             throw damaged(kind, e);
         }
         if (parts.isEmpty()) {
-            throw new IOException("Not a " + kind + ": the file is not a ZIP package");
+            throw new IOException("Not " + article(kind) + kind + ": the file is not a ZIP package");
         }
         return parts;
     }

@@ -65,8 +65,10 @@ public final class OoxmlCrypto {
             return false;
         }
         try {
-            Map<String, byte[]> s = CompoundFile.read(data);
-            return s.containsKey("EncryptionInfo") && s.containsKey("EncryptedPackage");
+            // the names alone: a package whose streams are cut short is still encrypted, and
+            // is reported as needing a password rather than as not being a package at all
+            java.util.Set<String> s = CompoundFile.streamNames(data);
+            return s.contains("EncryptionInfo") && s.contains("EncryptedPackage");
         } catch (IOException e) {
             return false;
         }
@@ -148,6 +150,11 @@ public final class OoxmlCrypto {
     /// - `IOException`: when the file is damaged, fails its integrity check or uses an
     ///   encryption this reader does not support
     public static byte[] decrypt(byte[] data, String password) throws IOException {
+        if (password == null && isEncrypted(data)) {
+            // asked before the streams are read, so a file damaged past its names still
+            // says what it needs
+            throw new EncryptedFileException("This document is password protected", false);
+        }
         Map<String, byte[]> s = CompoundFile.read(data);
         byte[] info = s.get("EncryptionInfo");
         byte[] pkg = s.get("EncryptedPackage");

@@ -30,8 +30,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /// Reads an Excel workbook: a zip archive of XML parts.
 ///
@@ -105,17 +103,14 @@ final class XlsxReader {
     }
 
     void read(InputStream in) throws IOException {
-        com.codename1.impl.office.ZipParts.Guard zip = new com.codename1.impl.office.ZipParts.Guard(
-                new ZipInputStream(in), "Excel workbook");
+        // read whole through ZipParts, which falls back on the central directory for a
+        // package a sequential reader misreads, takes Windows separators and matches part
+        // names whatever their case, under the same size and entry budgets
+        Map<String, byte[]> entries = com.codename1.impl.office.ZipParts.read(in, "Excel workbook");
         boolean any = false;
-        for (ZipEntry entry = zip.next(); entry != null; entry = zip.next()) {
-            String path = entry.getName();
-            if (path.startsWith("/")) {
-                path = path.substring(1);
-            }
-            if (entry.isDirectory()) {
-                continue;
-            }
+        for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+            String path = entry.getKey();
+            InputStream zip = new java.io.ByteArrayInputStream(entry.getValue());
             any = true;
             // a save carries these back verbatim for the sheets it did not change
             if (path.startsWith("xl/pivotTables/") || path.startsWith("xl/charts/chart")
@@ -135,16 +130,40 @@ final class XlsxReader {
             } else if (path.endsWith(".xml") && path.indexOf('/') >= 0) {
                 readPart(path, new XmlScanner(zip, budget));
             }
-            zip.closeEntry();
         }
         if (!any || workbookPath == null) {
             throw new IOException("Not an Excel workbook: the archive has no workbook part");
         }
         finish();
+        if (book.getSheetCount() == 0 && chartSheetsOnly()) {
+            // a workbook of chart sheets alone opens in Excel; its charts are not held here,
+            // so it opens as the first sheet's name over an empty grid
+            book.addSheet(sheetNames.get(0));
+        }
         if (book.getSheetCount() == 0) {
             // every sheet the workbook lists is missing or is not a worksheet
             throw new IOException("Not an Excel workbook: none of its sheets could be found");
         }
+    }
+
+    /// Whether the workbook lists sheets and every one of them is a chart sheet.
+    private boolean chartSheetsOnly() {
+        if (sheetNames.isEmpty()) {
+            return false;
+        }
+        int slash = workbookPath.lastIndexOf('/');
+        HashMap<String, String> rels = relations.get(workbookPath.substring(0, slash + 1) + "_rels/"
+                + workbookPath.substring(slash + 1) + ".rels");
+        if (rels == null) {
+            return false;
+        }
+        for (int i = 0; i < sheetNames.size(); i++) {
+            String target = rels.get(sheetRelations.get(i));
+            if (target == null || target.indexOf("chartsheets/") < 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void readMedia(String path, InputStream in) throws IOException {
@@ -1101,14 +1120,19 @@ final class XlsxReader {
                 if (r == null) {
                     row++;
                 } else {
-                    // a row number that is no number, or past the last row, is a damaged file:
-                    // never a row guessed from the one before it
-                    if (!isDigits(r) || r.length() > 8 || Integer.parseInt(r) < 1 || Integer.parseInt(r) > Node.MAX_ROW + 1) {
+                    // a row number that is no number is a damaged file: never a row guessed
+                    // from the one before it
+                    if (!isDigits(r) || r.length() <= 8 && Integer.parseInt(r) < 1) {
                         throw new IllegalArgumentException("No such row: " + r);
                     }
-                    row = Integer.parseInt(r) - 1;
+                    // one past the last row is dropped with its cells, as Excel and
+                    // LibreOffice drop it
+                    row = r.length() > 8 ? Node.MAX_ROW + 1 : Math.min(Integer.parseInt(r) - 1, Node.MAX_ROW + 1);
                 }
                 col = -1;
+                if (row > Node.MAX_ROW) {
+                    continue;
+                }
                 int level = x.count("outlineLevel", 0, 0, 7);
                 if (level > 0) {
                     sheet.setRowOutlineLevel(row, level);
@@ -1173,33 +1197,34 @@ final class XlsxReader {
                 sheet.protectionAttributes = kept;
             } else if ("c".equals(tag)) {
                 String ref = x.attr("r");
-                if (ref == null) {
+                int letters = 0;
+                while (ref != null && letters < ref.length() && FormulaParser.isLetter(ref.charAt(letters))) {
+                    letters++;
+                }
+                long r = ref == null || letters == ref.length() ? row + 1 : 0;
+                for (int i = letters; ref != null && i < ref.length() && r >= 0; i++) {
+                    char d = ref.charAt(i);
+                    r = d < '0' || d > '9' || r > Node.MAX_ROW + 1 ? -1 : r * 10 + (d - '0');
+                }
+                if (ref == null || letters == 0 || letters > 3 || r < 1) {
+                    // no reference, or one that is not A1 ("1_1"): Excel and LibreOffice put
+                    // the cell after the one before it, as they do when "r" is left out
                     col++;
                 } else {
-                    int letters = 0;
-                    while (letters < ref.length() && FormulaParser.isLetter(ref.charAt(letters))) {
-                        letters++;
-                    }
+                    // the cell's own row wins over the row element's, as it does in Excel
                     col = FormulaParser.column(ref, 0, letters);
-                    if (letters < ref.length()) {
-                        // the cell's own row wins over the row element's, as it does in Excel;
-                        // a row past the last one is a damaged file, not row 1
-                        long r = 0;
-                        for (int i = letters; i < ref.length(); i++) {
-                            char d = ref.charAt(i);
-                            if (d < '0' || d > '9' || r > Node.MAX_ROW + 1) {
-                                throw new IllegalArgumentException("No such cell: " + ref);
-                            }
-                            r = r * 10 + (d - '0');
-                        }
-                        if (r < 1 || r > Node.MAX_ROW + 1) {
-                            throw new IllegalArgumentException("No such cell: " + ref);
-                        }
+                    if (r <= Node.MAX_ROW + 1) {
                         row = (int) r - 1;
                     }
+                }
+                if (col > Node.MAX_COL || r > Node.MAX_ROW + 1 || row < 0 || row > Node.MAX_ROW) {
+                    // past the last row or column of a sheet: dropped, as Excel and LibreOffice
+                    // drop it, so the rest of the file still opens
+                    x.skipElement();
                     if (row < 0) {
                         row = 0;
                     }
+                    continue;
                 }
                 readCell(sheet, x, row, col, sharedFormulas, sharedOrigins, sb);
             } else if ("col".equals(tag)) {

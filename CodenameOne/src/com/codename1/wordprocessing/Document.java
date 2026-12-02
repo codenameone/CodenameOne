@@ -148,8 +148,11 @@ public final class Document {
             if ("htm".equalsIgnoreCase(ext)) {
                 return HTML;
             }
-            if ("docm".equalsIgnoreCase(ext) || "dotx".equalsIgnoreCase(ext)) {
+            if ("docm".equalsIgnoreCase(ext) || "dotx".equalsIgnoreCase(ext) || "dotm".equalsIgnoreCase(ext)) {
                 return DOCX;
+            }
+            if ("ott".equalsIgnoreCase(ext)) {
+                return ODT;
             }
             if ("markdown".equalsIgnoreCase(ext)) {
                 return MARKDOWN;
@@ -982,6 +985,32 @@ public final class Document {
     /// #### Throws
     ///
     /// - `IOException`: when the stream fails or does not hold a document of that format
+    /// Whether a package starts with the stored `mimetype` entry of an OpenDocument text or
+    /// text template, as ODF requires it to.
+    static boolean isOdfText(byte[] d) {
+        String name = "mimetype";
+        String type = "application/vnd.oasis.opendocument.text";
+        if (d.length < 30 + name.length() + type.length() || d[0] != 'P' || d[1] != 'K'
+                || d[26] != name.length() || d[27] != 0) {
+            return false;
+        }
+        int at = 30 + name.length() + (d[28] & 0xff) + ((d[29] & 0xff) << 8);
+        for (int i = 0; i < name.length(); i++) {
+            if (d[30 + i] != name.charAt(i)) {
+                return false;
+            }
+        }
+        if (at + type.length() > d.length) {
+            return false;
+        }
+        for (int i = 0; i < type.length(); i++) {
+            if (d[at + i] != type.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static Document read(InputStream in, Format format) throws IOException {
         try {
             return readFormat(in, format);
@@ -1033,7 +1062,16 @@ public final class Document {
             return NativeFormat.read(in);
         }
         if (format == Format.DOCX) {
-            return DocxReader.read(new ByteArrayInputStream(PackageCrypto.unlock(readAll(in), null)));
+            byte[] data = PackageCrypto.unlock(readAll(in), null);
+            // Word and LibreOffice open by content, not by name: a Word 97-2003 file or an
+            // OpenDocument text saved under a .docx name reads as what it is
+            if (com.codename1.impl.office.CompoundFile.hasSignature(data)) {
+                return DocReader.read(data);
+            }
+            if (isOdfText(data)) {
+                return OdtReader.read(new ByteArrayInputStream(data));
+            }
+            return DocxReader.read(new ByteArrayInputStream(data));
         }
         if (format == Format.ODT) {
             return OdtReader.read(new ByteArrayInputStream(PackageCrypto.unlock(readAll(in), null)));
