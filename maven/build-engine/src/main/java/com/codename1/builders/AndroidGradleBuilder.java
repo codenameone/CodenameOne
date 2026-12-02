@@ -515,7 +515,6 @@ public class AndroidGradleBuilder extends Executor {
     private boolean usesGoogleCast;
     private boolean usesPlatformPay;
     private boolean usesPictureInPicture;
-    private boolean usesMediaLibrary;
     private boolean vibratePermission;
     private boolean smsPermission;
     private boolean gpsPermission;
@@ -3114,9 +3113,6 @@ public class AndroidGradleBuilder extends Executor {
                     if ("com/codename1/media/PictureInPicture".equals(cls)) {
                         usesPictureInPicture = true;
                     }
-                    if ("com/codename1/media/MediaLibrary".equals(cls)) {
-                        usesMediaLibrary = true;
-                    }
                     if (cls.indexOf("com/codename1/location/Geofence") > -1) {
                         if (!"true".equals(playServicesValue)) {
                             // If play services are not currently "blanket" enabled
@@ -3753,12 +3749,11 @@ public class AndroidGradleBuilder extends Executor {
         // additionalDependencies is written to build.gradle below.
         StringBuilder aiExtraGradleDependencies = new StringBuilder();
         String aiApplicationMetaData = "";
-        if (usesMediaLibrary) {
-            // MediaLibrary writes through MediaStore from Android 10, which
-            // needs no permission; older versions copy into the public folder.
-            xPermissions += permissionAdd(request, "android.permission.WRITE_EXTERNAL_STORAGE",
-                    "    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"28\" />\n");
-        }
+        // MediaLibrary writes through MediaStore from Android 10, which needs no
+        // permission; older versions copy into the public folder and need
+        // WRITE_EXTERNAL_STORAGE. The base permissions below already declare it
+        // up to API 32 (unless android.blockExternalStoragePermission), so it is
+        // not added here: a second declaration fails the manifest merger.
         for (PlatformFeatureCatalog.Entry entry : aiAcc.hits()) {
             for (String perm : entry.androidPermissions()) {
                 String addString = "    <uses-permission android:name=\"" + perm + "\" />\n";
