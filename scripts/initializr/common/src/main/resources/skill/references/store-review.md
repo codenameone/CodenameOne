@@ -110,6 +110,17 @@ wins: re-read it at <https://developer.apple.com/app-store/review/guidelines/>.
   Settings, and the rest of the app keeps working.
 - **Data minimization**: use the system pickers when you only need what the
   user picks (`Display.openGallery` instead of full photo library access).
+  A single pick (`GALLERY_IMAGE`, `GALLERY_VIDEO`, `GALLERY_ALL`) is the
+  system picker and prompts for nothing on iOS; set
+  `ios.NSPhotoLibraryUsageDescription` anyway, because the iOS port leaves
+  `openGallery` out of the build without it. The `GALLERY_*_MULTI` types
+  need `ios.enableGalleryMultiselect=true` and read the photo library on
+  iOS, so the user is asked for access: use them only when the feature
+  really needs several items. On Android 13 and up `openGallery`
+  needs no permission; on older versions the port asks for
+  `WRITE_EXTERNAL_STORAGE`, which the builder declares only up to API 32, so
+  do not block it. Do not set `android.requestReadMediaPermissions` or add
+  `READ_EXTERNAL_STORAGE` for a picker.
   Google Play enforces this: `READ_MEDIA_IMAGES`/`READ_MEDIA_VIDEO` need a
   declaration and are refused unless media access is the app's core purpose,
   and `READ_CONTACTS` invites the same question: use the system contact
