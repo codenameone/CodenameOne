@@ -78,7 +78,7 @@ class PackagePassthroughTest {
         String macro = "application/vnd.ms-word.document.macroEnabled.main+xml";
         replace(p, "[Content_Types].xml",
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", macro);
-        // an element the reader does not know, which nothing can keep
+        // an editing permission range, which the model carries anchored to its paragraph
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:permStart w:id=\"1\" w:edGrp=\"everyone\"/><w:r><w:t>x</w:t></w:r>"
                 + "<w:permEnd w:id=\"1\"/></w:p>");
         byte[] source = zip(p);
@@ -100,7 +100,7 @@ class PackagePassthroughTest {
         // it still opens, and a second save is stable
         Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX);
         List<String> lost = PackagePassthrough.losses(source, saved);
-        assertTrue(lost.contains("editing permissions"), lost.toString());
+        assertFalse(lost.contains("editing permissions"), lost.toString());
         assertFalse(lost.contains("macros"), lost.toString());
         assertEquals(unzip(saved).keySet(), unzip(PackagePassthrough.carry(saved, docx(saved))).keySet());
     }
