@@ -3899,17 +3899,18 @@ final class TypedEmit {
                 b.append("}\n");
                 return;
             }
-            if (i.lc != null && plain(l.c)) {
-                String in = inRange(l, i.lc);
+            if (ix != null && plain(l.c)) {
+                // A pair index too (see the subscript read).
+                String in = ix[1] + inRange(l, ix[0]);
                 if (el.k == Ty.K.FLOAT) {
                     b.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
                     indent(b, ind + 1);
-                    b.append(l.c).append(".floats[(int) ").append(i.lc).append("] = ").append(conv(v, el)).append(";\n");
+                    b.append(l.c).append(".floats[(int) ").append(ix[0]).append("] = ").append(conv(v, el)).append(";\n");
                 } else {
                     b.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ").append(l.c)
                             .append(".floats == null) {\n");
                     indent(b, ind + 1);
-                    b.append(l.c).append(".items[(int) ").append(i.lc).append("] = ").append(box(v)).append(";\n");
+                    b.append(l.c).append(".items[(int) ").append(ix[0]).append("] = ").append(box(v)).append(";\n");
                 }
                 indent(b, ind);
                 b.append("} else {\n");
@@ -5989,24 +5990,27 @@ final class TypedEmit {
                 pre.append("}\n");
                 return dual(r, rb);
             }
-            if (i.lc != null && plain(l.c) && pre != null && stmtPure && condDepth == 0) {
+            if (ix != null && plain(l.c) && pre != null && stmtPure && condDepth == 0) {
                 // Read into a local before the statement: no call in it can
                 // change the list, and a Java local, unlike an operand of a
-                // conditional expression, stays out of ParparVM's stack.
+                // conditional expression, stays out of ParparVM's stack. An
+                // index held as a pair (`k - 1` checked for overflow) reads
+                // the array too: boxing it allocated a Long per access above
+                // 127 on ParparVM, AWFY's Sieve's whole loop.
                 String r = fresh();
-                String in = inRange(l, i.lc);
+                String in = ix[1] + inRange(l, ix[0]);
                 indent(pre, preInd);
                 pre.append(el.k == Ty.K.FLOAT ? "double " : "Object ").append(r).append(";\n");
                 indent(pre, preInd);
                 if (el.k == Ty.K.FLOAT) {
                     pre.append("if (").append(in).append(" && ").append(l.c).append(".floats != null) {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".floats[(int) ").append(i.lc).append("];\n");
+                    pre.append(r).append(" = ").append(l.c).append(".floats[(int) ").append(ix[0]).append("];\n");
                 } else {
                     pre.append("if (").append(in).append(" && ").append(l.c).append(".ints == null && ")
                             .append(l.c).append(".floats == null) {\n");
                     indent(pre, preInd + 1);
-                    pre.append(r).append(" = ").append(l.c).append(".items[(int) ").append(i.lc).append("];\n");
+                    pre.append(r).append(" = ").append(l.c).append(".items[(int) ").append(ix[0]).append("];\n");
                 }
                 indent(pre, preInd);
                 pre.append("} else {\n");
@@ -6016,13 +6020,13 @@ final class TypedEmit {
                 pre.append("}\n");
                 return el.k == Ty.K.FLOAT ? new E(r, el) : new E(unbox(r, el), el);
             }
-            if (i.lc != null && plain(l.c)) {
+            if (ix != null && plain(l.c)) {
                 // The common case inline, no call: ParparVM inlines none.
-                String in = inRange(l, i.lc);
+                String in = ix[1] + inRange(l, ix[0]);
                 fast = el.k == Ty.K.FLOAT
-                        ? "(" + in + " && " + l.c + ".floats != null ? " + l.c + ".floats[(int) " + i.lc + "] : " + slow + ")"
-                        : "(" + in + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c + ".ints[(int) " + i.lc
-                        + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + i.lc + "] : " + slow + ") : "
+                        ? "(" + in + " && " + l.c + ".floats != null ? " + l.c + ".floats[(int) " + ix[0] + "] : " + slow + ")"
+                        : "(" + in + " ? (" + l.c + ".ints != null ? (Object) Long.valueOf(" + l.c + ".ints[(int) " + ix[0]
+                        + "]) : " + l.c + ".floats == null ? " + l.c + ".items[(int) " + ix[0] + "] : " + slow + ") : "
                         + slow + ")";
             } else if (i.lc != null && i.pk == null && el.k != Ty.K.FLOAT) {
                 // A list named by a call: one helper, the index unboxed.
@@ -8202,18 +8206,26 @@ final class TypedEmit {
             if (xc != null) {
                 return xc;
             }
-            if (cand == null || !localRoot(r.t.cls)) {
+            Layouts.Cls res = cand == null ? null : Layouts.resolver(r.t.cls, a.attr);
+            boolean single = cand != null && cand.size() == 1 && res != null
+                    && res.typable.get(a.attr) == cand.get(0) //NOPMD CompareObjectsWithEquals - identity is meant
+                    && in.emitFns().get(cand.get(0)) != null;
+            if (cand == null || !localRoot(r.t.cls) && !single) {
                 // A class whose compiled base is another module's has no
                 // typed virtual methods of this module's: called as the
                 // generic code calls it, the rest of the expression typed.
+                // One method every instance runs needs no virtual method,
+                // and is called below as under a root of this module: every
+                // AWFY benchmark subclasses another module's Benchmark, and
+                // each of its `self.m(..)` calls went through the inline
+                // cache, its arguments boxed.
                 if (!c.keywords.isEmpty() || Infer.hasStarred(c.args)) {
                     throw new Unsupported("method " + a.attr);
                 }
                 return slotResult(c, siteCall(r, a.attr, args));
             }
             String recv = nz(r, a.attr);
-            Layouts.Cls res = Layouts.resolver(r.t.cls, a.attr);
-            if (cand.size() == 1 && res != null && res.typable.get(a.attr) == cand.get(0)) { //NOPMD CompareObjectsWithEquals - identity is meant
+            if (single) {
                 // Not the getter's field in place of the call: a class built at
                 // run time may override the getter (PyType.borrowLayout), which
                 // the bridge asks about first.

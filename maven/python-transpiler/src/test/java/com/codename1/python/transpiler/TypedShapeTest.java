@@ -44,8 +44,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TypedShapeTest {
 
     private static String main(String program) throws Exception {
+        return main(program, null);
+    }
+
+    /// The main module's Java, with `base` (when not null) as module
+    /// `base.py` beside it.
+    private static String main(String program, String base) throws Exception {
         Map<String, String> sources = new TreeMap<String, String>();
         sources.put("main.py", program);
+        if (base != null) {
+            sources.put("base.py", base);
+        }
         List<File> classPath = new ArrayList<File>();
         classPath.add(new File(location(com.codename1.io.Util.class)));
         classPath.add(new File(location(com.codename1.python.runtime.Py.class)));
@@ -173,5 +182,37 @@ class TypedShapeTest {
         assertTrue(Pattern.compile("L\\d+_Body v_b = null;").matcher(j).find(),
                 "the list a static factory returns is typed");
         assertTrue(j.contains("double v_r = 0.0;"), "sqrt of a float from `from math import` is a float");
+    }
+
+    /// A method only one class defines is called directly even when the
+    /// class subclasses another module's: every AWFY benchmark extends
+    /// `benchmark.Benchmark`, and its `self.m(..)` calls went through the
+    /// inline cache with boxed arguments.
+    @Test
+    void methodUnderForeignBaseIsDirect() throws Exception {
+        String j = main("from base import Base\n\n"
+                + "class Q(Base):\n    def run(self):\n        t = 0\n        for i in range(8):\n"
+                + "            t += self.cell(i, 3)\n        return t\n\n"
+                + "    def cell(self, r, c):\n        return r * c\n\n"
+                + "print(Q().run())\n", "class Base:\n    def go(self):\n        return self.run()\n");
+        String run = typedBody(j, "_Q_run(");
+        assertFalse(run.contains("c_cell_2("), "no dispatch helper for a method one class defines");
+        assertTrue(run.contains("pt_"), "the typed method is called directly");
+    }
+
+    /// An index computed with an overflow check (a long and its object)
+    /// reads and writes the list's array, never a boxed Long.
+    @Test
+    void pairIndexReadsTheArray() throws Exception {
+        String j = main("class S:\n    def sieve(self, flags, size):\n        n = 0\n"
+                + "        for i in range(2, size + 1):\n            if flags[i - 1]:\n                n += 1\n"
+                + "                k = i + i\n                while k <= size:\n"
+                + "                    flags[k - 1] = False\n                    k += i\n"
+                + "        return n\n\nprint(S().sieve([True] * 50, 50))\n");
+        String body = typedBody(j, "_sieve(");
+        assertTrue(Pattern.compile("v_flags\\.items\\[\\(int\\) \\w+\\] = Py\\.FALSE").matcher(body).find(),
+                "the store writes the array");
+        assertTrue(Pattern.compile("= v_flags\\.items\\[\\(int\\) \\w+\\];").matcher(body).find(),
+                "the read reads the array");
     }
 }
