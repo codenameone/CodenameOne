@@ -506,4 +506,11 @@
         </Or>
         <Bug pattern="ES_COMPARING_PARAMETER_STRING_WITH_EQ" />
     </Match>
+    <!-- PushDispatcher's hold-limit state is touched on the EDT only: dispatch marshals
+         other threads onto it and Display calls the hooks from it. The Timer callback
+         goes through Display.setTimeout, which runs it with callSerially. -->
+    <Match>
+        <Class name="com.codename1.impl.PushDispatcher" />
+        <Bug pattern="LI_LAZY_INIT_STATIC" />
+    </Match>
 </FindBugsFilter>

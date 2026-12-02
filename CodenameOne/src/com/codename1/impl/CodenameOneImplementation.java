@@ -11081,9 +11081,36 @@ public abstract class CodenameOneImplementation {
         }
     }
 
-    protected final void pushReceived(String data) {
-        if (callback != null) {
+    /// One push handed to `PushDispatcher` by `#pushReceived(String)`.
+    private static final class PushDelivery implements Runnable {
+        private final PushCallback callback;
+        private final String data;
+
+        PushDelivery(PushCallback callback, String data) {
+            this.callback = callback;
+            this.data = data;
+        }
+
+        @Override
+        public void run() {
             callback.push(data);
+        }
+    }
+
+    protected final void pushReceived(final String data) {
+        if (callback != null) {
+            // Through PushDispatcher like every port path, so a push is held while a
+            // blocking call is in progress. Inside a delivery (a port path that ends here)
+            // it is the same push, so deliver it in place -- on the EDT only, which is the one
+            // thread that delivers. A caller on another thread is marshalled to the EDT, so its
+            // delivery is asynchronous where master called the callback in place; no port
+            // calls this off the EDT today.
+            final PushCallback c = callback;
+            if (Display.getInstance().isEdt() && PushDispatcher.isDelivering()) {
+                c.push(data);
+                return;
+            }
+            PushDispatcher.dispatch(new PushDelivery(c, data));
         }
     }
 

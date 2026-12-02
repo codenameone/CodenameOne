@@ -58,6 +58,8 @@ public final class OtlpMetricExporter implements MetricReader {
 
     private final String defaultServiceName;
     private String endpoint;
+    /// The gRPC target when the protocol is grpc, else null.
+    private String grpcTarget;
     private List headers = new ArrayList();
     private boolean protobuf;
     private int intervalMillis;
@@ -98,19 +100,20 @@ public final class OtlpMetricExporter implements MetricReader {
         String protocol = config.get(PROTOCOL, config.get(OtlpTracer.PROTOCOL,
                 "http/protobuf")).trim();
         boolean asProtobuf;
-        if ("http/protobuf".equals(protocol)) {
+        boolean grpc = "grpc".equals(protocol);
+        if ("http/protobuf".equals(protocol) || grpc) {
             asProtobuf = true;
         } else if ("http/json".equals(protocol)) {
             asProtobuf = false;
         } else {
-            throw new IOException(PROTOCOL + " is '" + protocol + "'; this server exports "
-                    + "OTLP over HTTP, so use http/protobuf or http/json");
+            throw new IOException(PROTOCOL + " is '" + protocol + "'; use grpc, "
+                    + "http/protobuf or http/json");
         }
         String target = config.get(ENDPOINT);
         if (target == null || target.trim().length() == 0) {
-            target = OtlpTracer.appendSignalPath(
-                    config.get(OtlpTracer.ENDPOINT, "http://localhost:4318").trim(),
-                    "/v1/metrics");
+            String base = config.get(OtlpTracer.ENDPOINT, grpc ? "http://localhost:4317"
+                    : "http://localhost:4318").trim();
+            target = grpc ? base : OtlpTracer.appendSignalPath(base, "/v1/metrics");
         }
         String url = target.trim();
         if (!OtlpTracer.hasHttpAuthority(url)) {
@@ -162,6 +165,7 @@ public final class OtlpMetricExporter implements MetricReader {
             }
             protobuf = asProtobuf;
             endpoint = url;
+            grpcTarget = grpc ? OtlpGrpc.target(url) : null;
             headers = sent;
             intervalMillis = interval;
             resource = describedAs;
@@ -325,6 +329,41 @@ public final class OtlpMetricExporter implements MetricReader {
         export();
     }
 
+    private boolean exportGrpc(byte[] body) {
+        Object[] r = OtlpGrpc.export(grpcTarget, OtlpGrpc.METRICS, headers, body);
+        long[] rejected = new long[1];
+        String[] message = new String[1];
+        boolean partial = false;
+        if (r[1] != null && ((byte[]) r[1]).length > 0) {
+            try {
+                OtlpSchema.protobufPartialSuccess((byte[]) r[1], rejected, message);
+                partial = rejected[0] > 0;
+            } catch (IOException err) {
+                // A malformed partial-success body: the export itself was accepted.
+                partial = false;
+            } catch (RuntimeException err) {
+                partial = false;
+            }
+        }
+        synchronized (lock) {
+            exports++;
+            if (r[2] != null) {
+                failures++;
+                lastError = BatchExporter.bounded((String) r[2]);
+                return false;
+            }
+            if (partial) {
+                failures++;
+                rejectedDataPoints += rejected[0];
+                lastError = BatchExporter.bounded("the collector rejected " + rejected[0]
+                        + " data point(s)" + (message[0] == null || message[0].length() == 0
+                        ? "" : ": " + message[0]));
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// Sends one export now. Answers whether the collector accepted it.
     public boolean export() {
         try {
@@ -335,6 +374,9 @@ public final class OtlpMetricExporter implements MetricReader {
             lines.add("Content-Type: " + (protobuf ? "application/x-protobuf"
                     : "application/json"));
             lines.addAll(headers);
+            if (grpcTarget != null) {
+                return exportGrpc(body);
+            }
             Web.Result result = Web.request("POST", endpoint, lines, body);
             int status = result.getStatus();
             synchronized (lock) {

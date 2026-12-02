@@ -397,6 +397,7 @@ final class BackendWiringWriter {
               .append(");\n            }\n        }\n        }\n");
         }
         graphQL(sb);
+        grpc(sb);
         if (Boolean.TRUE.equals(model.ctx.getAttribute("cn1.backend.mvc"))) {
             sb.append("        handlers.add(new com.codename1.generated.mvc.Assets());\n");
         }
@@ -442,6 +443,29 @@ final class BackendWiringWriter {
         sb.append("        graphQL = com.codename1.backend.graphql.GraphQLEndpoint.fromConfig("
                 + "environment.getConfig(), gql);\n");
         sb.append("        handlers.add(graphQL);\n        }\n");
+    }
+
+    /// The gRPC server: every `@GrpcService` bean's methods on one GrpcServer,
+    /// which is also a handler (gRPC-Web over HTTP/1.1) and which the server
+    /// finds among the handlers for native gRPC on HTTP/2.
+    private void grpc(StringBuilder sb) {
+        if (!BackendGrpc.any(model)) {
+            return;
+        }
+        sb.append("        {\n        com.codename1.backend.grpc.GrpcServer grpc = "
+                + "new com.codename1.backend.grpc.GrpcServer();\n");
+        for (BackendBeans.Bean b : model.beans) {
+            if (b.grpcAdapter == null) {
+                continue;
+            }
+            String ref = "serving" + b.var;
+            sb.append("        ").append(typeOf(b)).append(' ').append(ref).append(" = ")
+              .append(reference(b)).append(";\n");
+            sb.append("        if (").append(ref).append(" != null) {\n");
+            sb.append("            new ").append(b.grpcAdapter).append('(').append(ref)
+              .append(").register(grpc);\n        }\n");
+        }
+        sb.append("        handlers.add(grpc);\n        }\n");
     }
 
     /// `if (condition) {` before a conditional bean's statement, nothing otherwise.
