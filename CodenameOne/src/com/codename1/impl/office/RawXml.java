@@ -177,8 +177,9 @@ public final class RawXml {
             boolean dflt = text.startsWith("<w:style ") && text.indexOf(" w:default=\"1\"") >= 0
                     && text.indexOf('>') > text.indexOf(" w:default=\"1\"");
             if ((in(local, known) && !dflt) || text.indexOf("r:id=") >= 0 || text.indexOf("r:embed=") >= 0
-                    || text.indexOf("r:link=") >= 0 || text.indexOf("r:pict=") >= 0
-                    || text.indexOf("xlink:href=\"Pictures/") >= 0) {
+                    || text.indexOf("r:link=") >= 0 || text.indexOf("r:pict=") >= 0) {
+                // an OpenDocument picture href is fine: the passthrough carries the part it
+                // names (PackagePassthrough.odfPictures)
                 continue;
             }
             Integer key = Integer.valueOf(anchor);

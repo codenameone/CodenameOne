@@ -41,6 +41,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -582,6 +583,61 @@ class PackagePassthroughTest {
             m.put(e.getName(), out.toByteArray());
         }
         return m;
+    }
+
+    private static final String ODF_NS = " xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\""
+            + " xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\""
+            + " xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\""
+            + " xmlns:xlink=\"http://www.w3.org/1999/xlink\"";
+
+    private static Map<String, byte[]> odt(String styles, String manifestExtra) throws IOException {
+        Map<String, byte[]> m = new LinkedHashMap<String, byte[]>();
+        m.put("mimetype", "application/vnd.oasis.opendocument.text".getBytes("UTF-8"));
+        m.put("META-INF/manifest.xml", ("<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\">"
+                + "<manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>"
+                + manifestExtra + "</manifest:manifest>").getBytes("UTF-8"));
+        m.put("content.xml", ("<office:document-content" + ODF_NS + "><office:body><office:text/></office:body>"
+                + "</office:document-content>").getBytes("UTF-8"));
+        m.put("styles.xml", ("<office:document-styles" + ODF_NS + "><office:styles>" + styles
+                + "</office:styles></office:document-styles>").getBytes("UTF-8"));
+        return m;
+    }
+
+    @Test
+    void odtStylesKeepTabStopsBackgroundPicturesAndUnusedStyles() throws IOException {
+        String heading = "<style:style style:name=\"H1\" style:family=\"paragraph\"><style:paragraph-properties"
+                + " fo:keep-with-next=\"always\"><style:tab-stops><style:tab-stop style:position=\"2in\"/>"
+                + "</style:tab-stops><style:background-image xlink:href=\"Pictures/bg.png\" xlink:type=\"simple\"/>"
+                + "</style:paragraph-properties><style:text-properties fo:font-size=\"12pt\"/></style:style>";
+        String spare = "<style:style style:name=\"Spare\" style:family=\"paragraph\"><style:paragraph-properties"
+                + " fo:margin-left=\"1in\"/></style:style>";
+        String gone = "<style:style style:name=\"Gone\" style:family=\"paragraph\"><style:background-image"
+                + " xlink:href=\"Pictures/none.png\"/></style:style>";
+        Map<String, byte[]> src = odt(heading + spare + gone,
+                "<manifest:file-entry manifest:full-path=\"Pictures/bg.png\" manifest:media-type=\"image/png\"/>");
+        src.put("Pictures/bg.png", new byte[] {1, 2, 3});
+        Map<String, byte[]> out = odt("<style:style style:name=\"H1\" style:family=\"paragraph\">"
+                + "<style:text-properties fo:font-size=\"20pt\"/></style:style>", "");
+        Map<String, byte[]> saved = unzip(PackagePassthrough.carry(zip(src), zip(out)));
+        String styles = new String(saved.get("styles.xml"), "UTF-8");
+        assertTrue(styles.indexOf("style:position=\"2in\"") > 0, styles);
+        assertTrue(styles.indexOf("fo:keep-with-next=\"always\"") > 0, styles);
+        assertTrue(styles.indexOf("fo:font-size=\"20pt\"") > 0, styles);
+        assertTrue(styles.indexOf("fo:font-size=\"12pt\"") < 0, styles);
+        assertTrue(styles.indexOf("style:name=\"Spare\"") > 0, styles);
+        assertEquals(1, count(styles, "style:name=\"H1\""));
+        assertArrayEquals(new byte[] {1, 2, 3}, saved.get("Pictures/bg.png"));
+        assertTrue(new String(saved.get("META-INF/manifest.xml"), "UTF-8").indexOf("Pictures/bg.png") > 0);
+        // a picture the source itself lacked is never invented
+        assertFalse(saved.containsKey("Pictures/none.png"));
+    }
+
+    private static int count(String s, String what) {
+        int n = 0;
+        for (int i = s.indexOf(what); i >= 0; i = s.indexOf(what, i + 1)) {
+            n++;
+        }
+        return n;
     }
 
     private static String firstEntry(byte[] data) throws IOException {

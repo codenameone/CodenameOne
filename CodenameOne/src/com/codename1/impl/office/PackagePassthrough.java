@@ -597,6 +597,56 @@ public final class PackagePassthrough {
     }
 
     /// Whether an OpenDocument package is a presentation, by its mimetype entry.
+    private static boolean isText(Map<String, byte[]> parts) {
+        byte[] m = parts.get("mimetype");
+        return m != null && str(m).startsWith("application/vnd.oasis.opendocument.text");
+    }
+
+    /// Carries every source picture that markup of `result` (its content and styles parts)
+    /// names and `result` lacks, with its manifest entry: a background picture the merge or a
+    /// kept style put back would otherwise point at nothing. A name `result` already holds is
+    /// the writer's and stays as it is; a name the source lacks is left dangling as it was.
+    private static void odfPictures(Map<String, byte[]> src, Map<String, byte[]> result) {
+        Map<String, String> types = new HashMap<String, String>();
+        for (Map<String, String> f : tags(src.get(MANIFEST), "file-entry")) {
+            String path = f.get("full-path");
+            if (path != null) {
+                types.put(path, f.get("media-type"));
+            }
+        }
+        StringBuilder entries = new StringBuilder();
+        String[] parts = {"content.xml", "styles.xml"};
+        String marker = "xlink:href=\"";
+        for (String part : parts) {
+            byte[] b = result.get(part);
+            if (b == null) {
+                continue;
+            }
+            String x = str(b);
+            for (int i = x.indexOf(marker); i >= 0; i = x.indexOf(marker, i + 1)) {
+                int q = i + marker.length();
+                int end = x.indexOf('"', q);
+                if (end < 0) {
+                    break;
+                }
+                String h = x.substring(q, end);
+                if (h.startsWith("./")) {
+                    h = h.substring(2);
+                }
+                if (h.startsWith("Pictures/") && !result.containsKey(h) && src.containsKey(h)) {
+                    result.put(h, src.get(h));
+                    String type = types.get(h);
+                    entries.append("<manifest:file-entry manifest:full-path=\"").append(attr(h))
+                            .append("\" manifest:media-type=\"").append(attr(type == null ? "" : type))
+                            .append("\"/>");
+                }
+            }
+        }
+        if (entries.length() > 0 && result.containsKey(MANIFEST)) {
+            result.put(MANIFEST, insertBefore(result.get(MANIFEST), "</manifest:manifest>", entries));
+        }
+    }
+
     private static boolean isPresentation(Map<String, byte[]> parts) {
         byte[] m = parts.get("mimetype");
         return m != null && str(m).startsWith("application/vnd.oasis.opendocument.presentation");
@@ -694,6 +744,26 @@ public final class PackagePassthrough {
                     "*office:automatic-styles/style:page-layout/style:header-style",
                     "*office:automatic-styles/style:page-layout/style:footer-style",
                     "office:styles/*style:default-style"}},
+        // ODT styles.xml: as the row above, and the children of each common style and of its
+        // paragraph properties the writer did not write (tab stops, a background picture,
+        // graphic properties) come back, and so does a style the writer left out (the model
+        // keeps only the styles the text uses; the rest are the document's style catalogue),
+        // and the paragraph properties of a style the writer wrote none for (a style's model
+        // holds only its font, so nothing an edit removed lives there).
+        // A text document only: a spreadsheet cell style's conditions must not return once
+        // the user removed them
+        {{"text-styles.xml"}, {"page-layout", "master-page",
+                "page-layout-properties", "text-properties",
+                "table-properties",
+                "font-face", "number-style", "date-style", "time-style", "currency-style",
+                "percentage-style", "boolean-style", "text-style", "header", "footer",
+                "header-first", "footer-first", "header-left", "footer-left"},
+                {"office:styles", "office:automatic-styles", "*office:automatic-styles/style:page-layout",
+                    "*office:automatic-styles/style:page-layout/style:page-layout-properties",
+                    "*office:automatic-styles/style:page-layout/style:header-style",
+                    "*office:automatic-styles/style:page-layout/style:footer-style",
+                    "office:styles/*style:default-style", "office:styles/*style:style",
+                    "office:styles/*style:style/style:paragraph-properties"}},
         // ODP styles.xml: as above, and the master pages and the handout master, which the
         // presentation model never holds, come back with whatever else the master styles keep
         {{"presentation-styles.xml"}, {"style", "list-style", "page-layout",
@@ -2977,6 +3047,7 @@ public final class PackagePassthrough {
                 // a deck's masters are its own row: the text documents' styles row stays as it is
                 String type = "styles.xml".equals(name) && isPresentation(src) ? "presentation-styles.xml"
                         : name;
+                type = "styles.xml".equals(type) && isText(src) ? "text-styles.xml" : type;
                 byte[] m = mergePart(type, src.get(name), out.get(name));
                 if (m != null) {
                     result.put(name, m);
@@ -2991,6 +3062,7 @@ public final class PackagePassthrough {
             }
         }
         result.putAll(carried);
+        odfPictures(src, result);
         return zip(result);
     }
 
