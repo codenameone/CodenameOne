@@ -5647,7 +5647,9 @@ public final class PackagePassthrough {
         if (srcType == null || outType == null || !from.equals(srcMain) || !to.equals(outMain)) {
             return false;
         }
-        return ordered(srcType) != null && ordered(srcType) == ordered(outType);
+        String[][] a = ordered(srcType);
+        String[][] b = ordered(outType);
+        return a != null && b != null && a[0][0].equals(b[0][0]);
     }
 
     /// The transitional namespace of a Strict OOXML one, so the loss check compares the

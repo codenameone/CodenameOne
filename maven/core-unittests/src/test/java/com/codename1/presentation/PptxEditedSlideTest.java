@@ -276,11 +276,74 @@ class PptxEditedSlideTest extends UITestBase {
         assertTrue(out.indexOf("kinsoku") > 0, out);
         int sld = out.indexOf("<p:sld r:id=\"");
         assertTrue(sld > 0, out);
-        String rid = out.substring(sld + 15, out.indexOf('"', sld + 15));
+        String rid = out.substring(sld + 13, out.indexOf('"', sld + 13));
         String outRels = str(saved.get("ppt/_rels/presentation.xml.rels"));
         int r = outRels.indexOf("Id=\"" + rid + "\"");
         assertTrue(r >= 0 && outRels.substring(r, outRels.indexOf('>', r)).indexOf("/slide\"") > 0,
                 outRels);
         assertFalse(out.indexOf("<p:sld r:id=\"", sld + 1) > 0, out);
+    }
+    @Test
+    void anEditedSlideKeepsItsActiveXControlsAndDeletedNotesNeverComeBack() throws Exception {
+        Map<String, byte[]> parts = unzip(source());
+        String s = str(parts.get("ppt/slides/slide1.xml"));
+        int at = s.indexOf("</p:spTree>") + 11;
+        parts.put("ppt/slides/slide1.xml", (s.substring(0, at) + "<p:controls><p:control"
+                + " spid=\"1025\" name=\"Box\" r:id=\"rId20\" imgW=\"10\" imgH=\"10\"/></p:controls>"
+                + s.substring(at)).getBytes("UTF-8"));
+        String r = str(parts.get("ppt/slides/_rels/slide1.xml.rels"));
+        int end = r.indexOf("</Relationships>");
+        parts.put("ppt/slides/_rels/slide1.xml.rels", (r.substring(0, end) + "<Relationship"
+                + " Id=\"rId20\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006"
+                + "/relationships/control\" Target=\"../activeX/activeX1.xml\"/>" + r.substring(end))
+                .getBytes("UTF-8"));
+        parts.put("ppt/activeX/activeX1.xml", ("<?xml version=\"1.0\"?><ax:ocx"
+                + " xmlns:ax=\"http://schemas.microsoft.com/office/2006/activeX\""
+                + " ax:classid=\"{8BD21D40-EC42-11CE-9E0D-00AA006002F3}\"/>").getBytes("UTF-8"));
+        String ct = str(parts.get("[Content_Types].xml"));
+        int t = ct.indexOf("</Types>");
+        parts.put("[Content_Types].xml", (ct.substring(0, t) + "<Override"
+                + " PartName=\"/ppt/activeX/activeX1.xml\" ContentType=\"application/"
+                + "vnd.ms-office.activeX+xml\"/>" + ct.substring(t)).getBytes("UTF-8"));
+        byte[] src = zip(parts);
+        Presentation p = read(src);
+        Slide slide = p.getSlides().get(0);
+        List<SlideElement> more = new ArrayList<SlideElement>(slide.elements);
+        more.add(Decks.title("x", "added"));
+        Presentation edited = p.withSlide(0, slide.withElements(more));
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        edited.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        sources.add(slide.getSource());
+        Map<String, byte[]> saved = unzip(PackagePassthrough.carry(src, bo.toByteArray(), null,
+                sources, new HashSet<Integer>()));
+        String out = str(saved.get("ppt/slides/slide1.xml"));
+        int c = out.indexOf("<p:control ");
+        assertTrue(c > 0 && c > out.indexOf("</p:spTree>") && c < out.indexOf("</p:cSld>"), out);
+        int idAt = out.indexOf("r:id=\"", c) + 6;
+        String rid = out.substring(idAt, out.indexOf('"', idAt));
+        String rels = str(saved.get("ppt/slides/_rels/slide1.xml.rels"));
+        int rel = rels.indexOf("Id=\"" + rid + "\"");
+        assertTrue(rel >= 0, rels);
+        String tag = rels.substring(rel, rels.indexOf('>', rel));
+        int tt = tag.indexOf("Target=\"/") + 9;
+        assertTrue(saved.containsKey(tag.substring(tt, tag.indexOf('"', tt))), tag);
+
+        // notes with text deleted: the source page holds text, so it never comes back
+        byte[] noted = notesSource();
+        Presentation np = read(noted);
+        Slide ns = np.getSlides().get(0);
+        Presentation cleared = np.withSlide(0, ns.withNotes(null));
+        bo = new ByteArrayOutputStream();
+        cleared.writeForCarry(bo);
+        sources = new ArrayList<String>();
+        sources.add(ns.getSource());
+        saved = unzip(PackagePassthrough.carry(noted, bo.toByteArray(), null, sources,
+                new HashSet<Integer>()));
+        assertFalse(str(saved.get("ppt/slides/_rels/slide1.xml.rels")).indexOf("notesSlide") >= 0);
+        for (String name : saved.keySet()) {
+            assertFalse(name.startsWith("ppt/notesSlides/notesSlide") && name.endsWith(".xml"),
+                    name);
+        }
     }
 }
