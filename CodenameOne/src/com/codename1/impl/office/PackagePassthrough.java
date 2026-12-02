@@ -63,12 +63,18 @@ public final class PackagePassthrough {
     private static final String[] CARRY = {"customXml", "vbaProject", "people", "fontTable",
         "glossaryDocument", "webSettings", "extended-properties", "custom-properties", "thumbnail",
         "extensibility", "keyMapCustomizations", "attachedToolbars", "presProps", "viewProps",
-        "tableStyles", "commentAuthors", "customData", "core-properties", "theme"};
+        "tableStyles", "commentAuthors", "customData", "core-properties", "theme",
+        // the sensitivity labels Office applied (docMetadata/LabelInfo.xml), which a save
+        // keeps: a label names the file, not anything in it
+        "classificationlabels"};
 
     /// Relationship kinds of a presentation the writer never makes, carried as they are:
     /// PowerPoint's revision record, which co-authoring reads to merge saves, and the change
     /// history it keeps beside it (saves already made, true whatever comes next).
-    private static final String[] PRESENTATION_CARRY = {"revisionInfo", "changesInfo", "authors"};
+    /// The text defaults PowerPoint 97 kept (legacyDocTextInfo) ride along too: a deck-wide
+    /// record the model never writes, which an older reader still takes its text styles from.
+    private static final String[] PRESENTATION_CARRY = {"revisionInfo", "changesInfo", "authors",
+        "legacyDocTextInfo"};
 
     /// Part types (the end of the content type) whose absence loses nothing: caches
     /// the next application to save recomputes (the calculation chain), a copy of the styles
@@ -4717,6 +4723,12 @@ public final class PackagePassthrough {
     /// the source shape tree.
     private static boolean modelReadsFrame(String frame, String slide, Map<String, byte[]> src,
             String written, int place) {
+        if (frame.indexOf("legacyDrawing") >= 0
+                && written.indexOf("<!--cn1-src " + place + " ") >= 0) {
+            // read as an element without a picture (a legacy VML frame) whose source markup
+            // the written slide marks for this place
+            return true;
+        }
         if (frame.indexOf("oleObj") >= 0) {
             // one with no preview at all is read as an element without a picture, which the
             // written slide marks for the source markup to be put back in its place
@@ -6045,7 +6057,10 @@ public final class PackagePassthrough {
         String drawingId = ext < 0 ? null : attrAfter(dmXml.substring(ext), "relId=\"");
         Map<String, String> drawingRel = relById(srcRels, drawingId);
         if (drawingRel == null || drawingRel.get("Target") == null
-                || drawingRel.get("Type") == null || "External".equals(drawingRel.get("TargetMode"))) {
+                || drawingRel.get("Type") == null || "External".equals(drawingRel.get("TargetMode"))
+                || src.get(ZipParts.resolve(from, drawingRel.get("Target"))) == null) {
+            // no drawing to carry: a data part naming a drawing the package lacks keeps the
+            // diagram, which an application lays out again from its data
             return true;
         }
         String dmDest = addCopied.get(dmPath);
@@ -7901,15 +7916,19 @@ public final class PackagePassthrough {
             return result;
         }
         String have = str(out.get(relsOf(to))) + rels;
-        if (have.indexOf("/vmlDrawing\"") >= 0) {
+        if (have.indexOf("/vmlDrawing\"") >= 0 || have.indexOf("/legacyDrawing\"") >= 0) {
             return result;
         }
         for (Map<String, String> r : srcRels) {
             String type = r.get("Type");
-            if (type != null && type.endsWith("/vmlDrawing") && r.get("Id") != null
+            // PowerPoint names the drawing with its own relationship type, older writers
+            // with the VML one
+            if (type != null && (type.endsWith("/vmlDrawing") || type.endsWith("/legacyDrawing"))
+                    && r.get("Id") != null
                     && r.get("Target") != null && !"External".equals(r.get("TargetMode"))) {
                 legacyRefs(src, out, from, "=\"" + r.get("Id") + "\"", srcRels, bySize, copied,
-                        types, rels, srcOv, srcDef, outOv, outDef, "/vmlDrawing", null);
+                        types, rels, srcOv, srcDef, outOv, outDef,
+                        type.substring(type.lastIndexOf('/')), null);
                 break;
             }
         }

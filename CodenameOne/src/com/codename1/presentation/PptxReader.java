@@ -708,6 +708,14 @@ final class PptxReader {
             PptxNode src = chain[i];
             at = src == null ? null : place(src.path("spPr", "xfrm"), xf);
         }
+        if (at == null && ph != null && s.raw != null) {
+            // a placeholder whose place neither it, its layout nor its master gives (a slide
+            // number on a master with none): an application that reads it keeps it, so it
+            // stays as an empty, unplaced element carrying the markup as read, which the
+            // save over the source package writes back while the element is unedited
+            return new ShapeElement(id(cNvPr, c), name(cNvPr), "rect", 0, 0, 0, 0, 0, false,
+                    false, null, null, null, placeholderName(ph), null);
+        }
         if (at == null) {
             warn("A shape with no position was left out");
             return null;
@@ -826,6 +834,18 @@ final class PptxReader {
             return null;
         }
         PptxNode blipFill = s.child("blipFill");
+        PptxNode choice = blipFill == null ? s.child("AlternateContent") : null;
+        if (choice != null) {
+            // the image as a choice of markups (a Mac PowerPoint's PDF with a bitmap
+            // fallback): the fallback is the one every reader can show, and the element's
+            // source keeps the choice for a carrying save
+            PptxNode pick = choice.child("Fallback");
+            blipFill = pick == null ? null : pick.child("blipFill");
+            if (blipFill == null) {
+                pick = choice.child("Choice");
+                blipFill = pick == null ? null : pick.child("blipFill");
+            }
+        }
         Picture p = blipFill == null ? null : PptxDrawing.picture(blipFill, this, c.part, at[2],
                 at[3], cNvPr == null ? null : cNvPr.attr("descr"));
         if (p == null) {
@@ -936,6 +956,12 @@ final class PptxReader {
                         at[0], at[1], at[2], at[3], at[4]);
             }
             warn("An embedded object was left out");
+        } else if (data.child("legacyDrawing") != null && s.raw != null) {
+            // a shape kept only as a legacy (VML) drawing, an organization chart of an older
+            // PowerPoint: the model does not read VML, so an element without a picture keeps
+            // its place and a carrying save puts the frame and its drawing back while unedited
+            return new EmbeddedPartElement(id(cNvPr, c), name(cNvPr), "legacy", "legacy", null,
+                    at[0], at[1], at[2], at[3], at[4]);
         } else {
             warn("A graphic frame of an unknown kind was left out");
         }

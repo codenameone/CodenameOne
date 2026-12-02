@@ -166,6 +166,22 @@ class PresentationRoundTripTest extends UITestBase {
             assertEquals("video/mp4", pe.media.mimeType, f + " clip type");
             assertTrue(java.util.Arrays.equals(clip, pe.media.data()), f + " clip bytes");
         }
+        // PowerPoint's click-to-play action rides on the clip's frame
+        java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                new java.io.ByteArrayInputStream(p.toBytes(Presentation.Format.PPTX)));
+        String slideXml = null;
+        for (java.util.zip.ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            if ("ppt/slides/slide1.xml".equals(e.getName())) {
+                java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                    o.write(buf, 0, n);
+                }
+                slideXml = new String(o.toByteArray(), "UTF-8");
+            }
+        }
+        assertTrue(slideXml != null && slideXml.indexOf("action=\"ppaction://media\"") > 0,
+                String.valueOf(slideXml));
         PictureElement moved = (PictureElement) els.get(0).withTransform(0, 0, 10, 10, 0, false, false);
         assertTrue(moved.isMedia(), "a moved clip still plays");
     }

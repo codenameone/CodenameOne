@@ -759,7 +759,10 @@ final class PptxWriter {
         } else if (link != null) {
             rid = rels.add(REL_HYPERLINK, link, true);
         }
-        if (rid == null) {
+        if (rid == null && e instanceof PictureElement && ((PictureElement) e).media != null) {
+            // PowerPoint's click-to-play on a clip: a click on the frame starts it
+            x.raw("><a:hlinkClick r:id=\"\" action=\"ppaction://media\"/></p:cNvPr>");
+        } else if (rid == null) {
             x.raw("/>");
         } else {
             x.raw("><a:hlinkClick").attr("r:id", rid).attr("action", action)

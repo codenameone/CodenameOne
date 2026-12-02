@@ -175,6 +175,65 @@ class PptxDiagramFrameTest extends UITestBase {
         assertTrue(slide.indexOf("relIds") > 0, slide);
     }
 
+    @Test
+    void anEditedSlideKeepsADiagramWithNoDrawingAndALegacyFrame() throws Exception {
+        Map<String, byte[]> parts = unzip(source());
+        parts.remove("ppt/diagrams/drawing1.xml");
+        String legacy = "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"11\" name=\"Org 1\"/>"
+                + "<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"0\" y=\"0\"/>"
+                + "<a:ext cx=\"635000\" cy=\"635000\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://"
+                + "schemas.openxmlformats.org/drawingml/2006/compatibility\"><com:legacyDrawing xmlns:com="
+                + "\"http://schemas.openxmlformats.org/drawingml/2006/compatibility\" spid=\"_x0000_s2056\"/>"
+                + "</a:graphicData></a:graphic></p:graphicFrame>";
+        String number = "<p:sp><p:nvSpPr><p:cNvPr id=\"12\" name=\"N\"/><p:cNvSpPr/><p:nvPr>"
+                + "<p:ph type=\"sldNum\" idx=\"2\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>"
+                + "<a:p><a:fld id=\"{5775C580-996F-4114-9A7A-38CBA10C3DB4}\" type=\"slidenum\"><a:t>1</a:t>"
+                + "</a:fld></a:p></p:txBody></p:sp>";
+        String s = str(parts.get(SLIDE));
+        int at = s.indexOf("</p:spTree>");
+        parts.put(SLIDE, utf(s.substring(0, at) + legacy + number + s.substring(at)));
+        String r = str(parts.get(RELS));
+        int end = r.indexOf("</Relationships>");
+        parts.put(RELS, utf(r.substring(0, end) + "<Relationship Id=\"rId30\" Type=\"" + MS
+                + "2006/relationships/legacyDrawing\" Target=\"../drawings/legacyDrawing1.vml\"/>"
+                + r.substring(end)));
+        parts.put("ppt/drawings/legacyDrawing1.vml", utf("<xml><v:shape xmlns:v=\"urn:schemas-"
+                + "microsoft-com:vml\" id=\"_x0000_s2056\"/></xml>"));
+        String ct = str(parts.get("[Content_Types].xml"));
+        int ctEnd = ct.indexOf("</Types>");
+        parts.put("[Content_Types].xml", utf(ct.substring(0, ctEnd) + "<Default Extension=\"vml\""
+                + " ContentType=\"application/vnd.openxmlformats-officedocument.vmlDrawing\"/>"
+                + ct.substring(ctEnd)));
+        byte[] src = zip(parts);
+        Presentation p = read(src);
+        List<SlideElement> els = p.getSlides().get(0).elements;
+        // object, legacy frame and the unplaced slide number; the diagram with no drawing
+        // stays out of the model and is kept as a frame
+        assertEquals(3, els.size(), String.valueOf(p.getWarnings()));
+        assertTrue(els.get(1) instanceof EmbeddedPartElement);
+        assertEquals(0f, els.get(2).width, 0.001);
+
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        p.writeForCarry(bo);
+        List<String> sources = new ArrayList<String>();
+        sources.add(p.getSlides().get(0).getSource());
+        byte[] saved = PackagePassthrough.carry(src, bo.toByteArray(), null, sources,
+                new HashSet<Integer>());
+        Map<String, byte[]> out = unzip(saved);
+        String slide = str(out.get(SLIDE));
+        String rels = str(out.get(RELS));
+        assertFalse(slide.indexOf("cn1-src") >= 0, slide);
+        assertEquals(slide.indexOf("relIds"), slide.lastIndexOf("relIds"), slide);
+        assertTrue(slide.indexOf("relIds") > 0, slide);
+        assertEquals(slide.indexOf("legacyDrawing "), slide.lastIndexOf("legacyDrawing "), slide);
+        assertTrue(slide.indexOf("legacyDrawing ") > 0, slide);
+        assertTrue(slide.indexOf("type=\"slidenum\"") > 0, slide);
+        // the drawing the legacy frame names comes back with the slide
+        assertTrue(rels.indexOf("relationships/legacyDrawing\"") > 0, rels);
+        assertTrue(out.containsKey("ppt/drawings/legacyDrawing1.vml")
+                || rels.indexOf("legacyDrawing1.vml") > 0, rels);
+    }
+
     private static String target(String rels, String id) {
         int at = rels.indexOf("Id=\"" + id + "\"");
         if (at < 0) {
