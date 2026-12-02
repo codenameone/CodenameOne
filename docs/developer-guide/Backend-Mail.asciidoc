@@ -238,6 +238,22 @@ role, as for the other AWS services in <<backend-messaging>>. The sender has to
 be an identity SES has verified. `cn1.mail.ses.configuration-set` names a
 configuration set.
 
+==== DKIM
+
+The backend can sign each mail with DKIM itself. Set three keys:
+`cn1.mail.dkim.domain`, `cn1.mail.dkim.selector` and
+`cn1.mail.dkim.privateKey`. The key is an RSA private key in PEM, given as the
+PEM text or as the path of a PEM file. Set all three or none.
+
+The signature uses `rsa-sha256` with relaxed canonicalization. It covers the
+body and the `From`, `To`, `Cc`, `Subject`, `Date`, `Message-ID`,
+`MIME-Version`, `Content-Type` and `Reply-To` headers that are present. Each
+mail is signed once, before it's queued, so SMTP and SES send the same bytes.
+
+Publish the public key in DNS first, as a TXT record at
+`<selector>._domainkey.<domain>`. A provider that signs as well adds its own
+signature; receivers check both. `DkimSigner` signs a message by hand.
+
 === Testing
 
 A test that names no `cn1.mail.url` sends nothing. Mails are kept in memory, and
@@ -270,10 +286,17 @@ Once a server has sent a mail, its health endpoint reports the transport under
 service: mail waits in the outbox, and the server's requests are no worse
 served for it.
 
+=== Reading received messages
+
+`MimeParser.parse` reads a raw message, for example one a provider posts to a
+webhook. It returns a `ReceivedMessage` with the decoded headers, the text and
+HTML bodies and the attachments. It decodes encoded words, quoted-printable
+and base64, and walks nested multipart parts. Text in a character set other
+than UTF-8 or ISO-8859-1 is read as UTF-8.
+
 === What isn't supported
 
-* Receiving mail. There's no IMAP or POP3 client.
-* Signing with DKIM. The provider or the relay signs.
+* Fetching mail. There's no IMAP or POP3 client.
 * S/MIME and PGP.
 * Character sets other than UTF-8.
 
