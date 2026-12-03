@@ -8875,7 +8875,7 @@ public final class PackagePassthrough {
                 return true;
             }
         }
-        if (empty && "w:tblCol".equals(name) && attrs.size() == 0) {
+        if (empty && "w:tblCol".equals(name) && attrs.isEmpty()) {
             // no schema has a w:tblCol (the grid's columns are w:gridCol); one with no width
             // states nothing Word reads, and the writer derives the grid from the cells
             return true;
