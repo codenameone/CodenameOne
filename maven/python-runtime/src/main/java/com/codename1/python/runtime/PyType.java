@@ -1300,6 +1300,24 @@ public final class PyType extends PyObject {
         return customGetattribute;
     }
 
+    /// Whether the class (or a base) defines `__eq__`, kept against [#version]
+    /// as [#hasCustomGetattribute()] is. `x == None` is how much Python spells
+    /// an identity test, and without this answer every such comparison hashed
+    /// `__eq__` through the MRO to learn the class has none (AWFY Richards).
+    private boolean customEq;
+    private int customEqVersion = -1;
+
+    boolean hasCustomEq() {
+        if (customEqVersion != version) {
+            // Only object's own `__eq__` (identity) counts as none: a builtin base's
+            // (a list or dict subclass) compares contents and must still be called.
+            Object e = lookup("__eq__");
+            customEq = e != null && e != Py.OBJECT_TYPE.lookup("__eq__"); //NOPMD CompareObjectsWithEquals - identity is meant
+            customEqVersion = version;
+        }
+        return customEq;
+    }
+
     /// Whether `__getitem__` is the builtin one (a dict subclass that does
     /// not override it), and the class's `__missing__` (null for none), kept
     /// against [#version] as [#hasCustomGetattribute()] is: a subscript of a

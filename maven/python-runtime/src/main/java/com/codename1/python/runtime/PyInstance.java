@@ -740,7 +740,7 @@ public class PyInstance extends PyObject {
 
     @Override
     public Object eq(Object o) {
-        Object r = dunder("__eq__", o);
+        Object r = cls.hasCustomEq() ? dunder("__eq__", o) : null;
         return r != null ? r : super.eq(o);
     }
 

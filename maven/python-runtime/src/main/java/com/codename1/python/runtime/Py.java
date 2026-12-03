@@ -762,6 +762,14 @@ public final class Py {
         if (a instanceof String) {
             return b instanceof String && a.equals(b);
         }
+        if (a == NONE || b == NONE) { //NOPMD CompareObjectsWithEquals - identity is meant
+            // Not identical (above), so equal only through a user `__eq__`: no builtin
+            // value equals None.
+            Object o = a == NONE ? b : a; //NOPMD CompareObjectsWithEquals - identity is meant
+            if (!(o instanceof PyInstance) || !((PyInstance) o).cls.hasCustomEq()) {
+                return false;
+            }
+        }
         return isTrue(eq(a, b));
     }
 
