@@ -75,13 +75,14 @@ public class Flags {
     @Transactional(rollbackFor = IOException.class)
     public void report(String username, String reason) throws IOException {
         Profile p = profiles.findById(username);
-        List<ScoreRun> theirs = runs.of(username);
+        // One row, not every run they ever stored.
+        List<ScoreRun> theirs = runs.newestOf(username, new PageRequest(0, 1));
         if (p == null || theirs.isEmpty()) {
             throw new ResponseStatusException(404, "Nothing to report");
         }
         p.setFlagged(true);
         profiles.save(p);
-        file(p, theirs.get(theirs.size() - 1), reason);
+        file(p, theirs.get(0), reason);
     }
 
     @Transactional(readOnly = true)

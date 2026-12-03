@@ -60,6 +60,15 @@ public interface ScoreRunRepository extends CrudRepository<ScoreRun, String> {
     @Query("select count(r) from ScoreRun r where r.username = :u and r.daily = true and r.day = :day")
     Long dailiesOn(@Param("u") String username, @Param("day") long day);
 
+    /// A player's newest standing runs, newest first.
+    @Query("select r from ScoreRun r where r.username = :u and r.struck = false order by r.createdAt desc, r.id desc")
+    List<ScoreRun> newestOf(@Param("u") String username, PageRequest page);
+
+    /// How many standing daily runs a player has, counted in the database: a
+    /// player's runs grow with every day they play.
+    @Query("select count(r) from ScoreRun r where r.username = :u and r.daily = true and r.struck = false")
+    Long dailiesOf(@Param("u") String username);
+
     @Query("select count(r) from ScoreRun r where r.createdAt >= :since")
     Long since(@Param("since") Instant since);
 }

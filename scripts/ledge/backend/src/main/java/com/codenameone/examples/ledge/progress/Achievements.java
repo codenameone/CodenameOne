@@ -24,7 +24,6 @@ import com.codename1.backend.annotations.Transactional;
 import com.codenameone.examples.ledge.api.AchievementDto;
 import com.codenameone.examples.ledge.api.ProgressApiServer;
 import com.codenameone.examples.ledge.domain.Profile;
-import com.codenameone.examples.ledge.domain.ScoreRun;
 import com.codenameone.examples.ledge.repository.ProfileRepository;
 import com.codenameone.examples.ledge.repository.ScoreRunRepository;
 import com.codenameone.examples.ledge.levels.LevelPack;
@@ -53,12 +52,8 @@ public class Achievements implements ProgressApiServer {
     @Transactional(readOnly = true)
     public List<AchievementDto> of(String username) {
         long coins = 0;
-        long dailies = 0;
-        for (ScoreRun r : runs.of(username)) {
-            if (r.isDaily()) {
-                dailies++;
-            }
-        }
+        Long counted = runs.dailiesOf(username);
+        long dailies = counted == null ? 0 : counted.longValue();
         Profile p = profiles.findById(username);
         String progress = p == null ? Progress.EMPTY : p.getProgress();
         if (p != null) {
