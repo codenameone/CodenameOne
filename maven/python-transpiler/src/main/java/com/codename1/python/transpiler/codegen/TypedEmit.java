@@ -4978,8 +4978,9 @@ final class TypedEmit {
         if (!r.t.opt) {
             return r.c;
         }
-        if (plain(r.c)) {
-            // Inline: the throwing path is the only call.
+        if (plain(r.c) || r.c.matches("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")) {
+            // Inline: the throwing path is the only call. A field chain is
+            // read twice, which nothing between the two reads can change.
             return "(" + r.c + " != null ? " + r.c + " : Typed.<" + jt(r.t) + ">nzf(" + Emitter.javaString(attr)
                     + "))";
         }

@@ -3337,6 +3337,15 @@ public final class Emitter {
             if (STR_LITERAL.matcher(l).matches()) {
                 return "(" + neg + "Py.eqStr(" + r + ", " + l + "))";
             }
+            // Against None only an instance with its own __eq__ can be equal
+            // without being None (Py.eqBool): the rest is an identity test.
+            if ("Py.NONE".equals(l) || "Py.NONE".equals(r)) {
+                boolean left = "Py.NONE".equals(l);
+                String t = temp();
+                return "(" + neg + "((" + t + " = " + (left ? r : l) + ") == Py.NONE || " + t
+                        + " instanceof PyInstance && Py.eqBool(" + (left ? "Py.NONE, " + t : t + ", Py.NONE")
+                        + ")))";
+            }
         }
         String[] tu = operandTemps(l, r);
         String t = tu[0];
