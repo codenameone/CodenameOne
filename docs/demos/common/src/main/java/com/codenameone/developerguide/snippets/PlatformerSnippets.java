@@ -22,6 +22,7 @@
  */
 package com.codenameone.developerguide.snippets;
 
+import com.codename1.gaming.level.GameLevel;
 import com.codename1.gaming.platformer.AIBrain;
 import com.codename1.gaming.platformer.Ability;
 import com.codename1.gaming.platformer.Actor;
@@ -33,6 +34,7 @@ import com.codename1.gaming.platformer.PlatformWorld;
 import com.codename1.gaming.platformer.Replay;
 import com.codename1.gaming.platformer.Solver;
 import com.codename1.gaming.platformer.TiledImport;
+import com.codename1.gaming.platformer.view.GameLevelImport;
 import com.codename1.gaming.platformer.view.InputMapper;
 import com.codename1.gaming.platformer.view.PlatformView;
 import com.codename1.gaming.platformer.view.ProceduralArt;
@@ -43,6 +45,8 @@ import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.layouts.BorderLayout;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Compiled source snippets for the platformer games guide chapter. */
 public class PlatformerSnippets {
@@ -142,6 +146,19 @@ public class PlatformerSnippets {
         String upload = log.encode();
         // end::platformer-record[]
         return upload;
+    }
+
+    public PlatformWorld fromGameLevel(GameLevel level, long seed) {
+        // tag::platformer-game-level[]
+        Map<String, Character> tiles = new HashMap<String, Character>();
+        tiles.put("grass", Character.valueOf('#'));
+        tiles.put("plank", Character.valueOf('='));
+        Map<String, String> entities = new HashMap<String, String>();
+        entities.put("start", "spawn");
+        entities.put("coin", "coin");
+        PlatformWorld world = GameLevelImport.toLevelData(level, tiles, entities).createWorld(seed);
+        // end::platformer-game-level[]
+        return world;
     }
 
     public boolean verify(String levelJson, long seed, String upload, int claimedTicks) {

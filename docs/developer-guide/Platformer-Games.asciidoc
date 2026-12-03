@@ -124,6 +124,19 @@ After a move the body reports its contacts: `isGrounded()`, a ceiling and a
 wall on either side. The abilities read those contacts. A wall contact is what
 the wall jump looks for, and grounded is what the jump looks for.
 
+==== Levels from the game builder
+
+The `com.codename1.gaming.level` package already has a level model, `GameLevel`, and the game builder saves it. It isn't the platformer's `LevelData`, and the difference is deliberate. A `GameLevel` is authoring data for any kind of game: tile layers, elements placed at decimal positions, and a `GameWorld` that streams regions in and out, all turned into sprites or models. `LevelData` feeds a simulation that the server replays tick for tick. It holds whole tiles that carry collision meaning, and fixed-point numbers, and it never touches an image. A base class shared by the two would hold neither the sprites nor the decimal positions, so the two are connected by a conversion, not by inheritance.
+
+`GameLevelImport` performs that conversion once, when the level loads. You name which painted assets are solid ground, one-way platforms or ladders, and which elements are the spawn, the goal, coins or enemies:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PlatformerSnippets.java[tag=platformer-game-level,indent=0]
+----
+
+Assets missing from both maps are decoration. They stay in the `GameLevel` for drawing and never reach the simulation.
+
 [[platformer-actors]]
 === Actors and abilities
 

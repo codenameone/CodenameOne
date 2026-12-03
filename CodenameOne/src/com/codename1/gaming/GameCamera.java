@@ -63,7 +63,7 @@ import com.codename1.gpu.Camera;
 /// `#getViewX()`/`#getViewY()` -- `Scene#setCamera(int, int)` in 2D, or derive
 /// the eye and target from them in perspective mode.
 ///
-/// ```java
+/// ```java {class="cn1-no-try"}
 /// GameCamera cam = getCamera();
 /// cam.setViewSize(getWidth(), getHeight());
 /// cam.setBounds(0, 0, levelWidth, levelHeight);

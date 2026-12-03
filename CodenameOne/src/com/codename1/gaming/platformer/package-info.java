@@ -38,5 +38,14 @@
 ///   `WallJumpAbility` and `DashAbility`.
 /// - `PlatformWorld`: steps everything one tick from `Input` bits.
 /// - `LevelData` and `LevelJson`: the JSON level format.
+///
+/// `LevelData` is not a `com.codename1.gaming.level.GameLevel`, and
+/// `PlatformWorld` is not a `com.codename1.gaming.level.GameWorld`. Those
+/// are authoring data for any game -- layers, elements placed in doubles,
+/// regions streamed in and out -- turned into sprites and models. This package
+/// is a deterministic simulation the server replays, so it holds only whole
+/// tiles and 16.16 fixed point and touches no image. A `GameLevel` drawn in the
+/// game builder becomes a `LevelData` through
+/// `com.codename1.gaming.platformer.view.GameLevelImport`.
 /// - `InputLog` and `Replay`: recording and verifying runs.
 package com.codename1.gaming.platformer;
