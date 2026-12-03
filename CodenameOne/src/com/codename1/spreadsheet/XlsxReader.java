@@ -134,9 +134,16 @@ final class XlsxReader {
                 if (data != null) {
                     // a palette of its own renumbers the indexed colours, and it is read only
                     // after the fills that name them
-                    customPalette = new String(data, "UTF-8").indexOf("<indexedColors") >= 0;
+                    String text = new String(data, "UTF-8");
+                    customPalette = text.indexOf("<indexedColors") >= 0;
+                    // an mc:AlternateContent is ONE font or cell format: its Choice and its
+                    // Fallback read as two would put every later id out of step
+                    String plain = withoutAlternates(text);
+                    if (plain != text) {
+                        data = plain.getBytes("UTF-8");
+                    }
                     readPart(path, new XmlScanner(new java.io.ByteArrayInputStream(data), budget));
-                    sourceStyles(new String(data, "UTF-8"));
+                    sourceStyles(plain, plain == text ? null : xfChoices(withoutMainPrefix(text, "styleSheet")));
                 }
             } else if (path.endsWith(".xml") && path.indexOf('/') >= 0) {
                 readPart(path, new XmlScanner(zip, budget));
@@ -408,7 +415,7 @@ final class XlsxReader {
 
     /// Attaches the style sheet's own markup to each cell look read from it, so what the
     /// model does not hold is written back unchanged while the look is not edited.
-    private void sourceStyles(String xml) {
+    private void sourceStyles(String xml, List<String[]> choices) {
         xml = withoutMainPrefix(xml, "styleSheet");
         if (xml.indexOf("<styleSheet") < 0) {
             // a prefixed style sheet cannot be copied into the writer's
@@ -458,10 +465,207 @@ final class XlsxReader {
                 fill >= 2 && fill < fillRaw.size() ? fillRaw.get(fill) : null,
                 border >= 1 && border < borderRaw.size() ? borderRaw.get(border) : null,
                 body.length() == 0 ? null : body,
-                named ? String.valueOf(Math.max(0, rawInt(open, "xfId"))) : null
+                named ? String.valueOf(Math.max(0, rawInt(open, "xfId"))) : null,
+                null, null, null
             };
+            String[] choice = choices == null || i >= choices.size() ? null : choices.get(i);
+            if (choice != null && body.length() > 0) {
+                src[5] = choice[0];
+                src[6] = choice[1];
+                src[7] = choice[2];
+            }
             styleLooks.set(i, styleLooks.get(i).sourced(src));
         }
+    }
+
+    /// The style sheet with each `mc:AlternateContent` replaced by its Fallback's content
+    /// (the first Choice's when it has none): the reader understands none of the Choices a
+    /// style sheet carries, and either way the block stays one entry. The same string when
+    /// there is none.
+    static String withoutAlternates(String xml) {
+        String open = "<mc:AlternateContent";
+        String close = "</mc:AlternateContent>";
+        int at = xml.indexOf(open);
+        if (at < 0) {
+            return xml;
+        }
+        StringBuilder b = new StringBuilder(xml.length());
+        int from = 0;
+        while (at >= 0) {
+            int end = xml.indexOf(close, at);
+            if (end < 0) {
+                break;
+            }
+            b.append(xml, from, at);
+            String block = xml.substring(at, end);
+            String inner = alternateBody(block, "<mc:Fallback", "</mc:Fallback>");
+            if (inner == null) {
+                inner = alternateBody(block, "<mc:Choice", "</mc:Choice>");
+            }
+            if (inner != null) {
+                b.append(inner);
+            }
+            from = end + close.length();
+            at = xml.indexOf(open, from);
+        }
+        return b.append(xml, from, xml.length()).toString();
+    }
+
+    /// The content of the first `open` element of an alternate block, "" for an empty one,
+    /// null when it has none.
+    private static String alternateBody(String block, String open, String close) {
+        int s = block.indexOf(open);
+        int gt = s < 0 ? -1 : block.indexOf('>', s);
+        if (gt < 0) {
+            return null;
+        }
+        if (block.charAt(gt - 1) == '/') {
+            return "";
+        }
+        int e = block.indexOf(close, gt);
+        return e < 0 ? null : block.substring(gt + 1, e);
+    }
+
+    /// For each entry of `cellXfs`, in order: null for a plain `xf`, or for one in an
+    /// `mc:AlternateContent` whose Choice only adds to its Fallback `{the AlternateContent
+    /// and Choice start tags, the attributes the Choice adds, the children it adds}`, so a
+    /// save can put the Choice back around the format it writes. Null too where the Choice
+    /// does more than add, or names a prefix the two start tags do not declare.
+    static List<String[]> xfChoices(String xml) {
+        ArrayList<String[]> out = new ArrayList<String[]>();
+        int[] p = com.codename1.impl.office.RawXml.span(xml, "cellXfs", 0);
+        if (p == null) {
+            return out;
+        }
+        int i = xml.indexOf('>', p[0]) + 1;
+        String acClose = "</mc:AlternateContent>";
+        while (i > 0 && i < p[1]) {
+            int lt = xml.indexOf('<', i);
+            if (lt < 0 || lt >= p[1] || xml.startsWith("</", lt)) {
+                return out;
+            }
+            if (xml.startsWith("<mc:AlternateContent", lt)) {
+                int end = xml.indexOf(acClose, lt);
+                if (end < 0) {
+                    return out;
+                }
+                out.add(xfChoice(xml.substring(lt, end)));
+                i = end + acClose.length();
+            } else if (xml.startsWith("<xf", lt)) {
+                int[] c = com.codename1.impl.office.RawXml.span(xml, "xf", lt);
+                if (c == null) {
+                    return out;
+                }
+                out.add(null);
+                i = c[1];
+            } else {
+                int gt = xml.indexOf('>', lt);
+                i = gt < 0 ? -1 : gt + 1;
+            }
+        }
+        return out;
+    }
+
+    private static String[] xfChoice(String block) {
+        int acGt = block.indexOf('>');
+        int ch = block.indexOf("<mc:Choice");
+        int chGt = ch < 0 ? -1 : block.indexOf('>', ch);
+        int fb = block.indexOf("<mc:Fallback");
+        if (acGt < 0 || chGt < 0 || fb < 0 || block.charAt(chGt - 1) == '/') {
+            return null;
+        }
+        int[] cx = com.codename1.impl.office.RawXml.span(block, "xf", chGt);
+        int[] fx = com.codename1.impl.office.RawXml.span(block, "xf", fb);
+        if (cx == null || fx == null || cx[1] > fb) {
+            return null;
+        }
+        String c = block.substring(cx[0], cx[1]);
+        String f = block.substring(fx[0], fx[1]);
+        int cgt = c.indexOf('>');
+        int fgt = f.indexOf('>');
+        boolean cEmpty = c.charAt(cgt - 1) == '/';
+        boolean fEmpty = f.charAt(fgt - 1) == '/';
+        String cOpen = c.substring(3, cEmpty ? cgt - 1 : cgt);
+        String fOpen = f.substring(3, fEmpty ? fgt - 1 : fgt);
+        String cBody = cEmpty ? "" : c.substring(cgt + 1, c.length() - 5);
+        String fBody = fEmpty ? "" : f.substring(fgt + 1, f.length() - 5);
+        // what the Choice's start tag has beyond the Fallback's must all be prefixed
+        String rest = cOpen;
+        for (String a : attributes(fOpen)) {
+            int k = rest.indexOf(a);
+            if (k < 0) {
+                return null;
+            }
+            rest = rest.substring(0, k) + rest.substring(k + a.length());
+        }
+        StringBuilder extra = new StringBuilder();
+        for (String a : attributes(rest)) {
+            int eq = a.indexOf('=');
+            if (a.substring(0, eq).indexOf(':') < 0) {
+                return null;
+            }
+            extra.append(a);
+        }
+        if (!cBody.startsWith(fBody)) {
+            return null;
+        }
+        String children = cBody.substring(fBody.length());
+        String decls = block.substring(0, acGt + 1) + block.substring(ch, chGt + 1);
+        if (!declared(extra.toString() + children, decls)) {
+            return null;
+        }
+        return new String[] {decls, extra.toString(), children};
+    }
+
+    /// Each ` name="value"` of a start tag's attribute text, as written.
+    private static List<String> attributes(String open) {
+        ArrayList<String> out = new ArrayList<String>();
+        int i = 0;
+        while (i < open.length()) {
+            int eq = open.indexOf('=', i);
+            if (eq < 0 || eq + 1 >= open.length()) {
+                break;
+            }
+            char quote = open.charAt(eq + 1);
+            int e = open.indexOf(quote, eq + 2);
+            if (e < 0) {
+                break;
+            }
+            int s = i;
+            while (s < eq && open.charAt(s) <= ' ') {
+                s++;
+            }
+            out.add(" " + open.substring(s, e + 1));
+            i = e + 1;
+        }
+        return out;
+    }
+
+    /// Whether every prefix `markup` uses on an element or attribute name is declared in
+    /// `decls`.
+    private static boolean declared(String markup, String decls) {
+        char quote = 0;
+        for (int i = 0; i < markup.length(); i++) {
+            char c = markup.charAt(i);
+            if (quote != 0) {
+                if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '"' || c == '\'') {
+                quote = c;
+            } else if (c == ':') {
+                int s = i;
+                while (s > 0 && markup.charAt(s - 1) > ' ' && markup.charAt(s - 1) != '<'
+                        && markup.charAt(s - 1) != '/') {
+                    s--;
+                }
+                String prefix = markup.substring(s, i);
+                if (!"xmlns".equals(prefix) && decls.indexOf(" xmlns:" + prefix + "=") < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /// A part whose root puts the SpreadsheetML namespace under the prefix `x` (as the Open

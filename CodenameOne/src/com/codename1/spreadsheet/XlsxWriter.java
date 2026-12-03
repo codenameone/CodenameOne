@@ -1273,32 +1273,43 @@ final class XlsxWriter {
         for (int i = 0; i < n; i++) {
             int numFmt = ids[xfFormats.get(i).intValue()];
             CellStyle s = xfStyles.get(i);
-            x.raw("<xf").attr("numFmtId", numFmt).attr("fontId", fontOf[i]).attr("fillId", fillOf[i])
-                    .attr("borderId", borderOf[i]).attr("xfId", namedXf(s, namedIds));
+            StringBuilder open = new StringBuilder("<xf numFmtId=\"").append(numFmt).append("\" fontId=\"")
+                    .append(fontOf[i]).append("\" fillId=\"").append(fillOf[i]).append("\" borderId=\"")
+                    .append(borderOf[i]).append("\" xfId=\"").append(namedXf(s, namedIds)).append('"');
             if (borderOf[i] != 0) {
-                x.raw(" applyBorder=\"1\"");
+                open.append(" applyBorder=\"1\"");
             }
             if (numFmt != 0) {
-                x.raw(" applyNumberFormat=\"1\"");
+                open.append(" applyNumberFormat=\"1\"");
             }
             if (fontOf[i] != 0) {
-                x.raw(" applyFont=\"1\"");
+                open.append(" applyFont=\"1\"");
             }
             if (fillOf[i] != 0) {
-                x.raw(" applyFill=\"1\"");
+                open.append(" applyFill=\"1\"");
             }
             String body = s.xlsxSource == null ? null : s.xlsxSource[3];
             if (body != null) {
                 // the source's own alignment and protection, for a look nobody edited
                 if (body.indexOf("<alignment") >= 0) {
-                    x.raw(" applyAlignment=\"1\"");
+                    open.append(" applyAlignment=\"1\"");
                 }
                 if (body.indexOf("<protection") >= 0) {
-                    x.raw(" applyProtection=\"1\"");
+                    open.append(" applyProtection=\"1\"");
                 }
-                x.raw(">").raw(body).raw("</xf>");
+                String[] src = s.xlsxSource;
+                if (src.length > 7 && src[5] != null) {
+                    // the source's mc:AlternateContent around it (a Hancom extension): the
+                    // Choice is this format plus what it added, the Fallback this format
+                    x.raw(src[5]).raw(open.toString()).raw(src[6]).raw(">").raw(body).raw(src[7])
+                            .raw("</xf></mc:Choice><mc:Fallback>").raw(open.toString()).raw(">").raw(body)
+                            .raw("</xf></mc:Fallback></mc:AlternateContent>");
+                    continue;
+                }
+                x.raw(open.toString()).raw(">").raw(body).raw("</xf>");
                 continue;
             }
+            x.raw(open.toString());
             boolean aligned = s.getAlignment() != CellStyle.ALIGN_GENERAL
                     || s.getVerticalAlignment() != CellStyle.VALIGN_BOTTOM || s.isWrap() || s.getRotation() != 0;
             // an unlocked cell or a hidden formula: what a protected sheet enforces
