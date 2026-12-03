@@ -94,6 +94,8 @@ final class OdtReader {
     private final Map<String, RichText> deletions = new HashMap<String, RichText>();
     // deleted text -> the deletion's paragraphs and lists kept as markup, for a deletion with a list
     private final Map<String, OdfFrames.Kept> deletionMarkup = new HashMap<String, OdfFrames.Kept>();
+    /// Whether the paragraph being read is the text of a tracked deletion.
+    private boolean readingDeletion;
     private final Map<String, Comment> openComments = new HashMap<String, Comment>();
     private final List<Comment> comments = new ArrayList<Comment>();
     private String masterLayout;
@@ -1259,7 +1261,13 @@ final class OdtReader {
     private void deletedParagraph(XmlScanner x, boolean heading, RichText.Builder deleted)
             throws IOException {
         List<Block> tmp = new ArrayList<Block>();
-        paragraph(x, tmp, heading, null);
+        boolean was = readingDeletion;
+        readingDeletion = true;
+        try {
+            paragraph(x, tmp, heading, null);
+        } finally {
+            readingDeletion = was;
+        }
         for (Block b : tmp) {
             if (b instanceof Paragraph) {
                 if (deleted.length() > 0) {
@@ -1538,7 +1546,9 @@ final class OdtReader {
             listPicture = pics == null || !Paragraph.BULLET.equals(kind) ? null : pics[list.level];
         }
         closeIndexMarks(p, null);
-        RichText text = trimEnd(p.text.build());
+        // deleted text keeps its trailing spaces: a deletion of white space alone (a `text:s`)
+        // is otherwise read as nothing, and its changed region is dropped on save
+        RichText text = readingDeletion ? p.text.build() : trimEnd(p.text.build());
         // a heading holding only a picture stays a heading: the outline and the table of
         // contents count it, and a picture block would write it back as a plain paragraph
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
