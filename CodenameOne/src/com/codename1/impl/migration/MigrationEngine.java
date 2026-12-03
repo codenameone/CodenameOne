@@ -462,7 +462,8 @@ public final class MigrationEngine {
     /// -- as Flyway Teams' `undo` does. Each runs its `U<version>__` script and
     /// writes an `UNDO_SQL` row, after which the version is pending again.
     public MigrateResult undo() throws IOException {
-        List<MigrationEntry> versioned = resolve(false);
+        // Resolving validates the set (duplicate versions, bad names) before undo runs.
+        resolve(false);
         if (options.target != null && !MigrationVersion.isValid(options.target)) {
             throw new MigrationException(MigrationException.INVALID_SET, "Not a version: " + options.target);
         }
@@ -472,7 +473,7 @@ public final class MigrationEngine {
                 callback(MigrationCallback.BEFORE_UNDO);
                 MigrateResult result;
                 try {
-                    result = undoLocked(versioned);
+                    result = undoLocked();
                 } catch (IOException failure) {
                     quietCallback(MigrationCallback.AFTER_UNDO_ERROR);
                     throw failure;
@@ -490,7 +491,7 @@ public final class MigrationEngine {
         }
     }
 
-    private MigrateResult undoLocked(List<MigrationEntry> versioned) throws IOException {
+    private MigrateResult undoLocked() throws IOException {
         List<String> ran = new ArrayList<String>();
         List<String> warnings = new ArrayList<String>();
         if (!history.exists()) {
@@ -541,8 +542,7 @@ public final class MigrationEngine {
         MigrationEntry common = null;
         String dialect = target.dialect();
         MigrationEntry[] all = set.entries();
-        for (int i = 0; i < all.length; i++) {
-            MigrationEntry entry = all[i];
+        for (MigrationEntry entry : all) {
             if (!entry.isUndo() || MigrationVersion.compare(entry.version(), version) != 0) {
                 continue;
             }
@@ -726,8 +726,7 @@ public final class MigrationEngine {
         MigrationEntry[] all = set.entries();
         String dialect = target.dialect();
         List<MigrationEntry> chosen = new ArrayList<MigrationEntry>();
-        for (int i = 0; i < all.length; i++) {
-            MigrationEntry entry = all[i];
+        for (MigrationEntry entry : all) {
             if (!entry.isCallback() || !event.equals(entry.event())) {
                 continue;
             }
@@ -767,19 +766,19 @@ public final class MigrationEngine {
             }
         }
         MigrationCallback[] java = set.callbacks();
-        for (int i = 0; i < java.length; i++) {
-            if (!java[i].supports(event)) {
+        for (MigrationCallback cb : java) {
+            if (!cb.supports(event)) {
                 continue;
             }
             try {
-                java[i].handle(event, new Context(target));
+                cb.handle(event, new Context(target));
             } catch (MigrationException failure) {
                 throw failure;
             } catch (RuntimeException failure) {
                 throw failure;
             } catch (Exception failure) {
                 throw new MigrationException(MigrationException.SCRIPT_FAILED, "Callback "
-                        + java[i].getClass().getName() + " failed on " + event + ": " + failure.getMessage(),
+                        + cb.getClass().getName() + " failed on " + event + ": " + failure.getMessage(),
                         failure);
             }
         }

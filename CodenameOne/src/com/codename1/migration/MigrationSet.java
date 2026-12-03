@@ -64,8 +64,8 @@ public final class MigrationSet {
     /// @param event a name such as `beforeMigrate`
     /// @return true when a callback can run on it
     public static boolean isEvent(String event) {
-        for (int i = 0; i < EVENTS.length; i++) {
-            if (EVENTS[i].equals(event)) {
+        for (String known : EVENTS) {
+            if (known.equals(event)) {
                 return true;
             }
         }
