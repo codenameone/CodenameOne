@@ -53,6 +53,11 @@ public class Avatar extends Component {
     private float sizeMM = 8f;
     private int statusColor = -1;
     private int ringColor = -1;
+    /// Ring color that means "whatever is painted behind me", resolved at paint time
+    /// from the nearest opaque ancestor. AvatarGroup uses it: a group sits on a card
+    /// or a list row far more often than on the bare form, and a ring in the form's
+    /// color vanished against such a row, letting the circles run into one another.
+    static final int RING_BEHIND = -2;
     private String shownText;
 
     /// An avatar with neither a name nor a picture.
@@ -227,6 +232,18 @@ public class Avatar extends Component {
         return masked;
     }
 
+    private int colorBehind() {
+        Component c = getParent();
+        while (c != null) {
+            Style cs = c.getStyle();
+            if ((cs.getBgTransparency() & 0xff) == 0xff) {
+                return cs.getBgColor();
+            }
+            c = c.getParent();
+        }
+        return Palette.background(this);
+    }
+
     @Override
     public void paint(Graphics g) {
         Style s = getStyle();
@@ -239,9 +256,10 @@ public class Avatar extends Component {
         int x = getX() + s.getPaddingLeftNoRTL() + (w - d) / 2;
         int y = getY() + s.getPaddingTop() + (h - d) / 2;
         int r = 0;
-        if (ringColor != -1) {
+        int ring = ringColor == RING_BEHIND ? colorBehind() : ringColor;
+        if (ring != -1) {
             // the ring is drawn inside the bounds, so shrink the face to make room
-            r = Math.max(1, d / 16);
+            r = Math.max(2, d / 12);
             if (d - 2 * r <= 0) {
                 r = 0;
             }
@@ -254,7 +272,7 @@ public class Avatar extends Component {
         int oldColor = g.getColor();
         int alpha = g.concatenateAlpha(s.getFgAlpha());
         if (r > 0) {
-            g.setColor(ringColor);
+            g.setColor(ring);
             g.fillArc(x - r, y - r, d + 2 * r, d + 2 * r, 0, 360);
         }
         if (image != null) {

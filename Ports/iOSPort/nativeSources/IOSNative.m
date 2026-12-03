@@ -24783,9 +24783,28 @@ void com_codename1_impl_ios_IOSNative_setStatusBarHiddenNative___boolean(CN1_THR
 #define CN1_PERM_NOTIFICATIONS 1
 #endif
 
-#if TARGET_OS_IOS
+// Each kind below is compiled only when the build declared its usage description
+// (the INCLUDE_*_USAGE defines IPhoneBuilder sets from the ios.NS*UsageDescription
+// hints), like the rest of this file. App Store Connect rejects a binary that
+// references the camera, microphone, location or contacts API without the matching
+// purpose string (ITMS-90683), whether or not the call is ever reached.
+#if TARGET_OS_IOS && defined(INCLUDE_CAMERA_USAGE)
+#define CN1_PERM_CAMERA 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_MICROPHONE_USAGE)
+#define CN1_PERM_MICROPHONE 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_LOCATION_USAGE)
+#define CN1_PERM_LOCATION 1
+#endif
+#if TARGET_OS_IOS && defined(INCLUDE_CONTACTS_USAGE)
+#define CN1_PERM_CONTACTS 1
+#endif
+#ifdef CN1_PERM_LOCATION
 static CLLocationManager *cn1PermissionLocationManager = nil;
+#endif
 
+#if defined(CN1_PERM_CAMERA) || defined(CN1_PERM_MICROPHONE)
 static JAVA_INT cn1AvStatus(AVMediaType type) {
     switch ([AVCaptureDevice authorizationStatusForMediaType:type]) {
         case AVAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
@@ -24798,8 +24817,18 @@ static JAVA_INT cn1AvStatus(AVMediaType type) {
 JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_INT kind) {
 #if TARGET_OS_IOS
     switch (kind) {
-        case 0: return cn1AvStatus(AVMediaTypeVideo);
-        case 1: return cn1AvStatus(AVMediaTypeAudio);
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            return cn1AvStatus(AVMediaTypeVideo);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            return cn1AvStatus(AVMediaTypeAudio);
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
         case 2:
 #ifdef CN1_PERM_PHOTOS
             if (@available(iOS 14, *)) {
@@ -24814,6 +24843,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREA
             return CN1_PERM_UNKNOWN;
         case 3:
         case 4: {
+#ifndef CN1_PERM_LOCATION
+            return CN1_PERM_UNKNOWN;
+#else
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
             CLAuthorizationStatus s = [CLLocationManager authorizationStatus];
@@ -24828,6 +24860,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREA
                 return kind == 3 ? CN1_PERM_GRANTED : CN1_PERM_DENIED;
             }
             return CN1_PERM_DENIED_PERMANENTLY;
+#endif
         }
         case 5: {
 #ifdef CN1_PERM_NOTIFICATIONS
@@ -24849,6 +24882,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREA
 #endif
         }
         case 6:
+#ifdef CN1_PERM_CONTACTS
             switch ([CNContactStore authorizationStatusForEntityType:CNEntityTypeContacts]) {
                 case CNAuthorizationStatusNotDetermined: return CN1_PERM_NOT_DETERMINED;
                 case CNAuthorizationStatusAuthorized: return CN1_PERM_GRANTED;
@@ -24856,6 +24890,9 @@ JAVA_INT com_codename1_impl_ios_IOSNative_permissionStatus___int_R_int(CN1_THREA
                 case CNAuthorizationStatusRestricted: return CN1_PERM_DENIED_PERMANENTLY;
                 default: return CN1_PERM_LIMITED;
             }
+#else
+            return CN1_PERM_UNKNOWN;
+#endif
         default:
             return CN1_PERM_UNKNOWN;
     }
@@ -24869,10 +24906,14 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
     dispatch_async(dispatch_get_main_queue(), ^{
         switch (kind) {
             case 0:
+#ifdef CN1_PERM_CAMERA
                 [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {}];
+#endif
                 break;
             case 1:
+#ifdef CN1_PERM_MICROPHONE
                 [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL granted) {}];
+#endif
                 break;
             case 2:
 #ifdef CN1_PERM_PHOTOS
@@ -24883,6 +24924,7 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
                 break;
             case 3:
             case 4:
+#ifdef CN1_PERM_LOCATION
                 if (cn1PermissionLocationManager == nil) {
                     cn1PermissionLocationManager = [[CLLocationManager alloc] init];
                 }
@@ -24891,6 +24933,7 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
                 } else {
                     [cn1PermissionLocationManager requestWhenInUseAuthorization];
                 }
+#endif
                 break;
             case 5:
 #ifdef CN1_PERM_NOTIFICATIONS
@@ -24898,10 +24941,12 @@ void com_codename1_impl_ios_IOSNative_requestPermissionNative___int(CN1_THREAD_S
 #endif
                 break;
             case 6: {
+#ifdef CN1_PERM_CONTACTS
                 CNContactStore *store = [[CNContactStore alloc] init];
                 [store requestAccessForEntityType:CNEntityTypeContacts completionHandler:^(BOOL granted, NSError * _Nullable error) {}];
 #ifndef CN1_USE_ARC
                 [store release];
+#endif
 #endif
                 break;
             }
@@ -24921,23 +24966,43 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_canPromptPermission___int_R_boolea
 #if TARGET_OS_IOS
     NSString *key = nil;
     switch (kind) {
-        case 0: key = @"NSCameraUsageDescription"; break;
-        case 1: key = @"NSMicrophoneUsageDescription"; break;
+        case 0:
+#ifdef CN1_PERM_CAMERA
+            key = @"NSCameraUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
+        case 1:
+#ifdef CN1_PERM_MICROPHONE
+            key = @"NSMicrophoneUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
         case 2:
 #ifdef CN1_PERM_PHOTOS
             key = @"NSPhotoLibraryUsageDescription"; break;
 #else
             return JAVA_FALSE;
 #endif
+#ifdef CN1_PERM_LOCATION
         case 3: key = @"NSLocationWhenInUseUsageDescription"; break;
         case 4: key = @"NSLocationAlwaysAndWhenInUseUsageDescription"; break;
+#else
+        case 3:
+        case 4: return JAVA_FALSE;
+#endif
         case 5:
 #ifdef CN1_PERM_NOTIFICATIONS
             return JAVA_TRUE;
 #else
             return JAVA_FALSE;
 #endif
-        case 6: key = @"NSContactsUsageDescription"; break;
+        case 6:
+#ifdef CN1_PERM_CONTACTS
+            key = @"NSContactsUsageDescription"; break;
+#else
+            return JAVA_FALSE;
+#endif
         default: return JAVA_FALSE;
     }
     id v = [[NSBundle mainBundle] objectForInfoDictionaryKey:key];

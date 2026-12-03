@@ -111,7 +111,7 @@ public class AvatarGroup extends Container {
 
     private void rebuild() {
         removeAll();
-        int ring = Palette.background(this);
+        int ring = Avatar.RING_BEHIND;
         int n = avatars.size();
         int shown = n > maxVisible ? maxVisible - 1 : n;
         for (int i = 0; i < shown; i++) {
@@ -127,6 +127,13 @@ public class AvatarGroup extends Container {
         }
         setShouldCalcPreferredSize(true);
         revalidateLater();
+    }
+
+    // The overlap is a fraction of the visible circle; the component's padding is
+    // not part of it, or padded avatars overlap more than the fraction says.
+    private static int circle(Component c, Dimension p) {
+        Style cs = c.getStyle();
+        return Math.max(0, Math.min(p.getWidth() - cs.getHorizontalPadding(), p.getHeight() - cs.getVerticalPadding()));
     }
 
     private final class OverlapLayout extends Layout {
@@ -147,7 +154,7 @@ public class AvatarGroup extends Container {
                 c.setHeight(Math.min(h, p.getHeight()));
                 c.setY(y);
                 c.setX(rtl ? right - x - w + s.getPaddingLeftNoRTL() : x);
-                x += Math.round(w * (1f - overlap));
+                x += w - Math.round(circle(c, p) * overlap);
             }
         }
 
@@ -159,7 +166,8 @@ public class AvatarGroup extends Container {
             int h = 0;
             for (int i = 0; i < count; i++) {
                 Dimension p = parent.getComponentAt(i).getPreferredSize();
-                w += i == count - 1 ? p.getWidth() : Math.round(p.getWidth() * (1f - overlap));
+                Component c = parent.getComponentAt(i);
+                w += i == count - 1 ? p.getWidth() : p.getWidth() - Math.round(circle(c, p) * overlap);
                 h = Math.max(h, p.getHeight());
             }
             return new Dimension(w + s.getHorizontalPadding(), h + s.getVerticalPadding());
