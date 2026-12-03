@@ -486,7 +486,7 @@ public final class OdfCrypto {
         b[m.length] = (byte) 0x80;
         long bits = 8L * m.length;
         for (int i = 0; i < 8; i++) {
-            b[total - 1 - i] = (byte) (bits >>> (8 * i));
+            b[total - 1 - i] = (byte) (bits >> (8 * i));
         }
         int[] h = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
         int[] w = new int[80];
@@ -535,7 +535,7 @@ public final class OdfCrypto {
         }
         byte[] out = new byte[20];
         for (int i = 0; i < 20; i++) {
-            out[i] = (byte) (h[i / 4] >>> (24 - 8 * (i % 4)));
+            out[i] = (byte) (h[i / 4] >> (24 - 8 * (i % 4)));
         }
         return out;
     }
