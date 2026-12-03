@@ -4813,9 +4813,12 @@ void com_codename1_impl_ios_IOSNative_setScreenBrightness___float(CN1_THREAD_STA
 
 // UIKit's camera roll save functions need only the
 // NSPhotoLibraryAddUsageDescription string that PlatformFeatureCatalog adds
-// for com.codename1.media.MediaLibrary, and no framework beyond UIKit.
+// for com.codename1.media.MediaLibrary, and no framework beyond UIKit. The
+// catalog's string turns on INCLUDE_PHOTOLIBRARYADD_USAGE; without it the calls
+// are not compiled, so an app that never saves to the library does not
+// reference the API with no purpose string (ITMS-90683).
 void com_codename1_impl_ios_IOSNative_saveToPhotoLibrary___java_lang_String_boolean_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path, JAVA_BOOLEAN video, JAVA_INT requestId) {
-#if TARGET_OS_IOS
+#if TARGET_OS_IOS && defined(INCLUDE_PHOTOLIBRARYADD_USAGE)
     NSString *file = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     dispatch_async(dispatch_get_main_queue(), ^{
         CN1PhotoSaveTarget *target = [[CN1PhotoSaveTarget alloc] init];
