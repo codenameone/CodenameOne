@@ -3951,7 +3951,7 @@ final class DocxReader {
     /// hints. Only names of the main namespace: the writer declares no extension namespace.
     private static final String[] UNMODELED_RUN = {"lang", "szCs", "bCs", "iCs", "noProof",
         "kern", "snapToGrid", "webHidden", "specVanish", "fitText", "cs",
-        "bdr", "oMath", "rtl"};
+        "bdr", "oMath", "rtl", "em", "effect"};
 
     /// Whether the element is a Word 2010 text effect (`w14:textFill`, `w14:glow`,
     /// `w14:shadow`...). Nothing in the model stands for them, so they ride in the run's

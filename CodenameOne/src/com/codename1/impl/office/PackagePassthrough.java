@@ -565,6 +565,7 @@ public final class PackagePassthrough {
         if (srcMain != null && outMain != null) {
             attachedTemplate(src, out, srcMain, outMain, result);
             mailMerge(src, out, srcMain, outMain, result);
+            formattingProtection(src, out, srcMain, outMain, result);
         }
         mergeOrdered(src, out, srcMain, outMain, result, carried, moved, srcOverrides,
                 srcDefaults, outOv, outDef, slideSources);
@@ -1289,7 +1290,22 @@ public final class PackagePassthrough {
         String o = str(result.get(outMain));
         int at = s.indexOf("<w:background");
         int oat = o.indexOf("<w:background");
-        if (at < 0 || oat < 0 || s.indexOf("<v:background", at) < 0) {
+        if (at < 0 || s.indexOf("<v:background", at) < 0) {
+            return;
+        }
+        int sTagEnd = tagEnd(s, at);
+        if (oat < 0 && sTagEnd > 0 && attrValue(s.substring(at, sTagEnd + 1), "w:color") == null) {
+            // a fill with no color behind it: the model holds no page color, so the writer
+            // writes no background, and that is no edit (there was no color to remove). The
+            // fill goes into an empty background where the writer would have put one
+            int body = o.indexOf("<w:body");
+            if (body < 0) {
+                return;
+            }
+            o = o.substring(0, body) + "<w:background/>" + o.substring(body);
+            oat = body;
+        }
+        if (oat < 0) {
             return;
         }
         int close = s.indexOf("</w:background>", at);
@@ -1301,7 +1317,7 @@ public final class PackagePassthrough {
         }
         String color = attrValue(s.substring(at, sopen + 1), "w:color");
         String ocolor = attrValue(o.substring(oat, oend + 1), "w:color");
-        if (color == null || ocolor == null || !color.equalsIgnoreCase(ocolor)) {
+        if (color == null ? ocolor != null : ocolor == null || !color.equalsIgnoreCase(ocolor)) {
             return;
         }
         String inner = s.substring(sopen + 1, close);
@@ -1462,6 +1478,47 @@ public final class PackagePassthrough {
         String[] after = new String[AFTER_TEMPLATE.length - from - 1];
         System.arraycopy(AFTER_TEMPLATE, from + 1, after, 0, after.length);
         result.put(outSet, utf8(before(o, element, after)));
+    }
+
+    /// The source settings' enforced `w:documentProtection` when it restricts no editing (no
+    /// `w:edit`, or `none`) but something else, such as formatting to the allowed styles. The
+    /// model holds only an editing restriction, so it reads such a document as unprotected and
+    /// the writer writes no protection: put back, the restriction is exactly the source's. It
+    /// is left out when the written settings protect the document themselves (the model's
+    /// restriction, which may be an edit) and when the source restricts editing, since then an
+    /// unprotected model is a protection the user removed.
+    private static void formattingProtection(Map<String, byte[]> src, Map<String, byte[]> out,
+            String srcMain, String outMain, Map<String, byte[]> result) {
+        String srcSet = related(src, srcMain, "/settings");
+        String outSet = related(out, outMain, "/settings");
+        if (srcSet == null || outSet == null || result.get(outSet) == null) {
+            return;
+        }
+        String s = str(src.get(srcSet));
+        String o = str(result.get(outSet));
+        int at = s.indexOf("<w:documentProtection");
+        if (at < 0 || o.indexOf("<w:documentProtection") >= 0) {
+            return;
+        }
+        int gt = tagEnd(s, at);
+        if (gt < 0 || s.charAt(gt - 1) != '/') {
+            return;
+        }
+        Map<String, String> a = new HashMap<String, String>();
+        parseTag(s, at + 1, gt, a);
+        String on = a.get("w:enforcement");
+        String edit = a.get("w:edit");
+        if (!("1".equals(on) || "true".equals(on) || "on".equals(on))
+                || edit != null && edit.length() > 0 && !"none".equals(edit)) {
+            return;
+        }
+        int from = 0;
+        while (from < AFTER_TEMPLATE.length && !"<w:documentProtection".equals(AFTER_TEMPLATE[from])) {
+            from++;
+        }
+        String[] after = new String[AFTER_TEMPLATE.length - from - 1];
+        System.arraycopy(AFTER_TEMPLATE, from + 1, after, 0, after.length);
+        result.put(outSet, utf8(before(o, s.substring(at, gt + 1), after)));
     }
 
     /// The mail merge element with every `r:id` renamed onto a carried relationship, whose
@@ -8575,6 +8632,9 @@ public final class PackagePassthrough {
             if (!(plainCell && plainCellParagraph(name, attrs))
                     && !inert(name, attrs, closed || s.startsWith("</" + name + ">", gt + 1))
                     && !drawingNoOp(name, attrs, closed)
+                    && !onlyInertRowHeight(name, s, gt)
+                    && !legacyNumberingChange(name)
+                    && !fieldCodePosition(name, s, gt)
                     && !(emptyProperties(name, attrs)
                     && (closed || s.startsWith("</" + name + ">", gt + 1)))) {
                 set.add("{" + (uri == null ? prefix : transitional(uri)) + "}"
@@ -8634,6 +8694,13 @@ public final class PackagePassthrough {
         {"style:table-row-properties", "style:use-optimal-row-height", "true"},
         {"style:table-row-properties", "style:row-height"},
         {"style:table-column-properties", "fo:break-before", "auto"},
+        // a row at least 0 high is a row of its content's height, as one with no trHeight
+        {"w:trHeight", "w:val", "0"},
+        {"w:trHeight", "w:hRule", "atLeast", "auto"},
+        // a cell, or a page, aligned to its top is aligned as one that says nothing
+        {"w:vAlign", "w:val", "top"},
+        // a double strikethrough switched off strikes nothing
+        {"w:dstrike", "w:val", "0", "false", "off"},
     };
 
     /// Whether an element holds nothing but values of [#INERT], so that leaving it out loses
@@ -8653,6 +8720,68 @@ public final class PackagePassthrough {
             }
         }
         return true;
+    }
+
+    /// Whether `name` is a `w:trPr` holding nothing but a row height of 0 at least (see
+    /// [#INERT]): the row properties then format the row as none do, and a writer that leaves
+    /// them out loses nothing.
+    private static boolean onlyInertRowHeight(String name, String s, int gt) {
+        if (!"w:trPr".equals(name) || s.charAt(gt - 1) == '/') {
+            return false;
+        }
+        int end = s.indexOf("</w:trPr>", gt);
+        if (end < 0) {
+            return false;
+        }
+        int i = gt + 1;
+        boolean height = false;
+        while (i < end) {
+            char c = s.charAt(i);
+            if (c <= ' ') {
+                i++;
+                continue;
+            }
+            if (height || !s.startsWith("<w:trHeight ", i)) {
+                return false;
+            }
+            int e = tagEnd(s, i);
+            if (e < 0 || e > end || s.charAt(e - 1) != '/') {
+                return false;
+            }
+            Map<String, String> a = new HashMap<String, String>();
+            parseTag(s, i + 1, e, a);
+            if (!inert("w:trHeight", a, true)) {
+                return false;
+            }
+            height = true;
+            i = e + 1;
+        }
+        return true;
+    }
+
+    /// Whether `name` is `w:numberingChange`, the revision record of an automatic number that
+    /// Word 97 wrote inside a field mark (its author, date and the number it showed before).
+    /// It is not part of strict WordprocessingML, Word since 2007 neither writes nor shows
+    /// it, and it records history only: the number itself is the field's, which is kept.
+    private static boolean legacyNumberingChange(String name) {
+        return "w:numberingChange".equals(name);
+    }
+
+    /// Whether `name` is the `w:position` of a run that holds a field code (`w:instrText`) and
+    /// no text. A field code is never displayed, only its result is, so how far its characters
+    /// are raised formats nothing a reader sees; the writer writes the code's run without it.
+    private static boolean fieldCodePosition(String name, String s, int gt) {
+        if (!"w:position".equals(name)) {
+            return false;
+        }
+        int end = s.indexOf("</w:r>", gt);
+        if (end < 0) {
+            return false;
+        }
+        int code = s.indexOf("<w:instrText", gt);
+        int text = s.indexOf("<w:t>", gt);
+        int text2 = s.indexOf("<w:t ", gt);
+        return code >= 0 && code < end && (text < 0 || text > end) && (text2 < 0 || text2 > end);
     }
 
     private static boolean emptyProperties(String name, Map<String, String> attrs) {
@@ -8745,6 +8874,11 @@ public final class PackagePassthrough {
             if (bare) {
                 return true;
             }
+        }
+        if (empty && "w:tblCol".equals(name) && attrs.size() == 0) {
+            // no schema has a w:tblCol (the grid's columns are w:gridCol); one with no width
+            // states nothing Word reads, and the writer derives the grid from the cells
+            return true;
         }
         if (empty && ("w:tcBorders".equals(name) || "w:tblBorders".equals(name))) {
             // a border list with no sides states no border

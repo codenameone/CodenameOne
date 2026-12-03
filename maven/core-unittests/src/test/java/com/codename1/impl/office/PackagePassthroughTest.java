@@ -139,6 +139,79 @@ class PackagePassthroughTest {
     }
 
     @Test
+    void defaultRowCellAndRunValuesAreNoLoss() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
+                + "<w:tblCol/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val=\"0\" w:hRule=\"atLeast\"/></w:trPr>"
+                + "<w:tc><w:tcPr><w:vAlign w:val=\"top\"/></w:tcPr><w:p><w:r><w:rPr>"
+                + "<w:dstrike w:val=\"0\"/></w:rPr><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+                + "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:rPr><w:position w:val=\"3\"/>"
+                + "</w:rPr><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"end\">"
+                + "<w:numberingChange w:id=\"0\" w:author=\"a\" w:original=\"1.\"/></w:fldChar></w:r></w:p>");
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String lost = PackagePassthrough.losses(source, saved).toString();
+        assertEquals("[]", lost, lost);
+    }
+
+    @Test
+    void emphasisMarksAndFormattingProtectionAreCarried() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:rPr><w:em w:val=\"dot\"/>"
+                + "</w:rPr><w:t>dot</w:t></w:r><w:r><w:rPr><w:effect w:val=\"blinkBackground\"/></w:rPr>"
+                + "<w:t>blink</w:t></w:r></w:p>");
+        String settings = str(p.get("word/settings.xml"));
+        int close = settings.lastIndexOf("</w:settings>");
+        p.put("word/settings.xml", (settings.substring(0, close)
+                + "<w:documentProtection w:formatting=\"1\" w:enforcement=\"1\"/>"
+                + settings.substring(close)).getBytes("UTF-8"));
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String lost = PackagePassthrough.losses(source, saved).toString();
+        assertEquals("[]", lost, lost);
+        Map<String, byte[]> s = unzip(saved);
+        assertTrue(str(s.get("word/document.xml")).indexOf("<w:em w:val=\"dot\"/>") > 0);
+        assertTrue(str(s.get("word/document.xml")).indexOf("<w:effect w:val=\"blinkBackground\"/>") > 0);
+        assertTrue(str(s.get("word/settings.xml")).indexOf(
+                "<w:documentProtection w:formatting=\"1\" w:enforcement=\"1\"/>") > 0);
+    }
+
+    @Test
+    void aProtectionRestrictingEditsIsNotPutBackOnceRemoved() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        String settings = str(p.get("word/settings.xml"));
+        int close = settings.lastIndexOf("</w:settings>");
+        p.put("word/settings.xml", (settings.substring(0, close)
+                + "<w:documentProtection w:edit=\"readOnly\" w:enforcement=\"1\"/>"
+                + settings.substring(close)).getBytes("UTF-8"));
+        byte[] source = zip(p);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document.read(new ByteArrayInputStream(source), Document.Format.DOCX)
+                .withProtection(Document.NO_PROTECTION).write(out, Document.Format.DOCX);
+        byte[] saved = PackagePassthrough.carry(source, out.toByteArray());
+        assertTrue(str(unzip(saved).get("word/settings.xml")).indexOf("documentProtection") < 0);
+    }
+
+    @Test
+    void aPictureBackgroundWithNoColorIsCarried() throws IOException {
+        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
+        replace(p, "word/document.xml", "<w:body>", "<w:background><v:background id=\"b\" "
+                + "xmlns:v=\"urn:schemas-microsoft-com:vml\"><v:fill r:id=\"rIdBg\" color2=\"black\" type=\"frame\"/>"
+                + "</v:background></w:background><w:body>");
+        replace(p, "word/_rels/document.xml.rels", "</Relationships>", "<Relationship Id=\"rIdBg\" Type=\""
+                + "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" "
+                + "Target=\"media/bg.png\"/></Relationships>");
+        p.put("word/media/bg.png", new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
+        byte[] source = zip(p);
+        byte[] saved = PackagePassthrough.carry(source, docx(source));
+        String lost = PackagePassthrough.losses(source, saved).toString();
+        assertEquals("[]", lost, lost);
+        String doc = str(unzip(saved).get("word/document.xml"));
+        assertTrue(doc.indexOf("color2=\"black\" type=\"frame\"/>") > doc.indexOf("<w:background"), doc);
+        assertTrue(doc.indexOf("</w:background>") < doc.indexOf("<w:body"), doc);
+    }
+
+    @Test
     void commentReferenceKeepsItsCharacterStyle() throws IOException {
         Document d = new Document(java.util.Collections.<com.codename1.wordprocessing.Block>singletonList(
                 new com.codename1.wordprocessing.Paragraph("p", com.codename1.wordprocessing.RichText.of("text",
