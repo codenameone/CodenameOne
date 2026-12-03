@@ -845,7 +845,11 @@ public final class Database {
         char c = sql.charAt(i);
         return c == '-' || c == '/' || c == '#'
                 || sql.regionMatches(true, i, "CREATE", 0, 6)
-                || sql.regionMatches(true, i, "DROP", 0, 4);
+                || sql.regionMatches(true, i, "DROP", 0, 4)
+                // ALTER TABLE t ADD COLUMN c: Dialect.bind drops the COLUMN
+                // for SQL Server and Oracle, which refuse it. Skipping the
+                // rewrite here failed the security schema's V10 on both.
+                || sql.regionMatches(true, i, "ALTER", 0, 5);
     }
 
     /// True when `sql` holds no `;`, or exactly one as its last character
