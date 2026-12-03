@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.slate.repository;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.Param;
@@ -40,12 +41,20 @@ public interface AppointmentRepository extends CrudRepository<Appointment, Strin
 
     @Query("select a from Appointment a where a.client = :client and (a.endsAt <= :now"
             + " or a.state in ('CANCELLED', 'COMPLETED', 'NO_SHOW')) order by a.startsAt desc")
-    List<Appointment> history(@Param("client") String client, @Param("now") Instant now);
+    List<Appointment> history(@Param("client") String client, @Param("now") Instant now, PageRequest page);
 
     /// Appointments that take time, overlapping `[from, to)` with buffers.
     @Query("select a from Appointment a where a.state in ('HELD', 'CONFIRMED', 'COMPLETED',"
             + " 'NO_SHOW') and a.blockStart < :to and a.blockEnd > :from")
     List<Appointment> between(@Param("from") Instant from, @Param("to") Instant to);
+
+    /// [#between], limited to appointments one of `refs` (providers or
+    /// resources) takes part in, so a day's slots read only the candidates.
+    @Query("select a from Appointment a where a.state in ('HELD', 'CONFIRMED', 'COMPLETED',"
+            + " 'NO_SHOW') and a.blockStart < :to and a.blockEnd > :from and a.id in (select"
+            + " p.appointmentId from AppointmentParty p where p.ref in :refs)")
+    List<Appointment> betweenFor(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("refs") List<String> refs);
 
     /// A client's appointments that take time, overlapping `[from, to)`.
     @Query("select a from Appointment a where a.client = :client and a.state in ('HELD',"

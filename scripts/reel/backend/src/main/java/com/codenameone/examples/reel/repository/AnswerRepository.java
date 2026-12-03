@@ -31,6 +31,10 @@ public interface AnswerRepository extends CrudRepository<Answer, String> {
 
     List<Answer> findByTitleId(String titleId);
 
+    long countByTitleId(String titleId);
+
+    long countByTitleIdAndCorrectTrue(String titleId);
+
     List<Answer> findByUsernameAndTitleId(String username, String titleId);
 
     List<Answer> findByInteractionId(String interactionId);

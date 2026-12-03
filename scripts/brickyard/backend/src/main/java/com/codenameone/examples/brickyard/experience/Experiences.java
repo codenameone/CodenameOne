@@ -24,6 +24,7 @@ import com.codename1.backend.Base64;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.brickyard.Access;
 import com.codenameone.examples.brickyard.Clock;
 import com.codenameone.examples.brickyard.Ids;
@@ -51,6 +52,12 @@ import java.util.Map;
 @Component
 public class Experiences {
     public static final String PUBLIC = "PUBLIC";
+
+    /// Every rating [#minimumAge] accepts; "ALL" admits everyone, so the list is never empty.
+    private static final String[] RATINGS = {"ALL", "9+", "13+", "17+"};
+
+    /// The most experiences one browse answers.
+    static final int BROWSE_LIMIT = 200;
     public static final String FRIENDS = "FRIENDS";
     public static final String PRIVATE = "PRIVATE";
     public static final String DRAFT = "DRAFT";
@@ -111,14 +118,16 @@ public class Experiences {
     @Transactional(readOnly = true)
     public List<ExperienceDto> browse(String genre) {
         int age = accounts.age(Caller.name());
-        List<Experience> shown = new ArrayList<Experience>();
-        for (Experience e : experiences.published(0)) {
-            if (PUBLIC.equals(e.getAccessLevel()) && age >= minimumAge(e.getAgeRating())
-                    && (genre == null || genre.length() == 0 || genre.equals(e.getGenre()))) {
-                shown.add(e);
+        List<String> ratings = new ArrayList<String>();
+        for (String r : RATINGS) {
+            if (age >= minimumAge(r)) {
+                ratings.add(r);
             }
         }
-        return toDtos(shown);
+        // A browse screen is a page, not the catalog: the most visited BROWSE_LIMIT.
+        PageRequest page = new PageRequest(0, BROWSE_LIMIT);
+        return toDtos(genre == null || genre.length() == 0 ? experiences.browse(PUBLIC, ratings, page)
+                : experiences.browseGenre(PUBLIC, ratings, genre, page));
     }
 
     /// Everything `owner` created, drafts and unpublished ones included.

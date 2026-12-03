@@ -20,6 +20,7 @@ package com.codenameone.examples.parley.repository;
 
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
@@ -51,12 +52,16 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
     @Query("select p from Profile p order by p.createdAt desc, p.username asc")
     List<Profile> newestFirst();
 
+    /// One page of [#newestFirst()], for the admin list.
+    @Query("select p from Profile p order by p.createdAt desc, p.username asc")
+    List<Profile> newestPage(PageRequest page);
+
     /// The profiles of these accounts; none for a name that has none.
     List<Profile> findByUsernameIn(List<String> usernames);
 
     /// Accounts whose name or e-mail starts with the text, for the directory.
     @Query("select p from Profile p where p.displayName like :prefix or p.username like :prefix order by p.displayName asc")
-    List<Profile> search(@Param("prefix") String prefix);
+    List<Profile> search(@Param("prefix") String prefix, PageRequest page);
 
     long countByFlaggedTrue();
 

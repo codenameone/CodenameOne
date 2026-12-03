@@ -19,6 +19,7 @@
 package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.Comment;
 import java.util.List;
@@ -26,5 +27,8 @@ import java.util.List;
 @Repository(entity = Comment.class, key = String.class)
 public interface CommentRepository extends CrudRepository<Comment, String> {
     List<Comment> findByCourseIdOrderByCreatedAtAsc(String courseId);
+
+    /// The newest comments of a course, a page at a time.
+    List<Comment> findByCourseIdOrderByCreatedAtDesc(String courseId, PageRequest page);
     int deleteByAuthor(String author);
 }

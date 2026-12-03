@@ -22,6 +22,7 @@ import com.codename1.appkit.server.Text;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.lingo.Ids;
 import com.codenameone.examples.lingo.api.CommentDraftDto;
 import com.codenameone.examples.lingo.api.CommentDto;
@@ -88,12 +89,19 @@ public class Community {
     // ------------------------------------------------------------------
     // Questions and answers
 
+    /// The most comments one thread read returns.
+    static final int MAX_THREAD = 500;
+
     @Transactional(readOnly = true)
     public List<CommentDto> comments(String courseId) {
         Course course = published(courseId);
+        // The newest MAX_THREAD, still oldest first as the client shows them:
+        // a busy course's whole history would grow every read without bound.
+        List<Comment> newest = comments.findByCourseIdOrderByCreatedAtDesc(course.getId(),
+                new PageRequest(0, MAX_THREAD));
         List<CommentDto> out = new ArrayList<CommentDto>();
-        for (Comment comment : comments.findByCourseIdOrderByCreatedAtAsc(course.getId())) {
-            out.add(dto(comment, course));
+        for (int i = newest.size() - 1; i >= 0; i--) {
+            out.add(dto(newest.get(i), course));
         }
         return out;
     }

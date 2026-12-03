@@ -286,7 +286,7 @@ public class Catalog {
 
     @Transactional(readOnly = true)
     public List<GenreDto> genres() {
-        List<Title> published = titles.findByStatus(Kinds.PUBLISHED);
+        List<Title> published = titles.playable(Kinds.PUBLISHED, Kinds.READY, Kinds.TRAILER, Kinds.AD);
         List<Genre> all = genres.findByPositionGreaterThanEqualOrderByPositionAsc(0);
         List<GenreDto> out = new ArrayList<GenreDto>();
         for (int iter = 0; iter < all.size(); iter++) {
@@ -347,27 +347,16 @@ public class Catalog {
     // ------------------------------------------------------------ helpers
 
     List<Title> visible(Household profile) {
-        List<Title> published = titles.findByStatus(Kinds.PUBLISHED);
+        List<Title> published = titles.playable(Kinds.PUBLISHED, Kinds.READY, Kinds.TRAILER, Kinds.AD);
         List<Title> out = new ArrayList<Title>();
         for (int iter = 0; iter < published.size(); iter++) {
             Title t = published.get(iter);
-            if (Households.allows(profile, t.getRating()) && hasPlayable(t)
+            if (Households.allows(profile, t.getRating())
                     && (settings.enabled(Features.RENTALS) || !Entitlements.RENTAL.equals(t.getAccess()))) {
                 out.add(t);
             }
         }
         return out;
-    }
-
-    private boolean hasPlayable(Title t) {
-        List<Video> all = videos.findByTitleIdOrderBySeasonAscNumberAsc(t.getId());
-        for (int iter = 0; iter < all.size(); iter++) {
-            if (Kinds.READY.equals(all.get(iter).getStatus()) && !Kinds.TRAILER.equals(all.get(iter).getRole())
-                    && !Kinds.AD.equals(all.get(iter).getRole())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     static List<Title> inGenre(List<Title> from, String genre) {

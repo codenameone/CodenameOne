@@ -24,6 +24,8 @@ import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.lingo.account.Accounts;
 import com.codenameone.examples.lingo.account.DemoAccounts;
+import com.codenameone.examples.lingo.domain.XpEvent;
+import com.codenameone.examples.lingo.repository.XpEventRepository;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,8 @@ class LearningTest {
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private XpEventRepository xpEvents;
 
     static String attempt(int score) {
         return "{\"score\":" + score + ",\"seconds\":120,\"spoken\":5}";
@@ -140,6 +144,40 @@ class LearningTest {
             me |= Boolean.TRUE.equals(entry.get("me"));
         }
         assertTrue(me);
+    }
+
+    private void earn(String username, int xp) {
+        XpEvent e = new XpEvent();
+        e.setId("board-" + username);
+        e.setUsername(username);
+        e.setLessonId("board");
+        e.setXp(xp);
+        e.setDay((int) (System.currentTimeMillis() / 86400000L));
+        e.setCreatedAt(System.currentTimeMillis());
+        xpEvents.insert(e);
+    }
+
+    @Test
+    void aLearnerOutsideTheTopTwentyIsRankedAndPlacedLast() throws Exception {
+        // Twenty-one learners far ahead of anyone else this week, and the
+        // caller just behind them, so the caller ranks exactly 22nd.
+        for (int iter = 0; iter < 21; iter++) {
+            earn(People.learner(accounts, "sprinter" + iter), 1000000 + iter);
+        }
+        String me = People.learner(accounts, "chaser");
+        earn(me, 999999);
+        List board = Http.list(mvc, People.asLearner(get("/api/leaderboard"), me));
+        assertEquals(21, board.size(), board.toString());
+        for (int iter = 0; iter < 20; iter++) {
+            Map entry = (Map) board.get(iter);
+            assertEquals(iter + 1L, Http.number(entry, "rank"));
+            assertEquals(1000020L - iter, Http.number(entry, "xp"));
+            assertFalse(Boolean.TRUE.equals(entry.get("me")));
+        }
+        Map mine = (Map) board.get(20);
+        assertTrue(Boolean.TRUE.equals(mine.get("me")), mine.toString());
+        assertEquals(22L, Http.number(mine, "rank"));
+        assertEquals(999999L, Http.number(mine, "xp"));
     }
 
     @Test

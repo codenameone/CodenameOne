@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.bastion.exchange;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.bastion.Refused;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
@@ -111,24 +112,36 @@ public class ExchangeEndpoint implements ExchangeApiServer {
     @Override
     public BookDto book(String market) throws Exception {
         Market m = markets.get(market);
-        List<TradeOrder> open = openOrders(m.getId());
-        return new BookDto(m.getId(), levels(open, Exchange.BUY), levels(open, Exchange.SELL));
+        return new BookDto(m.getId(), depth(m.getId(), Exchange.BUY), depth(m.getId(), Exchange.SELL));
     }
 
     @Override
     public TickerDto ticker(String market) throws Exception {
         Market m = markets.get(market);
-        List<TradeOrder> open = openOrders(m.getId());
-        List<LevelDto> bids = levels(open, Exchange.BUY);
-        List<LevelDto> asks = levels(open, Exchange.SELL);
+        List<LevelDto> bids = depth(m.getId(), Exchange.BUY);
+        List<LevelDto> asks = depth(m.getId(), Exchange.SELL);
         return new TickerDto(m.getId(), m.getIndexPrice(), m.getLastPrice(),
                 bids.isEmpty() ? 0L : bids.get(0).price(), asks.isEmpty() ? 0L : asks.get(0).price(),
                 System.currentTimeMillis());
     }
 
+    /// One side of a book, best first, DEPTH levels: grouped in SQL so the
+    /// cost is the depth shown, not every resting order.
     @Transactional(readOnly = true)
-    private List<TradeOrder> openOrders(String market) throws IOException {
-        return orders.findByMarketAndStatus(market, Exchange.OPEN);
+    private List<LevelDto> depth(String market, String side) throws IOException {
+        PageRequest page = new PageRequest(0, DEPTH);
+        List<Object[]> rows = Exchange.BUY.equals(side)
+                ? orders.levelsDescending(market, side, Exchange.OPEN, page)
+                : orders.levelsAscending(market, side, Exchange.OPEN, page);
+        List<LevelDto> out = new ArrayList<LevelDto>();
+        for (Object[] row : rows) {
+            out.add(new LevelDto(num(row[0]), num(row[1]) - num(row[2]), (int) num(row[3])));
+        }
+        return out;
+    }
+
+    private static long num(Object value) {
+        return value instanceof Number ? ((Number) value).longValue() : 0L;
     }
 
     /// One side of a book: open quantity summed per price, best first.
@@ -223,7 +236,8 @@ public class ExchangeEndpoint implements ExchangeApiServer {
 
     @Transactional(readOnly = true)
     private List<Trade> tradesOf(String owner) throws IOException {
-        return trades.of(owner);
+        // Newest 200: the history screen, not an export.
+        return trades.of(owner, new PageRequest(0, 200));
     }
 
     @Override

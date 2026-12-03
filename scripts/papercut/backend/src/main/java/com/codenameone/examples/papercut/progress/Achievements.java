@@ -25,14 +25,11 @@ import com.codenameone.examples.papercut.account.Lists;
 import com.codenameone.examples.papercut.api.AchievementDto;
 import com.codenameone.examples.papercut.api.ProgressApiServer;
 import com.codenameone.examples.papercut.domain.Profile;
-import com.codenameone.examples.papercut.domain.ScoreRun;
 import com.codenameone.examples.papercut.repository.ProfileRepository;
 import com.codenameone.examples.papercut.repository.ScoreRunRepository;
 import com.codenameone.examples.papercut.run.Modes;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /// Achievements, and `ProgressApi` on the server. Nothing is stored: each is
 /// worked out from the player's standing runs whenever asked, so an admin
@@ -55,26 +52,22 @@ public class Achievements implements ProgressApiServer {
 
     @Transactional(readOnly = true)
     public List<AchievementDto> of(String username) {
-        long played = 0;
+        // Aggregated in SQL: a veteran's history is thousands of runs.
+        Object[] totals = runs.totalsOf(username);
+        long played = num(totals[0]);
+        long longest = num(totals[1]);
+        long bestMultiplier = num(totals[2]);
         long bestClassic = 0;
         long bestGates = 0;
-        long longest = 0;
-        long bestMultiplier = 0;
-        Set<Long> dailyDays = new HashSet<Long>();
-        for (ScoreRun r : runs.of(username)) {
-            played++;
-            if (Modes.CLASSIC.equals(r.getMode())) {
-                bestClassic = Math.max(bestClassic, r.getScore());
+        for (Object[] row : runs.bestsOf(username)) {
+            if (Modes.CLASSIC.equals(row[0])) {
+                bestClassic = num(row[1]);
             }
-            if (Modes.FOLD.equals(r.getMode())) {
-                bestGates = Math.max(bestGates, r.getGates());
+            if (Modes.FOLD.equals(row[0])) {
+                bestGates = num(row[2]);
             }
-            if (Modes.DAILY.equals(r.getMode())) {
-                dailyDays.add(r.getDay());
-            }
-            longest = Math.max(longest, r.getSeconds());
-            bestMultiplier = Math.max(bestMultiplier, r.getPeakMultiplier());
         }
+        long dailyDays = runs.daysOf(username, Modes.DAILY).longValue();
         Profile p = profiles.findById(username);
         long papers = p == null ? 0 : Lists.split(p.getOwned()).size();
         List<AchievementDto> out = new ArrayList<AchievementDto>();
@@ -83,10 +76,14 @@ public class Achievements implements ProgressApiServer {
         out.add(goal("classic-500k", "Razor", "Score 500,000 in a classic run", bestClassic, 500000));
         out.add(goal("fold-25", "Origamist", "Pass 25 gates in one fold run", bestGates, 25));
         out.add(goal("survive-3m", "Tough Paper", "Survive 3 minutes", longest, 180));
-        out.add(goal("daily-10", "Regular", "Play 10 dailies", dailyDays.size(), 10));
+        out.add(goal("daily-10", "Regular", "Play 10 dailies", dailyDays, 10));
         out.add(goal("multiplier-20", "In the Margin", "Reach the x20 multiplier", bestMultiplier, 20));
         out.add(goal("papers-3", "Stationer", "Own 3 papers", papers, 3));
         return out;
+    }
+
+    private static long num(Object o) {
+        return o instanceof Number ? ((Number) o).longValue() : 0L;
     }
 
     private static AchievementDto goal(String id, String name, String description, long progress, long goal) {

@@ -24,6 +24,8 @@ import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.brickyard.domain.LeaderboardEntry;
 
+import com.codename1.orm.repository.PageRequest;
+
 import java.util.List;
 
 /// Storage for [LeaderboardEntry].
@@ -33,6 +35,25 @@ public interface LeaderboardEntryRepository extends CrudRepository<LeaderboardEn
 
     @Query("select l from LeaderboardEntry l where l.experienceId = :e and l.stat = :s and l.dayStart >= :from")
     List<LeaderboardEntry> since(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from);
+
+    /// The distinct stats an experience has entries for, sorted.
+    @Query("select distinct l.stat from LeaderboardEntry l where l.experienceId = :e order by l.stat asc")
+    List<String> statNames(@Param("e") String experienceId);
+
+    /// Per-player totals since `from` as `{userId, sum}`, highest first and
+    /// ties by user id: the database sums and cuts, so a board costs its
+    /// page and not every entry the stat ever had.
+    @Query("select l.userId, sum(l.statValue) from LeaderboardEntry l where l.experienceId = :e and l.stat = :s "
+            + "and l.dayStart >= :from group by l.userId order by sum(l.statValue) desc, l.userId asc")
+    List<Object[]> totals(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from,
+            PageRequest page);
+
+    /// As [#totals], limited to `users`.
+    @Query("select l.userId, sum(l.statValue) from LeaderboardEntry l where l.experienceId = :e and l.stat = :s "
+            + "and l.dayStart >= :from and l.userId in :u group by l.userId "
+            + "order by sum(l.statValue) desc, l.userId asc")
+    List<Object[]> totalsOf(@Param("e") String experienceId, @Param("s") String stat, @Param("from") long from,
+            @Param("u") List<String> users, PageRequest page);
 
     @Query("select l from LeaderboardEntry l where l.experienceId = :e and l.stat = :s and l.userId = :u and l.dayStart = :d")
     List<LeaderboardEntry> day(@Param("e") String experienceId, @Param("s") String stat, @Param("u") String userId, @Param("d") long day);

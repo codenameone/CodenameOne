@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.wayline.driver;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
@@ -246,17 +247,25 @@ public class Drivers {
         Map<String, Long> done = Rows.counts(rides.countByDriver(RideState.COMPLETED));
         Map<String, Long> accepted = Rows.counts(events.countByActor(RideState.ACCEPTED));
         Map<String, Long> passed = Rows.counts(passes.countByDriver());
+        // A page of drivers, then only their profiles and applications, so
+        // the list does not load every driver the service has ever had.
+        List<DriverState> states = drivers.onLineFirst(new PageRequest(0, 500));
+        List<String> names = new ArrayList<String>();
+        for (int iter = 0; iter < states.size(); iter++) {
+            names.add(states.get(iter).getUsername());
+        }
         Map<String, Profile> people = new HashMap<String, Profile>();
-        List<Profile> profilesOfAll = profiles.drivers();
-        for (int iter = 0; iter < profilesOfAll.size(); iter++) {
-            people.put(profilesOfAll.get(iter).getUsername(), profilesOfAll.get(iter));
-        }
         Map<String, DriverApplication> forms = new HashMap<String, DriverApplication>();
-        List<DriverApplication> applicationsOfAll = made.ofDrivers();
-        for (int iter = 0; iter < applicationsOfAll.size(); iter++) {
-            forms.put(applicationsOfAll.get(iter).getUsername(), applicationsOfAll.get(iter));
+        if (!names.isEmpty()) {
+            List<Profile> profilesOfAll = profiles.findByUsernameIn(names);
+            for (int iter = 0; iter < profilesOfAll.size(); iter++) {
+                people.put(profilesOfAll.get(iter).getUsername(), profilesOfAll.get(iter));
+            }
+            List<DriverApplication> applicationsOfAll = made.findByUsernameIn(names);
+            for (int iter = 0; iter < applicationsOfAll.size(); iter++) {
+                forms.put(applicationsOfAll.get(iter).getUsername(), applicationsOfAll.get(iter));
+            }
         }
-        List<DriverState> states = drivers.onLineFirst();
         List<DriverDto> out = new ArrayList<DriverDto>();
         for (int iter = 0; iter < states.size(); iter++) {
             DriverState state = states.get(iter);

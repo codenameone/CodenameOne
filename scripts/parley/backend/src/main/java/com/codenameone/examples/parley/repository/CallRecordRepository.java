@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.parley.repository;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.Param;
@@ -41,7 +42,7 @@ public interface CallRecordRepository extends CrudRepository<CallRecord, String>
     int hold(@Param("id") String id);
 
     @Query("select c from CallRecord c where c.caller = :username or c.callee = :username order by c.startedAt desc")
-    List<CallRecord> historyOf(@Param("username") String username);
+    List<CallRecord> historyOf(@Param("username") String username, PageRequest page);
 
     @Query("select c from CallRecord c where (c.caller = :username or c.callee = :username) and c.endedAt = :none")
     List<CallRecord> liveOf(@Param("username") String username, @Param("none") Instant none);

@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.parley.call;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.Base64;
 import com.codename1.backend.Crypto;
 import com.codename1.backend.ResponseStatusException;
@@ -341,7 +342,7 @@ public class Calls {
     @Transactional(readOnly = true)
     public List<CallDto> history(String username) {
         List<CallDto> out = new ArrayList<>();
-        for (CallRecord row : calls.historyOf(username)) {
+        for (CallRecord row : calls.historyOf(username, new PageRequest(0, 100))) {
             out.add(toDto(row));
             if (out.size() == 100) {
                 break;

@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /// The equipment manuals the assistant answers from, and the search over them.
 ///
@@ -39,8 +40,56 @@ public class Manuals {
 
     private final ManualChunkRepository chunks;
 
+    /// The tokenized corpus, built once instead of on every question. It is
+    /// rebuilt when the chunk count changes, after [#INDEX_TTL] (the manuals are
+    /// loaded by migrations, outside this class), or on [#invalidate()].
+    private final AtomicReference<Index> cached = new AtomicReference<Index>();
+
+    private static final long INDEX_TTL = 5 * 60 * 1000L;
+
     public Manuals(ManualChunkRepository chunks) {
         this.chunks = chunks;
+    }
+
+    /// Drops the cached index; call after ingesting or changing manuals.
+    public void invalidate() {
+        cached.set(null);
+    }
+
+    private static final class Index {
+        final List<ManualChunk> all;
+        final List<List<String>> docs = new ArrayList<List<String>>();
+        final Map<String, Integer> df = new HashMap<String, Integer>();
+        final double avg;
+        final long builtAt;
+
+        Index(List<ManualChunk> all, long builtAt) {
+            this.all = all;
+            this.builtAt = builtAt;
+            double total = 0;
+            for (ManualChunk c : all) {
+                List<String> words = Words.words(c.getTerms());
+                docs.add(words);
+                total += words.size();
+                Set<String> seen = new HashSet<String>(words);
+                for (String w : seen) {
+                    Integer n = df.get(w);
+                    df.put(w, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
+                }
+            }
+            avg = all.isEmpty() ? 0 : total / all.size();
+        }
+    }
+
+    private Index index() {
+        long now = System.currentTimeMillis();
+        Index current = cached.get();
+        if (current != null && now - current.builtAt < INDEX_TTL && chunks.count() == current.all.size()) {
+            return current;
+        }
+        Index fresh = new Index(chunks.findAll(), now);
+        cached.set(fresh);
+        return fresh;
     }
 
     /// A passage found, and how well it matched.
@@ -60,25 +109,15 @@ public class Manuals {
     @Transactional(readOnly = true)
     public List<Hit> search(String query, String assetType, int limit) {
         List<String> q = terms(query);
-        List<ManualChunk> all = chunks.findAll();
+        Index index = index();
+        List<ManualChunk> all = index.all;
         List<Hit> out = new ArrayList<Hit>();
         if (q.isEmpty() || all.isEmpty()) {
             return out;
         }
-        Map<String, Integer> df = new HashMap<String, Integer>();
-        List<List<String>> docs = new ArrayList<List<String>>();
-        double total = 0;
-        for (ManualChunk c : all) {
-            List<String> words = Words.words(c.getTerms());
-            docs.add(words);
-            total += words.size();
-            Set<String> seen = new HashSet<String>(words);
-            for (String w : seen) {
-                Integer n = df.get(w);
-                df.put(w, Integer.valueOf(n == null ? 1 : n.intValue() + 1));
-            }
-        }
-        double avg = total / all.size();
+        Map<String, Integer> df = index.df;
+        List<List<String>> docs = index.docs;
+        double avg = index.avg;
         for (int d = 0; d < all.size(); d++) {
             List<String> words = docs.get(d);
             double score = 0;

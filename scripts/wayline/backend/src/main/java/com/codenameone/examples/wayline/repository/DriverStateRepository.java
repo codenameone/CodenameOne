@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.wayline.repository;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.Param;
@@ -37,6 +38,10 @@ public interface DriverStateRepository extends CrudRepository<DriverState, Strin
     /// heard from most recently.
     @Query("select d from DriverState d order by d.online desc, d.lastSeen desc")
     List<DriverState> onLineFirst();
+
+    /// One page of [#onLineFirst()], for the admin list.
+    @Query("select d from DriverState d order by d.online desc, d.lastSeen desc")
+    List<DriverState> onLineFirst(PageRequest page);
 
     /// The drivers on line, heard from since `fresh`, inside a box of
     /// latitude and longitude, whose application stands approved, who still

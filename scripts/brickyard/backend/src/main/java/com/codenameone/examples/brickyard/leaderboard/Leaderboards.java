@@ -23,6 +23,7 @@ import com.codename1.appkit.server.Text;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.brickyard.Access;
 import com.codenameone.examples.brickyard.Clock;
 import com.codenameone.examples.brickyard.Ids;
@@ -43,9 +44,6 @@ import com.codenameone.examples.brickyard.repository.StatBoundRepository;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -83,11 +81,7 @@ public class Leaderboards {
     @Transactional(readOnly = true)
     public List<String> stats(String experienceId) {
         experiences.visible(experienceId);
-        java.util.TreeSet<String> names = new java.util.TreeSet<String>();
-        for (LeaderboardEntry e : entries.findByExperienceId(experienceId)) {
-            names.add(e.getStat());
-        }
-        return new java.util.ArrayList<String>(names);
+        return entries.statNames(experienceId);
     }
 
     /// Not transactional on purpose: a refused write still has to leave its flag behind.
@@ -154,7 +148,7 @@ public class Leaderboards {
     public List<LeaderDto> top(String experienceId, String stat, String period, int limit) {
         experiences.visible(experienceId);
         int n = limit <= 0 ? 10 : Math.min(limit, 100);
-        return rank(totals(experienceId, stat(stat), period, null), n);
+        return rank(totals(experienceId, stat(stat), period, null, n));
     }
 
     /// The caller and their friends only.
@@ -163,7 +157,7 @@ public class Leaderboards {
         experiences.visible(experienceId);
         List<String> who = new ArrayList<String>(accounts.friendsOf(Caller.name()));
         who.add(Caller.name());
-        return rank(totals(experienceId, stat(stat), period, who), 100);
+        return rank(totals(experienceId, stat(stat), period, who, 100));
     }
 
     @Transactional(rollbackFor = IOException.class)
@@ -200,7 +194,7 @@ public class Leaderboards {
         return b == null ? DEFAULT_MAX_PER_MINUTE : b.getMaxPerMinute();
     }
 
-    private Map<String, Long> totals(String experienceId, String stat, String period, List<String> only) {
+    private List<Object[]> totals(String experienceId, String stat, String period, List<String> only, int limit) {
         long today = Clock.dayOf(Clock.now());
         long from;
         if (period == null || period.length() == 0 || ALL_TIME.equals(period)) {
@@ -212,36 +206,26 @@ public class Leaderboards {
         } else {
             throw new ResponseStatusException(400, "A period is daily, weekly or all");
         }
-        Map<String, Long> out = new HashMap<String, Long>();
-        for (LeaderboardEntry e : entries.since(experienceId, stat, from)) {
-            if (only == null || only.contains(e.getUserId())) {
-                Long sum = out.get(e.getUserId());
-                out.put(e.getUserId(), (sum == null ? 0L : sum.longValue()) + e.getStatValue());
-            }
+        PageRequest page = new PageRequest(0, limit);
+        if (only == null) {
+            return entries.totals(experienceId, stat, from, page);
         }
-        return out;
+        return entries.totalsOf(experienceId, stat, from, only, page);
     }
 
-    private List<LeaderDto> rank(Map<String, Long> totals, int limit) {
-        List<Map.Entry<String, Long>> sorted = new ArrayList<Map.Entry<String, Long>>(totals.entrySet());
-        Collections.sort(sorted, new Comparator<Map.Entry<String, Long>>() {
-            @Override
-            public int compare(Map.Entry<String, Long> a, Map.Entry<String, Long> b) {
-                int byValue = b.getValue().compareTo(a.getValue());
-                return byValue != 0 ? byValue : a.getKey().compareTo(b.getKey());
-            }
-        });
+    private List<LeaderDto> rank(List<Object[]> rows) {
         List<String> shown = new ArrayList<String>();
-        for (int i = 0; i < sorted.size() && i < limit; i++) {
-            shown.add(sorted.get(i).getKey());
+        for (Object[] row : rows) {
+            shown.add((String) row[0]);
         }
         // Usernames are e-mail addresses: a board shows display names, fetched in one query.
         Map<String, String> names = accounts.publicNames(shown);
         List<LeaderDto> out = new ArrayList<LeaderDto>();
         for (int i = 0; i < shown.size(); i++) {
             String name = names.get(shown.get(i));
+            Object sum = rows.get(i)[1];
             out.add(new LeaderDto(i + 1, publicId(shown.get(i)), name == null ? "Player" : name,
-                    sorted.get(i).getValue().longValue()));
+                    sum instanceof Number ? ((Number) sum).longValue() : 0L));
         }
         return out;
     }

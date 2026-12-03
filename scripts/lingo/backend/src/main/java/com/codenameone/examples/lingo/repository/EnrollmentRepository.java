@@ -19,6 +19,8 @@
 package com.codenameone.examples.lingo.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Param;
+import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.lingo.domain.Enrollment;
 import java.util.List;
@@ -28,4 +30,8 @@ public interface EnrollmentRepository extends CrudRepository<Enrollment, String>
     List<Enrollment> findByUsername(String username);
     long countByCourseId(String courseId);
     int deleteByUsername(String username);
+
+    /// `{courseId, enrollments}` for the given courses, in one query.
+    @Query("select e.courseId, count(e) from Enrollment e where e.courseId in :ids group by e.courseId")
+    List<Object[]> countsByCourse(@Param("ids") List<String> courseIds);
 }

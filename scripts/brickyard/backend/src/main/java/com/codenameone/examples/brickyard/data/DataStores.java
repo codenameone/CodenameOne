@@ -23,6 +23,7 @@ import com.codename1.backend.Json;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.brickyard.Access;
 import com.codenameone.examples.brickyard.Clock;
 import com.codenameone.examples.brickyard.Ids;
@@ -34,7 +35,6 @@ import com.codenameone.examples.brickyard.repository.DataStoreEntryRepository;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentHashMap;
 
 /// An experience's data stores: named stores, each split into scopes, each a
 /// map of keys to JSON values. The game server's `Engine.Host` reaches these
@@ -43,6 +43,9 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class DataStores {
     /// The largest value a key may hold, in UTF-8 bytes.
+    /// The most keys one list answers, first by key: a store can hold far more.
+    public static final int LIST_LIMIT = 1000;
+
     public static final int MAX_VALUE_BYTES = 4 * 1024 * 1024;
 
     /// One monitor per key. Read-modify-write (increment, the revision bump,
@@ -50,7 +53,15 @@ public class DataStores {
     /// lost an update or inserted the key twice. This serializes writers in
     /// this process; the transaction commits after the monitor is released,
     /// so a write racing that commit still re-reads inside its own lock.
-    private static final ConcurrentHashMap<String, Object> LOCKS = new ConcurrentHashMap<String, Object>();
+    /// Striped rather than one per key: a map keyed by every key ever
+    /// written grew forever. Two keys sharing a stripe only serialize.
+    private static final Object[] LOCKS = new Object[256];
+
+    static {
+        for (int i = 0; i < LOCKS.length; i++) {
+            LOCKS[i] = new Object();
+        }
+    }
 
     private final DataStoreEntryRepository entries;
     private final Experiences experiences;
@@ -117,9 +128,7 @@ public class DataStores {
 
     private static Object lock(String experienceId, String store, String scope, String key) {
         String k = experienceId + '\u0000' + store + '\u0000' + scope + '\u0000' + key;
-        Object fresh = new Object();
-        Object had = LOCKS.putIfAbsent(k, fresh);
-        return had == null ? fresh : had;
+        return LOCKS[(k.hashCode() & 0x7fffffff) % LOCKS.length];
     }
 
     @Transactional(readOnly = true)
@@ -127,7 +136,7 @@ public class DataStores {
         guard(experienceId);
         List<DataValueDto> out = new ArrayList<DataValueDto>();
         for (DataStoreEntry d : entries.list(experienceId, name(store, 64, "the store name"),
-                name(scope, 64, "the scope"))) {
+                name(scope, 64, "the scope"), new PageRequest(0, LIST_LIMIT))) {
             out.add(toDto(d));
         }
         return out;

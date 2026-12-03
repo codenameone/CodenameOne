@@ -22,6 +22,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Scheduled;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
 import com.codenameone.examples.dash.Clock;
 import com.codenameone.examples.dash.Ids;
 import com.codenameone.examples.dash.api.ConditionDto;
@@ -106,28 +107,35 @@ public class Pipelines {
             last.put(h.getUsername(), h);
         }
         List<String> due = new ArrayList<>();
-        for (Profile player : audience.filter(profiles.findAll())) {
-            String key = p.getId() + ":" + player.getUsername();
-            PipelineHit hit = last.get(player.getUsername());
-            if (hit != null && hit.getHitAt().toEpochMilli() > now - p.getCooldownDays() * Clock.DAY) {
-                continue;
+        // The audience is a runtime condition engine, so it is applied in Java,
+        // but over one keyset page of players at a time rather than the table.
+        String cursor = "";
+        List<Profile> page;
+        while (!(page = profiles.after(cursor, new PageRequest(0, Insights.PAGE))).isEmpty()) {
+            cursor = page.get(page.size() - 1).getUsername();
+            for (Profile player : audience.filter(page)) {
+                String key = p.getId() + ":" + player.getUsername();
+                PipelineHit hit = last.get(player.getUsername());
+                if (hit != null && hit.getHitAt().toEpochMilli() > now - p.getCooldownDays() * Clock.DAY) {
+                    continue;
+                }
+                if (GEMS.equals(p.getAction())) {
+                    player.setGems(player.getGems() + p.getAmount());
+                    profiles.save(player);
+                }
+                if (hit == null) {
+                    hit = new PipelineHit();
+                    hit.setId(key);
+                    hit.setPipeline(p.getId());
+                    hit.setUsername(player.getUsername());
+                    hit.setHitAt(Instant.ofEpochMilli(now));
+                    hits.insert(hit);
+                } else {
+                    hit.setHitAt(Instant.ofEpochMilli(now));
+                    hits.save(hit);
+                }
+                due.add(player.getUsername());
             }
-            if (GEMS.equals(p.getAction())) {
-                player.setGems(player.getGems() + p.getAmount());
-                profiles.save(player);
-            }
-            if (hit == null) {
-                hit = new PipelineHit();
-                hit.setId(key);
-                hit.setPipeline(p.getId());
-                hit.setUsername(player.getUsername());
-                hit.setHitAt(Instant.ofEpochMilli(now));
-                hits.insert(hit);
-            } else {
-                hit.setHitAt(Instant.ofEpochMilli(now));
-                hits.save(hit);
-            }
-            due.add(player.getUsername());
         }
         // "Reached" counts the players the pipeline acted on. A push goes to
         // the devices a player registered; one without any still had their
