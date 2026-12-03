@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.parley.contact;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.backend.Base64;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
@@ -96,7 +97,7 @@ public class Contacts {
         if (text.length() > 120 || text.indexOf('%') >= 0 || text.indexOf('_') >= 0) {
             throw new ResponseStatusException(400, "Search for a name or an e-mail");
         }
-        List<Profile> found = profiles.search(text + "%");
+        List<Profile> found = profiles.search(text + "%", new PageRequest(0, 21));
         List<String> peers = peers(viewer);
         List<ContactDto> out = new ArrayList<ContactDto>();
         for (int iter = 0; iter < found.size() && out.size() < 20; iter++) {
@@ -199,21 +200,7 @@ public class Contacts {
     /// Everyone who shares a conversation with `username`: the people the
     /// "contacts" audience of a privacy setting means.
     private List<String> peers(String username) {
-        List<String> ids = new ArrayList<String>();
-        for (Membership mine : members.findByUsername(username)) {
-            ids.add(mine.getConversationId());
-        }
-        List<String> out = new ArrayList<String>();
-        if (ids.isEmpty()) {
-            return out;
-        }
-        Set<String> seen = new HashSet<String>();
-        for (Membership other : members.findByConversationIdIn(ids)) {
-            if (!other.getUsername().equals(username) && seen.add(other.getUsername())) {
-                out.add(other.getUsername());
-            }
-        }
-        return out;
+        return members.peersOf(username);
     }
 
     public static ReportViewDto toDto(Report row) {

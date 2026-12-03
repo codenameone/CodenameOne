@@ -513,6 +513,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 // for busy time and writes appointments into them.
                 assertContains(settings, "codename1.arg.ios.NSCalendarsFullAccessUsageDescription=",
                         label + "the template's iOS calendar prompt");
+            } else if (lingo) {
+                // Lingo asks for no location; it listens to the learner's speech
+                // to score pronunciation, and records video lessons.
+                assertContains(settings, "codename1.arg.ios.NSMicrophoneUsageDescription=",
+                        label + "the template's iOS microphone prompt");
             } else if (shop) {
                 // The shop asks for no location; the camera scans product codes.
                 assertContains(settings, "codename1.arg.ios.NSCameraUsageDescription=",

@@ -171,6 +171,13 @@ public class Progression {
         return quest(e, null);
     }
 
+    /// The progress row of the current period, or null; never writes, so the
+    /// read-only methods call this rather than progressOn.
+    private QuestProgress progressOf(String username, Quest q) {
+        return questProgress.findById(username + "|" + q.getId() + "|"
+                + periodStart(q.getCadence(), Clock.now()));
+    }
+
     private QuestProgress progressOn(String username, Quest q, boolean create) {
         long start = periodStart(q.getCadence(), Clock.now());
         String id = username + "|" + q.getId() + "|" + start;
@@ -190,7 +197,7 @@ public class Progression {
     public List<QuestDto> quests(String username) {
         List<QuestDto> out = new ArrayList<QuestDto>();
         for (Quest q : quests.active(1)) {
-            out.add(quest(q, progressOn(username, q, false)));
+            out.add(quest(q, progressOf(username, q)));
         }
         return out;
     }
@@ -248,7 +255,7 @@ public class Progression {
         if (q == null || q.getActive() == 0) {
             throw new ResponseStatusException(404, "No such quest");
         }
-        QuestProgress qp = progressOn(username, q, false);
+        QuestProgress qp = progressOf(username, q);
         if (qp == null || qp.getProgress() < q.getTarget()) {
             throw new ResponseStatusException(409, "That quest is not complete");
         }

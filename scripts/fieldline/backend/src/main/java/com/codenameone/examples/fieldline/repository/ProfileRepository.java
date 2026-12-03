@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.fieldline.repository;
 
+import com.codename1.orm.repository.PageRequest;
 import com.codename1.orm.repository.CrudRepository;
 import com.codename1.orm.repository.Modifying;
 import com.codename1.orm.repository.Param;
@@ -52,4 +53,8 @@ public interface ProfileRepository extends CrudRepository<Profile, String> {
 
     /// The profiles of these accounts; none for a name that has none.
     List<Profile> findByUsernameIn(List<String> usernames);
+
+    /// One page of accounts, newest first, for the admin list.
+    @Query("select p from Profile p order by p.createdAt desc, p.username asc")
+    List<Profile> newest(PageRequest page);
 }

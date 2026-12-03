@@ -21,6 +21,8 @@ package com.codenameone.examples.pulse.owner;
 import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
+import com.codename1.orm.repository.PageRequest;
+import com.codename1.orm.session.Session;
 import com.codenameone.examples.pulse.Days;
 import com.codenameone.examples.pulse.api.CoachStatDto;
 import com.codenameone.examples.pulse.api.InsightsDto;
@@ -75,6 +77,8 @@ public class Insights {
     public static final String AT_RISK = "AT_RISK";
     public static final String NEW = "NEW";
     static final int WEEKS = 12;
+    /// Memberships read per keyset page when a report sweeps them all.
+    private static final int PAGE = 500;
     private static final int BUSY_WEEKS = 8;
     private static final int RECENT_DAYS = 28;
 
@@ -92,12 +96,16 @@ public class Insights {
     private final Studio studio;
     private final Trainers trainers;
     private final Billing billing;
+    /// Used only to detach each swept page: a session keeps every entity it
+    /// loaded, so a keyset sweep would otherwise hold the whole table.
+    private final Session session;
 
     public Insights(MembershipRepository memberships, MembershipPlanRepository plans,
             InvoiceRepository invoices, ClassSessionRepository sessions, ClassTypeRepository types,
             BookingRepository bookings, CheckInRepository checkIns, MemberRepository members,
             LocationRepository locations, StaffRepository staff, Engagement engagement,
-            Studio studio, Trainers trainers, Billing billing) {
+            Studio studio, Trainers trainers, Billing billing, Session session) {
+        this.session = session;
         this.memberships = memberships;
         this.plans = plans;
         this.invoices = invoices;
@@ -123,7 +131,6 @@ public class Insights {
         LocalDate firstWeek = Studio.monday(LocalDate.now(zone)).minusWeeks(WEEKS - 1);
         long from = firstWeek.atStartOfDay(zone).toInstant().toEpochMilli();
         List<CheckIn> visits = checkIns.findByAtGreaterThanEqual(Instant.ofEpochMilli(from));
-        List<Membership> all = memberships.findAll();
 
         // Busy hours: the opening hours of the earliest and the latest site.
         int firstHour = 24;
@@ -163,35 +170,19 @@ public class Insights {
         }
 
         // Growth: what was running at the end of each week, the current one
-        // up to now.
-        List<WeekPointDto> weeks = new ArrayList<WeekPointDto>();
+        // up to now. Folded into the same keyset sweep as the plan figures
+        // below, so the membership table is read once, a page at a time; the
+        // counted/ended/running rules stay in Java exactly as they were.
+        long[] weekStart = new long[WEEKS];
+        long[] weekEnd = new long[WEEKS];
+        int[] weekActive = new int[WEEKS];
+        int[] weekJoined = new int[WEEKS];
+        int[] weekLeft = new int[WEEKS];
         for (int week = 0; week < WEEKS; week++) {
             LocalDate monday = firstWeek.plusWeeks(week);
-            long start = monday.atStartOfDay(zone).toInstant().toEpochMilli();
-            long end = Math.min(now, monday.plusWeeks(1).atStartOfDay(zone).toInstant()
+            weekStart[week] = monday.atStartOfDay(zone).toInstant().toEpochMilli();
+            weekEnd[week] = Math.min(now, monday.plusWeeks(1).atStartOfDay(zone).toInstant()
                     .toEpochMilli());
-            int active = 0;
-            int joined = 0;
-            int left = 0;
-            for (int iter = 0; iter < all.size(); iter++) {
-                Membership row = all.get(iter);
-                if (!counted(row)) {
-                    continue;
-                }
-                long started = row.getStartedAt().toEpochMilli();
-                long ended = ended(row);
-                if (started < end && ended >= end) {
-                    active++;
-                }
-                if (started >= start && started < end) {
-                    joined++;
-                }
-                if (ended >= start && ended < end) {
-                    left++;
-                }
-            }
-            weeks.add(new WeekPointDto(monday.toString(), active, joined, left,
-                    weekVisits[week]));
         }
 
         // Plans, revenue and the members behind them, as the dashboard counts
@@ -201,36 +192,62 @@ public class Insights {
         long mrr = 0;
         int cohort = 0;
         int stayed = 0;
-        for (int iter = 0; iter < all.size(); iter++) {
-            Membership row = all.get(iter);
-            long started = row.getStartedAt().toEpochMilli();
-            if (counted(row) && started <= now - 90L * Days.MILLIS
-                    && started > now - 180L * Days.MILLIS) {
-                cohort++;
-                if (Billing.ACTIVE.equals(row.getState()) || Billing.FROZEN.equals(row.getState())
-                        || Billing.PAST_DUE.equals(row.getState())) {
-                    stayed++;
+        String cursor = "";
+        List<Membership> page;
+        while (!(page = memberships.after(cursor, new PageRequest(0, PAGE))).isEmpty()) {
+            cursor = page.get(page.size() - 1).getId();
+            for (int iter = 0; iter < page.size(); iter++) {
+                Membership row = page.get(iter);
+                long started = row.getStartedAt().toEpochMilli();
+                if (counted(row)) {
+                    long ended = ended(row);
+                    for (int week = 0; week < WEEKS; week++) {
+                        if (started < weekEnd[week] && ended >= weekEnd[week]) {
+                            weekActive[week]++;
+                        }
+                        if (started >= weekStart[week] && started < weekEnd[week]) {
+                            weekJoined[week]++;
+                        }
+                        if (ended >= weekStart[week] && ended < weekEnd[week]) {
+                            weekLeft[week]++;
+                        }
+                    }
+                }
+                if (counted(row) && started <= now - 90L * Days.MILLIS
+                        && started > now - 180L * Days.MILLIS) {
+                    cohort++;
+                    if (Billing.ACTIVE.equals(row.getState()) || Billing.FROZEN.equals(row.getState())
+                            || Billing.PAST_DUE.equals(row.getState())) {
+                        stayed++;
+                    }
+                }
+                if (!running(row)) {
+                    continue;
+                }
+                long[] mix = byPlan.get(row.getPlanId());
+                if (mix == null) {
+                    mix = new long[2];
+                    byPlan.put(row.getPlanId(), mix);
+                }
+                mix[0]++;
+                MembershipPlan plan = plans.findById(row.getPlanId());
+                if (plan != null && !Household.counted(plan) && plan.getPeriodMonths() > 0
+                        && !Billing.FROZEN.equals(row.getState())) {
+                    long monthly = plan.getPriceCents() / plan.getPeriodMonths();
+                    mix[1] += monthly;
+                    mrr += monthly;
+                }
+                if (!Billing.FROZEN.equals(row.getState())) {
+                    running++;
                 }
             }
-            if (!running(row)) {
-                continue;
-            }
-            long[] mix = byPlan.get(row.getPlanId());
-            if (mix == null) {
-                mix = new long[2];
-                byPlan.put(row.getPlanId(), mix);
-            }
-            mix[0]++;
-            MembershipPlan plan = plans.findById(row.getPlanId());
-            if (plan != null && !Household.counted(plan) && plan.getPeriodMonths() > 0
-                    && !Billing.FROZEN.equals(row.getState())) {
-                long monthly = plan.getPriceCents() / plan.getPeriodMonths();
-                mix[1] += monthly;
-                mrr += monthly;
-            }
-            if (!Billing.FROZEN.equals(row.getState())) {
-                running++;
-            }
+            // Read-only sweep: nothing is pending, so dropping the page is free.
+            detach(page);
+        }
+        List<WeekPointDto> weeks = new ArrayList<WeekPointDto>();
+        for (int week = 0; week < WEEKS; week++) {
+            weeks.add(new WeekPointDto(firstWeek.plusWeeks(week).toString(), weekActive[week],
+                    weekJoined[week], weekLeft[week], weekVisits[week]));
         }
         List<PlanMixDto> mixes = new ArrayList<PlanMixDto>();
         for (Map.Entry<String, long[]> entry : byPlan.entrySet()) {
@@ -307,17 +324,24 @@ public class Insights {
     public List<OwnerMemberDto> members(String filter) {
         String wanted = filter == null ? "" : filter.trim();
         long now = System.currentTimeMillis();
-        List<Membership> rows = memberships.findAll();
         List<Membership> chosen = new ArrayList<Membership>();
         List<String> ids = new ArrayList<String>();
-        for (int iter = 0; iter < rows.size(); iter++) {
-            Membership row = rows.get(iter);
-            boolean shown = Billing.CANCELLED.equalsIgnoreCase(wanted)
-                    ? Billing.CANCELLED.equals(row.getState()) : running(row);
-            if (shown) {
-                chosen.add(row);
-                ids.add(row.getMemberId());
+        // A keyset sweep, a page at a time; only the shown rows are kept.
+        String cursor = "";
+        List<Membership> rows;
+        while (!(rows = memberships.after(cursor, new PageRequest(0, PAGE))).isEmpty()) {
+            cursor = rows.get(rows.size() - 1).getId();
+            for (int iter = 0; iter < rows.size(); iter++) {
+                Membership row = rows.get(iter);
+                boolean shown = Billing.CANCELLED.equalsIgnoreCase(wanted)
+                        ? Billing.CANCELLED.equals(row.getState()) : running(row);
+                if (shown) {
+                    chosen.add(row);
+                    ids.add(row.getMemberId());
+                }
             }
+            // Read-only sweep: nothing is pending, so dropping the page is free.
+            detach(rows);
         }
         Map<String, Member> names = new HashMap<String, Member>();
         if (!ids.isEmpty()) {
@@ -513,5 +537,11 @@ public class Insights {
             counts.put(key, count);
         }
         count[0]++;
+    }
+
+    private void detach(List<Membership> page) {
+        for (int i = 0; i < page.size(); i++) {
+            session.detach(page.get(i));
+        }
     }
 }

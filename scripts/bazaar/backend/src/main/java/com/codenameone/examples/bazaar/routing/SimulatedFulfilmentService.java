@@ -44,7 +44,20 @@ public final class SimulatedFulfilmentService implements FulfilmentService {
 
     @Override
     public String submit(Submission order) {
-        return "3PL-" + order.orderId + "-" + order.locationId;
+        // external_id is VARCHAR(64) and both ids are up to 32 characters, so the
+        // two side by side overflowed it on MySQL and PostgreSQL (SQLite never
+        // enforces a length). An order splits across locations, so the location
+        // stays in the id, as eight hex digits of its hash.
+        return "3PL-" + order.orderId + "-" + hex8(order.locationId.hashCode());
+    }
+
+    private static String hex8(int value) {
+        String hex = Integer.toHexString(value);
+        StringBuilder sb = new StringBuilder(8);
+        for (int iter = hex.length(); iter < 8; iter++) {
+            sb.append('0');
+        }
+        return sb.append(hex).toString();
     }
 
     /// The tracking number of a simulated shipment: `3PL` and 12 digits.

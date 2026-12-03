@@ -1689,8 +1689,15 @@ public class ByteCodeTranslator {
                 // DWARF, the screenshot suite's link took 76 minutes of an arm64 run
                 // and x64 runners were lost inside it. The Python conformance binary,
                 // which carries a whole test suite, needed more than a 16 GB runner.
+                //
+                // Not under zig cc either, the shipped Linux toolchain. zig's linker
+                // driver refuses -plugin-opt (below) and silently drops a link-time
+                // -mllvm, so its ThinLTO backend inlines at LLVM's default threshold
+                // and undoes the compile-side limit. Measured on the flutter-bench
+                // gallery (x64): 16.5 MB of executable code with ThinLTO, 13.1 MB
+                // without, against Flutter's 16.1 MB; compute stayed within the gate.
                 writer.append("option(CN1_THIN_LTO \"ThinLTO for the Release executable\" ON)\n");
-                writer.append("if(CN1_THIN_LTO AND CMAKE_C_COMPILER_ID MATCHES \"Clang\")\n");
+                writer.append("if(CN1_THIN_LTO AND CMAKE_C_COMPILER_ID MATCHES \"Clang\" AND NOT CMAKE_C_COMPILER MATCHES \"zig\")\n");
                 writer.append("    target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-flto=thin>)\n");
                 writer.append("    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-flto=thin>)\n");
                 // The ThinLTO backend is where cross-translation-unit inlining happens,
@@ -1700,13 +1707,7 @@ public class ByteCodeTranslator {
                 // the spelling both the LLVM gold plugin (under GNU ld or gold) and lld
                 // hand to LLVM as a command-line option.
                 //
-                // Not under zig cc (the musl and cross-arch toolchain): it identifies as
-                // Clang, but its linker driver accepts a fixed set of arguments and fails
-                // the link with "unsupported linker arg: -plugin-opt". Those builds keep
-                // the compile-side threshold above and LLVM's default at link time.
-                writer.append("    if(NOT CMAKE_C_COMPILER MATCHES \"zig\")\n");
-                writer.append("        target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-Wl,-plugin-opt=-inline-threshold=50>)\n");
-                writer.append("    endif()\n");
+                writer.append("    target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-Wl,-plugin-opt=-inline-threshold=50>)\n");
                 writer.append("endif()\n");
             }
 

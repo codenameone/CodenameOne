@@ -198,7 +198,7 @@ public class Nudger {
     List<String> missing(Instant now) {
         long since = now.toEpochMilli() - MISS_DAYS * DAY;
         long giveUp = now.toEpochMilli() - MISS_GIVE_UP_DAYS * DAY;
-        List<Object[]> rows = checkIns.lastVisits();
+        List<Object[]> rows = checkIns.lastVisitsBetween(Instant.ofEpochMilli(giveUp), Instant.ofEpochMilli(since));
         List<String> out = new ArrayList<String>();
         for (int iter = 0; iter < rows.size(); iter++) {
             Object[] row = rows.get(iter);
