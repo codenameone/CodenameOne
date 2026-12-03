@@ -24,6 +24,14 @@ package com.codename1.impl.office;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,6 +59,47 @@ class PackagePassthroughOdtCarryTest {
                 + "<text:p>x</text:p></office:text>";
         String out = "<office:text><text:change text:change-id=\"zz\"/><text:p>x</text:p></office:text>";
         assertEquals(out, PackagePassthrough.textChangeRegions(src, out));
+    }
+
+    private static byte[] zip(String... nameAndText) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        ZipOutputStream z = new ZipOutputStream(bo);
+        for (int i = 0; i < nameAndText.length; i += 2) {
+            z.putNextEntry(new ZipEntry(nameAndText[i]));
+            z.write(nameAndText[i + 1].getBytes("UTF-8"));
+            z.closeEntry();
+        }
+        z.close();
+        return bo.toByteArray();
+    }
+
+    private static Set<String> names(byte[] pkg) throws Exception {
+        Set<String> r = new HashSet<String>();
+        ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(pkg));
+        for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+            r.add(e.getName());
+        }
+        return r;
+    }
+
+    private static final String MANIFEST_HEAD = "<manifest:manifest xmlns:manifest=\"urn:oasis:names:"
+            + "tc:opendocument:xmlns:manifest:1.0\">";
+
+    @Test
+    void fallbackPictureTheMarkupNamesIsCarriedBesideTheWrittenModel() throws Exception {
+        String content = "<office:document-content><office:body><office:text><text:p><draw:frame>"
+                + "<draw:plugin xlink:href=\"Models/duck/duck.json\"/><draw:image xlink:href=\""
+                + "Models/Fallbacks/duck.png\"/></draw:frame></text:p></office:text></office:body>"
+                + "</office:document-content>";
+        byte[] src = zip("META-INF/manifest.xml", MANIFEST_HEAD + "<manifest:file-entry manifest:"
+                + "full-path=\"Models/Fallbacks/duck.png\" manifest:media-type=\"\"/></manifest:manifest>",
+                "content.xml", content, "Models/duck/duck.json", "{}", "Models/Fallbacks/duck.png", "png",
+                "Models/Fallbacks/unused.png", "png");
+        byte[] out = zip("META-INF/manifest.xml", MANIFEST_HEAD + "</manifest:manifest>",
+                "content.xml", content, "Models/duck/duck.json", "{}");
+        Set<String> r = names(PackagePassthrough.carry(src, out));
+        assertTrue(r.contains("Models/Fallbacks/duck.png"), r.toString());
+        assertTrue(!r.contains("Models/Fallbacks/unused.png"), r.toString());
     }
 
     @Test

@@ -6351,8 +6351,53 @@ public final class PackagePassthrough {
             }
         }
         result.putAll(carried);
+        namedEntries(src, result);
         odfPictures(src, result);
         return zip(result);
+    }
+
+    /// Puts into `result` each source entry, with its manifest entry, that a directory the
+    /// writer filled left out although the final markup still names it. Such a directory holds
+    /// only what the writer wrote, except an entry the carried markup links to: a media frame
+    /// put back verbatim names its fallback picture beside the model the writer wrote, and
+    /// without it the frame showed nothing.
+    private static void namedEntries(Map<String, byte[]> src, Map<String, byte[]> result) {
+        StringBuilder entries = new StringBuilder();
+        Map<String, String> types = new HashMap<String, String>();
+        for (Map<String, String> f : tags(src.get(MANIFEST), "file-entry")) {
+            if (f.get("full-path") != null) {
+                types.put(f.get("full-path"), f.get("media-type"));
+            }
+        }
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String name = e.getKey();
+            if (odfKeeps(name) && name.indexOf('/') > 0 && !result.containsKey(name)
+                    && namedByWritten(name, result)) {
+                result.put(name, e.getValue());
+                String type = types.get(name);
+                entries.append("<manifest:file-entry manifest:full-path=\"").append(attr(name))
+                        .append("\" manifest:media-type=\"").append(attr(type == null ? "" : type))
+                        .append("\"/>");
+            }
+        }
+        if (entries.length() > 0 && result.containsKey(MANIFEST)) {
+            result.put(MANIFEST, insertBefore(result.get(MANIFEST), "</manifest:manifest>", entries));
+        }
+    }
+
+    private static boolean namedByWritten(String name, Map<String, byte[]> out) {
+        String[] parts = {"content.xml", "styles.xml"};
+        for (String p : parts) {
+            byte[] b = out.get(p);
+            if (b != null) {
+                String x = str(b);
+                if (x.indexOf("href=\"" + name + "\"") >= 0
+                        || x.indexOf("href=\"./" + name + "\"") >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// Whether `name` is an embedded object, or the replacement picture of one, that neither
