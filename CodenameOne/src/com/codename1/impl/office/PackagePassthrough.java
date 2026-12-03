@@ -5634,9 +5634,17 @@ public final class PackagePassthrough {
             } else if (xml(t) && !derived(t)) {
                 // a derived part (Word 2010's styles copy) loses nothing when it is dropped,
                 // even while a glossary keeps a part of the same type to compare it with
+                if (t.endsWith(".sharedStrings+xml") && !citesSharedStrings(src, so, sd)) {
+                    // no cell of any sheet names a shared string, so no reader shows one:
+                    // Excel and LibreOffice rebuild the table from the cells when they save
+                    continue;
+                }
                 byte[] data = withoutEmptyRuns(e.getValue());
                 if (t.endsWith(".worksheet+xml")) {
                     data = withoutBareCells(data);
+                }
+                if (t.endsWith(".styles+xml") && t.indexOf("spreadsheetml") >= 0) {
+                    data = utf8(withoutUncitedStyles(str(data), citedStyles(src, so, sd)));
                 }
                 if (t.endsWith(".worksheet+xml") && outShared.length() > 0) {
                     data = withoutSharedInlineStrings(data, outShared.toString());
@@ -5678,6 +5686,193 @@ public final class PackagePassthrough {
                 labels.add("changed values (" + (sp < 0 ? k : k.substring(0, sp)) + ")");
             }
         }
+    }
+
+    /// True when a cell of some worksheet of the package is typed as a shared string, so the
+    /// shared string table holds something a reader shows.
+    static boolean citesSharedStrings(Map<String, byte[]> src, Map<String, String> so,
+            Map<String, String> sd) {
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String t = typeOf(e.getKey(), so, sd);
+            if (t != null && t.endsWith(".worksheet+xml")) {
+                String s = str(e.getValue());
+                if (s.indexOf(" t=\"s\"") >= 0 || s.indexOf(" t='s'") >= 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The cell formats (indexes into `cellXfs`) that a cell, row or column of some worksheet
+    /// names, with the default format 0 that every unstyled cell takes.
+    static Set<Integer> citedStyles(Map<String, byte[]> src, Map<String, String> so,
+            Map<String, String> sd) {
+        Set<Integer> cited = new HashSet<Integer>();
+        cited.add(Integer.valueOf(0));
+        for (Map.Entry<String, byte[]> e : src.entrySet()) {
+            String t = typeOf(e.getKey(), so, sd);
+            if (t != null && t.endsWith(".worksheet+xml")) {
+                String s = str(e.getValue());
+                numbersAfter(s, " s=\"", cited);
+                numbersAfter(s, " style=\"", cited);
+            }
+        }
+        return cited;
+    }
+
+    private static void numbersAfter(String s, String key, Set<Integer> into) {
+        for (int i = s.indexOf(key); i >= 0; i = s.indexOf(key, i + 1)) {
+            int v = digits(s, i + key.length());
+            if (v >= 0) {
+                into.add(Integer.valueOf(v));
+            }
+        }
+    }
+
+    private static int digits(String s, int from) {
+        int v = -1;
+        for (int i = from; i < s.length() && i < from + 9; i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') {
+                return c == '"' ? v : -1;
+            }
+            v = (v < 0 ? 0 : v * 10) + (c - '0');
+        }
+        return -1;
+    }
+
+    /// A spreadsheet style sheet as a reader sees it: the cell formats no cell names, and the
+    /// fills and borders only such formats name, are dropped -- Excel and LibreOffice show
+    /// nothing of them and LibreOffice leaves them out of what it saves -- and so is an
+    /// alignment that states only the defaults.
+    static String withoutUncitedStyles(String xml, Set<Integer> cited) {
+        int[] xfs = listSpan(xml, "cellXfs");
+        if (xfs == null) {
+            return xml;
+        }
+        xml = xml.substring(0, xfs[0]) + keepEntries(xml.substring(xfs[0], xfs[1]), "xf", cited)
+                + xml.substring(xfs[1]);
+        Set<Integer> fills = new HashSet<Integer>();
+        Set<Integer> borders = new HashSet<Integer>();
+        fills.add(Integer.valueOf(0));
+        fills.add(Integer.valueOf(1));
+        borders.add(Integer.valueOf(0));
+        String[] lists = {"cellXfs", "cellStyleXfs"};
+        for (int i = 0; i < lists.length; i++) {
+            int[] span = listSpan(xml, lists[i]);
+            if (span != null) {
+                String list = xml.substring(span[0], span[1]);
+                numbersAfter(list, " fillId=\"", fills);
+                numbersAfter(list, " borderId=\"", borders);
+            }
+        }
+        int[] f = listSpan(xml, "fills");
+        if (f != null) {
+            xml = xml.substring(0, f[0]) + keepEntries(xml.substring(f[0], f[1]), "fill", fills)
+                    + xml.substring(f[1]);
+        }
+        int[] b = listSpan(xml, "borders");
+        if (b != null) {
+            xml = xml.substring(0, b[0]) + keepEntries(xml.substring(b[0], b[1]), "border", borders)
+                    + xml.substring(b[1]);
+        }
+        return withoutDefaultAlignments(xml);
+    }
+
+    // the inside of <name ...>...</name>: {start, end}, or null when the list is absent or empty
+    private static int[] listSpan(String xml, String name) {
+        int at = xml.indexOf("<" + name + ">");
+        if (at < 0) {
+            at = xml.indexOf("<" + name + " ");
+        }
+        if (at < 0) {
+            return null;
+        }
+        int gt = xml.indexOf('>', at);
+        int end = xml.indexOf("</" + name + ">", at);
+        if (gt < 0 || end < 0 || xml.charAt(gt - 1) == '/') {
+            return null;
+        }
+        return new int[]{gt + 1, end};
+    }
+
+    // the entries <item> of a list whose position is in keep
+    private static String keepEntries(String list, String item, Set<Integer> keep) {
+        StringBuilder b = new StringBuilder(list.length());
+        int index = 0;
+        int i = 0;
+        while (i < list.length()) {
+            int at = list.indexOf("<" + item, i);
+            while (at >= 0 && at + item.length() + 1 < list.length()) {
+                char c = list.charAt(at + item.length() + 1);
+                if (c == ' ' || c == '>' || c == '/' || c == '\t' || c == '\n' || c == '\r') {
+                    break;
+                }
+                at = list.indexOf("<" + item, at + 1);
+            }
+            if (at < 0) {
+                b.append(list, i, list.length());
+                break;
+            }
+            int gt = list.indexOf('>', at);
+            if (gt < 0) {
+                b.append(list, i, list.length());
+                break;
+            }
+            int end;
+            if (list.charAt(gt - 1) == '/') {
+                end = gt + 1;
+            } else {
+                int close = list.indexOf("</" + item + ">", gt);
+                if (close < 0) {
+                    b.append(list, i, list.length());
+                    break;
+                }
+                end = close + item.length() + 3;
+            }
+            b.append(list, i, at);
+            if (keep.contains(Integer.valueOf(index))) {
+                b.append(list, at, end);
+            }
+            index++;
+            i = end;
+        }
+        return b.toString();
+    }
+
+    private static final String[] DEFAULT_ALIGNMENT = {"horizontal=\"general\"", "vertical=\"bottom\"",
+        "textRotation=\"0\"", "wrapText=\"0\"", "wrapText=\"false\"", "indent=\"0\"",
+        "shrinkToFit=\"0\"", "shrinkToFit=\"false\"", "readingOrder=\"0\"", "relativeIndent=\"0\"",
+        "justifyLastLine=\"0\"", "justifyLastLine=\"false\""};
+
+    private static String withoutDefaultAlignments(String xml) {
+        StringBuilder b = new StringBuilder(xml.length());
+        int from = 0;
+        for (int at = xml.indexOf("<alignment"); at >= 0; at = xml.indexOf("<alignment", at + 1)) {
+            int gt = xml.indexOf('>', at);
+            if (gt < 0 || xml.charAt(gt - 1) != '/') {
+                continue;
+            }
+            String attrs = xml.substring(at + 10, gt - 1);
+            for (int i = 0; i < DEFAULT_ALIGNMENT.length; i++) {
+                attrs = cutAll(attrs, DEFAULT_ALIGNMENT[i]);
+            }
+            if (attrs.trim().length() == 0) {
+                b.append(xml, from, at);
+                from = gt + 1;
+            }
+        }
+        return b.append(xml, from, xml.length()).toString();
+    }
+
+    private static String cutAll(String s, String part) {
+        int i = s.indexOf(part);
+        while (i >= 0) {
+            s = s.substring(0, i) + s.substring(i + part.length());
+            i = s.indexOf(part);
+        }
+        return s;
     }
 
     private static Map<String, int[]> valueCounts(byte[] data, String[] names) {

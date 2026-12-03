@@ -184,6 +184,13 @@ class XlsxCarriedPartsTest {
     }
 
     @Test
+    void aCommentUnderTheXPrefixKeepsItsRunsUnprefixed() {
+        assertEquals("<text><r><rPr><b /><sz val=\"9\" /></rPr><t>Code10</t></r></text>",
+                XlsxReader.withoutXPrefix("<x:text><x:r><x:rPr><x:b /><x:sz val=\"9\" /></x:rPr>"
+                        + "<x:t>Code10</x:t></x:r></x:text>", 0));
+    }
+
+    @Test
     void aStyleSheetUnderTheXPrefixIsReadAsTheWriterWritesIt() {
         String main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         assertEquals("<styleSheet xmlns:x=\"" + main + "\"><fonts><font><scheme val=\"minor\" /></font></fonts>"

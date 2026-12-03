@@ -476,9 +476,17 @@ final class XlsxReader {
                 || open.indexOf(" xmlns=") >= 0) {
             return xml;
         }
+        return withoutXPrefix(xml, at);
+    }
+
+    /// The markup with the prefix `x` taken off every element tag from `at` on.
+    static String withoutXPrefix(String xml, int at) {
         StringBuilder b = new StringBuilder(xml.length());
         int from = 0;
         for (int i = xml.indexOf("x:", at); i >= 0; i = xml.indexOf("x:", i + 2)) {
+            if (i == 0) {
+                continue;
+            }
             char before = xml.charAt(i - 1);
             if (before == '<' || (before == '/' && xml.charAt(i - 2) == '<')) {
                 b.append(xml, from, i);
@@ -2340,6 +2348,9 @@ final class XlsxReader {
                 ns.append(' ').append(an).append("=\"").append(quoteSafe(x.attrValue(i))).append('"');
             }
         }
+        // the Open XML SDK puts the part under the prefix x: its runs are kept under the
+        // writer's default namespace instead, or they would not be recognized as runs
+        boolean prefixed = ns.indexOf(" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"") >= 0;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.START && "author".equals(x.name)) {
                 authors.add(x.elementText());
@@ -2355,6 +2366,9 @@ final class XlsxReader {
                     }
                     if (c == XmlScanner.START && "text".equals(x.name) && raw == null) {
                         raw = x.rawElement();
+                        if (prefixed && raw.startsWith("<x:")) {
+                            raw = withoutXPrefix(raw, 0);
+                        }
                         text = richText(raw, sb, "text");
                     } else if (c == XmlScanner.START) {
                         // the comment's box (commentPr, often in an mc:AlternateContent): kept
