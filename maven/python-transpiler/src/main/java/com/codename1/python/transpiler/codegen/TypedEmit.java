@@ -985,6 +985,13 @@ final class TypedEmit {
                 return "Typed.asList(" + c + ")";
             case INST:
                 unboxers.add(to.cls);
+                if (pureRead(c)) {
+                    // The instance itself in place; the unboxer (None, a
+                    // mismatch) only off that path. ParparVM inlines no
+                    // call, and the unboxers were a tenth of Richards.
+                    return "(" + c + " instanceof " + clsJ(to.cls) + " ? (" + clsJ(to.cls) + ") " + c + " : "
+                            + unboxerName(to.cls) + "(" + c + "))";
+                }
                 return unboxerName(to.cls) + "(" + c + ")";
             default:
                 return c;
