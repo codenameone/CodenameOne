@@ -7999,8 +7999,22 @@ final class TypedEmit {
                 if (k != null) {
                     Layouts.Cls io = Layouts.resolver(k, "__init__");
                     FunctionDef ii = io == null ? null : io.typable.get("__init__");
-                    return construct(k, c.keywords.isEmpty() && (ii == null || ii.args.kwonly.isEmpty()) ? args(c)
-                            : args(c, ii, 1));
+                    int mark = pre == null ? -1 : pre.length();
+                    boolean positional = c.keywords.isEmpty() && (ii == null || ii.args.kwonly.isEmpty());
+                    List<E> ca = positional ? args(c) : args(c, ii, 1);
+                    if (positional && lostGuess(ii == null ? null : in.anyFn(ii), c, ca)) {
+                        // A guessed argument that came out as an object (no
+                        // split to type it here): handed to the typed
+                        // __init__ it would be converted unchecked, and raise
+                        // where the guess was wrong. Constructed as generic
+                        // code constructs it, __init__'s guard picks.
+                        if ((pre == null ? -1 : pre.length()) != mark) {
+                            throw new Unsupported("guessed constructor argument after hoisting");
+                        }
+                        return new E(unbox(genericCall("g(" + em.slot(n) + ")", c).c, Ty.inst(k, false)),
+                                Ty.inst(k, false));
+                    }
+                    return construct(k, ca);
                 }
             }
             if (b == Scope.Binding.BUILTIN && !em.moduleScopeHasStarImport() && "list".equals(n)
@@ -8454,6 +8468,24 @@ final class TypedEmit {
         return false;
     }
 
+    /// Whether an argument of `c` that Infer read as a guess was lowered as
+    /// an object where `f`'s parameter is held typed: the typed version
+    /// would take it by an unchecked conversion.
+    private boolean lostGuess(Infer.Fn f, Call c, List<E> lowered) {
+        if (f == null || lowered.size() != c.args.size()) {
+            return false;
+        }
+        for (int i = 0; i < c.args.size() && 1 + i < f.params.length; i++) {
+            Ty pt = f.params[1 + i];
+            E a = lowered.get(i);
+            if (!pt.wide() && pt.k != Ty.K.BOT && pt.k != Ty.K.INT && a.t.wide() && a.gview == null
+                    && in.guessed(c.args.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Whether the typed `__init__` of `k` takes `c`'s arguments as written.
     private boolean initFits(Layouts.Cls k, Call c) {
         Layouts.Cls io = Layouts.resolver(k, "__init__");
@@ -8516,7 +8548,14 @@ final class TypedEmit {
         calls.add(f);
         bridged.add(f);
         patchedSite(f.def.name);
-        E t = result(f, "pt_" + typed.get(f) + "(" + r.c + (typedArgs.isEmpty() ? "" : ", " + argList(f, 1, typedArgs)) + ")");
+        String tc = "pt_" + typed.get(f) + "(" + r.c + (typedArgs.isEmpty() ? "" : ", " + argList(f, 1, typedArgs)) + ")";
+        // A guessed return taken apart (result -> guessedElem) evaluates the
+        // call in statements before this one, ahead of the test: the typed
+        // method would run, its arguments unboxed unchecked, when they do
+        // not fit (AWFY CD: the red-black tree's `get` handed a _CallSign
+        // key to the typed _find_node of _Vector2D keys). Under the test it
+        // stays an object.
+        E t = f.guessRet != null ? new E(tc, Ty.OBJECT) : result(f, tc);
         String g = siteCall(r, a.attr, args).c;
         String both = "(" + cond + " ? " + box(t) + " : " + g + ")";
         return rt.wide() || rt.k == Ty.K.BOT || rt.isObject() ? new E(both, rt.k == Ty.K.BOT ? Ty.OBJECT : rt)
