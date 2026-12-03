@@ -84,7 +84,7 @@ class Pop3StoreTest {
             "C: STAT", "S: +OK 2 999",
             "C: UIDL", "S: +OK", "S: 1 big", "S: 2 small", "S: .",
             "C: RETR 1", "S: +OK",
-            "S: From: a@example.com", "S: ", "S: " + "x".repeat(150), "S: " + "y".repeat(150),
+            "S: From: a@example.com", "S: ", "S: " + repeat('x', 150), "S: " + repeat('y', 150),
             "S: .",
             "C: RETR 2", "S: +OK",
             "S: Subject: Small", "S: ", "S: ok", "S: .",
@@ -100,5 +100,13 @@ class Pop3StoreTest {
             r.delete("big");
             server.verify(script.length);
         }
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append(c);
+        }
+        return sb.toString();
     }
 }

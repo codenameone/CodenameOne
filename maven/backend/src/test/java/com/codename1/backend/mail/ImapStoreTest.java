@@ -140,7 +140,7 @@ class ImapStoreTest {
 
     @Test
     void oversizedMessageIsSkippedAndTheRestFetched() throws Throwable {
-        String big = "From: a@example.com\r\n\r\n" + "x".repeat(300) + "\r\n";
+        String big = "From: a@example.com\r\n\r\n" + repeat('x', 300) + "\r\n";
         String[] script = {
             "S: * OK IMAP ready",
             "C: A1 LOGIN \"bob\" \"s3cret\"", "S: A1 OK logged in",
@@ -187,5 +187,13 @@ class ImapStoreTest {
             assertEquals("Report", mail.get(0).getMessage().getSubject());
             server.verify(script.length);
         }
+    }
+
+    private static String repeat(char c, int n) {
+        StringBuilder sb = new StringBuilder(n);
+        for (int i = 0; i < n; i++) {
+            sb.append(c);
+        }
+        return sb.toString();
     }
 }

@@ -230,7 +230,7 @@ public final class SCryptPasswordEncoder implements PasswordEncoder {
 
     private Parsed parse(String value) {
         Parsed out = new Parsed();
-        String[] parts = value.split("\\$", -1);
+        String[] parts = ModularPbkdf2PasswordEncoder.splitOn(value, '$');
         switch (format) {
             case DJANGO: {
                 if (parts.length != 6 || !"scrypt".equals(parts[0])) {
@@ -247,7 +247,7 @@ public final class SCryptPasswordEncoder implements PasswordEncoder {
                 if (parts.length != 3 || !parts[0].startsWith("scrypt:")) {
                     return null;
                 }
-                String[] cost = parts[0].split(":", -1);
+                String[] cost = ModularPbkdf2PasswordEncoder.splitOn(parts[0], ':');
                 if (cost.length != 4) {
                     return null;
                 }
@@ -265,7 +265,7 @@ public final class SCryptPasswordEncoder implements PasswordEncoder {
                 long ln = -1;
                 out.r = -1;
                 out.p = -1;
-                for (String setting : parts[2].split(",", -1)) {
+                for (String setting : ModularPbkdf2PasswordEncoder.splitOn(parts[2], ',')) {
                     if (setting.startsWith("ln=")) {
                         ln = HashText.number(setting.substring(3));
                     } else if (setting.startsWith("r=")) {

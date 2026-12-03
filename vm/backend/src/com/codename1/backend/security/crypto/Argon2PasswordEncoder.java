@@ -226,7 +226,7 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
             }
             phc = value.substring(6);
         }
-        String[] parts = phc.split("\\$", -1);
+        String[] parts = ModularPbkdf2PasswordEncoder.splitOn(phc, '$');
         // "", type, [v=..], params, salt, hash
         if ((parts.length != 6 && parts.length != 5) || parts[0].length() != 0) {
             return null;
@@ -257,7 +257,7 @@ public final class Argon2PasswordEncoder implements PasswordEncoder {
         long m = -1;
         long t = -1;
         long p = -1;
-        for (String setting : parts[at].split(",", -1)) {
+        for (String setting : ModularPbkdf2PasswordEncoder.splitOn(parts[at], ',')) {
             if (setting.startsWith("m=")) {
                 m = HashText.number(setting.substring(2));
             } else if (setting.startsWith("t=")) {
