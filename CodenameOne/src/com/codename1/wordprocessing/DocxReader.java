@@ -3692,6 +3692,21 @@ final class DocxReader {
             return;
         }
         TextStyle s = st.fieldStyle != null ? st.fieldStyle : style(st.base, st.link, st.revision);
+        if (hasPicture(result)) {
+            // a result holding a picture (an INCLUDEPICTURE's embedded copy of its linked
+            // image): a Field keeps its result as text and would drop it, so the field is
+            // held as its marks around the result runs, as a result over several paragraphs
+            // is, and the picture stays a picture of the paragraph
+            TextStyle ms = st.fieldCodeStyle != null ? st.fieldCodeStyle : s;
+            st.text.append(new FieldMark(trimmed, st.fieldLocked, st.formData), ms);
+            st.text.append(result);
+            st.text.append(new FieldMark(null, false, null), st.fieldMarkStyle != null
+                    ? st.fieldMarkStyle : ms);
+            st.fieldCodeStyle = null;
+            st.formData = null;
+            st.fieldLocked = false;
+            return;
+        }
         Field f = new Field(trimmed, result.displayText(), st.fieldLocked);
         if (st.fieldSimple && st.formData == null) {
             f = f.withDocxSimple(true);
@@ -3708,6 +3723,16 @@ final class DocxReader {
         st.append(st.formData == null ? f : f.withDocxFormData(st.formData), s);
         st.formData = null;
         st.fieldLocked = false;
+    }
+
+    /// Whether any run of `r` is a picture.
+    private static boolean hasPicture(RichText r) {
+        for (int i = 0; i < r.runCount(); i++) {
+            if (r.runObject(i) instanceof Picture) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String hyperlinkTarget(String instr) {
