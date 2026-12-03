@@ -59,12 +59,14 @@ import javax.imageio.ImageIO;
 /// Options: `--bg RRGGBB` (default 1f5eff), `--bg2 RRGGBB` for a diagonal
 /// gradient, `--fg RRGGBB` (default white, or near-black on a light background),
 /// `--glyph NAME` or `--text AB`, `--scale 0.56` (glyph size as a fraction of
-/// the icon), `--size 1024`, `--shape square|rounded|circle` (default square:
+/// the icon), `--size 512`, `--shape square|rounded|circle` (default square:
 /// the stores mask it themselves), `--out FILE` (default icon.png),
 /// `--adaptive DIR` to also write Android adaptive-icon layers
 /// (`ic_foreground.png` with transparent padding, `ic_background.png`).
 ///
-/// The default output is what both stores want from a source icon: 1024 x 1024,
+/// The default output is what the Codename One build reads: 512 x 512 (the
+/// build rejects any other size; pass `--size 1024` only for a store-listing
+/// image kept elsewhere),
 /// opaque (App Store Connect rejects an alpha channel), full bleed, the glyph
 /// inside the central safe area so no mask clips it. Codename One's build makes
 /// every size the platforms need from `common/icon.png` (`icon.png` in a Gradle
@@ -89,7 +91,7 @@ public class MakeIcon {
         String bg = "1f5eff", bg2 = null, fg = null, glyph = null, text = null, shape = "square";
         String out = "icon.png", adaptive = null, listFilter = null;
         double scale = 0.56;
-        int size = 1024;
+        int size = 512;
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
             if (a.equals("--palettes")) {
@@ -276,7 +278,7 @@ public class MakeIcon {
     private static void usage(String error) {
         System.err.println("error: " + error);
         System.err.println("usage: java tools/MakeIcon.java (--glyph NAME | --text AB) [--bg RRGGBB] [--bg2 RRGGBB]");
-        System.err.println("         [--fg RRGGBB] [--scale 0.56] [--size 1024] [--shape square|rounded|circle]");
+        System.err.println("         [--fg RRGGBB] [--scale 0.56] [--size 512] [--shape square|rounded|circle]");
         System.err.println("         [--out icon.png] [--adaptive DIR]");
         System.err.println("       java tools/MakeIcon.java --list-glyphs [filter] | --palettes");
         System.exit(2);

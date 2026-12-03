@@ -26,6 +26,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -65,6 +66,26 @@ import java.util.stream.Stream;
 /// A scan is a heuristic: re-check each BLOCKER against the code before
 /// reporting it, as the reference says. `--strict` also fails on HIGH.
 ///
+/// A finding that was checked and does not apply is recorded in
+/// `store-audit-accepted.txt` at the project root (or `--accepted <file>`),
+/// one per line: `<ID> [<path prefix>] -- <reason>`. The reason is required,
+/// because it is what the reviewer will want to hear: accepted findings stop
+/// failing the run, are listed apart with their reasons, and the checklist
+/// gathers those reasons into a draft of the App Review notes. An entry that
+/// matches no finding is reported as STALE-ACCEPT, so the file cannot quietly
+/// outlive the code it excused.
+///
+/// `--policy <file>` reads the privacy policy (Markdown or HTML) and reports
+/// every permission or data flow the app declares that the policy never names.
+///
+/// An app that runs code it did not ship with (`ios.interpHost=true`) cannot be
+/// audited by scanning its sources: the calls are in programs its users write.
+/// Such an app must keep `store-capabilities.txt` (or `--capabilities <file>`),
+/// one line per capability area in `CAPABILITIES`:
+/// `<area> declare|simulate -- <reason>`. Every area must be decided; a
+/// declared area must carry the hints that make it work, and a simulated one
+/// must not ask for a permission it never uses.
+///
 /// Exit status: 0 no BLOCKER (no HIGH with `--strict`), 1 findings that fail,
 /// 2 usage error or no project found.
 public class StoreAudit {
@@ -74,6 +95,15 @@ public class StoreAudit {
     record Finding(Sev sev, String id, String where, String msg, String fix) { }
 
     record Hit(Path file, int line, String text) { }
+
+    /// One line of the accepted-findings file.
+    record Accept(String id, String path, String reason, int line) { }
+
+    static final List<Accept> accepts = new ArrayList<>();
+    static final Map<Finding, Accept> accepted = new LinkedHashMap<>();
+    static String acceptedFile;
+    static String policyFile;
+    static String capabilitiesFile;
 
     static final List<Finding> findings = new ArrayList<>();
     static final Set<String> features = new LinkedHashSet<>();
@@ -94,6 +124,9 @@ public class StoreAudit {
                 case "--network" -> network = true;
                 case "--strict" -> strict = true;
                 case "--url" -> urls.add(need(args, ++i));
+                case "--accepted" -> acceptedFile = need(args, ++i);
+                case "--policy" -> policyFile = need(args, ++i);
+                case "--capabilities" -> capabilitiesFile = need(args, ++i);
                 case "-h", "--help" -> { usage(); System.exit(0); }
                 default -> {
                     if (args[i].startsWith("-")) { usage(); System.exit(2); }
@@ -128,6 +161,7 @@ public class StoreAudit {
         }
 
         checkPurposeStrings();
+        checkPhotoScope();
         checkPayments();
         checkAccounts();
         checkAi();
@@ -138,12 +172,18 @@ public class StoreAudit {
         checkAndroid();
         checkIos();
         checkMetadataWords();
+        checkDynamicCode();
+        checkInertHints();
+        checkBranding();
+        checkReviewVideo();
+        checkCapabilities();
         if (network) {
             checkNetwork(urls);
         } else if (!urls.isEmpty()) {
             System.err.println("--url given without --network; the URLs were not fetched.");
         }
 
+        applyAccepted();
         List<String> manual = manualItems();
         report(manual);
         if (checklist != null) {
@@ -160,12 +200,73 @@ public class StoreAudit {
     static final String[][] PURPOSES = {
         {"camera", "\\bCapture\\.capturePhoto|\\bcapturePhoto\\(|CameraKit|\\bCodeScanner\\b|\\bBarcodeScanner\\b|\\bscanBarCode\\(|\\bscanQRCode\\(", "ios.NSCameraUsageDescription"},
         {"microphone", "\\bcaptureAudio\\(|\\bcaptureVideo\\(|\\bcreateMediaRecorder\\(|\\bMediaRecorder\\b|\\bSpeechRecognizer\\b", "ios.NSMicrophoneUsageDescription"},
-        {"location", "\\bLocationManager\\b", "ios.NSLocationWhenInUseUsageDescription"},
+        {"location", "\\bLocationManager\\b", "ios.locationUsageDescription"},
         {"contacts", "\\bContactsManager\\b|\\bgetAllContacts\\(|\\bgetContactById\\(", "ios.NSContactsUsageDescription"},
         {"biometrics", "\\bBiometrics\\b|\\bFingerprintScanner\\b", "ios.NSFaceIDUsageDescription"},
         {"bluetooth", "\\bBluetooth[A-Z]?\\w*\\b|\\bBluetoothLE\\b", "ios.NSBluetoothAlwaysUsageDescription"},
         {"calendar", "\\bCalendarManager\\b", "ios.NSCalendarsFullAccessUsageDescription"},
+        // The single-item picker runs out of process and never prompts, but the
+        // iOS port compiles openGallery out unless this hint is set, so it is
+        // still required. checkPhotoScope() is what keeps the access narrow.
+        {"photo library", "\\bopenGallery\\(|\\bopenImageGallery\\(", "ios.NSPhotoLibraryUsageDescription"},
     };
+
+    /// Multi-select gallery types. On iOS both multi-select paths read the
+    /// photo library: the QBImagePicker pod enumerates it, and the
+    /// ios.usePhotoKitForMultigallery path re-fetches every pick through
+    /// PHAsset (CodenameOne_GLViewController picker:didFinishPicking:), which
+    /// needs library authorization. The single-item types use the system
+    /// picker, which hands back only what the user picked and asks for nothing.
+    /// Only the constant names are matched; a type passed as a variable or a
+    /// literal is invisible here, which is why the "unused" finding is a NOTE.
+    static final String GALLERY_MULTI = "\\bGALLERY_(IMAGE|VIDEO|ALL)_MULTI\\b";
+
+    /// Data minimization for photos: an app that only lets the user pick an
+    /// image must not ask for the whole library on either platform.
+    static void checkPhotoScope() {
+        List<Hit> gallery = grepCode("\\bopenGallery\\(|\\bopenImageGallery\\(");
+        List<Hit> multi = grepCode(GALLERY_MULTI);
+        boolean multiOn = "true".equals(hints.getProperty("codename1.arg.ios.enableGalleryMultiselect"));
+        if (multiOn && multi.isEmpty()) {
+            add(Sev.NOTE, "PHOTOS-MULTISELECT-UNUSED", "codenameone_settings.properties",
+                    "ios.enableGalleryMultiselect=true but no GALLERY_*_MULTI constant was found, so it may link a multi-select picker the app never shows.",
+                    "Remove the hint if the app only picks one item; openGallery(..., GALLERY_IMAGE) needs no library access.");
+        }
+        // A pick guarded by isGalleryTypeSupported() falls back instead of
+        // throwing, so only an unguarded one is a BLOCKER.
+        if (!multi.isEmpty() && !multiOn && grepCode("\\bisGalleryTypeSupported\\(").isEmpty()) {
+            add(Sev.BLOCKER, "PHOTOS-MULTISELECT-OFF", at(multi.get(0)),
+                    "A GALLERY_*_MULTI pick without ios.enableGalleryMultiselect=true is unsupported on iOS and throws.",
+                    "Use GALLERY_IMAGE for a single pick, or set ios.enableGalleryMultiselect=true if several items are really needed.");
+        }
+        if (!multi.isEmpty()) {
+            add(Sev.NOTE, "PHOTOS-FULL-ACCESS", at(multi.get(0)),
+                    "A multi-select pick reads the photo library on iOS, so the user is asked for library access; a single pick is the system picker and asks for nothing.",
+                    "Use GALLERY_IMAGE if one item is enough; otherwise make ios.NSPhotoLibraryUsageDescription say why several are needed.");
+        }
+        if (gallery.isEmpty()) {
+            return;
+        }
+        if ("true".equals(hints.getProperty("codename1.arg.android.requestReadMediaPermissions"))) {
+            add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
+                    "android.requestReadMediaPermissions=true adds READ_MEDIA_IMAGES, but openGallery uses the system picker and does not need it. Play refuses broad photo access unless it is the app's core purpose.",
+                    "Remove the hint unless the app reads the media library itself, then fill Play's Photo and Video Permissions declaration.");
+        }
+        if ("true".equals(hints.getProperty("codename1.arg.android.blockExternalStoragePermission"))) {
+            // Below API 33 the port asks for WRITE_EXTERNAL_STORAGE before it
+            // opens the picker (PermissionsHelper); the builder declares it
+            // with maxSdkVersion=32, so it never reaches Android 13+.
+            add(Sev.HIGH, "PHOTOS-STORAGE-BLOCKED", "codenameone_settings.properties",
+                    "android.blockExternalStoragePermission=true removes WRITE_EXTERNAL_STORAGE, which openGallery asks for on Android 12 and older; the gallery cannot open there.",
+                    "Remove the hint; the builder already limits that permission to API 32 and below.");
+        }
+        String xperm = hints.getProperty("codename1.arg.android.xpermissions", "");
+        if (Pattern.compile("android\\.permission\\.READ_EXTERNAL_STORAGE\\b").matcher(xperm).find()) {
+            add(Sev.HIGH, "PHOTOS-BROAD-ANDROID", "codenameone_settings.properties",
+                    "READ_EXTERNAL_STORAGE is declared, but openGallery does not need it (the port asks for the WRITE_EXTERNAL_STORAGE the builder already declares, up to API 32).",
+                    "Remove it unless the app reads shared storage itself.");
+        }
+    }
 
     static final Pattern VAGUE = Pattern.compile(
             "(?i)^\\s*$|^(camera|photos?|location|microphone|contacts|bluetooth|calendar|face ?id)( access)?\\.?$"
@@ -376,6 +477,253 @@ public class StoreAudit {
             add(Sev.NOTE, "CLEARTEXT", at(h),
                     "A cleartext http:// URL. iOS ATS and Android block it unless exempted, and the Data safety form asks about encryption in transit.",
                     "Use https.");
+        }
+    }
+
+    /// Code the app runs but did not ship with: an interpreter, a scripting
+    /// engine, a class loader. Apple allows it only in an app that teaches or
+    /// lets people test code whose source they can see and edit (2.5.2), and it
+    /// must not hand native APIs to that code without permission (4.7.2). Play
+    /// bans downloading dex/JAR/.so but exempts code run by an interpreter with
+    /// indirect API access (Device and Network Abuse). Whether the app falls
+    /// inside those lines is a judgement, so it is HIGH, not BLOCKER.
+    static void checkDynamicCode() {
+        List<Hit> hits = new ArrayList<>(grepCode(
+                "\\bcom\\.codename1\\.impl\\.interp\\b|\\bInterpRuntime\\b|\\bScriptEngine(Manager)?\\b"
+                + "|\\bDexClassLoader\\b|\\bURLClassLoader\\b|\\bdefineClass\\(|\\borg\\.mozilla\\.javascript\\b"
+                + "|\\borg\\.luaj\\b|\\bbsh\\.Interpreter\\b|\\bGroovyShell\\b"));
+        boolean host = "true".equals(hints.getProperty("codename1.arg.ios.interpHost"));
+        if (hits.isEmpty() && !host) {
+            return;
+        }
+        features.add("dynamic-code");
+        add(Sev.HIGH, "DYNAMIC-CODE", host && hits.isEmpty() ? "codenameone_settings.properties" : at(hits.get(0)),
+                "The app runs code it did not ship with" + (host ? " (ios.interpHost=true)" : "")
+                + ". Apple allows that only to teach or test code whose full source the user can view and edit (2.5.2),"
+                + " and not as a way to expose native APIs (4.7.2); Play allows it only through an interpreter, never downloaded dex/JAR/.so.",
+                "Keep every program's source viewable and editable in the app, download no code from a server, and say so"
+                + " in the App Review notes; otherwise remove the interpreter.");
+    }
+
+    /// Purpose-string hints the builder does not act on by themselves. The
+    /// iOS builder compiles a permission's native code in only when the hint it
+    /// reads is present; a lookalike key reaches the plist but the feature stays
+    /// compiled out, and no prompt ever appears. `{hint set, hint the builder
+    /// reads, what is lost}`.
+    static final String[][] INERT_HINTS = {
+        {"ios.NSLocationWhenInUseUsageDescription", "ios.locationUsageDescription",
+            "location: the native location code is compiled in only by ios.locationUsageDescription"},
+    };
+
+    static void checkInertHints() {
+        for (String[] h : INERT_HINTS) {
+            if (hints.getProperty("codename1.arg." + h[0]) != null
+                    && hints.getProperty("codename1.arg." + h[1]) == null) {
+                add(Sev.BLOCKER, "HINT-INERT", "codenameone_settings.properties",
+                        h[0] + " is set but " + h[1] + " is not -- " + h[2] + ", so the feature silently does nothing.",
+                        "Set codename1.arg." + h[1] + " to the same text.");
+            }
+        }
+    }
+
+    /// Every area a program can reach that needs a permission, an entitlement
+    /// or that sends data off the device: `{area, hints a real declaration
+    /// needs (";"-separated, "" for none), words the privacy policy must use
+    /// (regex), what it is}`.
+    static final String[][] CAPABILITIES = {
+        {"camera", "ios.NSCameraUsageDescription", "(?i)camera", "camera, capture, barcode scanning, AR"},
+        {"microphone", "ios.NSMicrophoneUsageDescription", "(?i)microphone", "audio and video recording"},
+        {"photos", "ios.NSPhotoLibraryUsageDescription", "(?i)photo", "picking from the photo library"},
+        {"photos-add", "ios.NSPhotoLibraryAddUsageDescription", "(?i)photo", "saving to the photo library"},
+        {"location", "ios.locationUsageDescription;ios.NSLocationWhenInUseUsageDescription", "(?i)location", "location while in use"},
+        {"location-background", "ios.NSLocationAlwaysAndWhenInUseUsageDescription", "(?i)background location|always", "background location and geofences"},
+        {"contacts", "ios.NSContactsUsageDescription", "(?i)contacts", "address book"},
+        {"calendar", "ios.NSCalendarsFullAccessUsageDescription", "(?i)calendar", "device calendar"},
+        {"reminders", "ios.NSRemindersFullAccessUsageDescription", "(?i)reminder", "reminders"},
+        {"biometrics", "ios.NSFaceIDUsageDescription", "(?i)face ?id|biometric", "Face ID / Touch ID"},
+        {"motion", "ios.NSMotionUsageDescription", "(?i)motion", "motion sensors, VR head tracking"},
+        {"bluetooth", "ios.NSBluetoothAlwaysUsageDescription", "(?i)bluetooth", "Bluetooth"},
+        {"nfc", "ios.NSNFCReaderUsageDescription", "(?i)nfc", "NFC tag reading"},
+        {"speech", "ios.NSSpeechRecognitionUsageDescription", "(?i)speech", "speech recognition (may use Apple's servers)"},
+        {"local-network", "ios.NSLocalNetworkUsageDescription", "(?i)local network", "local network"},
+        {"nearby", "ios.NSNearbyInteractionUsageDescription", "(?i)nearby", "Nearby Interaction, peer to peer"},
+        {"health", "ios.NSHealthShareUsageDescription;ios.NSHealthUpdateUsageDescription", "(?i)health", "HealthKit"},
+        {"home", "ios.NSHomeKitUsageDescription", "(?i)home ?kit|matter", "HomeKit and Matter"},
+        {"siri", "ios.NSSiriUsageDescription", "(?i)siri", "Siri and App Intents"},
+        {"notifications", "", "(?i)notification", "local notifications"},
+        {"push", "ios.includePush", "(?i)push", "remote push (tied to the app's identity, sends a device key to a server)"},
+        {"background", "ios.background_modes", "(?i)background", "background modes and background work"},
+        {"purchases", "", "(?i)purchase", "in-app purchase, wallet"},
+        {"sign-in", "", "(?i)sign.?in|login", "Sign in with Apple, Facebook, Google and other identity providers"},
+        {"ads", "", "(?i)\\bads?\\b|advertis", "ad networks (tracking)"},
+        {"analytics", "", "(?i)analytics", "analytics providers"},
+        {"crash-reporting", "", "(?i)crash", "crash reports sent to a server"},
+        {"telemetry", "", "(?i)telemetry", "telemetry export"},
+        {"cloud-ai", "", "(?i)\\bAI\\b|model|LLM", "cloud AI providers"},
+        {"app-review", "", "(?i)review|rating", "store rating prompt (rates the host app)"},
+        {"calls", "", "(?i)call", "CallKit and VoIP"},
+        {"wifi", "", "(?i)wi-?fi", "Wi-Fi information and hotspot configuration"},
+        {"vpn", "", "(?i)vpn", "VPN"},
+        {"surfaces", "", "(?i)widget|live activit", "widgets and Live Activities"},
+        {"wearable", "", "(?i)watch|wearable", "watch companion"},
+        {"device-integrity", "", "(?i)attest|integrity", "App Attest"},
+        {"game-services", "", "(?i)game center|game services", "Game Center"},
+        {"continuity", "", "(?i)handoff|continuity", "Handoff"},
+        {"webrtc", "", "(?i)webrtc|stun|turn", "WebRTC peers and relay servers"},
+    };
+
+    static void checkCapabilities() throws IOException {
+        boolean host = "true".equals(hints.getProperty("codename1.arg.ios.interpHost"));
+        Path file = capabilitiesFile != null ? Paths.get(capabilitiesFile) : root.resolve("store-capabilities.txt");
+        String policy = null;
+        if (policyFile != null) {
+            policy = Files.readString(Paths.get(policyFile), StandardCharsets.UTF_8);
+        }
+        if (!Files.exists(file)) {
+            if (host) {
+                add(Sev.BLOCKER, "CAPABILITIES-MISSING", root.relativize(file).toString(),
+                        "The app runs code its users write (ios.interpHost=true), so a source scan cannot see which permissions or data flows those programs reach.",
+                        "Write store-capabilities.txt with one line per area (" + CAPABILITIES.length
+                        + " areas, see StoreAudit.CAPABILITIES): '<area> declare|simulate -- <reason>'.");
+            } else if (policy != null) {
+                checkPolicyAgainstHints(policy);
+            }
+            return;
+        }
+        Map<String, String> decided = new LinkedHashMap<>();
+        List<String> ls = Files.readAllLines(file, StandardCharsets.UTF_8);
+        String rel = root.relativize(file.toAbsolutePath().normalize()).toString();
+        for (int i = 0; i < ls.size(); i++) {
+            String l = ls.get(i).trim();
+            if (l.isEmpty() || l.startsWith("#")) {
+                continue;
+            }
+            Matcher m = Pattern.compile("([\\w-]+)\\s+(declare|simulate)\\s+--\\s*(\\S.*)").matcher(l);
+            if (!m.matches()) {
+                add(Sev.BLOCKER, "CAPABILITY-SYNTAX", rel + ":" + (i + 1),
+                        "Not '<area> declare|simulate -- <reason>': " + l, "Fix the line; the reason is required.");
+                continue;
+            }
+            if (Stream.of(CAPABILITIES).noneMatch(c -> c[0].equals(m.group(1)))) {
+                add(Sev.HIGH, "CAPABILITY-UNKNOWN", rel + ":" + (i + 1), "Unknown area " + m.group(1) + ".",
+                        "Use an area name from StoreAudit.CAPABILITIES.");
+            }
+            decided.put(m.group(1), m.group(2));
+        }
+        for (String[] c : CAPABILITIES) {
+            String d = decided.get(c[0]);
+            String[] need = c[1].isEmpty() ? new String[0] : c[1].split(";");
+            if (d == null) {
+                add(Sev.BLOCKER, "CAPABILITY-UNDECIDED", rel,
+                        "No decision for " + c[0] + " (" + c[3] + "). A program can call it, so the app either declares it or simulates it.",
+                        "Add '" + c[0] + " declare -- ...' or '" + c[0] + " simulate -- ...'.");
+                continue;
+            }
+            if (d.equals("declare")) {
+                for (String n : need) {
+                    if (hints.getProperty("codename1.arg." + n) == null) {
+                        add(Sev.BLOCKER, "CAPABILITY-UNDECLARED", rel,
+                                c[0] + " is marked declare but codename1.arg." + n + " is not set, so it is compiled out or rejected.",
+                                "Set the hint, or mark the area simulate and implement the simulation.");
+                    }
+                }
+                if (policy != null && !Pattern.compile(c[2]).matcher(policy).find()) {
+                    add(Sev.HIGH, "POLICY-OMITS", policyFile,
+                            "The app declares " + c[0] + " (" + c[3] + ") but the privacy policy never mentions it.",
+                            "Say in the policy when it is used and where the data goes.");
+                }
+            } else {
+                for (String n : need) {
+                    if (n.matches("ios\\.NS\\w+UsageDescription") && hints.getProperty("codename1.arg." + n) != null) {
+                        add(Sev.HIGH, "CAPABILITY-PROMPT-UNUSED", rel,
+                                c[0] + " is marked simulate but " + n + " is set: the app asks for a permission its simulation never uses.",
+                                "Remove the hint, or mark the area declare.");
+                    }
+                }
+            }
+        }
+    }
+
+    /// Without a capabilities file: every purpose string set must be named in
+    /// the policy.
+    static void checkPolicyAgainstHints(String policy) {
+        for (String[] c : CAPABILITIES) {
+            for (String n : c[1].split(";")) {
+                if (n.matches("ios\\.NS\\w+UsageDescription") && hints.getProperty("codename1.arg." + n) != null
+                        && !Pattern.compile(c[2]).matcher(policy).find()) {
+                    add(Sev.HIGH, "POLICY-OMITS", policyFile,
+                            "The app sets " + n + " but the privacy policy never mentions " + c[0] + ".",
+                            "Say in the policy when it is used and where the data goes.");
+                    break;
+                }
+            }
+        }
+    }
+
+    /// MD5 of icons that ship in Codename One templates: the initializr and
+    /// archetype default, which most generated projects still carry. Apple
+    /// rejects a placeholder icon (2.3.7, 4.0), and a store listing whose icon
+    /// matches thousands of other apps reads as a template upload.
+    static final Set<String> STOCK_ICONS = Set.of("1873c801d63b3df99ca247cb2c8cb0e2");
+
+    static void checkBranding() throws Exception {
+        Path icon = firstExisting(root.resolve("common/icon.png"), root.resolve("icon.png"));
+        if (icon == null) {
+            add(Sev.BLOCKER, "ICON-MISSING", "icon.png", "The project has no icon.png.",
+                    "Make one: java tools/MakeIcon.java --glyph <name> --bg <RRGGBB> --out common/icon.png");
+            return;
+        }
+        byte[] png = Files.readAllBytes(icon);
+        // PNG IHDR: width and height are the big-endian ints at bytes 16 and 20.
+        if (png.length > 24) {
+            int w = ((png[16] & 0xff) << 24) | ((png[17] & 0xff) << 16) | ((png[18] & 0xff) << 8) | (png[19] & 0xff);
+            int h = ((png[20] & 0xff) << 24) | ((png[21] & 0xff) << 16) | ((png[22] & 0xff) << 8) | (png[23] & 0xff);
+            if (w != 512 || h != 512) {
+                add(Sev.BLOCKER, "ICON-SIZE", root.relativize(icon).toString(),
+                        "icon.png is " + w + "x" + h + "; the Codename One build accepts only 512x512 and fails otherwise.",
+                        "Regenerate it at 512: java tools/MakeIcon.java ... --size 512");
+            }
+        }
+        StringBuilder md5 = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("MD5").digest(png)) {
+            md5.append(String.format("%02x", b));
+        }
+        if (STOCK_ICONS.contains(md5.toString())) {
+            add(Sev.BLOCKER, "DEFAULT-ICON", root.relativize(icon).toString(),
+                    "icon.png is the stock Codename One template icon. Apple rejects placeholder icons (2.3.7, 4.0) and Play flags them as template spam.",
+                    "Make a real icon: java tools/MakeIcon.java --glyph <name> --bg <RRGGBB> --out " + root.relativize(icon));
+        }
+    }
+
+    /// A reviewer who cannot reach a feature -- because it needs a second
+    /// device, a computer, hardware, or code the user writes -- rejects with
+    /// 2.1 ("unable to review") unless the notes show it working. Both stores
+    /// now ask for a screen recording in that case.
+    static void checkReviewVideo() throws IOException {
+        List<String> why = new ArrayList<>();
+        if ("true".equals(hints.getProperty("codename1.arg.ios.interpHost"))) {
+            why.add("runs code the user writes or sends from a computer");
+        }
+        for (String f : new String[] {"bluetooth", "nfc", "home", "wearable", "accounts"}) {
+            if (features.contains(f)) {
+                why.add("uses " + f);
+            }
+        }
+        if (why.isEmpty()) {
+            return;
+        }
+        Path store = root.resolve("store");
+        boolean video = false;
+        if (Files.isDirectory(store)) {
+            try (Stream<Path> w = Files.walk(store)) {
+                video = w.anyMatch(p -> p.toString().matches("(?i).*\\.(mp4|mov|m4v)$")
+                        || p.getFileName().toString().equalsIgnoreCase("review-video-url.txt"));
+            }
+        }
+        if (!video) {
+            add(Sev.HIGH, "REVIEW-VIDEO", "store/",
+                    "The app " + String.join(", ", why) + ", which a reviewer may not be able to exercise; App Review and Play ask for a screen recording of it (2.1).",
+                    "Record the flow end to end on a device and keep it under store/ (or its link in store/review-video-url.txt); attach it to the review notes.");
         }
     }
 
@@ -614,6 +962,9 @@ public class StoreAudit {
         if (features.contains("lootbox")) {
             m.add("Loot box odds shown before purchase.");
         }
+        if (features.contains("dynamic-code")) {
+            m.add("Code the app runs: source always viewable and editable on the device, no code fetched from a server, no catalogue of other people's programs; App Review notes explain this up front (2.5.2, 4.7.2).");
+        }
         if (features.contains("push")) {
             m.add("Push is never required to use the app and carries no ads without explicit opt-in.");
         }
@@ -630,15 +981,25 @@ public class StoreAudit {
         long b = count(Sev.BLOCKER), h = count(Sev.HIGH), n = count(Sev.NOTE);
         System.out.println("Store audit of " + root);
         System.out.println("Uses: " + (features.isEmpty() ? "nothing review-sensitive detected" : String.join(", ", features)));
-        System.out.println(b + " BLOCKER, " + h + " HIGH, " + n + " NOTE");
+        System.out.println(b + " BLOCKER, " + h + " HIGH, " + n + " NOTE"
+                + (accepted.isEmpty() ? "" : ", " + accepted.size() + " accepted (" + acceptedFile + ")"));
         for (Sev s : Sev.values()) {
             for (Finding f : findings) {
-                if (f.sev == s) {
+                if (f.sev == s && !accepted.containsKey(f)) {
                     System.out.println();
                     System.out.println("[" + f.sev + "] " + f.id + "  " + f.where);
                     System.out.println("  " + f.msg);
                     System.out.println("  fix: " + f.fix);
                 }
+            }
+        }
+        if (!accepted.isEmpty()) {
+            System.out.println();
+            System.out.println("ACCEPTED -- checked and does not apply (put these in the review notes):");
+            for (Map.Entry<Finding, Accept> e : accepted.entrySet()) {
+                Finding f = e.getKey();
+                System.out.println("  [" + f.sev + "] " + f.id + "  " + f.where);
+                System.out.println("    " + e.getValue().reason);
             }
         }
         System.out.println();
@@ -659,9 +1020,25 @@ public class StoreAudit {
         }
         for (Sev s : Sev.values()) {
             for (Finding f : findings) {
-                if (f.sev == s) {
+                if (f.sev == s && !accepted.containsKey(f)) {
                     sb.append("- [ ] **").append(f.sev).append(" ").append(f.id).append("** `").append(f.where)
                       .append("` -- ").append(f.msg).append(" Fix: ").append(f.fix).append('\n');
+                }
+            }
+        }
+        if (!accepted.isEmpty()) {
+            sb.append("\n## Accepted findings\n\n");
+            for (Map.Entry<Finding, Accept> e : accepted.entrySet()) {
+                Finding f = e.getKey();
+                sb.append("- [x] ").append(f.sev).append(' ').append(f.id).append(" `").append(f.where)
+                  .append("` -- ").append(e.getValue().reason).append('\n');
+            }
+            sb.append("\n## Draft App Review notes\n\n");
+            sb.append("Each accepted finding is something a reviewer may raise too; answer it before they ask.\n\n");
+            Set<String> seen = new LinkedHashSet<>();
+            for (Accept a : accepted.values()) {
+                if (seen.add(a.reason)) {
+                    sb.append("- ").append(a.reason).append('\n');
                 }
             }
         }
@@ -774,7 +1151,54 @@ public class StoreAudit {
     }
 
     static long count(Sev s) {
-        return findings.stream().filter(f -> f.sev == s).count();
+        return findings.stream().filter(f -> f.sev == s && !accepted.containsKey(f)).count();
+    }
+
+    /// Reads the accepted-findings file and matches it against the findings.
+    /// `ID -- reason` accepts every finding with that ID; `ID path -- reason`
+    /// only those whose location starts with `path`.
+    static void applyAccepted() throws IOException {
+        Path file = acceptedFile != null ? Paths.get(acceptedFile) : root.resolve("store-audit-accepted.txt");
+        if (!Files.exists(file)) {
+            if (acceptedFile != null) {
+                System.err.println("No accepted-findings file at " + file);
+                System.exit(2);
+            }
+            return;
+        }
+        acceptedFile = root.relativize(file.toAbsolutePath().normalize()).toString();
+        List<String> ls = Files.readAllLines(file, StandardCharsets.UTF_8);
+        for (int i = 0; i < ls.size(); i++) {
+            String l = ls.get(i).trim();
+            if (l.isEmpty() || l.startsWith("#")) {
+                continue;
+            }
+            int dash = l.indexOf(" -- ");
+            String reason = dash < 0 ? "" : l.substring(dash + 4).trim();
+            String[] head = (dash < 0 ? l : l.substring(0, dash)).trim().split("\\s+", 2);
+            if (reason.isEmpty()) {
+                add(Sev.HIGH, "ACCEPT-NO-REASON", acceptedFile + ":" + (i + 1),
+                        "Accepted finding " + head[0] + " gives no reason, so it is not accepted.",
+                        "Write it as `" + head[0] + " [path] -- <why it does not apply, as you would tell the reviewer>`.");
+                continue;
+            }
+            accepts.add(new Accept(head[0], head.length > 1 ? head[1] : null, reason, i + 1));
+        }
+        List<Finding> all = new ArrayList<>(findings);
+        for (Accept a : accepts) {
+            boolean used = false;
+            for (Finding f : all) {
+                if (f.id.equals(a.id) && (a.path == null || f.where.startsWith(a.path)) && !accepted.containsKey(f)) {
+                    accepted.put(f, a);
+                    used = true;
+                }
+            }
+            if (!used) {
+                add(Sev.NOTE, "STALE-ACCEPT", acceptedFile + ":" + a.line,
+                        "Accepted finding " + a.id + (a.path == null ? "" : " " + a.path) + " no longer matches anything.",
+                        "Delete the line, so the file only excuses what the code still does.");
+            }
+        }
     }
 
     static int fetch(String u) {
@@ -810,7 +1234,7 @@ public class StoreAudit {
     }
 
     static void usage() {
-        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict]"
+        System.err.println("usage: java tools/StoreAudit.java [project-dir] [--checklist out.md] [--strict] [--accepted file] [--policy file] [--capabilities file]"
                 + " [--network [--url <listing-url>]...]");
     }
 }

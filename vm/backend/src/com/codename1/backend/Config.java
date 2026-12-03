@@ -115,6 +115,23 @@ public final class Config {
     public static final String TLS_KEY = "cn1.server.tls.key";
     /// Whether to offer HTTP/2 through ALPN when TLS is terminated here.
     public static final String TLS_HTTP2 = "cn1.server.tls.http2";
+    /// Whether TLS clients are asked for a certificate: `none` (the default),
+    /// `want`, or `need`, which also refuses a client that sends none. The
+    /// handshake accepts any certificate; [HttpServer.Request#isPeerCertificateVerified]
+    /// says whether it chained to [#TLS_CLIENT_CA].
+    public static final String TLS_CLIENT_AUTH = "cn1.server.tls.clientAuth";
+    /// A PEM bundle of the certificate authorities client certificates are
+    /// verified against.
+    public static final String TLS_CLIENT_CA = "cn1.server.tls.clientCa";
+    /// The header a TLS-terminating proxy puts the client's certificate in, as
+    /// URL-encoded PEM (nginx's `$ssl_client_escaped_cert`). Read only from a
+    /// trusted proxy (`cn1.server.forwardHeaders` and
+    /// `cn1.server.trustedProxies`); unset, no header is read.
+    public static final String CLIENT_CERTIFICATE_HEADER = "cn1.server.clientCertificateHeader";
+    /// The header in which that proxy says whether it verified the
+    /// certificate: a forwarded certificate counts as verified only when this
+    /// header says `SUCCESS` (nginx's `$ssl_client_verify`).
+    public static final String CLIENT_CERTIFICATE_VERIFY_HEADER = "cn1.server.clientCertificateVerifyHeader";
 
     /// A directory to serve static files from.
     public static final String STATIC_ROOT = "cn1.static.root";

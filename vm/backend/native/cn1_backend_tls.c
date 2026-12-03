@@ -370,3 +370,92 @@ JAVA_VOID com_codename1_backend_Tls_closeImpl___long(CODENAME_ONE_THREAD_STATE, 
     ERR_clear_error();
     SSL_free(ssl);
 }
+
+/* Client certificates (RFC 8705).
+
+   The handshake takes whatever certificate the client offers, a self-signed one
+   included: self_signed_tls_client_auth identifies a client by a certificate no
+   CA signed, so refusing those here would make that method impossible. What the
+   chain proved is read afterwards instead -- peerVerifiedImpl answers whether it
+   reached the configured CA, and the code that trusts a CA (tls_client_auth)
+   asks it. Mode 1 asks for a certificate; mode 2 also ends the handshake of a
+   client that sends none. */
+static int cn1TlsAcceptAnyPeer(int preverified, X509_STORE_CTX* store) {
+    (void)preverified;
+    (void)store;
+    return 1;
+}
+
+JAVA_BOOLEAN com_codename1_backend_Tls_clientAuthImpl___long_int_java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG ctxHandle, JAVA_INT mode, JAVA_OBJECT caPath) {
+    SSL_CTX* ctx = (SSL_CTX*)(intptr_t)ctxHandle;
+    if(ctx == NULL || mode < 1 || mode > 2) {
+        return JAVA_FALSE;
+    }
+    if(caPath != JAVA_NULL) {
+        const char* ca = stringToUTF8(threadStateData, caPath);
+        STACK_OF(X509_NAME)* names;
+        if(ca == NULL || SSL_CTX_load_verify_locations(ctx, ca, NULL) != 1) {
+            return JAVA_FALSE;
+        }
+        /* The CAs named in the CertificateRequest, so a client holding several
+           certificates offers the one this server can check. */
+        names = SSL_load_client_CA_file(ca);
+        if(names != NULL) {
+            SSL_CTX_set_client_CA_list(ctx, names);
+        }
+    }
+    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | (mode == 2 ? SSL_VERIFY_FAIL_IF_NO_PEER_CERT : 0),
+            cn1TlsAcceptAnyPeer);
+    return JAVA_TRUE;
+}
+
+/* A reference the caller frees with X509_free, on either OpenSSL. */
+static X509* cn1TlsPeerCertificate(SSL* ssl) {
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+    return SSL_get1_peer_certificate(ssl);
+#else
+    return SSL_get_peer_certificate(ssl);
+#endif
+}
+
+/* The client's certificate as DER, or NULL when it sent none. A byte array, not a
+   string: DER is full of zero bytes. */
+JAVA_OBJECT com_codename1_backend_Tls_peerCertificateImpl___long_R_byte_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    X509* peer;
+    int length;
+    JAVA_OBJECT arr;
+    unsigned char* p;
+    if(ssl == NULL) {
+        return JAVA_NULL;
+    }
+    peer = cn1TlsPeerCertificate(ssl);
+    if(peer == NULL) {
+        return JAVA_NULL;
+    }
+    length = i2d_X509(peer, NULL);
+    if(length <= 0) {
+        X509_free(peer);
+        return JAVA_NULL;
+    }
+    arr = allocArray(threadStateData, length, &class_array1__JAVA_BYTE, sizeof(JAVA_ARRAY_BYTE), 1);
+    p = (unsigned char*)(JAVA_ARRAY_BYTE*)CN1_ARRAY_DATA((JAVA_ARRAY)arr);
+    i2d_X509(peer, &p);
+    X509_free(peer);
+    return arr;
+}
+
+/* Whether the client sent a certificate AND it chained to the configured CA. */
+JAVA_BOOLEAN com_codename1_backend_Tls_peerVerifiedImpl___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG handle) {
+    SSL* ssl = (SSL*)(intptr_t)handle;
+    X509* peer;
+    if(ssl == NULL) {
+        return JAVA_FALSE;
+    }
+    peer = cn1TlsPeerCertificate(ssl);
+    if(peer == NULL) {
+        return JAVA_FALSE;
+    }
+    X509_free(peer);
+    return SSL_get_verify_result(ssl) == X509_V_OK ? JAVA_TRUE : JAVA_FALSE;
+}

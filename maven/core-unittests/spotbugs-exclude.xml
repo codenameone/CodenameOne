@@ -488,7 +488,46 @@
         <Method name="mainEDTLoop" />
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
+    <!--
+    The device runtime's interpreted-object wrapper.
 
+    EQ_UNUSUAL: equals() delegates to the interpreted class's own equals, which
+    is exactly the point. A peerless interpreted object reaches host code as
+    itself and ends up as a HashMap key; identity equality there means keys the
+    program considers equal never match. There is no way to express that
+    delegation in a shape SpotBugs recognizes.
+
+    NO_NOTIFY_NOT_NOTIFYALL: the interpreter implements Object.notify() for
+    pushed code, so it has to call notify(). Calling notifyAll() instead would
+    be the runtime silently changing the semantics of the method the program
+    asked for.
+    -->
+    <Match>
+        <Class name="com.codename1.impl.interp.InterpObject" />
+        <Bug pattern="EQ_UNUSUAL" />
+    </Match>
+    <Match>
+        <Class name="com.codename1.impl.interp.InterpRuntime" />
+        <Bug pattern="NO_NOTIFY_NOT_NOTIFYALL" />
+    </Match>
+
+    <!-- Identity caches of SQL text: Database.isPlainStatement remembers the
+         very string objects it found plain (an equal string is checked again,
+         which is only slower), and SQLStatementCache.take tries identity
+         before equals, which follows it. -->
+    <Match>
+        <Or>
+            <And>
+                <Class name="com.codename1.db.Database" />
+                <Method name="isPlainStatement" />
+            </And>
+            <And>
+                <Class name="com.codename1.impl.SQLStatementCache" />
+                <Method name="take" />
+            </And>
+        </Or>
+        <Bug pattern="ES_COMPARING_PARAMETER_STRING_WITH_EQ" />
+    </Match>
     <!-- PushDispatcher's hold-limit state is touched on the EDT only: dispatch marshals
          other threads onto it and Display calls the hooks from it. The Timer callback
          goes through Display.setTimeout, which runs it with callSerially. -->

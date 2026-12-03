@@ -179,7 +179,8 @@ class BackendLinkingTest {
                         + "asked=true refused=/login?error page=200 home=302");
         Set<String> issuer = build(work, "LinkAuthServer", "demo/linkauthserver", jdk8,
                 "LINKCHECK authserver open=200 metadata=200 jwks=200 token=200 signed=true "
-                        + "wrong=401 device=200 authorize=401 elsewhere=403");
+                        + "wrong=401 device=200 authorize=401 elsewhere=403 keyed=200 opaque=true "
+                        + "replay=401 introspect=active par=201");
         Set<String> saml = build(work, "LinkSaml", "demo/linksaml", jdk8,
                 "LINKCHECK saml open=200 redirect=302 to=/saml2/authenticate/corp asked=true "
                         + "metadata=200 verified=alice@corp.example forged=invalid_signature "
@@ -213,6 +214,9 @@ class BackendLinkingTest {
         absent("LinkForm", form, "oauth2_");
         absent("LinkJwt", jwt, OAUTH_LOGIN);
         absent("LinkJwt", jwt, "oauth2_client_", "oauth2_server_authorization_");
+        // A JWT resource server links no introspection.
+        absent("LinkJwt", jwt, "oauth2_server_resource_RemoteOpaqueTokenIntrospector",
+                "oauth2_server_resource_OpaqueTokenAuthenticationProvider");
         absent("LinkJwt", jwt, "AuthorizationServerConfigurer", "OAuth2AuthorizationServerFilter",
                 "OAuth2AuthorizationEndpointFilter");
         absent("LinkForm", form, OAUTH_LOGIN);
@@ -244,8 +248,11 @@ class BackendLinkingTest {
         present("LinkAuthServer", issuer, "crypto_Jwk", "oauth2_jwt_DefaultJwtDecoder");
         absent("LinkAuthServer", issuer, "oauth2_client_", "oauth2_server_resource_");
         absent("LinkAuthServer", issuer, OAUTH_LOGIN);
+        // Its clients' keys are inline, so nothing fetches a JWK Set.
         absent("LinkAuthServer", issuer, "OAuth2ResourceServerConfigurer",
-                "BearerTokenAuthenticationFilter", "oauth2_jwt_RemoteJwkSet");
+                "BearerTokenAuthenticationFilter", "oauth2_jwt_RemoteJwkSet",
+                "oauth2_server_authorization_WebClientKeys");
+        present("LinkAuthServer", issuer, "oauth2_server_authorization_ClientAssertionVerifier");
         absent("LinkAuthServer", issuer, FORM);
         absent("LinkAuthServer", issuer, PASSWORDS);
         absent("LinkAuthServer", issuer, NEVER);
