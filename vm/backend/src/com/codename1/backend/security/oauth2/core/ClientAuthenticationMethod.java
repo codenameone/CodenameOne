@@ -33,6 +33,21 @@ public final class ClientAuthenticationMethod {
     /// No secret: a public client, which proves itself with PKCE.
     public static final ClientAuthenticationMethod NONE = new ClientAuthenticationMethod("none");
 
+    /// A JWT the client signs with its private key, RFC 7523: the
+    /// `client_assertion` form field, verified with the public keys registered
+    /// for the client.
+    public static final ClientAuthenticationMethod PRIVATE_KEY_JWT =
+            new ClientAuthenticationMethod("private_key_jwt");
+    /// A TLS client certificate a trusted CA issued, matched to the client
+    /// by its subject or a subject alternative name (RFC 8705 section 2.1).
+    public static final ClientAuthenticationMethod TLS_CLIENT_AUTH =
+            new ClientAuthenticationMethod("tls_client_auth");
+    /// A self-signed TLS client certificate, matched to the client by its
+    /// public key, which must be one of the client's registered keys (RFC
+    /// 8705 section 2.2).
+    public static final ClientAuthenticationMethod SELF_SIGNED_TLS_CLIENT_AUTH =
+            new ClientAuthenticationMethod("self_signed_tls_client_auth");
+
     private final String value;
 
     public ClientAuthenticationMethod(String value) {

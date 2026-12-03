@@ -149,7 +149,7 @@ class SecurityStoresTest {
             }
         }
         MigrationInfo[] info = Migrations.of(pool, SecuritySchema.migrations()).info();
-        assertEquals(13, info.length);
+        assertEquals(14, info.length);
         for (int i = 0; i < info.length; i++) {
             assertEquals(String.valueOf(i + 1), info[i].getVersion());
             assertEquals(MigrationState.SUCCESS, info[i].getState());
@@ -162,12 +162,12 @@ class SecurityStoresTest {
         assertEquals("passkeys", info[8].getDescription());
         assertEquals("rate limit expiry", info[9].getDescription());
         // Its own history, not the application's.
-        assertEquals(13L, ((Number) pool.queryOne("SELECT COUNT(*) AS n FROM "
+        assertEquals(14L, ((Number) pool.queryOne("SELECT COUNT(*) AS n FROM "
                 + "cn1_security_schema_history", null).get("n")).longValue());
         // And a second run finds nothing to do.
         MigrateResult again = Migrations.of(pool, SecuritySchema.migrations()).migrate();
         assertEquals(0, again.getMigrationsExecuted());
-        assertEquals("13", again.getTargetVersion());
+        assertEquals("14", again.getTargetVersion());
         assertEquals("security", SecuritySchema.migrations().getName());
         assertEquals("cn1_security_schema_history", SecuritySchema.migrations().getTable());
     }
@@ -277,7 +277,7 @@ class SecurityStoresTest {
                 new Object[] {name, name, name});
         pool.execute("INSERT INTO cn1_oauth2_authorization VALUES (?, 'client', ?, 'authorization_code', "
                 + "'openid', 'active', '{}', 1, 9999999999999)", new Object[] {name, name});
-        pool.execute("INSERT INTO cn1_oauth2_token VALUES (?, ?, 'refresh', 0, 9999999999999, 0)",
+        pool.execute("INSERT INTO cn1_oauth2_token VALUES (?, ?, 'refresh', 0, 9999999999999, 0, NULL)",
                 new Object[] {name, name});
     }
 

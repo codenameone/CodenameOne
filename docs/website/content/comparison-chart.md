@@ -108,7 +108,7 @@ Yes. Up to 100 credits per month with an iOS build taking up 8 credits due to th
 
 What is the size limitation?
 
-Free users have a 1MB limit on the size of the JAR file sent to the build server
+Free users have a 4 MB limit on the size of the JAR file sent to the build server
 
 What about academic licenses?
 
