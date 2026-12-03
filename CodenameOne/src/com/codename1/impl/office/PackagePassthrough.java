@@ -9129,6 +9129,21 @@ public final class PackagePassthrough {
         return at;
     }
 
+    /// Whether `name` is a bookmark LibreOffice wrote for a comment range rather than for the
+    /// person: a `text:bookmark`, `-start` or `-end` named `__Annotation__...`. LibreOffice
+    /// writes a comment range that way only where `office:annotation-end` cannot go (inside
+    /// deleted text in the change log, tdf115815) and reads such a name back as the comment's
+    /// range, never as a bookmark, so the reader keeps the comment and nothing a person
+    /// could see or navigate to is lost when the marker is not written back.
+    static boolean annotationBookmark(String name, Map<String, String> attrs) {
+        if (!"text:bookmark".equals(name) && !"text:bookmark-start".equals(name)
+                && !"text:bookmark-end".equals(name)) {
+            return false;
+        }
+        String n = attrs.get("text:name");
+        return n != null && n.startsWith("__Annotation__");
+    }
+
     private static void elements(byte[] data, Map<String, Set<String>> into, String key) {
         elements(data, into, key, false);
     }
@@ -9208,6 +9223,10 @@ public final class PackagePassthrough {
                     skipDepth = scopes.size();
                     scopes.add(new HashMap<String, String>());
                 }
+                continue;
+            }
+            if (skipDepth < 0 && unreferencedSkipped && annotationBookmark(name, attrs)
+                    && s.charAt(gt - 1) == '/') {
                 continue;
             }
             if (skipDepth < 0 && negativeExtent(name, attrs)) {

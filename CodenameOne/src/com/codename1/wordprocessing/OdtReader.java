@@ -1565,7 +1565,9 @@ final class OdtReader {
         // a heading holding only a picture stays a heading: the outline and the table of
         // contents count it, and a picture block would write it back as a plain paragraph
         if (text.length() == 1 && text.objectAt(0) instanceof Picture
-                && Paragraph.NO_LIST.equals(kind) && !heading) {
+                && Paragraph.NO_LIST.equals(kind) && !heading && p.bookmarks.isEmpty()) {
+            // a bookmark on the paragraph (tdf143269's _GoBack around a lone object) keeps it
+            // a paragraph: a picture block has nowhere to hold one
             out.add((Picture) text.objectAt(0));
             return;
         }
