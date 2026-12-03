@@ -401,9 +401,11 @@ class ManagedSessionTest {
         } finally { db.close(); }
     }
 
-    /// A read-only transaction flushes neither before a query nor at commit, as
-    /// Spring with Hibernate; a read-write one does both. Before this, every
-    /// query in a read-only page dirty-checked every entity the session held.
+    /// A read-only transaction does not flush before a query -- every such
+    /// flush dirty-checked every entity the session held -- but commit still
+    /// writes what it changed, as it did before; a read-write one flushes both
+    /// times. A read-write REQUIRED call that joins a read-only outer keeps
+    /// its write too.
     @Test void readOnlyTransactionsDoNotFlush(@org.junit.jupiter.api.io.TempDir java.io.File dir) throws Exception {
         Models.register(new Model());
         com.codename1.backend.DataSource pool=com.codename1.backend.DataSource.open(new java.io.File(dir,"ro.db").getAbsolutePath(),1,1000,10000);
@@ -424,9 +426,16 @@ class ManagedSessionTest {
                 });
                 assertEquals(Long.valueOf(readOnly?0:1),seen,name+": query before the end of the transaction");
                 Session check=em.openSession();
-                try { assertEquals(readOnly?"kept":"read-write",check.find(Record.class,id).name,name+": after commit"); }
+                try { assertEquals(name,check.find(Record.class,id).name,name+": after commit"); }
                 finally { check.close(); }
             }
+            com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,true,-1,
+                    com.codename1.backend.annotations.Isolation.DEFAULT,()->
+                com.codename1.backend.Transactions.execute(com.codename1.backend.annotations.Propagation.REQUIRED,false,-1,
+                        com.codename1.backend.annotations.Isolation.DEFAULT,()->{ injected.find(Record.class,id).name="joined";return null; }));
+            Session check=em.openSession();
+            try { assertEquals("joined",check.find(Record.class,id).name,"read-write call joined to a read-only outer"); }
+            finally { check.close(); }
         } finally { pool.close(); }
     }
 

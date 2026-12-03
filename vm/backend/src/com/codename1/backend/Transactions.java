@@ -721,10 +721,7 @@ public final class Transactions {
     }
 
     private static void flushSession(Physical p) throws IOException {
-        // A read-only transaction does not flush, as with Spring and Hibernate:
-        // what it changed in memory is not written. PostgreSQL and MySQL would
-        // refuse the write inside BEGIN READ ONLY anyway.
-        if (p.session != null && !p.readOnly && p.session.isTransactionActive()) {
+        if (p.session != null && p.session.isTransactionActive()) {
             try {
                 p.session.flush();
             } catch (RuntimeException err) {

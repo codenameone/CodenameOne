@@ -494,12 +494,12 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     private boolean transaction;
     private boolean rollbackOnly;
     private boolean flushing;
-    // A read-only unit of work: queries do not flush first and committing does
-    // not flush at all; an explicit flush() still writes. This is what Spring
-    // does with Hibernate for @Transactional(readOnly = true), and it matters
-    // for more than writes: every auto-flush dirty-checks every entity the
-    // session holds, so a read that loads N entities and runs M queries did
-    // N x M comparisons -- the larger part of a storefront page's CPU.
+    // A read-only unit of work: queries do not flush first. Every auto-flush
+    // dirty-checks every entity the session holds, so a read that loads N
+    // entities and runs M queries did N x M comparisons -- the larger part of
+    // a storefront page's CPU. Commit still flushes, once: a write made in a
+    // read-only transaction (a REQUIRED read-write call that joined it, a
+    // side-effect save) persisted before and must not be lost silently.
     private boolean manualFlush;
 
     public SessionImpl(SqlAccess sql) {
@@ -571,9 +571,7 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             throw new PersistenceException("Transaction requires rollback");
         }
         try {
-            if (!manualFlush) {
-                flush();
-            }
+            flush();
             sql.commit();
             transaction = false;
             pruneForwards();
@@ -670,13 +668,13 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     public boolean isRollbackOnly() {
         return rollbackOnly;
     }
-    /// Makes this a read-only unit of work: queries stop flushing first and
-    /// committing stops flushing, while [#flush()] called explicitly still
-    /// writes. The backend sets it for `@Transactional(readOnly = true)`.
+    /// Makes this a read-only unit of work: queries stop flushing first. Commit
+    /// and an explicit [#flush()] still write. The backend sets it for
+    /// `@Transactional(readOnly = true)`.
     public void setManualFlush(boolean manualFlush) {
         this.manualFlush = manualFlush;
     }
-    /// True when queries and commits do not flush; see [#setManualFlush(boolean)].
+    /// True when queries do not flush first; see [#setManualFlush(boolean)].
     public boolean isManualFlush() {
         return manualFlush;
     }
