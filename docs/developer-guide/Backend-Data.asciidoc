@@ -794,17 +794,17 @@ questions about the calling thread.
 and MySQL then refuse any write inside it, which turns a read path that writes by
 mistake into an error. SQLite accepts the flag and enforces nothing.
 
-So that such code fails on the development machine instead of on the first
+To make such code fail on the development machine instead of on the first
 PostgreSQL deployment, the build follows the calls a read-only method makes in the
-application's own classes and rejects it when it can reach a write: a repository
-`save` or `delete`, a `@Modifying` query, a `Session` write, or a read-write
+application's own classes and rejects it when it can reach a database change: a repository
+`save` or `delete`, a `@Modifying` query, a `Session` update, or a read-write
 `@Transactional` method that joins the transaction. A read-only transaction also
 skips the flush that otherwise runs before each query. A read-write call that
 joins one still flushes before its own queries, but once it returns, the
 read-only code's later queries don't see its unflushed changes; they're saved
 at commit. To fix the error, mark the
-method read-write, or make the write in a `REQUIRES_NEW` method. When the write
-can't happen at run time, `@SuppressWarnings("cn1:readonly-write")` on the method
+method read-write, or move the change into a `REQUIRES_NEW` method. When the
+change can't happen at run time, `@SuppressWarnings("cn1:readonly-write")` on the method
 silences the check. The build reads that annotation from the source by method name,
 so it covers every overload of the name in that class. A chain that passes through a
 class whose source is in another module is reported as a warning instead, because a

@@ -125,7 +125,7 @@ Idle memory isn't what limits such a server. After its first start a sample
 backend rests at 20 to 23 MB, of which about 16 MB is the program file itself,
 shared with the page cache. The storefront sample, Bazaar, rests at 56 MB. All
 six measured together rest near 160 MB. The first start of a fresh database is
-the exception: seeding demo data briefly took two of them to about 170 MB.
+the exception: seeding demo data took two of them, for a moment, to about 170 MB.
 
 One storefront on its own:
 
@@ -152,10 +152,10 @@ Six backends together, each with the same number of users:
   wait their turn for a database connection until they time out after ten
   seconds, and memory passes 1 GB, so the kernel kills a backend.
 
-So on that test machine a 1 GB server ran five or six small backends with a few
+On that test machine, a 1 GB server ran five or six small backends with a few
 dozen active users each, with most requests answered in milliseconds and the slowest in a second
 or two. What runs out first is the CPU, which every backend on the
-box shares; the busiest one sets the pace for all of them. SQLite also writes
+box shares; the busiest one sets the pace for all the others. SQLite also writes
 one transaction at a time, so a write-heavy app reaches that limit sooner.
 
 These figures are a guide, not a promise:
@@ -167,7 +167,7 @@ These figures are a guide, not a promise:
   the memory.
 * The collector sizes itself from the machine's available memory, which every
   process on the box shares. A container limit doesn't change what it reads, so
-  a backend in a tightly limited container can grow past its limit and be
+  a backend in a container with a small limit can grow past its limit and be
   killed. On a small server, run the backends as plain processes, or give each
   container a limit well above what its backend needs.
 * Most users of a real app are idle at any moment. A few dozen active users
