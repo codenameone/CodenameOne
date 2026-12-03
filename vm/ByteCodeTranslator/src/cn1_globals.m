@@ -4264,8 +4264,8 @@ void cn1SatbEnqueueRangeLocked(JAVA_ARRAY_OBJECT* refs, int count) {
 // before it can terminate (the only exit is an empty catch), or already taken, and taking
 // it marks it. The memo is set only after the entry is really in the log, so an OOM drop
 // below leaves it clear. A new cycle has a new epoch, so a memo never outlives its cycle.
-static __thread JAVA_OBJECT cn1SatbLastRef[2] = { JAVA_NULL, JAVA_NULL };
-static __thread int cn1SatbLastEpoch = 0;
+__thread JAVA_OBJECT cn1SatbLastRef[2] = { JAVA_NULL, JAVA_NULL };
+__thread int cn1SatbLastEpoch = 0;
 
 void cn1SatbEnqueue(JAVA_OBJECT old) {
     if(!cn1SatbNeedsEnqueue(old)) return;

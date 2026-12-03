@@ -1935,7 +1935,7 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
     do { if(__builtin_expect(gcSatbActive | cn1GcGenBarrier, 0)) { \
              JAVA_OBJECT cn1__nv = (JAVA_OBJECT)(value); \
              if(cn1__nv != JAVA_NULL && !CN1_IS_TAGGED(cn1__nv)) { \
-                 if(gcSatbActive && !CN1_SATB_FRESH_INLINE(cn1__nv)) cn1SatbEnqueue(cn1__nv); \
+                 if(gcSatbActive && !CN1_SATB_FRESH_INLINE(cn1__nv)) CN1_SATB_ENQUEUE(cn1__nv); \
                  if(cn1GcGenBarrier) CN1_GEN_REMEMBER(target, cn1__nv); } } } while(0)
 #endif
 
@@ -1952,7 +1952,7 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
     do { (void)(target); if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__nv = (JAVA_OBJECT)(value); \
              if(cn1__nv != JAVA_NULL && !CN1_IS_TAGGED(cn1__nv) \
-                && !CN1_SATB_FRESH_INLINE(cn1__nv)) cn1SatbEnqueue(cn1__nv); } } while(0)
+                && !CN1_SATB_FRESH_INLINE(cn1__nv)) CN1_SATB_ENQUEUE(cn1__nv); } } while(0)
 #endif
 
 // ---- Snapshot-at-the-beginning (Yuasa) DELETION write barrier ---------------
@@ -1976,6 +1976,23 @@ extern void cn1GcRememberBlock(JAVA_LONG block);
 // heap ref store), which thread-pausing structurally cannot.
 extern volatile int gcSatbActive;
 extern void cn1SatbEnqueue(JAVA_OBJECT old);
+// The repeat memo of cn1SatbEnqueue (see there), tested at the store before the call.
+// cn1SatbEnqueue tests it too, first thing after its mark-word filter, so this skips
+// exactly the logs it would skip. Out of line, a store loop over a hot constant still
+// paid a call and three acquire loads per store: on AWFY's Sieve, `flags[k] = False`
+// over a list of True, the barrier was over half the main thread while a mark ran.
+#ifndef CN1_SATB_NO_REPEAT_FILTER
+extern __thread JAVA_OBJECT cn1SatbLastRef[2];
+extern __thread int cn1SatbLastEpoch;
+extern _Atomic int bibopGcEpoch;
+#define CN1_SATB_ENQUEUE(o) \
+    do { JAVA_OBJECT cn1__q = (o); \
+         if(!(cn1SatbLastEpoch == atomic_load_explicit(&bibopGcEpoch, memory_order_acquire) \
+              && (cn1__q == cn1SatbLastRef[0] || cn1__q == cn1SatbLastRef[1]))) \
+             cn1SatbEnqueue(cn1__q); } while(0)
+#else
+#define CN1_SATB_ENQUEUE(o) cn1SatbEnqueue(o)
+#endif
 // The bulk trio is DECLARED here and DEFINED unconditionally in cn1_globals.m, because
 // nativeMethods' arraycopy/cloneArray bulk barrier and CN1_REF_LOAD_BEGIN/END call it
 // with no #ifdef around them. Keep it that way: these declarations previously sat inside
@@ -2020,7 +2037,7 @@ extern void cn1SatbBulkQuiesce(void);
     do { if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__old = *(JAVA_OBJECT volatile*)(fieldAddr); \
              if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old) && !CN1_SATB_FRESH_INLINE(cn1__old)) \
-                 cn1SatbEnqueue(cn1__old); \
+                 CN1_SATB_ENQUEUE(cn1__old); \
          } } while(0)
 #endif
 
@@ -5002,7 +5019,7 @@ extern void cn1GcDiscoverReference(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT ref, J
 #define CN1_SATB_DELETE_REF(fieldAddr) \
     do { if(__builtin_expect(gcSatbActive, 0)) { \
              JAVA_OBJECT cn1__old = __atomic_load_n((JAVA_OBJECT*)(fieldAddr), __ATOMIC_RELAXED); \
-             if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old)) cn1SatbEnqueue(cn1__old); \
+             if(cn1__old != JAVA_NULL && !CN1_IS_TAGGED(cn1__old)) CN1_SATB_ENQUEUE(cn1__old); \
          } } while(0)
 #endif
 
