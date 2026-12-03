@@ -5424,6 +5424,7 @@ public final class PackagePassthrough {
                 elements(data, srcElements, t);
             }
         }
+        widowControlThroughStyles(src, out, srcElements, outElements);
         elementLosses(srcElements, outElements, labels);
         String main = mainPart(src);
         if (main != null && main.equals(mainPart(out))) {
@@ -8071,6 +8072,39 @@ public final class PackagePassthrough {
 
     private static boolean xml(String type) {
         return type.endsWith("xml");
+    }
+
+    /// A paragraph's `w:widowControl` the writer left out because the written styles already
+    /// switch it on (Word's own Normal does) is resolved through those styles, not lost. Narrow
+    /// on purpose: only the "on" form counts, only for the main document's type, and only when
+    /// the written styles part states it on and never off.
+    private static void widowControlThroughStyles(Map<String, byte[]> src, Map<String, byte[]> out,
+            Map<String, Set<String>> srcElements, Map<String, Set<String>> outElements) {
+        String q = "{" + W + "}widowControl";
+        String main = mainPart(src);
+        byte[] styles = out.get("word/styles.xml");
+        if (main == null || styles == null || !src.containsKey(main)) {
+            return;
+        }
+        String s = str(styles);
+        if (s.indexOf("<w:widowControl/>") < 0 || s.indexOf("<w:widowControl w:val=") >= 0) {
+            return;
+        }
+        String doc = str(src.get(main));
+        if (doc.indexOf("<w:widowControl w:val=\"0\"") >= 0
+                || doc.indexOf("<w:widowControl w:val=\"false\"") >= 0
+                || doc.indexOf("<w:widowControl w:val=\"off\"") >= 0) {
+            return;
+        }
+        for (Map.Entry<String, Set<String>> e : srcElements.entrySet()) {
+            if (e.getKey().indexOf("document.main") < 0 || !e.getValue().contains(q)) {
+                continue;
+            }
+            Set<String> have = outElements.get(e.getKey());
+            if (have != null) {
+                have.add(q);
+            }
+        }
     }
 
     private static String mainPart(Map<String, byte[]> parts) {
