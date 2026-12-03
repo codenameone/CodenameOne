@@ -4702,7 +4702,8 @@ public final class PackagePassthrough {
             }
             String kind = tail(type);
             boolean appProps = "extendedProperties".equals(kind) || "extended-properties".equals(kind);
-            if (!appProps && !in(kind, CARRY) && !in(kind, PRESENTATION_CARRY)) {
+            if (!appProps && !in(kind, CARRY) && !in(kind, PRESENTATION_CARRY)
+                    && !rootWrapped(owner, type)) {
                 continue;
             }
             if (appProps) {
@@ -4730,6 +4731,35 @@ public final class PackagePassthrough {
 
     private static final String EP_REL =
             "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties";
+
+    /// The relationship type prefix of Dell Data Protection's encryption wrapper.
+    private static final String DDP_RELS = "http://schemas.dell.com/ddp/2016/relationships/";
+
+    /// Whether `type`, off the package root (`owner` empty), names the document an encryption
+    /// agent wrapped into the package, or that agent's metadata about it: the encrypted original
+    /// (`xenFile`) is the user's real document, opaque to the model, so dropping it would lose
+    /// it, and neither depends on anything the writer regenerates. The agent's seal (`hmacFile`)
+    /// stays out on purpose, see [#rootSeal(Map, String)].
+    private static boolean rootWrapped(String owner, String type) {
+        return owner.length() == 0 && type.startsWith(DDP_RELS)
+                && (type.endsWith("/xenFile") || type.endsWith("/metadataFile"));
+    }
+
+    /// Whether `part` is the target of a package-root relationship to an encryption agent's
+    /// seal: a hash of the package content as it was read, which any save rewrites, so the
+    /// carry leaves it out (a copy would be stale, claiming the saved content was tampered
+    /// with) and its absence is no loss.
+    private static boolean rootSeal(Map<String, byte[]> src, String part) {
+        for (Map<String, String> r : tags(src.get(ROOT_RELS), "Relationship")) {
+            String type = r.get("Type");
+            String target = r.get("Target");
+            if (type != null && target != null && type.startsWith(DDP_RELS)
+                    && type.endsWith("/hmacFile") && part.equals(ZipParts.resolve("", target))) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     /// The application properties (`docProps/app.xml`) still true of a document the writer
     /// saved: what names its setting rather than its content. The statistics (pages, words,
@@ -5734,8 +5764,11 @@ public final class PackagePassthrough {
     }
 
     /// Content types (matched by substring) of parts Word drops when nothing reaches them.
+    /// A chart is one for every OOXML application: PowerPoint, Excel and Word reach a chart only
+    /// through the relationship a graphic frame names, so one no chain reaches (a leftover of a
+    /// deleted slide) is drawn nowhere and left out of their saves.
     private static final String[] STRAY_DROPPED = {"wordprocessingml.fontTable", "customXml",
-        "activeX", "diagramDrawing"};
+        "activeX", "diagramDrawing", "drawingml.chart+xml"};
 
     private static boolean strayDropped(String type) {
         if (type != null) {
@@ -5861,6 +5894,9 @@ public final class PackagePassthrough {
                 // relationships from the package reaches: Word reads each only through that
                 // chain, so it shows nothing of it and leaves it out of what it saves, whatever
                 // an override calls it
+                continue;
+            }
+            if (rootSeal(src, name)) {
                 continue;
             }
             String t = typeOf(name, so, sd);
